@@ -286,7 +286,6 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	// Begin SMAP-render
     {
         PROF_EVENT("Render Cascade: SMAP traverse");
-        phase = PHASE_SMAP;
         cascade.GMCascade.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
         cascade.GMCascade.r_dsgraph_capture(false, true);
     }
@@ -313,7 +312,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
                 {
                     Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-                    Details->Render();
+                    Details->Render(cascade.GMCascade.get_phase());
                 }
 
                 fuckingsun->X.D.transluent = FALSE;

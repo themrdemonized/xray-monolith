@@ -218,6 +218,7 @@ public:
 
 	virtual void set_Object(IRenderable* O = nullptr) = 0;
 	IRenderable* get_Object() { return val_pObject; }
+	virtual u32 get_phase() const = 0;
 
 	virtual void set_HUD(bool V = false) { i_mask[fl_hud]=V; }
 	virtual bool get_HUD() { return i_mask[fl_hud]; }
@@ -250,7 +251,6 @@ public:
 		MMSM_AUTO,
 		MMSM_AUTODETECT
 	};
-	u32 phase = PHASE_NORMAL;
 	BOOL b_loaded = FALSE;
 
 	enum GenerationLevel
@@ -438,7 +438,6 @@ public:
 	virtual void rmFar() = 0;
 	virtual void rmNormal() = 0;
 	virtual u32 memory_usage() { return 0; }
-	virtual u32 active_phase() = 0; //Swartz: actor shadow
 	virtual void RenderToTarget(RRT target) = 0;
 	// Constructor/destructor
 	virtual ~IRender_interface();

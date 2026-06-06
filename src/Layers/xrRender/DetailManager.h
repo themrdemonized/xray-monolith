@@ -239,11 +239,11 @@ public:
 	void hw_Load_Geom();
 	void hw_Load_Shaders();
 	void hw_Unload();
-	void hw_Render(light* L = nullptr);
+	void hw_Render(u32 phase, light* L = nullptr);
 #if defined(USE_DX10) || defined(USE_DX11)
-	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
+	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, u32 phase, light* L = nullptr);
 #else	//	USE_DX10
-	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, light* L = nullptr);
+	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, u32 phase, light* L = nullptr);
 #endif	//	USE_DX10
 
 public:
@@ -265,7 +265,7 @@ public:
 
 	void Load();
 	void Unload();
-	void Render();
+	void Render(u32 phase);
 
 	/// MT stuff
 	u32 m_frame_calc;

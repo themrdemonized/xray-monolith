@@ -170,7 +170,6 @@ void CRender::render_lights(light_Package& LP)
 					if (L->vis.smap_ID != sid)	break;
 					source.pop_back();
 					// render
-					phase = PHASE_SMAP;
 #if defined(USE_DX10) || defined(USE_DX11)
 					PIX_EVENT(RENDER_SHADOWS);
 #endif
@@ -215,7 +214,7 @@ void CRender::render_lights(light_Package& LP)
 						{
 							Details->fade_distance = -1; // Use light position to calc "fade"
 							Details->light_position.set(L->position);
-							Details->hw_Render(L);
+							Details->hw_Render(L->GMLight.get_phase(), L);
 						}
 					
 						L->X.S.transluent = FALSE;

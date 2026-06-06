@@ -148,7 +148,7 @@ struct FTreeVisual_setup
 	}
 };
 
-void FTreeVisual::Render(float LOD)
+void FTreeVisual::Render(float LOD, u32)
 {
 	PROF_EVENT("FTreeVisual::Render");
 	static FTreeVisual_setup tvs, prev_tvs;
@@ -293,9 +293,9 @@ void FTreeVisual_ST::Load(const char* N, IReader* data, u32 dwFlags)
 	inherited::Load(N, data, dwFlags);
 }
 
-void FTreeVisual_ST::Render(float LOD)
+void FTreeVisual_ST::Render(float LOD, u32 phase)
 {
-	inherited::Render(LOD);
+	inherited::Render(LOD, phase);
 	RCache.set_Geometry(rm_geom);
 	RCache.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
 	RCache.stat.r.s_flora.add(vCount);
@@ -334,9 +334,9 @@ void FTreeVisual_PM::Load(const char* N, IReader* data, u32 dwFlags)
 	}
 }
 
-void FTreeVisual_PM::Render(float LOD)
+void FTreeVisual_PM::Render(float LOD, u32 phase)
 {
-	inherited::Render(LOD);
+	inherited::Render(LOD, phase);
 	int lod_id = last_lod;
 	if (LOD >= 0.f)
 	{

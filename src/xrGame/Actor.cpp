@@ -2091,7 +2091,7 @@ void CActor::shedule_Update(u32 DT)
 
 void CActor::RenderCamAttached(IDSGraphManager* DM)
 {
-	if (cam_active == eacFirstEye && ::Render->active_phase() == 0)
+	if (cam_active == eacFirstEye && DM->get_phase() == IRender_interface::PHASE_NORMAL)
 	{
 		if (GetAttachments()->size())
 		{
@@ -2160,7 +2160,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
 
 	if (cam_active == eacFirstEye)
 	{
-		if (::Render->active_phase() == 0) // can render first person body here
+		if (DM->get_phase() == IRender_interface::PHASE_NORMAL) // can render first person body here
 		{
 			if (canRenderLegs(this, m_holder))
 			{

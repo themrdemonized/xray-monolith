@@ -26,7 +26,7 @@ using namespace R_dsgraph;
 CRender RImplementation;
 
 //////////////////////////////////////////////////////////////////////////
-ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq)
+ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
 	switch (phase)
 	{
@@ -43,7 +43,7 @@ case PHASE_NORMAL: return (L_Projector->shadowing()
 }
 
 //////////////////////////////////////////////////////////////////////////
-ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq)
+ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
 	switch (phase)
 	{
@@ -448,7 +448,6 @@ void CRender::Calculate()
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
     HOM.MT_RENDER();
 	gm_SetNearer(FALSE);
-	phase = PHASE_NORMAL;
 
 	// Detect camera-sector
 	if (!vLastCameraPos.similar(Device.vCameraPosition, EPS_S))
@@ -515,10 +514,9 @@ void CRender::Render()
 	Device.Statistic->RenderDUMP.Begin();
 	// Begin
 	Target->Begin();
-	phase = PHASE_NORMAL;
 	GMBase.r_dsgraph_render_hud(); // hud
 	GMBase.r_dsgraph_render_graph(0); // normal level
-	if (Details)Details->Render(); // grass / details
+	if (Details)Details->Render(GMBase.get_phase()); // grass / details
 	GMBase.r_dsgraph_render_lods(true, false); // lods - FB
 
 	CEnvironment* Env = &g_pGamePersistent->Environment();
@@ -538,7 +536,6 @@ void CRender::Render()
 			GMBase.r_dsgraph_render_cam_ui();
 	}
 
-	phase = PHASE_NORMAL;
 	if (L_Shadows)L_Shadows->render(); // ... and shadows
 	GMBase.r_dsgraph_render_lods(false, true); // lods - FB
 	GMBase.r_dsgraph_render_static(1); // normal level, secondary priority

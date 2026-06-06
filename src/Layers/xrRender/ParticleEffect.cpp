@@ -649,7 +649,7 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 	return false;
 }
 
-void CParticleEffect::Render(float)
+void CParticleEffect::Render(float, u32)
 {
 #ifdef _GPA_ENABLED
 		TAL_SCOPED_TASK_NAMED( "CParticleEffect::Render()" );
@@ -760,7 +760,7 @@ IC void FillSprite	(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const
 	pv->set		(b.x+pos.x,b.y+pos.y,b.z+pos.z,	clr, rb.x,lt.y);	pv++;
 }
 
-void CParticleEffect::Render(float )
+void CParticleEffect::Render(float, u32)
 {
 	u32			dwOffset,dwCount;
 	// Get a pointer to the particles in gp memory

@@ -57,7 +57,7 @@ namespace PS
 		void OnFrame(u32 dt);
 
 		u32 RenderTO();
-		virtual void Render(float LOD);
+		virtual void Render(float LOD, u32 phase);
 		virtual void Copy(dxRender_Visual* pFrom);
 
 		virtual void OnDeviceCreate();

@@ -71,7 +71,12 @@ public:
 #else
 		u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
 #endif
-		{ true,false,false,false,true,false,false });
+		{ true,false,false,false,true,false,false },
+#if RENDER==R_R1
+		IRender_interface::PHASE_NORMAL);
+#else
+		IRender_interface::PHASE_SMAP);
+#endif
 #endif
 #endif
 

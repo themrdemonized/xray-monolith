@@ -399,7 +399,7 @@ void CSkeletonX_ST::Copy(dxRender_Visual* P)
 }
 
 //////////////////////////////////////////////////////////////////////
-void CSkeletonX_PM::Render(float LOD)
+void CSkeletonX_PM::Render(float LOD, u32 phase)
 {
 	PROF_EVENT("CSkeletonX_PM::Render");
 	int lod_id = inherited1::last_lod;
@@ -411,13 +411,13 @@ void CSkeletonX_PM::Render(float LOD)
 	}
 	VERIFY(lod_id>=0 && lod_id<int(nSWI.count));
 	FSlideWindow& SW = nSWI.sw[lod_id];
-	_Render(rm_geom, SW.num_verts, SW.offset, SW.num_tris);
+	_Render(rm_geom, SW.num_verts, SW.offset, SW.num_tris, phase);
 }
 
-void CSkeletonX_ST::Render(float LOD)
+void CSkeletonX_ST::Render(float LOD, u32 phase)
 {
 	PROF_EVENT("CSkeletonX_ST::Render");
-	_Render(rm_geom, vCount, 0, dwPrimitives);
+	_Render(rm_geom, vCount, 0, dwPrimitives, phase);
 }
 
 //////////////////////////////////////////////////////////////////////

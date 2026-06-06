@@ -48,7 +48,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 		//{
 		//	//new feature
 		//}
-		V->Render(calcLOD(item.ssa, V->vis.sphere.R));
+		V->Render(calcLOD(item.ssa, V->vis.sphere.R), i_phase);
 	}
 
 	if (_clear)
@@ -166,7 +166,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 #ifdef USE_DX11
 			RCache.LOD.set_LOD(LOD);
 #endif
-			item.pVisual->Render(LOD);
+			item.pVisual->Render(LOD, i_phase);
 		}
 
 		if (_clear)
@@ -346,7 +346,7 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 		RCache.set_c("m_current", RImplementation.Target->Matrix_current);
 		RCache.set_c("m_previous", RImplementation.Target->Matrix_previous);
 
-		V->Render(calcLOD(N.ssa, V->vis.sphere.R));
+		V->Render(calcLOD(N.ssa, V->vis.sphere.R), i_phase);
 	}
 #endif
 }
@@ -376,7 +376,7 @@ void CDSGraphManager::r_dsgraph_render_water()
 		float WindVel = g_pGamePersistent->Environment().CurrentEnv->wind_velocity;
 		RCache.set_c("wind_setup", WindDir, WindVel, 0, 0);
 
-		V->Render(calcLOD(N.ssa, V->vis.sphere.R));
+		V->Render(calcLOD(N.ssa, V->vis.sphere.R), i_phase);
 	}
 	RGraph.mapWater.clear();
 }

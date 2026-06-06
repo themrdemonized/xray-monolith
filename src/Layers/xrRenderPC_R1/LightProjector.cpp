@@ -199,7 +199,7 @@ void r_dsgraph_render_R1_box(xr_vector<dxRender_Visual*>& lstVisuals, CSector* _
 				for (u32 pass = 0; pass < E_->passes.size(); pass++)
 				{
 					RCache.set_Element(E_, pass);
-					V->Render(-1.f);
+					V->Render(-1.f, CRender::PHASE_NORMAL);
 				}
 			}
 		}

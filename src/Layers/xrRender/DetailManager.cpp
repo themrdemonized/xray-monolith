@@ -467,7 +467,7 @@ void CDetailManager::UpdateVisibleM()
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
 }
 
-void CDetailManager::Render()
+void CDetailManager::Render(u32 phase)
 {
 	PROF_EVENT("Render details");
 
@@ -492,7 +492,7 @@ void CDetailManager::Render()
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_xform_world(Fidentity);
-	if (UseVS()) hw_Render();
+	if (UseVS()) hw_Render(phase);
 	else soft_Render();
 	RCache.set_CullMode(CULL_CCW);
 

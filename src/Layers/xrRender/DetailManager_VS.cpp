@@ -177,7 +177,7 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render(light* L)
+void CDetailManager::hw_Render(u32 phase, light* L)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 	// Render-prepare
@@ -211,25 +211,25 @@ void CDetailManager::hw_Render(light* L)
 	RCache.set_c(&*hwc_consts, scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient); // consts
 	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
 	RCache.set_c(&*hwc_wind, dir1); // wind-dir
-	hw_Render_dump(&*hwc_array, 1, 0, c_hdr, L);
+	hw_Render_dump(&*hwc_array, 1, 0, c_hdr, phase, L);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	RDEVICE.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
 	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
 	RCache.set_c(&*hwc_wind, dir2); // wind-dir
-	hw_Render_dump(&*hwc_array, 2, 0, c_hdr, L);
+	hw_Render_dump(&*hwc_array, 2, 0, c_hdr, phase, L);
 
 	// Still
 	RCache.set_c(&*hwc_s_consts, scale, scale, scale, 1.f);
 	RCache.set_c(&*hwc_s_xform, RDEVICE.mFullTransform);
-	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr, L);
+	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr, phase, L);
 }
 
-void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, light* L)
+void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, u32 phase, light* L)
 {
 #if RENDER==R_R2
-	if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
+	if (phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 #endif
 
@@ -286,7 +286,7 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 						continue;
 
 #if RENDER==R_R2
-					if (RImplementation.phase == CRender::PHASE_SMAP && L)
+					if (phase == CRender::PHASE_SMAP && L)
 					{
 						if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
 							continue;
@@ -349,7 +349,7 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 			// Clean up
 			// KD: we must not clear vis on r2 since we want details shadows
 #if RENDER==R_R2
-			if (!psDeviceFlags2.test(rsGrassShadow) || RImplementation.PHASE_NORMAL == RImplementation.phase) // phase normal without shadows
+			if (!psDeviceFlags2.test(rsGrassShadow) || phase == CRender::PHASE_NORMAL) // phase normal without shadows
 #endif
 			vis.clear_not_free();
 		}
