@@ -56,7 +56,7 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 }
 
 //////////////////////////////////////////////////////////////////////
-void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
+void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
 {
 	xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
 	PROF_EVENT("CSkeletonX::_Render");
@@ -130,7 +130,7 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 			PROF_EVENT("RM_SKINNING");
 			// Transfer matrices ( current and previous )
 			R_constant* array = RCache.get_c(s_bones_array_const);
-			R_constant* array_prev = RImplementation.phase == RImplementation.PHASE_NORMAL ? RCache.get_c(s_bones_array_prev_const) : array;
+			R_constant* array_prev = phase == RImplementation.PHASE_NORMAL ? RCache.get_c(s_bones_array_prev_const) : array;
 
 			{
 				PROF_EVENT("SEND_MATRICES");
@@ -144,7 +144,7 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 					RCache.set_ca(&*array, id + 2, M._13, M._23, M._33, M._43);
 
 #ifdef USE_DX11
-					if (RImplementation.phase == RImplementation.PHASE_NORMAL)
+					if (phase == RImplementation.PHASE_NORMAL)
 					{
 						if (RImplementation.o.ssfx_motionvectors)
 						{

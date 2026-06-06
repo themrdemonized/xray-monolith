@@ -194,10 +194,10 @@ public:
 	Fvector3 rainwet_cull_COP;
 	Fmatrix rainwet_cull_xform;
 
-	CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false });
+	CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false }, PHASE_SMAP);
 	CDSGraphManager GMBase = CDSGraphManager(u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
-		{ true,true,true,true,false,false,false });
+		{ true,true,true,true,false,false,false }, PHASE_NORMAL);
 
 	xr_task_group												main_task_static, main_task_dynamic, sun_cascades_task, raimwet_task;
 
@@ -229,8 +229,8 @@ public:
 	void render_sun_cascades();
 
 public:
-	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq);
-	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq);
+	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
+	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
 	D3DVERTEXELEMENT9* getVB_Format(int id, BOOL _alt = FALSE);
 	ID3DVertexBuffer* getVB(int id, BOOL _alt = FALSE);
 	ID3DIndexBuffer* getIB(int id, BOOL _alt = FALSE);
@@ -433,7 +433,6 @@ public:
 	virtual void rmNear();
 	virtual void rmFar();
 	virtual void rmNormal();
-	virtual u32 active_phase() { return phase; }; //Swartz: actor shadow
 	void RenderToTarget(RRT target) override;
 	// Constructor/destructor/loader
 	CRender();

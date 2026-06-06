@@ -21,7 +21,7 @@ void cl_light_PR::setup(R_constant* C)
 {
 	Fvector& P = RImplementation.r1_dlight_light->position;
 	float R = RImplementation.r1_dlight_light->range;
-	if (RImplementation.phase == CRender::PHASE_POINT) RCache.set_c(C, P.x, P.y, P.z, .5f / R);
+	if (RImplementation.r1_dlight_light->flags.type == IRender_Light::POINT) RCache.set_c(C, P.x, P.y, P.z, .5f / R);
 	else RCache.set_c(C, P.x, P.y, P.z, 1.f / R);
 }
 
@@ -154,6 +154,9 @@ void CLightR_Manager::render_point(u32 _priority)
 	for (xr_vector<light*>::iterator it = selected_point.begin(); it != selected_point.end(); it++)
 	{
 		light* L = *it;
+		// GMLight belongs to this light. Keep its phase until the next capture,
+		// where it is refreshed from the light's current type.
+		L->GMLight.set_phase(CRender::PHASE_POINT);
 		VERIFY(L->SpatialComponent->spatial.sector && _valid(L->range));
 
 		//		0. Dimm & Clip
@@ -238,6 +241,9 @@ void CLightR_Manager::render_spot(u32 _priority)
 	for (xr_vector<light*>::iterator it = selected_spot.begin(); it != selected_spot.end(); it++)
 	{
 		light* L = *it;
+		// GMLight belongs to this light. Keep its phase until the next capture,
+		// where it is refreshed from the light's current type.
+		L->GMLight.set_phase(CRender::PHASE_SPOT);
 
 		//		0. Dimm & Clip
 		float lc_dist = lc_COP.distance_to(L->SpatialComponent->spatial.sphere.P) - L->SpatialComponent->spatial.sphere.R;
@@ -347,7 +353,6 @@ void CLightR_Manager::render(u32 _priority)
 	if (selected_spot.size())
 	{
 		hud_light_apply(saved_pos, selected_spot);
-		RImplementation.phase = CRender::PHASE_SPOT;
 		render_spot(_priority);
 		hud_light_restore(saved_pos, selected_spot);
 
@@ -357,7 +362,6 @@ void CLightR_Manager::render(u32 _priority)
 	if (selected_point.size())
 	{
 		hud_light_apply(saved_pos, selected_point);
-		RImplementation.phase = CRender::PHASE_POINT;
 		render_point(_priority);
 		hud_light_restore(saved_pos, selected_point);
 

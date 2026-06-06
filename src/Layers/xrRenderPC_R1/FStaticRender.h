@@ -80,7 +80,7 @@ public:
 	//CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false });
 	CDSGraphManager GMBase = CDSGraphManager(u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
-		{ true,true,true,true,false,false,false });
+		{ true,true,true,true,false,false,false }, PHASE_NORMAL);
 
 	CRenderTarget* Target; // Render-target
 
@@ -105,8 +105,8 @@ private:
 	void LoadSWIs(CStreamReader* fs);
 
 public:
-	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq);
-	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq);
+	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
+	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
 	D3DVERTEXELEMENT9* getVB_Format(int id);
 	IDirect3DVertexBuffer9* getVB(int id);
 	IDirect3DIndexBuffer9* getIB(int id);
@@ -270,7 +270,6 @@ public:
 	virtual void rmNear();
 	virtual void rmFar();
 	virtual void rmNormal();
-	virtual u32 active_phase() { return phase; }; //Swartz: actor shadow
 	void RenderToTarget(RRT target) override;
 	// Constructor/destructor/loader
 	CRender();

@@ -69,7 +69,7 @@ public:
 	s32 skinning;
     bool hud;
 
-	virtual void Render(float LOD)
+	virtual void Render(float LOD, u32 phase)
 	{
 	}; // LOD - Level Of Detail  [0..1], Ignored
 	virtual void Load(const char* N, IReader* data, u32 dwFlags);

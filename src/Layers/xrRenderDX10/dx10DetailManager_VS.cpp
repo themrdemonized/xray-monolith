@@ -67,7 +67,7 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render(light* L)
+void CDetailManager::hw_Render(u32 phase, light* L)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 	// Render-prepare
@@ -107,7 +107,7 @@ void CDetailManager::hw_Render(light* L)
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir1);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	1, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, L);
+	hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, phase, L);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	Device.fTimeGlobal*swing_current.speed);
@@ -116,14 +116,14 @@ void CDetailManager::hw_Render(light* L)
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir2);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	2, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, L);
+	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, phase, L);
 
 	// Still
 	consts.set(scale, scale, scale, 1.f);
 	//RCache.set_c			(&*hwc_s_consts,scale,		scale,		scale,				1.f);
 	//RCache.set_c			(&*hwc_s_xform,	Device.mFullTransform);
 	//hw_Render_dump			(&*hwc_s_array,	0, 1, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, L);
+	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, phase, L);
 
 	if (prev_frame != Device.dwFrame) 
 	{
@@ -141,9 +141,9 @@ void CDetailManager::hw_Render(light* L)
 }
 
 void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave, const Fvector4& wind, 
-									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L)
+									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, u32 phase, light* L)
 {
-	if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
+	if (phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 
 	static shared_str strConsts("consts");
@@ -295,7 +295,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 						if (!RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector))
 							continue;
 
-						if (RImplementation.phase == CRender::PHASE_SMAP && L)
+						if (phase == CRender::PHASE_SMAP && L)
 						{
 							if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
 								continue;
@@ -382,7 +382,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 			// KD: we must not clear vis on r2 since we want details shadows
 			if (ps_ssfx_grass_shadows.x <= 0)
 			{
-				if (!psDeviceFlags2.test(rsGrassShadow) || RImplementation.PHASE_NORMAL == RImplementation.phase) // phase normal without shadows
+				if (!psDeviceFlags2.test(rsGrassShadow) || phase == CRender::PHASE_NORMAL) // phase normal without shadows
 					vis.clear_not_free();
 			}
 		}

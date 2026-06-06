@@ -17,6 +17,7 @@ public:
 	R_dsgraph::DynamicSceneRgraph RGraph;
 	u32										i_options;		// input:	culling options
 	u32										i_doptions;
+	u32										i_phase;
 	Fvector									i_vBase;		// input:	"view" point
 	CFrustum								i_frustum;		// input:	"view" frustum
 	Fmatrix									i_mXFORM;		// input:	4x4 xform
@@ -32,10 +33,13 @@ public:
 	ref_shader								f_shader;
 	ref_geom								f_geom;
 
-	CDSGraphManager(u32 options, u32 doptions, bool(&& mask)[7]) : i_options(options), i_doptions(doptions)
+	CDSGraphManager(u32 options, u32 doptions, bool(&& mask)[7], u32 phase) :
+		i_options(options), i_doptions(doptions), i_phase(phase)
 	{
 		std::copy(mask, mask + 7, i_mask);
 	}
+	IC void set_phase(u32 phase) { i_phase = phase; }
+	virtual u32 get_phase() const override { return i_phase; }
 	void initialize();
 	void destroy();
 	void traverse(CSector* start, CFrustum& F, Fvector& vBase, Fmatrix& mXFORM);

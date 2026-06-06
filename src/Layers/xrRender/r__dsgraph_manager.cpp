@@ -79,7 +79,7 @@ void CDSGraphManager::set_Object(IRenderable* O)
 		VERIFY(smart_cast<CObject*>(O) || smart_cast<CPS_Instance*>(O));
 		if (O->renderable.pROS) { VERIFY(smart_cast<CROS_impl*>(O->renderable.pROS)); }
 	}
-	if (CRender::PHASE_NORMAL == RImplementation.phase)
+	if (CRender::PHASE_NORMAL == i_phase)
 	{
 		if (RImplementation.L_Shadows)
 			RImplementation.L_Shadows->set_object(O, *this);

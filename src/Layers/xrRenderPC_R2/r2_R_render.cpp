@@ -96,7 +96,6 @@ void CRender::Render()
 	//******* Main calc - DEFERRER RENDERER
 	// Main calc
 	Device.Statistic->RenderCALC.Begin();
-	phase = PHASE_NORMAL;
 	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
 	GMBase.r_dsgraph_capture(false, true);
 	GMBase.r_dsgraph_capture_hud();
@@ -129,7 +128,7 @@ void CRender::Render()
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
-		if (Details) Details->Render();
+		if (Details) Details->Render(GMBase.get_phase());
 		Target->phase_scene_end();
 	}
 
@@ -200,7 +199,6 @@ void CRender::render_forward()
 	{
 		HOM.Enable();
 		// level
-		phase = PHASE_NORMAL;
 		//	Igor: we don't want to render old lods on next frame.
 		GMBase.r_dsgraph_render_static(1);					// normal level, secondary priority
 		CParticlesAsync::Wait();

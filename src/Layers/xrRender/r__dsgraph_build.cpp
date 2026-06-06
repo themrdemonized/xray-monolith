@@ -78,7 +78,7 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 	}
 
 	// Select shader
-	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ);
+	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ, i_phase);
 
 	if (0==sh)
 		return;
@@ -303,7 +303,7 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 		RGraph.mapStaticSorted.Distort.emplace_back(distSQ, SSA, nullptr, pVisual, &Fidentity, sh_d, false);
 
 	// Select shader
-	ShaderElement* sh = RImplementation.rimp_select_sh_static(pVisual, distSQ);
+	ShaderElement* sh = RImplementation.rimp_select_sh_static(pVisual, distSQ, i_phase);
 
 	if (0 == sh)
 		return;

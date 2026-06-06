@@ -111,8 +111,6 @@ void CRender::Render()
 
 
 	//******* Main calc - DEFERRER RENDERER
-	phase = PHASE_NORMAL;
-
 	if (ps_r2_ls_flags.test(R2FLAG_TERRAIN_PREPASS))
 	{
 		Target->u_setrt(Device.dwWidth, Device.dwHeight, NULL, NULL, NULL, !RImplementation.o.dx10_msaa ? HW.pBaseZB : Target->rt_MSAADepth->pZRT);
@@ -151,7 +149,7 @@ void CRender::Render()
 		GMBase.r_dsgraph_capture_hud();
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
-		if (Details) Details->Render();
+		if (Details) Details->Render(GMBase.get_phase());
 		Target->phase_scene_end();
 	}
 
@@ -188,8 +186,6 @@ void CRender::Render()
 		Target->accum_direct_blend();
 	}
 
-	phase = PHASE_NORMAL;
-
 	{
 		PIX_EVENT(DEFER_SELF_ILLUM);
 		Target->phase_accumulator();
@@ -222,8 +218,6 @@ void CRender::Render()
 		render_lights(LP_pending);
 	}
 
-	phase = PHASE_NORMAL;
-
 	// Postprocess
 	{
 		PIX_EVENT(DEFER_LIGHT_COMBINE);
@@ -252,7 +246,6 @@ void CRender::render_forward()
 	//.todo: should be done inside "combine" with estimation of of luminance, tone-mapping, etc.
 	{
 		// level
-		phase = PHASE_NORMAL;
 		//	Igor: we don't want to render old lods on next frame.
 		GMBase.r_dsgraph_render_static(1); // normal level, secondary priority
 		CParticlesAsync::Wait();
