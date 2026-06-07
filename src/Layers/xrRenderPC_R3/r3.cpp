@@ -460,7 +460,7 @@ void CRender::create()
 
 	rmNormal();
 
-	GMBase.initialize();
+	DSGraphPool.initialize();
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
@@ -472,7 +472,7 @@ void CRender::destroy()
 {
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
-	GMBase.destroy();
+	DSGraphPool.destroy();
 
 	HWOCC.occq_destroy();
 	xr_delete(Models);
