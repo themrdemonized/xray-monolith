@@ -71,6 +71,50 @@ R2, R3, and R4 now:
 Existing `GMBase` call sites remain unchanged because they still receive a
 `CDSGraphManager&`.
 
+## Operational Worker Contexts
+
+The worker slots are now used by the serial renderer paths introduced by the
+`11162b5cf` adaptation:
+
+- `render_sun_cascades()` leases all three cascade contexts, assigns one to
+  each cascade, and releases them after cascade submission.
+- R3 and R4 rain lease `ContextAuxiliary` for traversal, static capture, and
+  shadow-map submission.
+- Shadowed local lights lease `ContextAuxiliary` one light at a time after rain
+  and sun submission have completed.
+
+These remain CPU-side dsgraph contexts. All `RCache` and Direct3D work still
+runs on the existing render thread; no deferred device contexts or command
+lists are created.
+
+The serial execution order permits the auxiliary slot to be reused:
+
+```text
+rain -> sun cascades -> shadowed local lights
+```
+
+R2 has no dynamic-rain pass, so its auxiliary slot is used only by shadowed
+local lights at this stage.
+
+## Light Static Cache Adaptation
+
+Monolith caches each light's static shadow geometry in `light::GMLight` after
+the light has remained stable. Removing that behavior at this stage would add
+a full static traversal for every shadowed light on every frame.
+
+The adapted path therefore:
+
+- Uses the pooled auxiliary context for current traversal, dynamic capture,
+  decorative objects, phase state, and rendering.
+- Keeps only retained static queue containers in `light::GMLight`.
+- Temporarily transfers those static queues into the leased context during
+  rendering and returns them afterward.
+- Passes the active pooled context to detail rendering for light-sector
+  visibility checks.
+
+`GMLight` is no longer the active R2+ shadow rendering context. R1 continues to
+use its light-owned graph manager unchanged.
+
 ## Reset Semantics
 
 `CDSGraphManager::clear()` now also clears:
@@ -87,16 +131,19 @@ Configuration is retained by `reset_context()` and replaced explicitly by
 
 ## Deliberate Stage Boundary
 
-This phase does not yet replace:
+The following embedded members remain temporarily present:
 
 - `sun::cascade::GMCascade`
 - `CRender::GMRainWet`
 - `light::GMLight`
 
-Those paths continue using their existing managers, so rendering behavior is
-unchanged while the pool foundation is established. Their migration belongs to
-the later sun, rain, and batched-light stages after calculation and
-synchronization lifetimes are explicit.
+`GMCascade` and `GMRainWet` are no longer used by their active render paths and
+can be removed during final pooling cleanup. `GMLight` remains necessary only
+for Monolith's retained static-light queue cache until the later batched-light
+stage gives that cache explicit ownership.
+
+Calculation is still serial. Parallel task scheduling and concurrent leases are
+introduced by later PR commits.
 
 ## Source Verification
 
@@ -105,7 +152,10 @@ Completed source-level checks:
 - R1 ownership and lifecycle calls remain unchanged.
 - R2, R3, and R4 no longer directly initialize, destroy, or clear `GMBase`.
 - The immediate context is permanently allocated.
-- Four worker slots are initially unallocated.
+- Four worker slots are initially unallocated and leased only around their
+  active pass.
+- Sun, rain, and shadowed-light paths access their selected pooled manager.
+- Every operational worker lease has a matching release.
 - Pool reset and destruction check for outstanding leases.
 - `git diff --check` reports no patch formatting errors.
 

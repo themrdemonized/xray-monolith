@@ -35,6 +35,10 @@ void CRender::render_rain()
 
 	PIX_EVENT(render_rain);
 
+	CDSGraphManager& dsgraph = DSGraphPool.allocate_context(
+		CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
+		{ true, false, false, false, true, false, false }, PHASE_SMAP);
+
 	D3DXMATRIX m_LightViewProj;
 
 	//	Use light as placeholder for rain data.
@@ -203,8 +207,8 @@ void CRender::render_rain()
 	}
 
 	// Begin SMAP-render
-	GMRainWet.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
-	GMRainWet.r_dsgraph_capture_static();
+	dsgraph.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
+	dsgraph.r_dsgraph_capture_static();
 
 	// Finalize & Cleanup
 	RainLight.X.D.combine = rainwet_cull_xform;
@@ -212,15 +216,15 @@ void CRender::render_rain()
 	// Render shadow-map
 	//. !!! We should clip based on shrinked frustum (again)
 	{
-		bool bDeffered_Shadows = GMRainWet.RGraph.mapStaticPasses[0][0].size() || GMRainWet.RGraph.mapDynamicPasses[0][0].size();
-		bool bForward_Shadows = GMRainWet.RGraph.mapStaticPasses[1][0].size() || GMRainWet.RGraph.mapDynamicPasses[1][0].size() || GMRainWet.RGraph.mapStaticSorted.Sorted.size() || GMRainWet.RGraph.mapDynamicSorted.Sorted.size();
+		bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
+		bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
 		if(bDeffered_Shadows || bForward_Shadows)
 		{
 			Target->phase_smap_direct(&RainLight, SE_SUN_RAIN_SMAP);
 			RCache.set_xform_world(Fidentity);
 			RCache.set_xform_view(Fidentity);
 			RCache.set_xform_project(RainLight.X.D.combine);
-			GMRainWet.r_dsgraph_render_graph(0);
+			dsgraph.r_dsgraph_render_graph(0);
 		}
 	}
 
@@ -237,4 +241,6 @@ void CRender::render_rain()
 	// Accumulate
 	Target->phase_rain();
 	Target->draw_rain(RainLight);
+
+	DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
 }

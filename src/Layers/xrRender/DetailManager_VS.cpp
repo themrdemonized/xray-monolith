@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "detailmanager.h"
+#include "r__dsgraph_manager.h"
 
 #ifdef _EDITOR
 #	include "igame_persistent.h"
@@ -177,7 +178,7 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render(u32 phase, light* L)
+void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 	// Render-prepare
@@ -211,22 +212,23 @@ void CDetailManager::hw_Render(u32 phase, light* L)
 	RCache.set_c(&*hwc_consts, scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient); // consts
 	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
 	RCache.set_c(&*hwc_wind, dir1); // wind-dir
-	hw_Render_dump(&*hwc_array, 1, 0, c_hdr, phase, L);
+	hw_Render_dump(&*hwc_array, 1, 0, c_hdr, phase, L, shadow_graph);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	RDEVICE.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
 	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
 	RCache.set_c(&*hwc_wind, dir2); // wind-dir
-	hw_Render_dump(&*hwc_array, 2, 0, c_hdr, phase, L);
+	hw_Render_dump(&*hwc_array, 2, 0, c_hdr, phase, L, shadow_graph);
 
 	// Still
 	RCache.set_c(&*hwc_s_consts, scale, scale, scale, 1.f);
 	RCache.set_c(&*hwc_s_xform, RDEVICE.mFullTransform);
-	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr, phase, L);
+	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr, phase, L, shadow_graph);
 }
 
-void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, u32 phase, light* L)
+void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, u32 phase,
+	light* L, CDSGraphManager* shadow_graph)
 {
 #if RENDER==R_R2
 	if (phase == CRender::PHASE_SMAP && var_id == 0)
@@ -288,7 +290,8 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 #if RENDER==R_R2
 					if (phase == CRender::PHASE_SMAP && L)
 					{
-						if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
+						CDSGraphManager& light_graph = shadow_graph ? *shadow_graph : L->GMLight;
+						if (!light_graph.is_sector_visible(RImplementation.pOutdoorSector))
 							continue;
 
 						if (L->position.distance_to_sqr(Instance.position) >= _sqr(L->range))
