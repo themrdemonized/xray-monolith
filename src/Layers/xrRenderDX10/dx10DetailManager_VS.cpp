@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../xrRender/DetailManager.h"
+#include "../xrRender/r__dsgraph_manager.h"
 
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
@@ -67,7 +68,7 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render(u32 phase, light* L)
+void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 	// Render-prepare
@@ -107,7 +108,7 @@ void CDetailManager::hw_Render(u32 phase, light* L)
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir1);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	1, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, phase, L);
+	hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, phase, L, shadow_graph);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	Device.fTimeGlobal*swing_current.speed);
@@ -116,14 +117,14 @@ void CDetailManager::hw_Render(u32 phase, light* L)
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir2);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	2, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, phase, L);
+	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, phase, L, shadow_graph);
 
 	// Still
 	consts.set(scale, scale, scale, 1.f);
 	//RCache.set_c			(&*hwc_s_consts,scale,		scale,		scale,				1.f);
 	//RCache.set_c			(&*hwc_s_xform,	Device.mFullTransform);
 	//hw_Render_dump			(&*hwc_s_array,	0, 1, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, phase, L);
+	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, phase, L, shadow_graph);
 
 	if (prev_frame != Device.dwFrame) 
 	{
@@ -141,7 +142,8 @@ void CDetailManager::hw_Render(u32 phase, light* L)
 }
 
 void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave, const Fvector4& wind, 
-									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, u32 phase, light* L)
+									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id,
+									u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	if (phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
@@ -297,7 +299,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
 						if (phase == CRender::PHASE_SMAP && L)
 						{
-							if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
+							CDSGraphManager& light_graph = shadow_graph ? *shadow_graph : L->GMLight;
+							if (!light_graph.is_sector_visible(RImplementation.pOutdoorSector))
 								continue;
 
 							if (L->position.distance_to_sqr(Instance.position) >= _sqr(L->range))

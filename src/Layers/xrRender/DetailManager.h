@@ -11,6 +11,8 @@
 #include "detailmodel.h"
 #include "light.h"
 
+class CDSGraphManager;
+
 #ifdef _EDITOR
 //.	#include	"ESceneClassList.h"
 	const int	dm_max_decompress	= 14;
@@ -239,11 +241,11 @@ public:
 	void hw_Load_Geom();
 	void hw_Load_Shaders();
 	void hw_Unload();
-	void hw_Render(u32 phase, light* L = nullptr);
+	void hw_Render(u32 phase, light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
 #if defined(USE_DX10) || defined(USE_DX11)
-	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, u32 phase, light* L = nullptr);
+	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, u32 phase, light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
 #else	//	USE_DX10
-	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, u32 phase, light* L = nullptr);
+	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, u32 phase, light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
 #endif	//	USE_DX10
 
 public:
