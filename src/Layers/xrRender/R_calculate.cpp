@@ -59,6 +59,10 @@ void CRender::Calculate()
 	m_rain_calculated = false;
 #endif
 
+	// Temporary broad barrier until Phase 8 adds narrower renderable synchronization.
+	// Scene gathering reads skeleton transforms prepared by the bones task.
+	Device.calculate_bones_tasks.wait();
+
 	// Transfer to global space to avoid deep pointer access
 	IRender_Target* T = getTarget();
 	float fov_factor = _sqr(90.f / Device.fFOV);

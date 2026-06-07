@@ -41,6 +41,13 @@ without repeating scene traversal or queue capture.
 Menu rendering, missing-world frames, skipped scene rendering, and the first
 frame after a device reset remain excluded from world calculation.
 
+`CalculateBonesThread` now runs in a dedicated
+`Device.calculate_bones_tasks` group. `CRender::Calculate()` waits only for
+that group before reading skeleton transforms during scene gathering. This
+prevents frame-rate-dependent HUD shadow flicker without serializing unrelated
+HUD, game, pre-render, and Lua GC tasks in `Device.secondary_tasks`. Narrow
+renderable synchronization can replace this temporary broad barrier in Phase 8.
+
 ## Sun Calculation
 
 Sun cascade work is split into two stages:
@@ -129,6 +136,8 @@ Completed source-level checks:
 - Rain calculation runs synchronously in `CRender::Calculate()`.
 - Rain calculation code has no `Target`, `RCache`, `HW`, device-context, or
   GPU resource access.
+- Renderer calculation waits for the dedicated skeleton update task before
+  gathering scene queues.
 - Sun calculation and submission use the same three retained pooled contexts.
 - Early returns, device reset, level unload, and renderer destruction release
   pending contexts.
