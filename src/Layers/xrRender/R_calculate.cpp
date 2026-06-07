@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../../xrEngine/customhud.h"
+#include "../../xrEngine/igame_persistent.h"
 
 float g_fSCREEN;
 
@@ -11,8 +12,54 @@ extern float r_ssaLOD_B;
 extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
 
+void CRender::calculate_main()
+{
+	PROF_EVENT("CRender::calculate_main");
+	Device.Statistic->RenderCALC.Begin();
+
+	GMBase.set_phase(PHASE_NORMAL);
+	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
+	GMBase.r_dsgraph_capture_static();
+	GMBase.r_dsgraph_capture_dynamic();
+	GMBase.r_dsgraph_capture_hud();
+
+	Device.Statistic->RenderCALC.End();
+}
+
+void CRender::discard_calculations()
+{
+#if RENDER == R_R3 || RENDER == R_R4
+	if (m_rain_calculation_pending)
+	{
+		rain_calculate_task.wait();
+		DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
+		m_rain_calculation_pending = false;
+	}
+#endif
+
+	if (m_sun_calculated)
+	{
+		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+		{
+			const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
+				CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
+			DSGraphPool.release_context(context_id);
+		}
+		m_sun_calculated = false;
+	}
+
+	GMBase.clear();
+}
+
 void CRender::Calculate()
 {
+	VERIFY(!m_sun_calculated);
+	m_sun_calculated = false;
+#if RENDER == R_R3 || RENDER == R_R4
+	VERIFY(!m_rain_calculation_pending);
+	m_rain_calculation_pending = false;
+#endif
+
 	// Transfer to global space to avoid deep pointer access
 	IRender_Target* T = getTarget();
 	float fov_factor = _sqr(90.f / Device.fFOV);
@@ -39,4 +86,48 @@ void CRender::Calculate()
 	}
 
 	Lights.Update();
+
+	const bool menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
+	IMainMenu* main_menu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : nullptr;
+	const bool skip_scene = main_menu ? main_menu->CanSkipSceneRendering() : false;
+	if (menu_pp || !(g_pGameLevel && g_hud) || skip_scene || m_bFirstFrameAfterReset)
+		return;
+
+	RImplementation.o.distortion = FALSE;
+	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	HOM.MT_RENDER();
+
+	calculate_main();
+
+	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
+	m_sun_calculated =
+		ps_r2_ls_flags.test(R2FLAG_SUN) &&
+		(u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS) &&
+		!o.sunstatic;
+#if RENDER == R_R4
+	m_sun_calculated = m_sun_calculated && !Core.ParamsData.test(ECoreParams::r4_dev);
+#endif
+
+	if (m_sun_calculated)
+		calculate_sun_cascades();
+
+#if RENDER == R_R3 || RENDER == R_R4
+	if (ps_r2_ls_flags.test(R3FLAG_DYN_WET_SURF))
+	{
+		float rain_factor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
+#if RENDER == R_R4
+		if (ps_ssfx_gloss_method != 0)
+			rain_factor = g_pGamePersistent->Environment().wetness_factor;
+#endif
+
+		if (rain_factor >= EPS_L)
+		{
+			DSGraphPool.allocate_context(
+				CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
+				{ true, false, false, false, true, false, false }, PHASE_SMAP);
+			m_rain_calculation_pending = true;
+			rain_calculate_task.run([this]() { calculate_rain(); });
+		}
+	}
+#endif
 }

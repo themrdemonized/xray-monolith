@@ -64,13 +64,13 @@ void CRender::init_cacades()
 	/// 	m_sun_cascades[m_sun_cascades.size()-1].size = 80;
 }
 
-void CRender::render_sun_cascades()
+void CRender::calculate_sun_cascades()
 {
 	VERIFY(m_sun_cascades.size() == 3);
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
-		const auto context_id = static_cast<CDSGraphManagerPool::ContextID>(
+		const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
 			CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
 		DSGraphPool.allocate_context(context_id, u32(0),
 			u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
@@ -83,25 +83,36 @@ void CRender::render_sun_cascades()
 		m_sun_cascades[m_sun_cascades.size() - 1].reset_chain = true;
 
 	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
-		render_sun_cascade(i);
+		calculate_sun_cascade(i);
 
 	if (b_need_to_render_sunshafts)
 		m_sun_cascades[m_sun_cascades.size() - 1].reset_chain = last_cascade_chain_mode;
+}
+
+void CRender::render_sun_cascades()
+{
+	VERIFY(m_sun_calculated);
+	VERIFY(m_sun_cascades.size() == 3);
+
+	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
+		render_sun_cascade(i);
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
-		const auto context_id = static_cast<CDSGraphManagerPool::ContextID>(
+		const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
 			CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
 		DSGraphPool.release_context(context_id);
 	}
+
+	m_sun_calculated = false;
 }
 
-void CRender::render_sun_cascade(u32 cascade_ind)
+void CRender::calculate_sun_cascade(u32 cascade_ind)
 {
-	PROF_EVENT("Render Cascade");
+	PROF_EVENT("Calculate Cascade");
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];
-	const auto context_id = static_cast<CDSGraphManagerPool::ContextID>(
+	const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
 		CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
 
@@ -306,16 +317,26 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 	// Begin SMAP-render
     {
-        PROF_EVENT("Render Cascade: SMAP traverse");
+        PROF_EVENT("Calculate Cascade: SMAP traverse");
         dsgraph.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
         dsgraph.r_dsgraph_capture(false, true);
     }
+}
+
+void CRender::render_sun_cascade(u32 cascade_ind)
+{
+	PROF_EVENT("Render Cascade");
+	light* fuckingsun = (light*)Lights.sun_adapted._get();
+	sun::cascade& cascade = m_sun_cascades[cascade_ind];
+	const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
+		CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
 
     // Finalize & Cleanup
     {
         PROF_EVENT("Render Cascade: SMAP Finalize");
 
-        fuckingsun->X.D.combine = cull_xform;
+        fuckingsun->X.D.combine = cascade.cull_xform;
 
         // Render shadow-map
         //. !!! We should clip based on shrinked frustum (again)

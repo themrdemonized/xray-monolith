@@ -39,9 +39,68 @@ The PR was merged by commit `904b374d4` and contains 22 authored commits, from `
 - Build a reusable context pool around `CDSGraphManager`.
 - Use the existing `xr_task_group` and PPL infrastructure instead of importing OpenXRay's `TaskManager`.
 - Preserve the existing `r2_mt` behavior for HOM and details.
-- Add separate `r2_mt_calculate` and dormant `r2_mt_render` controls.
+- Add `r2_mt_calculate` for the CPU calculation path.
+- Keep the upstream `r2_mt_render` compatibility control R4-only and dormant
+  in this PR; R2 and R3 must not acquire command-list state.
 - Preserve Monolith-specific SSFX, scope, water, cam-attached, second viewport, and render-queue behavior.
 - Replace embedded per-light and per-cascade graph managers only after pooled contexts are operational.
+
+## CPU And GPU Context Boundary
+
+Monolith has two distinct context concepts that must remain separate:
+
+- `CDSGraphManagerPool` owns CPU-side scene-gathering state and is valid for
+  R2, R3, and R4.
+- Deferred device contexts, backend caches, and command lists are a DX11/R4
+  feature and must not be stored in `CDSGraphManager` or
+  `CDSGraphManagerPool`.
+
+Use `CDSGraphManagerPool::GraphContextID` only for CPU graph slots. A future
+command-list implementation must introduce a separately named R4-only backend
+or command-context ID.
+
+Guard rules for the later command-list work:
+
+- Deferred-context, command-list, and other DX11 API code uses
+  `#if defined(USE_DX11)`. In the current build matrix this also identifies
+  R4, so combining it with `RENDER == R_R4` is redundant.
+- Use `#if RENDER == R_R4` only for renderer-generation behavior that does not
+  reference DX11 API types and is compiled where `RENDER` is already defined.
+- Files compiled only by `xrRenderPC_R4` may rely on their module boundary,
+  but DX11 API types should still be guarded explicitly.
+- Do not use `RENDER` to guard members in `HW.h`; renderer PCH files currently
+  include `HW.h` before defining `RENDER`.
+- R2 and R3 retain CPU multithreaded calculation but always submit through
+  their existing immediate rendering path.
+
+### Subsequent R4 Command-List Prerequisites
+
+The later deferred-context PR must not attach a D3D context directly to a
+`CDSGraphManager`. It should first:
+
+1. Pass a `CBackend&` through dsgraph render functions and visual render calls.
+   R2 and R3 always pass the existing immediate backend; R4 may select an
+   immediate or deferred backend.
+2. Remove direct `HW.pContext` access from backend runtime, state-manager,
+   constant-buffer, texture-binding, and render-target operations. Route those
+   calls through the selected R4 backend context.
+3. Give every R4 deferred backend independent mutable state:
+   - State-manager tracking.
+   - Shader-resource and sampler tracking.
+   - Constant caches and mapped constant-buffer state.
+   - Transform, tree, hemi, and object state.
+   - Dynamic vertex and index stream ownership or explicitly synchronized
+     allocation.
+4. Keep immutable D3D state-object caches shared only when their lookup and
+   creation paths are thread-safe.
+5. Finish command lists on worker contexts and execute them only on the R4
+   immediate context, in the original pass order.
+6. Keep resource creation, readback, immediate-only queries, and unsupported
+   deferred-context operations off worker recording threads.
+
+The relevant OpenXRay follow-up sequence includes removal of global `RCache`,
+removal of direct D3D11 context access, render-task introduction, backend
+separation, and only then parallel sun/rain command recording.
 
 ## Implementation Stages
 
@@ -69,7 +128,7 @@ Primary files:
 
 Upstream commits: `740af82e5`, `11162b5cf`
 
-- Introduce a `CDSGraphManager` context pool for R2, R3, and R4.
+- Introduce a CPU-only `CDSGraphManager` context pool for R2, R3, and R4.
 - Provide allocate, get, release, and reset operations.
 - Reserve one permanent immediate context and four worker contexts:
   - Three sun cascade contexts.
@@ -107,7 +166,9 @@ Upstream commits: `b671c70a3`, `3a0555423`
 - Ensure serial and parallel modes execute the same calculation functions.
 - Add:
   - `r2_mt_calculate`, range `0..1`.
-  - `r2_mt_render`, range `0..1`, initially unused.
+  - `r2_mt_render`, range `0..1`, only for R4/DX11 compatibility and initially
+    unused.
+- Do not add render-recording state or command-list task groups to R2 or R3.
 - Keep `r2_mt` controlling the existing HOM and detail calculation behavior.
 - Default the new calculation option to disabled until stabilization is complete.
 
@@ -286,9 +347,11 @@ Adapt OpenXRay/xray-16@543b7e6b7 for Monolith's IDSGraphManager API.
 
 ## Out of Scope
 
-- Deferred Direct3D command-list recording and execution.
+- Deferred Direct3D command-list recording and execution. When implemented by
+  the subsequent PR, this is R4/DX11-only.
 - Parallel writes into a single dsgraph's queue containers.
 - Replacing PPL with OpenXRay's task scheduler.
 - Unrelated renderer refactors.
-- Enabling `r2_mt_render`.
+- Enabling `r2_mt_render` on R4, or exposing it as an effective option on R2
+  and R3.
 

@@ -83,7 +83,7 @@ void CDSGraphManagerPool::destroy()
 }
 
 CDSGraphManager& CDSGraphManagerPool::allocate_context(
-	ContextID context_id, u32 options, u32 doptions,
+	GraphContextID context_id, u32 options, u32 doptions,
 	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
 {
 	verify_context_id(context_id);
@@ -98,7 +98,7 @@ CDSGraphManager& CDSGraphManagerPool::allocate_context(
 	return context;
 }
 
-CDSGraphManager& CDSGraphManagerPool::get_context(ContextID context_id)
+CDSGraphManager& CDSGraphManagerPool::get_context(GraphContextID context_id)
 {
 	verify_context_id(context_id);
 	VERIFY(context_id == ContextImmediate || m_initialized);
@@ -106,7 +106,7 @@ CDSGraphManager& CDSGraphManagerPool::get_context(ContextID context_id)
 	return m_contexts[context_id];
 }
 
-void CDSGraphManagerPool::reset_context(ContextID context_id)
+void CDSGraphManagerPool::reset_context(GraphContextID context_id)
 {
 	verify_context_id(context_id);
 	VERIFY(m_initialized);
@@ -115,7 +115,7 @@ void CDSGraphManagerPool::reset_context(ContextID context_id)
 	m_contexts[context_id].clear();
 }
 
-void CDSGraphManagerPool::release_context(ContextID context_id)
+void CDSGraphManagerPool::release_context(GraphContextID context_id)
 {
 	verify_context_id(context_id);
 	VERIFY(m_initialized);
@@ -135,13 +135,13 @@ void CDSGraphManagerPool::reset_all()
 	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
 	{
 		if (m_allocated[context_id])
-			release_context(static_cast<ContextID>(context_id));
+			release_context(static_cast<GraphContextID>(context_id));
 	}
 
 	reset_context(ContextImmediate);
 }
 
-void CDSGraphManagerPool::verify_context_id(ContextID context_id) const
+void CDSGraphManagerPool::verify_context_id(GraphContextID context_id) const
 {
 	VERIFY(context_id < ContextCount);
 }

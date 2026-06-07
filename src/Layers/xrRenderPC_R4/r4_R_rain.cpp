@@ -27,24 +27,10 @@ static int facetable[6][4] = {
 };
 
 //////////////////////////////////////////////////////////////////////////
-void CRender::render_rain()
+void CRender::calculate_rain()
 {
-	//return;
-	float fRainFactor = 0;
-	if (ps_ssfx_gloss_method == 0)
-		fRainFactor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
-	else
-		fRainFactor = g_pGamePersistent->Environment().wetness_factor;
-
-	if (fRainFactor < EPS_L) return;
-
-	PIX_EVENT(render_rain);
-
-	CDSGraphManager& dsgraph = DSGraphPool.allocate_context(
-		CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
-		{ true, false, false, false, true, false, false }, PHASE_SMAP);
-
-	D3DXMATRIX m_LightViewProj;
+	PROF_EVENT("CRender::calculate_rain");
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(CDSGraphManagerPool::ContextAuxiliary);
 
 	//	Use light as placeholder for rain data.
 	// нет необходимости создавать каждый кадр структуру размером почти в киллобайт на стеке.
@@ -110,11 +96,6 @@ void CRender::render_rain()
 		}
 		//hull.compute_caster_model	(cull_planes,fuckingsun->direction);
 		hull.compute_caster_model(cull_planes, RainLight.direction);
-#ifdef	_DEBUG
-		for (u32 it=0; it<cull_planes.size(); it++)
-			Target->dbg_addplane(cull_planes[it], 0xffffffff);
-#endif
-
 		// COP - 100 km away
 		rainwet_cull_COP.mad(Device.vCameraPosition, RainLight.direction, -tweak_rain_COP_initial_offs);
 		rainwet_cull_COP.x += fBoundingSphereRadius * Device.vCameraDirection.x;
@@ -216,6 +197,17 @@ void CRender::render_rain()
 
 	// Finalize & Cleanup
 	RainLight.X.D.combine = rainwet_cull_xform;
+}
+
+void CRender::render_rain()
+{
+	VERIFY(m_rain_calculation_pending);
+	rain_calculate_task.wait();
+
+	PIX_EVENT(render_rain);
+
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(CDSGraphManagerPool::ContextAuxiliary);
+	light& RainLight = *Lights.rain_light;
 
 	// Render shadow-map
 	//. !!! We should clip based on shrinked frustum (again)
@@ -247,4 +239,5 @@ void CRender::render_rain()
 	Target->draw_rain(RainLight);
 
 	DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
+	m_rain_calculation_pending = false;
 }

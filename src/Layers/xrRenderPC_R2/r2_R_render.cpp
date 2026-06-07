@@ -60,6 +60,7 @@ void CRender::Render()
 	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
 	if (_menu_pp)
 	{
+		discard_calculations();
 		render_menu();
 		return;
 	};
@@ -67,10 +68,15 @@ void CRender::Render()
 	IMainMenu* pMainMenu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : 0;
 	bool bMenu = pMainMenu ? pMainMenu->CanSkipSceneRendering() : false;
 
-	if (!(g_pGameLevel && g_hud) || bMenu) return;
+	if (!(g_pGameLevel && g_hud) || bMenu)
+	{
+		discard_calculations();
+		return;
+	}
 
 	if (m_bFirstFrameAfterReset)
 	{
+		discard_calculations();
 		for (light* L : v_all_lights)//critical!!!
 			L->m_moving_frames = 0;
 
@@ -80,26 +86,7 @@ void CRender::Render()
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
-	// Configure
-	RImplementation.o.distortion = FALSE; // disable distorion
-	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
-	BOOL bSUN = ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS);
-	if (o.sunstatic) bSUN = FALSE;
-	// Msg						("sstatic: %s, sun: %s",o.sunstatic?"true":"false", bSUN?"true":"false");
-
-	// HOM
-	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-    HOM.MT_RENDER();
-
 	Target->phase_scene_prepare();
-
-	//******* Main calc - DEFERRER RENDERER
-	// Main calc
-	Device.Statistic->RenderCALC.Begin();
-	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
-	GMBase.r_dsgraph_capture(false, true);
-	GMBase.r_dsgraph_capture_hud();
-	Device.Statistic->RenderCALC.End();
 
 	if (ps_r2_ls_flags.test(R2FLAG_TERRAIN_PREPASS))
 	{
@@ -141,7 +128,7 @@ void CRender::Render()
 	}
 
 	// Directional light - fucking sun
-	if (bSUN)
+	if (m_sun_calculated)
 	{
 		RImplementation.stats.l_visible ++;
 		render_sun_cascades();

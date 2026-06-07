@@ -10,8 +10,9 @@ Upstream references:
 - `740af82e5` (`Added contexts pool`)
 - `11162b5cf` (`Separate contexts`)
 
-The implementation keeps OpenXRay's fixed context-slot and explicit lifetime
+The implementation keeps OpenXRay's fixed graph-slot and explicit lifetime
 model while adapting the pool to Monolith's full `CDSGraphManager` objects.
+These are CPU scene-gathering contexts, not Direct3D device contexts.
 
 ## Pool Layout
 
@@ -38,6 +39,9 @@ into R2, R3, and R4, matching the scope of the multithreaded renderer work.
 - `release_context()`
 - `reset_all()`
 - `get_immediate_context()`
+
+Its slot type is named `GraphContextID` to keep it distinct from the future
+R4-only DX11 deferred-context and command-list IDs.
 
 Allocation configures the selected manager's culling options, spatial types,
 render masks, and phase. Release clears transient graph data and restores an
@@ -83,9 +87,10 @@ The worker slots are now used by the serial renderer paths introduced by the
 - Shadowed local lights lease `ContextAuxiliary` one light at a time after rain
   and sun submission have completed.
 
-These remain CPU-side dsgraph contexts. All `RCache` and Direct3D work still
-runs on the existing render thread; no deferred device contexts or command
-lists are created.
+These remain CPU-side dsgraph contexts for R2, R3, and R4. All `RCache` and
+Direct3D work still runs on the existing render thread; no deferred device
+contexts or command lists are created. Future DX11 recording state must live
+outside this pool and be compiled only for R4.
 
 The serial execution order permits the auxiliary slot to be reused:
 

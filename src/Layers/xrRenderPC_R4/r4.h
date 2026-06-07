@@ -189,6 +189,8 @@ public:
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 	xr_vector<sun::cascade> m_sun_cascades;
+	bool m_sun_calculated = false;
+	bool m_rain_calculation_pending = false;
 
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
@@ -201,7 +203,11 @@ public:
 		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
-	xr_task_group												main_task_static, main_task_dynamic, sun_cascades_task, raimwet_task;
+	// CPU scene gathering only. Future DX11 command recording uses separate tasks.
+	xr_task_group main_calculate_static_task;
+	xr_task_group main_calculate_dynamic_task;
+	xr_task_group sun_calculate_task;
+	xr_task_group rain_calculate_task;
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -224,8 +230,13 @@ public:
 	void render_indirect(light* L);
 	void render_lights(light_Package& LP);
 	void render_menu();
+	void calculate_main();
+	void discard_calculations();
+	void calculate_rain();
 	void render_rain();
 
+	void calculate_sun_cascade(u32 cascade_ind);
+	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
