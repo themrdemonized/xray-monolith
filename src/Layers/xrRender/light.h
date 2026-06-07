@@ -18,6 +18,8 @@ class light :
 	public IRender_Light
 {
 public:
+	static constexpr u32 DirectionalDataCount = 3;
+
 	struct
 	{
 		u32 type : 4;
@@ -120,7 +122,7 @@ public:
 			s32							minX,maxX	;
 			s32							minY,maxY	;
 			BOOL						transluent	;
-		}	D;
+		}	D[DirectionalDataCount];
 		struct		_P		{
 			Fmatrix						world		;
 			Fmatrix						view		;

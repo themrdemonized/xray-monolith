@@ -7,6 +7,11 @@
 
 constexpr float tweak_COP_initial_offs = 1200.f;
 
+static_assert(SE_SUN_NEAR == 0);
+static_assert(SE_SUN_MIDDLE == 1);
+static_assert(SE_SUN_FAR == 2);
+static_assert(light::DirectionalDataCount == SE_SUN_FAR + 1);
+
 float OLES_SUN_LIMIT_27_01_07 = 100.f;
 
 //////////////////////////////////////////////////////////////////////////
@@ -41,7 +46,7 @@ Fvector3 wform(Fmatrix& m, Fvector3 const& v)
 
 void CRender::init_cacades()
 {
-	u32 cascade_count = 3;
+	u32 cascade_count = light::DirectionalDataCount;
 	m_sun_cascades.resize(cascade_count);
 
 	float fBias = -0.0000025f;
@@ -66,7 +71,7 @@ void CRender::init_cacades()
 
 void CRender::calculate_sun_cascades()
 {
-	VERIFY(m_sun_cascades.size() == 3);
+	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
@@ -92,7 +97,7 @@ void CRender::calculate_sun_cascades()
 void CRender::render_sun_cascades()
 {
 	VERIFY(m_sun_calculated);
-	VERIFY(m_sun_cascades.size() == 3);
+	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
 	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
 		render_sun_cascade(i);
@@ -110,6 +115,7 @@ void CRender::render_sun_cascades()
 void CRender::calculate_sun_cascade(u32 cascade_ind)
 {
 	PROF_EVENT("Calculate Cascade");
+	VERIFY(cascade_ind < light::DirectionalDataCount);
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];
 	const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
@@ -305,10 +311,11 @@ void CRender::calculate_sun_cascade(u32 cascade_ind)
 			cascade.xform = cull_xform;
 
 			s32 limit = o.smapsize - 1;
-			fuckingsun->X.D.minX = 0;
-			fuckingsun->X.D.maxX = limit;
-			fuckingsun->X.D.minY = 0;
-			fuckingsun->X.D.maxY = limit;
+			fuckingsun->X.D[cascade_ind].minX = 0;
+			fuckingsun->X.D[cascade_ind].maxX = limit;
+			fuckingsun->X.D[cascade_ind].minY = 0;
+			fuckingsun->X.D[cascade_ind].maxY = limit;
+			fuckingsun->X.D[cascade_ind].combine = cull_xform;
 
 			// full-xform
 			FPU::m24r();
@@ -336,8 +343,6 @@ void CRender::render_sun_cascade(u32 cascade_ind)
     {
         PROF_EVENT("Render Cascade: SMAP Finalize");
 
-        fuckingsun->X.D.combine = cascade.cull_xform;
-
         // Render shadow-map
         //. !!! We should clip based on shrinked frustum (again)
         {
@@ -348,7 +353,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
                 RCache.set_xform_world(Fidentity);
                 RCache.set_xform_view(Fidentity);
-                RCache.set_xform_project(fuckingsun->X.D.combine);
+                RCache.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
                 dsgraph.r_dsgraph_render_graph(0);
 
                 if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
@@ -357,10 +362,10 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                     Details->Render(dsgraph.get_phase());
                 }
 
-                fuckingsun->X.D.transluent = FALSE;
+                fuckingsun->X.D[cascade_ind].transluent = FALSE;
                 if (bForward_Shadows)
                 {
-                    fuckingsun->X.D.transluent = TRUE;
+                    fuckingsun->X.D[cascade_ind].transluent = TRUE;
                     Target->phase_smap_direct_tsh(fuckingsun, SE_SUN_FAR);
                     dsgraph.r_dsgraph_render_graph(1);			// normal level, secondary priority
                     dsgraph.r_dsgraph_render_sorted();			// strict-sorted geoms

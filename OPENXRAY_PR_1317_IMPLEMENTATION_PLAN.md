@@ -145,6 +145,8 @@ Upstream commits: `5ee5df4fe`, `d7b055e3d`, `1db605ca9`
 - Move main traversal and queue capture from `r*_R_render.cpp` into `CRender::Calculate`.
 - Split rain calculations from rain GPU submission.
 - Split cascade transform and scene-gather calculations from sun shadow-map rendering.
+- Expand directional-light render data to three slots so near, middle, and far
+  cascades retain independent transforms and viewport state.
 - Keep all Direct3D calls and `RCache` access on the render thread.
 
 Primary files:

@@ -52,6 +52,11 @@ Sun cascade work is split into two stages:
 - `render_sun_cascades()` submits shadow maps and lighting in near, middle,
   and far order, then releases all three contexts.
 
+`light::X.D` now contains three directional-data slots. Sun cascade indices
+match `SE_SUN_NEAR`, `SE_SUN_MIDDLE`, and `SE_SUN_FAR`, so calculation stores
+each cascade transform independently and accumulation reads the matching slot.
+Rain and legacy single-directional paths use slot zero.
+
 All GPU submission and `RCache` operations remain in the render stage.
 Cascade calculation remains sequential because the current ray chain feeds
 each cascade into the next one. Parallel cascade gathering is reserved for
