@@ -29,11 +29,10 @@ void CRender::calculate_main()
 void CRender::discard_calculations()
 {
 #if RENDER == R_R3 || RENDER == R_R4
-	if (m_rain_calculation_pending)
+	if (m_rain_calculated)
 	{
-		rain_calculate_task.wait();
 		DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
-		m_rain_calculation_pending = false;
+		m_rain_calculated = false;
 	}
 #endif
 
@@ -56,8 +55,8 @@ void CRender::Calculate()
 	VERIFY(!m_sun_calculated);
 	m_sun_calculated = false;
 #if RENDER == R_R3 || RENDER == R_R4
-	VERIFY(!m_rain_calculation_pending);
-	m_rain_calculation_pending = false;
+	VERIFY(!m_rain_calculated);
+	m_rain_calculated = false;
 #endif
 
 	// Transfer to global space to avoid deep pointer access
@@ -100,16 +99,19 @@ void CRender::Calculate()
 	calculate_main();
 
 	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
-	m_sun_calculated =
+	bool calculate_sun =
 		ps_r2_ls_flags.test(R2FLAG_SUN) &&
 		(u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS) &&
 		!o.sunstatic;
 #if RENDER == R_R4
-	m_sun_calculated = m_sun_calculated && !Core.ParamsData.test(ECoreParams::r4_dev);
+	calculate_sun = calculate_sun && !Core.ParamsData.test(ECoreParams::r4_dev);
 #endif
 
-	if (m_sun_calculated)
+	if (calculate_sun)
+	{
 		calculate_sun_cascades();
+		m_sun_calculated = true;
+	}
 
 #if RENDER == R_R3 || RENDER == R_R4
 	if (ps_r2_ls_flags.test(R3FLAG_DYN_WET_SURF))
@@ -125,8 +127,8 @@ void CRender::Calculate()
 			DSGraphPool.allocate_context(
 				CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP);
-			m_rain_calculation_pending = true;
-			rain_calculate_task.run([this]() { calculate_rain(); });
+			calculate_rain();
+			m_rain_calculated = true;
 		}
 	}
 #endif
