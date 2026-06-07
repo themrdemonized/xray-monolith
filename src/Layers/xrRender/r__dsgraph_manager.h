@@ -151,7 +151,9 @@ public:
 class CDSGraphManagerPool
 {
 public:
-	enum ContextID : u32
+	// CPU-side scene graph contexts. These IDs must never identify D3D device
+	// contexts or command lists; DX11 recording belongs to an R4-only layer.
+	enum GraphContextID : u32
 	{
 		ContextImmediate = 0,
 		ContextSunCascade0,
@@ -170,17 +172,17 @@ public:
 	void initialize();
 	void destroy();
 
-	CDSGraphManager& allocate_context(ContextID context_id, u32 options, u32 doptions,
+	CDSGraphManager& allocate_context(GraphContextID context_id, u32 options, u32 doptions,
 		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
-	CDSGraphManager& get_context(ContextID context_id);
-	void reset_context(ContextID context_id);
-	void release_context(ContextID context_id);
+	CDSGraphManager& get_context(GraphContextID context_id);
+	void reset_context(GraphContextID context_id);
+	void release_context(GraphContextID context_id);
 	void reset_all();
 
 	IC CDSGraphManager& get_immediate_context() { return get_context(ContextImmediate); }
 
 private:
-	void verify_context_id(ContextID context_id) const;
+	void verify_context_id(GraphContextID context_id) const;
 	void verify_worker_contexts_released() const;
 
 	CDSGraphManager m_contexts[ContextCount];

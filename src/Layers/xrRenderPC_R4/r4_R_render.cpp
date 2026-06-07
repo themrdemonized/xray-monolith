@@ -69,6 +69,7 @@ void CRender::Render()
 	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
 	if (_menu_pp)
 	{
+		discard_calculations();
 		render_menu();
 		return;
 	};
@@ -79,12 +80,14 @@ void CRender::Render()
 	if (!(g_pGameLevel && g_hud)
 		|| bMenu)
 	{
+		discard_calculations();
 		Target->u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 		return;
 	}
 
 	if (m_bFirstFrameAfterReset)
 	{
+		discard_calculations();
 		for (light* L : v_all_lights)//critical!!!
 			L->m_moving_frames = 0;
 
@@ -93,17 +96,6 @@ void CRender::Render()
 	}
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
-
-	// Configure
-	RImplementation.o.distortion = FALSE; // disable distorion
-	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
-	BOOL bSUN = ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b)>EPS) && !Core.ParamsData.test(ECoreParams::r4_dev);
-	if (o.sunstatic) bSUN = FALSE;
-	// Msg						("sstatic: %s, sun: %s",o.sunstatic?;"true":"false", bSUN?"true":"false");
-
-	// HOM
-	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-    HOM.MT_RENDER();
 
 	Target->phase_scene_prepare();
 
@@ -121,10 +113,6 @@ void CRender::Render()
 		// Reset Depth
 		HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH, 1.0f, 0);
 	}*/
-
-    GMBase.traverse(RImplementation.pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
-    GMBase.r_dsgraph_capture_static();
-    GMBase.r_dsgraph_capture_dynamic();
 
     if (RImplementation.o.ssfx_motionvectors)
     {
@@ -182,7 +170,6 @@ void CRender::Render()
 		PIX_EVENT(DEFER_PART1_SPLIT);
 		// level
 		Target->phase_scene_begin();
-		GMBase.r_dsgraph_capture_hud();
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true,true);
 		if (Details) Details->Render(GMBase.get_phase());
@@ -206,7 +193,7 @@ void CRender::Render()
 	}
 
 	//	TODO: DX10: Implement DX10 rain.
-	if (ps_r2_ls_flags.test(R3FLAG_DYN_WET_SURF))
+	if (m_rain_calculation_pending)
 	{
 		PIX_EVENT(DEFER_RAIN);
 		render_rain();
@@ -264,7 +251,7 @@ void CRender::Render()
 	}
 
 	// Directional light - fucking sun
-	if (bSUN) //bSUN && Device.dwFrame & 1 --Delayed sun update. Worth to check it in future
+	if (m_sun_calculated) //bSUN && Device.dwFrame & 1 --Delayed sun update. Worth to check it in future
 	{
 		PIX_EVENT(DEFER_SUN);
 		RImplementation.stats.l_visible ++;
