@@ -193,7 +193,7 @@ void CRender::Render()
 	}
 
 	//	TODO: DX10: Implement DX10 rain.
-	if (m_rain_calculation_pending)
+	if (m_rain_calculated)
 	{
 		PIX_EVENT(DEFER_RAIN);
 		render_rain();

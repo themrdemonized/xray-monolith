@@ -13,8 +13,7 @@ Upstream references:
 - `1db605ca9` (`Decoupled sun rendering`)
 
 The implementation follows the upstream calculation/submission split while
-adapting ownership to Monolith's `CDSGraphManagerPool` and existing
-`xr_task_group` members.
+adapting ownership to Monolith's `CDSGraphManagerPool`.
 
 The split is intentionally renderer-agnostic CPU groundwork. R2 and R3 keep
 their immediate GPU submission paths; only a later R4/DX11 implementation may
@@ -71,29 +70,29 @@ R3 and R4 rain work is split into:
 - `render_rain()`: shadow-map submission, transform restoration, and wet
   surface drawing.
 
-`CRender::Calculate()` leases `ContextAuxiliary` and schedules
-`calculate_rain()` on `rain_calculate_task`. The render thread continues
-through early main-scene submission and waits for that task only when it
-reaches the rain pass.
+`CRender::Calculate()` leases `ContextAuxiliary` and runs `calculate_rain()`
+synchronously after main and sun CPU gathering. `render_rain()` later consumes
+the prepared graph and releases the auxiliary context. Rain task scheduling is
+deferred until the explicit scheduling phase so this stage has no additional
+rain worker alongside the engine's separate `CEffect_Rain::UpdateItems()` task.
 
-The rain worker does not access `Target`, `RCache`, `HW`, device contexts, or
-GPU resources. It only uses CPU-side D3DX matrix math. Debug-plane submission
-was removed from the worker path because it mutates renderer target state.
-
-Rain is launched after main and sun CPU gathering. This provides useful
-overlap with GPU submission without introducing concurrent main/sun scene
-gathering before the visibility and renderable synchronization stages are
-implemented.
+The calculation stage does not access `Target`, `RCache`, `HW`, device
+contexts, or GPU resources. Debug-plane submission was removed from it because
+that mutates renderer target state.
 
 ## Context Lifetime
 
 Prepared work is tracked with:
 
 - `m_sun_calculated`
-- `m_rain_calculation_pending`
+- `m_rain_calculated`
 
-`discard_calculations()` waits for pending rain work, releases every leased
-worker context, and clears transient immediate-context queues. It is used by:
+Sun eligibility is evaluated separately in `CRender::Calculate()`;
+`m_sun_calculated` becomes true only after all cascade graph contexts have
+been prepared.
+
+`discard_calculations()` releases every retained graph context and clears
+transient immediate-context queues. It is used by:
 
 - Render early-return paths.
 - Device reset.
@@ -109,6 +108,7 @@ starting while work from the previous frame is still pending.
 This phase does not yet:
 
 - Run main gathering on a task group.
+- Run rain gathering on a task group.
 - Run sun cascades concurrently.
 - Add `r2_mt_calculate` or `r2_mt_render`.
 - Parallelize static and dynamic main gathering.
@@ -126,10 +126,9 @@ Completed source-level checks:
 - Main traversal and static, dynamic, and HUD capture occur only in
   `CRender::Calculate()`.
 - R2, R3, and R4 render loops consume the prepared main queues.
-- Rain calculation uses `rain_calculate_task` and waits at the rain submission
-  point.
-- Rain worker code has no `Target`, `RCache`, `HW`, device-context, or GPU
-  resource access.
+- Rain calculation runs synchronously in `CRender::Calculate()`.
+- Rain calculation code has no `Target`, `RCache`, `HW`, device-context, or
+  GPU resource access.
 - Sun calculation and submission use the same three retained pooled contexts.
 - Early returns, device reset, level unload, and renderer destruction release
   pending contexts.

@@ -190,7 +190,7 @@ public:
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 	xr_vector<sun::cascade> m_sun_cascades;
 	bool m_sun_calculated = false;
-	bool m_rain_calculation_pending = false;
+	bool m_rain_calculated = false;
 
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
@@ -207,7 +207,6 @@ public:
 	xr_task_group main_calculate_static_task;
 	xr_task_group main_calculate_dynamic_task;
 	xr_task_group sun_calculate_task;
-	xr_task_group rain_calculate_task;
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
