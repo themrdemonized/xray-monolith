@@ -17,10 +17,10 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 	//if (SE_SUN_NEAR==sub_phase)			{
 	// optimized clear
 	//	D3DRECT		R;
-	//	R.x1		= L->X.D.minX;
-	//	R.x2		= L->X.D.maxX;
-	//	R.y1		= L->X.D.minY;
-	//	R.y2		= L->X.D.maxY;
+	//	R.x1		= L->X.D[0].minX;
+	//	R.x2		= L->X.D[0].maxX;
+	//	R.y1		= L->X.D[0].minY;
+	//	R.y2		= L->X.D[0].maxY;
 	//	CHK_DX							(HW.pDevice->Clear( 1L, &R,	  D3DCLEAR_ZBUFFER,	0xFFFFFFFF, 1.0f, 0L));
 	//} else {
 	// full-clear
@@ -35,9 +35,9 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 	else
 	{
 		D3D_VIEWPORT VP = {
-			(float)L->X.D.minX, (float)L->X.D.minY,
-			(float)(L->X.D.maxX - L->X.D.minX),
-			(float)(L->X.D.maxY - L->X.D.minY),
+			(float)L->X.D[0].minX, (float)L->X.D[0].minY,
+			(float)(L->X.D[0].maxX - L->X.D[0].minX),
+			(float)(L->X.D[0].maxY - L->X.D[0].minY),
 			0, 1
 		};
 		//CHK_DX								(HW.pDevice->SetViewport(&VP));

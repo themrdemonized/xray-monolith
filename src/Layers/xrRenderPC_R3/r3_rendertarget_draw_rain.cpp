@@ -84,14 +84,14 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		float fBias = -0.0001;
 		float smapsize = float(RImplementation.o.smapsize);
 		float fTexelOffs = (.5f / smapsize);
-		//		float			view_dimX			= float(RainSetup.X.D.maxX-RainSetup.X.D.minX-2)/smapsize;
-		//		float			view_dimY			= float(RainSetup.X.D.maxX-RainSetup.X.D.minX-2)/smapsize;
-		//		float			view_sx				= float(RainSetup.X.D.minX+1)/smapsize;
-		//		float			view_sy				= float(RainSetup.X.D.minY+1)/smapsize;
-		float view_dimX = float(RainSetup.X.D.maxX - RainSetup.X.D.minX) / smapsize;
-		float view_dimY = float(RainSetup.X.D.maxX - RainSetup.X.D.minX) / smapsize;
-		float view_sx = float(RainSetup.X.D.minX) / smapsize;
-		float view_sy = float(RainSetup.X.D.minY) / smapsize;
+		//		float			view_dimX			= float(RainSetup.X.D[0].maxX-RainSetup.X.D[0].minX-2)/smapsize;
+		//		float			view_dimY			= float(RainSetup.X.D[0].maxX-RainSetup.X.D[0].minX-2)/smapsize;
+		//		float			view_sx				= float(RainSetup.X.D[0].minX+1)/smapsize;
+		//		float			view_sy				= float(RainSetup.X.D[0].minY+1)/smapsize;
+		float view_dimX = float(RainSetup.X.D[0].maxX - RainSetup.X.D[0].minX) / smapsize;
+		float view_dimY = float(RainSetup.X.D[0].maxX - RainSetup.X.D[0].minX) / smapsize;
+		float view_sx = float(RainSetup.X.D[0].minX) / smapsize;
+		float view_sy = float(RainSetup.X.D[0].minY) / smapsize;
 		Fmatrix m_TexelAdjust =
 		{
 			view_dimX / 2.f, 0.0f, 0.0f, 0.0f,
@@ -107,7 +107,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		Fmatrix m_shadow;
 		{
 			Fmatrix xf_project;
-			xf_project.mul(m_TexelAdjust, RainSetup.X.D.combine);
+			xf_project.mul(m_TexelAdjust, RainSetup.X.D[0].combine);
 			m_shadow.mul(xf_project, Device.mInvView);
 
 			FPU::m24r();
@@ -135,7 +135,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		// shadow xform
 		Fmatrix				m_shadow;
 		{
-			Fmatrix			xf_project;		xf_project.mul		(m_TexelAdjust,RainSetup.X.D.combine);
+			Fmatrix			xf_project;		xf_project.mul		(m_TexelAdjust,RainSetup.X.D[0].combine);
 			m_shadow.mul	(xf_project,	xf_invview);
 
 			FPU::m24r		();

@@ -181,7 +181,7 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 		Fmatrix m_shadow;
 		{
 			Fmatrix xf_project;
-			xf_project.mul(m_TexelAdjust, fuckingsun->X.D.combine);
+			xf_project.mul(m_TexelAdjust, fuckingsun->X.D[0].combine);
 			m_shadow.mul(xf_project, Device.mInvView);
 
 			// tsm-bias
@@ -343,6 +343,8 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 
 void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias)
 {
+	VERIFY(sub_phase < light::DirectionalDataCount);
+
 	// Choose normal code-path or filtered
 	phase_accumulator();
 	if (RImplementation.o.sunfilter)
@@ -494,7 +496,7 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 		Fmatrix m_shadow;
 		{
 			Fmatrix xf_project;
-			xf_project.mul(m_TexelAdjust, fuckingsun->X.D.combine);
+			xf_project.mul(m_TexelAdjust, fuckingsun->X.D[sub_phase].combine);
 			m_shadow.mul(xf_project, Device.mInvView);
 
 			// tsm-bias
@@ -957,7 +959,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 		{
 			FPU::m64r();
 			Fmatrix xf_project;
-			xf_project.mul(m_TexelAdjust, fuckingsun->X.D.combine);
+			xf_project.mul(m_TexelAdjust, fuckingsun->X.D[0].combine);
 			m_shadow.mul(xf_project, Device.mInvView);
 
 			// tsm-bias

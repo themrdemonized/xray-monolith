@@ -182,10 +182,10 @@ void CRender::calculate_rain()
 		adjust.translate(diff);
 		rainwet_cull_xform.mulA_44(adjust);
 
-		RainLight.X.D.minX = 0;
-		RainLight.X.D.maxX = limit;
-		RainLight.X.D.minY = 0;
-		RainLight.X.D.maxY = limit;
+		RainLight.X.D[0].minX = 0;
+		RainLight.X.D[0].maxX = limit;
+		RainLight.X.D[0].minY = 0;
+		RainLight.X.D[0].maxY = limit;
 
 		// full-xform
 		FPU::m24r();
@@ -196,7 +196,7 @@ void CRender::calculate_rain()
 	dsgraph.r_dsgraph_capture_static();
 
 	// Finalize & Cleanup
-	RainLight.X.D.combine = rainwet_cull_xform;
+	RainLight.X.D[0].combine = rainwet_cull_xform;
 }
 
 void CRender::render_rain()
@@ -219,7 +219,7 @@ void CRender::render_rain()
 			Target->phase_smap_direct(&RainLight, SE_SUN_RAIN_SMAP);
 			RCache.set_xform_world(Fidentity);
 			RCache.set_xform_view(Fidentity);
-			RCache.set_xform_project(RainLight.X.D.combine);
+			RCache.set_xform_project(RainLight.X.D[0].combine);
 			dsgraph.r_dsgraph_render_graph(0);
 		}
 	}
