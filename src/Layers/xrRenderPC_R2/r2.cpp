@@ -357,7 +357,7 @@ void CRender::create()
 
 	//rmNormal					();
 
-	GMBase.initialize();
+	DSGraphPool.initialize();
 
 	Device.ModelDefferClear = xr_make_delegate(Models, &CModelPool::DeleteQueuedDeffer);
 }
@@ -365,7 +365,7 @@ void CRender::create()
 void CRender::destroy()
 {
 	m_bMakeAsyncSS = false;
-	GMBase.destroy();
+	DSGraphPool.destroy();
 
 	HWOCC.occq_destroy();
 	xr_delete(Models);

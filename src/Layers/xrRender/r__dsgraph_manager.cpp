@@ -38,6 +38,122 @@ const PortalTraverseDebugStats& PortalTraverseDbg_Peek()
 	return g_portal_traverse_dbg_stats;
 }
 
+void CDSGraphManager::configure(u32 options, u32 doptions, const bool* mask, u32 phase)
+{
+	i_options = options;
+	i_doptions = doptions;
+	i_phase = phase;
+	std::fill(i_mask, i_mask + fl_max, false);
+	std::copy(mask, mask + ConfigMaskCount, i_mask);
+}
+
+CDSGraphManagerPool::CDSGraphManagerPool(
+	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	m_contexts[ContextImmediate].configure(options, doptions, mask, phase);
+	m_allocated[ContextImmediate] = true;
+}
+
+CDSGraphManagerPool::~CDSGraphManagerPool()
+{
+	VERIFY(!m_initialized);
+	verify_worker_contexts_released();
+}
+
+void CDSGraphManagerPool::initialize()
+{
+	VERIFY(!m_initialized);
+	verify_worker_contexts_released();
+
+	for (u32 context_id = 0; context_id < ContextCount; ++context_id)
+		m_contexts[context_id].initialize();
+
+	m_initialized = true;
+}
+
+void CDSGraphManagerPool::destroy()
+{
+	VERIFY(m_initialized);
+	reset_all();
+
+	for (u32 context_id = 0; context_id < ContextCount; ++context_id)
+		m_contexts[context_id].destroy();
+
+	m_initialized = false;
+}
+
+CDSGraphManager& CDSGraphManagerPool::allocate_context(
+	ContextID context_id, u32 options, u32 doptions,
+	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	verify_context_id(context_id);
+	VERIFY(m_initialized);
+	VERIFY(context_id != ContextImmediate);
+	VERIFY(!m_allocated[context_id]);
+
+	CDSGraphManager& context = m_contexts[context_id];
+	context.clear();
+	context.configure(options, doptions, mask, phase);
+	m_allocated[context_id] = true;
+	return context;
+}
+
+CDSGraphManager& CDSGraphManagerPool::get_context(ContextID context_id)
+{
+	verify_context_id(context_id);
+	VERIFY(context_id == ContextImmediate || m_initialized);
+	VERIFY(m_allocated[context_id]);
+	return m_contexts[context_id];
+}
+
+void CDSGraphManagerPool::reset_context(ContextID context_id)
+{
+	verify_context_id(context_id);
+	VERIFY(m_initialized);
+	VERIFY(m_allocated[context_id]);
+
+	m_contexts[context_id].clear();
+}
+
+void CDSGraphManagerPool::release_context(ContextID context_id)
+{
+	verify_context_id(context_id);
+	VERIFY(m_initialized);
+	VERIFY(context_id != ContextImmediate);
+	VERIFY(m_allocated[context_id]);
+
+	reset_context(context_id);
+	const bool empty_mask[CDSGraphManager::ConfigMaskCount]{};
+	m_contexts[context_id].configure(0, 0, empty_mask, IRender_interface::PHASE_NORMAL);
+	m_allocated[context_id] = false;
+}
+
+void CDSGraphManagerPool::reset_all()
+{
+	verify_worker_contexts_released();
+
+	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+	{
+		if (m_allocated[context_id])
+			release_context(static_cast<ContextID>(context_id));
+	}
+
+	reset_context(ContextImmediate);
+}
+
+void CDSGraphManagerPool::verify_context_id(ContextID context_id) const
+{
+	VERIFY(context_id < ContextCount);
+}
+
+void CDSGraphManagerPool::verify_worker_contexts_released() const
+{
+	VERIFY(m_allocated[ContextImmediate]);
+
+	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+		VERIFY(!m_allocated[context_id]);
+}
+
 void CDSGraphManager::traverse(CSector* start, CFrustum& F, Fvector& vBase, Fmatrix& mXFORM)
 {
 	if (!start) return;

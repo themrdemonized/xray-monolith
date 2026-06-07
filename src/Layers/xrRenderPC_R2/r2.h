@@ -132,10 +132,11 @@ public:
 	Fvector3 rainwet_cull_COP;
 	Fmatrix rainwet_cull_xform;
 
-	//CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false });
-	CDSGraphManager GMBase = CDSGraphManager(u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
+	CDSGraphManagerPool DSGraphPool{
+		u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
-		{ true,true,true,true,false,false,false }, PHASE_NORMAL);
+		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
+	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
 	shared_str c_sbase;
 	shared_str c_lmaterial;

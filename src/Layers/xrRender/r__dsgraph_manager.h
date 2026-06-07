@@ -7,6 +7,8 @@
 class CDSGraphManager : public IDSGraphManager
 {
 public:
+	static constexpr u32 ConfigMaskCount = 7;
+
 	enum
 	{
 		VQ_HOM = (1 << 0),
@@ -15,13 +17,13 @@ public:
 	};
 
 	R_dsgraph::DynamicSceneRgraph RGraph;
-	u32										i_options;		// input:	culling options
-	u32										i_doptions;
-	u32										i_phase;
+	u32										i_options = 0;		// input:	culling options
+	u32										i_doptions = 0;
+	u32										i_phase = IRender_interface::PHASE_NORMAL;
 	Fvector									i_vBase;		// input:	"view" point
 	CFrustum								i_frustum;		// input:	"view" frustum
 	Fmatrix									i_mXFORM;		// input:	4x4 xform
-	CSector* i_start;		// input:	starting point
+	CSector* i_start = nullptr;		// input:	starting point
 	xrCriticalSection						P_CS;
 	xrSRWLock								S_LC;
 
@@ -33,11 +35,13 @@ public:
 	ref_shader								f_shader;
 	ref_geom								f_geom;
 
-	CDSGraphManager(u32 options, u32 doptions, bool(&& mask)[7], u32 phase) :
+	CDSGraphManager() = default;
+	CDSGraphManager(u32 options, u32 doptions, bool(&& mask)[ConfigMaskCount], u32 phase) :
 		i_options(options), i_doptions(doptions), i_phase(phase)
 	{
-		std::copy(mask, mask + 7, i_mask);
+		configure(options, doptions, mask, phase);
 	}
+	void configure(u32 options, u32 doptions, const bool* mask, u32 phase);
 	IC void set_phase(u32 phase) { i_phase = phase; }
 	virtual u32 get_phase() const override { return i_phase; }
 	void initialize();
@@ -137,7 +141,51 @@ public:
 		lstLights.clear();
 		f_portals.clear();
 		m_static_seen.clear();
+		S.clear();
+		D.clear();
+		val_pObject = nullptr;
+		i_start = nullptr;
 	}
+};
+
+class CDSGraphManagerPool
+{
+public:
+	enum ContextID : u32
+	{
+		ContextImmediate = 0,
+		ContextSunCascade0,
+		ContextSunCascade1,
+		ContextSunCascade2,
+		ContextAuxiliary,
+		ContextCount,
+		ContextInvalid = u32(-1),
+	};
+
+	CDSGraphManagerPool(u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+	~CDSGraphManagerPool();
+	CDSGraphManagerPool(const CDSGraphManagerPool&) = delete;
+	CDSGraphManagerPool& operator=(const CDSGraphManagerPool&) = delete;
+
+	void initialize();
+	void destroy();
+
+	CDSGraphManager& allocate_context(ContextID context_id, u32 options, u32 doptions,
+		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+	CDSGraphManager& get_context(ContextID context_id);
+	void reset_context(ContextID context_id);
+	void release_context(ContextID context_id);
+	void reset_all();
+
+	IC CDSGraphManager& get_immediate_context() { return get_context(ContextImmediate); }
+
+private:
+	void verify_context_id(ContextID context_id) const;
+	void verify_worker_contexts_released() const;
+
+	CDSGraphManager m_contexts[ContextCount];
+	bool m_allocated[ContextCount]{};
+	bool m_initialized = false;
 };
 
 struct PortalTraverseDebugStats
