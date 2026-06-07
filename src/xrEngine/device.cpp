@@ -472,7 +472,7 @@ void CRenderDevice::on_idle()
     // TODO: Try to move this upper
     secondary_tasks.run(&XRay::Engine::PreRenderPostTransformsThread);
 	if (mt_calc_bones)
-		secondary_tasks.run(&XRay::Engine::CalculateBonesThread);
+		calculate_bones_tasks.run(&XRay::Engine::CalculateBonesThread);
 	else
 		XRay::Engine::CalculateBonesThread();
 
@@ -531,6 +531,7 @@ void CRenderDevice::on_idle()
 #endif 
 	Device.isRendering = false;
 
+	calculate_bones_tasks.wait();
 	secondary_tasks.wait();
 
 	if (psLua_ParallelGC_debug && psLua_ParallelGC && Device.LuaGCDebug)
@@ -643,6 +644,7 @@ void CRenderDevice::Run()
 
 	seqAppEnd.Process(rp_AppEnd);
 
+	calculate_bones_tasks.wait();
 	secondary_tasks.wait();
 	ParticleWorkerCallback.clear();
 }

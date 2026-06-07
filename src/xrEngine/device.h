@@ -444,6 +444,7 @@ public:
 
 	// Multi-threading
 	xr_task_group secondary_tasks;
+	xr_task_group calculate_bones_tasks;
 
 	ICF void remove_from_seq_parallel(const xr_delegate<void()>& delegate)
 	{
