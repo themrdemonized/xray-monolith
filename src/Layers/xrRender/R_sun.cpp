@@ -71,6 +71,7 @@ void CRender::init_cacades()
 
 void CRender::calculate_sun_cascades()
 {
+    PROF_EVENT("calculate_sun_cascades")
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)

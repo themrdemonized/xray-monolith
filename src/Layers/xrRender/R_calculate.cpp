@@ -17,7 +17,7 @@ extern int ps_r2_mt_render;
 
 void CRender::calculate_main()
 {
-	PROF_EVENT("CRender::calculate_main");
+	PROF_EVENT("calculate_main");
 	Device.Statistic->RenderCALC.Begin();
 
 	GMBase.set_phase(PHASE_NORMAL);
@@ -137,8 +137,16 @@ void CRender::Calculate()
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	HOM.MT_RENDER();
 
-	if (o.mt_calculate)
-		main_calculate_task.run([this] { calculate_main(); });
+    if (o.mt_calculate)
+    {
+        static DWORD this_thread_id = 0;
+        this_thread_id = GetCurrentThreadId();
+        main_calculate_task.run([this]
+        {
+            if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+            calculate_main();
+        });
+    }	
 	else
 		calculate_main();
 
@@ -154,8 +162,16 @@ void CRender::Calculate()
 	if (calculate_sun)
 	{
 		m_sun_pending = true;
-		if (o.mt_calculate)
-			sun_calculate_task.run([this] { calculate_sun_cascades(); });
+        if (o.mt_calculate)
+        {
+            static DWORD this_thread_id = 0;
+            this_thread_id = GetCurrentThreadId();
+            sun_calculate_task.run([this]
+            {
+                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+                calculate_sun_cascades();
+            });
+        }
 		else
 			calculate_sun_cascades();
 	}
@@ -175,8 +191,17 @@ void CRender::Calculate()
 				CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP);
 			m_rain_pending = true;
-			if (o.mt_calculate)
-				rain_calculate_task.run([this] { calculate_rain(); });
+            if (o.mt_calculate)
+            {
+                static DWORD this_thread_id = 0;
+                this_thread_id = GetCurrentThreadId();
+                rain_calculate_task.run([this]
+                {
+                    if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+                    calculate_rain();
+                });
+            }
+				
 			else
 				calculate_rain();
 		}

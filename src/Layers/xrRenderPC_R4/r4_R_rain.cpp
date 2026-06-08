@@ -29,7 +29,7 @@ static int facetable[6][4] = {
 //////////////////////////////////////////////////////////////////////////
 void CRender::calculate_rain()
 {
-	PROF_EVENT("CRender::calculate_rain");
+	PROF_EVENT("calculate_rain");
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(CDSGraphManagerPool::ContextAuxiliary);
 
 	//	Use light as placeholder for rain data.
