@@ -86,6 +86,8 @@ void CRender::Render()
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
+	wait_main_calculation();
+
 	Target->phase_scene_prepare();
 
 	if (ps_r2_ls_flags.test(R2FLAG_TERRAIN_PREPASS))
@@ -128,7 +130,7 @@ void CRender::Render()
 	}
 
 	// Directional light - fucking sun
-	if (m_sun_calculated)
+	if (m_sun_pending)
 	{
 		RImplementation.stats.l_visible ++;
 		render_sun_cascades();

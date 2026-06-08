@@ -201,7 +201,9 @@ void CRender::calculate_rain()
 
 void CRender::render_rain()
 {
-	VERIFY(m_rain_calculated);
+	wait_rain_calculation();
+
+	VERIFY(m_rain_pending);
 
 	PIX_EVENT(render_rain);
 
@@ -238,5 +240,5 @@ void CRender::render_rain()
 	Target->draw_rain(RainLight);
 
 	DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
-	m_rain_calculated = false;
+	m_rain_pending = false;
 }

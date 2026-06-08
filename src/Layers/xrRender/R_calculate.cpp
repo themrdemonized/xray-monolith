@@ -12,6 +12,9 @@ extern float r_ssaLOD_B;
 extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
 
+extern int ps_r2_mt_calculate;
+extern int ps_r2_mt_render;
+
 void CRender::calculate_main()
 {
 	PROF_EVENT("CRender::calculate_main");
@@ -26,17 +29,45 @@ void CRender::calculate_main()
 	Device.Statistic->RenderCALC.End();
 }
 
+void CRender::wait_main_calculation()
+{
+	main_calculate_task.wait();
+}
+
+void CRender::wait_sun_calculation()
+{
+	sun_calculate_task.wait();
+}
+
+#if RENDER == R_R3 || RENDER == R_R4
+void CRender::wait_rain_calculation()
+{
+	rain_calculate_task.wait();
+}
+#endif
+
+void CRender::wait_calculation_tasks()
+{
+	wait_main_calculation();
+	wait_sun_calculation();
+#if RENDER == R_R3 || RENDER == R_R4
+	wait_rain_calculation();
+#endif
+}
+
 void CRender::discard_calculations()
 {
+	wait_calculation_tasks();
+
 #if RENDER == R_R3 || RENDER == R_R4
-	if (m_rain_calculated)
+	if (m_rain_pending)
 	{
 		DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
-		m_rain_calculated = false;
+		m_rain_pending = false;
 	}
 #endif
 
-	if (m_sun_calculated)
+	if (m_sun_pending)
 	{
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 		{
@@ -44,7 +75,7 @@ void CRender::discard_calculations()
 				CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
 			DSGraphPool.release_context(context_id);
 		}
-		m_sun_calculated = false;
+		m_sun_pending = false;
 	}
 
 	GMBase.clear();
@@ -52,11 +83,11 @@ void CRender::discard_calculations()
 
 void CRender::Calculate()
 {
-	VERIFY(!m_sun_calculated);
-	m_sun_calculated = false;
+	VERIFY(!m_sun_pending);
+	m_sun_pending = false;
 #if RENDER == R_R3 || RENDER == R_R4
-	VERIFY(!m_rain_calculated);
-	m_rain_calculated = false;
+	VERIFY(!m_rain_pending);
+	m_rain_pending = false;
 #endif
 
 	// Temporary broad barrier until Phase 8 adds narrower renderable synchronization.
@@ -75,6 +106,12 @@ void CRender::Calculate()
 	r_ssaGLOD_end = _sqr(ps_r__GLOD_ssa_end / 3) / g_fSCREEN;
 	r_ssaHZBvsTEX = _sqr(ps_r__ssaHZBvsTEX / 3) / g_fSCREEN;
 	r_dtex_range = ps_r2_df_parallax_range * g_fSCREEN / (1024.f * 768.f);
+
+	o.mt_calculate = ps_r2_mt_calculate > 0;
+#if RENDER == R_R4
+	o.mt_render = ps_r2_mt_render > 0;
+#endif
+
 
 	// Detect camera-sector
 	if (!vLastCameraPos.similar(Device.vCameraPosition, EPS_S))
@@ -100,7 +137,10 @@ void CRender::Calculate()
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	HOM.MT_RENDER();
 
-	calculate_main();
+	if (o.mt_calculate)
+		main_calculate_task.run([this] { calculate_main(); });
+	else
+		calculate_main();
 
 	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
 	bool calculate_sun =
@@ -113,8 +153,11 @@ void CRender::Calculate()
 
 	if (calculate_sun)
 	{
-		calculate_sun_cascades();
-		m_sun_calculated = true;
+		m_sun_pending = true;
+		if (o.mt_calculate)
+			sun_calculate_task.run([this] { calculate_sun_cascades(); });
+		else
+			calculate_sun_cascades();
 	}
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -131,8 +174,11 @@ void CRender::Calculate()
 			DSGraphPool.allocate_context(
 				CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP);
-			calculate_rain();
-			m_rain_calculated = true;
+			m_rain_pending = true;
+			if (o.mt_calculate)
+				rain_calculate_task.run([this] { calculate_rain(); });
+			else
+				calculate_rain();
 		}
 	}
 #endif

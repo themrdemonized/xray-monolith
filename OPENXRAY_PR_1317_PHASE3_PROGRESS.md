@@ -89,14 +89,14 @@ that mutates renderer target state.
 
 ## Context Lifetime
 
-Prepared work is tracked with:
+Scheduled or prepared work is tracked with:
 
-- `m_sun_calculated`
-- `m_rain_calculated`
+- `m_sun_pending`
+- `m_rain_pending`
 
 Sun eligibility is evaluated separately in `CRender::Calculate()`;
-`m_sun_calculated` becomes true only after all cascade graph contexts have
-been prepared.
+`m_sun_pending` becomes true when the cascade graph contexts have been
+scheduled for calculation or prepared serially.
 
 `discard_calculations()` releases every retained graph context and clears
 transient immediate-context queues. It is used by:

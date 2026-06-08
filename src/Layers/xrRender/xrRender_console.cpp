@@ -169,6 +169,8 @@ int ps_r1_SoftwareSkinning = 0; // r1-only
 float ps_r2_ssaLOD_A = 64.f;
 float ps_r2_ssaLOD_B = 48.f;
 BOOL ps_r2_particle_dt = FALSE;
+int ps_r2_mt_calculate = 0;
+int ps_r2_mt_render = 0;
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1201,6 +1203,10 @@ void xrRender_initconsole()
 	CMD3(CCC_Token, "r_screenshot_mode", &ps_r_screenshot_token, screenshot_mode_token);
 
 	CMD3(CCC_Mask, "r2_mt", &ps_r2_ls_flags, R2FLAG_EXP_MT_CALC);
+	CMD4(CCC_Integer, "r2_mt_calculate", &ps_r2_mt_calculate, 0, 1);
+#if RENDER == R_R4
+	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
+#endif
 
 #ifdef DEBUG
 	CMD3(CCC_Mask,		"r2_use_nvdbt",			&ps_r2_ls_flags,			R2FLAG_USE_NVDBT);

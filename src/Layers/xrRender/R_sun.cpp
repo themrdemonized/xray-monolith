@@ -96,7 +96,9 @@ void CRender::calculate_sun_cascades()
 
 void CRender::render_sun_cascades()
 {
-	VERIFY(m_sun_calculated);
+	wait_sun_calculation();
+
+	VERIFY(m_sun_pending);
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
 	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
@@ -109,7 +111,7 @@ void CRender::render_sun_cascades()
 		DSGraphPool.release_context(context_id);
 	}
 
-	m_sun_calculated = false;
+	m_sun_pending = false;
 }
 
 void CRender::calculate_sun_cascade(u32 cascade_ind)
