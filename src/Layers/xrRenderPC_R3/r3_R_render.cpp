@@ -99,6 +99,8 @@ void CRender::Render()
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
+	wait_main_calculation();
+
 	Target->phase_scene_prepare();
 
 
@@ -158,14 +160,14 @@ void CRender::Render()
 	}
 
 	//	TODO: DX10: Implement DX10 rain.
-	if (m_rain_calculated)
+	if (m_rain_pending)
 	{
 		PIX_EVENT(DEFER_RAIN);
 		render_rain();
 	}
 
 	// Directional light - fucking sun
-	if (m_sun_calculated)
+	if (m_sun_pending)
 	{
 		PIX_EVENT(DEFER_SUN);
 		RImplementation.stats.l_visible ++;

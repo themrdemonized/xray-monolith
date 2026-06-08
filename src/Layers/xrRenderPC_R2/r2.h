@@ -70,6 +70,7 @@ public:
 
 		u32 forcegloss : 1;
 		u32 forceskinw : 1;
+		u32 mt_calculate : 1;
 		float forcegloss_v;
 	} o;
 
@@ -148,7 +149,11 @@ public:
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 
 	xr_vector<sun::cascade> m_sun_cascades;
-	bool m_sun_calculated = false;
+	bool m_sun_pending = false;
+
+	// CPU scene gathering only. Command recording remains R4/DX11-only later.
+	xr_task_group main_calculate_task;
+	xr_task_group sun_calculate_task;
 
 	xr_set<light*> v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -170,6 +175,9 @@ public:
 	void render_lights(light_Package& LP);
 	void render_menu();
 	void calculate_main();
+	void wait_main_calculation();
+	void wait_sun_calculation();
+	void wait_calculation_tasks();
 	void discard_calculations();
 	void calculate_sun_cascade(u32 cascade_ind);
 	void calculate_sun_cascades();

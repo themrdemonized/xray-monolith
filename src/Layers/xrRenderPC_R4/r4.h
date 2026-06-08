@@ -116,6 +116,8 @@ public:
 
 		u32 forcegloss : 1;
 		u32 forceskinw : 1;
+		u32 mt_calculate : 1;
+		u32 mt_render : 1;
 		
 		// HDR10
 		u32 dx11_hdr10 : 1;
@@ -189,8 +191,8 @@ public:
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 	xr_vector<sun::cascade> m_sun_cascades;
-	bool m_sun_calculated = false;
-	bool m_rain_calculated = false;
+	bool m_sun_pending = false;
+	bool m_rain_pending = false;
 
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
@@ -204,9 +206,9 @@ public:
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
 	// CPU scene gathering only. Future DX11 command recording uses separate tasks.
-	xr_task_group main_calculate_static_task;
-	xr_task_group main_calculate_dynamic_task;
+	xr_task_group main_calculate_task;
 	xr_task_group sun_calculate_task;
+	xr_task_group rain_calculate_task;
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -230,6 +232,10 @@ public:
 	void render_lights(light_Package& LP);
 	void render_menu();
 	void calculate_main();
+	void wait_main_calculation();
+	void wait_sun_calculation();
+	void wait_rain_calculation();
+	void wait_calculation_tasks();
 	void discard_calculations();
 	void calculate_rain();
 	void render_rain();
