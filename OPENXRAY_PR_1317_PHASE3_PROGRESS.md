@@ -48,6 +48,13 @@ prevents frame-rate-dependent HUD shadow flicker without serializing unrelated
 HUD, game, pre-render, and Lua GC tasks in `Device.secondary_tasks`. Narrow
 renderable synchronization can replace this temporary broad barrier in Phase 8.
 
+The first-person legs controller owns separate normal and shadow skeleton
+instances and transforms. Phase 3 gathers normal and sun queues before either
+is submitted, so sharing one mutable skeleton and matrix pointer allowed
+full-body shadow preparation to overwrite the hidden upper-body bones used by
+the normal first-person pass. Separate instances preserve hidden bones in the
+camera pass and the full body in shadow passes.
+
 ## Sun Calculation
 
 Sun cascade work is split into two stages:
