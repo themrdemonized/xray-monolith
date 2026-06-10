@@ -179,11 +179,16 @@ Upstream commits: `b671c70a3`, `3a0555423`
 
 Upstream commit: `c946b53d3`
 
-- Retain Monolith's per-manager `m_static_seen` instead of copying OpenXRay's visual marker arrays unless profiling demonstrates a need.
-- Audit shared `vis_data::hom_frame` and `hom_tested` writes from concurrent passes.
-- Use pass-local copies or narrow synchronization where visibility metadata is shared.
-- Verify that one pass cannot suppress a visual in another context.
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE5_PROGRESS.md`](OPENXRAY_PR_1317_PHASE5_PROGRESS.md).
+
+- Retain Monolith's per-manager `m_static_seen` instead of copying OpenXRay's
+  `vis.marker[context_id]` array.
+- Verify that each pooled graph manager owns and clears its own static
+  insertion set, so one context cannot suppress another.
 - Preserve Monolith's multi-frustum static deduplication.
+- Leave `hom_frame` and `hom_tested` unchanged; upstream commit `c946b53d3`
+  does not modify their behavior.
 
 ### 6. Parallel Sun Cascade Gathering
 
