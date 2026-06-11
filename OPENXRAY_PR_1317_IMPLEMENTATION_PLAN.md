@@ -194,6 +194,9 @@ Status: implemented. See
 
 Upstream commit: `93f691340`
 
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE6_PROGRESS.md`](OPENXRAY_PR_1317_PHASE6_PROGRESS.md).
+
 - Calculate cascade transforms sequentially where ray chaining requires ordering.
 - Allocate one context per cascade.
 - Gather cascade geometry concurrently.
