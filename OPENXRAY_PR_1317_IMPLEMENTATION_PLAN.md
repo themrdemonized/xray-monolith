@@ -208,8 +208,14 @@ Status: implemented. See
 
 Upstream commits: `33c1b0304`, `66b4ba55e`
 
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE7_PROGRESS.md`](OPENXRAY_PR_1317_PHASE7_PROGRESS.md).
+
 - Add a dedicated main calculation phase using the immediate context.
-- Capture static, dynamic, HUD, cam-attached, light, wallmark, emissive, water, scope, transparent, and distortion queues.
+- Capture static, dynamic, HUD, cam-attached, wallmark, emissive, water,
+  scope, transparent, and distortion queues through the graph manager.
+- Keep light capture after the OCCQ phase until the secondary light traversal
+  is addressed in Phase 9.
 - Preserve the upstream disabled template for inner static-geometry parallelization.
 - Do not enable multiple workers writing into one graph's queue containers.
 - Consider worker-partitioned queues only as a later optimization.

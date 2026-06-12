@@ -22,9 +22,7 @@ void CRender::calculate_main()
 
 	GMBase.set_phase(PHASE_NORMAL);
 	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
-	GMBase.r_dsgraph_capture_static();
-	GMBase.r_dsgraph_capture_dynamic();
-	GMBase.r_dsgraph_capture_hud();
+	GMBase.r_dsgraph_capture_main();
 
 	Device.Statistic->RenderCALC.End();
 }

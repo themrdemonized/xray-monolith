@@ -719,6 +719,17 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 	}
 }
 
+void CDSGraphManager::r_dsgraph_capture_main()
+{
+	PROF_EVENT("r_dsgraph_capture_main")
+
+	// The upstream inner-gather template remains disabled until each worker
+	// owns an RGraph fragment that can be merged deterministically.
+	r_dsgraph_capture_static();
+	r_dsgraph_capture_dynamic();
+	r_dsgraph_capture_hud();
+}
+
 void CDSGraphManager::r_dsgraph_capture(bool lights, bool dynamic, CObject* O)
 {
 	PROF_EVENT("r_dsgraph_capture")

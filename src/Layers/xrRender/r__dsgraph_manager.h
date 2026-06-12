@@ -120,6 +120,7 @@ public:
 	void r_dsgraph_render_water();
 
 	void r_dsgraph_capture(bool lights = false, bool dynamic = false, CObject* O = nullptr);
+	void r_dsgraph_capture_main();
 	void r_dsgraph_capture_lights();
 	void r_dsgraph_capture_static();
 	void r_dsgraph_capture_dynamic(CObject* O = nullptr);
