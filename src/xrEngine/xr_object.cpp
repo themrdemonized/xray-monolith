@@ -33,6 +33,8 @@ inline void CObjectList::o_crow(CObject* O)
 
 void CObject::MakeMeCrow()
 {
+	xrCriticalSectionGuard guard(&renderable_lock);
+
 	if (Props.crow)
 		return;
 

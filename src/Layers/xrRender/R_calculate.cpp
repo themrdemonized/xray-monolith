@@ -132,13 +132,6 @@ void CRender::Calculate()
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	HOM.MT_RENDER();
 
-    // Temporary broad barrier until Phase 8 adds narrower renderable synchronization.
-    // Scene gathering reads skeleton transforms prepared by the bones task.
-    {
-        PROF_EVENT("calculate_bones_tasks wait");
-        Device.calculate_bones_tasks.wait();
-    }
-
     if (o.mt_calculate)
     {
         static DWORD this_thread_id = 0;

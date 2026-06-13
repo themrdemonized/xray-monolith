@@ -202,6 +202,8 @@ void CHUDManager::OnFrameMT()
 //R1 Actor Shadow
 void CHUDManager::Render_First(IDSGraphManager* DM)
 {
+	xrCriticalSectionGuard guard(&render_lock);
+
 	if (!psHUD_Flags.is(HUD_WEAPON | HUD_WEAPON_RT | HUD_WEAPON_RT2 | HUD_DRAW_RT2))return;
 	if (0 == pUIGame) return;
 	CObject* O = g_pGameLevel->CurrentViewEntity();
@@ -214,7 +216,7 @@ void CHUDManager::Render_First(IDSGraphManager* DM)
 	DM->set_Invisible(true);
 	DM->set_Object(O->H_Root());
 
-	O->renderable_Render(DM);
+	O->renderable_Render_safed(DM);
 
 	DM->set_Invisible();
 }
@@ -237,6 +239,8 @@ bool need_render_hud()
 
 void CHUDManager::Render_Last(IDSGraphManager* DM)
 {
+	xrCriticalSectionGuard guard(&render_lock);
+
 	if (0 == pUIGame) return;
 	if (g_actor) g_actor->RenderCamAttached(DM);
 	if (!psHUD_Flags.is(HUD_WEAPON | HUD_WEAPON_RT | HUD_WEAPON_RT2 | HUD_DRAW_RT2))return;
