@@ -242,6 +242,9 @@ Status: implemented. See
 
 Upstream commit: `51326e9dd`
 
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE9_PROGRESS.md`](OPENXRAY_PR_1317_PHASE9_PROGRESS.md).
+
 - Ensure the main calculation captures all queues required later in the frame.
 - Remove redundant traversal for transparent and distortion rendering.
 - Verify Monolith-specific queues:

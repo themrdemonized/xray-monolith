@@ -52,8 +52,8 @@ pending light packages, so moving it into the asynchronous main calculation
 would change OCCQ ordering and introduce shared-package writes.
 
 This exception is intentional. Removal or consolidation of the secondary
-light traversal belongs to Phase 9, where its ordering and ownership can be
-addressed explicitly.
+light traversal belongs to Phase 10, where shadow-light calculation and graph
+ownership are addressed explicitly.
 
 ## Parallel Gather Template
 

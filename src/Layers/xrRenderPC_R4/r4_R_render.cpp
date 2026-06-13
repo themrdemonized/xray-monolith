@@ -331,8 +331,6 @@ void CRender::Render()
 
 void CRender::render_forward()
 {
-	RImplementation.o.distortion = RImplementation.o.distortion_enabled; // enable distorion
-
 	//******* Main render - second order geometry (the one, that doesn't support deffering)
 	//.todo: should be done inside "combine" with estimation of of luminance, tone-mapping, etc.
 	{
@@ -346,19 +344,14 @@ void CRender::render_forward()
 		g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
 		GMBase.r_dsgraph_render_sorted_hud();
 	}
-
-	RImplementation.o.distortion = FALSE; // disable distorion
 }
 
 // Redotix99: for 3D Shader Based Scopes
 void CRender::render_Reticle()
 {
 	VERIFY(0 == GMBase.RGraph.mapHUDSorted.Distort.size() + GMBase.RGraph.mapStaticSorted.Distort.size() + GMBase.RGraph.mapDynamicSorted.Distort.size());
-	RImplementation.o.distortion = RImplementation.o.distortion_enabled;
 
 	GMBase.r_dsgraph_render_ScopeSorted();
-
-	RImplementation.o.distortion = FALSE;
 }
 
 void CRender::RenderToTarget(RRT target)
