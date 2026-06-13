@@ -128,7 +128,6 @@ void CRender::Calculate()
 	if (menu_pp || !(g_pGameLevel && g_hud) || skip_scene || m_bFirstFrameAfterReset)
 		return;
 
-	RImplementation.o.distortion = FALSE;
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	HOM.MT_RENDER();
 
