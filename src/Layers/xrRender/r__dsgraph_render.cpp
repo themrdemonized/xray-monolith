@@ -699,7 +699,7 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 						if (i_mask[CDSGraphManager::fl_normal] && !(spatial->spatial.type & STYPE_PARTICLE))
 							set_Object(renderable);
 
-						renderable->renderable_Render(dcast_IPortalTraverser());
+						renderable->renderable_Render_safed(dcast_IPortalTraverser());
 						if (dbg)
 						{
 							++dbg->dynamic_rendered;

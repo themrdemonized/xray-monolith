@@ -348,6 +348,8 @@ void CAI_Crow::renderable_Render(IDSGraphManager* DM)
 collide::rq_result GetPickResult(Fvector pos, Fvector dir, float range, CObject* ignore);
 void CAI_Crow::shedule_Update(u32 DT)
 {
+	xrCriticalSectionGuard guard(&renderable_lock);
+
 	float fDT = float(DT) / 1000.F;
 	SpatialComponent->spatial.type &= ~STYPE_VISIBLEFORAI;
 

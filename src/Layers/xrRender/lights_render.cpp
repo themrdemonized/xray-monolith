@@ -220,7 +220,7 @@ void CRender::render_lights(light_Package& LP)
 							{
 								if (L->decor_object[f] && !L->decor_object[f]->getDestroy())
 								{
-									L->decor_object[f]->renderable_Render(&dsgraph);
+									L->decor_object[f]->renderable_Render_safed(&dsgraph);
 									decorative_light = true;
 								}
 							}

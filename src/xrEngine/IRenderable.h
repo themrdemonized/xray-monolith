@@ -2,6 +2,7 @@
 #define IRENDERABLE_H_INCLUDED
 
 #include "render.h"
+#include "../xrCore/xrSyncronize.h"
 
 //////////////////////////////////////////////////////////////////////////
 // definition ("Renderable")
@@ -9,6 +10,8 @@ class ENGINE_API IRenderable:
 	public ISpatialOwner
 {
 public:
+	xrCriticalSection renderable_lock;
+
 	struct
 	{
 		Fmatrix xform;
@@ -23,6 +26,7 @@ public:
 	IRender_ObjectSpecific* renderable_ROS();
 	BENCH_SEC_SCRAMBLEVTBL2
 	virtual void renderable_Render(IDSGraphManager* DM) = 0;
+	void renderable_Render_safed(IDSGraphManager* DM);
 	virtual BOOL renderable_ShadowGenerate() { return FALSE; };
 	virtual BOOL renderable_ShadowReceive() { return FALSE; };
 

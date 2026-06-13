@@ -224,6 +224,9 @@ Status: implemented. See
 
 Upstream commits: `69de1b004`, `813d3c1aa`
 
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE8_PROGRESS.md`](OPENXRAY_PR_1317_PHASE8_PROGRESS.md).
+
 - Audit render-time mutation in:
   - HUD manager.
   - Actor and inventory rendering.

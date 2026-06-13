@@ -2212,7 +2212,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                         auto& v = pItem->object();
                         if (needAdjust)
                             v.XFORM().c.mad(diff, m);
-                        v.renderable_Render(DM);
+                        v.renderable_Render_safed(DM);
                     }
 
                     // Move torch
@@ -2223,7 +2223,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                             auto& v = I->object();
                             if (needAdjust)
                                 v.XFORM().c.mad(diff, m);
-                            v.renderable_Render(DM);
+                            v.renderable_Render_safed(DM);
                         }
                     }
 
