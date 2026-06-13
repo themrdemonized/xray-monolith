@@ -151,7 +151,7 @@ void CCF_Skeleton::BuildState()
 		}
 	}
 
-    xrCriticalSectionGuard g(K->UCalc_Mutex);
+    //xrCriticalSectionGuard g(K->UCalc_Mutex);
 	for (ElementVecIt I = elements.begin(); I != elements.end(); I++)
 	{
 		if (!I->valid()) continue;
