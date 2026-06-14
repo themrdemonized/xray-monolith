@@ -56,9 +56,10 @@ The adapted path now:
 - Restores one-light-at-a-time calculation and rendering when
   `mt_calculate` is disabled.
 - Uses `ContextAuxiliary` for that serial path, matching Phase 9.
-- Constructs one reusable PPL task group lazily.
+- Reuses three independently waitable PPL task groups.
 - Schedules tasks only when a batch contains at least two lights.
-- Waits once for the CPU gather batch before ordered GPU submission.
+- Waits for each light immediately before submitting that light.
+- Allows later light calculations to overlap rendering of earlier lights.
 
 This keeps batching available for meaningful parallel work without charging
 the serial or single-light paths for task scheduling.
@@ -110,6 +111,7 @@ can then reconsider the lifetime of `light::GMLight`.
 - Shadow-light calculation uses batches of no more than three entries.
 - Every entry has a distinct graph context while its calculation is active.
 - Submission follows the light queue and shadow-map packing order.
+- There is no batch-wide calculation barrier before shadow submission.
 - The serial path retains Phase 9 calculation/render locality.
 - Single-light batches do not enter the task scheduler.
 - GPU and render-target operations are outside calculation tasks.
