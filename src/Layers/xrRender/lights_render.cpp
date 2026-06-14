@@ -3,6 +3,8 @@
 #include "FBasicVisual.h"
 #include "SkeletonCustom.h"
 
+#include <optional>
+
 extern int ps_r2_shadow_omnipart_vischeck;
 
 namespace
@@ -192,9 +194,10 @@ void CRender::render_lights(light_Package& LP)
 		//	if (left_some_lights_that_doesn't cast shadows)
 		//		accumulate them
 		static xr_vector<light*> L_spot_s;
-		xr_vector<ShadowLightBatchEntry> lights_queue;
-		lights_queue.reserve(light::DirectionalDataCount);
-		xr_task_group light_calculate_tasks[light::DirectionalDataCount];
+		ShadowLightBatchEntry lights_queue[light::DirectionalDataCount]{};
+		u32 lights_count = 0;
+		std::optional<xr_task_group> light_calculate_tasks;
+		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
 
 		static constexpr CDSGraphManagerPool::GraphContextID shadow_contexts[light::DirectionalDataCount] =
 		{
@@ -237,13 +240,33 @@ void CRender::render_lights(light_Package& LP)
 			dsgraph.r_dsgraph_capture_dynamic(L->ignore_object);
 		};
 
-		const auto flush_lights = [this, &lights_queue, &light_calculate_tasks]()
+		const auto flush_lights =
+			[this, &lights_queue, &lights_count, &light_calculate_tasks, parallel_calculation, &calculate_light]()
 		{
-			for (u32 batch_index = 0; batch_index < lights_queue.size(); ++batch_index)
-			{
-				if (o.mt_calculate)
-					light_calculate_tasks[batch_index].wait();
+			if (!lights_count)
+				return;
 
+			if (parallel_calculation && lights_count > 1)
+			{
+				if (!light_calculate_tasks)
+					light_calculate_tasks.emplace();
+
+				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
+				{
+					ShadowLightBatchEntry* entry = &lights_queue[batch_index];
+					light_calculate_tasks->run([&calculate_light, entry]() { calculate_light(*entry); });
+				}
+
+				light_calculate_tasks->wait();
+			}
+			else
+			{
+				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
+					calculate_light(lights_queue[batch_index]);
+			}
+
+			for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
+			{
 				ShadowLightBatchEntry& entry = lights_queue[batch_index];
 				light* L = entry.source;
 				CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
@@ -306,7 +329,7 @@ void CRender::render_lights(light_Package& LP)
 				DSGraphPool.release_context(entry.context_id);
 			}
 
-			lights_queue.clear();
+			lights_count = 0;
 		};
 
 		while (!LP.v_shadowed.empty())
@@ -329,17 +352,14 @@ void CRender::render_lights(light_Package& LP)
 					if (L->vis.smap_ID != sid)	break;
 					source.pop_back();
 
-					const u32 batch_index = u32(lights_queue.size());
+					const u32 batch_index = lights_count;
 					VERIFY(batch_index < light::DirectionalDataCount);
-					lights_queue.push_back({ L, shadow_contexts[batch_index], false });
-					ShadowLightBatchEntry* entry = &lights_queue.back();
+					++lights_count;
+					const CDSGraphManagerPool::GraphContextID context_id = parallel_calculation ?
+						shadow_contexts[batch_index] : CDSGraphManagerPool::ContextAuxiliary;
+					lights_queue[batch_index] = { L, context_id, false };
 
-					if (o.mt_calculate)
-						light_calculate_tasks[batch_index].run([&calculate_light, entry]() { calculate_light(*entry); });
-					else
-						calculate_light(*entry);
-
-					if (lights_queue.size() == light::DirectionalDataCount)
+					if (!parallel_calculation || lights_count == light::DirectionalDataCount)
 						flush_lights();
 				}
 
