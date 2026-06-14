@@ -37,6 +37,24 @@ private:
 	CDSGraphManager& m_context;
 	bool m_enabled;
 };
+
+struct ShadowLightBatchEntry
+{
+	light* source;
+	CDSGraphManagerPool::GraphContextID context_id;
+	bool decorative;
+};
+
+bool has_decorative_objects(light* L)
+{
+	for (CObject* object : L->decor_object)
+	{
+		if (object && !object->getDestroy())
+			return true;
+	}
+
+	return false;
+}
 }
 
 bool check_grass_shadow(light* L, CFrustum VB)
@@ -184,10 +202,127 @@ void CRender::render_lights(light_Package& LP)
 		//	}
 		//	if (left_some_lights_that_doesn't cast shadows)
 		//		accumulate them
+		static xr_vector<light*> L_spot_s;
+		xr_vector<ShadowLightBatchEntry> lights_queue;
+		lights_queue.reserve(light::DirectionalDataCount);
+		xr_task_group light_calculate_tasks[light::DirectionalDataCount];
+
+		static constexpr CDSGraphManagerPool::GraphContextID shadow_contexts[light::DirectionalDataCount] =
+		{
+			CDSGraphManagerPool::ContextSunCascade0,
+			CDSGraphManagerPool::ContextSunCascade1,
+			CDSGraphManagerPool::ContextSunCascade2,
+		};
+
+		const auto calculate_light = [this](ShadowLightBatchEntry& entry)
+		{
+			light* L = entry.source;
+			CDSGraphManager& dsgraph = DSGraphPool.allocate_context(
+				entry.context_id, u32(0),
+				u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
+				{ true, false, false, false, true, false, false }, PHASE_SMAP);
+
+			entry.decorative = has_decorative_objects(L);
+			if (entry.decorative)
+			{
+				for (CObject* object : L->decor_object)
+				{
+					if (object && !object->getDestroy())
+						object->renderable_Render_safed(&dsgraph);
+				}
+				return;
+			}
+
+			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
+				L->X.S.frustum, L->position, L->X.S.combine);
+
+			if (L->m_moving_frames < 32u)
+			{
+				L->GMLight.RGraph.clear_static<false>();
+				dsgraph.r_dsgraph_capture_static();
+				swap_static_graph(L->GMLight, dsgraph);
+				L->m_moving_frames++;
+			}
+
+			dsgraph.r_dsgraph_capture_dynamic(L->ignore_object);
+		};
+
+		const auto flush_lights = [this, &lights_queue, &light_calculate_tasks]()
+		{
+			for (u32 batch_index = 0; batch_index < lights_queue.size(); ++batch_index)
+			{
+				if (o.mt_calculate)
+					light_calculate_tasks[batch_index].wait();
+
+				ShadowLightBatchEntry& entry = lights_queue[batch_index];
+				light* L = entry.source;
+				CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
+
+				{
+#if defined(USE_DX10) || defined(USE_DX11)
+					PIX_EVENT(RENDER_SHADOWS);
+#endif
+					// GMLight retains static queues; the leased context owns them during submission.
+					ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative);
+
+					const bool bDeffered_Shadows =
+						dsgraph.RGraph.mapStaticPasses[0][0].size() ||
+						dsgraph.RGraph.mapDynamicPasses[0][0].size();
+					const bool bForward_Shadows =
+						dsgraph.RGraph.mapStaticPasses[1][0].size() ||
+						dsgraph.RGraph.mapDynamicPasses[1][0].size() ||
+						dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
+						dsgraph.RGraph.mapDynamicSorted.Sorted.size();
+
+					if (bDeffered_Shadows || bForward_Shadows)
+					{
+						stats.s_merged++;
+						L_spot_s.push_back(L);
+						Target->phase_smap_spot(L);
+						RCache.set_xform_world(Fidentity);
+						RCache.set_xform_view(L->X.S.view);
+						RCache.set_xform_project(L->X.S.project);
+						dsgraph.r_dsgraph_render_static(0, false);
+						dsgraph.r_dsgraph_render_dynamic(0, true);
+
+						if (Details && Details->dtFS && check_grass_shadow(L, ViewBase) &&
+							L->flags.bShadow && !entry.decorative)
+						{
+							Details->fade_distance = -1;
+							Details->light_position.set(L->position);
+							Details->hw_Render(dsgraph.get_phase(), L, &dsgraph);
+						}
+
+						L->X.S.transluent = FALSE;
+						if (bForward_Shadows)
+						{
+							L->X.S.transluent = TRUE;
+							Target->phase_smap_spot_tsh(L);
+							dsgraph.r_dsgraph_render_static(1, false);
+							dsgraph.r_dsgraph_render_dynamic(1, true);
+							dsgraph.r_dsgraph_render_sorted();
+						}
+					}
+					else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
+					{
+						L_spot_s.push_back(L);
+					}
+					else
+					{
+						stats.s_finalclip++;
+					}
+				}
+
+				DSGraphPool.release_context(entry.context_id);
+			}
+
+			lights_queue.clear();
+		};
+
 		while (!LP.v_shadowed.empty())
 		{
 			// if (has_spot_shadowed)
-			static xr_vector<light*> L_spot_s;
+			stats.s_used++;
 			{
 #if defined(USE_DX10) || defined(USE_DX11)
 				PIX_EVENT(GENERATE_SHMAPS);
@@ -203,88 +338,22 @@ void CRender::render_lights(light_Package& LP)
 					L = source.back();
 					if (L->vis.smap_ID != sid)	break;
 					source.pop_back();
-					// render
-#if defined(USE_DX10) || defined(USE_DX11)
-					PIX_EVENT(RENDER_SHADOWS);
-#endif
-					CDSGraphManager& dsgraph = DSGraphPool.allocate_context(
-						CDSGraphManagerPool::ContextAuxiliary, u32(0),
-						u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
-						{ true, false, false, false, true, false, false }, PHASE_SMAP);
 
-					bool decorative_light = false;
-					{
-						if ((L->decor_object[0] && !L->decor_object[0]->getDestroy()) || (L->decor_object[1] && !L->decor_object[1]->getDestroy()) || (L->decor_object[2] && !L->decor_object[2]->getDestroy()) || (L->decor_object[3] && !L->decor_object[3]->getDestroy()) || (L->decor_object[4] && !L->decor_object[4]->getDestroy()) || (L->decor_object[5] && !L->decor_object[5]->getDestroy()))
-						{
-							for (int f = 0; f < 6; f++)
-							{
-								if (L->decor_object[f] && !L->decor_object[f]->getDestroy())
-								{
-									L->decor_object[f]->renderable_Render_safed(&dsgraph);
-									decorative_light = true;
-								}
-							}
-						}
-						else
-						{
-							dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
-								L->X.S.frustum, L->position, L->X.S.combine);
+					const u32 batch_index = u32(lights_queue.size());
+					VERIFY(batch_index < light::DirectionalDataCount);
+					lights_queue.push_back({ L, shadow_contexts[batch_index], false });
+					ShadowLightBatchEntry* entry = &lights_queue.back();
 
-							if (L->m_moving_frames<32u)
-							{
-								L->GMLight.RGraph.clear_static<false>();
-								dsgraph.r_dsgraph_capture_static();
-								swap_static_graph(L->GMLight, dsgraph);
-								L->m_moving_frames++;
-							}
-						}
-					}
+					if (o.mt_calculate)
+						light_calculate_tasks[batch_index].run([&calculate_light, entry]() { calculate_light(*entry); });
+					else
+						calculate_light(*entry);
 
-					{
-						// GMLight retains static queues; the leased context owns them during submission.
-						ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !decorative_light);
-
-						if (!decorative_light)
-							dsgraph.r_dsgraph_capture_dynamic(L->ignore_object);
-
-						bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
-						bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
-						if (bDeffered_Shadows || bForward_Shadows)
-						{
-							L_spot_s.push_back(L);
-							Target->phase_smap_spot(L);
-							RCache.set_xform_world(Fidentity);
-							RCache.set_xform_view(L->X.S.view);
-							RCache.set_xform_project(L->X.S.project);
-							dsgraph.r_dsgraph_render_static(0, false);
-							dsgraph.r_dsgraph_render_dynamic(0, true);
-							if (Details && Details->dtFS && check_grass_shadow(L, ViewBase) && L->flags.bShadow && !decorative_light)
-							{
-								Details->fade_distance = -1; // Use light position to calc "fade"
-								Details->light_position.set(L->position);
-								Details->hw_Render(dsgraph.get_phase(), L, &dsgraph);
-							}
-
-							L->X.S.transluent = FALSE;
-							if (bForward_Shadows)
-							{
-								L->X.S.transluent = TRUE;
-								Target->phase_smap_spot_tsh(L);
-
-								dsgraph.r_dsgraph_render_static(1, false);
-								dsgraph.r_dsgraph_render_dynamic(1, true);
-
-								dsgraph.r_dsgraph_render_sorted();			// strict-sorted geoms
-							}
-						}
-						else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
-						{
-							L_spot_s.push_back(L);
-						}
-					}
-
-					DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
+					if (lights_queue.size() == light::DirectionalDataCount)
+						flush_lights();
 				}
+
+				flush_lights();
 			}
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
