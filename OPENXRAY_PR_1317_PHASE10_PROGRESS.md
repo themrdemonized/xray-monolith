@@ -43,6 +43,31 @@ grass-shadow drawing, and accumulation remain on the render thread.
 When `mt_calculate` is disabled, the same calculation path runs synchronously
 and retains the same ordered submission behavior.
 
+## Performance Adaptation
+
+The initial port constructed three PPL task groups and retained three graph
+contexts even when `mt_calculate` was disabled. It also scheduled a task for a
+single-light remainder and immediately waited for it. Both differ materially
+from the cost model of upstream's task scheduler.
+
+The adapted path now:
+
+- Uses a fixed stack batch instead of a dynamically allocated queue.
+- Restores one-light-at-a-time calculation and rendering when
+  `mt_calculate` is disabled.
+- Uses `ContextAuxiliary` for that serial path, matching Phase 9.
+- Constructs one reusable PPL task group lazily.
+- Schedules tasks only when a batch contains at least two lights.
+- Waits once for the CPU gather batch before ordered GPU submission.
+
+This keeps batching available for meaningful parallel work without charging
+the serial or single-light paths for task scheduling.
+
+`r2_mt_calculate_lights` controls light-batch parallelism independently within
+the master `r2_mt_calculate` mode. It defaults to `1`; setting it to `0`
+restores serial Phase 9-style light calculation while leaving other renderer
+calculation tasks enabled.
+
 ## Monolith Behavior Preserved
 
 The adapted implementation retains:
@@ -85,6 +110,8 @@ can then reconsider the lifetime of `light::GMLight`.
 - Shadow-light calculation uses batches of no more than three entries.
 - Every entry has a distinct graph context while its calculation is active.
 - Submission follows the light queue and shadow-map packing order.
+- The serial path retains Phase 9 calculation/render locality.
+- Single-light batches do not enter the task scheduler.
 - GPU and render-target operations are outside calculation tasks.
 - Cached static queues are restored before context release.
 - All fixed contexts are released after each batch.
