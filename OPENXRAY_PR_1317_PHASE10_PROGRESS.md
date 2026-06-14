@@ -65,9 +65,11 @@ This keeps batching available for meaningful parallel work without charging
 the serial or single-light paths for task scheduling.
 
 `r2_mt_calculate_lights` controls light-batch parallelism independently within
-the master `r2_mt_calculate` mode. It defaults to `1`; setting it to `0`
-restores serial Phase 9-style light calculation while leaving other renderer
-calculation tasks enabled.
+the master `r2_mt_calculate` mode. It defaults to `0`, keeping Phase 9-style
+light calculation serial while leaving other renderer calculation tasks
+available. Setting it to `1` enables the experimental batched parallel path
+for later profiling, but leads to 10-15% performance degradation which is needed
+to be investigated later.
 
 ## Monolith Behavior Preserved
 
@@ -113,6 +115,7 @@ can then reconsider the lifetime of `light::GMLight`.
 - Submission follows the light queue and shadow-map packing order.
 - There is no batch-wide calculation barrier before shadow submission.
 - The serial path retains Phase 9 calculation/render locality.
+- Light calculation defaults to the serial path.
 - Single-light batches do not enter the task scheduler.
 - GPU and render-target operations are outside calculation tasks.
 - Cached static queues are restored before context release.

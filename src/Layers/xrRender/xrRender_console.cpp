@@ -172,7 +172,7 @@ float ps_r2_ssaLOD_A = 64.f;
 float ps_r2_ssaLOD_B = 48.f;
 BOOL ps_r2_particle_dt = FALSE;
 int ps_r2_mt_calculate = 0;
-int ps_r2_mt_calculate_lights = 1;
+int ps_r2_mt_calculate_lights = 0;
 int ps_r2_mt_render = 0;
 
 // R2-specific
