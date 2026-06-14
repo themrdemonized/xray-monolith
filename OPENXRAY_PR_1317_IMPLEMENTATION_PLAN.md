@@ -258,13 +258,13 @@ Status: implemented. See
 
 ### 10. Batched Shadow-Light Calculation
 
-Upstream commits: `e5c5b8bfb`, `ef6b175c0`
+Upstream commit: `e5c5b8bfb`
 
 - Separate shadow-light visibility, packing, gathering, and rendering.
-- Allocate pooled graph contexts for shadowed lights.
-- Gather lights concurrently in batches limited by available contexts.
+- Gather shadowed lights concurrently in fixed batches of up to three, matching
+  the three shadow graph slots available at this point in the upstream series.
 - Wait and submit shadows in shadow-map packing order.
-- Release every context after submission.
+- Reuse the existing fixed shadow context IDs for each completed batch.
 - Preserve:
   - Omnipart visibility behavior.
   - Decorative lights.
@@ -273,7 +273,10 @@ Upstream commits: `e5c5b8bfb`, `ef6b175c0`
   - Grass shadows.
   - Volumetric lights.
   - HUD light transforms.
-- Remove `light::GMLight` only after the pooled path is complete.
+- Do not introduce allocator-driven light context pooling in this phase.
+- Defer `ef6b175c0` (`Proper lights pooling`) to Phase 12. It depends on
+  `e356c4df7` (`Pooled contexts`) and replaces this fixed three-slot batching
+  with leases from the completed context pool.
 
 ### 11. Menu and Lifecycle Separation
 
@@ -289,10 +292,15 @@ Upstream commit: `4284a1b10`
 
 ### 12. Stabilization and Final Pooling
 
-Upstream commits: `378f88f79`, `e356c4df7`, `ec568d4d7`, `5bb0694e8`
+Upstream commits: `378f88f79`, `e356c4df7`, `ec568d4d7`, `ef6b175c0`, `5bb0694e8`
 
 - Replace embedded `GMCascade` and `GMRainWet` instances with pooled contexts.
-- Complete pooled context ownership for lights.
+- After `e356c4df7` establishes pooled contexts, adapt `ef6b175c0` to replace
+  Phase 10's fixed three-slot light batches with allocator-driven context
+  leases.
+- Complete pooled context ownership for lights and release every lease after
+  ordered shadow submission.
+- Remove `light::GMLight` only after the pooled light path is complete.
 - Reset all graph inputs, masks, vectors, references, and debug state between leases.
 - Add debug assertions for render-thread-only GPU operations.
 - Compile every supported renderer configuration.
