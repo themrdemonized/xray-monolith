@@ -260,6 +260,9 @@ Status: implemented. See
 
 Upstream commit: `e5c5b8bfb`
 
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE10_PROGRESS.md`](OPENXRAY_PR_1317_PHASE10_PROGRESS.md).
+
 - Separate shadow-light visibility, packing, gathering, and rendering.
 - Gather shadowed lights concurrently in fixed batches of up to three, matching
   the three shadow graph slots available at this point in the upstream series.

@@ -54,8 +54,8 @@ void CObject::MakeMeCrow()
 
 	VERIFY(dwFrame_AsCrow == device_frame_id);
 
-	Props.crow = 1;
 	g_pGameLevel->Objects.o_crow(this);
+	Props.crow = 1;
 }
 
 void CObject::cName_set(shared_str N)
