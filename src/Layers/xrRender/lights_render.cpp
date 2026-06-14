@@ -44,17 +44,6 @@ struct ShadowLightBatchEntry
 	CDSGraphManagerPool::GraphContextID context_id;
 	bool decorative;
 };
-
-bool has_decorative_objects(light* L)
-{
-	for (CObject* object : L->decor_object)
-	{
-		if (object && !object->getDestroy())
-			return true;
-	}
-
-	return false;
-}
 }
 
 bool check_grass_shadow(light* L, CFrustum VB)
@@ -222,16 +211,17 @@ void CRender::render_lights(light_Package& LP)
 				u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP);
 
-			entry.decorative = has_decorative_objects(L);
-			if (entry.decorative)
+			for (CObject* object : L->decor_object)
 			{
-				for (CObject* object : L->decor_object)
+				if (object && !object->getDestroy())
 				{
-					if (object && !object->getDestroy())
-						object->renderable_Render_safed(&dsgraph);
+					object->renderable_Render_safed(&dsgraph);
+					entry.decorative = true;
 				}
-				return;
 			}
+
+			if (entry.decorative)
+				return;
 
 			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
 				L->X.S.frustum, L->position, L->X.S.combine);
