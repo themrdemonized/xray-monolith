@@ -196,7 +196,7 @@ void CRender::render_lights(light_Package& LP)
 		static xr_vector<light*> L_spot_s;
 		ShadowLightBatchEntry lights_queue[light::DirectionalDataCount]{};
 		u32 lights_count = 0;
-		std::optional<xr_task_group> light_calculate_tasks;
+		static xr_task_group light_calculate_tasks;
 		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
 
 		static constexpr CDSGraphManagerPool::GraphContextID shadow_contexts[light::DirectionalDataCount] =
@@ -241,23 +241,20 @@ void CRender::render_lights(light_Package& LP)
 		};
 
 		const auto flush_lights =
-			[this, &lights_queue, &lights_count, &light_calculate_tasks, parallel_calculation, &calculate_light]()
+			[this, &lights_queue, &lights_count, parallel_calculation, &calculate_light]()
 		{
 			if (!lights_count)
 				return;
 
 			if (parallel_calculation && lights_count > 1)
 			{
-				if (!light_calculate_tasks)
-					light_calculate_tasks.emplace();
-
 				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
 				{
 					ShadowLightBatchEntry* entry = &lights_queue[batch_index];
-					light_calculate_tasks->run([&calculate_light, entry]() { calculate_light(*entry); });
+					light_calculate_tasks.run([&calculate_light, entry]() { calculate_light(*entry); });
 				}
 
-				light_calculate_tasks->wait();
+				light_calculate_tasks.wait();
 			}
 			else
 			{
