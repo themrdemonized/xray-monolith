@@ -428,13 +428,7 @@ void CMainMenu::OnRender()
 	if (m_Flags.test(flGameSaveScreenshot))
 		return;
 
-	if (g_pGameLevel)
-		Render->Calculate();
-
-	if (use_reshade)
-		render_reshade_effects();
-
-	Render->Render();
+	Render->RenderMenu();
 
 	if (!OnRenderPPUI_query())
 	{

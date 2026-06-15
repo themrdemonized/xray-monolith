@@ -281,17 +281,26 @@ Status: implemented. See
   `e356c4df7` (`Pooled contexts`) and replaces this fixed three-slot batching
   with leases from the completed context pool.
 
-### 11. Menu and Lifecycle Separation
+### 11. Menu Rendering Separation
 
 Upstream commit: `4284a1b10`
 
-- Keep menu rendering independent from world calculation.
-- Preserve save screenshots, post-process UI, ReShade integration, and dialog rendering.
-- On level unload, device reset, renderer destruction, and first frame after reset:
-  - Wait for renderer calculation tasks.
-  - Release all leased contexts.
-  - Clear transient queues.
-  - Reset phase state.
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE11_PROGRESS.md`](OPENXRAY_PR_1317_PHASE11_PROGRESS.md).
+
+- Add `RenderMenu()` to the renderer interface and every renderer backend.
+- Make `CMainMenu::OnRender()` call `RenderMenu()` directly without invoking
+  world `Calculate()` or `Render()`.
+- Keep deferred menu rendering in its existing dedicated full-screen path.
+- Split R1 distortion setup and post-process combination so its menu path no
+  longer depends on world rendering.
+- Keep PP-UI distortion submission owned by `RenderMenu()` instead of the
+  world combine pass.
+- Preserve save screenshots, post-process UI, ReShade integration, and dialog
+  rendering.
+- Do not add lifecycle barriers in this phase. Commit `4284a1b10` does not
+  change level unload, device reset, renderer destruction, or first-frame
+  reset handling.
 
 ### 12. Stabilization and Final Pooling
 

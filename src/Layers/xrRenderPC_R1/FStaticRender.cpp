@@ -498,6 +498,26 @@ void CRender::rmNormal()
 	CHK_DX(HW.pDevice->SetViewport(&VP));
 }
 
+void CRender::RenderMenu()
+{
+	Target->Begin();
+
+	if (g_pGamePersistent)
+		g_pGamePersistent->OnRenderPPUI_main();
+
+	const BOOL perform = Target->Perform();
+	const BOOL menu_pp =
+		o.distortion && (g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : FALSE);
+	if (perform || menu_pp)
+	{
+		Target->phase_distortion();
+
+		if (g_pGamePersistent)
+			g_pGamePersistent->OnRenderPPUI_PP();
+
+		Target->phase_combine(menu_pp, FALSE);
+	}
+}
 
 void CRender::Render()
 {

@@ -310,17 +310,25 @@ void CRenderTarget::DoAsyncScreenshot()
 
 void CRenderTarget::End()
 {
-	if (g_pGamePersistent) g_pGamePersistent->OnRenderPPUI_main(); // PP-UI
-
 	// find if distortion is needed at all
-	BOOL bPerform = Perform();
+	const BOOL bPerform = Perform();
 	BOOL bDistort = RImplementation.o.distortion;
-	BOOL bCMap = NeedColorMapping();
-	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
-	if ((0==RImplementation.GMBase.RGraph.mapStaticSorted.Distort.size() && 0 == RImplementation.GMBase.RGraph.mapDynamicSorted.Distort.size() && 0 == RImplementation.GMBase.RGraph.mapHUDSorted.Distort.size()) && !_menu_pp)	bDistort	= FALSE;
+	const BOOL bCMap = NeedColorMapping();
+	if (RImplementation.GMBase.RGraph.mapStaticSorted.Distort.empty() &&
+		RImplementation.GMBase.RGraph.mapDynamicSorted.Distort.empty() &&
+		RImplementation.GMBase.RGraph.mapHUDSorted.Distort.empty())
+	{
+		bDistort = FALSE;
+	}
+
 	if (bDistort)
 	{
 		phase_distortion();
+
+		RImplementation.GMBase.r_dsgraph_render_distort();
+		RImplementation.GMBase.RGraph.mapStaticSorted.Distort.clear();
+		RImplementation.GMBase.RGraph.mapDynamicSorted.Distort.clear();
+		RImplementation.GMBase.RGraph.mapHUDSorted.Distort.clear();
 	}
 
 	// combination/postprocess
@@ -330,6 +338,16 @@ void CRenderTarget::End()
 	curHeight = Device.dwHeight;
 
 	if (!bPerform) return;
+
+	phase_combine(bDistort, bCMap);
+}
+
+void CRenderTarget::phase_combine(BOOL bDistort, BOOL bCMap)
+{
+	RCache.set_RT(HW.pBaseRT);
+	RCache.set_ZB(HW.pBaseZB);
+	curWidth = Device.dwWidth;
+	curHeight = Device.dwHeight;
 
 	int gblend = clampr(iFloor((1 - param_gray) * 255.f), 0, 255);
 	int nblend = clampr(iFloor((1 - param_noise) * 255.f), 0, 255);
@@ -404,17 +422,4 @@ void CRenderTarget::phase_distortion()
 	RCache.set_CullMode(CULL_CCW);
 	RCache.set_ColorWriteEnable();
 	CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, color_rgba(127,127,127,127), 1.0f, 0L));
-
-	if (g_pGameLevel && g_pGamePersistent && !g_pGamePersistent->OnRenderPPUI_query())
-	{
-		RImplementation.GMBase.r_dsgraph_render_distort();
-	}
-	else
-	{
-		RImplementation.GMBase.RGraph.mapStaticSorted.Distort.clear();
-		RImplementation.GMBase.RGraph.mapDynamicSorted.Distort.clear();
-		RImplementation.GMBase.RGraph.mapHUDSorted.Distort.clear();
-	}
-
-	if (g_pGamePersistent) g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI
 }
