@@ -10,7 +10,7 @@
 
 
 
-void CRender::render_menu()
+void CRender::RenderMenu()
 {
 	PIX_EVENT(render_menu);
 	//	Globals
@@ -72,7 +72,7 @@ void CRender::Render()
 	if (_menu_pp)
 	{
 		discard_calculations();
-		render_menu();
+		RenderMenu();
 		return;
 	};
 

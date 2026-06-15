@@ -200,7 +200,6 @@ public:
 	void render_smap_direct(Fmatrix& mCombined);
 	void render_indirect(light* L);
 	void render_lights(light_Package& LP);
-	void render_menu();
 	void calculate_main();
 	void wait_main_calculation();
 	void wait_sun_calculation();
@@ -408,6 +407,7 @@ public:
 	// Main
 	virtual void Calculate();
 	virtual void Render();
+	virtual void RenderMenu();
 	virtual void Screenshot(ScreenshotMode mode = SM_NORMAL, LPCSTR name = 0);
 	virtual void Screenshot(ScreenshotMode mode, CMemoryWriter& memory_writer);
 	virtual void ScreenshotAsyncBegin();

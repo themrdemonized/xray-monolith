@@ -6,7 +6,7 @@
 #include "../xrRender/SkeletonCustom.h"
 #include "../../xrParticles/ParticlesAsyncManager.h"
 
-void CRender::render_menu()
+void CRender::RenderMenu()
 {
 	//	Globals
 	RCache.set_CullMode(CULL_CCW);
@@ -61,7 +61,7 @@ void CRender::Render()
 	if (_menu_pp)
 	{
 		discard_calculations();
-		render_menu();
+		RenderMenu();
 		return;
 	};
 

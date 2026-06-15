@@ -248,7 +248,6 @@ void CRenderTarget::phase_combine()
 			RCache.set_ColorWriteEnable();
 			CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, color_rgba(127,127,0,127), 1.0f, 0L));
 			RImplementation.GMBase.r_dsgraph_render_distort();
-			if (g_pGamePersistent) g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI
 		}
 	}
 
