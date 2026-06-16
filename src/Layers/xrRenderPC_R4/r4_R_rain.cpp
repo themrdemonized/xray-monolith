@@ -230,6 +230,8 @@ void CRender::render_rain()
 		//		fuckingsun->svis.end					();
 	}
 
+	DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
+
 	// Restore XForms
 	RCache.set_xform_world(Fidentity);
 	RCache.set_xform_view(Device.mView);
@@ -239,6 +241,5 @@ void CRender::render_rain()
 	Target->phase_rain();
 	Target->draw_rain(RainLight);
 
-	DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
 	m_rain_pending = false;
 }
