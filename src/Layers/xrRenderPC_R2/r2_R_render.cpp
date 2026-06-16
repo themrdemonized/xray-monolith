@@ -57,14 +57,6 @@ extern u32 g_r;
 
 void CRender::Render()
 {
-	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
-	if (_menu_pp)
-	{
-		discard_calculations();
-		RenderMenu();
-		return;
-	};
-
 	IMainMenu* pMainMenu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : 0;
 	bool bMenu = pMainMenu ? pMainMenu->CanSkipSceneRendering() : false;
 
