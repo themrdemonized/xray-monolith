@@ -149,6 +149,12 @@ public:
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 
 	xr_vector<sun::cascade> m_sun_cascades;
+	CDSGraphManagerPool::GraphContextID m_sun_contexts[light::DirectionalDataCount] =
+	{
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+	};
 	bool m_sun_pending = false;
 
 	// CPU scene gathering only. Command recording remains R4/DX11-only later.

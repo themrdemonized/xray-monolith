@@ -194,25 +194,16 @@ void CRender::render_lights(light_Package& LP)
 		//	if (left_some_lights_that_doesn't cast shadows)
 		//		accumulate them
 		static xr_vector<light*> L_spot_s;
-		ShadowLightBatchEntry lights_queue[light::DirectionalDataCount]{};
+		static constexpr u32 MaxLightBatchSize = CDSGraphManagerPool::WorkerContextCount;
+		ShadowLightBatchEntry lights_queue[MaxLightBatchSize]{};
 		u32 lights_count = 0;
-		static xr_task_group light_calculate_tasks[light::DirectionalDataCount];
+		static xr_task_group light_calculate_tasks[MaxLightBatchSize];
 		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
-
-		static constexpr CDSGraphManagerPool::GraphContextID shadow_contexts[light::DirectionalDataCount] =
-		{
-			CDSGraphManagerPool::ContextSunCascade0,
-			CDSGraphManagerPool::ContextSunCascade1,
-			CDSGraphManagerPool::ContextSunCascade2,
-		};
 
 		const auto calculate_light = [this](ShadowLightBatchEntry& entry)
 		{
 			light* L = entry.source;
-			CDSGraphManager& dsgraph = DSGraphPool.allocate_context(
-				entry.context_id, u32(0),
-				u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
-				{ true, false, false, false, true, false, false }, PHASE_SMAP);
+			CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
 
 			for (CObject* object : L->decor_object)
 			{
@@ -349,16 +340,24 @@ void CRender::render_lights(light_Package& LP)
 					if (source.empty())		break;
 					L = source.back();
 					if (L->vis.smap_ID != sid)	break;
-					source.pop_back();
 
 					const u32 batch_index = lights_count;
-					VERIFY(batch_index < light::DirectionalDataCount);
+					VERIFY(batch_index < MaxLightBatchSize);
+					const CDSGraphManagerPool::GraphContextID context_id = DSGraphPool.allocate_context(
+						u32(0), u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
+						{ true, false, false, false, true, false, false }, PHASE_SMAP);
+					if (context_id == CDSGraphManagerPool::ContextInvalid)
+					{
+						VERIFY(lights_count != 0);
+						flush_lights();
+						continue;
+					}
+
+					source.pop_back();
 					++lights_count;
-					const CDSGraphManagerPool::GraphContextID context_id = parallel_calculation ?
-						shadow_contexts[batch_index] : CDSGraphManagerPool::ContextAuxiliary;
 					lights_queue[batch_index] = { L, context_id, false };
 
-					if (!parallel_calculation || lights_count == light::DirectionalDataCount)
+					if (!parallel_calculation || lights_count == MaxLightBatchSize)
 						flush_lights();
 				}
 

@@ -191,14 +191,20 @@ public:
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 	xr_vector<sun::cascade> m_sun_cascades;
+	CDSGraphManagerPool::GraphContextID m_sun_contexts[light::DirectionalDataCount] =
+	{
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+	};
 	bool m_sun_pending = false;
 	bool m_rain_pending = false;
+	CDSGraphManagerPool::GraphContextID m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
 	Fmatrix rainwet_cull_xform;
 
-	CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false }, PHASE_SMAP);
 	CDSGraphManagerPool DSGraphPool{
 		u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),

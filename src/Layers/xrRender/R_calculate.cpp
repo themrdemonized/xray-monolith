@@ -60,7 +60,11 @@ void CRender::discard_calculations()
 #if RENDER == R_R3 || RENDER == R_R4
 	if (m_rain_pending)
 	{
-		DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
+		if (m_rain_context != CDSGraphManagerPool::ContextInvalid)
+		{
+			DSGraphPool.release_context(m_rain_context);
+			m_rain_context = CDSGraphManagerPool::ContextInvalid;
+		}
 		m_rain_pending = false;
 	}
 #endif
@@ -69,9 +73,12 @@ void CRender::discard_calculations()
 	{
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 		{
-			const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
-				CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
-			DSGraphPool.release_context(context_id);
+			CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
+			if (context_id != CDSGraphManagerPool::ContextInvalid)
+			{
+				DSGraphPool.release_context(context_id);
+				context_id = CDSGraphManagerPool::ContextInvalid;
+			}
 		}
 		m_sun_pending = false;
 	}
@@ -181,9 +188,10 @@ void CRender::Calculate()
 
 		if (rain_factor >= EPS_L)
 		{
-			DSGraphPool.allocate_context(
-				CDSGraphManagerPool::ContextAuxiliary, u32(0), u32(STYPE_RENDERABLE),
+			m_rain_context = DSGraphPool.allocate_context(
+				u32(0), u32(STYPE_RENDERABLE),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP);
+			VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 			m_rain_pending = true;
             if (o.mt_calculate)
             {

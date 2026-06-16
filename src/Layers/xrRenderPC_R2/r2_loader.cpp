@@ -112,8 +112,6 @@ void CRender::level_Unload()
 
 	discard_calculations();
 	DSGraphPool.reset_all();
-	for (sun::cascade& cascade : m_sun_cascades)
-		cascade.GMCascade.clear();
 
 	u32 I;
 

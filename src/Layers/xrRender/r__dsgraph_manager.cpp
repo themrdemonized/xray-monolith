@@ -82,6 +82,24 @@ void CDSGraphManagerPool::destroy()
 	m_initialized = false;
 }
 
+CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
+	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	VERIFY(m_initialized);
+
+	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+	{
+		if (!m_allocated[context_id])
+		{
+			const auto lease_id = static_cast<GraphContextID>(context_id);
+			allocate_context(lease_id, options, doptions, std::move(mask), phase);
+			return lease_id;
+		}
+	}
+
+	return ContextInvalid;
+}
+
 CDSGraphManager& CDSGraphManagerPool::allocate_context(
 	GraphContextID context_id, u32 options, u32 doptions,
 	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
@@ -130,8 +148,6 @@ void CDSGraphManagerPool::release_context(GraphContextID context_id)
 
 void CDSGraphManagerPool::reset_all()
 {
-	verify_worker_contexts_released();
-
 	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
 	{
 		if (m_allocated[context_id])
