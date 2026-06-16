@@ -76,11 +76,11 @@ void CRender::calculate_sun_cascades()
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
-		const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
-			CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
-		DSGraphPool.allocate_context(context_id, u32(0),
+		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
+		context_id = DSGraphPool.allocate_context(u32(0),
 			u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
 			{ true, false, false, false, true, false, false }, PHASE_SMAP);
+		VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
 	}
 
 	bool b_need_to_render_sunshafts = Target->need_to_render_sunshafts();
@@ -99,9 +99,7 @@ void CRender::calculate_sun_cascades()
 		PROF_EVENT("Gather Cascade");
 		VERIFY(cascade_ind < light::DirectionalDataCount);
 
-		const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
-			CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
-		CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
+		CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 		sun::cascade& cascade = m_sun_cascades[cascade_ind];
 
 		dsgraph.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
@@ -129,9 +127,10 @@ void CRender::render_sun_cascades()
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
-		const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
-			CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
+		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
+		VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
 		DSGraphPool.release_context(context_id);
+		context_id = CDSGraphManagerPool::ContextInvalid;
 	}
 
 	m_sun_pending = false;
@@ -275,7 +274,7 @@ void CRender::calculate_sun_cascade(u32 cascade_ind)
 			static bool draw_debug = false;
 			if (draw_debug && cascade_ind == 0)
 				for (u32 it = 0; it < cull_planes.size(); it++)
-					Target->dbg_addplane(cull_planes[it], it * 0xFFF);
+					RImplementation.Target->dbg_addplane(cull_planes[it], it * 0xFFF);
 #endif
 
 			Fvector cam_shifted = L_pos;
@@ -351,9 +350,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	PROF_EVENT("Render Cascade");
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];
-	const auto context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
-		CDSGraphManagerPool::ContextSunCascade0 + cascade_ind);
-	CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 
     // Finalize & Cleanup
     {

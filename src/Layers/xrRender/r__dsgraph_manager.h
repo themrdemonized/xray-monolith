@@ -165,6 +165,8 @@ public:
 		ContextInvalid = u32(-1),
 	};
 
+	static constexpr u32 WorkerContextCount = ContextCount - ContextSunCascade0;
+
 	CDSGraphManagerPool(u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	~CDSGraphManagerPool();
 	CDSGraphManagerPool(const CDSGraphManagerPool&) = delete;
@@ -173,6 +175,8 @@ public:
 	void initialize();
 	void destroy();
 
+	GraphContextID allocate_context(u32 options, u32 doptions,
+		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	CDSGraphManager& allocate_context(GraphContextID context_id, u32 options, u32 doptions,
 		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	CDSGraphManager& get_context(GraphContextID context_id);

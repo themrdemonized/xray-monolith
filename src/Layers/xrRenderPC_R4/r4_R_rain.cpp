@@ -30,7 +30,7 @@ static int facetable[6][4] = {
 void CRender::calculate_rain()
 {
 	PROF_EVENT("calculate_rain");
-	CDSGraphManager& dsgraph = DSGraphPool.get_context(CDSGraphManagerPool::ContextAuxiliary);
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
 
 	//	Use light as placeholder for rain data.
 	// нет необходимости создавать каждый кадр структуру размером почти в киллобайт на стеке.
@@ -207,7 +207,7 @@ void CRender::render_rain()
 
 	PIX_EVENT(render_rain);
 
-	CDSGraphManager& dsgraph = DSGraphPool.get_context(CDSGraphManagerPool::ContextAuxiliary);
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
 	light& RainLight = *Lights.rain_light;
 
 	// Render shadow-map
@@ -230,7 +230,8 @@ void CRender::render_rain()
 		//		fuckingsun->svis.end					();
 	}
 
-	DSGraphPool.release_context(CDSGraphManagerPool::ContextAuxiliary);
+	DSGraphPool.release_context(m_rain_context);
+	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
 	// Restore XForms
 	RCache.set_xform_world(Fidentity);

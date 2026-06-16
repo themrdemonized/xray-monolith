@@ -306,7 +306,9 @@ Status: implemented. See
 
 Upstream commits: `378f88f79`, `e356c4df7`, `ec568d4d7`, `ef6b175c0`, `5bb0694e8`
 
-Status: in progress. Commit `378f88f79` is adapted. See
+Status: implemented. See
+[`OPENXRAY_PR_1317_PHASE12_PROGRESS.md`](OPENXRAY_PR_1317_PHASE12_PROGRESS.md).
+Commit `378f88f79` also has a detailed note in
 [`OPENXRAY_PR_1317_PHASE12_378F88F79_PROGRESS.md`](OPENXRAY_PR_1317_PHASE12_378F88F79_PROGRESS.md).
 
 - Replace embedded `GMCascade` and `GMRainWet` instances with pooled contexts.
