@@ -78,6 +78,4 @@ private:
 	float m_uiMipLODBias;	
 };
 
-extern dx10SamplerStateCache SSManager;
-
 #endif	//	dx10SamplerStateCache_included

@@ -91,6 +91,4 @@ private:
 	UINT m_uiSampleMask;
 };
 
-extern dx10StateManager StateManager;
-
 #endif	//	dx10StateManager_included

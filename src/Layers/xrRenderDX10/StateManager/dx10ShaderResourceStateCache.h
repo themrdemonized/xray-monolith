@@ -5,6 +5,18 @@
 class dx10ShaderResourceStateCache
 {
 public:
+	enum MaxResources
+	{
+		mtMaxPixelShaderResources = 16,
+		mtMaxVertexShaderResources = 4,
+		mtMaxGeometryShaderResources = 16,
+#ifdef USE_DX11
+		mtMaxHullShaderResources = 16,
+		mtMaxDomainShaderResources = 16,
+		mtMaxComputeShaderResources = 16,
+#endif
+	};
+
 	dx10ShaderResourceStateCache();
 
 	void ResetDeviceState();
@@ -21,13 +33,13 @@ public:
 #endif
 
 private:
-	ID3DShaderResourceView* m_PSViews[CBackend::mtMaxPixelShaderTextures];
-	ID3DShaderResourceView* m_GSViews[CBackend::mtMaxGeometryShaderTextures];
-	ID3DShaderResourceView* m_VSViews[CBackend::mtMaxVertexShaderTextures];
+	ID3DShaderResourceView* m_PSViews[mtMaxPixelShaderResources];
+	ID3DShaderResourceView* m_GSViews[mtMaxGeometryShaderResources];
+	ID3DShaderResourceView* m_VSViews[mtMaxVertexShaderResources];
 #ifdef USE_DX11
-	ID3DShaderResourceView* m_HSViews[CBackend::mtMaxHullShaderTextures];
-	ID3DShaderResourceView* m_DSViews[CBackend::mtMaxDomainShaderTextures];
-	ID3DShaderResourceView* m_CSViews[CBackend::mtMaxComputeShaderTextures];
+	ID3DShaderResourceView* m_HSViews[mtMaxHullShaderResources];
+	ID3DShaderResourceView* m_DSViews[mtMaxDomainShaderResources];
+	ID3DShaderResourceView* m_CSViews[mtMaxComputeShaderResources];
 #endif
 
 	u32 m_uiMinPSView;
@@ -59,7 +71,5 @@ private:
 	bool m_bUpdateCSViews;
 #endif
 };
-
-extern dx10ShaderResourceStateCache SRVSManager;
 
 #endif	//	dx10ShaderResourceStateCache_included

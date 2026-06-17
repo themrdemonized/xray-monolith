@@ -174,7 +174,7 @@ static class cl_alpha_ref : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
-		StateManager.BindAlphaRef(C);
+		RCache.StateManager.BindAlphaRef(C);
 	}
 } binder_alpha_ref;
 

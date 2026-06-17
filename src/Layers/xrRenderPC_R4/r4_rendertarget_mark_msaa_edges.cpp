@@ -4,9 +4,9 @@
 	GSC:
 	Here was resource leak
 	due to some bug in Microsoft beta run-time we changed
-	StateManager.SetDepthEnable( FALSE );
+	RCache.StateManager.SetDepthEnable( FALSE );
 	to the next line
-	StateManager.SetDepthEnable(TRUE);
+	RCache.StateManager.SetDepthEnable(TRUE);
 	Problem was in that state created with DepthEnable=0 and DepthFunc=D3D11_COMPARISON_NEVER
 	returned in the GetDesc method other values.
 
@@ -35,12 +35,12 @@ void CRenderTarget::mark_msaa_edges()
 	u_setrt(NULL,NULL,NULL, rt_MSAADepth->pZRT);
 	RCache.set_Element(s_mark_msaa_edges->E[0]);
 	RCache.set_Geometry(g_combine_2UV);
-	StateManager.SetStencil(TRUE, D3DCMP_ALWAYS, 0x80, 0xFF, 0x80, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
+	RCache.StateManager.SetStencil(TRUE, D3DCMP_ALWAYS, 0x80, 0xFF, 0x80, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
 	                        D3DSTENCILOP_KEEP);
-	StateManager.SetColorWriteEnable(0);
-	StateManager.SetDepthFunc(D3DCMP_ALWAYS);
-	StateManager.SetDepthEnable(FALSE);
-	StateManager.SetCullMode(D3DCULL_NONE);
+	RCache.StateManager.SetColorWriteEnable(0);
+	RCache.StateManager.SetDepthFunc(D3DCMP_ALWAYS);
+	RCache.StateManager.SetDepthEnable(FALSE);
+	RCache.StateManager.SetCullMode(D3DCULL_NONE);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
-	StateManager.SetColorWriteEnable(D3D_COLOR_WRITE_ENABLE_ALL);
+	RCache.StateManager.SetColorWriteEnable(D3D_COLOR_WRITE_ENABLE_ALL);
 }

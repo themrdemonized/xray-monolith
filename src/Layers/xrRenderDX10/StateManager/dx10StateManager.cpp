@@ -4,8 +4,6 @@
 #include "../dx10StateUtils.h"
 #include "dx10StateCache.h"
 
-dx10StateManager StateManager;
-
 //	DX10: TODO: Implement alpha referense control
 
 dx10StateManager::dx10StateManager()
