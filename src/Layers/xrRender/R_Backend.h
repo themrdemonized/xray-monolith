@@ -16,6 +16,12 @@
 #include "r_backend_hemi.h"
 #include "r_backend_tree.h"
 
+#if defined(USE_DX10) || defined(USE_DX11)
+#	include "../xrRenderDX10/StateManager/dx10StateManager.h"
+#	include "../xrRenderDX10/StateManager/dx10SamplerStateCache.h"
+#	include "../xrRenderDX10/StateManager/dx10ShaderResourceStateCache.h"
+#endif
+
 #ifdef USE_DX11
 #	include "..\xrRenderPC_R4\r_backend_lod.h"
 #endif
@@ -113,6 +119,10 @@ public:
 	DWORD dummy0; //	Padding to avoid warning	
 	DWORD dummy1; //	Padding to avoid warning	
 	DWORD dummy2; //	Padding to avoid warning	
+
+	dx10StateManager StateManager;
+	dx10SamplerStateCache SSManager;
+	dx10ShaderResourceStateCache SRVSManager;
 #endif
 private:
 	// Render-targets

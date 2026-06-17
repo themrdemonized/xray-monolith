@@ -5,8 +5,6 @@
 
 using dx10StateUtils::operator==;
 
-dx10SamplerStateCache SSManager;
-
 dx10SamplerStateCache::dx10SamplerStateCache():
 	m_uiMaxAnisotropy(1), m_uiMipLODBias(0.0f)
 {

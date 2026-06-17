@@ -149,10 +149,10 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	switch (eSOM)
 	{
 	case SO_Light:
-		StateManager.SetStencilRef(dwLightMarkerID);
-		break;
-	case SO_Combine:
-		StateManager.SetStencilRef(0x01);
+        RCache.StateManager.SetStencilRef(dwLightMarkerID);
+        break;
+    case SO_Combine:
+        RCache.StateManager.SetStencilRef(0x01);
 		break;
 	default:
 		VERIFY(!"CRenderTarget::u_stencil_optimize. switch no default!");

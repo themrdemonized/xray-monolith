@@ -50,22 +50,22 @@ dx10State* dx10State::Create(SimulatorStates& state_code)
 HRESULT dx10State::Apply()
 {
 	VERIFY(m_pRasterizerState);
-	StateManager.SetRasterizerState(m_pRasterizerState);
+	RCache.StateManager.SetRasterizerState(m_pRasterizerState);
 	VERIFY(m_pDepthStencilState);
-	StateManager.SetDepthStencilState(m_pDepthStencilState);
+	RCache.StateManager.SetDepthStencilState(m_pDepthStencilState);
 	if (m_uiStencilRef != -1)
-		StateManager.SetStencilRef(m_uiStencilRef);
+		RCache.StateManager.SetStencilRef(m_uiStencilRef);
 	VERIFY(m_pBlendState);
-	StateManager.SetBlendState(m_pBlendState);
-	StateManager.SetAlphaRef(m_uiAlphaRef);
+	RCache.StateManager.SetBlendState(m_pBlendState);
+	RCache.StateManager.SetAlphaRef(m_uiAlphaRef);
 
-	SSManager.GSApplySamplers(m_GSSamplers);
-	SSManager.VSApplySamplers(m_VSSamplers);
-	SSManager.PSApplySamplers(m_PSSamplers);
+	RCache.SSManager.GSApplySamplers(m_GSSamplers);
+	RCache.SSManager.VSApplySamplers(m_VSSamplers);
+	RCache.SSManager.PSApplySamplers(m_PSSamplers);
 #ifdef USE_DX11
-	SSManager.HSApplySamplers(m_HSSamplers);
-	SSManager.DSApplySamplers(m_DSSamplers);
-	SSManager.CSApplySamplers(m_CSSamplers);
+	RCache.SSManager.HSApplySamplers(m_HSSamplers);
+	RCache.SSManager.DSApplySamplers(m_DSSamplers);
+	RCache.SSManager.CSApplySamplers(m_CSSamplers);
 #endif
 
 	//	static const FLOAT BlendFactor[4] = {0.000f, 0.000f, 0.000f, 0.000f};
@@ -113,7 +113,7 @@ void dx10State::InitSamplers(tSamplerHArray& SamplerArray, SimulatorStates& stat
 		for (int i = 0; i <= iMaxSampler; ++i)
 		{
 			if (SamplerUsed[i])
-				SamplerArray.push_back(SSManager.GetState(descArray[i]));
+				SamplerArray.push_back(RCache.SSManager.GetState(descArray[i]));
 			else
 				SamplerArray.push_back(u32(dx10SamplerStateCache::hInvalidHandle));
 		}
