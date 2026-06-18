@@ -20,6 +20,7 @@
 #	include "../xrRenderDX10/StateManager/dx10StateManager.h"
 #	include "../xrRenderDX10/StateManager/dx10SamplerStateCache.h"
 #	include "../xrRenderDX10/StateManager/dx10ShaderResourceStateCache.h"
+#	include "../xrRenderDX10/StateManager/dx10StateCache.h"
 #endif
 
 #ifdef USE_DX11
@@ -123,6 +124,9 @@ public:
 	dx10StateManager StateManager;
 	dx10SamplerStateCache SSManager;
 	dx10ShaderResourceStateCache SRVSManager;
+	dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC> RSManager;
+	dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC> DSSManager;
+	dx10StateCache<ID3DBlendState, D3D_BLEND_DESC> BSManager;
 #endif
 private:
 	// Render-targets
