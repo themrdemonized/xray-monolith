@@ -24,12 +24,12 @@ void CResourceManager::reset_begin()
 	//	DX10 cut 		rtc_it->second->reset_begin();
 
 	// destroy DStreams
-	RCache.old_QuadIB = RCache.QuadIB;
-	HW.stats_manager.decrement_stats_ib(RCache.QuadIB);
-	_RELEASE(RCache.QuadIB);
+	dxRenderDeviceRender::Instance().old_QuadIB = dxRenderDeviceRender::Instance().QuadIB;
+	HW.stats_manager.decrement_stats_ib(dxRenderDeviceRender::Instance().QuadIB);
+	_RELEASE(dxRenderDeviceRender::Instance().QuadIB);
 
-	RCache.Index.reset_begin();
-	RCache.Vertex.reset_begin();
+	dxRenderDeviceRender::Instance().Index.reset_begin();
+	dxRenderDeviceRender::Instance().Vertex.reset_begin();
 }
 
 bool cmp_rt(const CRT* A, const CRT* B) { return A->_order < B->_order; }
@@ -38,29 +38,29 @@ bool cmp_rt(const CRT* A, const CRT* B) { return A->_order < B->_order; }
 void CResourceManager::reset_end()
 {
 	// create RDStreams
-	RCache.Vertex.reset_end();
-	RCache.Index.reset_end();
+	dxRenderDeviceRender::Instance().Vertex.reset_end();
+	dxRenderDeviceRender::Instance().Index.reset_end();
 	Evict();
-	RCache.CreateQuadIB();
+	dxRenderDeviceRender::Instance().CreateQuadIB();
 
 	// remark geom's which point to dynamic VB/IB
 	{
 		for (u32 _it = 0; _it < v_geoms.size(); _it++)
 		{
 			SGeometry* _G = v_geoms[_it];
-			if (_G->vb == RCache.Vertex.old_pVB)
-				_G->vb = RCache.Vertex.Buffer();
+			if (_G->vb == dxRenderDeviceRender::Instance().Vertex.old_pVB)
+				_G->vb = dxRenderDeviceRender::Instance().Vertex.Buffer();
 
 			// Here we may recover the buffer using one of 
 			// RCache's index buffers.
 			// Do not remove else.
-			if (_G->ib == RCache.Index.old_pIB)
+			if (_G->ib == dxRenderDeviceRender::Instance().Index.old_pIB)
 			{
-				_G->ib = RCache.Index.Buffer();
+				_G->ib = dxRenderDeviceRender::Instance().Index.Buffer();
 			}
-			else if (_G->ib == RCache.old_QuadIB)
+			else if (_G->ib == dxRenderDeviceRender::Instance().old_QuadIB)
 			{
-				_G->ib = RCache.QuadIB;
+				_G->ib = dxRenderDeviceRender::Instance().QuadIB;
 			}
 		}
 	}

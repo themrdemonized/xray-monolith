@@ -53,8 +53,8 @@ void CBackend::OnFrameBegin()
 		set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10
 		Memory.mem_fill(&stat, 0, sizeof(stat));
-		Vertex.Flush();
-		Index.Flush();
+        dxRenderDeviceRender::Instance().Vertex.Flush();
+        dxRenderDeviceRender::Instance().Index.Flush();
 		set_Stencil(FALSE);
 	}
 	//#endif

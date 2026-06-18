@@ -53,7 +53,7 @@ void CRenderTarget::phase_ssao()
 	set_viewport(HW.pDevice, _w, _h);
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(-1, 1, 0, 1, 0, 0, scale_Y);
 	pv++;
 	pv->set(-1, -1, 0, 0, 0, 0, 0);
@@ -62,7 +62,7 @@ void CRenderTarget::phase_ssao()
 	pv++;
 	pv->set(1, -1, 1, 0, 0, scale_X, 0);
 	pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw
 	RCache.set_Element(s_ssao->E[0]);
@@ -139,7 +139,7 @@ void CRenderTarget::phase_downsamp()
 		float scale_Y = float(h) / float(TEX_jitter);
 
 		// Fill vertex buffer
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(-1, 1, 0, 1, 0, 0, scale_Y);
 		pv++;
 		pv->set(-1, -1, 0, 0, 0, 0, 0);
@@ -148,7 +148,7 @@ void CRenderTarget::phase_downsamp()
 		pv++;
 		pv->set(1, -1, 1, 0, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw
 		RCache.set_Element(s_ssao->E[1]);

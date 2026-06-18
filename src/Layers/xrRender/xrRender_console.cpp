@@ -734,7 +734,7 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
-		RCache.RestoreQuadIBData();
+		dxRenderDeviceRender::Instance().RestoreQuadIBData();
 	}
 };
 

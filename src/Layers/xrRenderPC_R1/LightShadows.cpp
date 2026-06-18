@@ -51,14 +51,14 @@ CLightShadows::CLightShadows()
 	RT.create(RTname, S_rt_size, S_rt_size, S_rtf);
 	RT_temp.create(RTtemp, S_rt_size, S_rt_size, S_rtf);
 	sh_World.create("effects\\shadow_world", RTname);
-	geom_World.create(FVF::F_LIT, RCache.Vertex.Buffer(), NULL);
+	geom_World.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), NULL);
 	sh_BlurTR.create("blur4", RTtemp2);
 	sh_BlurRT.create("blur4", RTname2);
-	geom_Blur.create(FVF::F_TL4uv, RCache.Vertex.Buffer(), RCache.QuadIB);
+	geom_Blur.create(FVF::F_TL4uv, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 	// Debug
 	sh_Screen.create("effects\\screen_set", RTname);
-	geom_Screen.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	geom_Screen.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 }
 
 CLightShadows::~CLightShadows()
@@ -308,9 +308,9 @@ void CLightShadows::calculate()
 	{
 		// Fill VB
 		u32 Offset;
-		FVF::TL4uv* pv = (FVF::TL4uv*)RCache.Vertex.Lock(4, geom_Blur.stride(), Offset);
+		FVF::TL4uv* pv = (FVF::TL4uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, geom_Blur.stride(), Offset);
 		RImplementation.ApplyBlur4(pv, S_rt_size, S_rt_size, S_blur_kernel);
-		RCache.Vertex.Unlock(4, geom_Blur.stride());
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, geom_Blur.stride());
 
 		// Actual rendering (pass0, temp2real)
 		RCache.set_RT(RT->pRT);
@@ -412,7 +412,7 @@ void CLightShadows::render()
 	RCache.set_Geometry(geom_World);
 	int batch = 0;
 	u32 Offset = 0;
-	FVF::LIT* pv = (FVF::LIT*)RCache.Vertex.Lock(batch_size * 3, geom_World->vb_stride, Offset);
+	FVF::LIT* pv = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(batch_size * 3, geom_World->vb_stride, Offset);
 	for (u32 s_it = 0; s_it < shadows.size(); s_it++)
 	{
 		Device.Statistic->RenderDUMP_Srender.Begin();
@@ -571,10 +571,10 @@ void CLightShadows::render()
 			if (batch == batch_size)
 			{
 				// Flush
-				RCache.Vertex.Unlock(batch * 3, geom_World->vb_stride);
+				dxRenderDeviceRender::Instance().Vertex.Unlock(batch * 3, geom_World->vb_stride);
 				RCache.Render(D3DPT_TRIANGLELIST, Offset, batch);
 
-				pv = (FVF::LIT*)RCache.Vertex.Lock(batch_size * 3, geom_World->vb_stride, Offset);
+				pv = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(batch_size * 3, geom_World->vb_stride, Offset);
 				batch = 0;
 			}
 		}
@@ -582,7 +582,7 @@ void CLightShadows::render()
 	}
 
 	// Flush if nessesary
-	RCache.Vertex.Unlock(batch * 3, geom_World->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(batch * 3, geom_World->vb_stride);
 	if (batch)
 	{
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, batch);

@@ -8,8 +8,8 @@ extern IC u32 GetIndexCount(D3DPRIMITIVETYPE T, u32 iPrimitiveCount);
 void CBackend::InitDebugDraw()
 {
 #if defined(USE_DX10) || defined(USE_DX11)
-	vs_L.create(FVF::F_L, RCache.Vertex.Buffer(), RCache.Index.Buffer());
-	vs_TL.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+	vs_L.create(FVF::F_L, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
+	vs_TL.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 #endif
 }
 
@@ -38,21 +38,21 @@ void CBackend::dbg_Draw(D3DPRIMITIVETYPE T, FVF::L* pVerts, int vcnt, u16* pIdx,
 #if defined(USE_DX10) || defined(USE_DX11)
 	u32 vBase;
 	{
-		FVF::L* pv = (FVF::L*)Vertex.Lock(vcnt, vs_L->vb_stride, vBase);
+		FVF::L* pv = (FVF::L*)dxRenderDeviceRender::Instance().Vertex.Lock(vcnt, vs_L->vb_stride, vBase);
 		for (size_t i = 0; i < vcnt; i++)
 		{
 			pv[i] = pVerts[i];
 		}
-		Vertex.Unlock(vcnt, vs_L->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(vcnt, vs_L->vb_stride);
 	}
 
 	u32 iBase;
 	{
 		const u32 count = GetIndexCount(T, pcnt);
-		u16* indices = Index.Lock(count, iBase);
+		u16* indices = dxRenderDeviceRender::Instance().Index.Lock(count, iBase);
 		for (size_t i = 0; i < count; i++)
 			indices[i] = pIdx[i];
-		Index.Unlock(count);
+        dxRenderDeviceRender::Instance().Index.Unlock(count);
 	}
 	set_Geometry(vs_L);
 	set_RT(HW.pBaseRT);
@@ -74,12 +74,12 @@ void CBackend::dbg_Draw(D3DPRIMITIVETYPE T, FVF::L* pVerts, int pcnt)
 	u32 vBase;
 	{
 		const u32 count = GetIndexCount(T, pcnt);
-		FVF::L* pv = (FVF::L*)Vertex.Lock(count, vs_L->vb_stride, vBase);
+		FVF::L* pv = (FVF::L*)dxRenderDeviceRender::Instance().Vertex.Lock(count, vs_L->vb_stride, vBase);
 		for (size_t i = 0; i < count; i++)
 		{
 			pv[i] = pVerts[i];
 		}
-		Vertex.Unlock(count, vs_L->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(count, vs_L->vb_stride);
 	}
 
 	set_Geometry(vs_L);

@@ -35,8 +35,8 @@ dxRainRender::dxRainRender()
 
 	//
 	SH_Rain.create("effects\\rain", "fx\\fx_rain");
-	hGeom_Rain.create(FVF::F_LIT, RCache.Vertex.Buffer(), RCache.QuadIB);
-	hGeom_Drops.create(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+	hGeom_Rain.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+	hGeom_Drops.create(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 
 #if defined(USE_DX11)
 	if (RImplementation.o.ssfx_rain)
@@ -106,7 +106,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 
 	// perform update
 	u32 vOffset;
-	FVF::LIT* verts = (FVF::LIT *)RCache.Vertex.Lock(render_items * 4, hGeom_Rain->vb_stride, vOffset);
+	FVF::LIT* verts = (FVF::LIT *)dxRenderDeviceRender::Instance().Vertex.Lock(render_items * 4, hGeom_Rain->vb_stride, vOffset);
 	FVF::LIT* start = verts;
 	const Fvector& vEye = Device.vCameraPosition;
 	u32 rendered_items = 0;
@@ -156,7 +156,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 			break;
 	}
 	u32 vCount = (u32)(verts - start);
-	RCache.Vertex.Unlock(vCount, hGeom_Rain->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(vCount, hGeom_Rain->vb_stride);
 
 	// Render if needed
 	if (vCount)
@@ -178,7 +178,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 
 	{
 		float dt = Device.fTimeDelta;
-		_IndexStream& _IS = RCache.Index;
+		_IndexStream& _IS = dxRenderDeviceRender::Instance().Index;
 		RCache.set_Shader(_splash_SH);
 		RCache.set_c(s_shader_setup, ps_ssfx_rain_3); // Alpha, Refraction
 
@@ -187,7 +187,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 		u32 v_offset, i_offset;
 		u32 vCount_Lock = particles_cache * DM_Drop->number_vertices;
 		u32 iCount_Lock = particles_cache * DM_Drop->number_indices;
-		IRender_DetailModel::fvfVertexOut* v_ptr = (IRender_DetailModel::fvfVertexOut*)RCache.Vertex.Lock(vCount_Lock,
+		IRender_DetailModel::fvfVertexOut* v_ptr = (IRender_DetailModel::fvfVertexOut*)dxRenderDeviceRender::Instance().Vertex.Lock(vCount_Lock,
 		                                                                                                  hGeom_Drops->
 		                                                                                                  vb_stride,
 		                                                                                                  v_offset);
@@ -224,12 +224,12 @@ void dxRainRender::Render(CEffect_Rain& owner)
 				{
 					// flush
 					u32 dwNumPrimitives = iCount_Lock / 3;
-					RCache.Vertex.Unlock(vCount_Lock, hGeom_Drops->vb_stride);
+					dxRenderDeviceRender::Instance().Vertex.Unlock(vCount_Lock, hGeom_Drops->vb_stride);
 					_IS.Unlock(iCount_Lock);
 					RCache.set_Geometry(hGeom_Drops);
 					RCache.Render(D3DPT_TRIANGLELIST, v_offset, 0, vCount_Lock, i_offset, dwNumPrimitives);
 
-					v_ptr = (IRender_DetailModel::fvfVertexOut*)RCache.Vertex.Lock(vCount_Lock, hGeom_Drops->vb_stride,
+					v_ptr = (IRender_DetailModel::fvfVertexOut*)dxRenderDeviceRender::Instance().Vertex.Lock(vCount_Lock, hGeom_Drops->vb_stride,
 					                                                               v_offset);
 					i_ptr = _IS.Lock(iCount_Lock, i_offset);
 
@@ -244,7 +244,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 		vCount_Lock = pcount * DM_Drop->number_vertices;
 		iCount_Lock = pcount * DM_Drop->number_indices;
 		u32 dwNumPrimitives = iCount_Lock / 3;
-		RCache.Vertex.Unlock(vCount_Lock, hGeom_Drops->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(vCount_Lock, hGeom_Drops->vb_stride);
 		_IS.Unlock(iCount_Lock);
 		if (pcount)
 		{

@@ -72,7 +72,7 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 		//if( 0 )
 	{
 		// Fill vertex buffer
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);
 		pv++;
 		pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);
@@ -81,7 +81,7 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 		pv++;
 		pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 		RCache.set_Geometry(g_combine);
 
 		// setup
@@ -229,7 +229,7 @@ void CRenderTarget::accum_direct(u32 sub_phase)
         j1.set(scale_X, scale_X).add(offset);
 
         // Fill vertex buffer
-        FVF::TL2uv* pv = (FVF::TL2uv*)RCache.Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
+        FVF::TL2uv* pv = (FVF::TL2uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
         //pv->set						(EPS,			float(_h+EPS),	d_Z,	d_W, C, p0.x, p1.y, j0.x, j1.y);	pv++;
         //pv->set						(EPS,			EPS,			d_Z,	d_W, C, p0.x, p0.y, j0.x, j0.y);	pv++;
         //pv->set						(float(_w+EPS),	float(_h+EPS),	d_Z,	d_W, C, p1.x, p1.y, j1.x, j1.y);	pv++;
@@ -242,7 +242,7 @@ void CRenderTarget::accum_direct(u32 sub_phase)
         pv++;
         pv->set(1, 1, d_Z, d_W, C, 1, 0, scale_X, 0);
         pv++;
-        RCache.Vertex.Unlock(4, g_combine_2UV->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
         RCache.set_Geometry(g_combine_2UV);
 
         // setup
@@ -386,7 +386,7 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
         //if( 0 )
     {
         // Fill vertex buffer
-        FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+        FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
         pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);
         pv++;
         pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);
@@ -395,7 +395,7 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
         pv++;
         pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
         pv++;
-        RCache.Vertex.Unlock(4, g_combine->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
         RCache.set_Geometry(g_combine);
 
         // setup
@@ -554,14 +554,14 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
         // Fill vertex buffer
         u32 i_offset;
         {
-            u16* pib = RCache.Index.Lock(sizeof(facetable) / sizeof(u16), i_offset);
+            u16* pib = dxRenderDeviceRender::Instance().Index.Lock(sizeof(facetable) / sizeof(u16), i_offset);
             CopyMemory(pib, &facetable, sizeof(facetable));
-            RCache.Index.Unlock(sizeof(facetable) / sizeof(u16));
+            dxRenderDeviceRender::Instance().Index.Unlock(sizeof(facetable) / sizeof(u16));
 
             //corners
 
             u32 ver_count = sizeof(corners) / sizeof(Fvector3);
-            Fvector4* pv = (Fvector4*)RCache.Vertex.Lock(ver_count, g_combine_cuboid.stride(), Offset);
+            Fvector4* pv = (Fvector4*)dxRenderDeviceRender::Instance().Vertex.Lock(ver_count, g_combine_cuboid.stride(), Offset);
 
 
             Fmatrix inv_XDcombine;
@@ -578,7 +578,7 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
                 pv->set(tmp_vec.x, tmp_vec.y, tmp_vec.z, 1);
                 pv++;
             }
-            RCache.Vertex.Unlock(ver_count, g_combine_cuboid.stride());
+            dxRenderDeviceRender::Instance().Vertex.Unlock(ver_count, g_combine_cuboid.stride());
         }
 
         RCache.set_Geometry(g_combine_cuboid);
@@ -762,7 +762,7 @@ void CRenderTarget::accum_direct_blend()
         float d_Z = EPS_S, d_W = 1.f;
 
         // Fill vertex buffer
-        FVF::TL2uv* pv = (FVF::TL2uv*)RCache.Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
+        FVF::TL2uv* pv = (FVF::TL2uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
         //pv->set						(EPS,			float(_h+EPS),	d_Z,	d_W, C, p0.x, p1.y, p0.x, p1.y);	pv++;
         //pv->set						(EPS,			EPS,			d_Z,	d_W, C, p0.x, p0.y, p0.x, p0.y);	pv++;
         //pv->set						(float(_w+EPS),	float(_h+EPS),	d_Z,	d_W, C, p1.x, p1.y, p1.x, p1.y);	pv++;
@@ -775,7 +775,7 @@ void CRenderTarget::accum_direct_blend()
         pv++;
         pv->set(1, 1, d_Z, d_W, C, 1, 0, 1, 0);
         pv++;
-        RCache.Vertex.Unlock(4, g_combine_2UV->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
         RCache.set_Geometry(g_combine_2UV);
         RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_2D]);
         if (!RImplementation.o.dx10_msaa)
@@ -860,7 +860,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
         HW.pDevice->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
 
         // Fill vertex buffer
-        FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+        FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
         pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);
         pv++;
         pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);
@@ -869,7 +869,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
         pv++;
         pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
         pv++;
-        RCache.Vertex.Unlock(4, g_combine->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
         RCache.set_Geometry(g_combine);
 
         // setup
@@ -983,7 +983,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
         j1.set(scale_X, scale_X).add(offset);
 
         // Fill vertex buffer
-        FVF::TL2uv* pv = (FVF::TL2uv*)RCache.Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
+        FVF::TL2uv* pv = (FVF::TL2uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
         //pv->set						(EPS,			float(_h+EPS),	d_Z,	d_W, C, p0.x, p1.y, j0.x, j1.y);	pv++;
         //pv->set						(EPS,			EPS,			d_Z,	d_W, C, p0.x, p0.y, j0.x, j0.y);	pv++;
         //pv->set						(float(_w+EPS),	float(_h+EPS),	d_Z,	d_W, C, p1.x, p1.y, j1.x, j1.y);	pv++;
@@ -996,7 +996,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
         pv++;
         pv->set(1, 1, d_Z, d_W, C, 1, 0, scale_X, 0);
         pv++;
-        RCache.Vertex.Unlock(4, g_combine_2UV->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
         RCache.set_Geometry(g_combine_2UV);
 
         // setup
@@ -1115,7 +1115,7 @@ void CRenderTarget::accum_direct_lum()
 
     // Fill vertex buffer
     VERIFY(sizeof(v_aa) == g_aa_AA->vb_stride);
-    v_aa* pv = (v_aa*)RCache.Vertex.Lock(4, g_aa_AA->vb_stride, Offset);
+    v_aa* pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_aa_AA->vb_stride, Offset);
     pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
     pv->uv0.set(p0.x, p1.y);
     pv->uvJ.set(j0.x, j1.y);
@@ -1152,7 +1152,7 @@ void CRenderTarget::accum_direct_lum()
     pv->uv4.set(p1.x - ddw, p0.y + ddh, 0, 0);
     pv->uv5.set(0, 0, 0, 0);
     pv++;
-    RCache.Vertex.Unlock(4, g_aa_AA->vb_stride);
+    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_aa_AA->vb_stride);
     RCache.set_Geometry(g_aa_AA);
 
     // setup

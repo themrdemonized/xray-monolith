@@ -32,7 +32,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 	//if (SE_SUN_NEAR==sub_phase)	//.
 	{
 		// Fill vertex buffer
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);
 		pv++;
 		pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);
@@ -41,7 +41,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		pv++;
 		pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 		RCache.set_Geometry(g_combine);
 
 		// setup
@@ -174,7 +174,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		j1.set(scale_X, scale_X).add(offset);
 
 		// Fill vertex buffer
-		FVF::TL2uv* pv = (FVF::TL2uv*)RCache.Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
+		FVF::TL2uv* pv = (FVF::TL2uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
 		pv->set(-1, -1, d_Z, d_W, C, 0, 1, 0, scale_X);
 		pv++;
 		pv->set(-1, 1, d_Z, d_W, C, 0, 0, 0, 0);
@@ -183,7 +183,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		pv++;
 		pv->set(1, 1, d_Z, d_W, C, 1, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine_2UV->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
 		RCache.set_Geometry(g_combine_2UV);
 
 		// setup

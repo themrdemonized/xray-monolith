@@ -39,7 +39,7 @@ void dxLensFlareRender::Render(CLensFlare& owner, BOOL bSun, BOOL bFlares, BOOL 
 	svector<ref_shader,MAX_Flares> _2render;
 
 	u32 VS_Offset;
-	FVF::LIT* pv = (FVF::LIT*)RCache.Vertex.Lock(MAX_Flares * 4, hGeom.stride(), VS_Offset);
+	FVF::LIT* pv = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(MAX_Flares * 4, hGeom.stride(), VS_Offset);
 
 	float fDistance = FAR_DIST * 0.75f;
 
@@ -129,7 +129,7 @@ void dxLensFlareRender::Render(CLensFlare& owner, BOOL bSun, BOOL bFlares, BOOL 
 			}
 		}
 	}
-	RCache.Vertex.Unlock(_2render.size() * 4, hGeom.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(_2render.size() * 4, hGeom.stride());
 
 	RCache.set_xform_world(Fidentity);
 	RCache.set_Geometry(hGeom);
@@ -146,7 +146,7 @@ void dxLensFlareRender::Render(CLensFlare& owner, BOOL bSun, BOOL bFlares, BOOL 
 
 void dxLensFlareRender::OnDeviceCreate()
 {
-	hGeom.create(FVF::F_LIT, RCache.Vertex.Buffer(), RCache.QuadIB);
+	hGeom.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 }
 
 void dxLensFlareRender::OnDeviceDestroy()

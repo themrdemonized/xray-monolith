@@ -22,7 +22,7 @@ void CRenderTarget::mark_msaa_edges()
     u32 C = color_rgba(255, 255, 255, 255);
 
     // Fill vertex buffer
-    FVF::TL2uv* pv = (FVF::TL2uv*)RCache.Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
+    FVF::TL2uv* pv = (FVF::TL2uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_2UV->vb_stride, Offset);
     pv->set(-1, -1, 0, d_W, C, 0, 1, 0, 0);
     pv++;
     pv->set(-1, 1, d_Z, d_W, C, 0, 0, 0, 0);
@@ -31,7 +31,7 @@ void CRenderTarget::mark_msaa_edges()
     pv++;
     pv->set(1, 1, d_Z, d_W, C, 1, 0, 0, 0);
     pv++;
-    RCache.Vertex.Unlock(4, g_combine_2UV->vb_stride);
+    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
     u_setrt(NULL, NULL, NULL, rt_MSAADepth->pZRT);
     RCache.set_Element(s_mark_msaa_edges->E[0]);
     RCache.set_Geometry(g_combine_2UV);

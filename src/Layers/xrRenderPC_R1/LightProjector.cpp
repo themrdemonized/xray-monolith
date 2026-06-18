@@ -408,9 +408,9 @@ void CLightProjector::calculate()
 	{
 		// Fill vertex buffer
 		u32							Offset;
-		FVF::TL4uv* pv				= (FVF::TL4uv*) RCache.Vertex.Lock	(4,geom_Blur.stride(),Offset);
+		FVF::TL4uv* pv				= (FVF::TL4uv*) dxRenderDeviceRender::Instance().Vertex.Lock	(4,geom_Blur.stride(),Offset);
 		RImplementation.ApplyBlur4	(pv,P_rt_size,P_rt_size,P_blur_kernel);
-		RCache.Vertex.Unlock		(4,geom_Blur.stride());
+		dxRenderDeviceRender::Instance().Vertex.Unlock		(4,geom_Blur.stride());
 
 		// Actual rendering (pass0, temp2real)
 		RCache.set_RT				(RT->pRT);

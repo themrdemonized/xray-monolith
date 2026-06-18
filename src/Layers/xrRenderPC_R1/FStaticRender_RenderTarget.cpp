@@ -99,8 +99,8 @@ BOOL CRenderTarget::Create()
 		s_postprocess[1].create("postprocess_cm");
 		if (RImplementation.o.distortion) s_postprocess_D[1].create("postprocess_dcm");
 	}
-	g_postprocess.create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3, RCache.Vertex.Buffer(),
-	                     RCache.QuadIB);
+	g_postprocess.create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3, dxRenderDeviceRender::Instance().Vertex.Buffer(),
+	                     dxRenderDeviceRender::Instance().QuadIB);
 	return RT->valid() && RT_distort->valid();
 }
 
@@ -370,7 +370,7 @@ void CRenderTarget::phase_combine(BOOL bDistort, BOOL bCMap)
 
 	// Fill vertex buffer
 	float du = ps_r1_pps_u, dv = ps_r1_pps_v;
-	TL_2c3uv* pv = (TL_2c3uv*)RCache.Vertex.Lock(4, g_postprocess.stride(), Offset);
+	TL_2c3uv* pv = (TL_2c3uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_postprocess.stride(), Offset);
 	pv->set(du + 0, dv + float(_h), p_color, p_gray, r0.x, r1.y, l0.x, l1.y, n0.x, n1.y);
 	pv++;
 	pv->set(du + 0, dv + 0, p_color, p_gray, r0.x, r0.y, l0.x, l0.y, n0.x, n0.y);
@@ -379,7 +379,7 @@ void CRenderTarget::phase_combine(BOOL bDistort, BOOL bCMap)
 	pv++;
 	pv->set(du + float(_w), dv + 0, p_color, p_gray, r1.x, r0.y, l1.x, l0.y, n1.x, n0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_postprocess.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_postprocess.stride());
 
 	static shared_str s_colormap = "c_colormap";
 	if (bCMap)

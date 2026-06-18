@@ -61,7 +61,7 @@ CWallmarksEngine::CWallmarksEngine()
     :lock(MUTEX_PROFILE_ID(CWallmarksEngine))
 #endif // PROFILE_CRITICAL_SECTIONS
 {
-    hGeom.create(FVF::F_LIT, RCache.Vertex.Buffer(), NULL);
+    hGeom.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), NULL);
 }
 
 CWallmarksEngine::~CWallmarksEngine()
@@ -370,7 +370,7 @@ ICF void BeginStream(ref_geom hGeom, u32& w_offset, FVF::LIT*& w_verts, FVF::LIT
 {
 	PROF_EVENT("BeginStream");
 	w_offset = 0;
-	w_verts = (FVF::LIT*)RCache.Vertex.Lock(MAX_TRIS * 3, hGeom->vb_stride, w_offset);
+	w_verts = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(MAX_TRIS * 3, hGeom->vb_stride, w_offset);
 	w_start = w_verts;
 }
 
@@ -379,7 +379,7 @@ ICF void FlushStream(ref_geom hGeom, ref_shader shader, u32& w_offset, FVF::LIT*
 {
 	PROF_EVENT("FlushStream");
 	u32 w_count = u32(w_verts - w_start);
-	RCache.Vertex.Unlock(w_count, hGeom->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(w_count, hGeom->vb_stride);
 	if (w_count)
 	{
 		RCache.set_Shader(shader);

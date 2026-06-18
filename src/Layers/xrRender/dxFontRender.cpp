@@ -16,7 +16,7 @@ dxFontRender::~dxFontRender()
 void dxFontRender::Initialize(LPCSTR cShader, LPCSTR cTexture)
 {
 	pShader.create(cShader, cTexture);
-	pGeom.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	pGeom.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 }
 
 extern ENGINE_API xr_atomic_bool g_bRendering;
@@ -56,7 +56,7 @@ void dxFontRender::OnRender(CGameFont& owner)
 
 		// lock AGP memory
 		u32 vOffset;
-		FVF::TL* v = (FVF::TL*)RCache.Vertex.Lock(length * 4, pGeom.stride(), vOffset);
+		FVF::TL* v = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(length * 4, pGeom.stride(), vOffset);
 		FVF::TL* start = v;
 
 		// fill vertices
@@ -151,7 +151,7 @@ void dxFontRender::OnRender(CGameFont& owner)
 
 		// Unlock and draw
 		u32 vCount = (u32)(v - start);
-		RCache.Vertex.Unlock(vCount, pGeom.stride());
+		dxRenderDeviceRender::Instance().Vertex.Unlock(vCount, pGeom.stride());
 		if (vCount)
 		{
 			RCache.set_Geometry(pGeom);
