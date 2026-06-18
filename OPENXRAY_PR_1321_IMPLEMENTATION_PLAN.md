@@ -188,6 +188,8 @@ Status: implemented in this port.
 
 ### 6. Verification Checklist
 
+Status: completed. The user confirmed the project compiles and the rendered image is stable.
+
 - `rg` finds no unqualified global references to:
   - `StateManager`
   - `SSManager`
@@ -204,7 +206,7 @@ Status: implemented in this port.
 - No command-list or deferred-context functionality is introduced here.
 - Renderer-layer active code contains no remaining `RCache.Vertex`, `RCache.Index`, `RCache.QuadIB`, or backend `CreateQuadIB`/`RestoreQuadIBData` ownership references. Legacy `xrEngine` helper sources still keep their existing `RCache.*` spelling so they do not include the concrete renderer device header from engine/game projects.
 
-Compilation is intentionally left to the user.
+PR #1321 port status: complete.
 
 ## Risk Notes
 
