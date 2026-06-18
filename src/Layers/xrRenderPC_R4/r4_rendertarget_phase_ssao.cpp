@@ -53,7 +53,7 @@ void CRenderTarget::phase_ssao()
 	set_viewport(HW.pContext, _w, _h);
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(-1, 1, 0, 1, 0, 0, scale_Y);
 	pv++;
 	pv->set(-1, -1, 0, 0, 0, 0, 0);
@@ -62,7 +62,7 @@ void CRenderTarget::phase_ssao()
 	pv++;
 	pv->set(1, -1, 1, 0, 0, scale_X, 0);
 	pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw
 	RCache.set_Element(s_ssao->E[0]);
@@ -139,7 +139,7 @@ void CRenderTarget::phase_downsamp()
 		float scale_Y = float(h) / float(TEX_jitter);
 
 		// Fill vertex buffer
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(-1, 1, 0, 1, 0, 0, scale_Y);
 		pv++;
 		pv->set(-1, -1, 0, 0, 0, 0, 0);
@@ -148,7 +148,7 @@ void CRenderTarget::phase_downsamp()
 		pv++;
 		pv->set(1, -1, 1, 0, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw
 		RCache.set_Element(s_ssao->E[1]);
@@ -192,12 +192,12 @@ void CRenderTarget::phase_ssfx_ao()
 	set_viewport_size(HW.pContext, scale_X, scale_Y);
 
 	//Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	//Set pass
 	RCache.set_Element(s_ssfx_ao->E[0]);
@@ -224,12 +224,12 @@ void CRenderTarget::phase_ssfx_ao()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[1]);
@@ -245,12 +245,12 @@ void CRenderTarget::phase_ssfx_ao()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[2]);
@@ -266,12 +266,12 @@ void CRenderTarget::phase_ssfx_ao()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[1]);
@@ -286,12 +286,12 @@ void CRenderTarget::phase_ssfx_ao()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[2]);
@@ -334,12 +334,12 @@ void CRenderTarget::phase_ssfx_il()
 	set_viewport_size(HW.pContext, scale_X, scale_Y);
 
 	//Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	//Set pass
 	RCache.set_Element(s_ssfx_ao->E[3]);
@@ -365,12 +365,12 @@ void CRenderTarget::phase_ssfx_il()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[4]);
@@ -386,12 +386,12 @@ void CRenderTarget::phase_ssfx_il()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[5]);
@@ -407,12 +407,12 @@ void CRenderTarget::phase_ssfx_il()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[4]);
@@ -427,12 +427,12 @@ void CRenderTarget::phase_ssfx_il()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[5]);

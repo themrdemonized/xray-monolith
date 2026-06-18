@@ -311,7 +311,7 @@ void CParticleEffect::OnDeviceCreate()
 	{
 		if (m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
-			geom.create(FVF::F_LIT, RCache.Vertex.Buffer(), RCache.QuadIB);
+			geom.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 			if (m_Def) shader = m_Def->m_CachedShader;
 		}
 	}
@@ -665,12 +665,12 @@ void CParticleEffect::Render(float, u32)
 	{
 		if (m_Def && m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
-			FVF::LIT* pv_start = (FVF::LIT*)RCache.Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
+			FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
 			bool NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this);
 
 			dwCount = p_cnt << 2;
 
-			RCache.Vertex.Unlock(dwCount, geom->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, geom->vb_stride);
 
 			if (NeedExit)
 				return;
@@ -770,7 +770,7 @@ void CParticleEffect::Render(float, u32)
 
 	if(p_cnt>0){
 		if (m_Def&&m_Def->m_Flags.is(CPEDef::dfSprite)){
-			FVF::LIT* pv_start	= (FVF::LIT*)RCache.Vertex.Lock(p_cnt*4*4,geom->vb_stride,dwOffset);
+			FVF::LIT* pv_start	= (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt*4*4,geom->vb_stride,dwOffset);
 			FVF::LIT* pv		= pv_start;
 
 			for(u32 i = 0; i < p_cnt; i++){
@@ -838,7 +838,7 @@ void CParticleEffect::Render(float, u32)
 				}
 			}
 			dwCount 			= u32(pv-pv_start);
-			RCache.Vertex.Unlock(dwCount,geom->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount,geom->vb_stride);
 			if (dwCount)    
 			{
 #ifndef _EDITOR

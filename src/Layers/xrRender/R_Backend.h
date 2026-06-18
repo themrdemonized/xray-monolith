@@ -92,13 +92,6 @@ public:
 #endif	//	USE_DX10
 
 
-public:
-	// Dynamic geometry streams
-	_VertexStream Vertex;
-	_IndexStream Index;
-	ID3DIndexBuffer* QuadIB;
-	ID3DIndexBuffer* old_QuadIB;
-	ID3DIndexBuffer* CuboidIB;
 	R_xforms xforms;
 	R_hemi hemi;
 	R_tree tree;
@@ -437,8 +430,6 @@ public:
 #endif
 
 	// Device create / destroy / frame signaling
-	void RestoreQuadIBData(); // Igor: is used to test bug with rain, particles corruption
-	void CreateQuadIB();
 	void OnFrameBegin();
 	void OnFrameEnd();
 	void OnDeviceCreate();

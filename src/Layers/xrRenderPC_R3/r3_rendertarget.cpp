@@ -134,7 +134,7 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	float eps = 0;
 	float _dw = 0.5f;
 	float _dh = 0.5f;
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(-_dw, _h - _dh, eps, 1.f, C, 0, 0);
 	pv++;
 	pv->set(-_dw, -_dh, eps, 1.f, C, 0, 0);
@@ -143,7 +143,7 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	pv++;
 	pv->set(_w - _dw, -_dh, eps, 1.f, C, 0, 0);
 	pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 	RCache.set_Element(s_occq->E[1]);
 
 	switch (eSOM)
@@ -666,8 +666,8 @@ CRenderTarget::CRenderTarget()
 			D3DFVF_TEXCOORDSIZE4(6) | D3DFVF_TEXCOORDSIZE4(7);
 		rt_Bloom_1.create(r2_RT_bloom1, w, h, fmt);
 		rt_Bloom_2.create(r2_RT_bloom2, w, h, fmt);
-		g_bloom_build.create(fvf_build, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_bloom_filter.create(fvf_filter, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_bloom_build.create(fvf_build, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_bloom_filter.create(fvf_filter, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 		s_bloom_dbg_1.create("effects\\screen_set", r2_RT_bloom1);
 		s_bloom_dbg_2.create("effects\\screen_set", r2_RT_bloom2);
 		s_bloom.create(b_bloom, "r2\\bloom");
@@ -763,22 +763,22 @@ CRenderTarget::CRenderTarget()
 		s_combine_dbg_0.create("effects\\screen_set", r2_RT_smap_surf);
 		s_combine_dbg_1.create("effects\\screen_set", r2_RT_luminance_t8);
 		s_combine_dbg_Accumulator.create("effects\\screen_set", r2_RT_accum);
-		g_combine_VP.create(dwDecl, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_combine.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_combine_2UV.create(FVF::F_TL2uv, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_combine_cuboid.create(dwDecl, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+		g_combine_VP.create(dwDecl, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_combine.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_combine_2UV.create(FVF::F_TL2uv, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_combine_cuboid.create(dwDecl, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 
 		u32 fvf_aa_blur = D3DFVF_XYZRHW | D3DFVF_TEX4 | D3DFVF_TEXCOORDSIZE2(0) | D3DFVF_TEXCOORDSIZE2(1) |
 			D3DFVF_TEXCOORDSIZE2(2) | D3DFVF_TEXCOORDSIZE2(3);
-		g_aa_blur.create(fvf_aa_blur, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_aa_blur.create(fvf_aa_blur, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 		u32 fvf_aa_AA = D3DFVF_XYZRHW | D3DFVF_TEX7 | D3DFVF_TEXCOORDSIZE2(0) | D3DFVF_TEXCOORDSIZE2(1) |
 			D3DFVF_TEXCOORDSIZE2(2) | D3DFVF_TEXCOORDSIZE2(3) | D3DFVF_TEXCOORDSIZE2(4) | D3DFVF_TEXCOORDSIZE4(5) |
 			D3DFVF_TEXCOORDSIZE4(6);
-		g_aa_AA.create(fvf_aa_AA, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_aa_AA.create(fvf_aa_AA, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 		u32 fvf_KD = D3DFVF_XYZRHW | D3DFVF_TEX1 | D3DFVF_TEXCOORDSIZE2(0);
-		g_KD.create(fvf_KD, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_KD.create(fvf_KD, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 		t_envmap_0.create(r2_T_envs0);
 		t_envmap_1.create(r2_T_envs1);
@@ -1068,12 +1068,12 @@ CRenderTarget::CRenderTarget()
 
 	// PP
 	s_postprocess.create("postprocess");
-	g_postprocess.create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3, RCache.Vertex.Buffer(),
-	                     RCache.QuadIB);
+	g_postprocess.create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3, dxRenderDeviceRender::Instance().Vertex.Buffer(),
+	                     dxRenderDeviceRender::Instance().QuadIB);
 
 	// Menu
 	s_menu.create("distort");
-	g_menu.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	g_menu.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 	//
 	dwWidth = Device.dwWidth;
@@ -1200,7 +1200,7 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 		float eps = 0;
 		float _dw = 0.5f;
 		float _dh = 0.5f;
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(-_dw, _h - _dh, eps, 1.f, C, 0, 0);
 		pv++;
 		pv->set(-_dw, -_dh, eps, 1.f, C, 0, 0);
@@ -1209,7 +1209,7 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 		pv++;
 		pv->set(_w - _dw, -_dh, eps, 1.f, C, 0, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 		RCache.set_Element(s_occq->E[2]);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);

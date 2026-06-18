@@ -44,13 +44,14 @@ Yes, but not as a blind 1:1 port.
 
 The important part for Monolith is removing global DX10/DX11 state managers and state-object caches. PR #1317 left CPU graph contexts separate from GPU command contexts, and this PR is one of the prerequisites for eventually giving each R4 deferred backend its own mutable state tracking. Global `StateManager`, `SSManager`, and `SRVSManager` would be unsafe once more than one backend records commands.
 
-The stream and quad-IB move is less directly applicable. This repo does not have upstream `D3DXRenderBase.h/.cpp`; `CBackend::OnDeviceCreate()` currently owns creation of `QuadIB`, `Vertex`, and `Index`, and `CBackend::OnDeviceDestroy()` releases them. We should decide whether to introduce a local renderer-owned resource container or keep these resources in `CBackend` until the actual multi-backend command-list phase clarifies the ownership model.
+The stream and quad-IB move is less directly applicable as a literal port because this repo does not have upstream `D3DXRenderBase.h/.cpp`. We use `dxRenderDeviceRender` as the local render-device owner for these shared device resources.
 
 ## Local Architecture Notes
 
 - Monolith has no `src/Layers/xrRender/D3DXRenderBase.h`, so upstream's target owner does not exist here.
 - The state manager code is shared through `src/Layers/xrRenderDX10/StateManager/*` and is used by R3/DX10-style code and R4/DX11 code.
-- `R_Backend.h` already includes mutable backend state such as constants, bound textures, transforms, render targets, and the dynamic streams.
+- `R_Backend.h` owns mutable backend state such as constants, bound textures, transforms, and render targets.
+- `dxRenderDeviceRender` owns the shared dynamic geometry streams and quad index buffer, matching the upstream intent of keeping these device resources out of `CBackend`.
 - `R_Backend_Runtime.cpp` and `dx10R_Backend_Runtime.h` still access file-scope `StateManager`, `SSManager`, and `SRVSManager`.
 - `dx10State.cpp` and `dx10StateManager.cpp` still access file-scope `RSManager`, `DSSManager`, and `BSManager`.
 - R4-specific render-target code has direct `StateManager` and `SSManager` references that must move to `RCache.*`.
@@ -63,7 +64,7 @@ The stream and quad-IB move is less directly applicable. This repo does not have
 - Guard DX11-only calls, such as hull/domain/compute resource handling, with the existing `USE_DX11` blocks.
 - Do not introduce deferred contexts or command lists in this PR.
 - Do not force R1/DX9 through the new state-manager path.
-- Avoid moving `Vertex`, `Index`, and `QuadIB` until we either add a clear local render-base owner or reach the command-list backend split.
+- Use `dxRenderDeviceRender` as the local equivalent owner for upstream `D3DXRenderBase` resources (`Vertex`, `Index`, and `QuadIB`).
 
 ## Implementation Stages
 
@@ -165,26 +166,25 @@ Primary files:
 - `src/Layers/xrRender/R_Backend_Runtime.cpp`
 - `src/Layers/xrRenderDX10/dx10HW.cpp`
 
-### 5. Quad IB and Dynamic Streams Decision
+### 5. Quad IB and Dynamic Streams Move
 
 Upstream commits: `2aef9235a`, `e587e499d`
 
-Recommended for this repo: document as deferred unless we introduce a local equivalent of upstream `D3DXRenderBase`.
+Local owner: `dxRenderDeviceRender`, used as Monolith's equivalent of upstream `D3DXRenderBase` for shared render-device resources.
 
-Reasons:
+- Add renderer-owned fields to `dxRenderDeviceRender`:
+  - `_VertexStream Vertex`
+  - `_IndexStream Index`
+  - `ID3DIndexBuffer* QuadIB`
+  - `ID3DIndexBuffer* old_QuadIB`
+- Move `CreateQuadIB()`, `RestoreQuadIBData()`, and stream create/destroy ownership out of `CBackend`.
+- Keep `CBackend::OnDeviceCreate()` focused on debug draw initialization and cache invalidation.
+- Keep `CBackend::OnDeviceDestroy()` focused on debug draw and backend-owned state-manager cleanup.
+- Replace `RCache.Vertex`, `RCache.Index`, and `RCache.QuadIB` at geometry creation and lock sites with `dxRenderDeviceRender::Instance().*`.
+- Update `ResourceManager_Reset.cpp` to reset and patch geometries against the `dxRenderDeviceRender` owner.
+- Update `r_restore_quad_ib_data` to call `dxRenderDeviceRender::Instance().RestoreQuadIBData()`.
 
-- `D3DXRenderBase` does not exist in Monolith.
-- Moving `Vertex`, `Index`, and `QuadIB` to `RImplementation` would touch a large number of draw helpers without creating immediate command-list safety.
-- Dynamic stream ownership for future deferred contexts is still unsettled: either every deferred backend needs private dynamic streams, or stream allocation must be synchronized and command-list compatible.
-
-If we decide to port this part now:
-
-- Add renderer-owned fields to the concrete `CRender` class for each renderer generation, or to a shared local base if one exists.
-- Move `CreateQuadIB()`, `RestoreQuadIBData()`, stream create/destroy, stream flush, and reset handling out of `CBackend`.
-- Replace `RCache.Vertex`, `RCache.Index`, and `RCache.QuadIB` at geometry creation and lock sites with the selected renderer owner.
-- Update `ResourceManager_Reset.cpp` to patch geometries against the new owner.
-
-This is a broad mechanical change and should be kept separate from the state-manager ownership port.
+Status: implemented in this port.
 
 ### 6. Verification Checklist
 
@@ -202,6 +202,7 @@ This is a broad mechanical change and should be kept separate from the state-man
 - Console anisotropy and mip bias updates route through `RCache.SSManager`.
 - R4 MSAA/sample-mask paths route through `RCache.StateManager`.
 - No command-list or deferred-context functionality is introduced here.
+- Renderer-layer active code contains no remaining `RCache.Vertex`, `RCache.Index`, `RCache.QuadIB`, or backend `CreateQuadIB`/`RestoreQuadIBData` ownership references. Legacy `xrEngine` helper sources still keep their existing `RCache.*` spelling so they do not include the concrete renderer device header from engine/game projects.
 
 Compilation is intentionally left to the user.
 
@@ -210,4 +211,4 @@ Compilation is intentionally left to the user.
 - This PR changes ownership and lifetime of D3D state objects. The most likely failures are stale weak state pointers after device reset, missing resets after `ClearState()`, and forgotten unqualified globals in R4-specific files.
 - `dx10State` stores weak references returned by the state caches. Cache clearing must happen only when all state objects are being invalidated or destroyed.
 - If we later create multiple `CBackend` instances, immutable state-cache lookup and creation may still need synchronization or per-backend isolation. This PR only removes the file-scope singleton bottleneck.
-- Moving dynamic streams too early may create churn without solving deferred-context recording, because stream locking still writes to shared buffers unless each command-recording backend owns its own streams.
+- Dynamic stream locking still writes to shared buffers. This PR only moves ownership out of `CBackend`; it does not make stream allocation command-list safe by itself.

@@ -21,7 +21,7 @@ void dx103DFluidVolume::Load(LPCSTR N, IReader* data, u32 dwFlags)
 	shader.create("fluid3d_stub", "water\\water_ryaska1");
 
 	//	Create debug geom
-	m_Geom.create(FVF::F_LIT, RCache.Vertex.Buffer(), RCache.QuadIB);
+	m_Geom.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 	Type = MT_3DFLUIDVOLUME;
 
@@ -100,7 +100,7 @@ void dx103DFluidVolume::Render(float LOD, u32 phase) // LOD - Level Of Detail  [
 
 	u32 dwOffset, dwCount;
 
-	FVF::LIT* pv_start = (FVF::LIT*)RCache.Vertex.Lock(6 * 3 * 2, m_Geom->vb_stride, dwOffset);
+	FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(6 * 3 * 2, m_Geom->vb_stride, dwOffset);
 	FVF::LIT* pv = pv_start;
 
 	u32 clr = 0xFFFFFFFF;
@@ -177,7 +177,7 @@ void dx103DFluidVolume::Render(float LOD, u32 phase) // LOD - Level Of Detail  [
 	RCache.set_xform_world(m_FluidData.GetTransform());
 
 	dwCount = u32(pv - pv_start);
-	RCache.Vertex.Unlock(dwCount, m_Geom->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, m_Geom->vb_stride);
 	RCache.set_Geometry(m_Geom);
 
 	//RCache.Render(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);

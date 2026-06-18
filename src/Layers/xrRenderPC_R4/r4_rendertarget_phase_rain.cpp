@@ -26,12 +26,12 @@ void CRenderTarget::phase_ssfx_rain()
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 	pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 	pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 	pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(!RImplementation.o.dx10_msaa ? s_ssfx_rain->E[0] : s_ssfx_rain->E[1]);

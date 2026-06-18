@@ -32,9 +32,9 @@ void CRenderTarget::phase_hdr10_bloom()
 
     u32 Offset = 0;
 
-    FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+    FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
     PushFSQ(pv, orig_w, orig_h);
-    RCache.Vertex.Unlock(4, g_combine->vb_stride);
+    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
     int src = 0;
     int dst = 1;
