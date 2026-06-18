@@ -710,13 +710,6 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
 void CHW::DestroyDevice()
 {
-    //	Destroy state managers
-    RCache.StateManager.Reset();
-    RSManager.ClearStateArray();
-    DSSManager.ClearStateArray();
-    BSManager.ClearStateArray();
-    RCache.SSManager.ClearStateArray();
-
     _SHOW_REF("refCount:pBaseZB", pBaseZB);
     _RELEASE(pBaseZB);
 

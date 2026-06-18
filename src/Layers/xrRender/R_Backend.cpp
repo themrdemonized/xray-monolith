@@ -134,6 +134,15 @@ void CBackend::OnDeviceDestroy()
 
 	DestroyDebugDraw();
 
+#if defined(USE_DX10) || defined(USE_DX11)
+	// Destroy state managers
+	StateManager.Reset();
+	RSManager.ClearStateArray();
+	DSSManager.ClearStateArray();
+	BSManager.ClearStateArray();
+	SSManager.ClearStateArray();
+#endif
+
 	// Quad
 	HW.stats_manager.decrement_stats_ib(QuadIB);
 	_RELEASE(QuadIB);
