@@ -1,0 +1,685 @@
+# OpenXRay PR #1331 Port Plan
+
+Upstream PR: https://github.com/OpenXRay/xray-16/pull/1331
+Local repo: E:\openXray
+
+Reference merge commit: `dfa2bdc3fe34f3e000468b6adaed2fe919244c6b`
+
+Theme: final command-list renderer transition after the #1317/#1321/#1322 groundwork. This PR removes the practical dependency on one global immediate `RCache`, routes render work through per-context backend state, adds real DX11 deferred contexts for R4, and then parallelizes sun/rain shadow-map rendering around those command lists.
+
+Original PR comment:
+```
+This adds support for parallel cascades command lists recording (DX11 only)
+There is still room for improvement:
+(1) - currently, render task waits for all cascades to be calculated before being kicked-off. This can be optimized by spawning a rendering task for each cascade separately
+(2) - lights aren't rendered in parallel, but they can. I didn't add it because of two reasons: in CSM caching (which I plan to add soon) we will have only one spare smap slice; some of the tasks are just few draw calls, and it will be inefficient to parallelize them without any balancing. I will think about lights scheduling a bit later.
+
+NOTE:
+
+    GL render is quite broken, so this is a draft PR until I will stabilize it
+    Backend class requires an urgent refactoring. At least, RT management should be moved into CBackend. I didn't do it because it is not in the scope of this PR
+
+I've added set_pass_targets to the CBackend class as the only method which should be used instead of explicit RT/ZB setters and that bunch of ugly u_setrt functions.    
+```
+
+## Upstream Commit Series
+
+PR-local commits in chronological order:
+
+1. `73b423eb9` - `Removed global RCache instance`
+2. `a021e5281` - `Removed direct access to d3d11 context`
+3. `24f4dba5b` - `Added render task`
+4. `5204d1462` - `R4: Use of different command list in render phases`
+5. `3e73ad78f` - `R4: Support for RT/DS arrays`
+6. `7af402afa` - `R4: Contexts annotations`
+7. `509c1bf70` - `R4: Parallel sun and rain`
+8. `5ec73384d` - `R1: Build fixed`
+9. `990b139d4` - `R2: Build fixed`
+10. `e6767de26` - `RGL: Build fixed`
+11. `68decad6c` - `Game exit stabilization`
+12. `9b85ab227` - `Don't affect global xforms on wallmarks rendering`
+13. `1a1f004a8` - `Fix for CSM on old renderers`
+14. `e7cf2d7ad` - `R4: Reset state on lights rendering`
+15. `4502a7b92` - `R4: Parallel cascades rendering + stabilization`
+16. `dfb964679` - `Code cleanup`
+17. `ad4cbc9b5` - `set_pass_targets introduced`
+18. `01b770350` - `Stabilization commit`
+19. `9ccf11e25` - `Lock in occlusion queries management`
+20. `8beba3c7c` - `Coding style fixes`
+21. `bd7808b7f` - `R2: Old cascades code aligned with changes`
+22. `bc3b0feda` - `Base resource class reworked. Redundant lock removed`
+23. `2dca91763` - `Proper initialization of CMatrix and CConstant`
+
+## What Upstream Actually Does
+
+OpenXRay converts the renderer from "one global backend cache plus CPU dsgraph contexts" into "each render context owns a `CBackend` command list." The important flow is:
+
+- `RCache` becomes a compatibility macro for the immediate context command list.
+- `R_dsgraph_structure` owns `CBackend cmd_list`.
+- `D3DXRenderBase` owns a context pool and initializes every command list.
+- R4 creates one DX11 immediate context plus several deferred contexts.
+- Backend runtime calls use `HW.get_context(context_id)` instead of direct `HW.pContext`.
+- Render target, state-manager, constant-buffer, texture, and RT/DS helpers become context-aware.
+- Sun and rain shadow-map render phases can record into worker command lists and submit to the immediate context before accumulation.
+- Several late commits stabilize old renderers, CSM fallback, occlusion queries, resource reference counting, and shader constant initialization.
+
+## Do We Need This PR?
+
+Yes, but it is the riskiest renderer PR so far and should be ported in smaller local phases than upstream used.
+
+Our repo already has important preparation from PR #1317:
+
+- CPU-side `CDSGraphManagerPool` contexts.
+- phase-local rendering state.
+- main/rain/sun calculation separation.
+- parallel sun cascade gathering.
+- renderable locking.
+- current `mt_calculate` and `mt_render` console controls.
+
+But our repo still has the global `CBackend RCache` in `src/Layers/xrRender/R_Backend.cpp` / `R_Backend.h`, and many paths still call `HW.pContext` directly. That means the actual command-list recording part is not complete yet.
+
+Recommended scope:
+
+- port backend ownership and command-list context plumbing first
+- keep R1/R2/R3 on immediate command-list behavior
+- enable real deferred contexts only for `RENDER == R_R4`
+- defer broad parallel render expansion until serial command-list routing is stable
+- treat OpenXRay GL-only changes as non-applicable unless a local GL target exists
+
+## Local Architecture Notes
+
+OpenXRay's `D3DXRenderBase` is closest to our `IRenderDeviceRender` plus `dxRenderDeviceRender` split from PR #1321.
+
+Local adaptation should use:
+
+- `src/Include/xrRender/RenderDeviceRender.h` for public renderer-device interface hooks.
+- `src/Layers/xrRender/dxRenderDeviceRender.h/.cpp` for command-list/context pool lifetime.
+- `src/Layers/xrRender/r__dsgraph_manager.h/.cpp` for CPU dsgraph context allocation.
+- `src/Layers/xrRender/R_Backend.h` and backend runtime headers for command-list state.
+- `src/Layers/xrRenderPC_R4` for DX11 deferred-context-specific execution.
+
+Important local difference:
+
+- Our `CDSGraphManagerPool` currently documents that graph context IDs are CPU-only and must not identify D3D contexts.
+- PR #1331 will require either adding a separate render-command context ID to `CBackend`, or carefully extending the pool so CPU graph IDs and DX11 command IDs are mapped without becoming the same concept accidentally.
+- Prefer a separate R4-only command-list allocation layer in `dxRenderDeviceRender`, then attach a `CBackend` command ID to each graph context when recording is needed.
+
+## Implementation Phases
+
+The phases below preserve upstream commit order, while grouping tiny build/style fixes with their relevant feature checkpoint.
+
+### 1. `73b423eb9` - Remove the Global Backend Instance
+
+Status: not implemented locally.
+
+Upstream change:
+
+- removes the exported global `CBackend RCache`
+- changes `RCache` into a macro for `RImplementation.get_imm_context().cmd_list`
+- adds `CBackend cmd_list` to each dsgraph context
+- routes render mode helpers through an explicit `CBackend&`
+- moves light-material state fields into `CBackend`
+- initializes backend sub-objects from the owning `CBackend`
+
+Local relevance:
+
+- directly relevant and foundational
+- our repo still has `extern ECORE_API CBackend RCache` and `CBackend RCache`
+- our dsgraph contexts currently do not own a backend command list
+
+Local action:
+
+- add `CBackend cmd_list` to `CDSGraphManager`
+- expose immediate command list from `CDSGraphManagerPool::get_immediate_context()`
+- replace the global instance with a compatibility macro only after the immediate context exists everywhere
+- add public `CBackend& get_imm_command_list()` or equivalent to `IRenderDeviceRender` / `dxRenderDeviceRender` if needed by engine code
+- update `rmNear`, `rmFar`, and `rmNormal` style helpers to accept `CBackend&`
+- update backend helper classes (`xforms`, `tree`, `hemi`, DX state managers) so they operate on their owning backend instead of assuming global `RCache`
+
+Decision for this commit:
+
+- follow the intent strictly
+- keep the macro temporarily for compatibility
+- do not attempt to convert every `RCache` call manually in one pass
+
+### 2. `a021e5281` - Remove Direct DX11 Immediate Context Access
+
+Status: not implemented locally.
+
+Upstream change:
+
+- adds `CHW::get_context(context_id)`
+- creates DX11 deferred contexts
+- stores context ID in `CBackend`
+- replaces backend runtime `HW.pContext` calls with `HW.get_context(context_id)`
+- keeps query readback on the immediate context
+- updates state managers, SRV managers, constant buffers, screenshots, ImGui, and compute helpers to route through the correct context
+
+Local relevance:
+
+- directly relevant for R4 only
+- local code still has many direct `HW.pContext` calls in R4 and shared DX11 code
+- DX10/R3 must not be accidentally pulled into DX11 deferred-context behavior
+
+Local action:
+
+- under `#if RENDER == R_R4`, add an R4-only DX11 context pool:
+  - immediate context ID
+  - worker/deferred context IDs
+  - `get_context(id)`
+  - create/release deferred contexts in device lifetime
+- add `CBackend::context_id`
+- update DX11 backend runtime to use the backend's `context_id`
+- keep `QueryHelper` on immediate context
+- update `ComputeShader`, screenshots, state managers, constant buffers, and resource apply code incrementally
+- leave R1/R2/R3 on existing immediate device behavior
+
+Decision for this commit:
+
+- follow strictly for R4
+- guard with `RENDER == R_R4` where code is shared
+- do not require R3/DX10 to create deferred contexts
+
+### 3. `24f4dba5b` - Render Task Lifecycle
+
+Status: partially represented locally by PR #1317, but not in upstream's final form.
+
+Upstream change:
+
+- changes render phases from `calculate()`/`wait()` to `run()`/`sync()`
+- lets a render phase create a calculate task and optional render task
+- separates `calculate`, `render`, and `flush`
+- invalidates command-list state when graph contexts reset
+
+Local relevance:
+
+- our code already has separated calculation and render phases
+- this commit is still relevant because `flush()` becomes the point where worker command lists are submitted and resources are restored
+
+Local action:
+
+- audit current `CRender::Calculate` and `CRender::Render`
+- align local phase names only if it reduces confusion
+- add explicit `flush` hooks for rain and sun command-list submission
+- ensure graph context reset invalidates the attached `cmd_list`
+- keep main render on immediate context at first
+
+Decision for this commit:
+
+- follow behavior, not necessarily names
+- do not parallelize drawing yet
+
+### 4. `5204d1462` - Pass Command Lists Through Render Phases
+
+Status: not implemented locally.
+
+Upstream change:
+
+- initializes/destroys every context command list
+- calls frame begin/end on every command list
+- changes many render target and draw helpers to accept `CBackend& cmd_list`
+- updates visuals, particles, detail rendering, skeletons, dsgraph rendering, lights, and R4 render target phases to use the provided command list
+- removes backend-owned global DX11 state managers that were still effectively global after #1321
+
+Local relevance:
+
+- directly relevant and large
+- this is the phase that makes worker command lists practical
+- this must be adapted around our existing `dxRenderDeviceRender` from #1321
+
+Local action:
+
+- in `dxRenderDeviceRender`, iterate command lists for:
+  - `OnDeviceCreate`
+  - `OnDeviceDestroy`
+  - `SetupStates`
+  - `Begin` / `End`
+  - `SetCacheXform` and `SetCacheXform_prev`
+- convert render target APIs to accept `CBackend&`:
+  - `u_setrt`
+  - `phase_smap_*`
+  - `phase_accumulator`
+  - `phase_rain`
+  - `draw_rain`
+  - `accum_direct_*`
+  - light marker helpers
+- convert renderable/visual methods that currently rely on global `RCache` to either:
+  - use the graph's `cmd_list`, or
+  - keep using immediate `RCache` only when known immediate-only
+- update `DetailManager::Render`, dsgraph render methods, skeleton rendering, wallmarks, particles, and light visibility to accept/use explicit command list
+
+Decision for this commit:
+
+- split locally into several mechanical patches
+- keep old `RCache` macro as escape hatch during conversion
+- do not enable parallel draw until serial explicit-command-list rendering is visually stable
+
+### 5. `3e73ad78f` - R4 RT/DS Array Support
+
+Status: not implemented locally.
+
+Upstream change:
+
+- lets `CRT::create` create texture arrays
+- adds slice read/write selection for render targets and depth-stencil targets
+- creates SRVs and DSVs for all slices and per-slice access
+- uses these for cascaded shadow maps so multiple deferred contexts can write separate slices
+
+Local relevance:
+
+- directly relevant for parallel R4 sun cascades
+- not needed for R1/R2/R3
+- local `CRT` / `CTexture` code still mostly assumes single render target/depth views
+
+Local action:
+
+- add optional `slices_num` to `CRT::create` and `resptrcode_crt::create`
+- for R4/DX11:
+  - create texture arrays when `slices_num > 1`
+  - create all-slice and per-slice SRVs
+  - create all-slice and per-slice DSVs for depth textures
+  - add `set_slice_read(slice)` and `set_slice_write(context_id, slice)`
+- keep DX9/DX10 compatible overloads intact
+- update `rt_smap_depth` creation to use `light::DirectionalDataCount` or local cascade count when R4 supports RT arrays
+
+Decision for this commit:
+
+- follow for R4
+- add compatibility overloads so existing call sites keep compiling
+
+### 6. `7af402afa` - Context Annotations
+
+Status: not implemented locally.
+
+Upstream change:
+
+- makes PIX/GPU event wrappers context-aware
+- annotates dsgraph render sections through the command list
+
+Local relevance:
+
+- useful for profiling and debugging after deferred contexts exist
+- not functionally required for first stable render
+
+Local action:
+
+- add `CBackend::gpu_mark_begin/end`
+- route DX11 annotation through the backend's context annotation object
+- add `PIX_EVENT_CTX(cmd_list, name)` helper equivalent
+- keep existing `PIX_EVENT` for immediate-only paths
+
+Decision for this commit:
+
+- implement after command-list routing compiles
+- use it to verify worker contexts in GPU captures
+
+### 7. `509c1bf70` - Parallel Sun and Rain Recording
+
+Status: partially represented locally for calculation only; command-list recording not implemented.
+
+Upstream change:
+
+- allocates command-list contexts for rain and sun
+- records rain/sun shadow-map passes on worker command lists
+- submits command lists in `flush`
+- keeps accumulation on immediate context
+- exposes immediate command list to engine/UI/font paths
+- removes some direct context state from HW and moves it behind backend/context APIs
+
+Local relevance:
+
+- directly relevant
+- our current rain was intentionally kept serial earlier to reduce confusion
+- with real command lists, this can be reintroduced in a controlled way
+
+Local action:
+
+- first implement serial explicit-command-list sun/rain
+- then enable R4-only worker command-list allocation when `o.mt_render` is true
+- rain:
+  - record shadow-map draw into worker command list
+  - submit in `flush`
+  - perform rain accumulation/draw on immediate command list
+- sun:
+  - record each cascade into its own worker command list
+  - submit before cascade accumulation
+  - keep final `accum_direct_cascade` on immediate command list
+- keep `r2_mt_render` visible only for R4
+
+Decision for this commit:
+
+- follow but gate aggressively
+- default can remain serial until runtime profiling proves the path is stable
+
+### 8. `5ec73384d`, `990b139d4`, `e6767de26` - Renderer Build Fixes
+
+Status: not directly applicable until previous phases are ported.
+
+Upstream change:
+
+- fixes R1, R2, and GL after explicit command-list changes
+- limits `r2_mt_render` to R4
+- adapts old renderers that cannot use deferred contexts
+
+Local relevance:
+
+- R1/R2/R3 compatibility is important
+- GL changes are likely not applicable unless our tree has an active GL target
+
+Local action:
+
+- after each major phase, audit:
+  - R1 paths still use immediate command list
+  - R2/R3 paths compile without deferred-context symbols
+  - `r2_mt_render` is only exposed/effective on R4
+  - shared headers do not require DX11-only types outside R4
+
+Decision for these commits:
+
+- treat as compatibility checkpoints
+- skip GL-only edits if no local GL target exists
+
+### 9. `68decad6c` and `9b85ab227` - Exit and Wallmark Stabilization
+
+Status: not implemented locally.
+
+Upstream change:
+
+- removes a DX11 texture release path that could hurt exit stability
+- prevents wallmark rendering from disturbing global transforms
+
+Local relevance:
+
+- wallmark xform pollution is relevant once render phases use independent command lists
+- exit stabilization should be checked against our existing texture lifetime code
+
+Local action:
+
+- audit `dx11SH_Texture.cpp` destruction against upstream
+- update `WallmarksEngine.cpp` so wallmark rendering saves/restores or uses command-list-local transforms
+- avoid mutating immediate `RCache.xforms` from worker-rendered wallmark paths
+
+Decision for these commits:
+
+- port the wallmark fix if local code still mutates global xforms
+- port exit fix only if the same release pattern exists locally
+
+### 10. `1a1f004a8` - CSM Fallback for Old Renderers
+
+Status: not implemented locally.
+
+Upstream change:
+
+- introduces `support_rt_arrays`
+- uses RT/DS array path only where supported
+- keeps old cascade accumulation behavior for renderers without RT arrays
+- changes sun cascades to fixed-size array in the new path
+
+Local relevance:
+
+- directly relevant because only R4/DX11 deferred contexts can rely on RT arrays
+- R2/R3 must keep old CSM behavior
+
+Local action:
+
+- add `o.support_rt_arrays`
+- set it true only for R4/DX11 with RT array implementation
+- branch sun render:
+  - if arrays supported, render cascades first, then accumulate after command-list submission
+  - if not supported, accumulate each cascade before moving to the next
+- keep `r2_mt_render` disabled for non-R4
+
+Decision for this commit:
+
+- follow closely
+- this is the main guard preventing old-renderer regressions
+
+### 11. `e7cf2d7ad`, `4502a7b92`, `dfb964679` - Parallel Cascade Stabilization
+
+Status: not implemented locally.
+
+Upstream change:
+
+- resets state around light rendering
+- parallelizes sun cascade render recording
+- stabilizes per-context depth views and min/max shadow-map generation
+- removes final context cleanup from the wrong place
+- does minor cleanup
+
+Local relevance:
+
+- relevant after phases 4-10
+- must not be attempted before command lists, RT arrays, and fallback guards exist
+
+Local action:
+
+- add state reset where light rendering leaves stale state
+- only parallelize cascade rendering after serial command-list sun path is stable
+- keep min/max SM generation on immediate context unless proven safe on worker context
+- verify context release/submission order:
+  - worker records shadow map
+  - worker command list submitted
+  - immediate context invalidated/restored
+  - immediate accumulates cascade
+  - context released
+
+Decision for these commits:
+
+- follow after a serial validation point
+- keep a cvar or compile guard to disable parallel cascade draw quickly during testing
+
+### 12. `ad4cbc9b5` and `01b770350` - `set_pass_targets` and Stabilization
+
+Status: not implemented locally.
+
+Upstream change:
+
+- moves render-target binding and viewport sizing into `CBackend::set_pass_targets`
+- tracks current RT width/height per command list
+- reduces repeated `u_setrt` boilerplate
+- applies stabilization in direct accumulation paths
+
+Local relevance:
+
+- highly useful once `CBackend` is command-list-owned
+- our target size queries and render target state are still global-ish in many places
+
+Local action:
+
+- add `curr_rt_width` and `curr_rt_height` to `CBackend`
+- implement `set_pass_targets` for DX9/DX10/DX11 as appropriate
+- update `CRenderTarget::u_setrt` to delegate to the command list where possible
+- update code that reads target width/height during parallel phases to use the command list or target accessor that accepts `CBackend&`
+
+Decision for these commits:
+
+- port after explicit command-list routing
+- use it to simplify later R4 sun/rain code
+
+### 13. `9ccf11e25` - Occlusion Query Locking
+
+Status: not implemented locally.
+
+Upstream change:
+
+- adds a lock around occlusion query begin/end/get management
+
+Local relevance:
+
+- relevant because query management may be touched from multiple render/task paths after command-list work
+
+Local action:
+
+- add a small lock to local `R_occlusion`
+- guard query pool mutation and result access
+- keep actual query API calls on immediate context
+
+Decision for this commit:
+
+- follow
+- keep lock scope tight
+
+### 14. `8beba3c7c` and `bd7808b7f` - Style and Old Cascade Alignment
+
+Status: mostly audit-only.
+
+Upstream change:
+
+- style-only command-list signature cleanup
+- aligns old cascade code with the newer command-list and CSM changes
+
+Local relevance:
+
+- style commit should not be ported mechanically
+- old cascade code is only relevant if we later introduce `oldshadowcascades`
+
+Local action:
+
+- skip pure style churn
+- audit old-cascade references only if local optional old sun path exists
+
+Decision for these commits:
+
+- do not port style churn
+- skip old cascade alignment unless old cascade mode is added
+
+### 15. `bc3b0feda` and `2dca91763` - Resource Refcount and Initialization Cleanup
+
+Status: not implemented locally.
+
+Upstream change:
+
+- replaces `xr_resource::dwReference` with atomic `ref_count`
+- restores/ensures virtual destructor
+- removes a temporary constant-table lock after base resource refcounting is made thread-aware
+- makes `CMatrix`, `CConstant`, and `WaveForm` use proper member initializers instead of `memset(this, 0, ...)`
+- disables broken static geometry parallel collection
+
+Local relevance:
+
+- resource refcounting is relevant once shader constants/resources can be accessed during worker recording
+- member initialization cleanup is low risk and useful
+- disabling broken static geo parallelism may already match our local code, but should be audited
+
+Local action:
+
+- inspect local `src/xrCore/xr_resource.h`
+- if it still uses non-atomic `dwReference`, port atomic `ref_count`
+- update resource-manager code from `dwReference` to `ref_count`
+- update `SH_Constant.h`, `SH_Matrix.h`, and `WaveForm.h` to use member initializers
+- verify no code still relies on zeroing entire objects with `memset`
+- audit static geometry parallel collection in dsgraph build; keep disabled unless local maps are per-worker safe
+
+Decision for these commits:
+
+- follow if local resource base still matches the old model
+- keep this phase late because it is cross-cutting and easy to make noisy
+
+## Proposed Local Milestones
+
+### Milestone A - Context-Owned Backend, Serial Rendering
+
+Includes phases 1-4 in serial mode only.
+
+Completion criteria:
+
+- no global `CBackend RCache` instance remains
+- immediate `RCache` macro/function resolves to immediate context `cmd_list`
+- graph contexts own backend state
+- all command-list lifetime hooks run from `dxRenderDeviceRender`
+- R1/R2/R3/R4 still render with no parallel draw enabled
+
+### Milestone B - R4 Deferred Context Infrastructure
+
+Includes phases 2, 5, 6, and required parts of 8.
+
+Completion criteria:
+
+- R4 creates and destroys DX11 deferred contexts
+- backend runtime uses `HW.get_context(context_id)`
+- direct `HW.pContext` usage is limited to immediate-only operations or intentionally documented exceptions
+- RT/DS arrays compile and work for R4
+- non-R4 renderers do not see DX11 deferred-context symbols
+
+### Milestone C - R4 Sun/Rain Command List Recording
+
+Includes phases 7, 10, 11, and 12.
+
+Completion criteria:
+
+- serial explicit-command-list sun/rain path is stable
+- R4 `mt_render` can record rain and sun cascade shadow maps into worker command lists
+- command lists submit before immediate accumulation
+- RT array path is used only when supported
+- old renderers use fallback CSM behavior
+
+### Milestone D - Stabilization and Thread-Safety Cleanup
+
+Includes phases 9, 13, 14, and 15.
+
+Completion criteria:
+
+- wallmarks do not leak xform state
+- occlusion query management is locked
+- resource refcounts are thread-safe if needed
+- constant/matrix/waveform initialization no longer depends on unsafe whole-object memset
+- old cascade code is either absent or aligned with command-list signatures
+
+## Validation Checklist
+
+User-side compile and runtime validation:
+
+- R1, R2/R3, and R4 compile
+- R4 launches with `r2_mt_render 0`
+- R4 launches with `r2_mt_render 1`
+- `r2_mt_calculate 0/1`
+- `r2_mt_calculate_lights 0/1`
+- sun on/off
+- rain on/off
+- sunshafts on/off
+- MSAA on/off
+- level reload
+- game exit
+- screenshot and async screenshot
+- ImGui/debug UI if enabled
+- HUD model and first-person body visibility stable
+- no shadow flicker on HUD model
+- no CSM regression on R2/R3
+
+Code checks:
+
+- `rg "CBackend RCache" src`
+- `rg "extern.*RCache" src`
+- `rg "HW\\.pContext" src/Layers/xrRender src/Layers/xrRenderPC_R4`
+- `rg "r2_mt_render" src/Layers/xrRender/xrRender_console.cpp`
+- `rg "set_slice_read|set_slice_write" src/Layers`
+- `rg "set_pass_targets" src/Layers`
+
+Expected end state:
+
+- no real global backend instance
+- only intentional immediate-context compatibility remains
+- direct `HW.pContext` usage is rare and documented
+- R4 command-list paths are behind runtime `mt_render`
+- non-R4 renderers do not allocate deferred contexts
+
+## Risk Notes
+
+- This PR touches almost every render path. A large one-shot port would be painful to debug; keep serial validation points.
+- `RCache` as a macro is convenient but dangerous. It should mean "immediate command list" only, not "current worker command list."
+- `CDSGraphManagerPool` IDs and DX11 deferred-context IDs should not be silently conflated in our repo. If they share numeric values, document and enforce the mapping.
+- RT/DS arrays are R4/DX11-only. Shared renderer code must guard them with `RENDER == R_R4`.
+- Constant/resource refcount changes are cross-cutting; do them after command-list routing is stable.
+- Parallel sun/rain draw should remain easy to disable while testing.
+
+## Completion Criteria
+
+The PR #1331 port is complete when:
+
+- backend state is context-owned rather than globally owned
+- R4 has real deferred contexts and can submit command lists
+- sun/rain shadow-map recording can use worker command lists when enabled
+- old renderers keep immediate-context fallback behavior
+- RT/DS arrays are correctly guarded and used for R4 CSM
+- resource/query/thread-safety stabilization commits are either ported or explicitly judged not applicable
+- image remains stable across sun, rain, HUD, MSAA, level reload, and game exit testing
