@@ -137,6 +137,8 @@ Local result:
 
 ### 2. `91f53cf92` - Cascades Computations Simplified
 
+Status: implemented locally.
+
 Upstream change:
 
 - simplifies the new sun cascade calculation
@@ -184,6 +186,15 @@ Decision for this commit:
 
 - follow this commit closely, adapted to our shared `xrRender/R_sun.cpp`
 - do not pull in old-sun split work while doing the math cleanup
+
+Local result:
+
+- `calculate_sun_cascades` now prepares one `sun::cascade_frame` per sun calculation
+- `calculate_sun_cascade` receives the frame data instead of rebuilding it per cascade
+- cascade calculation now uses `Device.mInvFullTransform`
+- sun light basis, light top-plane distance, and viewport transform/inverse are computed once per sun calculation
+- the unused `proj_view` block was removed
+- per-cascade cuboid state is now local instead of static
 
 ### 3. `6731314fe` - Old and New Sun Code Are Separated
 

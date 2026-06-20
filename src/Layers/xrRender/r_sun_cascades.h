@@ -35,4 +35,16 @@ namespace sun
 		Fvector3 cull_COP;
 		Fmatrix cull_xform;
 	};
+
+	struct cascade_frame
+	{
+		Fmatrix fullxform_inv;
+		Fmatrix mdir_View;
+		Fmatrix m_viewport;
+		Fmatrix m_viewport_inv;
+		Fvector L_dir;
+		Fvector L_up;
+		Fvector L_pos;
+		float light_distance;
+	};
 } //namespace sun
