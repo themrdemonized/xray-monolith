@@ -215,7 +215,7 @@ public:
 	void calculate_rain();
 	void render_rain();
 
-	void calculate_sun_cascade(u32 cascade_ind);
+	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
 	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();

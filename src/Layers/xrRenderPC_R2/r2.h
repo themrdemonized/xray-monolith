@@ -184,7 +184,7 @@ public:
 	void wait_sun_calculation();
 	void wait_calculation_tasks();
 	void discard_calculations();
-	void calculate_sun_cascade(u32 cascade_ind);
+	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
 	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();
