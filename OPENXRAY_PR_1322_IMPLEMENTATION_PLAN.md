@@ -94,6 +94,8 @@ The phases below follow the PR-local commit order strictly. Each phase should be
 
 ### 1. `9ae99a4b6` - Some Leftovers and GL Sun Code Alignment to R4
 
+Status: complete locally; no code changes required.
+
 Upstream change:
 
 - updates old direct accumulation to read from `RImplementation.r_sun_old.sun`
@@ -111,9 +113,9 @@ Local relevance:
 Local action:
 
 - inspect:
-  - `src/Layers/xrRender_R2/r2_rendertarget_accum_direct.cpp`
-  - `src/Layers/xrRender_R3/r3_rendertarget_accum_direct.cpp`
-  - `src/Layers/xrRender_R4/r4_rendertarget_accum_direct.cpp`
+  - `src/Layers/xrRenderPC_R2/r2_rendertarget_accum_direct.cpp`
+  - `src/Layers/xrRenderPC_R3/r3_rendertarget_accum_direct.cpp`
+  - `src/Layers/xrRenderPC_R4/r4_rendertarget_accum_direct.cpp`
 - confirm cascade direct accumulation uses `X.D[sub_phase]`
 - confirm no cascade path still uses hardcoded `X.D[0]`
 - leave old direct `accum_direct` on `Lights.sun_adapted`
@@ -124,6 +126,14 @@ Decision for this commit:
 - follow the indexing fix if any local hardcoded cascade usage remains
 - skip GL-only changes
 - skip old-sun reference changes unless optional old cascade mode is later implemented
+
+Local result:
+
+- R2 cascade direct accumulation already uses `fuckingsun->X.D[sub_phase].combine`
+- R3 cascade direct accumulation already uses `fuckingsun->X.D[sub_phase].combine`
+- R4 cascade direct accumulation already uses `fuckingsun->X.D[sub_phase].combine`
+- remaining `X.D[0].combine` usages are in non-cascade direct/fallback paths
+- no local `oldshadowcascades`, `r_sun_old`, or `render_sun_old` symbols exist
 
 ### 2. `91f53cf92` - Cascades Computations Simplified
 
@@ -235,7 +245,7 @@ Only do this optional block if we discover a compatibility regression that requi
 These checks apply after all commit-ordered phases are evaluated:
 
 - `rg "oldshadowcascades|r_sun_old|render_sun_old"` should remain empty unless optional old cascade mode is intentionally implemented
-- `rg "X\\.D\\[0\\]\\.combine" src/Layers/xrRender_R*` should not find cascade-path usage
+- `rg "X\\.D\\[0\\]\\.combine" src/Layers/xrRenderPC_R*` should not find cascade-path usage
 - helper tables should have a single owner in `R_sun_support.h`
 
 ## Validation Checklist
@@ -255,7 +265,7 @@ User-side compile and runtime validation:
 Code checks:
 
 - `rg "oldshadowcascades|r_sun_old|render_sun_old"` should remain empty unless optional old cascade mode is intentionally implemented
-- `rg "X\\.D\\[0\\]\\.combine" src/Layers/xrRender_R*` should not find cascade-path usage
+- `rg "X\\.D\\[0\\]\\.combine" src/Layers/xrRenderPC_R*` should not find cascade-path usage
 - helper tables should have a single owner in `R_sun_support.h`
 
 ## Risk Notes
