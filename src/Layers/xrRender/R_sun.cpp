@@ -5,44 +5,12 @@
 
 #include "R_sun_support.h"
 
-constexpr float tweak_COP_initial_offs = 1200.f;
-
 static_assert(SE_SUN_NEAR == 0);
 static_assert(SE_SUN_MIDDLE == 1);
 static_assert(SE_SUN_FAR == 2);
 static_assert(light::DirectionalDataCount == SE_SUN_FAR + 1);
 
 float OLES_SUN_LIMIT_27_01_07 = 100.f;
-
-//////////////////////////////////////////////////////////////////////////
-// tables to calculate view-frustum bounds in world space
-// note: D3D uses [0..1] range for Z
-static Fvector3 corners[8] = {
-	{-1, -1, 0}, {-1, -1, +1},
-	{-1, +1, +1}, {-1, +1, 0},
-	{+1, +1, +1}, {+1, +1, 0},
-	{+1, -1, +1}, {+1, -1, 0}
-};
-static int facetable[6][4] = {
-	{6, 7, 5, 4}, {1, 0, 7, 6},
-	{1, 2, 3, 0}, {3, 2, 4, 5},
-	// near and far planes
-	{0, 3, 5, 7}, {1, 6, 4, 2},
-};
-
-//////////////////////////////////////////////////////////////////////////
-Fvector3 wform(Fmatrix& m, Fvector3 const& v)
-{
-	Fvector4 r;
-	r.x = v.x * m._11 + v.y * m._21 + v.z * m._31 + m._41;
-	r.y = v.x * m._12 + v.y * m._22 + v.z * m._32 + m._42;
-	r.z = v.x * m._13 + v.y * m._23 + v.z * m._33 + m._43;
-	r.w = v.x * m._14 + v.y * m._24 + v.z * m._34 + m._44;
-	// VERIFY		(r.w>0.f);
-	float invW = 1.0f / r.w;
-	Fvector3 r3 = { r.x * invW, r.y * invW, r.z * invW };
-	return r3;
-}
 
 void CRender::init_cacades()
 {
@@ -214,9 +182,9 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 						// 					asd.mul(-2);
 						// 					asd.add(Device.vCameraPosition);
 						// 					near_p		= Device.vCameraPosition;//wform		(fullxform_inv,asd); //
-						near_p = wform(frame.fullxform_inv, corners[facetable[4][p]]);
+						near_p = wform(frame.fullxform_inv, sun::corners[sun::facetable[4][p]]);
 
-						edge_vec = wform(frame.fullxform_inv, corners[facetable[5][p]]);
+						edge_vec = wform(frame.fullxform_inv, sun::corners[sun::facetable[5][p]]);
 						edge_vec.sub(near_p);
 						edge_vec.normalize();
 
@@ -244,13 +212,13 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 
 			//		light_cuboid.light_cuboid_points.reserve		(9);
 			for (int p = 0; p < 8; p++)
-				light_cuboid.light_cuboid_points[p] = wform(cull_xform_inv, corners[p]);
+				light_cuboid.light_cuboid_points[p] = wform(cull_xform_inv, sun::corners[p]);
 
 			// only side planes
 			for (int plane = 0; plane < 4; plane++)
 			{
 				for (int pt = 0; pt < 4; pt++)
-					light_cuboid.light_cuboid_polys[plane].points[pt] = facetable[plane][pt];
+					light_cuboid.light_cuboid_polys[plane].points[pt] = sun::facetable[plane][pt];
 			}
 
 

@@ -198,6 +198,8 @@ Local result:
 
 ### 3. `6731314fe` - Old and New Sun Code Are Separated
 
+Status: partially implemented locally; helper extraction ported, old/new file split intentionally skipped.
+
 Upstream change:
 
 - splits the old mixed `r2_R_sun.cpp` into:
@@ -239,6 +241,15 @@ Decision for this commit:
 - follow the helper extraction
 - do not follow the old/new file split unless we later need old cascade compatibility
 - keep `R_sun.cpp` as our local equivalent of upstream `render_phase_sun.cpp`
+
+Local result:
+
+- moved `tweak_COP_initial_offs` into `R_sun_support.h`
+- moved sun frustum `corners` and `facetable` into `namespace sun` in `R_sun_support.h`
+- moved `wform(Fmatrix&, const Fvector3&)` into `R_sun_support.h` as an inline helper
+- updated `R_sun.cpp` to use `sun::corners` and `sun::facetable`
+- preserved the original non-const `wform` signature used by rain code
+- skipped `render_phase_sun_old.cpp`, `r_sun_old`, and `oldshadowcascades`
 
 Deferred optional work from this commit:
 
