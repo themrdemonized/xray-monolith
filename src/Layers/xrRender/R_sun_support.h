@@ -3,6 +3,42 @@
 const u32 LIGHT_CUBOIDSIDEPOLYS_COUNT = 4;
 const u32 LIGHT_CUBOIDVERTICES_COUNT = 2 * LIGHT_CUBOIDSIDEPOLYS_COUNT;
 
+const float tweak_COP_initial_offs = 1200.f;
+
+//////////////////////////////////////////////////////////////////////////
+// tables to calculate view-frustum bounds in world space
+// note: D3D uses [0..1] range for Z
+namespace sun
+{
+static const Fvector3 corners[8] = {
+	{-1, -1, 0}, {-1, -1, +1},
+	{-1, +1, +1}, {-1, +1, 0},
+	{+1, +1, +1}, {+1, +1, 0},
+	{+1, -1, +1}, {+1, -1, 0}
+};
+
+static const int facetable[6][4] = {
+	{6, 7, 5, 4}, {1, 0, 7, 6},
+	{1, 2, 3, 0}, {3, 2, 4, 5},
+	// near and far planes
+	{0, 3, 5, 7}, {1, 6, 4, 2},
+};
+}
+
+//////////////////////////////////////////////////////////////////////////
+inline Fvector3 wform(Fmatrix& m, Fvector3 const& v)
+{
+	Fvector4 r;
+	r.x = v.x * m._11 + v.y * m._21 + v.z * m._31 + m._41;
+	r.y = v.x * m._12 + v.y * m._22 + v.z * m._32 + m._42;
+	r.z = v.x * m._13 + v.y * m._23 + v.z * m._33 + m._43;
+	r.w = v.x * m._14 + v.y * m._24 + v.z * m._34 + m._44;
+	// VERIFY		(r.w>0.f);
+	float invW = 1.0f / r.w;
+	Fvector3 r3 = { r.x * invW, r.y * invW, r.z * invW };
+	return r3;
+}
+
 template <bool _debug>
 class FixedConvexVolume
 {
