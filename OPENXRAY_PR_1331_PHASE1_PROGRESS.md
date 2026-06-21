@@ -26,6 +26,9 @@ Our repo uses `CDSGraphManager` / `CDSGraphManagerPool`, so the local equivalent
 
 ## Not Done Yet
 
+The detailed completion checklist for this commit now lives in
+`OPENXRAY_PR_1331_73B423EB9_SUBPLAN.md`.
+
 - Render mode helpers still use their old signatures.
 - Most render paths still call `RCache` as immediate-context compatibility.
 - Worker graph command lists are not device-lifetime initialized yet.
