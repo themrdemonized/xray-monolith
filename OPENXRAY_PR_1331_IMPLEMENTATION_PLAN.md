@@ -110,7 +110,7 @@ The phases below preserve upstream commit order, while grouping tiny build/style
 
 ### 1. `73b423eb9` - Remove the Global Backend Instance
 
-Status: not implemented locally.
+Status: initial local pass implemented. See `OPENXRAY_PR_1331_PHASE1_PROGRESS.md`.
 
 Upstream change:
 
