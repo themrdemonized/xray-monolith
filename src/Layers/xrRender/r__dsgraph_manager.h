@@ -1,6 +1,7 @@
 #if !defined(_DSGMANAGE_H_)
 #define _DSGMANAGE_H_
 #pragma once
+#include "R_Backend.h"
 #include "r__dsgraph_types.h"
 #include "r__sector.h"
 #include "../../xrCore/FixedMap.h"
@@ -34,6 +35,7 @@ public:
 	sPoly S, D;
 	ref_shader								f_shader;
 	ref_geom								f_geom;
+	CBackend								cmd_list;
 
 	CDSGraphManager() = default;
 	CDSGraphManager(u32 options, u32 doptions, bool(&& mask)[ConfigMaskCount], u32 phase) :
@@ -146,6 +148,7 @@ public:
 		D.clear();
 		val_pObject = nullptr;
 		i_start = nullptr;
+		cmd_list.Invalidate();
 	}
 };
 

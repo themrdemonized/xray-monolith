@@ -201,8 +201,9 @@ private:
 	CMatrix*						matrices	[8	];	// matrices are supported only for FFP
 #endif
 
-	void Invalidate();
 public:
+	void Invalidate();
+
 	struct _stats
 	{
 		u32 polys;
@@ -501,7 +502,8 @@ private:
 };
 #pragma warning(pop)
 
-extern ECORE_API CBackend RCache;
+ECORE_API CBackend& GetRCache();
+#define RCache GetRCache()
 
 #ifndef _EDITOR
 #	include "D3DUtils.h"
