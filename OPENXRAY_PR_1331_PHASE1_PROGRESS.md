@@ -23,6 +23,12 @@ Date: 2026-06-21
 - Changed `R_constant_setup::setup` to accept `CBackend&`.
 - Updated all local constant binder override signatures.
 - Updated DX9/DX10 backend constant dispatch and R4 compute shader constant dispatch to pass the active backend.
+- Ported constant binder bodies to use the passed `CBackend&` in:
+  - standard global bindings
+  - texture descriptor bindings
+  - R2/R3/R4 renderer-specific bindings
+  - R1 light PPA bindings
+  - DX10 fluid bindings
 
 ## Local Adaptation
 
@@ -42,7 +48,7 @@ The detailed completion checklist for this commit now lives in
 - Render mode helpers still use their old signatures.
 - Most render paths still call `RCache` as immediate-context compatibility.
 - `apply_object()` still needs an explicit `CBackend&` signature in a later sub-phase.
-- Tree/hemi helpers and shader constant binder bodies still need to use the passed `CBackend&` in later sub-phases.
+- Tree/hemi helper internals still need a later backend-ownership audit; the standard binder call sites now use `cmd_list.tree` / `cmd_list.hemi`.
 - Worker graph command lists are not device-lifetime initialized yet.
 - No DX11 deferred contexts or command submission have been added.
 - No render target helpers have been converted to explicit `CBackend&`.

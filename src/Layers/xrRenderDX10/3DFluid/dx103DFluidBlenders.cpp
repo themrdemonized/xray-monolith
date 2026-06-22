@@ -12,7 +12,7 @@ namespace
 		virtual void setup(CBackend& cmd_list, R_constant* C)
 		{
 			float tW = (float)FluidManager.GetTextureWidth();
-			RCache.set_c(C, tW);
+			cmd_list.set_c(C, tW);
 		}
 	};
 
@@ -24,7 +24,7 @@ namespace
 		virtual void setup(CBackend& cmd_list, R_constant* C)
 		{
 			float tH = (float)FluidManager.GetTextureHeight();
-			RCache.set_c(C, tH);
+			cmd_list.set_c(C, tH);
 		}
 	};
 
@@ -36,7 +36,7 @@ namespace
 		virtual void setup(CBackend& cmd_list, R_constant* C)
 		{
 			float tD = (float)FluidManager.GetTextureDepth();
-			RCache.set_c(C, tD);
+			cmd_list.set_c(C, tD);
 		}
 	};
 
@@ -49,7 +49,7 @@ namespace
 			float tW = (float)FluidManager.GetTextureWidth();
 			float tH = (float)FluidManager.GetTextureHeight();
 			float tD = (float)FluidManager.GetTextureDepth();
-			RCache.set_c(C, tW, tH, tD, 0.0f);
+			cmd_list.set_c(C, tW, tH, tD, 0.0f);
 		}
 	};
 
@@ -62,7 +62,7 @@ namespace
 			float tW = (float)FluidManager.GetTextureWidth();
 			float tH = (float)FluidManager.GetTextureHeight();
 			float tD = (float)FluidManager.GetTextureDepth();
-			RCache.set_c(C, 1.0f / tW, 1.0f / tH, 1.0f / tD, 0.0f);
+			cmd_list.set_c(C, 1.0f / tW, 1.0f / tH, 1.0f / tD, 0.0f);
 		}
 	};
 
@@ -76,7 +76,7 @@ namespace
 			int tH = FluidManager.GetTextureHeight();
 			int tD = FluidManager.GetTextureDepth();
 			float tMax = (float)_max(tW, _max(tH, tD));
-			RCache.set_c(C, (float)tMax);
+			cmd_list.set_c(C, (float)tMax);
 		}
 	};
 
@@ -89,7 +89,7 @@ namespace
 		virtual void setup(CBackend& cmd_list, R_constant* C)
 		{
 			float fDecay = FluidManager.GetDecay();
-			RCache.set_c( C, fDecay );
+			cmd_list.set_c( C, fDecay );
 		}
 	};
 	static cl_decay		binder_decay;
@@ -100,7 +100,7 @@ namespace
 		virtual void setup(CBackend& cmd_list, R_constant* C)
 		{
 			float fIS = FluidManager.GetImpulseSize();
-			RCache.set_c( C, fIS );
+			cmd_list.set_c( C, fIS );
 		}
 	};
 	static cl_impulseSize		binder_impulseSize;

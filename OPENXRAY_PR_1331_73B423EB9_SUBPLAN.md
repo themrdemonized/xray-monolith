@@ -142,6 +142,8 @@ Validation:
 
 Goal: replace binder-internal global `RCache` writes with the passed `cmd_list`.
 
+Status: implemented locally.
+
 Required conversion pattern:
 
 ```cpp
@@ -183,6 +185,19 @@ Validation:
 - `rg "RCache\\." src/Layers/xrRender/Blender_Recorder_StandartBinding.cpp`
 - `rg "setup\\(CBackend" src/Layers`
 - `rg "void setup\\(R_constant\\*" src/Layers`
+
+Local result:
+
+- `Blender_Recorder_StandartBinding.cpp` standard binders now route through the active backend:
+  - transform binders use `cmd_list.xforms`
+  - tree binders use `cmd_list.tree`
+  - hemi/material binders use `cmd_list.hemi`
+  - texgen binders read `cmd_list.xforms.m_wvp` / `m_vp`
+  - scalar/vector/matrix constants use `cmd_list.set_c`
+- `TextureDescrManager.cpp`, R2/R3/R4 renderer binders, R1 light PPA binders, and DX10 fluid binders now use the passed `cmd_list`.
+- R3/R4 alpha-ref and R4 LOD binders now use `cmd_list.StateManager` and `cmd_list.LOD`.
+- R1 `LightPPA.cpp` render-path `RCache` calls after the binder setup functions were intentionally left as immediate-context compatibility.
+- `git diff --check` reports no whitespace errors; it only reports the existing LF-to-CRLF warning for `LightPPA.cpp`.
 
 ## Sub-Phase 5 - Move Constant Names Out of `CRender`
 
