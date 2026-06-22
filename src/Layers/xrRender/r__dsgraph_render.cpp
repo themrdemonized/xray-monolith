@@ -43,7 +43,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 		RCache.set_Element(item.pSE);
 		RCache.set_xform_world(*item.pMatrix);
 		RImplementation.apply_object(item.pObject);
-		RImplementation.apply_lmaterial();
+		RCache.apply_lmaterial();
 		//if (item.b_hud_mode)
 		//{
 		//	//new feature
@@ -151,7 +151,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
             {
                 pTextures = packet.pTextures;
                 RCache.set_Textures(pTextures);
-                RImplementation.apply_lmaterial();
+                RCache.apply_lmaterial();
             }
 
 			auto& item = packet.item;
@@ -159,7 +159,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 			{
 				RCache.set_xform_world(*item.pMatrix);
 				RImplementation.apply_object(item.pObject);
-				RImplementation.apply_lmaterial();
+				RCache.apply_lmaterial();
 			}
 
 			float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
@@ -338,7 +338,7 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 
 		RCache.set_xform_world(*N.pMatrix);
 		RImplementation.apply_object(N.pObject);
-		RImplementation.apply_lmaterial();
+		RCache.apply_lmaterial();
 
 		RCache.set_c("cam_pos", RImplementation.Target->Position_previous.x, RImplementation.Target->Position_previous.y, RImplementation.Target->Position_previous.z, 0.0f);
 
@@ -369,7 +369,7 @@ void CDSGraphManager::r_dsgraph_render_water()
 
 		RCache.set_xform_world(*N.pMatrix);
 		RImplementation.apply_object(N.pObject);
-		RImplementation.apply_lmaterial();
+		RCache.apply_lmaterial();
 
 		// Wind settings
 		float WindDir = g_pGamePersistent->Environment().CurrentEnv->wind_direction;

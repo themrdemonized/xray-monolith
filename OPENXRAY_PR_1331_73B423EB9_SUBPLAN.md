@@ -29,6 +29,8 @@ That is not the full upstream commit. The remaining work is the command-list plu
 
 ## Sub-Phase 1 - Backend Ownership Shape
 
+Status: material/backend ownership implemented locally as a compatibility step. Backend sub-object ownership continues in Sub-Phase 2.
+
 Goal: make `CBackend` self-contained enough to be used as a real command-list state object.
 
 Tasks:
@@ -42,6 +44,15 @@ Tasks:
 - Move `apply_lmaterial()` from renderer classes into `CBackend`.
 - Make `CBackend` construct backend sub-objects with ownership references where required.
 - Confirm `CBackend` is default-constructible inside `CDSGraphManager`.
+
+Local result:
+
+- `CBackend` now owns `o_hemi`, `o_sun`, and `o_hemi_cube`.
+- `CBackend::Invalidate()` clears the object material fields.
+- `CBackend::apply_lmaterial()` contains the old R2/R3/R4 material logic.
+- R2/R3/R4 `apply_object()` currently writes to immediate `RCache` fields until Sub-Phase 7 adds explicit `CBackend& cmd_list`.
+- R2/R3/R4 call sites now use `RCache.apply_lmaterial()` directly; renderer-owned `apply_lmaterial()` wrappers were removed.
+- R1 remains unchanged because its material path is different and uses `L_dynamic_props`.
 
 Local adaptation notes:
 

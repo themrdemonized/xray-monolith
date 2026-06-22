@@ -13,6 +13,11 @@ Date: 2026-06-21
 - Added `GetRCache()` and changed `RCache` into a compatibility macro:
   - R1 returns `RImplementation.GMBase.cmd_list`
   - R2/R3/R4 return `RImplementation.DSGraphPool.get_immediate_context().cmd_list`
+- Added per-object material state to `CBackend`.
+- Added `CBackend::apply_lmaterial()` with the existing R2/R3/R4 material behavior.
+- Removed duplicate R2/R3/R4 renderer-owned object material fields.
+- Changed current R2/R3/R4 `apply_object()` implementations to populate immediate `RCache` material fields as a temporary compatibility step.
+- Replaced current R2/R3/R4 `CRender::apply_lmaterial()` use with direct `RCache.apply_lmaterial()` call sites and removed the renderer-owned wrappers.
 
 ## Local Adaptation
 
@@ -31,6 +36,7 @@ The detailed completion checklist for this commit now lives in
 
 - Render mode helpers still use their old signatures.
 - Most render paths still call `RCache` as immediate-context compatibility.
+- `apply_object()` still needs an explicit `CBackend&` signature in a later sub-phase.
 - Worker graph command lists are not device-lifetime initialized yet.
 - No DX11 deferred contexts or command submission have been added.
 - No render target helpers have been converted to explicit `CBackend&`.

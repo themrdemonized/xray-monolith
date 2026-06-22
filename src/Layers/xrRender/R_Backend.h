@@ -252,6 +252,12 @@ public:
 		return T;
 	}
 
+	float o_hemi;
+	float o_hemi_cube[6];
+	float o_sun;
+
+	void apply_lmaterial();
+
 #if defined(USE_DX10) || defined(USE_DX11)
 	IC void get_ConstantDirect(shared_str& n, u32 DataSize, void** pVData, void** pGData, void** pPData);
 #else	//USE_DX10

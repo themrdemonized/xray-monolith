@@ -106,6 +106,11 @@ void CBackend::Invalidate()
 	alpha_ref = u32(-1);
 	colorwrite_mask = u32(-1);
 
+	o_hemi = 0.f;
+	o_sun = 0.f;
+	for (float& face : o_hemi_cube)
+		face = 0.f;
+
 	//	Since constant buffers are unmapped (for DirecX 10)
 	//	transform setting handlers should be unmapped too.
 	xforms.unmap();
