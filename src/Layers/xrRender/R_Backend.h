@@ -365,6 +365,7 @@ public:
 	void set_ClipPlanes(u32 _enable, Fplane* _planes = NULL, u32 count = 0);
 	void set_ClipPlanes(u32 _enable, Fmatrix* _xform = NULL, u32 fmask = 0xff);
 	IC void set_Scissor(Irect* rect = NULL);
+	IC void SetViewport(const D3D_VIEWPORT& viewport) const;
 
 	// constants
 	ICF R_constant* get_c(LPCSTR n)

@@ -48,7 +48,7 @@ void CBackend::OnFrameBegin()
 #if defined(USE_DX10) || defined(USE_DX11)
 		Invalidate();
 		//	DX9 sets base rt nd base zb by default
-		RImplementation.rmNormal();
+		RImplementation.rmNormal(*this);
 		set_RT(HW.pBaseRT);
 		set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10

@@ -259,6 +259,8 @@ Local result:
 
 Goal: viewport/render-mode changes must be applied to the selected backend, not always immediate `RCache`.
 
+Status: implemented locally.
+
 Tasks:
 
 - Change render interface:
@@ -294,6 +296,17 @@ Validation:
 - `rg "rmNear\\(\\)" src`
 - `rg "rmFar\\(\\)" src`
 - `rg "rmNormal\\(\\)" src`
+
+Local result:
+
+- Added `CBackend::SetViewport(const D3D_VIEWPORT&)`.
+- DX9 implementation calls `HW.pDevice->SetViewport`.
+- DX10/DX11 implementation calls `HW.pContext->RSSetViewports`.
+- `IRender_interface` and R1/R2/R3/R4 renderers now expose `rmNear(CBackend&)`, `rmFar(CBackend&)`, and `rmNormal(CBackend&)`.
+- R1/R2/R3/R4 implementations now build the same viewport values as before and apply them through `cmd_list.SetViewport(...)`.
+- Current call sites pass `RCache`, except `CBackend::OnFrameBegin()` which passes `*this`.
+- Exact zero-argument `rmNear()` / `rmFar()` / `rmNormal()` calls are gone from active code; remaining exact `rmNormal()` matches are commented-out historical snippets.
+- `git diff --check` reports no whitespace errors; it only reports LF-to-CRLF warnings for touched files.
 
 ## Sub-Phase 7 - Explicit Object Lighting Application
 

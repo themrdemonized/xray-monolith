@@ -298,7 +298,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 		clouds_geom.create(v_clouds_fvf, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 		env.bNeed_re_create_env = FALSE;
 	}
-	::Render->rmFar();
+	::Render->rmFar(RCache);
 
 	dxEnvDescriptorMixerRender& mixRen = *(dxEnvDescriptorMixerRender*)&*env.CurrentEnv->m_pDescriptorMixer;
 
@@ -346,7 +346,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 	}
 
 	// Sun
-	::Render->rmNormal();
+	::Render->rmNormal(RCache);
 
 	if (!OnlyMV)
 	{
@@ -369,7 +369,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 void dxEnvironmentRender::RenderClouds(CEnvironment& env)
 {
 	PROF_EVENT("EnvironmentRender::RenderClouds");
-	::Render->rmFar();
+	::Render->rmFar(RCache);
 
 	Fmatrix mXFORM, mScale;
 	mScale.scale(10, 0.4f, 10);
@@ -406,7 +406,7 @@ void dxEnvironmentRender::RenderClouds(CEnvironment& env)
 	RCache.set_Textures(&mixRen.clouds_r_textures);
 	RCache.Render(D3DPT_TRIANGLELIST, v_offset, 0, env.CloudsVerts.size(), i_offset, env.CloudsIndices.size() / 3);
 
-	::Render->rmNormal();
+	::Render->rmNormal(RCache);
 }
 
 void dxEnvironmentRender::OnDeviceCreate()

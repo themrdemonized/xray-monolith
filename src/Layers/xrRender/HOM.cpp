@@ -442,14 +442,14 @@ void CHOM::OnRender	()
 			Device.SetNearer(FALSE);
 			// draw wire
 			if (bDebug){
-				RImplementation.rmNear();
+				RImplementation.rmNear(RCache);
 			}else{
 				Device.SetNearer(TRUE);
 			}
 			RCache.set_Shader	(dxRenderDeviceRender::Instance().m_SelectionShader);
 			RCache.dbg_Draw		(D3DPT_LINELIST,&*line.begin(),line.size()/2);
 			if (bDebug){
-				RImplementation.rmNormal();
+				RImplementation.rmNormal(RCache);
 			}else{
 				Device.SetNearer(FALSE);
 			}

@@ -450,7 +450,7 @@ void dx103DFluidRenderer::Draw(const dx103DFluidData& FluidData)
     pTarget->u_setrt(RT[RRT_RayCastTex], nullptr, nullptr, nullptr); // LDR RT
 
 
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 
 	if (bRenderFire)
 		RCache.set_Element(m_RendererTechnique[RS_QuadRaycastFire]);
@@ -479,7 +479,7 @@ void dx103DFluidRenderer::Draw(const dx103DFluidData& FluidData)
 		RCache.set_Element(m_RendererTechnique[RS_QuadRaycastCopyFog]);
 
 
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 
 
     PrepareCBuffer(FluidData, Device.dwWidth, Device.dwHeight, true);

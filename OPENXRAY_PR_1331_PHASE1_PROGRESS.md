@@ -34,6 +34,8 @@ Date: 2026-06-21
   - R1 `c_ldynamic_props` is now a renderer-local `LPCSTR` constant declared from `FStaticRender.h`.
   - `CBackend::apply_lmaterial()` now uses `c_sbase` directly.
 - Deduplicated R2/R3/R4 `r2_types.h` into shared `src/Layers/xrRender/r2_types.h`; renderer-local files are compatibility wrappers.
+- Added backend-owned viewport application through `CBackend::SetViewport`.
+- Changed render mode helpers to `rmNear(CBackend&)`, `rmFar(CBackend&)`, and `rmNormal(CBackend&)`, with current call sites passing `RCache` for immediate-context compatibility.
 
 ## Local Adaptation
 
@@ -50,7 +52,6 @@ Our repo uses `CDSGraphManager` / `CDSGraphManagerPool`, so the local equivalent
 The detailed completion checklist for this commit now lives in
 `OPENXRAY_PR_1331_73B423EB9_SUBPLAN.md`.
 
-- Render mode helpers still use their old signatures.
 - Most render paths still call `RCache` as immediate-context compatibility.
 - `apply_object()` still needs an explicit `CBackend&` signature in a later sub-phase.
 - Tree/hemi helper internals still need a later backend-ownership audit; the standard binder call sites now use `cmd_list.tree` / `cmd_list.hemi`.

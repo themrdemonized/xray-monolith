@@ -59,7 +59,7 @@ void CRenderTarget::phase_accumulator()
 	}
 
 	//	Restore viewport after shadow map rendering
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 void CRenderTarget::phase_vol_accumulator()

@@ -393,9 +393,9 @@ public:
 	virtual void ImportParticles();
 
 	// Render mode
-	virtual void rmNear();
-	virtual void rmFar();
-	virtual void rmNormal();
+	virtual void rmNear(CBackend& cmd_list);
+	virtual void rmFar(CBackend& cmd_list);
+	virtual void rmNormal(CBackend& cmd_list);
 	void RenderToTarget(RRT target) override;
 	// Constructor/destructor/loader
 	CRender();

@@ -29,6 +29,7 @@ class IRenderVisual;
 class IKinematics;
 class CGameFont;
 class CObject;
+class CBackend;
 //class IRenderDetailModel;
 
 #ifndef _EDITOR
@@ -435,9 +436,9 @@ public:
 	}
 
 	// Render mode
-	virtual void rmNear() = 0;
-	virtual void rmFar() = 0;
-	virtual void rmNormal() = 0;
+	virtual void rmNear(CBackend& cmd_list) = 0;
+	virtual void rmFar(CBackend& cmd_list) = 0;
+	virtual void rmNormal(CBackend& cmd_list) = 0;
 	virtual u32 memory_usage() { return 0; }
 	virtual void RenderToTarget(RRT target) = 0;
 	// Constructor/destructor

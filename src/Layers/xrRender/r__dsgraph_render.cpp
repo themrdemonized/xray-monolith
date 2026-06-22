@@ -182,10 +182,10 @@ void CDSGraphManager::r_dsgraph_render_hud()
 	CHudInitializer initializer(true);
 
 	// Rendering
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUD);
 
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 
 #if defined(USE_DX11) //  Redotix99: for 3D Shader Based Scopes 		
 	if (scope_3D_fake_enabled)
@@ -203,7 +203,7 @@ void CDSGraphManager::r_dsgraph_render_hud()
 
 	if (RGraph.mapCamAttached.size())
 	{
-		RImplementation.rmNear();
+		RImplementation.rmNear(RCache);
 
 		// Change projection
 		initializer.SetCamMode();
@@ -211,7 +211,7 @@ void CDSGraphManager::r_dsgraph_render_hud()
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttached);
 
-		RImplementation.rmNormal();
+		RImplementation.rmNormal(RCache);
 	}
 }
 
@@ -220,9 +220,9 @@ void CDSGraphManager::r_dsgraph_render_hud_ui()
 	PROF_EVENT("r_dsgraph_render_hud_ui");
 	CHudInitializer initializer(true);
 
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	g_hud->RenderActiveItemUI();
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 void CDSGraphManager::r_dsgraph_render_cam_ui()
@@ -233,9 +233,9 @@ void CDSGraphManager::r_dsgraph_render_cam_ui()
 	CHudInitializer initializer(2);
 	
 	// Rendering
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	g_hud->RenderCamAttachedUI();
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -255,13 +255,13 @@ void CDSGraphManager::r_dsgraph_render_sorted(bool render_hud)
 	// Camera Script Attachments
 	if (RGraph.mapCamAttachedSorted.Sorted.size())
 	{
-		RImplementation.rmNear();
+		RImplementation.rmNear(RCache);
 		// Change projection
 		CHudInitializer initializer(2);
 
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
-		RImplementation.rmNormal();
+		RImplementation.rmNormal(RCache);
 	}
 }
 
@@ -283,9 +283,9 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shad
 	CHudInitializer initializer(true);
 
 	// Rendering
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapScopeHUDSorted, true);
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 #endif
 
@@ -297,9 +297,9 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 #endif
 	CHudInitializer initializer(true);
 
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, true);
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -314,13 +314,13 @@ void CDSGraphManager::r_dsgraph_render_emissive(bool clear, bool renderHUD)
 	//	HACK: Calculate this only once
 	CHudInitializer initializer(true);
 
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Emissive, clear);
 	
 	if (renderHUD)
 		r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, false);
 
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 #endif
 }
 
@@ -393,9 +393,9 @@ void CDSGraphManager::r_dsgraph_render_wmarks()
 	//	HACK: Calculate this only once
 	CHudInitializer initalizer(true);
 
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Wmark);
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 #endif
 }
 
@@ -410,9 +410,9 @@ void CDSGraphManager::r_dsgraph_render_distort()
 	//	HACK: Calculate this only once
 	CHudInitializer initalizer(true);
 
-	RImplementation.rmNear();
+	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Distort);
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 #include"LightTrack.h"

@@ -31,7 +31,7 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 
 	//	Prepare viewport for shadow map rendering
 	if (sub_phase != SE_SUN_RAIN_SMAP)
-		RImplementation.rmNormal();
+		RImplementation.rmNormal(RCache);
 	else
 	{
 		D3D_VIEWPORT VP = {
@@ -67,7 +67,7 @@ void CRenderTarget::phase_smap_direct_tsh(light* L, u32 sub_phase)
 	FLOAT ColorRGBA[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 	RCache.set_ColorWriteEnable();
 	//	Prepare viewport for shadow map rendering
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 	HW.pContext->ClearRenderTargetView(RCache.get_RT(0), ColorRGBA);
 	//CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	_clr,	1.0f, 0L));
 }
