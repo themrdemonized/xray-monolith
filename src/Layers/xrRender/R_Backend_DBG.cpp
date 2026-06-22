@@ -56,7 +56,7 @@ void CBackend::dbg_Draw(D3DPRIMITIVETYPE T, FVF::L* pVerts, int vcnt, u16* pIdx,
 	}
 	set_Geometry(vs_L);
 	set_RT(HW.pBaseRT);
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 	set_Stencil(FALSE);
 	Render(T, vBase, 0, vcnt, iBase, pcnt);
 #else	//	USE_DX11
@@ -84,7 +84,7 @@ void CBackend::dbg_Draw(D3DPRIMITIVETYPE T, FVF::L* pVerts, int pcnt)
 
 	set_Geometry(vs_L);
 	set_RT(HW.pBaseRT);
-	RImplementation.rmFar();
+	RImplementation.rmFar(RCache);
 	set_Stencil(FALSE);
 	Render(T, vBase, pcnt);
 #else	//	USE_DX11

@@ -66,7 +66,7 @@ void CRender::Render()
 {
 	PIX_EVENT(CRender_Render);
 
-	rmNormal();
+	rmNormal(RCache);
 
 	IMainMenu* pMainMenu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : 0;
 	bool bMenu = pMainMenu ? pMainMenu->CanSkipSceneRendering() : false;

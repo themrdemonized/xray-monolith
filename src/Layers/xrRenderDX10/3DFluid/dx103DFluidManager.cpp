@@ -368,7 +368,7 @@ void dx103DFluidManager::Update(dx103DFluidData& FluidData, float timestep)
 	else
 		pTarget->u_setrt(pTarget->rt_Generic_0_r, 0, 0, pTarget->rt_MSAADepth->pZRT); // LDR RT
 
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 	//RImplementation.Target->phase_scene_begin();
 }
 
@@ -742,7 +742,7 @@ void dx103DFluidManager::RenderFluid(dx103DFluidData& FluidData)
 	else
 		pTarget->u_setrt(pTarget->rt_Generic_0_r, 0, 0, pTarget->rt_MSAADepth->pZRT); // LDR RT
 
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 void dx103DFluidManager::UpdateObstacles(const dx103DFluidData& FluidData, float timestep)

@@ -649,25 +649,25 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 
 
 
-void CRender::rmNear()
+void CRender::rmNear(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3DVIEWPORT9 VP = {0, 0, T->get_width(), T->get_height(), 0, 0.02f};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 0.02f};
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmFar()
+void CRender::rmFar(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3DVIEWPORT9 VP = {0, 0, T->get_width(), T->get_height(), 0.99999f, 1.f};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0.99999f, 1.f};
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmNormal()
+void CRender::rmNormal(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3DVIEWPORT9 VP = {0, 0, T->get_width(), T->get_height(), 0, 1.f};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 1.f};
+	cmd_list.SetViewport(VP);
 }
 
 //////////////////////////////////////////////////////////////////////

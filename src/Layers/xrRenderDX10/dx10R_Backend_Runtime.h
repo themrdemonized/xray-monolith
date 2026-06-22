@@ -387,6 +387,15 @@ IC void CBackend::set_Scissor(Irect* R)
 	}
 }
 
+IC void CBackend::SetViewport(const D3D_VIEWPORT& viewport) const
+{
+#if RENDER == R_R4
+	HW.pContext->RSSetViewports(1, &viewport);
+#else
+    HW.pDevice->RSSetViewports(1, &viewport);
+#endif
+}
+
 IC void CBackend::set_Stencil(u32 _enable, u32 _func, u32 _ref, u32 _mask, u32 _writemask, u32 _fail, u32 _pass,
                               u32 _zfail)
 {

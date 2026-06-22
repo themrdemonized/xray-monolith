@@ -682,7 +682,7 @@ void CParticleEffect::Render(float, u32)
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
-					RImplementation.rmNear();
+					RImplementation.rmNear(RCache);
 					ApplyTexgen(Device.mFullTransform);
 				}
 #endif
@@ -698,7 +698,7 @@ void CParticleEffect::Render(float, u32)
 #ifndef _EDITOR
 				if (GetHudMode())
 				{
-					RImplementation.rmNormal();
+					RImplementation.rmNormal(RCache);
 					initalizer.SetDefaultMode();
 					ApplyTexgen(Device.mFullTransform);
 				}
@@ -846,7 +846,7 @@ void CParticleEffect::Render(float, u32)
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
-					RImplementation.rmNear();
+					RImplementation.rmNear(RCache);
 					ApplyTexgen(Device.mFullTransform);
 				}
 #endif
@@ -860,7 +860,7 @@ void CParticleEffect::Render(float, u32)
 #ifndef _EDITOR
 				if(GetHudMode())
 				{
-					RImplementation.rmNormal();
+					RImplementation.rmNormal(RCache);
 					initalizer.SetDefaultMode();
 					ApplyTexgen(Device.mFullTransform);
 				}

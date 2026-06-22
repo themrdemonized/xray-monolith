@@ -458,7 +458,7 @@ void CRender::create()
 	PSLibrary.OnCreate();
 	HWOCC.occq_create(occq_size);
 
-	rmNormal();
+	rmNormal(RCache);
 
 	DSGraphPool.initialize();
 	FluidManager.Initialize(70, 70, 70);
@@ -772,31 +772,28 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 }
 
 
-void CRender::rmNear()
+void CRender::rmNear(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
 	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 0.02f};
 
-	HW.pDevice->RSSetViewports(1, &VP);
-	//CHK_DX				(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmFar()
+void CRender::rmFar(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
 	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0.99999f, 1.f};
 
-	HW.pDevice->RSSetViewports(1, &VP);
-	//CHK_DX				(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmNormal()
+void CRender::rmNormal(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
 	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 1.f};
 
-	HW.pDevice->RSSetViewports(1, &VP);
-	//CHK_DX				(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 }
 
 //////////////////////////////////////////////////////////////////////

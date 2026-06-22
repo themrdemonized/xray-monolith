@@ -7,7 +7,7 @@ void CRenderTarget::phase_rain()
 	else
 		u_setrt(rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
 	//u_setrt	(rt_Normal,NULL,NULL,HW.pBaseZB);
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 }
 
 void CRenderTarget::phase_ssfx_rain()

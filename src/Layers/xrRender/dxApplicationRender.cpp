@@ -62,7 +62,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 {
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this???
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 	RCache.set_RT(HW.pBaseRT);
 	RCache.set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10
