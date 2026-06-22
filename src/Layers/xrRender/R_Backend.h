@@ -477,7 +477,11 @@ public:
 	void dbg_DrawLINE				(Fmatrix& T, Fvector& p1, Fvector& p2, u32 C);
 	void dbg_DrawEllipse			(Fmatrix& T, u32 C);
 
-	CBackend() { Invalidate(); };
+	CBackend()
+		: xforms(*this)
+	{
+		Invalidate();
+	};
 
 private:
 	// Debug Draw

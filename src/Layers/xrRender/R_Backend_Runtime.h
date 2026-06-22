@@ -17,7 +17,7 @@
 IC void R_xforms::set_c_w(R_constant* C)
 {
 	c_w = C;
-	RCache.set_c(C, m_w);
+	cmd_list.set_c(C, m_w);
 };
 IC void R_xforms::set_c_invw(R_constant* C)
 {
@@ -27,63 +27,63 @@ IC void R_xforms::set_c_invw(R_constant* C)
 IC void R_xforms::set_c_v(R_constant* C)
 {
 	c_v = C;
-	RCache.set_c(C, m_v);
+	cmd_list.set_c(C, m_v);
 };
 IC void R_xforms::set_c_p(R_constant* C)
 {
 	c_p = C;
-	RCache.set_c(C, m_p);
+	cmd_list.set_c(C, m_p);
 };
 IC void R_xforms::set_c_wv(R_constant* C)
 {
 	c_wv = C;
-	RCache.set_c(C, m_wv);
+	cmd_list.set_c(C, m_wv);
 };
 IC void R_xforms::set_c_vp(R_constant* C)
 {
 	c_vp = C;
-	RCache.set_c(C, m_vp);
+	cmd_list.set_c(C, m_vp);
 };
 IC void R_xforms::set_c_wvp(R_constant* C)
 {
 	c_wvp = C;
-	RCache.set_c(C, m_wvp);
+	cmd_list.set_c(C, m_wvp);
 };
 
 IC void R_xforms::set_c_w_prev(R_constant* C) 
 { 
 	c_w_prev = C; 
-	RCache.set_c(C, m_w_prev); 
+	cmd_list.set_c(C, m_w_prev);
 };
 
 IC void R_xforms::set_c_v_prev(R_constant* C) 
 { 
 	c_v_prev = C; 
-	RCache.set_c(C, m_v_prev); 
+	cmd_list.set_c(C, m_v_prev);
 };
 
 IC void R_xforms::set_c_p_prev(R_constant* C) 
 { 
 	c_p_prev = C; 
-	RCache.set_c(C, m_p_prev); 
+	cmd_list.set_c(C, m_p_prev);
 };
 
 IC void R_xforms::set_c_wv_prev(R_constant* C) 
 { 
 	c_wv_prev = C; 
-	RCache.set_c(C, m_wv_prev); 
+	cmd_list.set_c(C, m_wv_prev);
 };
 
 IC void R_xforms::set_c_vp_prev(R_constant* C) 
 { 
 	c_vp_prev = C; 
-	RCache.set_c(C, m_vp_prev); 
+	cmd_list.set_c(C, m_vp_prev);
 };
 
 IC void R_xforms::set_c_wvp_prev(R_constant* C) 
 { 
 	c_wvp_prev = C; 
-	RCache.set_c(C, m_wvp_prev); 
+	cmd_list.set_c(C, m_wvp_prev);
 };
 
 IC void CBackend::set_xform_world(const Fmatrix& M)
