@@ -17,7 +17,7 @@
 
 // matrices
 #define	BIND_DECLARE(xf)	\
-class cl_xform_##xf	: public R_constant_setup {	virtual void setup (R_constant* C) { RCache.xforms.set_c_##xf (C); } }; \
+class cl_xform_##xf	: public R_constant_setup {	virtual void setup(CBackend& cmd_list, R_constant* C) { RCache.xforms.set_c_##xf (C); } }; \
 	static cl_xform_##xf	binder_##xf
 BIND_DECLARE(w);
 BIND_DECLARE(invw);
@@ -34,7 +34,7 @@ BIND_DECLARE(vp_prev);
 BIND_DECLARE(wvp_prev);
 
 #define DECLARE_TREE_BIND(c)	\
-	class cl_tree_##c: public R_constant_setup	{virtual void setup(R_constant* C) {RCache.tree.set_c_##c(C);} };	\
+	class cl_tree_##c: public R_constant_setup	{virtual void setup(CBackend& cmd_list, R_constant* C) {RCache.tree.set_c_##c(C);} };	\
 	static cl_tree_##c	tree_binder_##c
 
 DECLARE_TREE_BIND(m_xform_v);
@@ -48,28 +48,28 @@ DECLARE_TREE_BIND(c_sun);
 
 class cl_hemi_cube_pos_faces : public R_constant_setup
 {
-	virtual void setup(R_constant* C) { RCache.hemi.set_c_pos_faces(C); }
+	virtual void setup(CBackend& cmd_list, R_constant* C) { RCache.hemi.set_c_pos_faces(C); }
 };
 
 static cl_hemi_cube_pos_faces binder_hemi_cube_pos_faces;
 
 class cl_hemi_cube_neg_faces : public R_constant_setup
 {
-	virtual void setup(R_constant* C) { RCache.hemi.set_c_neg_faces(C); }
+	virtual void setup(CBackend& cmd_list, R_constant* C) { RCache.hemi.set_c_neg_faces(C); }
 };
 
 static cl_hemi_cube_neg_faces binder_hemi_cube_neg_faces;
 
 class cl_material : public R_constant_setup
 {
-	virtual void setup(R_constant* C) { RCache.hemi.set_c_material(C); }
+	virtual void setup(CBackend& cmd_list, R_constant* C) { RCache.hemi.set_c_material(C); }
 };
 
 static cl_material binder_material;
 
 class cl_texgen : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fmatrix mTexgen;
 
@@ -105,7 +105,7 @@ static cl_texgen binder_texgen;
 
 class cl_VPtexgen : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fmatrix mTexgen;
 
@@ -146,7 +146,7 @@ class cl_fog_plane : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -177,7 +177,7 @@ class cl_fog_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -199,7 +199,7 @@ class cl_fog_color : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -217,7 +217,7 @@ static class cl_wind_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -234,7 +234,7 @@ static class cl_wind_params : public R_constant_setup
 // times
 class cl_times : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float t = RDEVICE.fTimeGlobal;
 		RCache.set_c(C, t, t * 10, t / 10, _sin(t));
@@ -246,7 +246,7 @@ static cl_times binder_times;
 // game time
 class cl_game_times : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float t = g_pGamePersistent->Environment().GetGameTime();
 		RCache.set_c(C, t, t / DAY_LENGTH, t / (DAY_LENGTH / 24), floor(t / (DAY_LENGTH / 24)));
@@ -258,7 +258,7 @@ static cl_game_times binder_game_times;
 // eye-params
 class cl_eye_P : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraPosition;
 		RCache.set_c(C, V.x, V.y, V.z, 1);
@@ -274,7 +274,7 @@ extern float scope_fog_travel;
 class cl_eye_PL : public R_constant_setup
 {
 	Fvector tV;
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraPosition;
 		tV = tV.lerp(tV, V, scope_fog_interp);
@@ -287,7 +287,7 @@ static cl_eye_PL binder_eye_PL;
 // eye-params
 class cl_eye_D : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraDirection;
 		RCache.set_c(C, V.x, V.y, V.z, 0);
@@ -299,7 +299,7 @@ static cl_eye_D binder_eye_D;
 class cl_eye_DL : public R_constant_setup
 {
 	Fvector tV;
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraDirection;
 		tV = tV.lerp(tV, V, scope_fog_interp);
@@ -312,7 +312,7 @@ static cl_eye_DL binder_eye_DL;
 // eye-params
 class cl_eye_N : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraTop;
 		RCache.set_c(C, V.x, V.y, V.z, 0);
@@ -329,7 +329,7 @@ extern float scope_scrollpower;
 extern float scope_brightness;
 class cl_fakescope_params : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, scope_scrollpower, scope_innerblur, scope_outerblur, scope_brightness);
 	}
@@ -342,7 +342,7 @@ extern float scope_fog_mattack;
 //extern float scope_fog_travel;
 class cl_fakescope_ca : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, scope_ca, scope_fog_attack, scope_fog_mattack, scope_fog_travel);
 	}
@@ -355,7 +355,7 @@ extern float scope_fog_sharp;
 //extern float scope_drift_amount;
 class cl_fakescope_params3 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, scope_radius, scope_fog_radius, scope_fog_sharp, 0.0f);
 	}
@@ -369,7 +369,7 @@ extern Fvector4 ps_markswitch_color;
 
 static class markswitch_current : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_markswitch_current, 0, 0, 0);
 	}
@@ -377,7 +377,7 @@ static class markswitch_current : public R_constant_setup
 
 static class markswitch_count : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_markswitch_count, 0, 0, 0);
 	}
@@ -385,7 +385,7 @@ static class markswitch_count : public R_constant_setup
 
 static class markswitch_color : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_markswitch_color.x, ps_markswitch_color.y, ps_markswitch_color.z, ps_markswitch_color.w);
 	}
@@ -399,7 +399,7 @@ extern Fvector4 ps_s3ds_param_4;
 
 static class s3ds_param_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_s3ds_param_1.x, ps_s3ds_param_1.y, ps_s3ds_param_1.z, ps_s3ds_param_1.w);
 	}
@@ -407,7 +407,7 @@ static class s3ds_param_1 : public R_constant_setup
 
 static class s3ds_param_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_s3ds_param_2.x, ps_s3ds_param_2.y, ps_s3ds_param_2.z, ps_s3ds_param_2.w);
 	}
@@ -415,7 +415,7 @@ static class s3ds_param_2 : public R_constant_setup
 
 static class s3ds_param_3 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_s3ds_param_3.x, ps_s3ds_param_3.y, ps_s3ds_param_3.z, ps_s3ds_param_3.w);
 	}
@@ -423,7 +423,7 @@ static class s3ds_param_3 : public R_constant_setup
 
 static class s3ds_param_4 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_s3ds_param_4.x, ps_s3ds_param_4.y, ps_s3ds_param_4.z, ps_s3ds_param_4.w);
 	}
@@ -432,7 +432,7 @@ static class s3ds_param_4 : public R_constant_setup
 //--DSR-- SilencerOverheat_start
 static class cl_silencer_glowing : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.hemi.set_c_glowing(C);
 	}
@@ -448,7 +448,7 @@ extern Fvector4 heat_vision_args_2;
 
 static class cl_heatvision_hotness : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.hemi.set_c_hotness(C);
 	}
@@ -456,7 +456,7 @@ static class cl_heatvision_hotness : public R_constant_setup
 
 static class cl_heatvision_steps : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_r2_heatvision, heat_vision_steps.x, heat_vision_steps.y, heat_vision_steps.z);
 	}
@@ -464,7 +464,7 @@ static class cl_heatvision_steps : public R_constant_setup
 
 static class cl_heatvision_blurring : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, heat_vision_blurring.x, heat_vision_blurring.y, heat_vision_blurring.z, heat_vision_mode);
 	}
@@ -472,7 +472,7 @@ static class cl_heatvision_blurring : public R_constant_setup
 
 static class cl_heatvision_args1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, heat_vision_args_1.x, heat_vision_args_1.y, heat_vision_args_1.z, heat_vision_args_1.w);
 	}
@@ -480,7 +480,7 @@ static class cl_heatvision_args1 : public R_constant_setup
 
 static class cl_heatvision_args2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, heat_vision_args_2.x, heat_vision_args_2.y, heat_vision_args_2.z, heat_vision_args_2.w);
 	}
@@ -496,7 +496,7 @@ class cl_sun0_color : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -518,7 +518,7 @@ class cl_sun0_dir_w : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -536,7 +536,7 @@ class cl_sun0_dir_e : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -558,7 +558,7 @@ class cl_amb_color : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -576,7 +576,7 @@ class cl_hemi_color : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -594,7 +594,7 @@ class cl_sky_color : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		if (marker != Device.dwFrame)
 		{
@@ -609,7 +609,7 @@ static cl_sky_color binder_sky_color;
 
 static class cl_screen_res : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, (float)RDEVICE.dwWidth, (float)RDEVICE.dwHeight, 1.0f / (float)RDEVICE.dwWidth,
 		             1.0f / (float)RDEVICE.dwHeight);
@@ -620,7 +620,7 @@ static class cl_screen_params : public R_constant_setup
 {
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float fov = float(Device.fFOV);
 		float aspect = float(Device.fASPECT);
@@ -633,7 +633,7 @@ static cl_screen_params binder_screen_params;
 
 static class cl_hud_params : public R_constant_setup //--#SM+#--
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->hud_params);
 	}
@@ -641,7 +641,7 @@ static class cl_hud_params : public R_constant_setup //--#SM+#--
 
 static class cl_hud_fov_params : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->hud_fov_params);
 	}
@@ -649,7 +649,7 @@ static class cl_hud_fov_params : public R_constant_setup
 
 static class cl_script_params : public R_constant_setup //--#SM+#--
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->m_script_params);
 	}
@@ -657,7 +657,7 @@ static class cl_script_params : public R_constant_setup //--#SM+#--
 
 static class cl_blend_mode : public R_constant_setup //--#SM+#--
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->m_blender_mode);
 	}
@@ -668,7 +668,7 @@ static class cl_rain_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float rainDensity = g_pGamePersistent->Environment().CurrentEnv->rain_density;
 		float rainWetness = g_pGamePersistent->Environment().wetness_factor;
@@ -682,7 +682,7 @@ static class cl_actor_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float actorHealth = g_pGamePersistent->actor_data.health;
 		float actorStamina = g_pGamePersistent->actor_data.stamina;
@@ -697,7 +697,7 @@ static class cl_inv_v : public R_constant_setup
 {
 	u32	marker;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, Device.mInvView);
 	}
@@ -705,7 +705,7 @@ static class cl_inv_v : public R_constant_setup
 
 static class pp_image_corrections : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation, 1);
 	}
@@ -713,7 +713,7 @@ static class pp_image_corrections : public R_constant_setup
 
 static class pp_color_grading : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z, 1);
 	}
@@ -724,7 +724,7 @@ static class cl_pda_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float pda_factor = g_pGamePersistent->pda_shader_data.pda_display_factor;
 		float pda_psy_factor = g_pGamePersistent->pda_shader_data.pda_psy_influence;
@@ -738,7 +738,7 @@ static class cl_near_far_plane : public R_constant_setup
 {
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float nearPlane = float(VIEWPORT_NEAR);
 		float farPlane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
@@ -806,7 +806,7 @@ extern Fvector4 ps_dev_param_8;
 
 static class dev_param_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_1.x, ps_dev_param_1.y, ps_dev_param_1.z, ps_dev_param_1.w);
 	}
@@ -814,7 +814,7 @@ static class dev_param_1 : public R_constant_setup
 
 static class dev_param_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_2.x, ps_dev_param_2.y, ps_dev_param_2.z, ps_dev_param_2.w);
 	}
@@ -822,7 +822,7 @@ static class dev_param_2 : public R_constant_setup
 
 static class dev_param_3 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_3.x, ps_dev_param_3.y, ps_dev_param_3.z, ps_dev_param_3.w);
 	}
@@ -830,7 +830,7 @@ static class dev_param_3 : public R_constant_setup
 
 static class dev_param_4 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_4.x, ps_dev_param_4.y, ps_dev_param_4.z, ps_dev_param_4.w);
 	}
@@ -838,7 +838,7 @@ static class dev_param_4 : public R_constant_setup
 
 static class dev_param_5 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_5.x, ps_dev_param_5.y, ps_dev_param_5.z, ps_dev_param_5.w);
 	}
@@ -846,7 +846,7 @@ static class dev_param_5 : public R_constant_setup
 
 static class dev_param_6 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_6.x, ps_dev_param_6.y, ps_dev_param_6.z, ps_dev_param_6.w);
 	}
@@ -854,7 +854,7 @@ static class dev_param_6 : public R_constant_setup
 
 static class dev_param_7 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_7.x, ps_dev_param_7.y, ps_dev_param_7.z, ps_dev_param_7.w);
 	}
@@ -862,7 +862,7 @@ static class dev_param_7 : public R_constant_setup
 
 static class dev_param_8 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_dev_param_8.x, ps_dev_param_8.y, ps_dev_param_8.z, ps_dev_param_8.w);
 	}
@@ -870,7 +870,7 @@ static class dev_param_8 : public R_constant_setup
 
 static class ssfx_wpn_dof_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_wpn_dof_1.x, ps_ssfx_wpn_dof_1.y, ps_ssfx_wpn_dof_1.z, ps_ssfx_wpn_dof_1.w);
 	}
@@ -878,7 +878,7 @@ static class ssfx_wpn_dof_1 : public R_constant_setup
 
 static class ssfx_wpn_dof_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_wpn_dof_2, 0, 0, 0);
 	}
@@ -886,7 +886,7 @@ static class ssfx_wpn_dof_2 : public R_constant_setup
 
 static class ssfx_blood_decals : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_blood_decals);
 	}
@@ -894,7 +894,7 @@ static class ssfx_blood_decals : public R_constant_setup
 
 static class ssfx_hud_drops_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_hud_drops_1);
 	}
@@ -902,7 +902,7 @@ static class ssfx_hud_drops_1 : public R_constant_setup
 
 static class ssfx_hud_drops_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_hud_drops_2);
 	}
@@ -910,7 +910,7 @@ static class ssfx_hud_drops_2 : public R_constant_setup
 
 static class ssfx_lightsetup_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_lightsetup_1);
 	}
@@ -918,7 +918,7 @@ static class ssfx_lightsetup_1 : public R_constant_setup
 
 static class ssfx_is_underground : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_is_underground, 0, 0, 0);
 	}
@@ -926,7 +926,7 @@ static class ssfx_is_underground : public R_constant_setup
 
 static class ssfx_wetsurfaces_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_wetsurfaces_1);
 	}
@@ -934,7 +934,7 @@ static class ssfx_wetsurfaces_1 : public R_constant_setup
 
 static class ssfx_wetsurfaces_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_wetsurfaces_2);
 	}
@@ -942,7 +942,7 @@ static class ssfx_wetsurfaces_2 : public R_constant_setup
 
 static class ssfx_gloss : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_gloss_minmax.x, ps_ssfx_gloss_minmax.y, ps_ssfx_gloss_factor, 0);
 	}
@@ -950,7 +950,7 @@ static class ssfx_gloss : public R_constant_setup
 
 static class ssfx_florafixes_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_florafixes_1);
 	}
@@ -958,7 +958,7 @@ static class ssfx_florafixes_1 : public R_constant_setup
 
 static class ssfx_florafixes_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_florafixes_2);
 	}
@@ -966,7 +966,7 @@ static class ssfx_florafixes_2 : public R_constant_setup
 
 static class ssfx_wind_grass : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_wind_grass);
 	}
@@ -974,7 +974,7 @@ static class ssfx_wind_grass : public R_constant_setup
 
 static class ssfx_wind_trees : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_wind_trees);
 	}
@@ -982,7 +982,7 @@ static class ssfx_wind_trees : public R_constant_setup
 
 static class ssfx_wind_anim : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, g_pGamePersistent->Environment().wind_anim);
 	}
@@ -990,7 +990,7 @@ static class ssfx_wind_anim : public R_constant_setup
 
 static class ssfx_wind_anim_prev : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, Device.wind_anim_prev);
 	}
@@ -998,7 +998,7 @@ static class ssfx_wind_anim_prev : public R_constant_setup
 
 static class ssfx_lut : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_lut);
 	}
@@ -1006,7 +1006,7 @@ static class ssfx_lut : public R_constant_setup
 
 static class ssfx_shadow_bias : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_shadow_bias.x, ps_ssfx_shadow_bias.y, 0, 0);
 	}
@@ -1014,7 +1014,7 @@ static class ssfx_shadow_bias : public R_constant_setup
 
 static class ssfx_terrain_offset : public R_constant_setup
 {
-	virtual void setup(R_constant * C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_terrain_offset);
 	}
@@ -1022,7 +1022,7 @@ static class ssfx_terrain_offset : public R_constant_setup
 
 static class ssfx_ssr_2 : public R_constant_setup
 {
-	virtual void setup(R_constant * C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_ssr_2);
 	}
@@ -1030,7 +1030,7 @@ static class ssfx_ssr_2 : public R_constant_setup
 
 static class ssfx_volumetric : public R_constant_setup
 {
-	virtual void setup(R_constant * C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_volumetric);
 	}
@@ -1038,7 +1038,7 @@ static class ssfx_volumetric : public R_constant_setup
 
 static class ssfx_water : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_water);
 	}
@@ -1046,7 +1046,7 @@ static class ssfx_water : public R_constant_setup
 
 static class ssfx_water_setup1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_water_setup1);
 	}
@@ -1054,7 +1054,7 @@ static class ssfx_water_setup1 : public R_constant_setup
 
 static class ssfx_water_setup2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_water_setup2);
 	}
@@ -1062,7 +1062,7 @@ static class ssfx_water_setup2 : public R_constant_setup
 
 static class ssfx_ao : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_ao);
 	}
@@ -1070,7 +1070,7 @@ static class ssfx_ao : public R_constant_setup
 
 static class ssfx_ao_setup1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_ao_setup1);
 	}
@@ -1078,7 +1078,7 @@ static class ssfx_ao_setup1 : public R_constant_setup
 
 static class ssfx_il : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_il);
 	}
@@ -1086,7 +1086,7 @@ static class ssfx_il : public R_constant_setup
 
 static class ssfx_il_setup1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_il_setup1);
 	}
@@ -1094,7 +1094,7 @@ static class ssfx_il_setup1 : public R_constant_setup
 
 static class ssfx_hud_hemi : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_hud_hemi, 0, 0, 0);
 	}
@@ -1102,7 +1102,7 @@ static class ssfx_hud_hemi : public R_constant_setup
 
 static class ssfx_issvp : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, Device.m_SecondViewport.IsSVPFrame(), 0, 0, 0);
 	}
@@ -1110,7 +1110,7 @@ static class ssfx_issvp : public R_constant_setup
 
 static class ssfx_bloom_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector4 BloomSetup = { 0,0,0,0 };
 		if (ps_ssfx_bloom_use_presets)
@@ -1132,7 +1132,7 @@ static class ssfx_bloom_1 : public R_constant_setup
 
 static class ssfx_bloom_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_bloom_2);
 	}
@@ -1140,7 +1140,7 @@ static class ssfx_bloom_2 : public R_constant_setup
 
 static class ssfx_terrain_pom : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_terrain_pom);
 	}
@@ -1148,7 +1148,7 @@ static class ssfx_terrain_pom : public R_constant_setup
 
 static class ssfx_pom : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_pom);
 	}
@@ -1156,7 +1156,7 @@ static class ssfx_pom : public R_constant_setup
 
 static class ssfx_jitter : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float JitterX = 0;
 		float JitterY = 0;
@@ -1184,7 +1184,7 @@ static class ssfx_jitter : public R_constant_setup
 
 static class ssfx_fTimeDelta : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, Device.fTimeDelta, 0, 0, 0);
 	}
@@ -1192,7 +1192,7 @@ static class ssfx_fTimeDelta : public R_constant_setup
 
 static class ssfx_motionblur : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_motionblur);
 	}
@@ -1200,7 +1200,7 @@ static class ssfx_motionblur : public R_constant_setup
 
 static class ssfx_fog : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_fog);
 	}
@@ -1208,7 +1208,7 @@ static class ssfx_fog : public R_constant_setup
 
 static class ssfx_floravariation : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_ssfx_floravariation);
 	}
@@ -1261,7 +1261,7 @@ extern float ps_r4_hdr10_sun_dusk_end;
 #define DECL_BINDER4F(name, x, y, z, w) \
 	static class cl_##name : public R_constant_setup \
 	{ \
-		virtual void setup(R_constant* C) \
+		virtual void setup(CBackend& cmd_list, R_constant* C) \
 		{ \
 			RCache.set_c( \
 				C, \
@@ -1350,7 +1350,7 @@ DECL_BINDER4F( binder_hdr10_parameters10,
 extern Fvector4 ps_vignette_control;
 static class vignette_control : public R_constant_setup
 {
-	virtual void setup(R_constant *C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, ps_vignette_control.x, ps_vignette_control.y, ps_vignette_control.z, ps_vignette_control.w);
 	}
