@@ -18,6 +18,8 @@ Date: 2026-06-21
 - Removed duplicate R2/R3/R4 renderer-owned object material fields.
 - Changed current R2/R3/R4 `apply_object()` implementations to populate immediate `RCache` material fields as a temporary compatibility step.
 - Replaced current R2/R3/R4 `CRender::apply_lmaterial()` use with direct `RCache.apply_lmaterial()` call sites and removed the renderer-owned wrappers.
+- Changed `R_xforms` to store its owning `CBackend&`.
+- Changed transform constant updates and fixed-function transform forwarding to use the owning backend instead of immediate `RCache`.
 
 ## Local Adaptation
 
@@ -37,6 +39,7 @@ The detailed completion checklist for this commit now lives in
 - Render mode helpers still use their old signatures.
 - Most render paths still call `RCache` as immediate-context compatibility.
 - `apply_object()` still needs an explicit `CBackend&` signature in a later sub-phase.
+- Tree/hemi helpers and shader constant binders still need explicit `CBackend&` plumbing in later sub-phases.
 - Worker graph command lists are not device-lifetime initialized yet.
 - No DX11 deferred contexts or command submission have been added.
 - No render target helpers have been converted to explicit `CBackend&`.

@@ -68,6 +68,8 @@ Validation:
 
 ## Sub-Phase 2 - `R_xforms` Owns Its Backend
 
+Status: implemented locally.
+
 Goal: remove hidden dependence on immediate `RCache` from transform constant binding.
 
 Tasks:
@@ -76,6 +78,14 @@ Tasks:
 - Store `CBackend& cmd_list` inside `R_xforms`.
 - Initialize `CBackend::xforms` with `*this`.
 - Replace internal `RCache.set_c(...)` calls inside `R_xforms` with `cmd_list.set_c(...)`.
+
+Local result:
+
+- `R_xforms` stores `CBackend& cmd_list`.
+- `CBackend` initializes `xforms(*this)`.
+- Current and previous transform constant hooks write through `cmd_list`.
+- Fixed-function transform forwarding in `R_xforms::set_W/set_V/set_P` calls `cmd_list.set_xform(...)`.
+- Focused search confirms no `RCache.set_c` or `RCache.set_xform` remains inside `R_xforms`.
 
 Files to adapt:
 
