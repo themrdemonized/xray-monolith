@@ -91,7 +91,6 @@ public:
 	cl_light_PR r1_dlight_binder_PR;
 	cl_light_C r1_dlight_binder_color;
 	cl_light_XFORM r1_dlight_binder_xform;
-	shared_str c_ldynamic_props;
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 	xr_list<light*> v_all_lights_dque;
@@ -282,3 +281,4 @@ private:
 };
 
 extern CRender RImplementation;
+extern LPCSTR c_ldynamic_props;

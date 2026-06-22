@@ -6,7 +6,7 @@
 
 #include "../xrRender/PSLibrary.h"
 
-#include "r2_types.h"
+#include "../xrRender/r2_types.h"
 #include "r3_rendertarget.h"
 
 #include "../xrRender/hom.h"
@@ -152,9 +152,6 @@ public:
 	SMAP_Allocator LP_smap_pool;
 	light_Package LP_normal;
 	light_Package LP_pending;
-
-	shared_str c_sbase;
-	shared_str c_lmaterial;
 
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.

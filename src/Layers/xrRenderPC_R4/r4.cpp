@@ -20,6 +20,8 @@
 #include "D3DX10Core.h"
 
 CRender RImplementation;
+LPCSTR c_lmaterial = "L_material";
+LPCSTR c_sbase = "s_base";
 
 //////////////////////////////////////////////////////////////////////////
 class CGlow : public IRender_Glow
@@ -523,9 +525,6 @@ void CRender::create()
 	RM->RegisterConstantSetup("pos_decompression_params2", &binder_pos_decompress_params2);
 	RM->RegisterConstantSetup("triLOD", &binder_LOD);
 	RM->RegisterConstantSetup("hmodel_stuff", &binder_meatchunks_stuff);
-
-	c_lmaterial = "L_material";
-	c_sbase = "s_base";
 
 	m_bMakeAsyncSS = false;
 

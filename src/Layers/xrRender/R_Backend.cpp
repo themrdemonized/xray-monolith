@@ -18,7 +18,7 @@ void CBackend::apply_lmaterial()
 #if RENDER == R_R1
 	return;
 #else
-	R_constant* C = get_c(RImplementation.c_sbase); // get sampler
+	R_constant* C = get_c(c_sbase); // get sampler
 	if (!C)
 		return;
 

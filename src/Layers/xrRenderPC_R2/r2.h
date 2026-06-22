@@ -6,7 +6,7 @@
 
 #include "../xrRender/PSLibrary.h"
 
-#include "r2_types.h"
+#include "../xrRender/r2_types.h"
 #include "r2_rendertarget.h"
 
 #include "../xrRender/hom.h"
@@ -138,9 +138,6 @@ public:
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
 		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
-
-	shared_str c_sbase;
-	shared_str c_lmaterial;
 
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
