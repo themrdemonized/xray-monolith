@@ -101,6 +101,8 @@ Validation:
 
 ## Sub-Phase 3 - Constant Binder API Takes `CBackend&`
 
+Status: implemented locally.
+
 Goal: make automatic shader constant setup run against the backend that is setting constants.
 
 Tasks:
@@ -113,6 +115,14 @@ Tasks:
   - any local DX10/R3 runtime equivalent
   - GL only if present locally
 - Update `ComputeShader::Dispatch` if local compute shader code invokes constant handlers.
+
+Local result:
+
+- `R_constant_setup::setup` now takes `CBackend& cmd_list`.
+- All local constant binder overrides were mechanically migrated to the new signature.
+- DX9 and DX10/DX11 backend constant dispatch now calls `setup(*this, Cs)`.
+- R4 `ComputeShader::Dispatch` now takes `CBackend& cmd_list` and passes it to constant handlers.
+- Binder bodies still mostly use `RCache`; replacing those with the passed `cmd_list` is Sub-Phase 4.
 
 Files to inspect/adapt:
 

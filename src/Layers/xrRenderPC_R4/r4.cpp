@@ -103,7 +103,7 @@ ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cd
 
 static class cl_parallax : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float h = ps_r2_df_parallax_h;
 		RCache.set_c(C, h, -h / 2.f, 1.f / r_dtex_range, 1.f / r_dtex_range);
@@ -112,7 +112,7 @@ static class cl_parallax : public R_constant_setup
 
 static class cl_LOD : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.LOD.set_LOD(C);
 	}
@@ -120,7 +120,7 @@ static class cl_LOD : public R_constant_setup
 
 static class cl_pos_decompress_params : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float VertTan = -1.0f * tanf(deg2rad(Device.fFOV / 2.0f));
 		float HorzTan = - VertTan / Device.fASPECT;
@@ -132,7 +132,7 @@ static class cl_pos_decompress_params : public R_constant_setup
 
 static class cl_pos_decompress_params2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, (float)Device.dwWidth, (float)Device.dwHeight, 1.0f / (float)Device.dwWidth,
 		             1.0f / (float)Device.dwHeight);
@@ -141,7 +141,7 @@ static class cl_pos_decompress_params2 : public R_constant_setup
 
 static class cl_water_intensity : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fWaterIntensity;
@@ -152,7 +152,7 @@ static class cl_water_intensity : public R_constant_setup
 #ifdef TREE_WIND_EFFECT
 static class cl_tree_amplitude_intensity : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fTreeAmplitudeIntensity;
@@ -163,7 +163,7 @@ static class cl_tree_amplitude_intensity : public R_constant_setup
 
 static class cl_sun_shafts_intensity : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fSunShaftsIntensity;
@@ -173,7 +173,7 @@ static class cl_sun_shafts_intensity : public R_constant_setup
 
 static class cl_alpha_ref : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.StateManager.BindAlphaRef(C);
 	}
@@ -181,7 +181,7 @@ static class cl_alpha_ref : public R_constant_setup
 
 static class cl_meatchunks_stuff : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
+    virtual void setup(CBackend& cmd_list, R_constant* C)
     {
         CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
         float fValue1 = E.m_fHemiVibrance;

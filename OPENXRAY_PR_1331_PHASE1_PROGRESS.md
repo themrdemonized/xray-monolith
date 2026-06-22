@@ -20,6 +20,9 @@ Date: 2026-06-21
 - Replaced current R2/R3/R4 `CRender::apply_lmaterial()` use with direct `RCache.apply_lmaterial()` call sites and removed the renderer-owned wrappers.
 - Changed `R_xforms` to store its owning `CBackend&`.
 - Changed transform constant updates and fixed-function transform forwarding to use the owning backend instead of immediate `RCache`.
+- Changed `R_constant_setup::setup` to accept `CBackend&`.
+- Updated all local constant binder override signatures.
+- Updated DX9/DX10 backend constant dispatch and R4 compute shader constant dispatch to pass the active backend.
 
 ## Local Adaptation
 
@@ -39,7 +42,7 @@ The detailed completion checklist for this commit now lives in
 - Render mode helpers still use their old signatures.
 - Most render paths still call `RCache` as immediate-context compatibility.
 - `apply_object()` still needs an explicit `CBackend&` signature in a later sub-phase.
-- Tree/hemi helpers and shader constant binders still need explicit `CBackend&` plumbing in later sub-phases.
+- Tree/hemi helpers and shader constant binder bodies still need to use the passed `CBackend&` in later sub-phases.
 - Worker graph command lists are not device-lifetime initialized yet.
 - No DX11 deferred contexts or command submission have been added.
 - No render target helpers have been converted to explicit `CBackend&`.

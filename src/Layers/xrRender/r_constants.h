@@ -10,6 +10,7 @@
 #endif	//	USE_DX10
 
 
+class CBackend;
 class ECORE_API R_constant_setup;
 
 enum
@@ -178,7 +179,7 @@ typedef resptr_core<R_constant, resptr_base<R_constant>> ref_constant;
 class ECORE_API R_constant_setup
 {
 public:
-	virtual void setup(R_constant* C) = 0;
+	virtual void setup(CBackend& cmd_list, R_constant* C) = 0;
 
 	virtual ~R_constant_setup()
 	{

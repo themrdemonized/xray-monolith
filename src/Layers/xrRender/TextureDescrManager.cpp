@@ -16,7 +16,7 @@ public:
 	{
 	};
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		RCache.set_c(C, scale, scale, scale, 1 / r__dtex_range);
 	}
