@@ -25,6 +25,7 @@
 using namespace R_dsgraph;
 
 CRender RImplementation;
+LPCSTR c_ldynamic_props = "L_dynamic_props";
 
 //////////////////////////////////////////////////////////////////////////
 ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
@@ -90,8 +91,6 @@ void CRender::create()
 	o.disasm = Core.ParamsData.test(ECoreParams::disasm);
 	o.forceskinw = Core.ParamsData.test(ECoreParams::skinw);
 	o.no_detail_textures = !ps_r2_ls_flags.test(R1FLAG_DETAIL_TEXTURES);
-	c_ldynamic_props = "L_dynamic_props";
-
 	o.no_ram_textures = Core.ParamsData.test(ECoreParams::noramtex) ? TRUE : ps_r__common_flags.test(RFLAG_NO_RAM_TEXTURES);
 	if (o.no_ram_textures)
 		Msg("* Managed textures disabled");

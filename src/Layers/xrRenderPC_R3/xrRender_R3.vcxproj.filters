@@ -204,7 +204,7 @@
     <ClInclude Include="..\xrRender\QueryHelper.h">
       <Filter>Core</Filter>
     </ClInclude>
-    <ClInclude Include="r2_types.h">
+    <ClInclude Include="..\xrRender\r2_types.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="r3.h">

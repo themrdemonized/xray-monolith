@@ -203,6 +203,8 @@ Local result:
 
 Goal: remove renderer-owned shared string fields that are now used by backend-owned material setup and immediate/UI code.
 
+Status: implemented locally.
+
 Tasks:
 
 - Move R2 constants to `r2_types.h` or local equivalent:
@@ -241,6 +243,17 @@ Validation:
 
 - `rg "RImplementation\\.c_" src`
 - `rg "c_sbase|c_snoise|c_ssky|c_sclouds|c_ldynamic_props" src/Layers`
+
+Local result:
+
+- Local R2/R3/R4 only had renderer-owned `c_sbase` and `c_lmaterial`; the other upstream sky/cloud/snoise names are literal shader resource names here, not `CRender` fields.
+- `c_sbase` and `c_lmaterial` are now file-scope `LPCSTR` constants declared from each renderer's `r2_types.h`.
+- R2/R3/R4 `r2_types.h` duplication was collapsed into shared `src/Layers/xrRender/r2_types.h`; renderer-local headers are now compatibility wrappers with renderer-specific definitions guarded by `RENDER`.
+- Local R1 only had renderer-owned `c_ldynamic_props`; it is now a file-scope `LPCSTR` constant declared from `FStaticRender.h`.
+- Renderer `create()` methods no longer assign those constant names.
+- `CBackend::apply_lmaterial()` now resolves `c_sbase` directly instead of reaching through `RImplementation`.
+- `rg "RImplementation\\.c_" src` returns no matches.
+- `git diff --check` reports no whitespace errors; it only reports LF-to-CRLF warnings for touched files.
 
 ## Sub-Phase 6 - Explicit Render Mode Helpers
 

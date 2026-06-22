@@ -14,6 +14,8 @@
 //#include "../../xrServerEntities/smart_cast.h"
 
 CRender RImplementation;
+LPCSTR c_lmaterial = "L_material";
+LPCSTR c_sbase = "s_base";
 
 //////////////////////////////////////////////////////////////////////////
 class CGlow : public IRender_Glow
@@ -344,9 +346,6 @@ void CRender::create()
 	RM->RegisterConstantSetup("sun_shafts_intensity", &binder_sun_shafts_intensity);
 	RM->RegisterConstantSetup("pos_decompression_params", &binder_pos_decompress_params);
 	RM->RegisterConstantSetup("hmodel_stuff", &binder_meatchunks_stuff);
-
-	c_lmaterial = "L_material";
-	c_sbase = "s_base";
 
 	m_bMakeAsyncSS = false;
 

@@ -6,7 +6,7 @@
 
 #include "../xrRender/PSLibrary.h"
 
-#include "r2_types.h"
+#include "../xrRender/r2_types.h"
 #include "r4_rendertarget.h"
 
 #include "../xrRender/hom.h"
@@ -181,9 +181,6 @@ public:
 	light_Package LP_pending;
 
 
-
-	shared_str c_sbase;
-	shared_str c_lmaterial;
 
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.

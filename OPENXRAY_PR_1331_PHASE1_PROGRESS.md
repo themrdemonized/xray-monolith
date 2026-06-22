@@ -29,6 +29,11 @@ Date: 2026-06-21
   - R2/R3/R4 renderer-specific bindings
   - R1 light PPA bindings
   - DX10 fluid bindings
+- Moved renderer-owned constant-name fields out of `CRender`:
+  - R2/R3/R4 `c_sbase` and `c_lmaterial` are now renderer-local `LPCSTR` constants declared from `r2_types.h`.
+  - R1 `c_ldynamic_props` is now a renderer-local `LPCSTR` constant declared from `FStaticRender.h`.
+  - `CBackend::apply_lmaterial()` now uses `c_sbase` directly.
+- Deduplicated R2/R3/R4 `r2_types.h` into shared `src/Layers/xrRender/r2_types.h`; renderer-local files are compatibility wrappers.
 
 ## Local Adaptation
 
@@ -59,5 +64,6 @@ These belong to later phases, especially `a021e5281`, `24f4dba5b`, and `5204d146
 
 - `rg "CBackend\\s+RCache|extern.*RCache"` no longer finds a real global backend symbol.
 - `rg "GetRCache|#define\\s+RCache"` finds the accessor and compatibility macro.
+- `rg "RImplementation\\.c_" src` returns no matches.
 
 No project compilation was run.
