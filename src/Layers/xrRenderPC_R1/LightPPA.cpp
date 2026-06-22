@@ -21,20 +21,20 @@ void cl_light_PR::setup(CBackend& cmd_list, R_constant* C)
 {
 	Fvector& P = RImplementation.r1_dlight_light->position;
 	float R = RImplementation.r1_dlight_light->range;
-	if (RImplementation.r1_dlight_light->flags.type == IRender_Light::POINT) RCache.set_c(C, P.x, P.y, P.z, .5f / R);
-	else RCache.set_c(C, P.x, P.y, P.z, 1.f / R);
+	if (RImplementation.r1_dlight_light->flags.type == IRender_Light::POINT) cmd_list.set_c(C, P.x, P.y, P.z, .5f / R);
+	else cmd_list.set_c(C, P.x, P.y, P.z, 1.f / R);
 }
 
 void cl_light_C::setup(CBackend& cmd_list, R_constant* C)
 {
 	Fcolor _C = RImplementation.r1_dlight_light->color;
 	_C.mul_rgb(RImplementation.r1_dlight_scale);
-	RCache.set_c(C, _C.r, _C.g, _C.b, 1.f);
+	cmd_list.set_c(C, _C.r, _C.g, _C.b, 1.f);
 }
 
 void cl_light_XFORM::setup(CBackend& cmd_list, R_constant* C)
 {
-	RCache.set_c(C, RImplementation.r1_dlight_tcgen);
+	cmd_list.set_c(C, RImplementation.r1_dlight_tcgen);
 }
 
 //////////////////////////////////////////////////////////////////////////

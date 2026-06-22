@@ -88,7 +88,7 @@ static class cl_parallax : public R_constant_setup
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float h = ps_r2_df_parallax_h;
-		RCache.set_c(C, h, -h / 2.f, 1.f / r_dtex_range, 1.f / r_dtex_range);
+		cmd_list.set_c(C, h, -h / 2.f, 1.f / r_dtex_range, 1.f / r_dtex_range);
 	}
 } binder_parallax;
 
@@ -99,7 +99,7 @@ static class cl_pos_decompress_params : public R_constant_setup
 		float VertTan = -1.0f * tanf(deg2rad(Device.fFOV / 2.0f));
 		float HorzTan = - VertTan / Device.fASPECT;
 
-		RCache.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
+		cmd_list.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
 		             (2.0f * VertTan) / (float)Device.dwHeight);
 	}
 } binder_pos_decompress_params;
@@ -110,7 +110,7 @@ static class cl_water_intensity : public R_constant_setup
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fWaterIntensity;
-		RCache.set_c(C, fValue, fValue, fValue, 0);
+		cmd_list.set_c(C, fValue, fValue, fValue, 0);
 	}
 } binder_water_intensity;
 
@@ -122,7 +122,7 @@ static class cl_tree_amplitude_intensity : public R_constant_setup
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fTreeAmplitudeIntensity;
-		RCache.set_c(C, fValue, fValue, fValue, 0);
+		cmd_list.set_c(C, fValue, fValue, fValue, 0);
 	}
 } binder_tree_amplitude_intensity;
 #endif
@@ -133,7 +133,7 @@ static class cl_sun_shafts_intensity : public R_constant_setup
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fSunShaftsIntensity;
-		RCache.set_c(C, fValue, fValue, fValue, 0);
+		cmd_list.set_c(C, fValue, fValue, fValue, 0);
 	}
 } binder_sun_shafts_intensity;
 
@@ -146,7 +146,7 @@ static class cl_meatchunks_stuff : public R_constant_setup
 		float fValue2 = E.m_fHemiContrast;
 		float fValue3 = E.m_fWetSurfaces;
 
-        RCache.set_c(C, fValue1, fValue2, fValue3, 0);
+        cmd_list.set_c(C, fValue1, fValue2, fValue3, 0);
     }
 } binder_meatchunks_stuff;
 
