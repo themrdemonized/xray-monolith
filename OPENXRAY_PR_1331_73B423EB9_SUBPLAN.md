@@ -3,6 +3,8 @@
 Commit: `73b423eb927ada5df5c4b72e3ef80a6d624a6a22`  
 Title: `Removed global RCache instance`
 
+Status: complete locally.
+
 ## Purpose
 
 This commit is larger than its title suggests. It does not only remove the exported global `CBackend RCache`; it starts converting renderer state from one process-wide backend cache into command-list-owned backend state.
@@ -18,7 +20,7 @@ The important upstream intent is:
 
 ## Current Local Status
 
-Initial local pass is already done in `OPENXRAY_PR_1331_PHASE1_PROGRESS.md`, but it only covers the storage/compatibility part:
+The local port of this commit is complete. The initial storage/compatibility pass was documented in `OPENXRAY_PR_1331_PHASE1_PROGRESS.md`, and the full command-list plumbing audit is captured below.
 
 - `CDSGraphManager` owns `CBackend cmd_list`
 - `CDSGraphManager::clear()` invalidates the command list
