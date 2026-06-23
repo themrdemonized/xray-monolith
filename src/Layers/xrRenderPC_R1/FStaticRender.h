@@ -19,6 +19,7 @@
 #include "../../xrEngine/fmesh.h"
 
 class dxRender_Visual;
+class CBackend;
 
 // definition
 class CRender : public IRender_interface, public pureFrame
@@ -114,7 +115,7 @@ public:
 	IRender_Sector* getSectorActive();
 	IRenderVisual* model_CreatePE(LPCSTR name);
 	void ApplyBlur4(FVF::TL4uv* dest, u32 w, u32 h, float k);
-	void apply_object(IRenderable* O);
+	void apply_object(CBackend& cmd_list, IRenderable* O);
 public:
 	// feature level
 	virtual GenerationLevel get_generation() { return IRender_interface::GENERATION_R1; }

@@ -16,7 +16,10 @@ Date: 2026-06-21
 - Added per-object material state to `CBackend`.
 - Added `CBackend::apply_lmaterial()` with the existing R2/R3/R4 material behavior.
 - Removed duplicate R2/R3/R4 renderer-owned object material fields.
-- Changed current R2/R3/R4 `apply_object()` implementations to populate immediate `RCache` material fields as a temporary compatibility step.
+- Changed R1/R2/R3/R4 `apply_object()` implementations to take explicit `CBackend& cmd_list`.
+- R2/R3/R4 `apply_object()` now populate object material/light fields on the passed backend.
+- R1 `apply_object()` now writes `L_dynamic_props` through the passed backend.
+- Changed `R_hemi` to store its owning `CBackend&`; hemi constant setters now write through the owning backend instead of immediate `RCache`.
 - Replaced current R2/R3/R4 `CRender::apply_lmaterial()` use with direct `RCache.apply_lmaterial()` call sites and removed the renderer-owned wrappers.
 - Changed `R_xforms` to store its owning `CBackend&`.
 - Changed transform constant updates and fixed-function transform forwarding to use the owning backend instead of immediate `RCache`.
@@ -53,8 +56,7 @@ The detailed completion checklist for this commit now lives in
 `OPENXRAY_PR_1331_73B423EB9_SUBPLAN.md`.
 
 - Most render paths still call `RCache` as immediate-context compatibility.
-- `apply_object()` still needs an explicit `CBackend&` signature in a later sub-phase.
-- Tree/hemi helper internals still need a later backend-ownership audit; the standard binder call sites now use `cmd_list.tree` / `cmd_list.hemi`.
+- Tree helper internals still need a later backend-ownership audit; the standard binder call sites now use `cmd_list.tree`, and `R_hemi` is backend-owned.
 - Worker graph command lists are not device-lifetime initialized yet.
 - No DX11 deferred contexts or command submission have been added.
 - No render target helpers have been converted to explicit `CBackend&`.

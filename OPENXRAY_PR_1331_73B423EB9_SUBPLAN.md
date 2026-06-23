@@ -50,7 +50,7 @@ Local result:
 - `CBackend` now owns `o_hemi`, `o_sun`, and `o_hemi_cube`.
 - `CBackend::Invalidate()` clears the object material fields.
 - `CBackend::apply_lmaterial()` contains the old R2/R3/R4 material logic.
-- R2/R3/R4 `apply_object()` currently writes to immediate `RCache` fields until Sub-Phase 7 adds explicit `CBackend& cmd_list`.
+- R2/R3/R4 `apply_object()` now takes explicit `CBackend& cmd_list` and writes object lighting state into that backend.
 - R2/R3/R4 call sites now use `RCache.apply_lmaterial()` directly; renderer-owned `apply_lmaterial()` wrappers were removed.
 - R1 remains unchanged because its material path is different and uses `L_dynamic_props`.
 
@@ -310,6 +310,8 @@ Local result:
 
 ## Sub-Phase 7 - Explicit Object Lighting Application
 
+Status: implemented locally.
+
 Goal: object lighting state must be stored on the backend that will render the object.
 
 Tasks:
@@ -339,6 +341,16 @@ Validation:
 - `rg "apply_object\\(" src/Layers`
 - `rg "apply_lmaterial\\(" src/Layers`
 - `rg "RImplementation\\.o_hemi|RImplementation\\.o_sun|RImplementation\\.o_hemi_cube" src`
+
+Local result:
+
+- R1/R2/R3/R4 `CRender::apply_object` now takes `CBackend& cmd_list`.
+- R2/R3/R4 object hemi/sun/hemi-cube state is written into the passed backend.
+- R3/R4 heat/glow object constants now route through `cmd_list.hemi`.
+- R1 `L_dynamic_props` object constant now uses `cmd_list.set_c(...)`.
+- `R_hemi` now owns `CBackend& cmd_list`; its constant setters no longer fall back to global immediate `RCache`.
+- Current dsgraph render paths pass `RCache` intentionally for immediate-context compatibility. Sub-Phase 8 will switch context-aware paths to `dsgraph.cmd_list`.
+- Focused searches confirm no `RCache.o_hemi`, `RCache.o_sun`, `RCache.o_hemi_cube`, `RCache.hemi`, or `RCache.set_c` in `R_Backend_hemi.cpp` remain in this object-lighting path.
 
 ## Sub-Phase 8 - Dsgraph Render Paths Use Context Command List
 
