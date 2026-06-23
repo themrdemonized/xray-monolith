@@ -385,6 +385,12 @@ Validation:
 - inspect context-aware `render_item` and R1 light paths manually
 - confirm no worker/context-aware function writes transforms/material state through immediate `RCache`
 
+Local port status:
+
+- `CDSGraphManager::r_dsgraph_render_graph_sorted` now uses the manager-owned `cmd_list` for element selection, world transform, object lighting, and material constants.
+- R1 `CLightR_Manager::render_point` / `render_spot` now clear constants through `L->GMLight.cmd_list`.
+- The broader queued graph and water render paths still use immediate `RCache`, matching the limited scope of upstream commit `73b423eb9`; those should only be revisited with the later command-list routing commits.
+
 ## Sub-Phase 9 - Cleanup Includes and State Manager Ownership
 
 Goal: remove includes that were only needed because state managers/global cache construction lived in the wrong place.

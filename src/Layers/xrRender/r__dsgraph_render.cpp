@@ -40,10 +40,10 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 	{
 		dxRender_Visual* V = item.pVisual;
 		VERIFY(V && V->shader._get());
-		RCache.set_Element(item.pSE);
-		RCache.set_xform_world(*item.pMatrix);
-		RImplementation.apply_object(RCache, item.pObject);
-		RCache.apply_lmaterial();
+		cmd_list.set_Element(item.pSE);
+		cmd_list.set_xform_world(*item.pMatrix);
+		RImplementation.apply_object(cmd_list, item.pObject);
+		cmd_list.apply_lmaterial();
 		//if (item.b_hud_mode)
 		//{
 		//	//new feature
@@ -54,7 +54,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 	if (_clear)
 		graph.clear();
 
-	RCache.set_xform_world(Fidentity);
+	cmd_list.set_xform_world(Fidentity);
 }
 
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)

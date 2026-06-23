@@ -219,7 +219,7 @@ void CLightR_Manager::render_point(u32 _priority)
 		bHUD = F.testSphere_dirty(Device.vCameraPosition,2.f);
 
 		//		5. Dump sorting tree
-		RCache.set_Constants((R_constant_table*)0);
+		L->GMLight.cmd_list.set_Constants((R_constant_table*)0);
 		if (bHUD&&_priority == 0)
 			g_hud->Render_Last(&L->GMLight);
 
@@ -306,7 +306,7 @@ void CLightR_Manager::render_spot(u32 _priority)
 
 		//		4. Dump sorting tree
 		//	RCache.set_ClipPlanes					(true,	&L_combine);
-		RCache.set_Constants((R_constant_table*)0);
+		L->GMLight.cmd_list.set_Constants((R_constant_table*)0);
 
 		if (bHUD&&_priority == 0)
 			g_hud->Render_Last(&L->GMLight);
