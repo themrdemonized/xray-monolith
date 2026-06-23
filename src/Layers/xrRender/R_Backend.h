@@ -479,7 +479,7 @@ public:
 	void dbg_DrawEllipse			(Fmatrix& T, u32 C);
 
 	CBackend()
-		: xforms(*this)
+		: xforms(*this), hemi(*this)
 	{
 		Invalidate();
 	};

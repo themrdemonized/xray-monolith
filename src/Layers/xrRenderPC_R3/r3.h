@@ -236,23 +236,23 @@ public:
 	IC void occq_end(u32& ID) { HWOCC.occq_end(ID); }
 	IC R_occlusion::occq_result occq_get(u32& ID) { return HWOCC.occq_get(ID); }
 
-	ICF void apply_object(IRenderable* O)
+	ICF void apply_object(CBackend& cmd_list, IRenderable* O)
 	{
 		if (0 == O) return;
 		if (0 == O->renderable_ROS()) return;
 		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
 		LT.update_smooth(O);
-		RCache.o_hemi = 0.75f * LT.get_hemi();
+		cmd_list.o_hemi = 0.75f * LT.get_hemi();
 		//o_hemi						= 0.5f*LT.get_hemi			()	;
-		RCache.o_sun = 0.75f * LT.get_sun();
+		cmd_list.o_sun = 0.75f * LT.get_sun();
 
-		RCache.hemi.set_hotness(O->GetHotness(), O->GetTransparency(), 0.f, 0.f);		//--DSR-- HeatVision
-		RCache.hemi.set_glowing(														//--DSR-- SilencerOverheat
+		cmd_list.hemi.set_hotness(O->GetHotness(), O->GetTransparency(), 0.f, 0.f);		//--DSR-- HeatVision
+		cmd_list.hemi.set_glowing(														//--DSR-- SilencerOverheat
 			sil_glow_color.x,
 			sil_glow_color.y,
 			sil_glow_color.z, O->GetGlowing());
 
-		CopyMemory(RCache.o_hemi_cube, LT.get_hemi_cube(), CROS_impl::NUM_FACES*sizeof(float));
+		CopyMemory(cmd_list.o_hemi_cube, LT.get_hemi_cube(), CROS_impl::NUM_FACES*sizeof(float));
 	}
 
 public:

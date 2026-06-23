@@ -371,7 +371,7 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 
 #include "../../xrEngine/PS_instance.h"
 
-void CRender::apply_object(IRenderable* O)
+void CRender::apply_object(CBackend& cmd_list, IRenderable* O)
 {
 	if (0 == O) return;
 	if (O->renderable_ROS())
@@ -379,7 +379,7 @@ void CRender::apply_object(IRenderable* O)
 		CROS_impl& LT = *((CROS_impl*)O->renderable.pROS);
 		float o_hemi = 0.5f * LT.get_hemi();
 		float o_sun = 0.5f * LT.get_sun();
-		RCache.set_c(c_ldynamic_props, o_sun, o_sun, o_sun, o_hemi);
+		cmd_list.set_c(c_ldynamic_props, o_sun, o_sun, o_sun, o_hemi);
 		// shadowing
 		if ((LT.shadow_recv_frame == Device.dwFrame) && O->renderable_ShadowReceive())
 			L_Projector->setup(LT.shadow_recv_slot);
