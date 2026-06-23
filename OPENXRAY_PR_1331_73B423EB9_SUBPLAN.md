@@ -414,6 +414,12 @@ Validation:
 - manual include audit
 - user-side compile
 
+Local port status:
+
+- Removed redundant state-manager includes from `R_Backend_Runtime.cpp`; backend state-manager types are owned by `R_Backend.h`.
+- Removed unused state-cache/sampler-cache includes from `dx10HW.cpp`, the local equivalent of upstream's `dx11HW.cpp` cleanup.
+- Confirmed `dx10StateCache.cpp` is compiled directly by the R3/R4 projects, so state-cache implementation is not being pulled in through backend runtime headers.
+
 ## Recommended Implementation Order
 
 1. Sub-Phase 2: `R_xforms` owns backend.
