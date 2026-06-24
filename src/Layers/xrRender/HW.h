@@ -58,8 +58,11 @@ public:
 #	endif
 	{
 		VERIFY(context_id < D3DContextCount);
-		// PR #1331 phase 2 starts with context IDs only; the DX11 pool is added next.
+#	if defined(USE_DX11)
+		return d3d_contexts_pool[context_id];
+#	else
 		return pContext;
+#	endif
 	}
 #endif
 
@@ -95,6 +98,7 @@ public:
 	ID3D11RenderTargetView*	pBaseRT;	//	combine with DX9 pBaseRT via typedef
 	ID3D11DepthStencilView*	pBaseZB;
 	ID3DUserDefinedAnnotation* pAnnotation;
+	ID3D11DeviceContext* d3d_contexts_pool[D3DContextCount]{};
 
 	CHWCaps					Caps;
 

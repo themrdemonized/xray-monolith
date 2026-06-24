@@ -573,6 +573,8 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
     R_CHK(device->QueryInterface(&pDevice));
     R_CHK(context->QueryInterface(&pContext));
+	// The context pool owns this reference; pContext remains the immediate-context alias.
+	d3d_contexts_pool[IMM_CTX_ID] = pContext;
 
     _RELEASE(device);
     _RELEASE(context);
@@ -606,6 +608,11 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     _RELEASE(swapchain3);
 
     R_CHK(pContext->QueryInterface(__uuidof(ID3DUserDefinedAnnotation), (void**)&pAnnotation));
+
+	for (u32 id = 0; id < D3DWorkerContextCount; ++id)
+	{
+		R_CHK(pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]));
+	}
 
 #else
 	R = D3DX10CreateDeviceAndSwapChain(m_pAdapter,
@@ -745,7 +752,13 @@ void CHW::DestroyDevice()
     _RELEASE(m_pSwapChain);
 
 #ifdef USE_DX11
-    _RELEASE(pContext);
+	_RELEASE(pAnnotation);
+	for (u32 id = 0; id < D3DContextCount; ++id)
+	{
+		_SHOW_REF("refCount:pContext", d3d_contexts_pool[id]);
+		_RELEASE(d3d_contexts_pool[id]);
+	}
+	pContext = nullptr;
 #endif
 
 #ifndef USE_DX11
@@ -753,10 +766,6 @@ void CHW::DestroyDevice()
 #endif
     _SHOW_REF("DeviceREF:", HW.pDevice);
     _RELEASE(HW.pDevice);
-
-#if defined(USE_DX11)
-    _RELEASE(pAnnotation);
-#endif
 
     DestroyD3D();
 
