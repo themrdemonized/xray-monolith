@@ -16,7 +16,7 @@ void CBackend::OnFrameEnd()
 #endif
 	{
 #if defined(USE_DX10) || defined(USE_DX11)
-		HW.pContext->ClearState();
+		HW.get_context(CHW::IMM_CTX_ID)->ClearState();
 		Invalidate();
 #else	//	USE_DX10
 

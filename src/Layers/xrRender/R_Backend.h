@@ -16,7 +16,7 @@
 #include "r_backend_hemi.h"
 #include "r_backend_tree.h"
 
-#ifdef USE_DX11
+#if defined(USE_DX10) || defined(USE_DX11)
 #	include "HW.h"
 #endif
 
@@ -99,9 +99,11 @@ public:
 	R_xforms xforms;
 	R_hemi hemi;
 	R_tree tree;
+#if defined(USE_DX10) || defined(USE_DX11)
+	u32 context_id = CHW::IMM_CTX_ID;
+#endif
 #ifdef USE_DX11
 	R_LOD LOD;
-	u32 context_id = CHW::IMM_CTX_ID;
 #endif
 
 #if defined(USE_DX10) || defined(USE_DX11)
