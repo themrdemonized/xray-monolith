@@ -4,6 +4,7 @@
 #include "R_Backend.h"
 #include "r__dsgraph_types.h"
 #include "r__sector.h"
+#include "render_context_defs.h"
 #include "../../xrCore/FixedMap.h"
 class CDSGraphManager : public IDSGraphManager
 {
@@ -168,7 +169,9 @@ public:
 		ContextInvalid = u32(-1),
 	};
 
-	static constexpr u32 WorkerContextCount = ContextCount - ContextSunCascade0;
+	static constexpr u32 WorkerContextCount = RenderContext::WorkerContextCount;
+	static_assert(ContextCount == RenderContext::ContextCount);
+	static_assert(WorkerContextCount == ContextCount - ContextSunCascade0);
 
 	CDSGraphManagerPool(u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	~CDSGraphManagerPool();
