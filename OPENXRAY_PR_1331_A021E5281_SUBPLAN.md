@@ -118,6 +118,8 @@ Local result:
 
 ## Sub-Phase 3 - Backend Runtime Context Routing
 
+Status: complete locally.
+
 Goal: backend runtime methods use the backend's selected D3D context instead of hard-coded immediate context access.
 
 Tasks:
@@ -139,6 +141,22 @@ Validation:
 
 - `rg "HW\\.pContext" src/Layers/xrRender/R_Backend* src/Layers/xrRenderDX10`
 - manually classify remaining matches as either backend-owned or immediate-only
+
+Local result:
+
+- `CBackend::context_id` is now available for DX10/DX11 shared backend code.
+- DX10/R3 keeps immediate-only behavior through `CHW::IMM_CTX_ID == 0`.
+- DX10/DX11 backend runtime calls now route through `HW.get_context(context_id)` for:
+  - shader binding
+  - vertex/index buffer binding
+  - input layout binding
+  - primitive topology
+  - draw and dispatch calls
+  - scissor and viewport state
+  - direct render target/depth target application
+  - constant buffer binding performed by `set_Constants`
+- `CBackend::OnFrameEnd()` clears immediate context state through `HW.get_context(CHW::IMM_CTX_ID)`.
+- State manager/SRV apply routing and `constants.flush(context_id)` are intentionally left for Sub-Phase 4 and Sub-Phase 5.
 
 ## Sub-Phase 4 - State Manager and Resource State Cache Plumbing
 
