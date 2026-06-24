@@ -85,6 +85,8 @@ Local result:
 
 ## Sub-Phase 2 - DX11 Context Pool Lifetime
 
+Status: complete locally.
+
 Goal: create and release the actual DX11 context objects for R4.
 
 Tasks:
@@ -105,6 +107,14 @@ Validation:
 - inspect `dx10HW.cpp` device creation/destruction paths
 - check that deferred-context creation is compiled only for R4/DX11
 - user-side R3 and R4 compile
+
+Local result:
+
+- DX11/R4 stores the immediate context in `CHW::d3d_contexts_pool[CHW::IMM_CTX_ID]`.
+- DX11/R4 creates deferred contexts for all `CHW::D3DWorkerContextCount` worker IDs.
+- `CHW::get_context(context_id)` now returns the indexed DX11 context from the pool.
+- Device destroy releases `pAnnotation`, every pooled context, then nulls the immediate `pContext` alias.
+- DX10/R3 remains immediate-only and does not create deferred contexts.
 
 ## Sub-Phase 3 - Backend Runtime Context Routing
 
