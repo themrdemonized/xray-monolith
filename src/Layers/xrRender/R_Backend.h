@@ -16,6 +16,10 @@
 #include "r_backend_hemi.h"
 #include "r_backend_tree.h"
 
+#ifdef USE_DX11
+#	include "HW.h"
+#endif
+
 #if defined(USE_DX10) || defined(USE_DX11)
 #	include "../xrRenderDX10/StateManager/dx10StateManager.h"
 #	include "../xrRenderDX10/StateManager/dx10SamplerStateCache.h"
@@ -97,6 +101,7 @@ public:
 	R_tree tree;
 #ifdef USE_DX11
 	R_LOD LOD;
+	u32 context_id = CHW::IMM_CTX_ID;
 #endif
 
 #if defined(USE_DX10) || defined(USE_DX11)

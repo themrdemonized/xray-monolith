@@ -55,6 +55,8 @@ Also, do not silently conflate CPU dsgraph context IDs with D3D deferred-context
 
 ## Sub-Phase 1 - Context ID Model and Guards
 
+Status: complete locally.
+
 Goal: introduce the minimum data model needed to route backend calls to a selected D3D context.
 
 Tasks:
@@ -70,6 +72,16 @@ Validation:
 
 - `rg "context_id" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
 - `rg "IMM_CTX_ID|get_context" src/Layers`
+
+Local result:
+
+- `CHW` now exposes D3D context IDs:
+  - DX11/R4: `RenderContext::WorkerContextCount` worker IDs plus `IMM_CTX_ID`
+  - DX10/R3: immediate-only ID
+- `CHW::get_context(u32 context_id)` verifies the ID and currently returns the immediate context.
+- `CBackend::context_id` exists for DX11 and defaults to `CHW::IMM_CTX_ID`.
+- `RenderContext` provides shared context counts, while CPU graph IDs and D3D context IDs remain separate concepts.
+- No deferred contexts are created yet; that belongs to Sub-Phase 2.
 
 ## Sub-Phase 2 - DX11 Context Pool Lifetime
 
