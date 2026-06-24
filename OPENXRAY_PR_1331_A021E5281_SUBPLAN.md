@@ -1,0 +1,308 @@
+# OpenXRay PR #1331 Commit `a021e5281` Sub-Plan
+
+Commit: `a021e5281b078de00ce4b34809ce7003699815dd`  
+Title: `Removed direct access to d3d11 context`
+
+Status: not implemented locally.
+
+## Purpose
+
+This commit is the DX11 context-routing foundation for the real command-list work that comes later in PR #1331.
+
+Upstream does not submit deferred command lists yet in this commit. Instead, it removes most backend/runtime assumptions that every draw, state apply, constant-buffer flush, and compute dispatch talks directly to `HW.pContext`.
+
+The important upstream intent is:
+
+- `CHW` owns an indexed D3D context pool
+- the immediate context has a dedicated ID
+- R4 creates deferred contexts for worker command-list recording
+- `CBackend` stores the D3D context ID it should use
+- backend runtime code calls `HW.get_context(context_id)`
+- state managers, SRV managers, constant buffers, and compute helpers become context-aware
+- immediate-only systems keep using the immediate context explicitly
+
+## Current Local Status
+
+Phase 1 of PR #1331 is complete locally:
+
+- graph contexts own `CBackend cmd_list`
+- `RCache` is immediate-context compatibility
+- many binder/render helpers now accept `CBackend&`
+- selected context-aware dsgraph render paths already use `dsgraph.cmd_list`
+
+But local DX10/DX11 runtime code still largely assumes direct immediate-context access through `HW.pContext`. That is fine for the phase 1 serial path, but it blocks R4 deferred command-list recording.
+
+## Local Adaptation Notes
+
+OpenXRay's upstream paths are named `xrRenderDX11`, while this repo keeps many DX10/DX11 shared backend files under `src/Layers/xrRenderDX10`.
+
+Expected local mappings:
+
+- `src/Layers/xrRenderDX11/dx11HW.*` -> `src/Layers/xrRenderDX10/dx10HW.*`
+- `src/Layers/xrRenderDX11/dx11R_Backend_Runtime.h` -> `src/Layers/xrRenderDX10/dx10R_Backend_Runtime.h`
+- `src/Layers/xrRenderDX11/dx11ConstantBuffer.*` -> `src/Layers/xrRenderDX10/dx10ConstantBuffer.*`
+- `src/Layers/xrRenderDX11/dx11r_constants_cache.*` -> `src/Layers/xrRenderDX10/dx10r_constants_cache.*`
+- `src/Layers/xrRenderDX11/StateManager/*` -> `src/Layers/xrRenderDX10/StateManager/*`
+- R4-only render phases remain under `src/Layers/xrRenderPC_R4`
+
+Important guard rule:
+
+- shared renderer code should use `#if RENDER == R_R4`
+- DX11-only backend code may use the local existing DX11 guards
+- R3/DX10 must not allocate or depend on deferred contexts
+
+Also, do not silently conflate CPU dsgraph context IDs with D3D deferred-context IDs. They may share numeric values later, but this phase should keep the concept explicit through `CBackend::context_id`.
+
+## Sub-Phase 1 - Context ID Model and Guards
+
+Goal: introduce the minimum data model needed to route backend calls to a selected D3D context.
+
+Tasks:
+
+- Add an immediate D3D context ID equivalent to upstream `CHW::IMM_CTX_ID`.
+- Add a total D3D context count that includes worker contexts plus the immediate context.
+- Add `CBackend::context_id`, defaulting to the immediate context ID.
+- Add `CHW::get_context(u32 context_id)` with bounds verification.
+- Keep new D3D context-pool definitions R4/DX11-only where needed.
+- Confirm non-R4 builds do not need deferred-context symbols.
+
+Validation:
+
+- `rg "context_id" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
+- `rg "IMM_CTX_ID|get_context" src/Layers`
+
+## Sub-Phase 2 - DX11 Context Pool Lifetime
+
+Goal: create and release the actual DX11 context objects for R4.
+
+Tasks:
+
+- Store the immediate context in the context pool at the immediate ID.
+- For R4 only, create deferred contexts for worker IDs with `CreateDeferredContext`.
+- Release all pooled contexts during device destroy.
+- Preserve existing `HW.pContext` compatibility for immediate-only code while this port is incomplete.
+- Avoid changing DX10/R3 device creation behavior.
+
+Immediate-only compatibility:
+
+- `HW.pContext` may remain as the immediate context pointer for old paths.
+- New backend-controlled paths should use `HW.get_context(cmd_list.context_id)`.
+
+Validation:
+
+- inspect `dx10HW.cpp` device creation/destruction paths
+- check that deferred-context creation is compiled only for R4/DX11
+- user-side R3 and R4 compile
+
+## Sub-Phase 3 - Backend Runtime Context Routing
+
+Goal: backend runtime methods use the backend's selected D3D context instead of hard-coded immediate context access.
+
+Tasks:
+
+- Replace backend-runtime `HW.pContext` usage with `HW.get_context(context_id)` for:
+  - vertex/index buffer binding
+  - input layout binding
+  - primitive topology
+  - draw and draw-indexed calls
+  - scissor rects
+  - viewport
+  - constant buffer binding
+  - render target/depth target binding
+  - compute dispatch where it belongs to `CBackend`
+- Keep `CBackend::OnFrameEnd()` immediate-state cleanup on the immediate context.
+- Keep immediate compatibility paths untouched unless they are clearly backend-owned.
+
+Validation:
+
+- `rg "HW\\.pContext" src/Layers/xrRender/R_Backend* src/Layers/xrRenderDX10`
+- manually classify remaining matches as either backend-owned or immediate-only
+
+## Sub-Phase 4 - State Manager and Resource State Cache Plumbing
+
+Goal: state application uses the same D3D context as the owning backend command list.
+
+Tasks:
+
+- Add `context_id` parameters to state application methods:
+  - sampler state cache apply
+  - shader resource state cache apply
+  - DX state object apply
+  - state manager apply
+- Route those methods through `HW.get_context(context_id)`.
+- Update backend runtime calls:
+  - `SRVSManager.Apply(context_id)`
+  - `StateManager.Apply(context_id)`
+  - `state->Apply(context_id)`
+- Keep state object creation/cache lookup ownership unchanged unless the local code requires a small signature fix.
+
+Validation:
+
+- `rg "Apply\\(" src/Layers/xrRenderDX10/StateManager`
+- `rg "SRVSManager\\.Apply|StateManager\\.Apply|state->Apply" src/Layers`
+
+## Sub-Phase 5 - Constant Buffer and Constant Cache Routing
+
+Goal: constant flushing binds buffers through the selected D3D context.
+
+Tasks:
+
+- Add `context_id` to constant buffer flush:
+  - local `dx10ConstantBuffer::Flush`
+  - local `R_constants::flush`
+  - local `R_constants::flush_cache`
+- Route constant-buffer binding through `HW.get_context(context_id)`.
+- Update backend runtime to call `constants.flush(context_id)`.
+- Update compute dispatch constant flushing to use the dispatch backend's `context_id`.
+
+Validation:
+
+- `rg "Flush\\(" src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
+- `rg "flush_cache|constants\\.flush" src/Layers`
+
+## Sub-Phase 6 - Compute Shader Context Routing
+
+Goal: R4 compute dispatches use the command list/backend they were passed in phase 1.
+
+Tasks:
+
+- In `ComputeShader::Dispatch(CBackend& cmd_list, ...)`, derive `context_id` from `cmd_list.context_id`.
+- Flush constants using that context ID.
+- Route `CSSet*` and `Dispatch` calls through `HW.get_context(context_id)`.
+- Keep immediate-only UAV/SRV clears explicit until render-target ownership moves later.
+
+Validation:
+
+- `rg "ComputeShader::Dispatch" src/Layers/xrRenderPC_R4`
+- `rg "CSSet|Dispatch\\(" src/Layers/xrRenderPC_R4 src/Layers/xrRenderDX10`
+
+## Sub-Phase 7 - Immediate-Only Operations Audit
+
+Goal: places that must stay immediate should say so in code and should not accidentally use a worker context.
+
+Upstream keeps these immediate in this commit:
+
+- `QueryHelper` begin/end/get-data
+- screenshots and texture save/copy/map/unmap paths
+- ImGui initialization/render backend setup
+- staging/stream buffer map/unmap paths
+- video texture updates
+- D3DX texture filtering/save/debug helpers
+- render-target resolves
+- direct HDAO UAV/SRV immediate clears
+- known AMD accumulator workaround paths
+
+Tasks:
+
+- Replace ambiguous direct `HW.pContext` usage in these systems with `HW.get_context(CHW::IMM_CTX_ID)` where this improves clarity.
+- Add short comments only where future backend ownership is expected.
+- Do not move these systems into worker contexts in this commit.
+
+Validation:
+
+- `rg "Map\\(|Unmap\\(|GetData|Begin\\(|End\\(" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
+- screenshot, ImGui, query, and video paths remain immediate-only
+
+## Sub-Phase 8 - R4 Render Target and Render Phase Call Sites
+
+Goal: adapt the R4 call sites touched by upstream without pulling in later command-list submission work.
+
+Tasks:
+
+- Audit and adapt direct context use in:
+  - `r4_rendertarget_build_textures.cpp`
+  - `r4_rendertarget_phase_combine.cpp`
+  - `r4_rendertarget_phase_hdao.cpp`
+  - R2/R4 accumulator paths touched by upstream
+- Keep operations immediate if upstream did so.
+- For backend-owned calls, use the passed `CBackend&` or immediate `RCache` explicitly.
+- Audit hardcoded sun cascade counts touched by upstream and replace with local cascade count constants where equivalent.
+
+Validation:
+
+- `rg "HW\\.pContext" src/Layers/xrRenderPC_R4 src/Layers/xrRender_R2`
+- `rg "\\b3\\b" src/Layers/xrRender* | rg "cascade|sun|smap"` as a focused manual audit, not a blind replacement
+
+## Sub-Phase 9 - Local Graph/Command Context Integration
+
+Goal: make command-list backends ready to receive worker D3D context IDs later, without changing rendering behavior yet.
+
+Tasks:
+
+- Keep all existing graph command lists on immediate context by default.
+- Add a clear assignment point where later render tasks can set `cmd_list.context_id` for R4 worker recording.
+- Reset command-list context IDs when graph contexts are cleared/released.
+- Document that phase 2 only routes context access; it does not record/finish/execute deferred command lists.
+
+Validation:
+
+- `CDSGraphManager::clear()` or equivalent invalidation resets backend state safely
+- no render task assumes deferred command-list execution exists yet
+
+## Recommended Implementation Order
+
+1. Sub-Phase 1: add context IDs and guarded accessors.
+2. Sub-Phase 2: add R4 deferred context creation/destruction.
+3. Sub-Phase 3: route backend runtime methods.
+4. Sub-Phase 4: route state managers and resource state caches.
+5. Sub-Phase 5: route constant-buffer flushing.
+6. Sub-Phase 6: route compute dispatch.
+7. Sub-Phase 7: make immediate-only operations explicit.
+8. Sub-Phase 8: adapt R4 render target/render phase call sites.
+9. Sub-Phase 9: prepare graph command-list context assignment for later phases.
+
+Reason for this order:
+
+- backend runtime routing is easier to validate before broad render-phase changes
+- state/constant cache signatures are compile-wide changes, so they should happen after the context model is stable
+- immediate-only paths should be classified after the main backend-owned paths are obvious
+
+## What Not To Do In This Commit
+
+- Do not submit deferred command lists.
+- Do not call `FinishCommandList` or `ExecuteCommandList`.
+- Do not parallelize sun/rain rendering.
+- Do not route visual `Render()` internals through worker contexts yet.
+- Do not convert every `HW.pContext` blindly.
+- Do not enable R4 `mt_render` drawing behavior based only on this phase.
+- Do not make R3/DX10 allocate deferred contexts.
+
+Those belong to later PR #1331 commits, especially `24f4dba5b`, `5204d1462`, `509c1bf70`, and `4502a7b92`.
+
+## Completion Criteria
+
+This commit is fully ported when:
+
+- R4 has an indexed context pool with immediate and deferred contexts
+- `CBackend` has a `context_id` defaulting to immediate
+- backend-owned runtime calls use `HW.get_context(context_id)`
+- state managers and SRV/sampler caches apply through the selected context
+- constant buffers flush through the selected context
+- compute dispatch uses the passed backend's context
+- direct `HW.pContext` use is limited to immediate-only paths or documented compatibility
+- R1/R2/R3 behavior remains immediate-context-only
+- no command-list submission or parallel rendering behavior has been introduced yet
+
+## Final Validation Checklist
+
+No local compile will be run by Codex; user will compile.
+
+Search checks before handoff:
+
+- `rg "HW\\.pContext" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
+- `rg "get_context\\(" src/Layers`
+- `rg "context_id" src/Layers`
+- `rg "Flush\\(u32 context_id|flush\\(u32 context_id" src/Layers`
+- `rg "Apply\\(u32 context_id" src/Layers`
+- `rg "CreateDeferredContext|FinishCommandList|ExecuteCommandList" src/Layers`
+
+Runtime areas to watch after compile:
+
+- R4 startup and device reset
+- R3 startup, to catch accidental deferred-context leakage
+- screenshots and async screenshots
+- ImGui/debug UI
+- occlusion/HOM behavior
+- HDAO and compute-heavy effects
+- rain and video texture updates
+- level reload and game exit
