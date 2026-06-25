@@ -160,6 +160,8 @@ Local result:
 
 ## Sub-Phase 4 - State Manager and Resource State Cache Plumbing
 
+Status: complete locally.
+
 Goal: state application uses the same D3D context as the owning backend command list.
 
 Tasks:
@@ -180,6 +182,16 @@ Validation:
 
 - `rg "Apply\\(" src/Layers/xrRenderDX10/StateManager`
 - `rg "SRVSManager\\.Apply|StateManager\\.Apply|state->Apply" src/Layers`
+
+Local result:
+
+- `dx10SamplerStateCache::*ApplySamplers` now takes `context_id` and applies samplers through `HW.get_context(context_id)`.
+- `dx10ShaderResourceStateCache::Apply` now takes `context_id` and applies SRVs through the selected context.
+- `dx10StateManager::Apply` now takes `context_id` and applies rasterizer/depth-stencil/blend state through the selected context.
+- `dx10State::Apply` now takes `context_id` and forwards it to sampler application.
+- DX10/DX11 backend runtime now calls `SRVSManager.Apply(context_id)` and `StateManager.Apply(context_id)`.
+- `CBackend::set_States` calls `state->Apply(context_id)` for DX10/DX11 and keeps the old no-argument apply for DX9.
+- `dx10State::Apply` still updates state-manager data through `RCache`, matching upstream `a021e5281`; wider backend-owned state routing belongs to later PR #1331 commits.
 
 ## Sub-Phase 5 - Constant Buffer and Constant Cache Routing
 

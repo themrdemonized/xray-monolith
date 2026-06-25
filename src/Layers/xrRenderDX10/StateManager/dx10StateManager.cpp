@@ -159,7 +159,7 @@ void dx10StateManager::ValidateBDesc()
 }
 
 //	Sends states to DX10 runtime, creates new state objects if nessessary
-void dx10StateManager::Apply()
+void dx10StateManager::Apply(u32 context_id)
 {
 	//	Apply rasterizer state
 	if (m_bRSNeedApply || m_bRSChanged)
@@ -170,7 +170,7 @@ void dx10StateManager::Apply()
 			m_bRSChanged = false;
 		}
 
-		HW.pContext->RSSetState(m_pRState);
+		HW.get_context(context_id)->RSSetState(m_pRState);
 		m_bRSNeedApply = false;
 	}
 
@@ -183,7 +183,7 @@ void dx10StateManager::Apply()
 			m_bDSSChanged = false;
 		}
 
-		HW.pContext->OMSetDepthStencilState(m_pDepthStencilState, m_uiStencilRef);
+		HW.get_context(context_id)->OMSetDepthStencilState(m_pDepthStencilState, m_uiStencilRef);
 		m_bDSSNeedApply = false;
 	}
 
@@ -198,7 +198,7 @@ void dx10StateManager::Apply()
 
 		static const FLOAT BlendFactor[4] = {0.000f, 0.000f, 0.000f, 0.000f};
 
-		HW.pContext->OMSetBlendState(m_pBlendState, BlendFactor, m_uiSampleMask);
+		HW.get_context(context_id)->OMSetBlendState(m_pBlendState, BlendFactor, m_uiSampleMask);
 		m_bBSNeedApply = false;
 	}
 }
