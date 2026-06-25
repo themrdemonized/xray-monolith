@@ -234,7 +234,7 @@ void CRenderTarget::phase_ssfx_ssr()
 	RCache.set_Stencil(FALSE);
 
 	if (ScaleFactor > 1.0f)
-		set_viewport_size(HW.pContext, scale_X, scale_Y);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), scale_X, scale_Y);
 
 	//Fill vertex buffer
 	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
@@ -255,7 +255,7 @@ void CRenderTarget::phase_ssfx_ssr()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	// COPY SSR RESULT ( ACC ) ////////////////////////////////////////////
-	HW.pContext->CopyResource(rt_ssfx_ssr->pTexture->surface_get(), rt_ssfx->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_ssr->pTexture->surface_get(), rt_ssfx->pTexture->surface_get());
 
 	// Disable/Enable Blur if the value is <= 0
 	//if (ps_ssfx_ssr.y > 0 || ps_ssfx_ssr.x > 1.0)
@@ -305,7 +305,7 @@ void CRenderTarget::phase_ssfx_ssr()
 	// COMBINE //////////////////////////////////////////////////////////
 	// Reset Viewport
 	if (ScaleFactor > 1.0f)
-		set_viewport_size(HW.pContext, w, h);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 	p1.set(1.0f, 1.0f);
 
@@ -340,13 +340,13 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	if (!m_bHasActiveVolumetric)
 	{
 		FLOAT ColorRGBA[4] = { 0.0, 0.0, 0.0, 0.0 };
-		HW.pContext->ClearRenderTargetView(rt_Generic_2->pRT, ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_2->pRT, ColorRGBA);
 	}
 
 	if (!m_bHasActiveVolumetric_spot)
 	{
 		FLOAT ColorRGBA[4] = { 0.0, 0.0, 0.0, 0.0 };
-		HW.pContext->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
 		return;
 	}
 
@@ -363,7 +363,7 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	p1.set(1.0f, 1.0f);
 
 	// Volumetric always at volsize res, default 1/8
-	set_viewport_size(HW.pContext, w / RImplementation.o.volsize, h / RImplementation.o.volsize);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / RImplementation.o.volsize, h / RImplementation.o.volsize);
 
 	ref_rt* rt_VolBlur[2] = { &rt_ssfx_volumetric_tmp, &rt_ssfx_volumetric };
 	int pixelsize[4] = { 0, 1, 1, 2 }; // half pixel + pixelsize
@@ -392,7 +392,7 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	}
 
 	// Restore Viewport
-	set_viewport_size(HW.pContext, w, h);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 	// COMBINE ////////////////////////////////////////////////////////////////
 	u_setrt(rt_ssfx_accum, 0, 0, NULL);
@@ -412,7 +412,7 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_Generic_2->pTexture->surface_get(), rt_ssfx_accum->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_2->pTexture->surface_get(), rt_ssfx_accum->pTexture->surface_get());
 };
 
 void CRenderTarget::phase_ssfx_water_blur()
@@ -430,7 +430,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 	p0.set(0.0f, 0.0f);
 	p1.set(0.5f, 0.5f);
 
-	set_viewport_size(HW.pContext, w / 2, h / 2);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 2, h / 2);
 
 	if (ps_ssfx_water.y > 0)
 	{
@@ -475,7 +475,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 	}
 	else
 	{
-		HW.pContext->CopyResource(rt_ssfx_temp2->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_temp2->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
 
 		u_setrt(rt_ssfx_temp, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -496,7 +496,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 
-	set_viewport_size(HW.pContext, w, h);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 	p1.set(1.0f, 1.0f);
 
 };
@@ -517,7 +517,7 @@ void CRenderTarget::phase_ssfx_water_waves()
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 
-	set_viewport_size(HW.pContext, 512, 512);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), 512, 512);
 
 	u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
@@ -537,7 +537,7 @@ void CRenderTarget::phase_ssfx_water_waves()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	set_viewport_size(HW.pContext, w, h);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 };
 
 void CRenderTarget::phase_ssfx_sss()
@@ -625,7 +625,7 @@ void CRenderTarget::phase_ssfx_sss()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
-	HW.pContext->CopyResource(rt_ssfx_sss->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
 
 };
 
@@ -861,7 +861,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_ssfx_sss_ext->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
 
 	// SSS Ext 2 -------------------------------------------------------
 
@@ -889,7 +889,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_ssfx_sss_ext2->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext2->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
 
 	// Combine ---------------------------------------------------------
 
@@ -934,7 +934,7 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 	{
 		int SampleScale = 1 << (2 - blurp); // 0 = 4 -> 1 = 2
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / SampleScale, h / SampleScale);
 
 		u_setrt(*rt_Blur[blurp], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -955,7 +955,7 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 
-	set_viewport_size(HW.pContext, w, h);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 
@@ -979,7 +979,7 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
 
 }
 
@@ -1018,7 +1018,7 @@ void CRenderTarget::phase_ssfx_motion_blur()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
 }
 
 #endif

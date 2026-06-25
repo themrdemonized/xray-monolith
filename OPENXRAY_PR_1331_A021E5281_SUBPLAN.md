@@ -315,6 +315,7 @@ Local result:
 
 - R4 render-target/render-phase direct context calls now route through `HW.get_context(CHW::IMM_CTX_ID)`.
 - Local SSFX/HDR/Rain/SSAO/Bloom/SMap additions were included because they are R4 render-target phase equivalents not present in upstream.
+- Local shared postprocess, device-render, dsgraph helper, DX10 fluid, and sample render-phase direct context calls were also routed through `HW.get_context(CHW::IMM_CTX_ID)`.
 - Shared R4 volumetric light viewport calls in `lights_render.cpp` use the immediate context explicitly.
 - The upstream R2 accumulator DX11 workaround has no local R2 equivalent; this repository's `xrRenderPC_R2` path is still DX9-style there.
 - The upstream `lights_queue.reserve(R__NUM_SUN_CASCADES)` intent is already covered locally by `MaxLightBatchSize = CDSGraphManagerPool::WorkerContextCount`, which follows the shared context-count model instead of a hardcoded `3`.
