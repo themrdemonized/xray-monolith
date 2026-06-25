@@ -445,7 +445,7 @@ void dx103DFluidRenderer::Draw(const dx103DFluidData& FluidData)
 	// Raycast into the temporary render target: 
 	//  raycasting is done at the smaller resolution, using a fullscreen quad
     FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-    HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RT[RRT_RayCastTex]->pRT, ColorRGBA);
+    RCache.ClearRT(RT[RRT_RayCastTex]->pRT, ColorRGBA);
 
     pTarget->u_setrt(RT[RRT_RayCastTex], nullptr, nullptr, nullptr); // LDR RT
 
@@ -494,7 +494,7 @@ void dx103DFluidRenderer::ComputeRayData(const dx103DFluidData &FluidData)
 {
 	// Clear the color buffer to 0
     FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-    HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RT[RRT_RayDataTex]->pRT, ColorRGBA);
+    RCache.ClearRT(RT[RRT_RayDataTex]->pRT, ColorRGBA);
 
 
 	CRenderTarget* pTarget = RImplementation.Target;

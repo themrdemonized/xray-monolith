@@ -84,8 +84,8 @@ void CRenderTarget::phase_combine()
 	else
 	{
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pDevice->ClearRenderTargetView(rt_Generic_0_r->pRT, ColorRGBA);
-		HW.pDevice->ClearRenderTargetView(rt_Generic_1_r->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_0_r->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_1_r->pRT, ColorRGBA);
 		u_setrt(rt_Generic_0_r, rt_Generic_1_r, rt_Heat, RImplementation.Target->rt_MSAADepth->pZRT); //--DSR-- HeatVision
 	}
 	RCache.set_CullMode(CULL_NONE);
@@ -341,13 +341,13 @@ void CRenderTarget::phase_combine()
 			if (!RImplementation.o.dx10_msaa)
 			{
 				u_setrt(rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
-				HW.pDevice->ClearRenderTargetView(rt_Generic_1->pRT, ColorRGBA);
+				RCache.ClearRT(rt_Generic_1->pRT, ColorRGBA);
 			}
 			else
 			{
 				u_setrt(rt_Generic_1_r, 0, 0, RImplementation.Target->rt_MSAADepth->pZRT);
 				// Now RT is a distortion mask
-				HW.pDevice->ClearRenderTargetView(rt_Generic_1_r->pRT, ColorRGBA);
+				RCache.ClearRT(rt_Generic_1_r->pRT, ColorRGBA);
 			}
 			RCache.set_CullMode(CULL_CCW);
 			RCache.set_Stencil(FALSE);

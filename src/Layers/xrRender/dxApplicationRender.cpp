@@ -69,7 +69,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+	RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 #else	//	USE_DX10
 	CHK_DX(HW.pDevice->Clear(0,0,D3DCLEAR_TARGET,D3DCOLOR_ARGB(0,0,0,0),1,0));
 #endif	//	USE_DX10
@@ -85,8 +85,8 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this
 	//	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 1.0f, 0.0f};
-	//	HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView( RCache.get_RT(), ColorRGBA);
-	//	HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView( RCache.get_ZB(), D3D_CLEAR_DEPTH|D3D_CLEAR_STENCIL, 1.0f, 0);
+	//	RCache.ClearRT( RCache.get_RT(), ColorRGBA);
+	//	RCache.ClearZB( RCache.get_ZB(), 1.0f, 0);
 #endif	//	USE_DX10
 
 	float _w = (float)Device.dwWidth;

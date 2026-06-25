@@ -340,13 +340,13 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	if (!m_bHasActiveVolumetric)
 	{
 		FLOAT ColorRGBA[4] = { 0.0, 0.0, 0.0, 0.0 };
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_2->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_2->pRT, ColorRGBA);
 	}
 
 	if (!m_bHasActiveVolumetric_spot)
 	{
 		FLOAT ColorRGBA[4] = { 0.0, 0.0, 0.0, 0.0 };
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
+		RCache.ClearRT(rt_ssfx_volumetric->pRT, ColorRGBA);
 		return;
 	}
 

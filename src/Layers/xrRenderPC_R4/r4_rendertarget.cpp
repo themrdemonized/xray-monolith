@@ -916,7 +916,7 @@ CRenderTarget::CRenderTarget()
 			rt_LUM_pool[it].create(name.c_str(), 1, 1, D3DFMT_R32F);
 
 			FLOAT ColorRGBA[4] = { 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f };
-			HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_LUM_pool[it]->pRT, ColorRGBA);
+			RCache.ClearRT(rt_LUM_pool[it]->pRT, ColorRGBA);
 		}
 		u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	}

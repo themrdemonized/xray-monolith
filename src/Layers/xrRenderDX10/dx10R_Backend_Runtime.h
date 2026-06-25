@@ -48,6 +48,26 @@ IC void CBackend::set_ZB(ID3DDepthStencilView* ZB)
 	}
 }
 
+IC void CBackend::ClearRT(ID3DRenderTargetView* rt, const Fcolor& color)
+{
+	HW.get_context(context_id)->ClearRenderTargetView(rt, reinterpret_cast<const FLOAT*>(&color));
+}
+
+IC void CBackend::ClearRT(ID3DRenderTargetView* rt, const FLOAT color[4])
+{
+	HW.get_context(context_id)->ClearRenderTargetView(rt, color);
+}
+
+IC void CBackend::ClearZB(ID3DDepthStencilView* zb, float depth)
+{
+	HW.get_context(context_id)->ClearDepthStencilView(zb, D3D_CLEAR_DEPTH, depth, 0);
+}
+
+IC void CBackend::ClearZB(ID3DDepthStencilView* zb, float depth, u8 stencil)
+{
+	HW.get_context(context_id)->ClearDepthStencilView(zb, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, depth, stencil);
+}
+
 ICF void CBackend::set_Format(SDeclaration* _decl)
 {
 	if (decl != _decl)
