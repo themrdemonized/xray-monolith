@@ -145,7 +145,11 @@ ICF void CBackend::set_States(ID3DState* _state)
 		stat.states		++;
 #endif
 		state = _state;
+#if defined(USE_DX10) || defined(USE_DX11)
+		state->Apply(context_id);
+#else
 		state->Apply();
+#endif
 	}
 }
 

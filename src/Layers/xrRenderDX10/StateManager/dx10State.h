@@ -16,7 +16,7 @@ public:
 	static dx10State* Create(SimulatorStates& state_code);
 
 	//	DX9 unified interface
-	HRESULT Apply();
+	HRESULT Apply(u32 context_id);
 	void Release();
 
 	//	DX10 specific
