@@ -348,6 +348,7 @@ Local result:
 
 - `CDSGraphManager::set_command_context(u32 context_id)` is the explicit assignment point for a graph command list's D3D context.
 - `CDSGraphManager::reset_command_context()` restores the command list to `CHW::IMM_CTX_ID`.
+- DX10 explicitly verifies immediate-only command context assignment; only DX11/R4 may accept worker D3D context IDs later.
 - Graph initialization, destruction, and `clear()` keep command lists on the immediate context for this phase.
 - `CBackend::Invalidate()` still preserves `context_id`; graph lifetime code owns context reset instead.
 - No deferred command-list submission was added. Worker D3D context assignment is still reserved for later PR #1331 render-task phases.
