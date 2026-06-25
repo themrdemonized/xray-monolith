@@ -8,7 +8,7 @@ void CRenderTarget::phase_smap_spot_clear()
 	CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
 	*/
 
-	HW.pContext->ClearDepthStencilView(rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
+	HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
 }
 
 void CRenderTarget::phase_smap_spot(light* L)
@@ -21,7 +21,7 @@ void CRenderTarget::phase_smap_spot(light* L)
 		VERIFY(!"Use HW SMap only for DX10!");
 	D3D_VIEWPORT VP = {(float)L->X.S.posX, (float)L->X.S.posY, (float)L->X.S.size, (float)L->X.S.size, 0, 1};
 	//CHK_DX								(HW.pDevice->SetViewport(&VP));
-	HW.pContext->RSSetViewports(1, &VP);
+	HW.get_context(CHW::IMM_CTX_ID)->RSSetViewports(1, &VP);
 
 	// Misc		- draw only front-faces //back-faces
 	RCache.set_CullMode(CULL_CCW);
@@ -31,7 +31,7 @@ void CRenderTarget::phase_smap_spot(light* L)
 	if (RImplementation.o.HW_smap) RCache.set_ColorWriteEnable(FALSE);
 	//CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
 	//	Do it once per smap generation pass in phase_smap_spot_clear
-	//HW.pContext->ClearDepthStencilView( rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
+	//HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView( rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
 }
 
 void CRenderTarget::phase_smap_spot_tsh(light* L)
@@ -44,7 +44,7 @@ void CRenderTarget::phase_smap_spot_tsh(light* L)
 		// omni-part
 		//CHK_DX							(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	0xffffffff,	1.0f, 0L));
 		FLOAT ColorRGBA[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-		HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
 	}
 	else
 	{

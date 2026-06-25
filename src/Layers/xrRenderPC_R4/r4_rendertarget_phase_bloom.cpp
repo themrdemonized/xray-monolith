@@ -371,7 +371,7 @@ void CRenderTarget::phase_bloom()
 	{
 		//CHK_DX				(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	0,	1.0f, 0L));
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
 	};
 
 	// re-enable z-buffer
@@ -391,7 +391,7 @@ void CRenderTarget::phase_ssfx_bloom()
 
 	// BLOOM BUILD ////////////////////////////////////////////////////
 	// Half resolution is the max size for everything
-	set_viewport_size(HW.pContext, w / 2.0f, h / 2.0f);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 2.0f, h / 2.0f);
 
 	u_setrt(rt_ssfx_bloom1, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
@@ -413,7 +413,7 @@ void CRenderTarget::phase_ssfx_bloom()
 	// BLOOM LENS /////////////////////////////////////////////////////
 	if (ps_r2_mask_control.x > 0)
 	{
-		set_viewport_size(HW.pContext, w / 4.0f, h / 4.0f);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 4.0f, h / 4.0f);
 
 		u_setrt(rt_ssfx_bloom_tmp4, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -469,7 +469,7 @@ void CRenderTarget::phase_ssfx_bloom()
 	{
 		SampleScale = 1 << (downsample + 1);
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / SampleScale, h / SampleScale);
 
 		u_setrt(*rt_Down[downsample], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -500,7 +500,7 @@ void CRenderTarget::phase_ssfx_bloom()
 	{
 		SampleScale = 1 << (5 - upsample);
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / SampleScale, h / SampleScale);
 
 		u_setrt(*rt_Up[upsample], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -544,5 +544,5 @@ void CRenderTarget::phase_ssfx_bloom()
 
 
 	// Restore Viewport
-	set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), Device.dwWidth, Device.dwHeight);
 }

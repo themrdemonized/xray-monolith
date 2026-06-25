@@ -379,7 +379,7 @@ void CRender::render_lights(light_Package& LP)
 						float h = float(Device.dwHeight);
 
 						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.pContext, w / RImplementation.o.volsize, h / RImplementation.o.volsize);
+							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / RImplementation.o.volsize, h / RImplementation.o.volsize);
 #endif
 
 						if (ps_pfx_volumetric_mode == 1)
@@ -390,7 +390,7 @@ void CRender::render_lights(light_Package& LP)
 #ifdef USE_DX11
 						// Restore resolution
 						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.pContext, w, h);
+							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 #endif
 					}
 				}
