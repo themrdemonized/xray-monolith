@@ -328,6 +328,8 @@ Context-ID audit:
 
 ## Sub-Phase 9 - Local Graph/Command Context Integration
 
+Status: complete locally.
+
 Goal: make command-list backends ready to receive worker D3D context IDs later, without changing rendering behavior yet.
 
 Tasks:
@@ -341,6 +343,14 @@ Validation:
 
 - `CDSGraphManager::clear()` or equivalent invalidation resets backend state safely
 - no render task assumes deferred command-list execution exists yet
+
+Local result:
+
+- `CDSGraphManager::set_command_context(u32 context_id)` is the explicit assignment point for a graph command list's D3D context.
+- `CDSGraphManager::reset_command_context()` restores the command list to `CHW::IMM_CTX_ID`.
+- Graph initialization, destruction, and `clear()` keep command lists on the immediate context for this phase.
+- `CBackend::Invalidate()` still preserves `context_id`; graph lifetime code owns context reset instead.
+- No deferred command-list submission was added. Worker D3D context assignment is still reserved for later PR #1331 render-task phases.
 
 ## Recommended Implementation Order
 

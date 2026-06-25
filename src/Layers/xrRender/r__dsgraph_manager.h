@@ -49,6 +49,8 @@ public:
 	virtual u32 get_phase() const override { return i_phase; }
 	void initialize();
 	void destroy();
+	void set_command_context(u32 context_id);
+	void reset_command_context();
 	void traverse(CSector* start, CFrustum& F, Fvector& vBase, Fmatrix& mXFORM);
 	IC bool is_sector_visible(CSector* sector)
 	{
@@ -150,6 +152,7 @@ public:
 		val_pObject = nullptr;
 		i_start = nullptr;
 		cmd_list.Invalidate();
+		reset_command_context();
 	}
 };
 

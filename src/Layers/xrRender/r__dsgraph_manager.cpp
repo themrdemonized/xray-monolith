@@ -240,6 +240,7 @@ void CDSGraphManager::fade_portal	(CPortal* _p, float ssa)
 }
 void CDSGraphManager::initialize	()
 {
+	reset_command_context();
 	f_shader.create					("portal");
 	f_geom.create					(FVF::F_L, dxRenderDeviceRender::Instance().Vertex.Buffer(), 0);
 }
@@ -247,7 +248,24 @@ void CDSGraphManager::destroy		()
 {
 	f_geom.destroy					();
 	f_shader.destroy				();
+	reset_command_context();
 }
+
+void CDSGraphManager::set_command_context(u32 context_id)
+{
+#if defined(USE_DX10) || defined(USE_DX11)
+	VERIFY(context_id < CHW::D3DContextCount);
+	cmd_list.context_id = context_id;
+#endif
+}
+
+void CDSGraphManager::reset_command_context()
+{
+#if defined(USE_DX10) || defined(USE_DX11)
+	set_command_context(CHW::IMM_CTX_ID);
+#endif
+}
+
 extern float r_ssaDISCARD			;
 extern float r_ssaLOD_A, r_ssaLOD_B ;
 void CDSGraphManager::fade_render	()
