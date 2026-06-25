@@ -275,7 +275,7 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 	SRVSManager.Apply(context_id);
 	StateManager.Apply(context_id);
 	//	State manager may alter constants
-	constants.flush();
+	constants.flush(context_id);
 	HW.get_context(context_id)->Dispatch(ThreadGroupCountX,ThreadGroupCountY,ThreadGroupCountZ);
 }
 #endif
@@ -321,7 +321,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	ApplyVertexLayout();
 	StateManager.Apply(context_id);
 	//	State manager may alter constants
-	constants.flush();
+	constants.flush(context_id);
 	//	Msg("DrawIndexed: Start");
 	//	Msg("iIndexCount=%d, startI=%d, baseV=%d", iIndexCount, startI, baseV);
 	HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
@@ -353,7 +353,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	ApplyVertexLayout();
 	StateManager.Apply(context_id);
 	//	State manager may alter constants
-	constants.flush();
+	constants.flush(context_id);
 	//	Msg("Draw: Start");
 	//	Msg("iVertexCount=%d, startV=%d", iVertexCount, startV);
 	//CHK_DX				(HW.pDevice->DrawPrimitive(T, startV, PC));
