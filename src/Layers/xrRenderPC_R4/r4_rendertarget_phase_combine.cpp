@@ -110,8 +110,8 @@ void CRenderTarget::phase_combine()
 		{
 			// Clear RT
 			FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-			HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
-			HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
+			RCache.ClearRT(rt_ssfx_temp->pRT, ColorRGBA);
+			RCache.ClearRT(rt_ssfx_temp2->pRT, ColorRGBA);
 
 			if (RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0)
 			{
@@ -131,14 +131,14 @@ void CRenderTarget::phase_combine()
 	// low/hi RTs
 	if (!RImplementation.o.dx10_msaa)
 	{
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_0->pRT, ColorRGBA);
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_1->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_0->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_1->pRT, ColorRGBA);
 		u_setrt(rt_Generic_0, rt_Generic_1, rt_Heat, HW.pBaseZB);	//--DSR-- HeatVision
 	}
 	else
 	{
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_0_r->pRT, ColorRGBA);
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_1_r->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_0_r->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Generic_1_r->pRT, ColorRGBA);
 		u_setrt(rt_Generic_0_r, rt_Generic_1_r, rt_Heat, RImplementation.Target->rt_MSAADepth->pZRT);	//--DSR-- HeatVision
 	}
 	RCache.set_CullMode(CULL_NONE);
@@ -344,8 +344,8 @@ void CRenderTarget::phase_combine()
 	if (RImplementation.o.ssfx_water && !Device.m_SecondViewport.IsSVPFrame())
 	{
 		FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
+		RCache.ClearRT(rt_ssfx_temp->pRT, ColorRGBA);
+		RCache.ClearRT(rt_ssfx_temp2->pRT, ColorRGBA);
 
 		if (!RImplementation.o.dx10_msaa)
 			u_setrt(rt_ssfx_temp, 0, 0, 0);
@@ -478,13 +478,13 @@ void CRenderTarget::phase_combine()
 			if (!RImplementation.o.dx10_msaa)
 			{
 				u_setrt(rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
-				HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_1->pRT, ColorRGBA);
+				RCache.ClearRT(rt_Generic_1->pRT, ColorRGBA);
 			}
 			else
 			{
 				u_setrt(rt_Generic_1_r, 0, 0, RImplementation.Target->rt_MSAADepth->pZRT);
 				// Now RT is a distortion mask
-				HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Generic_1_r->pRT, ColorRGBA);
+				RCache.ClearRT(rt_Generic_1_r->pRT, ColorRGBA);
 			}
 			RCache.set_CullMode(CULL_CCW);
 			RCache.set_Stencil(FALSE);
@@ -538,7 +538,7 @@ void CRenderTarget::phase_combine()
 		if (!Device.m_SecondViewport.IsSVPFrame())
 			phase_ssfx_bloom();
 		else
-			HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_bloom1->pRT, ColorRGBA);
+			RCache.ClearRT(rt_ssfx_bloom1->pRT, ColorRGBA);
 	}
 	else
 	{

@@ -14,7 +14,7 @@ void CRenderTarget::phase_ssao()
 	u32 Offset = 0;
 
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssao_temp->pRT, ColorRGBA);
+	RCache.ClearRT(rt_ssao_temp->pRT, ColorRGBA);
 
 	// low/hi RTs
 	if (!RImplementation.o.dx10_msaa)
@@ -120,7 +120,7 @@ void CRenderTarget::phase_downsamp()
 
 	u_setrt(rt_half_depth, 0, 0, 0/*HW.pBaseZB*/);
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_half_depth->pRT, ColorRGBA);
+	RCache.ClearRT(rt_half_depth->pRT, ColorRGBA);
 	u32 w = Device.dwWidth;
 	u32 h = Device.dwHeight;
 

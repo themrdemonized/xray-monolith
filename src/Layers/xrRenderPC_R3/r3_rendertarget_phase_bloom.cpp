@@ -368,7 +368,7 @@ void CRenderTarget::phase_bloom()
 	{
 		//CHK_DX				(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	0,	1.0f, 0L));
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pDevice->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 	};
 
 	// re-enable z-buffer

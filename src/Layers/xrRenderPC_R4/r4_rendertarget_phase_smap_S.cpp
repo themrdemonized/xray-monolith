@@ -8,7 +8,7 @@ void CRenderTarget::phase_smap_spot_clear()
 	CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
 	*/
 
-	HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
+	RCache.ClearZB(rt_smap_depth->pZRT, 1.0f);
 }
 
 void CRenderTarget::phase_smap_spot(light* L)
@@ -31,7 +31,7 @@ void CRenderTarget::phase_smap_spot(light* L)
 	if (RImplementation.o.HW_smap) RCache.set_ColorWriteEnable(FALSE);
 	//CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
 	//	Do it once per smap generation pass in phase_smap_spot_clear
-	//HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView( rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
+	//RCache.ClearZB( rt_smap_depth->pZRT, 1.0f);
 }
 
 void CRenderTarget::phase_smap_spot_tsh(light* L)
@@ -44,7 +44,7 @@ void CRenderTarget::phase_smap_spot_tsh(light* L)
 		// omni-part
 		//CHK_DX							(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	0xffffffff,	1.0f, 0L));
 		FLOAT ColorRGBA[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 	}
 	else
 	{

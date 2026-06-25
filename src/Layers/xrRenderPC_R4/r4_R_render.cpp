@@ -26,7 +26,7 @@ void CRender::RenderMenu()
 	{
 		FLOAT ColorRGBA[4] = {127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f};
 		Target->u_setrt(Target->rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(Target->rt_Generic_1->pRT, ColorRGBA);
+		RCache.ClearRT(Target->rt_Generic_1->pRT, ColorRGBA);
 		g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI
 	}
 
@@ -99,13 +99,13 @@ void CRender::Render()
 	{
 		// HUD Masking rendering
 		FLOAT ColorRGBA[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(Target->rt_ssfx_hud->pRT, ColorRGBA);
+		RCache.ClearRT(Target->rt_ssfx_hud->pRT, ColorRGBA);
 
 		Target->u_setrt(Target->rt_ssfx_hud, NULL, NULL, HW.pBaseZB);
 		r_dsgraph_render_hud(true);
 
 		// Reset Depth
-		HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH, 1.0f, 0);
+		RCache.ClearZB(HW.pBaseZB, 1.0f);
 	}*/
 
     if (RImplementation.o.ssfx_motionvectors)
@@ -113,7 +113,7 @@ void CRender::Render()
         Target->u_setrt(Device.dwWidth, Device.dwHeight, 0, 0, Target->rt_ssfx_motion_vectors->pRT, 0);
 
         FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(Target->rt_ssfx_motion_vectors->pRT, ColorRGBA);
+        RCache.ClearRT(Target->rt_ssfx_motion_vectors->pRT, ColorRGBA);
 
         RCache.set_Stencil(FALSE);
         g_pGamePersistent->Environment().RenderSky(true);
@@ -222,7 +222,7 @@ void CRender::Render()
 				{
 					sss_rendered = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
-					HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(Target->rt_ssfx_sss->pRT, ColorRGBA);
+					RCache.ClearRT(Target->rt_ssfx_sss->pRT, ColorRGBA);
 				}
 			}
 
@@ -238,7 +238,7 @@ void CRender::Render()
 				{
 					sss_extended_rendered = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
-					HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(Target->rt_ssfx_sss_tmp->pRT, ColorRGBA);
+					RCache.ClearRT(Target->rt_ssfx_sss_tmp->pRT, ColorRGBA);
 				}
 			}
 		}
@@ -277,7 +277,7 @@ void CRender::Render()
 	{
 		// Render Emissive on `rt_ssfx_bloom_emissive`
 		FLOAT ColorRGBA[4] = { 0,0,0,0 };
-		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(Target->rt_ssfx_bloom_emissive->pRT, ColorRGBA);
+		RCache.ClearRT(Target->rt_ssfx_bloom_emissive->pRT, ColorRGBA);
 		Target->u_setrt(Target->rt_ssfx_bloom_emissive, NULL, NULL, !RImplementation.o.dx10_msaa ? HW.pBaseZB : Target->rt_MSAADepth->pZRT);
 		GMBase.r_dsgraph_render_emissive(true, true);
 	}

@@ -290,6 +290,10 @@ public:
 	IC void set_ZB(ID3DDepthStencilView* ZB);
 	IC ID3DRenderTargetView* get_RT(u32 ID = 0);
 	IC ID3DDepthStencilView* get_ZB();
+	IC void ClearRT(ID3DRenderTargetView* rt, const Fcolor& color);
+	IC void ClearRT(ID3DRenderTargetView* rt, const FLOAT color[4]);
+	IC void ClearZB(ID3DDepthStencilView* zb, float depth);
+	IC void ClearZB(ID3DDepthStencilView* zb, float depth, u8 stencil);
 
 	IC void set_Constants(R_constant_table* C);
 	IC void set_Constants(ref_ctable& C) { set_Constants(&*C); }

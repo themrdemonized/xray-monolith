@@ -12,18 +12,18 @@ void CRenderTarget::phase_scene_prepare()
 			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
 
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pDevice->ClearRenderTargetView(rt_Position->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Position->pRT, ColorRGBA);
 
 		//--DSR-- HeatVision_start
-		HW.pDevice->ClearRenderTargetView(rt_Heat->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Heat->pRT, ColorRGBA);
 		//--DSR-- HeatVision_end
 
 		if (!RImplementation.o.dx10_msaa)
-			HW.pDevice->ClearDepthStencilView(HW.pBaseZB, D3D10_CLEAR_DEPTH | D3D10_CLEAR_STENCIL, 1.0f, 0);
+			RCache.ClearZB(HW.pBaseZB, 1.0f, 0);
 		else
 		{
-			HW.pDevice->ClearDepthStencilView(rt_MSAADepth->pZRT, D3D10_CLEAR_DEPTH | D3D10_CLEAR_STENCIL, 1.0f, 0);
-			HW.pDevice->ClearDepthStencilView(HW.pBaseZB, D3D10_CLEAR_DEPTH | D3D10_CLEAR_STENCIL, 1.0f, 0);
+			RCache.ClearZB(rt_MSAADepth->pZRT, 1.0f, 0);
+			RCache.ClearZB(HW.pBaseZB, 1.0f, 0);
 		}
 
 	//	Igor: for volumetric lights
