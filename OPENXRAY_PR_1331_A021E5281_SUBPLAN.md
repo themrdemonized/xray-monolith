@@ -195,6 +195,8 @@ Local result:
 
 ## Sub-Phase 5 - Constant Buffer and Constant Cache Routing
 
+Status: complete locally.
+
 Goal: constant flushing binds buffers through the selected D3D context.
 
 Tasks:
@@ -211,6 +213,16 @@ Validation:
 
 - `rg "Flush\\(" src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
 - `rg "flush_cache|constants\\.flush" src/Layers`
+
+Local result:
+
+- `dx10ConstantBuffer::Flush` now takes `context_id`.
+- DX11 constant buffer `Map`/`Unmap` now uses `HW.get_context(context_id)`.
+- DX10 keeps immediate behavior and explicitly ignores the context ID.
+- `R_constants::flush` and `flush_cache` now take `context_id`.
+- DX10/DX11 backend runtime now calls `constants.flush(context_id)`.
+- R4 `ComputeShader::Dispatch(CBackend& cmd_list, ...)` derives `context_id` from `cmd_list`, flushes constant buffers through that context, and routes CS binds/dispatch through `HW.get_context(context_id)`.
+- `R_constants::flush_cache` still walks `RCache` constant-buffer arrays, matching upstream `a021e5281`; broader backend-owned constant-buffer array ownership belongs to later PR #1331 phases.
 
 ## Sub-Phase 6 - Compute Shader Context Routing
 
