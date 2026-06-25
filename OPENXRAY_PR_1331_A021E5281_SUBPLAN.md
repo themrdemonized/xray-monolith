@@ -252,6 +252,8 @@ Local result:
 
 ## Sub-Phase 7 - Immediate-Only Operations Audit
 
+Status: complete locally.
+
 Goal: places that must stay immediate should say so in code and should not accidentally use a worker context.
 
 Upstream keeps these immediate in this commit:
@@ -276,6 +278,16 @@ Validation:
 
 - `rg "Map\\(|Unmap\\(|GetData|Begin\\(|End\\(" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
 - screenshot, ImGui, query, and video paths remain immediate-only
+
+Local result:
+
+- `QueryHelper` query begin/end/get-data routes through `HW.get_context(CHW::IMM_CTX_ID)`.
+- DX11 ImGui viewport setup and backend initialization use the immediate context explicitly.
+- Screenshot load/save/copy/map/unmap paths use the immediate context explicitly.
+- Dynamic vertex/index stream `Map`/`Unmap` calls use the immediate context, with a note that stream upload ownership still needs a later split.
+- Staging texture promotion, Theora/AVI texture updates, and debug texture save helpers use the immediate context.
+- R4 async screenshot copy, MSAA resolves, HDAO immediate UAV/SRV/RT cleanup, build-texture mip copy/filter, and the AMD MSAA accumulator workaround use the immediate context.
+- Remaining direct `HW.pContext` calls in R4 target phases are regular render-target clear/copy/viewport operations and are intentionally left for Sub-Phase 8.
 
 ## Sub-Phase 8 - R4 Render Target and Render Phase Call Sites
 
