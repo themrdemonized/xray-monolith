@@ -226,6 +226,8 @@ Local result:
 
 ## Sub-Phase 6 - Compute Shader Context Routing
 
+Status: complete locally.
+
 Goal: R4 compute dispatches use the command list/backend they were passed in phase 1.
 
 Tasks:
@@ -239,6 +241,14 @@ Validation:
 
 - `rg "ComputeShader::Dispatch" src/Layers/xrRenderPC_R4`
 - `rg "CSSet|Dispatch\\(" src/Layers/xrRenderPC_R4 src/Layers/xrRenderDX10`
+
+Local result:
+
+- `ComputeShader::Dispatch(CBackend& cmd_list, ...)` derives `context_id` from `cmd_list.context_id`.
+- Direct constant buffer flushes in `ComputeShader::Dispatch` use that context ID.
+- CS constant-buffer, SRV, sampler, UAV, and dispatch calls route through `HW.get_context(context_id)`.
+- This was implemented during Sub-Phase 5 because compute dispatch depends on the new constant-buffer flush signature.
+- Remaining direct compute-style calls in R4 render target phases, such as HDAO UAV/SRV setup, are immediate/render-target work and are left for Sub-Phase 7/Sub-Phase 8 classification.
 
 ## Sub-Phase 7 - Immediate-Only Operations Audit
 
