@@ -253,9 +253,14 @@ void CDSGraphManager::destroy		()
 
 void CDSGraphManager::set_command_context(u32 context_id)
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	VERIFY(context_id < CHW::D3DContextCount);
 	cmd_list.context_id = context_id;
+#elif defined(USE_DX10)
+	static_assert(CHW::D3DContextCount == 1);
+	static_assert(CHW::IMM_CTX_ID == 0);
+	VERIFY(context_id == CHW::IMM_CTX_ID);
+	cmd_list.context_id = CHW::IMM_CTX_ID;
 #endif
 }
 
