@@ -19,7 +19,7 @@ void CRenderTarget::phase_ssfx_rain()
 	float w = float(Device.dwWidth);
 	float h = float(Device.dwHeight);
 
-	set_viewport_size(HW.pContext, w / 8.0f, h / 8.0f);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 8.0f, h / 8.0f);
 
 	u_setrt(rt_ssfx_rain, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
@@ -38,5 +38,5 @@ void CRenderTarget::phase_ssfx_rain()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	set_viewport_size(HW.pContext, w, h);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 }

@@ -12,18 +12,18 @@ void CRenderTarget::phase_scene_prepare()
 			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
 
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pContext->ClearRenderTargetView(rt_Position->pRT, ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Position->pRT, ColorRGBA);
 
 		//--DSR-- HeatVision_start
-		HW.pContext->ClearRenderTargetView(rt_Heat->pRT, ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_Heat->pRT, ColorRGBA);
 		//--DSR-- HeatVision_end
 
 		if (!RImplementation.o.dx10_msaa)
-			HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+			HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
 		else
 		{
-			HW.pContext->ClearDepthStencilView(rt_MSAADepth->pZRT, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
-			HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+			HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(rt_MSAADepth->pZRT, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+			HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
 		}
 
 	//	Igor: for volumetric lights

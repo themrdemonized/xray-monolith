@@ -291,6 +291,8 @@ Local result:
 
 ## Sub-Phase 8 - R4 Render Target and Render Phase Call Sites
 
+Status: complete locally.
+
 Goal: adapt the R4 call sites touched by upstream without pulling in later command-list submission work.
 
 Tasks:
@@ -308,6 +310,21 @@ Validation:
 
 - `rg "HW\\.pContext" src/Layers/xrRenderPC_R4 src/Layers/xrRender_R2`
 - `rg "\\b3\\b" src/Layers/xrRender* | rg "cascade|sun|smap"` as a focused manual audit, not a blind replacement
+
+Local result:
+
+- R4 render-target/render-phase direct context calls now route through `HW.get_context(CHW::IMM_CTX_ID)`.
+- Local SSFX/HDR/Rain/SSAO/Bloom/SMap additions were included because they are R4 render-target phase equivalents not present in upstream.
+- Shared R4 volumetric light viewport calls in `lights_render.cpp` use the immediate context explicitly.
+- The upstream R2 accumulator DX11 workaround has no local R2 equivalent; this repository's `xrRenderPC_R2` path is still DX9-style there.
+- The upstream `lights_queue.reserve(R__NUM_SUN_CASCADES)` intent is already covered locally by `MaxLightBatchSize = CDSGraphManagerPool::WorkerContextCount`, which follows the shared context-count model instead of a hardcoded `3`.
+
+Context-ID audit:
+
+- At upstream `a021e5281`, `context_id` is used for backend-owned calls only: `CBackend`, state managers, constants, and helpers that already receive a `CBackend&`.
+- Direct render-target/resource operations in this commit stay on `CHW::IMM_CTX_ID`; upstream even marks some of them with `TODO: id`.
+- Do not substitute these render-phase calls with `RCache.context_id` in this phase. `RCache` still means immediate command list here, so that would be equivalent today but would hide the required later API change.
+- Upstream commit `5204d1462` (`R4: Use of different command list in render phases`) is the point where render-target APIs start accepting `CBackend& cmd_list`; that later phase is where these operations should move from explicit immediate context to `cmd_list.context_id`.
 
 ## Sub-Phase 9 - Local Graph/Command Context Integration
 

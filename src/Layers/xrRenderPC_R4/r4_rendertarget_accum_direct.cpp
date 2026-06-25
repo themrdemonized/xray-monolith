@@ -857,7 +857,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 		// For sun-filter - clear to zero
 		//CHK_DX	(HW.pDevice->Clear	( 0L, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0L));
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
 
 		// Fill vertex buffer
 		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
@@ -1212,7 +1212,7 @@ void CRenderTarget::accum_direct_volumetric(u32 sub_phase, const u32 Offset, con
 	float h = float(Device.dwHeight);
 
 	if (RImplementation.o.ssfx_volumetric) 
-		set_viewport_size(HW.pContext, w / ps_ssfx_volumetric.w, h / ps_ssfx_volumetric.w);*/
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / ps_ssfx_volumetric.w, h / ps_ssfx_volumetric.w);*/
 
 	phase_vol_accumulator();
 
@@ -1387,6 +1387,6 @@ void CRenderTarget::accum_direct_volumetric(u32 sub_phase, const u32 Offset, con
 
 // SSS : Deprecated
 //		if (RImplementation.o.ssfx_volumetric)
-//			set_viewport_size(HW.pContext, w, h);
+//			set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 	}
 }

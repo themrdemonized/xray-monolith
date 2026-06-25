@@ -302,7 +302,7 @@ void CRenderTarget::accum_volumetric_lv(light* L)
 			m_bHasActiveVolumetric_spot = true;
 
 			FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			HW.pContext->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
+			HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
 		}
 
 		u_setrt(rt_ssfx_volumetric, NULL, NULL, NULL);
@@ -406,7 +406,7 @@ void CRenderTarget::accum_volumetric(light* L)
 			m_bHasActiveVolumetric_spot = true;
 
 			FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			HW.pContext->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
+			HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_volumetric->pRT, ColorRGBA);
 		}
 
 		u_setrt(rt_ssfx_volumetric, NULL, NULL, NULL);
@@ -791,6 +791,6 @@ void CRenderTarget::accum_volumetric(light* L)
 	RCache.set_Scissor(0);
 
 	/*if (RImplementation.o.ssfx_volumetric)
-		set_viewport_size(HW.pContext, w, h);*/
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);*/
 
 }
