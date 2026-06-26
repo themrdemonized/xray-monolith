@@ -144,7 +144,7 @@ Decision for this commit:
 
 ### 2. `a021e5281` - Remove Direct DX11 Immediate Context Access
 
-Status: not implemented locally. See `OPENXRAY_PR_1331_A021E5281_SUBPLAN.md`.
+Status: complete locally. See `OPENXRAY_PR_1331_A021E5281_SUBPLAN.md`.
 
 Upstream change:
 
