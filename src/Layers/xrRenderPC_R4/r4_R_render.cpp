@@ -190,7 +190,7 @@ void CRender::Render()
 	if (m_rain_pending)
 	{
 		PIX_EVENT(DEFER_RAIN);
-		render_rain();
+		sync_rain();
 	}
 
 	{
@@ -249,7 +249,7 @@ void CRender::Render()
 	{
 		PIX_EVENT(DEFER_SUN);
 		RImplementation.stats.l_visible ++;
-		render_sun_cascades();
+		sync_sun_cascades();
 		Target->increment_light_marker();
 		Target->accum_direct_blend();
 	}

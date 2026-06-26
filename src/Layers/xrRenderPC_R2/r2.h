@@ -183,6 +183,8 @@ public:
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
+	void sync_sun_cascades();
+	void flush_sun_cascades();
 
 public:
 	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);

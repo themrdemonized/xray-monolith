@@ -125,7 +125,7 @@ void CRender::Render()
 	if (m_sun_pending)
 	{
 		RImplementation.stats.l_visible ++;
-		render_sun_cascades();
+		sync_sun_cascades();
 		Target->increment_light_marker();
 		Target->accum_direct_blend();
 	}

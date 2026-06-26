@@ -37,6 +37,17 @@ void CRender::wait_sun_calculation()
 	sun_calculate_task.wait();
 }
 
+#if RENDER == R_R4
+void CRender::wait_sun_render_task()
+{
+	if (!m_sun_render_task_started)
+		return;
+
+	sun_render_task.wait();
+	m_sun_render_task_started = false;
+}
+#endif
+
 #if RENDER == R_R3 || RENDER == R_R4
 void CRender::wait_rain_calculation()
 {
@@ -48,6 +59,9 @@ void CRender::wait_calculation_tasks()
 {
 	wait_main_calculation();
 	wait_sun_calculation();
+#if RENDER == R_R4
+	wait_sun_render_task();
+#endif
 #if RENDER == R_R3 || RENDER == R_R4
 	wait_rain_calculation();
 #endif
@@ -71,6 +85,9 @@ void CRender::discard_calculations()
 
 	if (m_sun_pending)
 	{
+#if RENDER == R_R4
+		wait_sun_render_task();
+#endif
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 		{
 			CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
@@ -90,6 +107,9 @@ void CRender::Calculate()
 {
 	VERIFY(!m_sun_pending);
 	m_sun_pending = false;
+#if RENDER == R_R4
+	VERIFY(!m_sun_render_task_started);
+#endif
 #if RENDER == R_R3 || RENDER == R_R4
 	VERIFY(!m_rain_pending);
 	m_rain_pending = false;
@@ -171,10 +191,18 @@ void CRender::Calculate()
             {
                 if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
                 calculate_sun_cascades();
+#if RENDER == R_R4
+				start_sun_render_task();
+#endif
             });
         }
 		else
+		{
 			calculate_sun_cascades();
+#if RENDER == R_R4
+			start_sun_render_task();
+#endif
+		}
 	}
 
 #if RENDER == R_R3 || RENDER == R_R4
