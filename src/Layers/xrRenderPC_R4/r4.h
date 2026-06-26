@@ -208,7 +208,9 @@ public:
 	// CPU scene gathering only. Future DX11 command recording uses separate tasks.
 	xr_task_group main_calculate_task;
 	xr_task_group sun_calculate_task;
+	xr_task_group sun_render_task;
 	xr_task_group rain_calculate_task;
+	bool m_sun_render_task_started = false;
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -233,17 +235,23 @@ public:
 	void calculate_main();
 	void wait_main_calculation();
 	void wait_sun_calculation();
+	void wait_sun_render_task();
 	void wait_rain_calculation();
 	void wait_calculation_tasks();
 	void discard_calculations();
 	void calculate_rain();
 	void render_rain();
+	void sync_rain();
+	void flush_rain();
 
 	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
 	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
+	void start_sun_render_task();
+	void sync_sun_cascades();
+	void flush_sun_cascades();
 
 public:
 	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);

@@ -3,7 +3,7 @@
 Commit: `a021e5281b078de00ce4b34809ce7003699815dd`  
 Title: `Removed direct access to d3d11 context`
 
-Status: not implemented locally.
+Status: complete locally.
 
 ## Purpose
 
@@ -351,7 +351,7 @@ Local result:
 - `CDSGraphManager::reset_command_context()` restores the command list to `CHW::IMM_CTX_ID`.
 - DX10 explicitly verifies immediate-only command context assignment; only DX11/R4 may accept worker D3D context IDs later.
 - Graph initialization, destruction, and `clear()` keep command lists on the immediate context for this phase.
-- `CBackend::Invalidate()` still preserves `context_id`; graph lifetime code owns context reset instead.
+- `CBackend::Invalidate()` preserved `context_id` at the end of this sub-phase; Phase 3 (`24f4dba5b`) supersedes this and resets it to `CHW::IMM_CTX_ID`.
 - No deferred command-list submission was added. Worker D3D context assignment is still reserved for later PR #1331 render-task phases.
 
 ## Recommended Implementation Order

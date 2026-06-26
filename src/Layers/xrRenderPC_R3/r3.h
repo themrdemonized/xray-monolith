@@ -208,12 +208,16 @@ public:
 	void discard_calculations();
 	void calculate_rain();
 	void render_rain();
+	void sync_rain();
+	void flush_rain();
 
 	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
 	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
+	void sync_sun_cascades();
+	void flush_sun_cascades();
 
 public:
 	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);

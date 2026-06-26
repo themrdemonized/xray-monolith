@@ -86,6 +86,10 @@ void CBackend::Invalidate()
 	M = NULL;
 	C = NULL;
 
+#if defined(USE_DX10) || defined(USE_DX11)
+	context_id = CHW::IMM_CTX_ID;
+#endif
+
 	stencil_enable = u32(-1);
 	stencil_func = u32(-1);
 	stencil_ref = u32(-1);

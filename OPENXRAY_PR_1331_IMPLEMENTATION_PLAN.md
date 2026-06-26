@@ -182,7 +182,7 @@ Decision for this commit:
 
 ### 3. `24f4dba5b` - Render Task Lifecycle
 
-Status: partially represented locally by PR #1317, but not in upstream's final form.
+Status: complete locally.
 
 Upstream change:
 
@@ -204,10 +204,21 @@ Local action:
 - ensure graph context reset invalidates the attached `cmd_list`
 - keep main render on immediate context at first
 
+Local result:
+
+- added explicit `sync_rain`, `sync_sun_cascades`, and empty `flush_*` hooks
+- raw rain/sun render functions no longer own calculation waits
+- render loops call the sync wrappers, matching upstream's `sync()` lifecycle split
+- added an R4 sun render task driven by `o.mt_render`
+- `sync_sun_cascades()` now waits for the optional render task and renders inline only when no render task was scheduled
+- `CBackend::Invalidate()` restores `context_id` to `CHW::IMM_CTX_ID`
+- `flush_sun_cascades()` is the post-render lifecycle hook; it remains empty until later command-list submission commits
+- rain/main remain on the sync-only path, matching this commit's behavior for those phases
+
 Decision for this commit:
 
 - follow behavior, not necessarily names
-- do not parallelize drawing yet
+- keep draw parallelism opt-in through `o.mt_render`; default rendering remains serial until later command-list submission phases
 
 ### 4. `5204d1462` - Pass Command Lists Through Render Phases
 

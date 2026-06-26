@@ -202,8 +202,6 @@ void CRender::calculate_rain()
 
 void CRender::render_rain()
 {
-	wait_rain_calculation();
-
 	VERIFY(m_rain_pending);
 
 	PIX_EVENT(render_rain);
@@ -244,4 +242,20 @@ void CRender::render_rain()
 	Target->draw_rain(RainLight);
 
 	m_rain_pending = false;
+}
+
+void CRender::sync_rain()
+{
+	wait_rain_calculation();
+
+	if (!m_rain_pending)
+		return;
+
+	render_rain();
+	flush_rain();
+}
+
+void CRender::flush_rain()
+{
+	// Command-list submission is introduced by later PR #1331 render-task phases.
 }

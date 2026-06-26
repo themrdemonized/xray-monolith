@@ -113,8 +113,6 @@ void CRender::calculate_sun_cascades()
 
 void CRender::render_sun_cascades()
 {
-	wait_sun_calculation();
-
 	VERIFY(m_sun_pending);
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
@@ -128,8 +126,50 @@ void CRender::render_sun_cascades()
 		DSGraphPool.release_context(context_id);
 		context_id = CDSGraphManagerPool::ContextInvalid;
 	}
+}
 
+#if RENDER == R_R4
+void CRender::start_sun_render_task()
+{
+	if (!o.mt_render || !m_sun_pending)
+		return;
+
+	VERIFY(!m_sun_render_task_started);
+	m_sun_render_task_started = true;
+
+	static DWORD this_thread_id = 0;
+	this_thread_id = GetCurrentThreadId();
+	sun_render_task.run([this]
+	{
+		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		render_sun_cascades();
+	});
+}
+#endif
+
+void CRender::sync_sun_cascades()
+{
+	wait_sun_calculation();
+
+	if (!m_sun_pending)
+		return;
+
+#if RENDER == R_R4
+	if (m_sun_render_task_started)
+		wait_sun_render_task();
+	else
+#endif
+	{
+		render_sun_cascades();
+	}
+
+	flush_sun_cascades();
 	m_sun_pending = false;
+}
+
+void CRender::flush_sun_cascades()
+{
+	// Command-list submission is introduced by later PR #1331 render-task phases.
 }
 
 // sun::cascade_frame& frame is precomputed once before per sun calculation and should be used as read-only. Not const to make compilation easier, but should not be modified.
