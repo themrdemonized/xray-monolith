@@ -1,0 +1,362 @@
+# OpenXRay PR #1331 Commit `5204d1462` Sub-Plan
+
+Commit: `5204d14626cede50828ad1602fc0bf9054536346`  
+Title: `R4: Use of different command list in render phases`
+
+Status: not implemented locally.
+
+## Purpose
+
+This commit is the first large pass where command-list ownership becomes visible across real draw paths. It does not yet make the whole renderer safely parallel, but it starts replacing immediate/global `RCache` use with an explicit `CBackend& cmd_list` through render phases, visual rendering, textures, constants, state managers, render targets, lights, particles, details, and dsgraph rendering.
+
+The important upstream intent is:
+
+- every graph/render context owns a backend command list
+- backend-owned state mutation should happen through the active `CBackend&`
+- shader constants and constant buffers must be selected from the active backend, not global `RCache`
+- texture binding and shader resource state must be written into the active backend
+- visual `Render` methods receive a `CBackend&`
+- R4 render-target phases receive a `CBackend&`
+- sun/rain render phases can render into their context command list and restore immediate state in `flush()`
+
+## Current Local Status
+
+Phase 1 and Phase 2 of PR #1331 already prepared part of this foundation:
+
+- `CDSGraphManager` owns `CBackend cmd_list`
+- selected dsgraph sorted paths use `cmd_list`
+- `CBackend::context_id` exists
+- DX11 backend calls can route through `HW.get_context(context_id)`
+- state application and constant flush paths are partially context-aware
+- Phase 3 added `sync_*` / `flush_*` lifecycle hooks
+
+But this commit is not locally complete. The crash seen with `r2_mt_render 1` confirms the remaining issue:
+
+- normal dsgraph queues still use global `RCache`
+- visual `Render` implementations still call global `RCache`
+- `R_constants::GetCBuffer` still resolves constant buffers through global `RCache`
+- texture binding still writes through global backend state in several paths
+- R4 render-target helpers still largely mutate immediate/global backend state
+
+Until this phase is completed, worker rendering must remain inactive. The Phase 3 render-task hook is intentionally guarded.
+
+## Local Adaptation Notes
+
+OpenXRay paths in this commit use `xrRenderDX11`; this repo keeps shared DX10/DX11 backend code under `src/Layers/xrRenderDX10` and R4 render phases under `src/Layers/xrRenderPC_R4`.
+
+Expected local mappings:
+
+- `xrRenderDX11/dx11R_Backend_Runtime.h` -> `src/Layers/xrRenderDX10/dx10R_Backend_Runtime.h`
+- `xrRenderDX11/dx11r_constants_cache.*` -> `src/Layers/xrRenderDX10/dx10r_constants_cache.*`
+- `xrRenderDX11/dx11SH_Texture.cpp` -> `src/Layers/xrRenderDX10/dx10SH_Texture.cpp`
+- `xrRenderDX11/StateManager/*` -> `src/Layers/xrRenderDX10/StateManager/*`
+- `xrRender_R2/*rendertarget*` upstream maps across local R2/R3/R4 render target files
+- R4-specific target declarations remain in `src/Layers/xrRenderPC_R4`
+
+Important guard rules:
+
+- shared renderer code should keep DX11 worker behavior behind `RENDER == R_R4`
+- DX10/R3 must keep immediate-context behavior
+- serial explicit-command-list rendering should be validated before re-enabling any worker draw task
+- do not remove the `RCache` compatibility path until all call sites in the current slice are explicitly routed
+
+## Sub-Phase 1 - Backend State Ownership Split
+
+Status: not implemented locally.
+
+Goal: make each `CBackend` own mutable command-list state, while immutable/device-wide caches are safe for multiple command lists.
+
+Tasks:
+
+- Audit current `CBackend` members after PR #1321 and earlier #1331 phases.
+- Ensure mutable backend helpers store `CBackend&`:
+  - `R_xforms` already does this locally
+  - `R_tree`
+  - `R_hemi`
+  - `R_constants`
+  - DX10/DX11 state manager
+- Replace remaining internal `RCache.set_c`, `RCache.set_xform`, and `RCache.StateManager` usage inside these helpers with `cmd_list`.
+- Decide how to adapt upstream's global immutable state caches:
+  - upstream removes RS/DSS/BS/sampler caches from `CBackend`
+  - local PR #1321 moved state object caches into `CBackend`
+  - for this phase, either split immutable caches back to device/global ownership with locking, or keep them backend-owned only if every graph backend is correctly initialized and the memory cost/race profile is acceptable
+- Keep `CBackend::Invalidate()` resetting only mutable state for the selected backend.
+
+Validation:
+
+- `rg "RCache\\.set_c|RCache\\.set_xform|RCache\\.StateManager" src/Layers/xrRender/R_Backend* src/Layers/xrRenderDX10`
+- `rg "R_constants::GetCBuffer|flush_cache" src/Layers/xrRenderDX10`
+- `rg "RSManager|DSSManager|BSManager|SSManager" src/Layers/xrRender src/Layers/xrRenderDX10`
+
+## Sub-Phase 2 - Constant Cache Uses Owning Backend
+
+Status: not implemented locally.
+
+Goal: stop constant buffer lookup and flushing from dereferencing global `RCache`.
+
+Tasks:
+
+- Give `R_constants` a `CBackend& cmd_list` owner.
+- Initialize `CBackend::constants(*this)`.
+- Change `R_constants::GetCBuffer` to read:
+  - `cmd_list.m_aPixelConstants`
+  - `cmd_list.m_aVertexConstants`
+  - `cmd_list.m_aGeometryConstants`
+  - R4/DX11 hull/domain/compute buffers
+- Change `R_constants::flush_cache()` to use `cmd_list.context_id`.
+- Change backend render/compute paths from `constants.flush(context_id)` to `constants.flush()` if ownership makes the context implicit.
+- Verify all direct constant writes in visual/detail/particle code go through the passed `cmd_list`.
+
+Validation:
+
+- `rg "RCache\\.m_a.*Constants|RCache\\.m_p.*Constants" src/Layers/xrRenderDX10`
+- `rg "flush\\(context_id\\)|flush_cache\\(u32" src/Layers`
+- launch with `r2_mt_render 0` first after this sub-phase; worker render still stays guarded
+
+## Sub-Phase 3 - Texture Binding Is Command-List Aware
+
+Status: not implemented locally.
+
+Goal: make texture binding and SRV state writes target the active backend.
+
+Tasks:
+
+- Change `CTexture::bind` delegate signatures to accept `CBackend&`.
+- Change `CTexture::apply_load`, `apply_normal`, `apply_seq`, `apply_avi`, and `apply_theora` to accept `CBackend&`.
+- Change `CTexture::Apply` to write through `cmd_list.SRVSManager`.
+- Change `CBackend::set_Textures` to call `load_surf->bind(*this, load_id)`.
+- Preserve immediate-only texture update behavior where required, but avoid writing SRV state to global `RCache`.
+
+Validation:
+
+- `rg "bind\\(|Apply\\(" src/Layers/xrRender/SH_Texture.* src/Layers/xrRenderDX10/dx10SH_Texture.cpp`
+- `rg "RCache\\.SRVSManager" src/Layers/xrRender src/Layers/xrRenderDX10`
+
+## Sub-Phase 4 - State Manager Plumbing
+
+Status: not implemented locally.
+
+Goal: route state-manager mutation and application through the active backend.
+
+Tasks:
+
+- Change DX10/DX11 state manager constructors to take `CBackend&`.
+- Store `CBackend& cmd_list` in the state manager.
+- Change `dx10State::Apply` / local equivalent to take `CBackend& cmd_list` rather than only `context_id`.
+- Route alpha-ref constants through `cmd_list.set_c`.
+- Route runtime state application through `cmd_list.StateManager.Apply()` using `cmd_list.context_id`.
+- Reconcile global immutable state caches with local PR #1321 backend-owned cache work.
+- Add locking around shared state object caches if they become global/device-wide and can be touched by worker recording.
+
+Validation:
+
+- `rg "Apply\\(context_id\\)|Apply\\(u32 context_id\\)" src/Layers/xrRenderDX10/StateManager src/Layers/xrRenderDX10`
+- `rg "RCache\\.StateManager|RCache\\.SSManager|RCache\\.RSManager|RCache\\.DSSManager|RCache\\.BSManager" src/Layers`
+
+## Sub-Phase 5 - Visual Render API Takes `CBackend&`
+
+Status: not implemented locally.
+
+Goal: make actual visual draw calls operate on the backend passed by the dsgraph.
+
+Tasks:
+
+- Change base visual render signature:
+  - `Render(float LOD, bool use_fast_geo)` -> `Render(CBackend& cmd_list, float LOD, bool use_fast_geo)`
+- Update overrides in:
+  - `FVisual`
+  - `FProgressive`
+  - `FLOD`
+  - `FTreeVisual`
+  - `FSkinned`
+  - `ParticleEffect`
+  - other local derived visuals found by compiler/search
+- Change skeleton helper paths:
+  - `CSkeletonX::_Render`
+  - `_Render_soft`
+  - bone constant upload
+- Replace draw-time `RCache` calls inside those methods with `cmd_list`.
+- Preserve compatibility wrappers only where needed for immediate-only systems.
+
+Validation:
+
+- `rg "Render\\(float|Render\\([^C].*LOD" src/Layers/xrRender`
+- `rg "RCache\\.Render|RCache\\.set_Geometry|RCache\\.set_ca|RCache\\.LOD" src/Layers/xrRender/F*.cpp src/Layers/xrRender/SkeletonX.cpp src/Layers/xrRender/ParticleEffect.cpp`
+
+## Sub-Phase 6 - Dsgraph Render Paths Use Their `cmd_list`
+
+Status: not implemented locally.
+
+Goal: make all dsgraph queue rendering consistently use `CDSGraphManager::cmd_list`.
+
+Tasks:
+
+- Convert normal static/dynamic render queues from `RCache` to `cmd_list`.
+- Convert sorted, HUD, emissive, distort, wallmark, water, LOD, and R1 box paths where applicable.
+- Pass `cmd_list` to `RImplementation.apply_object`.
+- Pass `cmd_list` to `RImplementation.rmNear` / `rmNormal`.
+- Pass `cmd_list` into visual `Render`.
+- Ensure temporary comments about internal `RCache` use are removed only once the call chain is truly converted.
+
+Validation:
+
+- `rg "RCache" src/Layers/xrRender/r__dsgraph_render.cpp src/Layers/xrRender/r__dsgraph_render_lods.cpp`
+- `rg "pVisual->Render\\(" src/Layers/xrRender/r__dsgraph_render*`
+- visual stability with `r2_mt_render 0`
+
+## Sub-Phase 7 - Detail, Particles, Wallmarks, Environment, and Light Visibility
+
+Status: not implemented locally.
+
+Goal: convert secondary draw helpers called from command-list-aware render phases.
+
+Tasks:
+
+- Change `DetailManager::Render` and VS detail paths to accept/use `CBackend&`.
+- Change particle rendering helpers to accept/use `CBackend&`.
+- Change light visibility preparation to accept/use `CBackend&` where upstream does.
+- Update environment/HUD helper calls only where they are part of command-list-aware paths.
+- Audit wallmarks and distortion paths for hidden immediate `RCache` usage.
+
+Validation:
+
+- `rg "Details->Render\\(|DetailManager::Render" src/Layers`
+- `rg "vis_prepare\\(" src/Layers`
+- `rg "RCache" src/Layers/xrRender/DetailManager* src/Layers/xrRender/ParticleEffect* src/Layers/xrRender/light_vis.cpp`
+
+## Sub-Phase 8 - Render Target API Takes `CBackend&`
+
+Status: not implemented locally.
+
+Goal: make render-target setup and R4/R2/R3 phase functions mutate the caller's backend.
+
+Tasks:
+
+- Add `CBackend& cmd_list` overloads/parameters to target helpers:
+  - `u_setrt`
+  - `u_stencil_optimize`
+  - `u_compute_texgen_screen`
+  - `u_compute_texgen_jitter`
+  - `phase_smap_direct`
+  - `phase_smap_direct_tsh`
+  - `phase_smap_spot*`
+  - `phase_accumulator`
+  - `phase_vol_accumulator`
+  - `phase_rain`
+  - `draw_rain`
+  - `create_minmax_SM`
+  - `accum_direct*`
+  - `accum_point`
+  - `accum_spot`
+  - `accum_reflected`
+  - `accum_volumetric`
+  - light marker helpers
+- Keep immediate convenience overloads only where call sites are intentionally immediate-only.
+- Convert implementation bodies from `RCache` to `cmd_list`.
+- Use the correct local R2/R3/R4 files instead of blindly following upstream's merged `xrRender_R2` layout.
+
+Validation:
+
+- `rg "Target->.*\\(" src/Layers/xrRender src/Layers/xrRenderPC_R2 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R4`
+- `rg "void CRenderTarget::.*\\(" src/Layers/xrRenderPC_R4 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R2`
+- `rg "RCache" src/Layers/xrRenderPC_R4/r4_rendertarget* src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R2`
+
+## Sub-Phase 9 - Main Render, Sun, Rain, and Lights Call Sites
+
+Status: not implemented locally.
+
+Goal: route high-level render phases to the correct backend while keeping worker draw disabled.
+
+Tasks:
+
+- Use the immediate graph/backend for normal serial render flow:
+  - `CDSGraphManager& dsgraph = DSGraphPool.get_immediate_context()`
+  - `CBackend& cmd_list = dsgraph.cmd_list`
+- Convert R2/R3/R4 render loops to call target/detail/light helpers with `cmd_list`.
+- Convert sun cascade rendering:
+  - each cascade uses its dsgraph context's `cmd_list`
+  - `phase_smap_direct`, details, graph render, minmax, and accum direct cascade receive that backend
+  - `flush_sun_cascades()` restores immediate backend state
+- Convert rain rendering:
+  - rain shadow-map uses rain dsgraph `cmd_list`
+  - `flush_rain()` restores immediate backend and performs accumulation/draw rain through immediate backend
+- Convert light rendering and visibility paths to receive the correct backend.
+- Keep Phase 3 guard: do not spawn worker draw tasks yet.
+
+Validation:
+
+- `rg "sync_sun_cascades|render_sun_cascade|flush_sun_cascades|sync_rain|flush_rain" src/Layers`
+- `rg "Target->accum|Target->phase|Target->draw_rain|Target->u_setrt" src/Layers/xrRenderPC_R2 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R4 src/Layers/xrRender`
+- test serial image with `r2_mt_render 0`
+
+## Sub-Phase 10 - Command List Lifecycle on Device Render
+
+Status: not implemented locally.
+
+Goal: initialize and reset every graph/backend command list consistently.
+
+Tasks:
+
+- Adapt upstream lifecycle work around local `dxRenderDeviceRender`.
+- Ensure all graph command lists receive the equivalent of:
+  - `OnDeviceCreate`
+  - `OnDeviceDestroy`
+  - `SetupStates`
+  - `OnFrameBegin`
+  - `OnFrameEnd`
+  - cache xform setup for current and previous matrices
+- Keep immediate-only device render behavior intact for menu/UI paths.
+- Avoid calling worker backend frame functions before graph pool initialization.
+
+Validation:
+
+- `rg "OnDeviceCreate\\(|OnDeviceDestroy\\(|OnFrameBegin\\(|OnFrameEnd\\(|SetupStates" src/Layers/xrRender src/Layers/xrRenderPC_R4 src/Layers/xrRender/dxRenderDeviceRender.cpp`
+- verify no command-list backend has null constant buffers during serial rendering
+
+## Sub-Phase 11 - Serial Stability Gate
+
+Status: not implemented locally.
+
+Goal: finish this commit in a stable serial state before enabling worker draw.
+
+Tasks:
+
+- Keep `start_sun_render_task()` guarded.
+- Keep `sync_rain()` inline-only.
+- Keep `r2_mt_render` from spawning worker draw even if the cvar is set.
+- Run focused source audits for remaining `RCache` in paths that should be command-list-aware.
+- Document remaining immediate-only `RCache` uses as intentional.
+
+Validation:
+
+- `rg "RCache" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
+- manually classify each remaining `RCache` hit as immediate-only, unconverted follow-up, or bug
+- user-side compile and visual check with `r2_mt_render 0`
+- user-side smoke check with `r2_mt_render 1` should not spawn worker draw yet
+
+## Recommended Implementation Order
+
+1. Sub-Phase 1: backend ownership split.
+2. Sub-Phase 2: constant cache ownership.
+3. Sub-Phase 3: texture binding ownership.
+4. Sub-Phase 4: state manager plumbing.
+5. Sub-Phase 5: visual render API.
+6. Sub-Phase 6: dsgraph render paths.
+7. Sub-Phase 7: detail/particle/light helper paths.
+8. Sub-Phase 8: render target API.
+9. Sub-Phase 9: main/sun/rain/lights call sites.
+10. Sub-Phase 10: device render lifecycle.
+11. Sub-Phase 11: serial stability gate.
+
+## Completion Criteria
+
+This phase can be considered complete locally when:
+
+- serial rendering uses explicit `CBackend&` through graph, visual, texture, constants, target, sun, rain, and light paths
+- `R_constants` no longer reads constant buffers through global `RCache`
+- visual `Render` methods can draw through a non-immediate backend
+- R4 render-target helpers have command-list-aware entry points
+- remaining `RCache` usage is documented as immediate-only or deferred
+- `r2_mt_render 1` does not crash because actual worker draw is still guarded
+
+Actual parallel worker draw should remain disabled until later PR #1331 phases add the remaining command-list execution/resource isolation pieces.

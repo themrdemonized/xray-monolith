@@ -223,7 +223,7 @@ Decision for this commit:
 
 ### 4. `5204d1462` - Pass Command Lists Through Render Phases
 
-Status: not implemented locally.
+Status: not implemented locally. See `OPENXRAY_PR_1331_5204D1462_SUBPLAN.md`.
 
 Upstream change:
 
