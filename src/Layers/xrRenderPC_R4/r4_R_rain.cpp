@@ -250,6 +250,9 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
+	// Rain still uses immediate/global render target and backend paths. Keep it
+	// inline until later PR #1331 command-list routing phases make worker
+	// rendering safe.
 	render_rain();
 	flush_rain();
 }

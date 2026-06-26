@@ -131,6 +131,15 @@ void CRender::render_sun_cascades()
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
+    // Upstream PR #1331 adds the render-task lifecycle before all draw paths are
+    // command-list safe. Sun rendering still reaches global RCache
+    // and global constant-buffer storage, so scheduling this task with
+    // r2_mt_render 1 races/crashes until later command-list routing phases land.
+    // Keep the hook for the lifecycle shape, but render inline in sync_sun_cascades().
+
+    // Return early for now to disable code below
+    return;
+
 	if (!o.mt_render || !m_sun_pending)
 		return;
 
@@ -155,6 +164,9 @@ void CRender::sync_sun_cascades()
 		return;
 
 #if RENDER == R_R4
+    // Sun render task is disabled for now even when o.mt_render is enabled. First the backend needs to be no longer
+    // depended on shared RCache state from worker draw paths.
+    VERIFY(!m_sun_render_task_started);
 	if (m_sun_render_task_started)
 		wait_sun_render_task();
 	else
