@@ -487,6 +487,9 @@ public:
 
 	CBackend()
 		: xforms(*this), hemi(*this), tree(*this)
+#if defined(USE_DX10) || defined(USE_DX11)
+		, constants(*this)
+#endif
 	{
 		Invalidate();
 	};

@@ -103,7 +103,7 @@ Validation:
 
 ## Sub-Phase 2 - Constant Cache Uses Owning Backend
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: stop constant buffer lookup and flushing from dereferencing global `RCache`.
 
@@ -119,6 +119,15 @@ Tasks:
 - Change `R_constants::flush_cache()` to use `cmd_list.context_id`.
 - Change backend render/compute paths from `constants.flush(context_id)` to `constants.flush()` if ownership makes the context implicit.
 - Verify all direct constant writes in visual/detail/particle code go through the passed `cmd_list`.
+
+Local result:
+
+- `R_constants` now stores `CBackend& cmd_list`.
+- `CBackend` initializes `constants(*this)` for DX10/DX11 builds.
+- `R_constants::GetCBuffer()` reads constant buffers from the owning backend instead of global `RCache`.
+- `R_constants::flush_cache()` flushes the owning backend's constant buffers with `cmd_list.context_id`.
+- DX10/DX11 render and compute paths now call `constants.flush()` without passing `context_id`.
+- The stale commented DX10 constant-flush block with old `RCache.m_p*Constants` references was removed so future searches stay meaningful.
 
 Validation:
 
