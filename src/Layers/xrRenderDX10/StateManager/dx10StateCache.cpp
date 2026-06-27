@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include "dx10StateCache.h"
 
+dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC> RSManager;
+dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC> DSSManager;
+dx10StateCache<ID3DBlendState, D3D_BLEND_DESC> BSManager;
+
 template <class IDeviceState, class StateDecs>
 dx10StateCache<IDeviceState, StateDecs>
 ::dx10StateCache()

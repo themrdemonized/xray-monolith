@@ -15,6 +15,8 @@
 #include "../../xrEngine/XR_IOConsole.h"
 #include "../../Include/xrAPI/xrAPI.h"
 #include "../xrRender/xrRender_console.h"
+#include "StateManager/dx10SamplerStateCache.h"
+#include "StateManager/dx10StateCache.h"
 
 #ifndef _EDITOR
 void fill_vid_mode_list(CHW* _hw);
@@ -719,6 +721,13 @@ void CHW::DestroyDevice()
 
     _SHOW_REF("refCount:pBaseRT", pBaseRT);
     _RELEASE(pBaseRT);
+
+    // Immutable D3D state caches are shared by all backends/contexts and must
+    // be released once with the device, not by each CBackend instance.
+    RSManager.ClearStateArray();
+    DSSManager.ClearStateArray();
+    BSManager.ClearStateArray();
+    SSManager.ClearStateArray();
 	//#ifdef DEBUG
     //	_SHOW_REF				("refCount:dwDebugSB",dwDebugSB);
     //	_RELEASE				(dwDebugSB);

@@ -35,7 +35,7 @@ void CRenderTarget::phase_scene_prepare()
 // begin
 void CRenderTarget::phase_scene_begin()
 {
-	RCache.SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
+	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
 	
 	ID3DDepthStencilView* pZB = HW.pBaseZB;
 
@@ -64,7 +64,7 @@ void CRenderTarget::phase_scene_begin()
 
 void CRenderTarget::disable_aniso()
 {
-	RCache.SSManager.SetMaxAnisotropy(1);
+	SSManager.SetMaxAnisotropy(1);
 }
 
 // end

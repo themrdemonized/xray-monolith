@@ -116,8 +116,8 @@ void dxRenderDeviceRender::SetupStates()
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: Implement Resetting of render states into default mode
 	//VERIFY(!"dxRenderDeviceRender::SetupStates not implemented.");
-	RCache.SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
-	RCache.SSManager.SetMipLODBias(ps_r__tf_Mipbias);
+	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
+	SSManager.SetMipLODBias(ps_r__tf_Mipbias);
 #else	//	USE_DX10
 	for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
 	{

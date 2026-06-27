@@ -122,11 +122,7 @@ public:
 	DWORD dummy2; //	Padding to avoid warning	
 
 	dx10StateManager StateManager;
-	dx10SamplerStateCache SSManager;
 	dx10ShaderResourceStateCache SRVSManager;
-	dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC> RSManager;
-	dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC> DSSManager;
-	dx10StateCache<ID3DBlendState, D3D_BLEND_DESC> BSManager;
 #endif
 private:
 	// Render-targets
@@ -490,7 +486,7 @@ public:
 	void dbg_DrawEllipse			(Fmatrix& T, u32 C);
 
 	CBackend()
-		: xforms(*this), hemi(*this)
+		: xforms(*this), hemi(*this), tree(*this)
 	{
 		Invalidate();
 	};
