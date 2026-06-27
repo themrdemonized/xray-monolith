@@ -69,11 +69,8 @@ void CBackend::OnDeviceDestroy()
 	DestroyDebugDraw();
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	// Destroy state managers
+	// Destroy per-backend state managers. Device-wide immutable state caches
+	// are owned by CHW and cleared with the D3D device.
 	StateManager.Reset();
-	RSManager.ClearStateArray();
-	DSSManager.ClearStateArray();
-	BSManager.ClearStateArray();
-	SSManager.ClearStateArray();
 #endif
 }

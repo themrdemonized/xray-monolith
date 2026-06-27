@@ -40,6 +40,10 @@ private:
 	xr_vector<StateRecord> m_StateArray;
 };
 
+extern dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC> RSManager;
+extern dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC> DSSManager;
+extern dx10StateCache<ID3DBlendState, D3D_BLEND_DESC> BSManager;
+
 #include "dx10StateCacheImpl.h"
 
 #endif	//	dx10StateCache_included

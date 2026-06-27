@@ -3,7 +3,7 @@
 Commit: `5204d14626cede50828ad1602fc0bf9054536346`  
 Title: `R4: Use of different command list in render phases`
 
-Status: not implemented locally.
+Status: in progress locally.
 
 ## Purpose
 
@@ -62,7 +62,7 @@ Important guard rules:
 
 ## Sub-Phase 1 - Backend State Ownership Split
 
-Status: not implemented locally.
+Status: complete locally for backend helper ownership. Constant cache and state manager ownership continue in Sub-Phase 2 and Sub-Phase 4.
 
 Goal: make each `CBackend` own mutable command-list state, while immutable/device-wide caches are safe for multiple command lists.
 
@@ -70,17 +70,30 @@ Tasks:
 
 - Audit current `CBackend` members after PR #1321 and earlier #1331 phases.
 - Ensure mutable backend helpers store `CBackend&`:
-  - `R_xforms` already does this locally
+  - `R_xforms`
   - `R_tree`
   - `R_hemi`
-  - `R_constants`
-  - DX10/DX11 state manager
 - Replace remaining internal `RCache.set_c`, `RCache.set_xform`, and `RCache.StateManager` usage inside these helpers with `cmd_list`.
 - Decide how to adapt upstream's global immutable state caches:
   - upstream removes RS/DSS/BS/sampler caches from `CBackend`
   - local PR #1321 moved state object caches into `CBackend`
   - for this phase, either split immutable caches back to device/global ownership with locking, or keep them backend-owned only if every graph backend is correctly initialized and the memory cost/race profile is acceptable
 - Keep `CBackend::Invalidate()` resetting only mutable state for the selected backend.
+
+Local result:
+
+- `R_xforms` was already backend-owned from the earlier port.
+- `R_hemi` was already backend-owned from the earlier port.
+- `R_tree` now stores `CBackend& cmd_list` and writes constants through that backend instead of global `RCache`.
+- `CBackend` constructs `tree(*this)` together with `xforms(*this)` and `hemi(*this)`.
+- Following upstream, immutable RS/DSS/BS/sampler caches were moved out of `CBackend` to device-wide managers:
+  - `RSManager`
+  - `DSSManager`
+  - `BSManager`
+  - `SSManager`
+- `CBackend` keeps mutable `StateManager` and `SRVSManager` ownership.
+- `CBackend::OnDeviceDestroy()` now resets only per-backend mutable state. Device-wide RS/DSS/BS/sampler caches are cleared in `CHW::DestroyDevice()` before the D3D device is released.
+- `R_constants` and DX10/DX11 state manager ownership are intentionally left to Sub-Phase 2 and Sub-Phase 4.
 
 Validation:
 
