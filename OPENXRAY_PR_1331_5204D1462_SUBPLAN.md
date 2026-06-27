@@ -137,7 +137,7 @@ Validation:
 
 ## Sub-Phase 3 - Texture Binding Is Command-List Aware
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: make texture binding and SRV state writes target the active backend.
 
@@ -148,6 +148,15 @@ Tasks:
 - Change `CTexture::Apply` to write through `cmd_list.SRVSManager`.
 - Change `CBackend::set_Textures` to call `load_surf->bind(*this, load_id)`.
 - Preserve immediate-only texture update behavior where required, but avoid writing SRV state to global `RCache`.
+
+Local result:
+
+- `CTexture::bind` now takes `CBackend& cmd_list` plus the texture stage.
+- `CBackend::set_Textures()` passes `*this` into every texture bind, so SRV updates target the active backend.
+- DX10/DX11 `CTexture::Apply()` now writes through `cmd_list.SRVSManager` instead of global `RCache.SRVSManager`.
+- DX10/DX11 texture apply variants (`load`, `normal`, `seq`, `avi`, `theora`, `gif`) forward the active backend to `Apply()`.
+- DX9 texture apply variants accept the backend parameter but keep their existing direct `SetTexture` behavior.
+- The few direct DX10 fluid render-target texture binds were updated to pass `RCache`, preserving their existing immediate-backend behavior until that subsystem is explicitly command-list routed.
 
 Validation:
 

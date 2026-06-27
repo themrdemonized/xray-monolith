@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "../xrRender/ResourceManager.h"
+#include "../xrRender/R_Backend.h"
 
 #ifndef _EDITOR
 #include "../../xrEngine/render.h"
@@ -146,7 +147,7 @@ void CTexture::PostLoad()
 	else bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
-void CTexture::apply_load(u32 dwStage)
+void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
 {
     if (!flags.bLoaded) Load();
     else PostLoad();
@@ -154,11 +155,11 @@ void CTexture::apply_load(u32 dwStage)
     {
         // This should not happen - if bind is still apply_load, fall back to apply_normal
         // which will just apply the (potentially unloaded) surface
-        apply_normal(dwStage);
+        apply_normal(cmd_list, dwStage);
     }
     else
     {
-        bind(dwStage);
+        bind(cmd_list, dwStage);
     }
 };
 
@@ -245,7 +246,7 @@ void CTexture::ProcessStaging()
 	_RELEASE(pTargetSurface);
 }
 
-void CTexture::Apply(u32 dwStage)
+void CTexture::Apply(CBackend& cmd_list, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -265,37 +266,37 @@ void CTexture::Apply(u32 dwStage)
 	if (dwStage < rstVertex) //	Pixel shader stage resources
 	{
 		//HW.pDevice->PSSetShaderResources(dwStage, 1, &m_pSRView);
-		RCache.SRVSManager.SetPSResource(dwStage, m_pSRView);
+		cmd_list.SRVSManager.SetPSResource(dwStage, m_pSRView);
 	}
 	else if (dwStage < rstGeometry) //	Vertex shader stage resources
 	{
 		//HW.pDevice->VSSetShaderResources(dwStage-rstVertex, 1, &m_pSRView);
-		RCache.SRVSManager.SetVSResource(dwStage - rstVertex, m_pSRView);
+		cmd_list.SRVSManager.SetVSResource(dwStage - rstVertex, m_pSRView);
 	}
 	else if (dwStage < rstHull) //	Geometry shader stage resources
 	{
 		//HW.pDevice->GSSetShaderResources(dwStage-rstGeometry, 1, &m_pSRView);
-		RCache.SRVSManager.SetGSResource(dwStage - rstGeometry, m_pSRView);
+		cmd_list.SRVSManager.SetGSResource(dwStage - rstGeometry, m_pSRView);
 	}
 #ifdef USE_DX11
 	else if (dwStage < rstDomain) //	Geometry shader stage resources
 	{
-		RCache.SRVSManager.SetHSResource(dwStage - rstHull, m_pSRView);
+		cmd_list.SRVSManager.SetHSResource(dwStage - rstHull, m_pSRView);
 	}
 	else if (dwStage < rstCompute) //	Geometry shader stage resources
 	{
-		RCache.SRVSManager.SetDSResource(dwStage - rstDomain, m_pSRView);
+		cmd_list.SRVSManager.SetDSResource(dwStage - rstDomain, m_pSRView);
 	}
 	else if (dwStage < rstInvalid) //	Geometry shader stage resources
 	{
-		RCache.SRVSManager.SetCSResource(dwStage - rstCompute, m_pSRView);
+		cmd_list.SRVSManager.SetCSResource(dwStage - rstCompute, m_pSRView);
 	}
 #endif
 	else
 		VERIFY("Invalid stage");
 }
 
-void CTexture::apply_theora(u32 dwStage)
+void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -334,11 +335,11 @@ void CTexture::apply_theora(u32 dwStage)
 		T2D->Unmap(0);
 #endif
 	}
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_avi(u32 dwStage)
+void CTexture::apply_avi(CBackend& cmd_list, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -371,10 +372,10 @@ void CTexture::apply_avi(u32 dwStage)
 #endif
 	}
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 };
 
-void CTexture::apply_seq(u32 dwStage)
+void CTexture::apply_seq(CBackend& cmd_list, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -397,10 +398,10 @@ void CTexture::apply_seq(u32 dwStage)
 		m_pSRView = m_seqSRView[frame_id];
 	}
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 };
 
-void CTexture::apply_gif(u32 dwStage)
+void CTexture::apply_gif(CBackend& cmd_list, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -414,17 +415,17 @@ void CTexture::apply_gif(u32 dwStage)
         pSurface = gifFrame->surface;
         m_pSRView = gifFrame->srv;
 	}
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 }
 
-void CTexture::apply_normal(u32 dwStage)
+void CTexture::apply_normal(CBackend& cmd_list, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
 		SwitchToThread();
 	}
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 };
 
 void CTexture::Preload()
