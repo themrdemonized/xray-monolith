@@ -7,6 +7,7 @@
 class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
 class CGIFAnimationPlayer;
+class CBackend;
 
 class ECORE_API CTexture : public xr_resource_named
 {
@@ -26,12 +27,12 @@ public:
 	};
 
 public:
-	void __stdcall apply_load(u32 stage);
-	void __stdcall apply_theora(u32 stage);
-	void __stdcall apply_avi(u32 stage);
-	void __stdcall apply_seq(u32 stage);
-    void __stdcall apply_gif(u32 stage);
-	void __stdcall apply_normal(u32 stage);
+	void __stdcall apply_load(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_theora(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_avi(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_seq(CBackend& cmd_list, u32 stage);
+    void __stdcall apply_gif(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_normal(CBackend& cmd_list, u32 stage);
 
 	void Preload();
 	void Load();
@@ -74,7 +75,7 @@ private:
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
 #if defined(USE_DX10) || defined(USE_DX11)
-	void								Apply			(u32 dwStage);
+	void								Apply			(CBackend& cmd_list, u32 dwStage);
 	void								ProcessStaging();
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10
@@ -93,7 +94,7 @@ public: //	Public class members (must be encapsulated furthur)
 #endif	//	USE_DX10
 	} flags;
 
-	xr_delegate<void(u32)> bind;
+	xr_delegate<void(CBackend&, u32)> bind;
 
 
 	CAviPlayerCustom* pAVI;

@@ -84,7 +84,7 @@ void CTexture::PostLoad()
 	else bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
-void CTexture::apply_load(u32 dwStage)
+void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
 {
     if (!flags.bLoaded) Load();
     else PostLoad();
@@ -92,16 +92,16 @@ void CTexture::apply_load(u32 dwStage)
     {
         // This should not happen - if bind is still apply_load, fall back to apply_normal
         // which will just apply the (potentially unloaded) surface
-        apply_normal(dwStage);
+        apply_normal(cmd_list, dwStage);
     }
     else
     {
-        bind(dwStage);
+        bind(cmd_list, dwStage);
     }
 };
 
 
-void CTexture::apply_theora(u32 dwStage)
+void CTexture::apply_theora(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -130,7 +130,7 @@ void CTexture::apply_theora(u32 dwStage)
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_avi(u32 dwStage)
+void CTexture::apply_avi(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -156,7 +156,7 @@ void CTexture::apply_avi(u32 dwStage)
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_seq(u32 dwStage)
+void CTexture::apply_seq(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -179,7 +179,7 @@ void CTexture::apply_seq(u32 dwStage)
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_gif(u32 dwStage)
+void CTexture::apply_gif(CBackend&, u32 dwStage)
 {
     while (flags.bLoading)
     {
@@ -195,7 +195,7 @@ void CTexture::apply_gif(u32 dwStage)
     CHK_DX(HW.pDevice->SetTexture(dwStage, pSurface));
 }
 
-void CTexture::apply_normal(u32 dwStage)
+void CTexture::apply_normal(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
