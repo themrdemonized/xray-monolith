@@ -216,10 +216,10 @@ void CRender::Calculate()
 
 		if (rain_factor >= EPS_L)
 		{
-			m_rain_context = DSGraphPool.allocate_context(
+			m_rain_context = CDSGraphManagerPool::ContextAuxiliary;
+			DSGraphPool.allocate_context(m_rain_context,
 				u32(0), u32(STYPE_RENDERABLE),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP);
-			VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 			m_rain_pending = true;
             if (o.mt_calculate)
             {

@@ -45,10 +45,12 @@ void CRender::calculate_sun_cascades()
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
 		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
-		context_id = DSGraphPool.allocate_context(u32(0),
+		context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
+			u32(CDSGraphManagerPool::ContextSunCascade0) + cascade_ind);
+		VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0 && context_id <= CDSGraphManagerPool::ContextSunCascade2);
+		DSGraphPool.allocate_context(context_id, u32(0),
 			u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
 			{ true, false, false, false, true, false, false }, PHASE_SMAP);
-		VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
 	}
 
 	bool b_need_to_render_sunshafts = Target->need_to_render_sunshafts();
