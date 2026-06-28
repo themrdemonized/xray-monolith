@@ -28,8 +28,6 @@ ICF float calcLOD(float ssa/*fDistSq*/, float R)
 	return _sqrt(clampr((ssa - r_ssaGLOD_end) / (r_ssaGLOD_start - r_ssaGLOD_end), 0.f, 1.f));
 }
 
-// Temporary PR #1331 transition: visual Render() implementations still use RCache internally.
-// Later command-list routing phases should pass the same backend through those draw paths.
 template<typename T, bool Reverse>
 void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T, Reverse>& graph, bool _clear)
 {
@@ -50,7 +48,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 		//{
 		//	//new feature
 		//}
-		V->Render(calcLOD(item.ssa, V->vis.sphere.R), i_phase);
+		V->Render(cmd_list, calcLOD(item.ssa, V->vis.sphere.R), i_phase);
 	}
 
 	if (_clear)
@@ -168,7 +166,10 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 #ifdef USE_DX11
 			RCache.LOD.set_LOD(LOD);
 #endif
-			item.pVisual->Render(LOD, i_phase);
+			// Sub-Phase 5 only makes visuals backend-aware. This queue still binds
+			// shaders, constants, textures, LOD, and object state on RCache; drawing
+			// with cmd_list here leaves it without an input signature.
+			item.pVisual->Render(RCache, LOD, i_phase);
 		}
 
 		if (_clear)
@@ -348,7 +349,7 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 		RCache.set_c("m_current", RImplementation.Target->Matrix_current);
 		RCache.set_c("m_previous", RImplementation.Target->Matrix_previous);
 
-		V->Render(calcLOD(N.ssa, V->vis.sphere.R), i_phase);
+		V->Render(RCache, calcLOD(N.ssa, V->vis.sphere.R), i_phase);
 	}
 #endif
 }
@@ -378,7 +379,7 @@ void CDSGraphManager::r_dsgraph_render_water()
 		float WindVel = g_pGamePersistent->Environment().CurrentEnv->wind_velocity;
 		RCache.set_c("wind_setup", WindDir, WindVel, 0, 0);
 
-		V->Render(calcLOD(N.ssa, V->vis.sphere.R), i_phase);
+		V->Render(RCache, calcLOD(N.ssa, V->vis.sphere.R), i_phase);
 	}
 	RGraph.mapWater.clear();
 }

@@ -61,7 +61,7 @@ public:
 	{
 	}
 
-	virtual void Render(float LOD, u32 phase);
+	virtual void Render(CBackend& cmd_list, float LOD, u32 phase);
 	virtual void Load(const char* N, IReader* data, u32 dwFlags);
 	virtual void Copy(dxRender_Visual* pFrom);
 	virtual void Release();
@@ -90,7 +90,7 @@ public:
 	{
 	}
 
-	virtual void Render(float LOD, u32 phase);
+	virtual void Render(CBackend& cmd_list, float LOD, u32 phase);
 	virtual void Load(const char* N, IReader* data, u32 dwFlags);
 	virtual void Copy(dxRender_Visual* pFrom);
 	virtual void Release();

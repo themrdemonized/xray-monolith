@@ -79,7 +79,7 @@ void FLOD::Copy(dxRender_Visual* pFrom)
 	CopyMemory(facets, F->facets, sizeof(facets));
 }
 
-void FLOD::Render(float LOD, u32)
+void FLOD::Render(CBackend&, float, u32)
 {
 	/*
 	Fvector				Ldir;
