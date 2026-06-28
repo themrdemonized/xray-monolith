@@ -165,7 +165,7 @@ Validation:
 
 ## Sub-Phase 4 - State Manager Plumbing
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: route state-manager mutation and application through the active backend.
 
@@ -177,12 +177,23 @@ Tasks:
 - Route alpha-ref constants through `cmd_list.set_c`.
 - Route runtime state application through `cmd_list.StateManager.Apply()` using `cmd_list.context_id`.
 - Reconcile global immutable state caches with local PR #1321 backend-owned cache work.
-- Add locking around shared state object caches if they become global/device-wide and can be touched by worker recording.
+- Keep shared state object caches aligned with upstream. This commit makes them device-wide but does not add cache-level locking.
+
+Local result:
+
+- `dx10StateManager` now stores `CBackend& cmd_list` and is initialized as `StateManager(*this)` by `CBackend`.
+- `dx10StateManager::Apply()` now uses `cmd_list.context_id` internally instead of receiving a raw context id.
+- Alpha-ref constant writes now go through `cmd_list.set_c(...)` instead of global `RCache.set_c(...)`.
+- `dx10State::Apply()` now takes `CBackend& cmd_list` and mutates `cmd_list.StateManager`.
+- `CBackend::set_States()` passes `*this` into DX10/DX11 state application.
+- Global immutable RS/DSS/BS/sampler caches remain lock-free, matching upstream `5204d1462`.
+- Remaining `RCache.StateManager.*` hits are immediate render-target/UI paths that still explicitly operate on `RCache`; they are outside this backend state-object plumbing slice and should be addressed when those render phases receive explicit command lists.
+- `dx10ShaderResourceStateCache::Apply(u32 context_id)` still takes a context id; SRV ownership was addressed in Sub-Phase 3, and changing this helper's signature is not required for state-manager ownership.
 
 Validation:
 
-- `rg "Apply\\(context_id\\)|Apply\\(u32 context_id\\)" src/Layers/xrRenderDX10/StateManager src/Layers/xrRenderDX10`
-- `rg "RCache\\.StateManager|RCache\\.SSManager|RCache\\.RSManager|RCache\\.DSSManager|RCache\\.BSManager" src/Layers`
+- `rg "dx10State::Apply\\(u32|HRESULT Apply\\(u32|state->Apply\\(context_id\\)|StateManager\\.Apply\\(context_id\\)|RCache\\.set_c\\(m_cAlphaRef|RCache\\.StateManager" src/Layers/xrRenderDX10/StateManager src/Layers/xrRenderDX10 src/Layers/xrRender/R_Backend_Runtime.h`
+- `rg "RCache\\.SSManager|RCache\\.RSManager|RCache\\.DSSManager|RCache\\.BSManager" src/Layers`
 
 ## Sub-Phase 5 - Visual Render API Takes `CBackend&`
 

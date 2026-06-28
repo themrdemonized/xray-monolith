@@ -2,16 +2,18 @@
 #define	dx10StateManager_included
 #pragma once
 
+class CBackend;
+
 class dx10StateManager
 {
 public:
-	dx10StateManager();
+	explicit dx10StateManager(CBackend& cmd_list_in);
 	~dx10StateManager();
 
 	//	Set all states to default
 	void Reset();
 	//	Sends states to DX10 runtime, creates new state objects if nesessary
-	void Apply(u32 context_id);
+	void Apply();
 
 	//	Unmaps all constant bindings.
 	void UnmapConstants();
@@ -52,6 +54,8 @@ private:
 	void ValidateBDesc();
 
 private:
+	CBackend& cmd_list;
+
 	//	All states are supposed to live along all application lifetime
 	ID3DRasterizerState* m_pRState; //	Weak link
 	ID3DDepthStencilState* m_pDepthStencilState; //	Weak link
