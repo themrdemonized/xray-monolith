@@ -280,7 +280,7 @@ void CLightShadows::calculate()
 				dxRender_Visual* V = N.val.pVisual;
 				RCache.set_Element(V->shader->E[SE_R1_LMODELS]);
 				RCache.set_xform_world(*N.val.pMatrix);
-				V->Render(-1.0f, CRender::PHASE_NORMAL);
+				V->Render(RCache, -1.0f, CRender::PHASE_NORMAL);
 			}
 
 			// register shadow and increment slot

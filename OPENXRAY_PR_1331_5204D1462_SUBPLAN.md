@@ -197,14 +197,15 @@ Validation:
 
 ## Sub-Phase 5 - Visual Render API Takes `CBackend&`
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: make actual visual draw calls operate on the backend passed by the dsgraph.
 
 Tasks:
 
 - Change base visual render signature:
-  - `Render(float LOD, bool use_fast_geo)` -> `Render(CBackend& cmd_list, float LOD, bool use_fast_geo)`
+  - Upstream shape: `Render(float LOD, bool use_fast_geo)` -> `Render(CBackend& cmd_list, float LOD, bool use_fast_geo)`
+  - Local adaptation: `Render(float LOD, u32 phase)` -> `Render(CBackend& cmd_list, float LOD, u32 phase)`, preserving existing phase-dependent behavior such as shadow fast-geometry selection and motion-vector handling.
 - Update overrides in:
   - `FVisual`
   - `FProgressive`
@@ -220,10 +221,20 @@ Tasks:
 - Replace draw-time `RCache` calls inside those methods with `cmd_list`.
 - Preserve compatibility wrappers only where needed for immediate-only systems.
 
+Local notes:
+
+- Converted `FVisual`, `FProgressive`, `FLOD`, `FTreeVisual`, `FSkinned`, `SkeletonX`, `ParticleEffect`, and local `dx103DFluidVolume` visual paths.
+- Converted direct legacy callers in R1 light projector/shadow code, pixel calculator, and model-pool preview paths to pass `RCache`.
+- Sorted dsgraph visual calls now pass `CDSGraphManager::cmd_list`.
+- Normal static/dynamic graph visual calls still pass `RCache` because that queue still binds shaders, constants, textures, LOD, and object state on `RCache`; passing `cmd_list` there leaves it without an input signature. This is the main target of Sub-Phase 6.
+- Water visual calls still pass `RCache` because the surrounding water setup is still immediate/global-state code in this sub-phase; this belongs to Sub-Phase 6.
+- `ParticleEffect` HUD near/normal mode switches still call existing `RImplementation.rmNear/rmNormal(RCache)` helpers; the particle constants and draw calls use the passed backend.
+
 Validation:
 
-- `rg "Render\\(float|Render\\([^C].*LOD" src/Layers/xrRender`
-- `rg "RCache\\.Render|RCache\\.set_Geometry|RCache\\.set_ca|RCache\\.LOD" src/Layers/xrRender/F*.cpp src/Layers/xrRender/SkeletonX.cpp src/Layers/xrRender/ParticleEffect.cpp`
+- `rg "virtual void Render\\(float|void [A-Za-z0-9_:]+::Render\\(float|Render\\(float LOD" src`
+- `rg -n -- "->Render\\(" src`
+- `rg "RCache\\.(set_Geometry|Render|stat|set_ca|get_c\\(|set_c\\(|xforms|get_xform_view|tree|get_ConstantDirect|set_CullMode)" src/Layers/xrRender/FVisual.cpp src/Layers/xrRender/FProgressive.cpp src/Layers/xrRender/FLOD.cpp src/Layers/xrRender/FTreeVisual.cpp src/Layers/xrRender/FSkinned.cpp src/Layers/xrRender/SkeletonX.cpp src/Layers/xrRender/ParticleEffect.cpp src/Layers/xrRenderDX10/3DFluid/dx103DFluidVolume.cpp`
 
 ## Sub-Phase 6 - Dsgraph Render Paths Use Their `cmd_list`
 

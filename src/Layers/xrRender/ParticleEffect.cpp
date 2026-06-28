@@ -13,7 +13,7 @@
 using namespace PAPI;
 using namespace PS;
 
-static void ApplyTexgen(const Fmatrix& mVP)
+static void ApplyTexgen(CBackend& cmd_list, const Fmatrix& mVP)
 {
 	Fmatrix mTexgen;
 
@@ -40,7 +40,7 @@ static void ApplyTexgen(const Fmatrix& mVP)
 #endif	//	USE_DX10
 
 	mTexgen.mul(mTexelAdjust, mVP);
-	RCache.set_c("mVPTexgen", mTexgen);
+	cmd_list.set_c("mVPTexgen", mTexgen);
 }
 
 void PS::OnEffectParticleBirth(void* owner, u32, PAPI::Particle& m, u32)
@@ -649,7 +649,7 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 	return false;
 }
 
-void CParticleEffect::Render(float, u32)
+void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 {
 #ifdef _GPA_ENABLED
 		TAL_SCOPED_TASK_NAMED( "CParticleEffect::Render()" );
@@ -683,24 +683,24 @@ void CParticleEffect::Render(float, u32)
 				{
 					initalizer.SetHudMode();
 					RImplementation.rmNear(RCache);
-					ApplyTexgen(Device.mFullTransform);
+					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
 #endif
 
-				RCache.set_xform_world(Fidentity);
-				RCache.set_Geometry(geom);
+				cmd_list.set_xform_world(Fidentity);
+				cmd_list.set_Geometry(geom);
 
-				RCache.set_CullMode(m_Def->m_Flags.is(CPEDef::dfCulling)
+				cmd_list.set_CullMode(m_Def->m_Flags.is(CPEDef::dfCulling)
 					                    ? (m_Def->m_Flags.is(CPEDef::dfCullCCW) ? CULL_CCW : CULL_CW)
 					                    : CULL_NONE);
-				RCache.Render(D3DPT_TRIANGLELIST, dwOffset, 0, dwCount, 0, dwCount / 2);
-				RCache.set_CullMode(CULL_CCW);
+				cmd_list.Render(D3DPT_TRIANGLELIST, dwOffset, 0, dwCount, 0, dwCount / 2);
+				cmd_list.set_CullMode(CULL_CCW);
 #ifndef _EDITOR
 				if (GetHudMode())
 				{
 					RImplementation.rmNormal(RCache);
 					initalizer.SetDefaultMode();
-					ApplyTexgen(Device.mFullTransform);
+					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
 #endif
 			}
@@ -760,7 +760,7 @@ IC void FillSprite	(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const
 	pv->set		(b.x+pos.x,b.y+pos.y,b.z+pos.z,	clr, rb.x,lt.y);	pv++;
 }
 
-void CParticleEffect::Render(float, u32)
+void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 {
 	u32			dwOffset,dwCount;
 	// Get a pointer to the particles in gp memory
@@ -847,22 +847,22 @@ void CParticleEffect::Render(float, u32)
 				{
 					initalizer.SetHudMode();
 					RImplementation.rmNear(RCache);
-					ApplyTexgen(Device.mFullTransform);
+					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
 #endif
 
-				RCache.set_xform_world	(Fidentity);
-				RCache.set_Geometry		(geom);
+				cmd_list.set_xform_world	(Fidentity);
+				cmd_list.set_Geometry		(geom);
 
-                RCache.set_CullMode		(m_Def->m_Flags.is(CPEDef::dfCulling)?(m_Def->m_Flags.is(CPEDef::dfCullCCW)?CULL_CCW:CULL_CW):CULL_NONE);
-				RCache.Render	   		(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);
-                RCache.set_CullMode		(CULL_CCW	); 
+                cmd_list.set_CullMode		(m_Def->m_Flags.is(CPEDef::dfCulling)?(m_Def->m_Flags.is(CPEDef::dfCullCCW)?CULL_CCW:CULL_CW):CULL_NONE);
+				cmd_list.Render	   		(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);
+                cmd_list.set_CullMode		(CULL_CCW	);
 #ifndef _EDITOR
 				if(GetHudMode())
 				{
 					RImplementation.rmNormal(RCache);
 					initalizer.SetDefaultMode();
-					ApplyTexgen(Device.mFullTransform);
+					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
 #endif
 			}

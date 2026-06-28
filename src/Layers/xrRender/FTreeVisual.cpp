@@ -148,7 +148,7 @@ struct FTreeVisual_setup
 	}
 };
 
-void FTreeVisual::Render(float LOD, u32)
+void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 {
 	PROF_EVENT("FTreeVisual::Render");
 	static FTreeVisual_setup tvs, prev_tvs;
@@ -160,36 +160,36 @@ void FTreeVisual::Render(float LOD, u32)
 	// setup constants
 #if RENDER!=R_R1
 	Fmatrix xform_v;
-	xform_v.mul_43(RCache.get_xform_view(), xform);
-	RCache.tree.set_m_xform_v(xform_v); // matrix
+	xform_v.mul_43(cmd_list.get_xform_view(), xform);
+	cmd_list.tree.set_m_xform_v(xform_v); // matrix
 #endif
 	float s = ps_r__Tree_SBC;
-	RCache.tree.set_m_xform(xform); // matrix
-	RCache.tree.set_consts(tvs.scale, tvs.scale, 0, 0); // consts/scale
-	RCache.tree.set_wave(tvs.wave); // wave
-	RCache.tree.set_wind(tvs.wind); // wind
+	cmd_list.tree.set_m_xform(xform); // matrix
+	cmd_list.tree.set_consts(tvs.scale, tvs.scale, 0, 0); // consts/scale
+	cmd_list.tree.set_wave(tvs.wave); // wave
+	cmd_list.tree.set_wind(tvs.wind); // wind
 
-	RCache.set_c(c_prev_wave, prev_tvs.wave);
-	RCache.set_c(c_prev_wind, prev_tvs.wind);
+	cmd_list.set_c(c_prev_wave, prev_tvs.wave);
+	cmd_list.set_c(c_prev_wind, prev_tvs.wind);
 
 #if RENDER!=R_R1
 	s *= 1.3333f;
-	RCache.tree.set_c_scale(s * c_scale.rgb.x, s * c_scale.rgb.y, s * c_scale.rgb.z, s * c_scale.hemi); // scale
-	RCache.tree.set_c_bias(s * c_bias.rgb.x, s * c_bias.rgb.y, s * c_bias.rgb.z, s * c_bias.hemi); // bias
+	cmd_list.tree.set_c_scale(s * c_scale.rgb.x, s * c_scale.rgb.y, s * c_scale.rgb.z, s * c_scale.hemi); // scale
+	cmd_list.tree.set_c_bias(s * c_bias.rgb.x, s * c_bias.rgb.y, s * c_bias.rgb.z, s * c_bias.hemi); // bias
 #else
 	CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-	RCache.tree.set_c_scale(s * c_scale.rgb.x, s * c_scale.rgb.y, s * c_scale.rgb.z, s * c_scale.hemi); // scale
-	RCache.tree.set_c_bias(s * c_bias.rgb.x + desc.ambient.x, s * c_bias.rgb.y + desc.ambient.y,
+	cmd_list.tree.set_c_scale(s * c_scale.rgb.x, s * c_scale.rgb.y, s * c_scale.rgb.z, s * c_scale.hemi); // scale
+	cmd_list.tree.set_c_bias(s * c_bias.rgb.x + desc.ambient.x, s * c_bias.rgb.y + desc.ambient.y,
 	                       s * c_bias.rgb.z + desc.ambient.z, s * c_bias.hemi); // bias
 #endif
-	RCache.tree.set_c_sun(s * c_scale.sun, s * c_bias.sun, 0, 0); // sun
+	cmd_list.tree.set_c_sun(s * c_scale.sun, s * c_bias.sun, 0, 0); // sun
 
 #if RENDER==R_R4 || RENDER==R_R3
 
 	if (ps_ssfx_grass_interactive.y > 0)
 	{
 		// Inter grass Settings
-		RCache.set_c(c_c_BendersSetup, ps_ssfx_int_grass_params_1);
+		cmd_list.set_c(c_c_BendersSetup, ps_ssfx_int_grass_params_1);
 
 		// Grass benders data ( Player + Characters )
 		IGame_Persistent::grass_data& GData = g_pGamePersistent->grass_shader_data;
@@ -205,7 +205,7 @@ void FTreeVisual::Render(float LOD, u32)
 		Fvector4* c_grass;
 		{
 			void* GrassData;
-			RCache.get_ConstantDirect(c_c_BendersPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
+			cmd_list.get_ConstantDirect(c_c_BendersPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
 
 			c_grass = (Fvector4*)GrassData;
 		}
@@ -226,7 +226,7 @@ void FTreeVisual::Render(float LOD, u32)
 		Fvector4* c_prevgrass;
 		{
 			void* prevGrassData;
-			RCache.get_ConstantDirect(c_c_PrevBendersPos, BendersQty * sizeof(Fvector4) * 2, &prevGrassData, 0, 0);
+			cmd_list.get_ConstantDirect(c_c_PrevBendersPos, BendersQty * sizeof(Fvector4) * 2, &prevGrassData, 0, 0);
 
 			c_prevgrass = (Fvector4*)prevGrassData;
 		}
@@ -293,12 +293,12 @@ void FTreeVisual_ST::Load(const char* N, IReader* data, u32 dwFlags)
 	inherited::Load(N, data, dwFlags);
 }
 
-void FTreeVisual_ST::Render(float LOD, u32 phase)
+void FTreeVisual_ST::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
-	inherited::Render(LOD, phase);
-	RCache.set_Geometry(rm_geom);
-	RCache.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
-	RCache.stat.r.s_flora.add(vCount);
+	inherited::Render(cmd_list, LOD, phase);
+	cmd_list.set_Geometry(rm_geom);
+	cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
+	cmd_list.stat.r.s_flora.add(vCount);
 }
 
 void FTreeVisual_ST::Copy(dxRender_Visual* pSrc)
@@ -334,9 +334,9 @@ void FTreeVisual_PM::Load(const char* N, IReader* data, u32 dwFlags)
 	}
 }
 
-void FTreeVisual_PM::Render(float LOD, u32 phase)
+void FTreeVisual_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
-	inherited::Render(LOD, phase);
+	inherited::Render(cmd_list, LOD, phase);
 	int lod_id = last_lod;
 	if (LOD >= 0.f)
 	{
@@ -345,9 +345,9 @@ void FTreeVisual_PM::Render(float LOD, u32 phase)
 	}
 	VERIFY(lod_id>=0 && lod_id<int(pSWI->count));
 	FSlideWindow& SW = pSWI->sw[lod_id];
-	RCache.set_Geometry(rm_geom);
-	RCache.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
-	RCache.stat.r.s_flora.add(SW.num_verts);
+	cmd_list.set_Geometry(rm_geom);
+	cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
+	cmd_list.stat.r.s_flora.add(SW.num_verts);
 }
 
 void FTreeVisual_PM::Copy(dxRender_Visual* pSrc)

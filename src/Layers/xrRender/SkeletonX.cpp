@@ -56,7 +56,7 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 }
 
 //////////////////////////////////////////////////////////////////////
-void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
+void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
 {
 	xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
 	PROF_EVENT("CSkeletonX::_Render");
@@ -72,7 +72,7 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u
 
 			// Save prev m_W and save current m_W for the next frame
 			Parent->Matrix_Prev.set(Parent->Matrix_Temp);
-			Parent->Matrix_Temp.set(RCache.xforms.m_w);
+			Parent->Matrix_Temp.set(cmd_list.xforms.m_w);
 
 			// Save bone matrix to use in the next frame
 			for (u16 b = 0; b < Parent->LL_BoneCount(); b++)
@@ -89,37 +89,37 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u
 			// RM_SINGLE
 			Fmatrix Bone_Prev;
 			Bone_Prev.mul_43(Parent->Matrix_Prev, Parent->LL_GetBoneInstance(u16(RMS_boneid)).mRenderTransform_prev);
-			p_WV.mul_43(RCache.xforms.m_v_prev, Bone_Prev);
-			p_WVP.mul(RCache.xforms.m_p_prev, p_WV);
+			p_WV.mul_43(cmd_list.xforms.m_v_prev, Bone_Prev);
+			p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
 		}
 		else
 		{
 			// RM_SKINNING_1B ~ RM_SKINNING_4B
-			p_WV.mul_43(RCache.xforms.m_v_prev, Parent->Matrix_Prev);
-			p_WVP.mul(RCache.xforms.m_p_prev, p_WV);
+			p_WV.mul_43(cmd_list.xforms.m_v_prev, Parent->Matrix_Prev);
+			p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
 		}
 
-		RCache.set_c("m_wvp_prev", p_WVP); // Apply prev matrix
+		cmd_list.set_c("m_wvp_prev", p_WVP); // Apply prev matrix
 	}
 #endif
 
-	RCache.stat.r.s_dynamic.add(vCount);
+	cmd_list.stat.r.s_dynamic.add(vCount);
 	switch (RenderMode)
 	{
 	case RM_SKINNING_SOFT:
-		_Render_soft(hGeom, vCount, iOffset, pCount);
-		RCache.stat.r.s_dynamic_sw.add(vCount);
+		_Render_soft(cmd_list, hGeom, vCount, iOffset, pCount);
+		cmd_list.stat.r.s_dynamic_sw.add(vCount);
 		break;
 	case RM_SINGLE:
 		{
 			PROF_EVENT("RM_SINGLE");
 			Fmatrix W;
-			W.mul_43(RCache.xforms.m_w, Parent->LL_GetTransform_R(u16(RMS_boneid)));
-			RCache.set_xform_world(W);
+			W.mul_43(cmd_list.xforms.m_w, Parent->LL_GetTransform_R(u16(RMS_boneid)));
+			cmd_list.set_xform_world(W);
 			//
-			RCache.set_Geometry(hGeom);
-			RCache.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
-			RCache.stat.r.s_dynamic_inst.add(vCount);
+			cmd_list.set_Geometry(hGeom);
+			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
+			cmd_list.stat.r.s_dynamic_inst.add(vCount);
 		}
 		break;
 	case RM_SKINNING_1B:
@@ -129,8 +129,8 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u
 		{
 			PROF_EVENT("RM_SKINNING");
 			// Transfer matrices ( current and previous )
-			R_constant* array = RCache.get_c(s_bones_array_const);
-			R_constant* array_prev = phase == RImplementation.PHASE_NORMAL ? RCache.get_c(s_bones_array_prev_const) : array;
+			R_constant* array = cmd_list.get_c(s_bones_array_const);
+			R_constant* array_prev = phase == RImplementation.PHASE_NORMAL ? cmd_list.get_c(s_bones_array_prev_const) : array;
 
 			{
 				PROF_EVENT("SEND_MATRICES");
@@ -139,9 +139,9 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u
 				{
 					Fmatrix& M = Parent->LL_GetTransform_R(u16(mid));
 					u32 id = mid * 3;
-					RCache.set_ca(&*array, id + 0, M._11, M._21, M._31, M._41);
-					RCache.set_ca(&*array, id + 1, M._12, M._22, M._32, M._42);
-					RCache.set_ca(&*array, id + 2, M._13, M._23, M._33, M._43);
+					cmd_list.set_ca(&*array, id + 0, M._11, M._21, M._31, M._41);
+					cmd_list.set_ca(&*array, id + 1, M._12, M._22, M._32, M._42);
+					cmd_list.set_ca(&*array, id + 2, M._13, M._23, M._33, M._43);
 
 #ifdef USE_DX11
 					if (phase == RImplementation.PHASE_NORMAL)
@@ -150,9 +150,9 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u
 						{
 							// Save previous transform
 							Fmatrix& Mprev = Parent->LL_GetBoneInstance(u16(mid)).mRenderTransform_prev;
-							RCache.set_ca(&*array_prev, id + 0, Mprev._11, Mprev._21, Mprev._31, Mprev._41);
-							RCache.set_ca(&*array_prev, id + 1, Mprev._12, Mprev._22, Mprev._32, Mprev._42);
-							RCache.set_ca(&*array_prev, id + 2, Mprev._13, Mprev._23, Mprev._33, Mprev._43);
+							cmd_list.set_ca(&*array_prev, id + 0, Mprev._11, Mprev._21, Mprev._31, Mprev._41);
+							cmd_list.set_ca(&*array_prev, id + 1, Mprev._12, Mprev._22, Mprev._32, Mprev._42);
+							cmd_list.set_ca(&*array_prev, id + 2, Mprev._13, Mprev._23, Mprev._33, Mprev._43);
 						}
 					}
 #endif
@@ -160,22 +160,22 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u
 			}
 
 			// render
-			RCache.set_Geometry(hGeom);
-			RCache.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
+			cmd_list.set_Geometry(hGeom);
+			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
 			if (RM_SKINNING_1B == RenderMode)
-				RCache.stat.r.s_dynamic_1B.add(vCount);
+				cmd_list.stat.r.s_dynamic_1B.add(vCount);
 			else if (RM_SKINNING_2B == RenderMode)
-				RCache.stat.r.s_dynamic_2B.add(vCount);
+				cmd_list.stat.r.s_dynamic_2B.add(vCount);
 			else if (RM_SKINNING_3B == RenderMode)
-				RCache.stat.r.s_dynamic_3B.add(vCount);
+				cmd_list.stat.r.s_dynamic_3B.add(vCount);
 			else if (RM_SKINNING_4B == RenderMode)
-				RCache.stat.r.s_dynamic_4B.add(vCount);
+				cmd_list.stat.r.s_dynamic_4B.add(vCount);
 		}
 		break;
 	}
 }
 
-void CSkeletonX::_Render_soft(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
+void CSkeletonX::_Render_soft(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 {
 	PROF_EVENT("CSkeletonX::_Render_soft");
 	u32 vOffset = cache_vOffset;
@@ -232,8 +232,8 @@ void CSkeletonX::_Render_soft(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCou
 		_VS.Unlock(vCount, hGeom->vb_stride);
 	}
 
-	RCache.set_Geometry(hGeom);
-	RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, vCount, iOffset, pCount);
+	cmd_list.set_Geometry(hGeom);
+	cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, vCount, iOffset, pCount);
 }
 
 void CSkeletonX::_Load(const char* N, IReader* data, u32& dwVertCount)

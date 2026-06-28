@@ -91,7 +91,7 @@ void dx103DFluidVolume::Load(LPCSTR N, IReader* data, u32 dwFlags)
 	*/
 }
 
-void dx103DFluidVolume::Render(float LOD, u32 phase) // LOD - Level Of Detail  [0.0f - min, 1.0f - max], Ignored ?
+void dx103DFluidVolume::Render(CBackend& cmd_list, float LOD, u32 phase) // LOD - Level Of Detail  [0.0f - min, 1.0f - max], Ignored ?
 {
 	//	Render debug box
 	//	Do it BEFORE update since update resets shaders and other pipeline settings
@@ -174,11 +174,11 @@ void dx103DFluidVolume::Render(float LOD, u32 phase) // LOD - Level Of Detail  [
 		pv++;
 	}
 
-	RCache.set_xform_world(m_FluidData.GetTransform());
+	cmd_list.set_xform_world(m_FluidData.GetTransform());
 
 	dwCount = u32(pv - pv_start);
 	dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, m_Geom->vb_stride);
-	RCache.set_Geometry(m_Geom);
+	cmd_list.set_Geometry(m_Geom);
 
 	//RCache.Render(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);
 
@@ -187,7 +187,7 @@ void dx103DFluidVolume::Render(float LOD, u32 phase) // LOD - Level Of Detail  [
 	int iObstNum = Obstacles.size();
 	for (int i = 0; i < iObstNum; ++i)
 	{
-		RCache.set_xform_world(Obstacles[i]);
+		cmd_list.set_xform_world(Obstacles[i]);
 		//RCache.Render(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);
 	}
 
