@@ -612,16 +612,6 @@ void CRenderTarget::accum_volumetric(light* L)
 		//HW.pDevice->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
 		RCache.set_ClipPlanes(FALSE, (Fmatrix *)0, 0);
 	}
-	/*
-		// blend-copy
-		if (!RImplementation.o.fp16_blend)	{
-			u_setrt						(rt_Accumulator,NULL,NULL,HW.pBaseZB);
-			RCache.set_Element			(s_accum_mask->E[SE_MASK_ACCUM_VOL]	);
-			RCache.set_c				("m_texgen",		m_Texgen);
-			RCache.set_c				("m_texgen_J",		m_Texgen_J	);
-			draw_volume					(L);
-		}
-	*/
 	//CHK_DX		(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
 	RCache.set_Scissor(0);
 }

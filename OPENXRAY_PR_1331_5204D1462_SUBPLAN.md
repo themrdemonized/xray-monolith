@@ -245,6 +245,8 @@ Prerequisite slice completed before this sub-phase:
 - Added `CRenderTarget::u_setrt(CBackend& cmd_list, ...)` overloads for local R3/R4 render targets.
 - Removed the old `u_setrt(...)` overloads without `CBackend&`, so render-target setup now has to name the backend explicitly.
 - Immediate paths should pass `RCache`; command-list-aware paths should pass their local `cmd_list`.
+- `CHudInitializer` now requires `CBackend&` and writes HUD/camera/default xforms into that backend instead of calling the global render-device cache xform helpers.
+- Current call sites intentionally pass `RCache`; replacing those with the graph `cmd_list` belongs to Sub-Phase 6 together with the rest of dsgraph render-path conversion.
 - This intentionally does not convert the full render-target API yet; it only gives dsgraph/HUD paths a command-list-aware target setup entry point for Sub-Phase 6 while preventing new implicit immediate-backend call sites.
 
 Goal: make all dsgraph queue rendering consistently use `CDSGraphManager::cmd_list`.
