@@ -59,7 +59,12 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)
 {
-	RCache.set_xform_world(Fidentity);
+	// Shadow-map phases still set render targets, depth state, culling, and
+	// cascade matrices through RCache in phase_smap_direct(). Keep their draws
+	// on the same backend until the shadow target phases are command-list aware.
+	CBackend& render_backend = (i_phase == IRender_interface::PHASE_SMAP) ? RCache : cmd_list;
+
+	render_backend.set_xform_world(Fidentity);
 
 	for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
 	{
@@ -103,14 +108,14 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
                 if (packet.pState != pState)
                 {
                     pState = packet.pState;
-                    RCache.set_States(pState);
+                    render_backend.set_States(pState);
                 }
 
 #if defined(USE_DX10) || defined(USE_DX11)
                 if (packet.pGS != pGS)
                 {
                     pGS = packet.pGS;
-                    RCache.set_GS(pGS);
+                    render_backend.set_GS(pGS);
                 }
 #endif
 
@@ -118,12 +123,12 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
                 if (packet.pHS != pHS)
                 {
                     pHS = packet.pHS;
-                    RCache.set_HS(pHS);
+                    render_backend.set_HS(pHS);
                 }
                 if (packet.pDS != pDS)
                 {
                     pDS = packet.pDS;
-                    RCache.set_DS(pDS);
+                    render_backend.set_DS(pDS);
                 }
 #endif
             }
@@ -132,44 +137,41 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
             if (packet.pVS != pVS)
             {
                 pVS = packet.pVS;
-                RCache.set_VS(pVS);
+                render_backend.set_VS(pVS);
             }
 
             if (packet.pPS != pPS)
             {
                 pPS = packet.pPS;
-                RCache.set_PS(pPS);
+                render_backend.set_PS(pPS);
             }
 
             if (packet.pCS != pCS)
             {
                 pCS = packet.pCS;
-                RCache.set_Constants(pCS);
+                render_backend.set_Constants(pCS);
             }
 
             if (packet.pTextures != pTextures)
             {
                 pTextures = packet.pTextures;
-                RCache.set_Textures(pTextures);
-                RCache.apply_lmaterial();
+                render_backend.set_Textures(pTextures);
+                render_backend.apply_lmaterial();
             }
 
 			auto& item = packet.item;
 			if (!static_geometry)
 			{
-				RCache.set_xform_world(*item.pMatrix);
-				RImplementation.apply_object(RCache, item.pObject);
-				RCache.apply_lmaterial();
+				render_backend.set_xform_world(*item.pMatrix);
+				RImplementation.apply_object(render_backend, item.pObject);
+				render_backend.apply_lmaterial();
 			}
 
 			float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
 #ifdef USE_DX11
-			RCache.LOD.set_LOD(LOD);
+			render_backend.LOD.set_LOD(LOD);
 #endif
-			// Sub-Phase 5 only makes visuals backend-aware. This queue still binds
-			// shaders, constants, textures, LOD, and object state on RCache; drawing
-			// with cmd_list here leaves it without an input signature.
-			item.pVisual->Render(RCache, LOD, i_phase);
+			item.pVisual->Render(render_backend, LOD, i_phase);
 		}
 
 		if (_clear)
@@ -182,31 +184,31 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 void CDSGraphManager::r_dsgraph_render_hud()
 {
 	PROF_EVENT("r_dsgraph_render_hud");
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
 	// Rendering
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUD);
 
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 
 #if defined(USE_DX11) //  Redotix99: for 3D Shader Based Scopes 		
 	if (scope_3D_fake_enabled)
 	{
-		RCache.set_RT(RImplementation.Target->rt_ssfx_temp->pRT, 3); // Render scope_3D to any buffer
+		cmd_list.set_RT(RImplementation.Target->rt_ssfx_temp->pRT, 3); // Render scope_3D to any buffer
 
 		r_dsgraph_render_graph_sorted(RGraph.mapScopeHUD);
 
 		if (!RImplementation.o.ssfx_motionvectors)
-			RCache.set_RT(NULL, 3);
+			cmd_list.set_RT(NULL, 3);
 		else
-			RCache.set_RT(RImplementation.Target->rt_ssfx_motion_vectors->pRT, 3);
+			cmd_list.set_RT(RImplementation.Target->rt_ssfx_motion_vectors->pRT, 3);
 	}
 #endif
 
 	if (RGraph.mapCamAttached.size())
 	{
-		RImplementation.rmNear(RCache);
+		RImplementation.rmNear(cmd_list);
 
 		// Change projection
 		initializer.SetCamMode();
@@ -214,18 +216,18 @@ void CDSGraphManager::r_dsgraph_render_hud()
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttached);
 
-		RImplementation.rmNormal(RCache);
+		RImplementation.rmNormal(cmd_list);
 	}
 }
 
 void CDSGraphManager::r_dsgraph_render_hud_ui()
 {
 	PROF_EVENT("r_dsgraph_render_hud_ui");
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	g_hud->RenderActiveItemUI();
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 }
 
 void CDSGraphManager::r_dsgraph_render_cam_ui()
@@ -233,12 +235,12 @@ void CDSGraphManager::r_dsgraph_render_cam_ui()
 	PROF_EVENT("r_dsgraph_render_cam_ui");
 
 	// Change projection
-	CHudInitializer initializer(RCache, 2);
+	CHudInitializer initializer(cmd_list, 2);
 	
 	// Rendering
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	g_hud->RenderCamAttachedUI();
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -258,13 +260,13 @@ void CDSGraphManager::r_dsgraph_render_sorted(bool render_hud)
 	// Camera Script Attachments
 	if (RGraph.mapCamAttachedSorted.Sorted.size())
 	{
-		RImplementation.rmNear(RCache);
+		RImplementation.rmNear(cmd_list);
 		// Change projection
-		CHudInitializer initializer(RCache, 2);
+		CHudInitializer initializer(cmd_list, 2);
 
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
-		RImplementation.rmNormal(RCache);
+		RImplementation.rmNormal(cmd_list);
 	}
 }
 
@@ -283,12 +285,12 @@ void CDSGraphManager::r_dsgraph_capture_hud()
 void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shader Based Scopes 	
 {
 	// Change projection
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
 	// Rendering
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapScopeHUDSorted, true);
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 }
 #endif
 
@@ -298,11 +300,11 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 #if	RENDER==R_R4
 	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
 #endif
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, true);
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -315,15 +317,15 @@ void CDSGraphManager::r_dsgraph_render_emissive(bool clear, bool renderHUD)
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Emissive, clear);
 	
 	//	HACK: Calculate this only once
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Emissive, clear);
 	
 	if (renderHUD)
 		r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, false);
 
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 #endif
 }
 
@@ -337,19 +339,19 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 		dxRender_Visual* V = N.pVisual;
 		VERIFY(V);
 
-		RCache.set_Shader(RImplementation.Target->s_ssfx_water_ssr);
+		cmd_list.set_Shader(RImplementation.Target->s_ssfx_water_ssr);
 
-		RCache.set_xform_world(*N.pMatrix);
-		RImplementation.apply_object(RCache, N.pObject);
-		RCache.apply_lmaterial();
+		cmd_list.set_xform_world(*N.pMatrix);
+		RImplementation.apply_object(cmd_list, N.pObject);
+		cmd_list.apply_lmaterial();
 
-		RCache.set_c("cam_pos", RImplementation.Target->Position_previous.x, RImplementation.Target->Position_previous.y, RImplementation.Target->Position_previous.z, 0.0f);
+		cmd_list.set_c("cam_pos", RImplementation.Target->Position_previous.x, RImplementation.Target->Position_previous.y, RImplementation.Target->Position_previous.z, 0.0f);
 
 		// Previous matrix data
-		RCache.set_c("m_current", RImplementation.Target->Matrix_current);
-		RCache.set_c("m_previous", RImplementation.Target->Matrix_previous);
+		cmd_list.set_c("m_current", RImplementation.Target->Matrix_current);
+		cmd_list.set_c("m_previous", RImplementation.Target->Matrix_previous);
 
-		V->Render(RCache, calcLOD(N.ssa, V->vis.sphere.R), i_phase);
+		V->Render(cmd_list, calcLOD(N.ssa, V->vis.sphere.R), i_phase);
 	}
 #endif
 }
@@ -366,20 +368,20 @@ void CDSGraphManager::r_dsgraph_render_water()
 #ifdef USE_DX11
 		if (RImplementation.o.ssfx_water)
 		{
-			RCache.set_Shader(RImplementation.Target->s_ssfx_water);
+			cmd_list.set_Shader(RImplementation.Target->s_ssfx_water);
 		}
 #endif
 
-		RCache.set_xform_world(*N.pMatrix);
-		RImplementation.apply_object(RCache, N.pObject);
-		RCache.apply_lmaterial();
+		cmd_list.set_xform_world(*N.pMatrix);
+		RImplementation.apply_object(cmd_list, N.pObject);
+		cmd_list.apply_lmaterial();
 
 		// Wind settings
 		float WindDir = g_pGamePersistent->Environment().CurrentEnv->wind_direction;
 		float WindVel = g_pGamePersistent->Environment().CurrentEnv->wind_velocity;
-		RCache.set_c("wind_setup", WindDir, WindVel, 0, 0);
+		cmd_list.set_c("wind_setup", WindDir, WindVel, 0, 0);
 
-		V->Render(RCache, calcLOD(N.ssa, V->vis.sphere.R), i_phase);
+		V->Render(cmd_list, calcLOD(N.ssa, V->vis.sphere.R), i_phase);
 	}
 	RGraph.mapWater.clear();
 }
@@ -394,11 +396,11 @@ void CDSGraphManager::r_dsgraph_render_wmarks()
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Wmark);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Wmark);
 	//	HACK: Calculate this only once
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Wmark);
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 #endif
 }
 
@@ -411,11 +413,11 @@ void CDSGraphManager::r_dsgraph_render_distort()
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Distort, true);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Distort, true);
 	//	HACK: Calculate this only once
-	CHudInitializer initializer(RCache, true);
+	CHudInitializer initializer(cmd_list, true);
 
-	RImplementation.rmNear(RCache);
+	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Distort);
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 }
 
 #include"LightTrack.h"

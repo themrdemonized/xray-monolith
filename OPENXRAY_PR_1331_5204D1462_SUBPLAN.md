@@ -238,7 +238,7 @@ Validation:
 
 ## Sub-Phase 6 - Dsgraph Render Paths Use Their `cmd_list`
 
-Status: not implemented locally. Minimal target API prerequisite is complete locally.
+Status: complete locally.
 
 Prerequisite slice completed before this sub-phase:
 
@@ -249,7 +249,7 @@ Prerequisite slice completed before this sub-phase:
 - Current call sites intentionally pass `RCache`; replacing those with the graph `cmd_list` belongs to Sub-Phase 6 together with the rest of dsgraph render-path conversion.
 - This intentionally does not convert the full render-target API yet; it only gives dsgraph/HUD paths a command-list-aware target setup entry point for Sub-Phase 6 while preventing new implicit immediate-backend call sites.
 
-Goal: make all dsgraph queue rendering consistently use `CDSGraphManager::cmd_list`.
+Goal: make dsgraph queue rendering use `CDSGraphManager::cmd_list`, except for shadow-map draws whose target setup still lives on `RCache`.
 
 Tasks:
 
@@ -260,9 +260,20 @@ Tasks:
 - Pass `cmd_list` into visual `Render`.
 - Ensure temporary comments about internal `RCache` use are removed only once the call chain is truly converted.
 
+Local result:
+
+- `r_dsgraph_render_graph()` now binds packet state, shaders, constants, textures, object transforms, object lighting, LOD, and visual draws through `CDSGraphManager::cmd_list` for normal phases.
+- `PHASE_SMAP` temporarily stays on `RCache` because `phase_smap_direct()` / `phase_smap_direct_tsh()` still set render targets, depth state, culling, and cascade matrices on `RCache`; moving shadow draws to `cmd_list` before those target phases are ported produces broken shadows.
+- Sorted, HUD, camera-attached, emissive, wallmark, distort, water, SSR water, and LOD impostor render wrappers now use `cmd_list` for their local render state.
+- Dsgraph HUD/camera projection setup now constructs `CHudInitializer(cmd_list, ...)`.
+- Dsgraph near/normal mode switches now call `RImplementation.rmNear(cmd_list)` / `RImplementation.rmNormal(cmd_list)`.
+- The temporary Sub-Phase 5 comment in `r_dsgraph_render_graph()` was replaced with the narrower `PHASE_SMAP` fallback comment.
+- Existing HUD UI calls such as `g_hud->RenderActiveItemUI()` and `g_hud->RenderCamAttachedUI()` are not converted here because their internals are not yet backend-aware; keep them in the later helper/API cleanup bucket.
+
 Validation:
 
 - `rg "RCache" src/Layers/xrRender/r__dsgraph_render.cpp src/Layers/xrRender/r__dsgraph_render_lods.cpp`
+  - Expected local hit: the intentional `PHASE_SMAP` fallback in `r_dsgraph_render_graph()`.
 - `rg "pVisual->Render\\(" src/Layers/xrRender/r__dsgraph_render*`
 - visual stability with `r2_mt_render 0`
 
