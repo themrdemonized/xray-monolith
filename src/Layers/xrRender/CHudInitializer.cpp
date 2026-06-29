@@ -11,7 +11,8 @@ void CHudInitializer::set(int setup)
 	mFullTransform_saved = Device.mFullTransform;
 }
 
-CHudInitializer::CHudInitializer(bool setup)
+CHudInitializer::CHudInitializer(CBackend& cmd_list_in, bool setup)
+	: cmd_list(cmd_list_in)
 {
 	set(setup);
 	if (!b_auto_setup) return;
@@ -19,7 +20,8 @@ CHudInitializer::CHudInitializer(bool setup)
 	SetHudMode();
 }
 
-CHudInitializer::CHudInitializer(int setup)
+CHudInitializer::CHudInitializer(CBackend& cmd_list_in, int setup)
+	: cmd_list(cmd_list_in)
 {
 	set(setup);
 	if (!b_auto_setup) return;
@@ -48,8 +50,10 @@ void CHudInitializer::SetHudMode()
 	Device.mProject.set(Device.mProjectHud);
 	Device.mFullTransform.set(Device.mFullTransformHud);
 
-	Device.m_pRender->SetCacheXform(Device.mView, Device.mProject);
-	Device.m_pRender->SetCacheXform_prev(Device.mViewHud_prev, Device.mProjectHud_prev);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
+	cmd_list.set_xform_view_prev(Device.mViewHud_prev);
+	cmd_list.set_xform_project_prev(Device.mProjectHud_prev);
 }
 
 void CHudInitializer::SetCamMode()
@@ -58,8 +62,10 @@ void CHudInitializer::SetCamMode()
 	Device.mProject.set(Device.mProjectCam);
 	Device.mFullTransform.set(Device.mFullTransformCam);
 
-	Device.m_pRender->SetCacheXform(Device.mView, Device.mProject);
-	Device.m_pRender->SetCacheXform_prev(Device.mViewCam_prev, Device.mProjectCam_prev);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
+	cmd_list.set_xform_view_prev(Device.mViewCam_prev);
+	cmd_list.set_xform_project_prev(Device.mProjectCam_prev);
 }
 
 void CHudInitializer::SetDefaultMode()
@@ -68,6 +74,8 @@ void CHudInitializer::SetDefaultMode()
 	Device.mProject.set(mProject_saved);
 	Device.mFullTransform.set(mFullTransform_saved);
 
-	Device.m_pRender->SetCacheXform(Device.mView, Device.mProject);
-	Device.m_pRender->SetCacheXform_prev(Device.mView_prev, Device.mProject_prev);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
+	cmd_list.set_xform_view_prev(Device.mView_prev);
+	cmd_list.set_xform_project_prev(Device.mProject_prev);
 }

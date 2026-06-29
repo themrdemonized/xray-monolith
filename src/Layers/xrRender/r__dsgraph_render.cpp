@@ -182,7 +182,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 void CDSGraphManager::r_dsgraph_render_hud()
 {
 	PROF_EVENT("r_dsgraph_render_hud");
-	CHudInitializer initializer(true);
+	CHudInitializer initializer(RCache, true);
 
 	// Rendering
 	RImplementation.rmNear(RCache);
@@ -221,7 +221,7 @@ void CDSGraphManager::r_dsgraph_render_hud()
 void CDSGraphManager::r_dsgraph_render_hud_ui()
 {
 	PROF_EVENT("r_dsgraph_render_hud_ui");
-	CHudInitializer initializer(true);
+	CHudInitializer initializer(RCache, true);
 
 	RImplementation.rmNear(RCache);
 	g_hud->RenderActiveItemUI();
@@ -233,7 +233,7 @@ void CDSGraphManager::r_dsgraph_render_cam_ui()
 	PROF_EVENT("r_dsgraph_render_cam_ui");
 
 	// Change projection
-	CHudInitializer initializer(2);
+	CHudInitializer initializer(RCache, 2);
 	
 	// Rendering
 	RImplementation.rmNear(RCache);
@@ -260,7 +260,7 @@ void CDSGraphManager::r_dsgraph_render_sorted(bool render_hud)
 	{
 		RImplementation.rmNear(RCache);
 		// Change projection
-		CHudInitializer initializer(2);
+		CHudInitializer initializer(RCache, 2);
 
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
@@ -283,7 +283,7 @@ void CDSGraphManager::r_dsgraph_capture_hud()
 void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shader Based Scopes 	
 {
 	// Change projection
-	CHudInitializer initializer(true);
+	CHudInitializer initializer(RCache, true);
 
 	// Rendering
 	RImplementation.rmNear(RCache);
@@ -298,7 +298,7 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 #if	RENDER==R_R4
 	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
 #endif
-	CHudInitializer initializer(true);
+	CHudInitializer initializer(RCache, true);
 
 	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, true);
@@ -315,7 +315,7 @@ void CDSGraphManager::r_dsgraph_render_emissive(bool clear, bool renderHUD)
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Emissive, clear);
 	
 	//	HACK: Calculate this only once
-	CHudInitializer initializer(true);
+	CHudInitializer initializer(RCache, true);
 
 	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Emissive, clear);
@@ -394,7 +394,7 @@ void CDSGraphManager::r_dsgraph_render_wmarks()
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Wmark);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Wmark);
 	//	HACK: Calculate this only once
-	CHudInitializer initalizer(true);
+	CHudInitializer initializer(RCache, true);
 
 	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Wmark);
@@ -411,7 +411,7 @@ void CDSGraphManager::r_dsgraph_render_distort()
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Distort, true);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Distort, true);
 	//	HACK: Calculate this only once
-	CHudInitializer initalizer(true);
+	CHudInitializer initializer(RCache, true);
 
 	RImplementation.rmNear(RCache);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Distort);

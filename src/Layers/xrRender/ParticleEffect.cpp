@@ -678,7 +678,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 			if (dwCount)
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(false);
+				CHudInitializer initalizer(RCache, false);
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
@@ -842,7 +842,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 			if (dwCount)    
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(false);
+				CHudInitializer initalizer(RCache, false);
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
