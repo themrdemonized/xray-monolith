@@ -133,13 +133,13 @@ void CRenderTarget::phase_combine()
 	{
 		RCache.ClearRT(rt_Generic_0->pRT, ColorRGBA);
 		RCache.ClearRT(rt_Generic_1->pRT, ColorRGBA);
-		u_setrt(rt_Generic_0, rt_Generic_1, rt_Heat, HW.pBaseZB);	//--DSR-- HeatVision
+		u_setrt(RCache, rt_Generic_0, rt_Generic_1, rt_Heat, HW.pBaseZB);	//--DSR-- HeatVision
 	}
 	else
 	{
 		RCache.ClearRT(rt_Generic_0_r->pRT, ColorRGBA);
 		RCache.ClearRT(rt_Generic_1_r->pRT, ColorRGBA);
-		u_setrt(rt_Generic_0_r, rt_Generic_1_r, rt_Heat, RImplementation.Target->rt_MSAADepth->pZRT);	//--DSR-- HeatVision
+		u_setrt(RCache, rt_Generic_0_r, rt_Generic_1_r, rt_Heat, RImplementation.Target->rt_MSAADepth->pZRT);	//--DSR-- HeatVision
 	}
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -348,9 +348,9 @@ void CRenderTarget::phase_combine()
 		RCache.ClearRT(rt_ssfx_temp2->pRT, ColorRGBA);
 
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_ssfx_temp, 0, 0, 0);
+			u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
 		else
-			u_setrt(rt_ssfx_temp, 0, 0, 0);
+			u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
 
 		float w = float(Device.dwWidth);
 		float h = float(Device.dwHeight);
@@ -376,9 +376,9 @@ void CRenderTarget::phase_combine()
 	}
 
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Generic_0, 0, 0, HW.pBaseZB);
+		u_setrt(RCache, rt_Generic_0, 0, 0, HW.pBaseZB);
 	else
-		u_setrt(rt_Generic_0_r, 0, 0, rt_MSAADepth->pZRT);
+		u_setrt(RCache, rt_Generic_0_r, 0, 0, rt_MSAADepth->pZRT);
 
 	// Final water rendering ( All the code above can be omitted if the Water module isn't installed )
 	RCache.set_xform_world(Fidentity);
@@ -390,9 +390,9 @@ void CRenderTarget::phase_combine()
 			phase_ssfx_rain(); // Render a small color buffer to do the refraction and more
 
 			if (!RImplementation.o.dx10_msaa)
-				u_setrt(rt_Generic_0, 0, rt_ssfx_motion_vectors, HW.pBaseZB);
+				u_setrt(RCache, rt_Generic_0, 0, rt_ssfx_motion_vectors, HW.pBaseZB);
 			else
-				u_setrt(rt_Generic_0_r, 0, rt_ssfx_motion_vectors, rt_MSAADepth->pZRT);
+				u_setrt(RCache, rt_Generic_0_r, 0, rt_ssfx_motion_vectors, rt_MSAADepth->pZRT);
 		}
 
 		g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
@@ -416,9 +416,9 @@ void CRenderTarget::phase_combine()
 
 		//--DSR-- HeatVision_start
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Generic_0, rt_Heat, rt_ssfx_motion_vectors, HW.pBaseZB); // LDR RT
+			u_setrt(RCache, rt_Generic_0, rt_Heat, rt_ssfx_motion_vectors, HW.pBaseZB); // LDR RT
 		else
-			u_setrt(rt_Generic_0_r, rt_Heat, rt_ssfx_motion_vectors, RImplementation.Target->rt_MSAADepth->pZRT); // LDR RT
+			u_setrt(RCache, rt_Generic_0_r, rt_Heat, rt_ssfx_motion_vectors, RImplementation.Target->rt_MSAADepth->pZRT); // LDR RT
 		//--DSR-- HeatVision_end
 
 		RCache.set_CullMode(CULL_CCW);
@@ -459,7 +459,7 @@ void CRenderTarget::phase_combine()
 	phase_bloom(); // HDR RT invalidated here
 
 	//RImplementation.rmNormal();
-	//u_setrt(rt_Generic_1,0,0,HW.pBaseZB);
+	//u_setrt(RCache, rt_Generic_1,0,0,HW.pBaseZB);
 
 	// Distortion filter
 	BOOL bDistort = RImplementation.o.distortion_enabled; // This can be modified
@@ -477,12 +477,12 @@ void CRenderTarget::phase_combine()
 			FLOAT ColorRGBA[4] = {127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f};
 			if (!RImplementation.o.dx10_msaa)
 			{
-				u_setrt(rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
+				u_setrt(RCache, rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
 				RCache.ClearRT(rt_Generic_1->pRT, ColorRGBA);
 			}
 			else
 			{
-				u_setrt(rt_Generic_1_r, 0, 0, RImplementation.Target->rt_MSAADepth->pZRT);
+				u_setrt(RCache, rt_Generic_1_r, 0, 0, RImplementation.Target->rt_MSAADepth->pZRT);
 				// Now RT is a distortion mask
 				RCache.ClearRT(rt_Generic_1_r->pRT, ColorRGBA);
 			}
@@ -601,13 +601,13 @@ void CRenderTarget::phase_combine()
 	// Combine everything + perform AA
 	if (RImplementation.o.dx10_msaa)
 	{
-		if (PP_Complex) u_setrt(rt_Generic, 0, 0, HW.pBaseZB); // LDR RT
-		else u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+		if (PP_Complex) u_setrt(RCache, rt_Generic, 0, 0, HW.pBaseZB); // LDR RT
+		else u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	}
 	else
 	{
-		if (PP_Complex) u_setrt(rt_Color, 0, 0, HW.pBaseZB); // LDR RT
-		else u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+		if (PP_Complex) u_setrt(RCache, rt_Color, 0, 0, HW.pBaseZB); // LDR RT
+		else u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	}
 	//. u_setrt				( Device.dwWidth,Device.dwHeight,HW.pBaseRT,NULL,NULL,HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
@@ -866,9 +866,9 @@ void CRenderTarget::phase_wallmarks()
 	RCache.set_RT(NULL, 2);
 	RCache.set_RT(NULL, 1);
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Color,NULL,NULL, HW.pBaseZB);
+		u_setrt(RCache, rt_Color,NULL,NULL, HW.pBaseZB);
 	else
-		u_setrt(rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
+		u_setrt(RCache, rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
 	// Stencil	- draw only where stencil >= 0x1
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
 	RCache.set_CullMode(CULL_CCW);
@@ -883,11 +883,11 @@ void CRenderTarget::phase_combine_volumetric()
 
 	//	TODO: DX10: Remove half pixel offset here
 
-	//u_setrt(rt_Generic_0,0,0,HW.pBaseZB );			// LDR RT
+	//u_setrt(RCache, rt_Generic_0,0,0,HW.pBaseZB );			// LDR RT
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Generic_0, rt_Generic_1, 0, HW.pBaseZB);
+		u_setrt(RCache, rt_Generic_0, rt_Generic_1, 0, HW.pBaseZB);
 	else
-		u_setrt(rt_Generic_0_r, rt_Generic_1_r, 0, RImplementation.Target->rt_MSAADepth->pZRT);
+		u_setrt(RCache, rt_Generic_0_r, rt_Generic_1_r, 0, RImplementation.Target->rt_MSAADepth->pZRT);
 	//	Sets limits to both render targets
 	RCache.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 	{

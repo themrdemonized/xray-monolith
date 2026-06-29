@@ -238,7 +238,14 @@ Validation:
 
 ## Sub-Phase 6 - Dsgraph Render Paths Use Their `cmd_list`
 
-Status: not implemented locally.
+Status: not implemented locally. Minimal target API prerequisite is complete locally.
+
+Prerequisite slice completed before this sub-phase:
+
+- Added `CRenderTarget::u_setrt(CBackend& cmd_list, ...)` overloads for local R3/R4 render targets.
+- Removed the old `u_setrt(...)` overloads without `CBackend&`, so render-target setup now has to name the backend explicitly.
+- Immediate paths should pass `RCache`; command-list-aware paths should pass their local `cmd_list`.
+- This intentionally does not convert the full render-target API yet; it only gives dsgraph/HUD paths a command-list-aware target setup entry point for Sub-Phase 6 while preventing new implicit immediate-backend call sites.
 
 Goal: make all dsgraph queue rendering consistently use `CDSGraphManager::cmd_list`.
 
@@ -394,12 +401,13 @@ Validation:
 3. Sub-Phase 3: texture binding ownership.
 4. Sub-Phase 4: state manager plumbing.
 5. Sub-Phase 5: visual render API.
-6. Sub-Phase 6: dsgraph render paths.
-7. Sub-Phase 7: detail/particle/light helper paths.
-8. Sub-Phase 8: render target API.
-9. Sub-Phase 9: main/sun/rain/lights call sites.
-10. Sub-Phase 10: device render lifecycle.
-11. Sub-Phase 11: serial stability gate.
+6. Minimal target API prerequisite for dsgraph `u_setrt(CBackend&, ...)`.
+7. Sub-Phase 6: dsgraph render paths.
+8. Sub-Phase 7: detail/particle/light helper paths.
+9. Sub-Phase 8: render target API.
+10. Sub-Phase 9: main/sun/rain/lights call sites.
+11. Sub-Phase 10: device render lifecycle.
+12. Sub-Phase 11: serial stability gate.
 
 ## Completion Criteria
 

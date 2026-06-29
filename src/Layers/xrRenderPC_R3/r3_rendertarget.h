@@ -11,6 +11,8 @@ class light;
 //	no less than 2
 #define	VOLUMETRIC_SLICES	100
 
+class CBackend;
+
 class CRenderTarget : public IRender_Target
 {
 private:
@@ -292,10 +294,11 @@ public:
 	void u_stencil_optimize(eStencilOptimizeMode eSOM = SO_Light);
 	void u_compute_texgen_screen(Fmatrix& dest);
 	void u_compute_texgen_jitter(Fmatrix& dest);
-	void u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, ID3DDepthStencilView* zb);
-	void u_setrt(const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb);
-	void u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
+	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3,
 	             ID3DDepthStencilView* zb);
+	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb);
+	void u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2,
+	             ID3DRenderTargetView* _3, ID3DDepthStencilView* zb);
 	void u_calc_tc_noise(Fvector2& p0, Fvector2& p1);
 	void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
 	BOOL u_need_PP();

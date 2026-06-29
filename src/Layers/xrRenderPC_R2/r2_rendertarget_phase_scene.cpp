@@ -5,7 +5,7 @@ void CRenderTarget::phase_scene_prepare()
 {
 	// Clear depth & stencil
 
-	u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
+	u_setrt(RCache, Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
 	CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL, 0x0, 1.0f, 0L));
 
 	//	Igor: for volumetric lights
@@ -21,8 +21,8 @@ void CRenderTarget::phase_scene_begin()
 		CHK_DX(HW.pDevice->SetSamplerState( i, D3DSAMP_MAXANISOTROPY, ps_r__tf_Anisotropic ));
 
 	// Targets, use accumulator for temporary storage
-	if (RImplementation.o.albedo_wo) u_setrt(rt_Position, rt_Normal, rt_Accumulator, HW.pBaseZB);
-	else u_setrt(rt_Position, rt_Normal, rt_Color, HW.pBaseZB);
+	if (RImplementation.o.albedo_wo) u_setrt(RCache, rt_Position, rt_Normal, rt_Accumulator, HW.pBaseZB);
+	else u_setrt(RCache, rt_Position, rt_Normal, rt_Color, HW.pBaseZB);
 
 	// Stencil - write 0x1 at pixel pos
 	RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
@@ -49,7 +49,7 @@ void CRenderTarget::phase_scene_end()
 	if (!RImplementation.o.albedo_wo) return;
 
 	// transfer from "rt_Accumulator" into "rt_Color"
-	u_setrt(rt_Color, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_Color, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	if (RImplementation.o.nvstencil) u_stencil_optimize(FALSE);
