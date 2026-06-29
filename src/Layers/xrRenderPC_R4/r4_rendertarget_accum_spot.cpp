@@ -227,9 +227,9 @@ void CRenderTarget::accum_spot(light* L)
 	if (!RImplementation.o.fp16_blend)
 	{
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Accumulator,NULL,NULL, HW.pBaseZB);
+			u_setrt(RCache, rt_Accumulator,NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
+			u_setrt(RCache, rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
 		RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
 		RCache.set_c("m_texgen", m_Texgen);
 		RCache.set_c("m_texgen_J", m_Texgen_J);
@@ -305,7 +305,7 @@ void CRenderTarget::accum_volumetric_lv(light* L)
 			RCache.ClearRT(rt_ssfx_volumetric->pRT, ColorRGBA);
 		}
 
-		u_setrt(rt_ssfx_volumetric, NULL, NULL, NULL);
+		u_setrt(RCache, rt_ssfx_volumetric, NULL, NULL, NULL);
 
 		RCache.set_Stencil(FALSE);
 		RCache.set_CullMode(CULL_NONE);
@@ -409,7 +409,7 @@ void CRenderTarget::accum_volumetric(light* L)
 			RCache.ClearRT(rt_ssfx_volumetric->pRT, ColorRGBA);
 		}
 
-		u_setrt(rt_ssfx_volumetric, NULL, NULL, NULL);
+		u_setrt(RCache, rt_ssfx_volumetric, NULL, NULL, NULL);
 
 		RCache.set_Stencil(FALSE);
 		RCache.set_CullMode(CULL_NONE);

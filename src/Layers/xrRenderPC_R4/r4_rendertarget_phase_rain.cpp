@@ -3,9 +3,9 @@
 void CRenderTarget::phase_rain()
 {
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Color,NULL,NULL, HW.pBaseZB);
+		u_setrt(RCache, rt_Color,NULL,NULL, HW.pBaseZB);
 	else
-		u_setrt(rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
+		u_setrt(RCache, rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
 	//u_setrt	(rt_Normal,NULL,NULL,HW.pBaseZB);
 	RImplementation.rmNormal(RCache);
 }
@@ -21,7 +21,7 @@ void CRenderTarget::phase_ssfx_rain()
 
 	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 8.0f, h / 8.0f);
 
-	u_setrt(rt_ssfx_rain, 0, 0, NULL);
+	u_setrt(RCache, rt_ssfx_rain, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 

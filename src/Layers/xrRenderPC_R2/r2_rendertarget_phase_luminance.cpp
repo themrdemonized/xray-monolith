@@ -29,7 +29,7 @@ void CRenderTarget::phase_luminance()
 	CHK_DX(HW.pDevice->SetRenderState (D3DRS_ZENABLE,FALSE));
 
 	// 000: Perform LUM-SAT, pass 0, 256x256 => 64x64
-	u_setrt(rt_LUM_64,NULL,NULL,NULL);
+	u_setrt(RCache, rt_LUM_64,NULL,NULL,NULL);
 	{
 		float ts = 64;
 		float _w = float(BLOOM_size_X);
@@ -78,7 +78,7 @@ void CRenderTarget::phase_luminance()
 	}
 
 	// 111: Perform LUM-SAT, pass 1, 64x64 => 8x8
-	u_setrt(rt_LUM_8,NULL,NULL,NULL);
+	u_setrt(RCache, rt_LUM_8,NULL,NULL,NULL);
 	{
 		// Build filter-kernel
 		float _ts = 8;
@@ -113,7 +113,7 @@ void CRenderTarget::phase_luminance()
 	}
 
 	// 222: Perform LUM-SAT, pass 2, 8x8 => 1x1
-	u_setrt(rt_LUM_pool[1],NULL,NULL,NULL);
+	u_setrt(RCache, rt_LUM_pool[1],NULL,NULL,NULL);
 	{
 		// Build filter-kernel
 		float _ts = 1;

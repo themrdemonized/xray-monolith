@@ -34,9 +34,9 @@ void CRenderTarget::phase_blur()
 	h = float(Device.dwHeight) * 0.5f;
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_blur_h_2, 0, 0, 0);
+	u_setrt(RCache, rt_blur_h_2, 0, 0, 0);
 #else
-	u_setrt(rt_blur_h_2, 0, 0, rt_blur_2_zb);
+	u_setrt(RCache, rt_blur_h_2, 0, 0, rt_blur_2_zb);
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -58,9 +58,9 @@ void CRenderTarget::phase_blur()
 	////Final blur
 	///////////////////////////////////////////////////////////////////////////////////
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_blur_2, 0, 0, 0);
+	u_setrt(RCache, rt_blur_2, 0, 0, 0);
 #else
-	u_setrt(rt_blur_2, 0, 0, rt_blur_2_zb);
+	u_setrt(RCache, rt_blur_2, 0, 0, rt_blur_2_zb);
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -85,9 +85,9 @@ void CRenderTarget::phase_blur()
 	h = float(Device.dwHeight) * 0.25f;
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_blur_h_4, 0, 0, 0);
+	u_setrt(RCache, rt_blur_h_4, 0, 0, 0);
 #else
-	u_setrt(rt_blur_h_4, 0, 0, rt_blur_4_zb);
+	u_setrt(RCache, rt_blur_h_4, 0, 0, rt_blur_4_zb);
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -109,9 +109,9 @@ void CRenderTarget::phase_blur()
 	////Final blur
 	///////////////////////////////////////////////////////////////////////////////////
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_blur_4, 0, 0, 0);
+	u_setrt(RCache, rt_blur_4, 0, 0, 0);
 #else
-	u_setrt(rt_blur_4, 0, 0, rt_blur_4_zb);
+	u_setrt(RCache, rt_blur_4, 0, 0, rt_blur_4_zb);
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -136,9 +136,9 @@ void CRenderTarget::phase_blur()
 	h = float(Device.dwHeight) * 0.125f;
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_blur_h_8, 0, 0, 0);
+	u_setrt(RCache, rt_blur_h_8, 0, 0, 0);
 #else
-	u_setrt(rt_blur_h_8, 0, 0, rt_blur_8_zb);
+	u_setrt(RCache, rt_blur_h_8, 0, 0, rt_blur_8_zb);
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -160,9 +160,9 @@ void CRenderTarget::phase_blur()
 	////Final blur
 	///////////////////////////////////////////////////////////////////////////////////
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_blur_8, 0, 0, 0);
+	u_setrt(RCache, rt_blur_8, 0, 0, 0);
 #else
-	u_setrt(rt_blur_8, 0, 0, rt_blur_8_zb);
+	u_setrt(RCache, rt_blur_8, 0, 0, rt_blur_8_zb);
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -204,7 +204,7 @@ void CRenderTarget::phase_ssfx_ssr()
 
 
 	// GLOSS /////////////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp3, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_ssfx_temp3, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -229,7 +229,7 @@ void CRenderTarget::phase_ssfx_ssr()
 	float scale_Y = h / ScaleFactor;
 
 	// SSR ///////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_ssfx, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -261,7 +261,7 @@ void CRenderTarget::phase_ssfx_ssr()
 	//if (ps_ssfx_ssr.y > 0 || ps_ssfx_ssr.x > 1.0)
 	{
 		// BLUR PHASE 1 //////////////////////////////////////////////////////////
-		u_setrt(rt_ssfx_temp, 0, 0, HW.pBaseZB);
+		u_setrt(RCache, rt_ssfx_temp, 0, 0, HW.pBaseZB);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -282,7 +282,7 @@ void CRenderTarget::phase_ssfx_ssr()
 
 
 		// BLUR PHASE 2 //////////////////////////////////////////////////////////
-		u_setrt(rt_ssfx_temp2, 0, 0, HW.pBaseZB);
+		u_setrt(RCache, rt_ssfx_temp2, 0, 0, HW.pBaseZB);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -310,9 +310,9 @@ void CRenderTarget::phase_ssfx_ssr()
 	p1.set(1.0f, 1.0f);
 
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
+		u_setrt(RCache, rt_Generic_0, nullptr, nullptr, nullptr);
 	else
-		u_setrt(rt_Generic_0_r, nullptr, nullptr, nullptr);
+		u_setrt(RCache, rt_Generic_0_r, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -372,7 +372,7 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	// BLUR ///////////////////////////////////////////////////////////////////
 	for (int b = 0; b < 4; b++)
 	{
-		u_setrt(*rt_VolBlur[b % 2], 0, 0, NULL);
+		u_setrt(RCache, *rt_VolBlur[b % 2], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -395,7 +395,7 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 	// COMBINE ////////////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_accum, 0, 0, NULL);
+	u_setrt(RCache, rt_ssfx_accum, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -435,7 +435,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 	if (ps_ssfx_water.y > 0)
 	{
 		// BLUR PHASE 1 //////////////////////////////////////////////////////////
-		u_setrt(rt_ssfx_temp2, 0, 0, NULL);
+		u_setrt(RCache, rt_ssfx_temp2, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -454,7 +454,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 		// BLUR PHASE 2 //////////////////////////////////////////////////////////
-		u_setrt(rt_ssfx_temp, 0, 0, NULL);
+		u_setrt(RCache, rt_ssfx_temp, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -477,7 +477,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 	{
 		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_temp2->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
 
-		u_setrt(rt_ssfx_temp, 0, 0, NULL);
+		u_setrt(RCache, rt_ssfx_temp, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -519,7 +519,7 @@ void CRenderTarget::phase_ssfx_water_waves()
 
 	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), 512, 512);
 
-	u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
+	u_setrt(RCache, rt_ssfx_water_waves, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -555,7 +555,7 @@ void CRenderTarget::phase_ssfx_sss()
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 
-	u_setrt(rt_ssfx, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -580,7 +580,7 @@ void CRenderTarget::phase_ssfx_sss()
 
 
 	// BLUR
-	u_setrt(rt_ssfx_temp, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx_temp, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -603,7 +603,7 @@ void CRenderTarget::phase_ssfx_sss()
 
 
 	// BLUR
-	u_setrt(rt_ssfx_temp2, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx_temp2, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -659,7 +659,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 
-	u_setrt(rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -865,7 +865,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 	// SSS Ext 2 -------------------------------------------------------
 
-	u_setrt(rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -893,7 +893,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 	// Combine ---------------------------------------------------------
 
-	u_setrt(rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -936,7 +936,7 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 
 		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / SampleScale, h / SampleScale);
 
-		u_setrt(*rt_Blur[blurp], 0, 0, NULL);
+		u_setrt(RCache, *rt_Blur[blurp], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -960,7 +960,7 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 
 	// Fog Scattering
-	u_setrt(dest_rt, nullptr, nullptr, nullptr);
+	u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -998,7 +998,7 @@ void CRenderTarget::phase_ssfx_motion_blur()
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 
 	// Motion Blur
-	u_setrt(dest_rt, nullptr, nullptr, nullptr);
+	u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 

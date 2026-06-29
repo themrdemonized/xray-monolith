@@ -7,9 +7,9 @@ void CRenderTarget::phase_scene_prepare()
 
 		//	TODO: DX10: Check if we need to set RT here.
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
+			u_setrt(RCache, Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
+			u_setrt(RCache, Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
 
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 		RCache.ClearRT(rt_Position->pRT, ColorRGBA);
@@ -45,8 +45,8 @@ void CRenderTarget::phase_scene_begin()
 	// Targets, use accumulator for temporary storage
 	{
 		//--DSR-- HeatVision_start
-		if (RImplementation.o.albedo_wo) u_setrt(rt_Position, rt_Accumulator, rt_Heat, rt_ssfx_motion_vectors, pZB);
-		else u_setrt(rt_Position, rt_Color, rt_Heat, rt_ssfx_motion_vectors, pZB);		
+		if (RImplementation.o.albedo_wo) u_setrt(RCache, rt_Position, rt_Accumulator, rt_Heat, rt_ssfx_motion_vectors, pZB);
+		else u_setrt(RCache, rt_Position, rt_Color, rt_Heat, rt_ssfx_motion_vectors, pZB);		
 		//--DSR-- HeatVision_end
 	}
 
@@ -78,9 +78,9 @@ void CRenderTarget::phase_scene_end()
 
 	// transfer from "rt_Accumulator" into "rt_Color"
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Color, 0, 0, HW.pBaseZB);
+		u_setrt(RCache, rt_Color, 0, 0, HW.pBaseZB);
 	else
-		u_setrt(rt_Color, 0, 0, rt_MSAADepth->pZRT);
+		u_setrt(RCache, rt_Color, 0, 0, rt_MSAADepth->pZRT);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	if (RImplementation.o.nvstencil) u_stencil_optimize(CRenderTarget::SO_Combine);

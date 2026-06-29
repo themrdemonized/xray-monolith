@@ -29,7 +29,7 @@ void CRenderTarget::phase_dof()
 
 	//////////////////////////////////////////////////////////////////////////
 	//Set MSAA/NonMSAA rendertarget
-	u_setrt(rt_dof, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_dof, 0, 0, HW.pBaseZB);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -56,9 +56,9 @@ void CRenderTarget::phase_dof()
 	////////////////////////////////////////////////////////////////////////////
 #if defined(USE_DX10) || defined(USE_DX11)
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
-	u_setrt(dest_rt, nullptr, nullptr, nullptr);
+	u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
 #else
-	u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_Generic_0, nullptr, nullptr, nullptr);
 #endif		
 
 	RCache.set_CullMode(CULL_NONE);

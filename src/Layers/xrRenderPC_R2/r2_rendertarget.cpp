@@ -25,32 +25,32 @@
 
 #include "../xrRender/dxRenderDeviceRender.h"
 
-void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IDirect3DSurface9* zb)
+void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IDirect3DSurface9* zb)
 {
 	VERIFY(_1);
 	dwWidth = _1->dwWidth;
 	dwHeight = _1->dwHeight;
-	if (_1) RCache.set_RT(_1->pRT, 0);
-	else RCache.set_RT(NULL, 0);
-	if (_2) RCache.set_RT(_2->pRT, 1);
-	else RCache.set_RT(NULL, 1);
-	if (_3) RCache.set_RT(_3->pRT, 2);
-	else RCache.set_RT(NULL, 2);
-	RCache.set_ZB(zb);
+	if (_1) cmd_list.set_RT(_1->pRT, 0);
+    else cmd_list.set_RT(NULL, 0);
+    if (_2) cmd_list.set_RT(_2->pRT, 1);
+    else cmd_list.set_RT(NULL, 1);
+    if (_3) cmd_list.set_RT(_3->pRT, 2);
+    else cmd_list.set_RT(NULL, 2);
+    cmd_list.set_ZB(zb);
 	//	RImplementation.rmNormal				();
 }
 
-void CRenderTarget::u_setrt(u32 W, u32 H, IDirect3DSurface9* _1, IDirect3DSurface9* _2, IDirect3DSurface9* _3,
+void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, IDirect3DSurface9* _1, IDirect3DSurface9* _2, IDirect3DSurface9* _3,
                             IDirect3DSurface9* zb)
 {
 	VERIFY(_1);
 	dwWidth = W;
 	dwHeight = H;
 	VERIFY(_1);
-	RCache.set_RT(_1, 0);
-	RCache.set_RT(_2, 1);
-	RCache.set_RT(_3, 2);
-	RCache.set_ZB(zb);
+    cmd_list.set_RT(_1, 0);
+    cmd_list.set_RT(_2, 1);
+    cmd_list.set_RT(_3, 2);
+    cmd_list.set_ZB(zb);
 	//	RImplementation.rmNormal				();
 }
 
@@ -480,10 +480,10 @@ CRenderTarget::CRenderTarget()
 		{
 			shared_str name; name.printf("%s_%d", r2_RT_luminance_pool, it);
 			rt_LUM_pool[it].create(name.c_str(), 1, 1, D3DFMT_R32F);
-			u_setrt(rt_LUM_pool[it], 0, 0, 0);
+			u_setrt(RCache, rt_LUM_pool[it], 0, 0, 0);
 			CHK_DX(HW.pDevice->Clear(0L, nullptr, D3DCLEAR_TARGET, 0x7f7f7f7f, 1.0f, 0L));
 		}
-		u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT, nullptr, nullptr, HW.pBaseZB);
+		u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT, nullptr, nullptr, HW.pBaseZB);
 	}
 
 	// COMBINE

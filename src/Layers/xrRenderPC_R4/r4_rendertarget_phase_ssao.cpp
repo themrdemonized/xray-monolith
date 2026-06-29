@@ -19,11 +19,11 @@ void CRenderTarget::phase_ssao()
 	// low/hi RTs
 	if (!RImplementation.o.dx10_msaa)
 	{
-		u_setrt(rt_ssao_temp, 0, 0, 0/*HW.pBaseZB*/);
+		u_setrt(RCache, rt_ssao_temp, 0, 0, 0/*HW.pBaseZB*/);
 	}
 	else
 	{
-		u_setrt(rt_ssao_temp, 0, 0, 0/*RImplementation.Target->rt_MSAADepth->pZRT*/);
+		u_setrt(RCache, rt_ssao_temp, 0, 0, 0/*RImplementation.Target->rt_MSAADepth->pZRT*/);
 	}
 
 	RCache.set_Stencil(FALSE);
@@ -118,7 +118,7 @@ void CRenderTarget::phase_downsamp()
 	//Fvector2	p0,p1;
 	u32 Offset = 0;
 
-	u_setrt(rt_half_depth, 0, 0, 0/*HW.pBaseZB*/);
+	u_setrt(RCache, rt_half_depth, 0, 0, 0/*HW.pBaseZB*/);
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	RCache.ClearRT(rt_half_depth->pRT, ColorRGBA);
 	u32 w = Device.dwWidth;
@@ -185,7 +185,7 @@ void CRenderTarget::phase_ssfx_ao()
 	float scale_Y = h / ScaleFactor;
 
 	// AO ///////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -219,7 +219,7 @@ void CRenderTarget::phase_ssfx_ao()
 	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 	// BLUR PHASE 1 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp3, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp3, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -240,7 +240,7 @@ void CRenderTarget::phase_ssfx_ao()
 
 
 	// BLUR PHASE 2 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -261,7 +261,7 @@ void CRenderTarget::phase_ssfx_ao()
 
 
 	// BLUR PHASE 3 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp3, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp3, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -281,7 +281,7 @@ void CRenderTarget::phase_ssfx_ao()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	// BLUR PHASE 4 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -327,7 +327,7 @@ void CRenderTarget::phase_ssfx_il()
 	float scale_Y = h / ScaleFactor;
 
 	// AO ///////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp2, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp2, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -360,7 +360,7 @@ void CRenderTarget::phase_ssfx_il()
 	//set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), scale_X, scale_Y);
 
 	// BLUR PHASE 1 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp3, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp3, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -381,7 +381,7 @@ void CRenderTarget::phase_ssfx_il()
 
 
 	// BLUR PHASE 2 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp2, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp2, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -402,7 +402,7 @@ void CRenderTarget::phase_ssfx_il()
 
 
 	// BLUR PHASE 3 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp3, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp3, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -422,7 +422,7 @@ void CRenderTarget::phase_ssfx_il()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	// BLUR PHASE 4 //////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp2, 0, 0, 0);
+	u_setrt(RCache, rt_ssfx_temp2, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 

@@ -32,7 +32,7 @@ void CRenderTarget::mark_msaa_edges()
 	pv->set(1, 1, d_Z, d_W, C, 1, 0, 0, 0);
 	pv++;
 	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
-	u_setrt(NULL,NULL,NULL, rt_MSAADepth->pZRT);
+	u_setrt(RCache, NULL,NULL,NULL, rt_MSAADepth->pZRT);
 	RCache.set_Element(s_mark_msaa_edges->E[0]);
 	RCache.set_Geometry(g_combine_2UV);
 	RCache.StateManager.SetStencil(TRUE, D3DCMP_ALWAYS, 0x80, 0xFF, 0x80, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,

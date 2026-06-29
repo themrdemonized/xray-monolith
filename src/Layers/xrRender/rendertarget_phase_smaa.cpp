@@ -24,7 +24,7 @@ void CRenderTarget::phase_smaa()
 
 	//////////////////////////////////////////////////////////////////////////
 	//Edge detection
-	u_setrt(rt_smaa_edgetex, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_smaa_edgetex, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x1, 0, 0, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 #if defined(USE_DX10) || defined(USE_DX11)	
@@ -48,7 +48,7 @@ void CRenderTarget::phase_smaa()
 
 	//////////////////////////////////////////////////////////////////////////
 	//Blending
-	u_setrt(rt_smaa_blendtex, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_smaa_blendtex, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x1, 0, 0, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 #if defined(USE_DX10) || defined(USE_DX11)	
@@ -74,9 +74,9 @@ void CRenderTarget::phase_smaa()
 	//Set MSAA/NonMSAA rendertarget
 #if defined(USE_DX10) || defined(USE_DX11)
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
-	u_setrt(dest_rt, nullptr, nullptr, nullptr);
+	u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
 #else
-	u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_Generic_0, nullptr, nullptr, nullptr);
 #endif	
 
 	RCache.set_CullMode(CULL_NONE);
@@ -117,7 +117,7 @@ void CRenderTarget::phase_ssfx_taa()
 	p1.set(1.0f, 1.0f);
 
 	// Temp motion vectors
-	u_setrt(rt_ssfx_accum, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_ssfx_accum, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -139,7 +139,7 @@ void CRenderTarget::phase_ssfx_taa()
 	// TAA
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 
-	u_setrt(dest_rt, nullptr, nullptr, nullptr); // rt_ssfx_taa
+	u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr); // rt_ssfx_taa
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -159,7 +159,7 @@ void CRenderTarget::phase_ssfx_taa()
 	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prev_frame->pTexture->surface_get(), dest_rt->pTexture->surface_get());
 
 	// Sharpening phase
-	u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
+	u_setrt(RCache, rt_Generic_0, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
