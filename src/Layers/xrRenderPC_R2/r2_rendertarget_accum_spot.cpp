@@ -42,13 +42,13 @@ void CRenderTarget::accum_spot(light* L)
 		RCache.set_CullMode(CULL_CW);
 		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 		                   D3DSTENCILOP_REPLACE);
-		draw_volume(L);
+		draw_volume(RCache, L);
 
 		// frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
 		RCache.set_CullMode(CULL_CCW);
 		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 		                   D3DSTENCILOP_REPLACE);
-		draw_volume(L);
+		draw_volume(RCache, L);
 	}
 
 	// nv-stencil recompression
@@ -154,7 +154,7 @@ void CRenderTarget::accum_spot(light* L)
 		}
 
 		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
-		draw_volume(L);
+		draw_volume(RCache, L);
 
 		// Fetch4 : disable
 		if (RImplementation.o.HW_smap_FETCH4)
@@ -172,7 +172,7 @@ void CRenderTarget::accum_spot(light* L)
 		RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
 		RCache.set_c("m_texgen", m_Texgen);
 		RCache.set_c("m_texgen_J", m_Texgen_J);
-		draw_volume(L);
+		draw_volume(RCache, L);
 	}
 	CHK_DX(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
 	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up

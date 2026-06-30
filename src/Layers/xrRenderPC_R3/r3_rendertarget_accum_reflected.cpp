@@ -62,13 +62,13 @@ void CRenderTarget::accum_reflected(light* L)
 		if (! RImplementation.o.dx10_msaa)
 		{
 			RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-			draw_volume(L);
+			draw_volume(RCache, L);
 		}
 		else // checked Holger
 		{
 			// per pixel 
 			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0x00);
-			draw_volume(L);
+			draw_volume(RCache, L);
 
 			// per sample
 			if (RImplementation.o.dx10_msaa_opt)
@@ -77,7 +77,7 @@ void CRenderTarget::accum_reflected(light* L)
 				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0x00);
 				if (bIntersect) RCache.set_CullMode(CULL_CW); // back
 				else RCache.set_CullMode(CULL_CCW); // front
-				draw_volume(L);
+				draw_volume(RCache, L);
 			}
 			else // checked Holger
 			{
@@ -88,7 +88,7 @@ void CRenderTarget::accum_reflected(light* L)
 					if (bIntersect) RCache.set_CullMode(CULL_CW); // back
 					else RCache.set_CullMode(CULL_CCW); // front
                     RCache.StateManager.SetSampleMask(u32(1) << i);
-                    draw_volume(L);
+                    draw_volume(RCache, L);
                 }
                 RCache.StateManager.SetSampleMask(0xffffffff);
             }
@@ -109,19 +109,19 @@ void CRenderTarget::accum_reflected(light* L)
         {
             // per pixel
             RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-            draw_volume(L);
+            draw_volume(RCache, L);
         }
         else // checked holger
         {
             // per pixel
             RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0x00);
-            draw_volume(L);
+            draw_volume(RCache, L);
             // per sample
             if (RImplementation.o.dx10_msaa_opt)
             {
                 RCache.set_Element(s_accum_mask_msaa[0]->E[SE_MASK_ACCUM_VOL]);
                 RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0x00);
-                draw_volume(L);
+                draw_volume(RCache, L);
             }
             else // checked holger
             {
@@ -130,7 +130,7 @@ void CRenderTarget::accum_reflected(light* L)
                     RCache.set_Element(s_accum_mask_msaa[i]->E[SE_MASK_ACCUM_VOL]);
                     RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0x00);
                     RCache.StateManager.SetSampleMask(u32(1) << i);
-                    draw_volume(L);
+                    draw_volume(RCache, L);
                 }
                 RCache.StateManager.SetSampleMask(0xffffffff);
 			}

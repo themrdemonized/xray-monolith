@@ -68,7 +68,7 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_graph)
+void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 	// Render-prepare
@@ -92,9 +92,9 @@ void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_grap
 	dir2.set(_sin(tm_rot2), 0, _cos(tm_rot2), 0).normalize().mul(swing_current.amp2);
 
 	// Setup geometry and DMA
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_xform_world(Fidentity);
-	RCache.set_Geometry(hw_Geom);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_xform_world(Fidentity);
+	cmd_list.set_Geometry(hw_Geom);
 	float scale = 1.f / float(quant);
 	Fvector4 wave, prev_wave;
 	Fvector4 consts;
@@ -108,7 +108,7 @@ void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_grap
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir1);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	1, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, phase, L, shadow_graph);
+	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, phase, L, shadow_graph);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	Device.fTimeGlobal*swing_current.speed);
@@ -117,14 +117,14 @@ void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_grap
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir2);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	2, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, phase, L, shadow_graph);
+	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, phase, L, shadow_graph);
 
 	// Still
 	consts.set(scale, scale, scale, 1.f);
 	//RCache.set_c			(&*hwc_s_consts,scale,		scale,		scale,				1.f);
 	//RCache.set_c			(&*hwc_s_xform,	Device.mFullTransform);
 	//hw_Render_dump			(&*hwc_s_array,	0, 1, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, phase, L, shadow_graph);
+	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, phase, L, shadow_graph);
 
 	if (prev_frame != Device.dwFrame) 
 	{
@@ -138,10 +138,10 @@ void CDetailManager::hw_Render(u32 phase, light* L, CDSGraphManager* shadow_grap
 		prev_dir2.set(dir2);
 	}
 
-	RCache.set_CullMode(CULL_CCW);
+	cmd_list.set_CullMode(CULL_CCW);
 }
 
-void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave, const Fvector4& wind, 
+void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
 									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id,
 									u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
@@ -201,28 +201,28 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 			{
 				// Setup matrices + colors (and flush it as necessary)
 				//RCache.set_Element				(Object.shader->E[lod_id]);
-				RCache.set_Element(Object.shader->E[lod_id], iPass);
-				RCache.apply_lmaterial();
+				cmd_list.set_Element(Object.shader->E[lod_id], iPass);
+				cmd_list.apply_lmaterial();
 
 				//	This could be cached in the corresponding consatant buffer
 				//	as it is done for DX9
-				RCache.set_c(strConsts, consts);
-				RCache.set_c(strWave, wave);
-				RCache.set_c(strDir2D, wind);
-				RCache.set_c(strXForm, Device.mFullTransform);
-				RCache.set_c(strGrassAlign, ps_ssfx_terrain_grass_align);
+				cmd_list.set_c(strConsts, consts);
+				cmd_list.set_c(strWave, wave);
+				cmd_list.set_c(strDir2D, wind);
+				cmd_list.set_c(strXForm, Device.mFullTransform);
+				cmd_list.set_c(strGrassAlign, ps_ssfx_terrain_grass_align);
 
-				RCache.set_c(strWavePrev, prev_wave);
-				RCache.set_c(strDir2DPrev, prev_wind);
+				cmd_list.set_c(strWavePrev, prev_wave);
+				cmd_list.set_c(strDir2DPrev, prev_wind);
 
 				if (ps_ssfx_grass_interactive.y > 0)
 				{
-					RCache.set_c(strGrassSetup, ps_ssfx_int_grass_params_1);
+					cmd_list.set_c(strGrassSetup, ps_ssfx_int_grass_params_1);
 
 					Fvector4* c_grass;
 					{
 						void* GrassData;
-						RCache.get_ConstantDirect(strPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
+						cmd_list.get_ConstantDirect(strPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
 						c_grass = (Fvector4*)GrassData;
 					}
 					VERIFY(c_grass);
@@ -242,7 +242,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					Fvector4* c_prev_grass;
 					{
 						void* prev_GrassData;
-						RCache.get_ConstantDirect(strPrevPos, BendersQty * sizeof(Fvector4) * 2, &prev_GrassData, 0, 0);
+						cmd_list.get_ConstantDirect(strPrevPos, BendersQty * sizeof(Fvector4) * 2, &prev_GrassData, 0, 0);
 						c_prev_grass = (Fvector4*)prev_GrassData;
 					}
 					VERIFY(c_prev_grass);
@@ -260,7 +260,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				Fvector4* c_ExData = 0;
 				{
 					void* pExtraData;
-					RCache.get_ConstantDirect(strExData, hw_BatchSize * sizeof(Fvector4), &pExtraData, 0, 0);
+					cmd_list.get_ConstantDirect(strExData, hw_BatchSize * sizeof(Fvector4), &pExtraData, 0, 0);
 					c_ExData = (Fvector4*)pExtraData;
 				}
 				VERIFY(c_ExData);
@@ -274,7 +274,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				//	Map constants to memory directly
 				{
 					void* pVData;
-					RCache.get_ConstantDirect(strArray,
+					cmd_list.get_ConstantDirect(strArray,
 					                          hw_BatchSize * sizeof(Fvector4) * 4,
 					                          &pVData, 0, 0);
 					c_storage = (Fvector4*)pVData;
@@ -351,8 +351,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 							u32 dwCNT_prims = (dwBatch * Object.number_indices) / 3;
 							//RCache.get_ConstantCache_Vertex().b_dirty				=	TRUE;
 							//RCache.get_ConstantCache_Vertex().get_array_f().dirty	(c_base,c_base+dwBatch*4);
-							RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-							RCache.stat.r.s_details.add(dwCNT_verts);
+							cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
+							cmd_list.stat.r.s_details.add(dwCNT_verts);
 
 							// restart
 							dwBatch = 0;
@@ -360,7 +360,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 							//	Remap constants to memory directly (just in case anything goes wrong)
 							{
 								void* pVData;
-								RCache.get_ConstantDirect(strArray,
+								cmd_list.get_ConstantDirect(strArray,
 								                          hw_BatchSize * sizeof(Fvector4) * 4,
 								                          &pVData, 0, 0);
 								c_storage = (Fvector4*)pVData;
@@ -377,8 +377,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					u32 dwCNT_prims = (dwBatch * Object.number_indices) / 3;
 					//RCache.get_ConstantCache_Vertex().b_dirty				=	TRUE;
 					//RCache.get_ConstantCache_Vertex().get_array_f().dirty	(c_base,c_base+dwBatch*4);
-					RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-					RCache.stat.r.s_details.add(dwCNT_verts);
+					cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
+					cmd_list.stat.r.s_details.add(dwCNT_verts);
 				}
 			}
 			// Clean up

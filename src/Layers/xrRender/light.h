@@ -12,6 +12,7 @@
 #endif //(RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 
 extern Fvector4 ps_ssfx_volumetric;
+class CBackend;
 class CObject;
 
 class light :
@@ -204,7 +205,7 @@ public:
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	void			gi_generate				();
 	void			xform_calc				();
-	void			vis_prepare				();
+	void			vis_prepare				(CBackend& cmd_list);
 	void			vis_update				();
 	void			export_					();
 	void			set_attenuation_params	(float a0, float a1, float a2, float fo);

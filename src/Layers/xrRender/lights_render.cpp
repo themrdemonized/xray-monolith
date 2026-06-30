@@ -293,7 +293,7 @@ void CRender::render_lights(light_Package& LP)
 						{
 							Details->fade_distance = -1;
 							Details->light_position.set(L->position);
-							Details->hw_Render(dsgraph.get_phase(), L, &dsgraph);
+							Details->hw_Render(RCache, dsgraph.get_phase(), L, &dsgraph);
 						}
 
 						L->X.S.transluent = FALSE;
