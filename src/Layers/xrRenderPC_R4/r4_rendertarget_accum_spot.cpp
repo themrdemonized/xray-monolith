@@ -59,7 +59,7 @@ void CRenderTarget::accum_spot(light* L)
 		else
 			RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f, D3DSTENCILOP_KEEP,
 			                   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-		draw_volume(L);
+		draw_volume(RCache, L);
 
 		// frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
 		RCache.set_CullMode(CULL_CCW);
@@ -69,7 +69,7 @@ void CRenderTarget::accum_spot(light* L)
 		else
 			RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0x7f, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 			                   D3DSTENCILOP_REPLACE);
-		draw_volume(L);
+		draw_volume(RCache, L);
 	}
 
 	// nv-stencil recompression
@@ -183,7 +183,7 @@ void CRenderTarget::accum_spot(light* L)
 		if (! RImplementation.o.dx10_msaa)
 		{
 			RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
-			draw_volume(L);
+			draw_volume(RCache, L);
 		}
 		else
 		{
@@ -191,14 +191,14 @@ void CRenderTarget::accum_spot(light* L)
 			RCache.set_Element(shader->E[_id]);
 			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
 			RCache.set_CullMode(D3DCULL_CW);
-			draw_volume(L);
+			draw_volume(RCache, L);
 			// per sample		
 			if (RImplementation.o.dx10_msaa_opt)
 			{
 				RCache.set_Element(shader_msaa[0]->E[_id]);
 				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
 				RCache.set_CullMode(D3DCULL_CW);
-				draw_volume(L);
+				draw_volume(RCache, L);
 			}
 			else // checked Holger
 			{
@@ -208,7 +208,7 @@ void CRenderTarget::accum_spot(light* L)
 					RCache.StateManager.SetSampleMask(u32(1) << i);
 					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
 					RCache.set_CullMode(D3DCULL_CW);
-					draw_volume(L);
+					draw_volume(RCache, L);
 				}
 				RCache.StateManager.SetSampleMask(0xffffffff);
 			}
@@ -236,20 +236,20 @@ void CRenderTarget::accum_spot(light* L)
 		if (!RImplementation.o.dx10_msaa)
 		{
 			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
-			draw_volume(L);
+			draw_volume(RCache, L);
 		}
 		else // checked Holger
 		{
 			// per pixel
 			RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
 			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
-			draw_volume(L);
+			draw_volume(RCache, L);
 			// per sample
 			if (RImplementation.o.dx10_msaa_opt)
 			{
 				RCache.set_Element(s_accum_mask_msaa[0]->E[SE_MASK_ACCUM_VOL]);
 				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
-				draw_volume(L);
+				draw_volume(RCache, L);
 			}
 			else // checked Holger
 			{
@@ -258,7 +258,7 @@ void CRenderTarget::accum_spot(light* L)
 					RCache.set_Element(s_accum_mask_msaa[i]->E[SE_MASK_ACCUM_VOL]);
 					RCache.StateManager.SetSampleMask(u32(1) << i);
 					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
-					draw_volume(L);
+					draw_volume(RCache, L);
 				}
 				RCache.StateManager.SetSampleMask(0xffffffff);
 			}
@@ -379,7 +379,7 @@ void CRenderTarget::accum_volumetric_lv(light* L)
 	RCache.set_c("m_shadow", m_Shadow);
 
 	//Render, no IB/VB - geometry in VS
-	draw_volume(L);
+	draw_volume(RCache, L);
 }
 
 void CRenderTarget::accum_volumetric(light* L)

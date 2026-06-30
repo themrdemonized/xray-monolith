@@ -678,11 +678,11 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 			if (dwCount)
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(RCache, false);
+				CHudInitializer initalizer(cmd_list, false);
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
-					RImplementation.rmNear(RCache);
+					RImplementation.rmNear(cmd_list);
 					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
 #endif
@@ -698,7 +698,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 #ifndef _EDITOR
 				if (GetHudMode())
 				{
-					RImplementation.rmNormal(RCache);
+					RImplementation.rmNormal(cmd_list);
 					initalizer.SetDefaultMode();
 					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
@@ -842,11 +842,11 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 			if (dwCount)    
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(RCache, false);
+				CHudInitializer initalizer(cmd_list, false);
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
-					RImplementation.rmNear(RCache);
+					RImplementation.rmNear(cmd_list);
 					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}
 #endif
@@ -860,7 +860,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 #ifndef _EDITOR
 				if(GetHudMode())
 				{
-					RImplementation.rmNormal(RCache);
+					RImplementation.rmNormal(cmd_list);
 					initalizer.SetDefaultMode();
 					ApplyTexgen(cmd_list, Device.mFullTransform);
 				}

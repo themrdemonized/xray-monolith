@@ -228,7 +228,7 @@ Local notes:
 - Sorted dsgraph visual calls now pass `CDSGraphManager::cmd_list`.
 - Normal static/dynamic graph visual calls still pass `RCache` because that queue still binds shaders, constants, textures, LOD, and object state on `RCache`; passing `cmd_list` there leaves it without an input signature. This is the main target of Sub-Phase 6.
 - Water visual calls still pass `RCache` because the surrounding water setup is still immediate/global-state code in this sub-phase; this belongs to Sub-Phase 6.
-- `ParticleEffect` HUD near/normal mode switches still call existing `RImplementation.rmNear/rmNormal(RCache)` helpers; the particle constants and draw calls use the passed backend.
+- `ParticleEffect` HUD near/normal mode switches were later routed through the passed backend in Sub-Phase 7.
 
 Validation:
 
@@ -279,7 +279,7 @@ Validation:
 
 ## Sub-Phase 7 - Detail, Particles, Wallmarks, Environment, and Light Visibility
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: convert secondary draw helpers called from command-list-aware render phases.
 
@@ -290,6 +290,25 @@ Tasks:
 - Change light visibility preparation to accept/use `CBackend&` where upstream does.
 - Update environment/HUD helper calls only where they are part of command-list-aware paths.
 - Audit wallmarks and distortion paths for hidden immediate `RCache` usage.
+
+Local result so far:
+
+- `CDetailManager::Render(CBackend& cmd_list, u32 phase)` was added, while `Render(u32 phase)` remains as the immediate `RCache` wrapper for shadow/legacy paths.
+- The VS detail renderers now route geometry, constants, constant-cache writes/direct constant mapping, draw calls, and stats through the passed backend:
+  - `xrRender/DetailManager_VS.cpp`
+  - `xrRenderDX10/dx10DetailManager_VS.cpp`
+- R3/R4 main scene detail rendering now calls `Details->Render(GMBase.cmd_list, GMBase.get_phase())`.
+- Shadow detail rendering intentionally stays on `RCache` for now:
+  - sun cascade grass shadows still call `Details->Render(dsgraph.get_phase())`
+  - spot grass shadows call `Details->hw_Render(RCache, dsgraph.get_phase(), L, &dsgraph)`
+  - this matches the decision to keep `phase_smap_*` as an immediate/RCache island until Sub-Phase 8.
+- `CParticleEffect::Render(CBackend& cmd_list, ...)` now uses `cmd_list` for HUD initializer and rmNear/rmNormal handling instead of switching those pieces through `RCache`.
+- `CRenderTarget::draw_volume(CBackend& cmd_list, light* L)` was added for R2/R3/R4 and now routes volume geometry and draw calls through the passed backend.
+- `light::vis_prepare(CBackend& cmd_list)` now routes world transform, stencil state, and occlusion volume drawing through the passed backend.
+- Existing light export and accumulator target paths pass `RCache` explicitly, keeping current visibility queries and immediate accumulation behavior unchanged until the broader render-target phase conversion.
+- Wallmarks were checked against upstream `5204d1462`; `CWallmarksEngine::Render()` intentionally remains immediate and still uses `RCache` there. Local wallmark rendering follows the same model: `Target->phase_wallmarks()` and `Wallmarks->Render()` stay immediate, while the dsgraph wallmark bucket uses `GMBase.cmd_list` through `r_dsgraph_render_wmarks()`.
+- Software detail rendering remains immediate-only through `soft_Render()` and asserts if a non-`RCache` backend reaches that legacy path.
+- Remaining `RCache` hits in `dx10DetailManager_VS.cpp` are historical commented-out examples, not active draw/state calls.
 
 Validation:
 

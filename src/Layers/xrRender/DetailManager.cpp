@@ -481,7 +481,7 @@ void CDetailManager::UpdateVisibleM()
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
 }
 
-void CDetailManager::Render(u32 phase)
+void CDetailManager::Render(CBackend& cmd_list, u32 phase)
 {
 	PROF_EVENT("Render details");
 
@@ -504,11 +504,20 @@ void CDetailManager::Render(u32 phase)
 #endif
 	swing_current.lerp(swing_desc[0], swing_desc[1], factor);
 
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_xform_world(Fidentity);
-	if (UseVS()) hw_Render(phase);
-	else soft_Render();
-	RCache.set_CullMode(CULL_CCW);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_xform_world(Fidentity);
+	if (UseVS())
+	{
+		hw_Render(cmd_list, phase);
+	}
+	else
+	{
+		// Software detail rendering still writes through RCache. Keep it on the
+		// immediate backend until that legacy path is explicitly ported.
+		VERIFY(&cmd_list == &RCache);
+		soft_Render();
+	}
+	cmd_list.set_CullMode(CULL_CCW);
 
 	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 0.0f; //--#SM+#-- Флaa eонцa ?aндa?a o?aвu [end of grass render]	
 	

@@ -166,7 +166,7 @@ void CRender::Render()
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true,true);
-		if (Details) Details->Render(GMBase.get_phase());
+		if (Details) Details->Render(GMBase.cmd_list, GMBase.get_phase());
 		Target->phase_scene_end();
 	}
 
