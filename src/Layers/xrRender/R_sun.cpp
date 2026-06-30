@@ -134,8 +134,8 @@ void CRender::render_sun_cascades()
 void CRender::start_sun_render_task()
 {
     // Upstream PR #1331 adds the render-task lifecycle before all draw paths are
-    // command-list safe. Sun rendering still reaches global RCache
-    // and global constant-buffer storage, so scheduling this task with
+    // command-list safe. Sun rendering still has later immediate-only restore
+    // and accumulation work, so scheduling this task with
     // r2_mt_render 1 races/crashes until later command-list routing phases land.
     // Keep the hook for the lifecycle shape, but render inline in sync_sun_cascades().
 
@@ -166,8 +166,8 @@ void CRender::sync_sun_cascades()
 		return;
 
 #if RENDER == R_R4
-    // Sun render task is disabled for now even when o.mt_render is enabled. First the backend needs to be no longer
-    // depended on shared RCache state from worker draw paths.
+    // Sun render task is disabled for now even when o.mt_render is enabled. Later restore/accumulation phases still
+    // depend on immediate rendering state.
     VERIFY(!m_sun_render_task_started);
 	if (m_sun_render_task_started)
 		wait_sun_render_task();
@@ -376,23 +376,23 @@ void CRender::render_sun_cascade(u32 cascade_ind)
             bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
             if (bDeffered_Shadows || bForward_Shadows)
             {
-                Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
-                RCache.set_xform_world(Fidentity);
-                RCache.set_xform_view(Fidentity);
-                RCache.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
+                Target->phase_smap_direct(dsgraph.cmd_list, fuckingsun, SE_SUN_FAR);
+                dsgraph.cmd_list.set_xform_world(Fidentity);
+                dsgraph.cmd_list.set_xform_view(Fidentity);
+                dsgraph.cmd_list.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
                 dsgraph.r_dsgraph_render_graph(0);
 
                 if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
                 {
                     Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-                    Details->Render(RCache, dsgraph.get_phase());
+                    Details->Render(dsgraph.cmd_list, dsgraph.get_phase());
                 }
 
                 fuckingsun->X.D[cascade_ind].transluent = FALSE;
                 if (bForward_Shadows)
                 {
                     fuckingsun->X.D[cascade_ind].transluent = TRUE;
-                    Target->phase_smap_direct_tsh(fuckingsun, SE_SUN_FAR);
+                    Target->phase_smap_direct_tsh(dsgraph.cmd_list, fuckingsun, SE_SUN_FAR);
                     dsgraph.r_dsgraph_render_graph(1);			// normal level, secondary priority
                     dsgraph.r_dsgraph_render_sorted();			// strict-sorted geoms
                 }
@@ -404,6 +404,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate");
+	// Temporary bridge: shadow-map rendering above uses a graph backend, while
+	// accumulation still enters through RCache. When phase_accumulator and
+	// accum_direct_cascade take the cascade cmd_list, replace this RCache repair
+	// with command-list-local invalidation at the real context boundary.
+	RCache.Invalidate();
 	Target->phase_accumulator();
 
 #if defined(USE_DX10) || defined(USE_DX11)

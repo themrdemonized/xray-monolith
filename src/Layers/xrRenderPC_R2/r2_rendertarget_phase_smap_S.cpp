@@ -1,7 +1,9 @@
 #include "stdafx.h"
 
-void CRenderTarget::phase_smap_spot_clear()
+void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 {
+	(void)cmd_list;
+
 	/*
 	if (RImplementation.b_HW_smap)		u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_depth->pRT);
 	else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_ZB);
@@ -9,27 +11,27 @@ void CRenderTarget::phase_smap_spot_clear()
 	*/
 }
 
-void CRenderTarget::phase_smap_spot(light* L)
+void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 {
 	// Targets + viewport
-	if (RImplementation.o.HW_smap) u_setrt(RCache, rt_smap_surf, NULL, NULL, rt_smap_depth->pRT);
-	else u_setrt(RCache, rt_smap_surf, NULL, NULL, rt_smap_ZB);
+	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pRT);
+	else u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	D3DVIEWPORT9 VP = {L->X.S.posX, L->X.S.posY, L->X.S.size, L->X.S.size, 0, 1};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 
 	// Misc		- draw only front-faces //back-faces
-	RCache.set_CullMode(CULL_CCW);
-	RCache.set_Stencil(FALSE);
+	cmd_list.set_CullMode(CULL_CCW);
+	cmd_list.set_Stencil(FALSE);
 	// no transparency
 #pragma todo("can optimize for multi-lights covering more than say 50%...")
-	if (RImplementation.o.HW_smap) RCache.set_ColorWriteEnable(FALSE);
+	if (RImplementation.o.HW_smap) cmd_list.set_ColorWriteEnable(FALSE);
 	CHK_DX(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER, 0xffffffff, 1.0f, 0L));
 }
 
-void CRenderTarget::phase_smap_spot_tsh(light* L)
+void CRenderTarget::phase_smap_spot_tsh(CBackend& cmd_list, light* L)
 {
 	VERIFY(RImplementation.o.Tshadows);
-	RCache.set_ColorWriteEnable();
+	cmd_list.set_ColorWriteEnable();
 	if (IRender_Light::OMNIPART == L->flags.type)
 	{
 		// omni-part
@@ -41,7 +43,7 @@ void CRenderTarget::phase_smap_spot_tsh(light* L)
 		// Select color-mask
 		ref_shader shader = L->s_spot;
 		if (!shader) shader = s_accum_spot;
-		RCache.set_Element(shader->E[SE_L_FILL]);
+		cmd_list.set_Element(shader->E[SE_L_FILL]);
 
 		// Fill vertex buffer
 		Fvector2 p0, p1;
@@ -64,9 +66,9 @@ void CRenderTarget::phase_smap_spot_tsh(light* L)
 		pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
 		pv++;
 		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-		RCache.set_Geometry(g_combine);
+		cmd_list.set_Geometry(g_combine);
 
 		// draw
-		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+		cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 }

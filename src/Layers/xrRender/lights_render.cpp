@@ -281,10 +281,10 @@ void CRender::render_lights(light_Package& LP)
 					{
 						stats.s_merged++;
 						L_spot_s.push_back(L);
-						Target->phase_smap_spot(L);
-						RCache.set_xform_world(Fidentity);
-						RCache.set_xform_view(L->X.S.view);
-						RCache.set_xform_project(L->X.S.project);
+						Target->phase_smap_spot(dsgraph.cmd_list, L);
+						dsgraph.cmd_list.set_xform_world(Fidentity);
+						dsgraph.cmd_list.set_xform_view(L->X.S.view);
+						dsgraph.cmd_list.set_xform_project(L->X.S.project);
 						dsgraph.r_dsgraph_render_static(0, false);
 						dsgraph.r_dsgraph_render_dynamic(0, true);
 
@@ -293,14 +293,14 @@ void CRender::render_lights(light_Package& LP)
 						{
 							Details->fade_distance = -1;
 							Details->light_position.set(L->position);
-							Details->hw_Render(RCache, dsgraph.get_phase(), L, &dsgraph);
+							Details->hw_Render(dsgraph.cmd_list, dsgraph.get_phase(), L, &dsgraph);
 						}
 
 						L->X.S.transluent = FALSE;
 						if (bForward_Shadows)
 						{
 							L->X.S.transluent = TRUE;
-							Target->phase_smap_spot_tsh(L);
+							Target->phase_smap_spot_tsh(dsgraph.cmd_list, L);
 							dsgraph.r_dsgraph_render_static(1, false);
 							dsgraph.r_dsgraph_render_dynamic(1, true);
 							dsgraph.r_dsgraph_render_sorted();
@@ -331,7 +331,8 @@ void CRender::render_lights(light_Package& LP)
 				PIX_EVENT(GENERATE_SHMAPS);
 #endif
 				// generate spot shadowmap
-				Target->phase_smap_spot_clear();
+				// OpenXRay passes get_imm_context().cmd_list here; local RCache is the same immediate graph backend.
+				Target->phase_smap_spot_clear(RCache);
 				xr_vector<light*>& source = LP.v_shadowed;
 				light* L = source.back();
 				u16			sid = L->vis.smap_ID;
@@ -363,6 +364,11 @@ void CRender::render_lights(light_Package& LP)
 
 				flush_lights();
 			}
+			// Temporary bridge: per-light shadow rendering can use graph backends,
+			// while accumulation below still enters through RCache. When light
+			// accumulation target APIs take the selected cmd_list, replace this
+			// RCache repair with command-list-local invalidation.
+			RCache.Invalidate();
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{

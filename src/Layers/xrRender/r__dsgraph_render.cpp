@@ -59,10 +59,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)
 {
-	// Shadow-map phases still set render targets, depth state, culling, and
-	// cascade matrices through RCache in phase_smap_direct(). Keep their draws
-	// on the same backend until the shadow target phases are command-list aware.
-	CBackend& render_backend = (i_phase == IRender_interface::PHASE_SMAP) ? RCache : cmd_list;
+	CBackend& render_backend = cmd_list;
 
 	render_backend.set_xform_world(Fidentity);
 
