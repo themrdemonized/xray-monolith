@@ -279,11 +279,11 @@ public:
 	void phase_smaa();
 
 	void phase_wallmarks();
-	void phase_smap_direct(light* L, u32 sub_phase);
-	void phase_smap_direct_tsh(light* L, u32 sub_phase);
-	void phase_smap_spot_clear();
-	void phase_smap_spot(light* L);
-	void phase_smap_spot_tsh(light* L);
+	void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
+	void phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase);
+	void phase_smap_spot_clear(CBackend& cmd_list);
+	void phase_smap_spot(CBackend& cmd_list, light* L);
+	void phase_smap_spot_tsh(CBackend& cmd_list, light* L);
 	void phase_accumulator();
 	void phase_vol_accumulator();
 	void shadow_direct(light* L, u32 dls_phase);

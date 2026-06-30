@@ -262,18 +262,18 @@ Tasks:
 
 Local result:
 
-- `r_dsgraph_render_graph()` now binds packet state, shaders, constants, textures, object transforms, object lighting, LOD, and visual draws through `CDSGraphManager::cmd_list` for normal phases.
-- `PHASE_SMAP` temporarily stays on `RCache` because `phase_smap_direct()` / `phase_smap_direct_tsh()` still set render targets, depth state, culling, and cascade matrices on `RCache`; moving shadow draws to `cmd_list` before those target phases are ported produces broken shadows.
+- `r_dsgraph_render_graph()` now binds packet state, shaders, constants, textures, object transforms, object lighting, LOD, and visual draws through `CDSGraphManager::cmd_list` for normal and shadow-map phases.
+- The temporary `PHASE_SMAP` fallback to `RCache` was removed after the first Sub-Phase 8 shadow-map target conversion.
 - Sorted, HUD, camera-attached, emissive, wallmark, distort, water, SSR water, and LOD impostor render wrappers now use `cmd_list` for their local render state.
 - Dsgraph HUD/camera projection setup now constructs `CHudInitializer(cmd_list, ...)`.
 - Dsgraph near/normal mode switches now call `RImplementation.rmNear(cmd_list)` / `RImplementation.rmNormal(cmd_list)`.
-- The temporary Sub-Phase 5 comment in `r_dsgraph_render_graph()` was replaced with the narrower `PHASE_SMAP` fallback comment.
+- The temporary Sub-Phase 5 comment in `r_dsgraph_render_graph()` was removed once the shadow-map target setup accepted `CBackend&`.
 - Existing HUD UI calls such as `g_hud->RenderActiveItemUI()` and `g_hud->RenderCamAttachedUI()` are not converted here because their internals are not yet backend-aware; keep them in the later helper/API cleanup bucket.
 
 Validation:
 
 - `rg "RCache" src/Layers/xrRender/r__dsgraph_render.cpp src/Layers/xrRender/r__dsgraph_render_lods.cpp`
-  - Expected local hit: the intentional `PHASE_SMAP` fallback in `r_dsgraph_render_graph()`.
+  - No `PHASE_SMAP` fallback should remain in `r_dsgraph_render_graph()`.
 - `rg "pVisual->Render\\(" src/Layers/xrRender/r__dsgraph_render*`
 - visual stability with `r2_mt_render 0`
 
@@ -298,10 +298,9 @@ Local result so far:
   - `xrRender/DetailManager_VS.cpp`
   - `xrRenderDX10/dx10DetailManager_VS.cpp`
 - R3/R4 main scene detail rendering now calls `Details->Render(GMBase.cmd_list, GMBase.get_phase())`.
-- Shadow detail rendering intentionally stays on `RCache` for now:
-  - sun cascade grass shadows still call `Details->Render(dsgraph.get_phase())`
-  - spot grass shadows call `Details->hw_Render(RCache, dsgraph.get_phase(), L, &dsgraph)`
-  - this matches the decision to keep `phase_smap_*` as an immediate/RCache island until Sub-Phase 8.
+- Shadow detail rendering was moved to the shadow graph backend together with the first Sub-Phase 8 shadow-map target conversion:
+  - sun cascade grass shadows call `Details->Render(dsgraph.cmd_list, dsgraph.get_phase())`
+  - spot grass shadows call `Details->hw_Render(dsgraph.cmd_list, dsgraph.get_phase(), L, &dsgraph)`
 - `CParticleEffect::Render(CBackend& cmd_list, ...)` now uses `cmd_list` for HUD initializer and rmNear/rmNormal handling instead of switching those pieces through `RCache`.
 - `CRenderTarget::draw_volume(CBackend& cmd_list, light* L)` was added for R2/R3/R4 and now routes volume geometry and draw calls through the passed backend.
 - `light::vis_prepare(CBackend& cmd_list)` now routes world transform, stencil state, and occlusion volume drawing through the passed backend.
@@ -318,7 +317,7 @@ Validation:
 
 ## Sub-Phase 8 - Render Target API Takes `CBackend&`
 
-Status: not implemented locally.
+Status: in progress locally.
 
 Goal: make render-target setup and R4/R2/R3 phase functions mutate the caller's backend.
 
@@ -346,6 +345,18 @@ Tasks:
 - Keep immediate convenience overloads only where call sites are intentionally immediate-only.
 - Convert implementation bodies from `RCache` to `cmd_list`.
 - Use the correct local R2/R3/R4 files instead of blindly following upstream's merged `xrRender_R2` layout.
+
+Local result so far:
+
+- `phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase)` was added for R2/R3/R4.
+- `phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase)` was added for R2/R3/R4.
+- `phase_smap_spot_clear(CBackend& cmd_list)`, `phase_smap_spot(CBackend& cmd_list, light* L)`, and `phase_smap_spot_tsh(CBackend& cmd_list, light* L)` were added for R2/R3/R4.
+- R3/R4 shadow-map target setup, viewport, stencil/cull/color-write state, depth/color clears, and transparent-shadow fill draws now use the passed backend.
+- R2 target setup and render state now use the passed backend; DX9 clears remain direct `HW.pDevice->Clear` calls because this repo does not provide DX9 `CBackend::Clear*` helpers.
+- Sun cascade, rain shadow-map, and spot-light shadow render paths pass their `CDSGraphManager::cmd_list` into `phase_smap_*` and set shadow-map xforms on that same backend.
+- `r_dsgraph_render_graph()` no longer falls back to `RCache` for `PHASE_SMAP`; shadow-map graph draws now use the graph backend.
+- Spot shadow-map atlas clearing stays on the immediate backend. Upstream passes `get_imm_context().cmd_list` there, which is equivalent to `RCache` in OpenXRay; local code passes `RCache` with an explanatory comment.
+- Because local accumulation phases are not yet converted to `CBackend&`, sun, rain, and light paths invalidate `RCache` after graph-backend shadow rendering and before returning to immediate accumulation. This prevents stale immediate backend state after another backend object mutates the same immediate D3D context. These invalidations are temporary porting barriers: when the follow-up target/accumulation APIs use the same explicit `cmd_list`, remove or move them to upstream-style command-list boundaries instead of preserving them as permanent RCache repair points.
 
 Validation:
 

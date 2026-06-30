@@ -216,10 +216,10 @@ void CRender::render_rain()
 		bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
 		if(bDeffered_Shadows || bForward_Shadows)
 		{
-			Target->phase_smap_direct(&RainLight, SE_SUN_RAIN_SMAP);
-			RCache.set_xform_world(Fidentity);
-			RCache.set_xform_view(Fidentity);
-			RCache.set_xform_project(RainLight.X.D[0].combine);
+			Target->phase_smap_direct(dsgraph.cmd_list, &RainLight, SE_SUN_RAIN_SMAP);
+			dsgraph.cmd_list.set_xform_world(Fidentity);
+			dsgraph.cmd_list.set_xform_view(Fidentity);
+			dsgraph.cmd_list.set_xform_project(RainLight.X.D[0].combine);
 			dsgraph.r_dsgraph_render_graph(0);
 		}
 	}
@@ -231,6 +231,11 @@ void CRender::render_rain()
 
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
+
+	// Temporary bridge: rain shadow rendering uses the graph backend, while
+	// phase_rain/draw_rain still enter through RCache. When those APIs take the
+	// rain cmd_list, replace this RCache repair with command-list-local invalidation.
+	RCache.Invalidate();
 
 	// Restore XForms
 	RCache.set_xform_world(Fidentity);
