@@ -3,7 +3,7 @@
 Commit: `5204d14626cede50828ad1602fc0bf9054536346`  
 Title: `R4: Use of different command list in render phases`
 
-Status: in progress locally.
+Status: complete locally.
 
 ## Purpose
 
@@ -362,7 +362,12 @@ Local result so far:
   - `accum_direct_cascade(CBackend&, ...)`
   - filtered/volumetric sun helper overloads used by the cascade path
   - `u_compute_texgen_screen(CBackend&, ...)` and `u_stencil_optimize(CBackend&, ...)`
-- The temporary sun-side `RCache.Invalidate()` bridge was removed because the shadow-map and direct accumulation portions of `render_sun_cascade()` now use the same `dsgraph.cmd_list`.
+- The sun-side `RCache.Invalidate()` bridge is intentionally kept at the sun cascade -> later immediate-render boundary.
+  - Shadow-map rendering and cascade accumulation use graph/cascade backends, but later main render passes still resume through `RCache`.
+  - These backends mutate the same real immediate D3D context while keeping separate software state caches.
+  - Without invalidating `RCache`, it may trust stale cached RT/state/shader bindings after `dsgraph.cmd_list` changed the device, causing flickering accumulator/stencil-like artifacts.
+  - This matches OpenXRay's temporary boundary strategy: `render_sun::render()` invalidates/clears the cascade command list before cascade rendering, and `render_sun::flush()` invalidates the immediate command list before returning to main rendering.
+  - Keep this bridge until later command-list submission/deferred-context phases make ownership boundaries explicit enough to replace it with command-list-local `Invalidate()`/`ClearState()` calls.
 - Rain accumulation is now strict-backend:
   - `phase_rain(CBackend&)`
   - `draw_rain(CBackend&, light&)`
@@ -389,6 +394,14 @@ Local result so far:
   - `increment_light_marker(CBackend&)`
   - current immediate R2 call sites pass `RCache` explicitly.
 - `mark_msaa_edges()` is intentionally left immediate/no-backend. OpenXRay keeps this helper as `mark_msaa_edges()` and calls it from the immediate main render path in this commit, so converting it to `CBackend&` would be ahead of the upstream shape rather than a faithful port.
+
+Completion decision:
+
+- Sub-Phase 8 can be considered complete for this repo stage.
+- All targeted render-target helpers that mutate backend state now take `CBackend&` where applicable across R2/R3/R4.
+- Converted helpers no longer keep no-backend convenience overloads; immediate paths pass `RCache` explicitly.
+- Known remaining immediate `RCache` use is either outside this helper set, intentionally immediate (`mark_msaa_edges`, spot atlas clear), or a documented temporary state-cache bridge (`RCache.Invalidate()` after sun graph/cascade work, and the light-side bridge until the high-level light flow is moved to a single immediate command list).
+- Sub-Phase 9 should handle the broader render-loop routing so normal main render, sun flush, rain flush, and lights consistently use the selected immediate graph/backend instead of mixing explicit helper ownership with `RCache` call sites.
 
 Validation:
 
