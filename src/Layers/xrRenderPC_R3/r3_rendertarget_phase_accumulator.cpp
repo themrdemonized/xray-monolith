@@ -28,7 +28,7 @@ void CRenderTarget::phase_accumulator(CBackend& cmd_list)
 		else
 			u_setrt(cmd_list, rt_Accumulator, NULL,NULL, rt_MSAADepth->pZRT);
 		//dwLightMarkerID						= 5;					// start from 5, increment in 2 units
-		reset_light_marker();
+		reset_light_marker(cmd_list);
 		//	Igor: AMD bug workaround. Should be fixed in 8.7 catalyst
 		//	Need for MSAA to work correctly.
 		if (RImplementation.o.dx10_msaa)

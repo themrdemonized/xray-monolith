@@ -784,12 +784,12 @@ CRenderTarget::~CRenderTarget()
 	xr_delete(b_sunshafts);
 }
 
-void CRenderTarget::reset_light_marker(bool bResetStencil)
+void CRenderTarget::reset_light_marker(CBackend& cmd_list, bool bResetStencil)
 {
 	dwLightMarkerID = 5;
 	if (bResetStencil)
 	{
-		RCache.set_ColorWriteEnable(FALSE);
+		cmd_list.set_ColorWriteEnable(FALSE);
 		u32 Offset;
 		float _w = float(Device.dwWidth);
 		float _h = float(Device.dwHeight);
@@ -805,14 +805,14 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 		pv->set(float(_w + eps), eps, eps, 1.f, C, 0, 0);
 		pv++;
 		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-		RCache.set_CullMode(CULL_NONE);
+		cmd_list.set_CullMode(CULL_NONE);
 		//	Clear everything except last bit
-		RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, dwLightMarkerID, 0x00, 0xFE, D3DSTENCILOP_ZERO, D3DSTENCILOP_ZERO,
+		cmd_list.set_Stencil(TRUE, D3DCMP_ALWAYS, dwLightMarkerID, 0x00, 0xFE, D3DSTENCILOP_ZERO, D3DSTENCILOP_ZERO,
 		                   D3DSTENCILOP_ZERO);
 		//RCache.set_Stencil	(TRUE,D3DCMP_ALWAYS,dwLightMarkerID,0x00,0xFF, D3DSTENCILOP_ZERO, D3DSTENCILOP_ZERO, D3DSTENCILOP_ZERO);
-		RCache.set_Element(s_occq->E[1]);
-		RCache.set_Geometry(g_combine);
-		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+		cmd_list.set_Element(s_occq->E[1]);
+		cmd_list.set_Geometry(g_combine);
+		cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 		/*
 				u32		Offset;
@@ -828,20 +828,20 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 				pv->set						(_w-_dw,	_h-_dh,		eps,	1.f, C, 0, 0);	pv++;
 				pv->set						(_w-_dw,	-_dh,		eps,	1.f, C, 0, 0);	pv++;
 				dxRenderDeviceRender::Instance().Vertex.Unlock		(4,g_combine->vb_stride);
-				RCache.set_Element			(s_occq->E[2]	);
-				RCache.set_Geometry			(g_combine		);
-				RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+				cmd_list.set_Element			(s_occq->E[2]	);
+				cmd_list.set_Geometry			(g_combine		);
+				cmd_list.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
 		*/
 	}
 }
 
-void CRenderTarget::increment_light_marker()
+void CRenderTarget::increment_light_marker(CBackend& cmd_list)
 {
 	dwLightMarkerID += 2;
 
 	//if (dwLightMarkerID>10)
 	if (dwLightMarkerID > 255)
-		reset_light_marker(true);
+		reset_light_marker(cmd_list, true);
 }
 
 bool CRenderTarget::need_to_render_sunshafts()

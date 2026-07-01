@@ -198,7 +198,7 @@ void CRenderTarget::accum_point(CBackend& cmd_list, light* L)
 	cmd_list.set_Scissor(0);
 
 	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up
-	increment_light_marker();
+	increment_light_marker(cmd_list);
 
 	u_DBT_disable();
 }

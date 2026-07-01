@@ -1442,7 +1442,7 @@ CRenderTarget::~CRenderTarget()
 	}
 }
 
-void CRenderTarget::reset_light_marker(bool bResetStencil)
+void CRenderTarget::reset_light_marker(CBackend& cmd_list, bool bResetStencil)
 {
 	dwLightMarkerID = 5;
 	if (bResetStencil)
@@ -1464,13 +1464,13 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 		pv->set(_w - _dw, -_dh, eps, 1.f, C, 0, 0);
 		pv++;
 		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-		RCache.set_Element(s_occq->E[2]);
-		RCache.set_Geometry(g_combine);
-		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+		cmd_list.set_Element(s_occq->E[2]);
+		cmd_list.set_Geometry(g_combine);
+		cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 }
 
-void CRenderTarget::increment_light_marker()
+void CRenderTarget::increment_light_marker(CBackend& cmd_list)
 {
 	dwLightMarkerID += 2;
 
@@ -1478,7 +1478,7 @@ void CRenderTarget::increment_light_marker()
 	const u32 iMaxMarkerValue = RImplementation.o.dx10_msaa ? 127 : 255;
 
 	if (dwLightMarkerID > iMaxMarkerValue)
-		reset_light_marker(true);
+		reset_light_marker(cmd_list, true);
 }
 
 bool CRenderTarget::need_to_render_sunshafts()

@@ -176,7 +176,7 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 	}
 	CHK_DX(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
 	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up
-	increment_light_marker();
+	increment_light_marker(cmd_list);
 
 	u_DBT_disable();
 }

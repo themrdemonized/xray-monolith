@@ -250,8 +250,8 @@ void CRender::Render()
 		PIX_EVENT(DEFER_SUN);
 		RImplementation.stats.l_visible ++;
 		sync_sun_cascades();
-		Target->increment_light_marker();
-		Target->accum_direct_blend();
+		Target->increment_light_marker(RCache);
+		Target->accum_direct_blend(RCache);
 	}
 
 	{
