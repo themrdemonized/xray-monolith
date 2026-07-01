@@ -404,6 +404,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate");
+    // Temporary bridge until real deferred contexts / command-list submission.
+    // Sun cascade graph backends mutate the same immediate D3D context as RCache.
+    // Invalidate RCache so later immediate render passes do not trust stale cached
+    // RT/state/shader bindings after dsgraph.cmd_list changed the device state.
+	RCache.Invalidate();
 	Target->phase_accumulator(dsgraph.cmd_list);
 
 #if defined(USE_DX10) || defined(USE_DX11)
