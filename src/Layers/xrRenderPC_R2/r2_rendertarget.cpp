@@ -54,10 +54,10 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, IDirect3DSurface9*
 	//	RImplementation.rmNormal				();
 }
 
-void CRenderTarget::u_stencil_optimize(BOOL common_stencil)
+void CRenderTarget::u_stencil_optimize(CBackend& cmd_list, BOOL common_stencil)
 {
 	VERIFY(RImplementation.o.nvstencil);
-	RCache.set_ColorWriteEnable(FALSE);
+	cmd_list.set_ColorWriteEnable(FALSE);
 	u32 Offset;
 	float _w = float(Device.dwWidth);
 	float _h = float(Device.dwHeight);
@@ -73,15 +73,15 @@ void CRenderTarget::u_stencil_optimize(BOOL common_stencil)
 	pv->set(float(_w + eps), eps, eps, 1.f, C, 0, 0);
 	pv++;
 	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-	RCache.set_CullMode(CULL_NONE);
-	if (common_stencil) RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00); // keep/keep/keep
-	RCache.set_Element(s_occq->E[1]);
-	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	cmd_list.set_CullMode(CULL_NONE);
+	if (common_stencil) cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00); // keep/keep/keep
+	cmd_list.set_Element(s_occq->E[1]);
+	cmd_list.set_Geometry(g_combine);
+	cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
 // 2D texgen (texture adjustment matrix)
-void CRenderTarget::u_compute_texgen_screen(Fmatrix& m_Texgen)
+void CRenderTarget::u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& m_Texgen)
 {
 	float _w = float(Device.dwWidth);
 	float _h = float(Device.dwHeight);
@@ -94,7 +94,7 @@ void CRenderTarget::u_compute_texgen_screen(Fmatrix& m_Texgen)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.5f + o_w, 0.5f + o_h, 0.0f, 1.0f
 	};
-	m_Texgen.mul(m_TexelAdjust, RCache.xforms.m_wvp);
+	m_Texgen.mul(m_TexelAdjust, cmd_list.xforms.m_wvp);
 }
 
 // 2D texgen for jitter (texture adjustment matrix)

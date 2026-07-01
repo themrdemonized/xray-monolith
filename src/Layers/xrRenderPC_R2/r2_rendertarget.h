@@ -243,8 +243,8 @@ public:
 	void accum_volumetric_geom_create();
 	void accum_volumetric_geom_destroy();
 
-	void u_stencil_optimize(BOOL common_stencil = TRUE);
-	void u_compute_texgen_screen(Fmatrix& dest);
+	void u_stencil_optimize(CBackend& cmd_list, BOOL common_stencil = TRUE);
+	void u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& dest);
 	void u_compute_texgen_screen_asd(Fmatrix& dest);
 	void u_compute_texgen_jitter(Fmatrix& dest);
 	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IDirect3DSurface9* zb);
@@ -284,8 +284,8 @@ public:
 	void phase_smap_spot_clear(CBackend& cmd_list);
 	void phase_smap_spot(CBackend& cmd_list, light* L);
 	void phase_smap_spot_tsh(CBackend& cmd_list, light* L);
-	void phase_accumulator();
-	void phase_vol_accumulator();
+	void phase_accumulator(CBackend& cmd_list);
+	void phase_vol_accumulator(CBackend& cmd_list);
 	void shadow_direct(light* L, u32 dls_phase);
 
 	bool need_to_render_sunshafts();
@@ -297,11 +297,11 @@ public:
 
 	void draw_volume(CBackend& cmd_list, light* L);
 	void accum_direct(u32 sub_phase);
-	void accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
-	void accum_direct_f(u32 sub_phase);
-	void accum_direct_lum();
+	void accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
+	void accum_direct_f(CBackend& cmd_list, u32 sub_phase);
+	void accum_direct_lum(CBackend& cmd_list);
 	void accum_direct_blend();
-	void accum_direct_volumetric(u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
+	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
 	void accum_point(light* L);
 	void accum_spot(light* L);
 	void accum_reflected(light* L);

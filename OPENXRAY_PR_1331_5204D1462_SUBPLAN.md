@@ -356,7 +356,14 @@ Local result so far:
 - Sun cascade, rain shadow-map, and spot-light shadow render paths pass their `CDSGraphManager::cmd_list` into `phase_smap_*` and set shadow-map xforms on that same backend.
 - `r_dsgraph_render_graph()` no longer falls back to `RCache` for `PHASE_SMAP`; shadow-map graph draws now use the graph backend.
 - Spot shadow-map atlas clearing stays on the immediate backend. Upstream passes `get_imm_context().cmd_list` there, which is equivalent to `RCache` in OpenXRay; local code passes `RCache` with an explanatory comment.
-- Because local accumulation phases are not yet converted to `CBackend&`, sun, rain, and light paths invalidate `RCache` after graph-backend shadow rendering and before returning to immediate accumulation. This prevents stale immediate backend state after another backend object mutates the same immediate D3D context. These invalidations are temporary porting barriers: when the follow-up target/accumulation APIs use the same explicit `cmd_list`, remove or move them to upstream-style command-list boundaries instead of preserving them as permanent RCache repair points.
+- Sun direct accumulation now keeps using the cascade graph backend:
+  - `phase_accumulator(CBackend&)` / `phase_vol_accumulator(CBackend&)`
+  - `create_minmax_SM(CBackend&)` for R3/R4
+  - `accum_direct_cascade(CBackend&, ...)`
+  - filtered/volumetric sun helper overloads used by the cascade path
+  - `u_compute_texgen_screen(CBackend&, ...)` and `u_stencil_optimize(CBackend&, ...)`
+- The temporary sun-side `RCache.Invalidate()` bridge was removed because the shadow-map and direct accumulation portions of `render_sun_cascade()` now use the same `dsgraph.cmd_list`.
+- Rain and light accumulation phases are not yet converted to `CBackend&`, so those paths still invalidate `RCache` after graph-backend shadow rendering and before returning to immediate accumulation. These invalidations are temporary porting barriers: when the follow-up target/accumulation APIs use the same explicit `cmd_list`, remove or move them to upstream-style command-list boundaries instead of preserving them as permanent RCache repair points.
 
 Validation:
 

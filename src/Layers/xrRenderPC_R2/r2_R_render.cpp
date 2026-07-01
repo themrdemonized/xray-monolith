@@ -131,7 +131,7 @@ void CRender::Render()
 	}
 
 	{
-		Target->phase_accumulator();
+		Target->phase_accumulator(RCache);
 		// Render emissive geometry, stencil - write 0x0 at pixel pos
 		RCache.set_xform_project(Device.mProject);
 		RCache.set_xform_view(Device.mView);
@@ -150,7 +150,7 @@ void CRender::Render()
 	}
 
 	// Lighting, non dependant on OCCQ
-	Target->phase_accumulator();
+	Target->phase_accumulator(RCache);
 	render_lights(LP_normal);
 
 	// Lighting, dependant on OCCQ

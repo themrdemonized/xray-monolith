@@ -1,13 +1,13 @@
 #include "stdafx.h"
 
-void CRenderTarget::phase_accumulator()
+void CRenderTarget::phase_accumulator(CBackend& cmd_list)
 {
 	// Targets
 	if (dwAccumulatorClearMark == Device.dwFrame)
 	{
 		// normal operation - setup
-		if (RImplementation.o.fp16_blend) u_setrt(RCache, rt_Accumulator, NULL,NULL, HW.pBaseZB);
-		else u_setrt(RCache, rt_Accumulator_temp, NULL,NULL, HW.pBaseZB);
+		if (RImplementation.o.fp16_blend) u_setrt(cmd_list, rt_Accumulator, NULL,NULL, HW.pBaseZB);
+		else u_setrt(cmd_list, rt_Accumulator_temp, NULL,NULL, HW.pBaseZB);
 	}
 	else
 	{
@@ -15,7 +15,7 @@ void CRenderTarget::phase_accumulator()
 		dwAccumulatorClearMark = Device.dwFrame;
 
 		// clear
-		u_setrt(RCache, rt_Accumulator, NULL,NULL, HW.pBaseZB);
+		u_setrt(cmd_list, rt_Accumulator, NULL,NULL, HW.pBaseZB);
 		//dwLightMarkerID						= 5;					// start from 5, increment in 2 units
 		reset_light_marker();
 		u32 clr4clear = color_rgba(0, 0, 0, 0); // 0x00
@@ -35,26 +35,26 @@ void CRenderTarget::phase_accumulator()
 		*/
 
 		// Stencil	- draw only where stencil >= 0x1
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-		RCache.set_CullMode(CULL_NONE);
-		RCache.set_ColorWriteEnable();
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
+		cmd_list.set_CullMode(CULL_NONE);
+		cmd_list.set_ColorWriteEnable();
 	}
 }
 
-void CRenderTarget::phase_vol_accumulator()
+void CRenderTarget::phase_vol_accumulator(CBackend& cmd_list)
 {
 	if (!m_bHasActiveVolumetric)
 	{
 		m_bHasActiveVolumetric = true;
 
-		u_setrt(RCache, rt_Generic_2, NULL,NULL, HW.pBaseZB);
+		u_setrt(cmd_list, rt_Generic_2, NULL,NULL, HW.pBaseZB);
 		u32 clr4clearVol = color_rgba(0, 0, 0, 0); // 0x00
 		CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, clr4clearVol, 1.0f, 0L));
 	}
 	else
-		u_setrt(RCache, rt_Generic_2,NULL,NULL, HW.pBaseZB);
+		u_setrt(cmd_list, rt_Generic_2,NULL,NULL, HW.pBaseZB);
 
-	RCache.set_Stencil(FALSE);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_ColorWriteEnable();
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_ColorWriteEnable();
 }

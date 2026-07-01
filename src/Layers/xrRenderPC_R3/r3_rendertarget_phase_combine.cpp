@@ -116,7 +116,7 @@ void CRenderTarget::phase_combine()
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	if (RImplementation.o.nvstencil)
 	{
-		u_stencil_optimize(CRenderTarget::SO_Combine);
+		u_stencil_optimize(RCache, CRenderTarget::SO_Combine);
 		RCache.set_ColorWriteEnable();
 	}
 	//}

@@ -181,7 +181,7 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetVi
 	//	RImplementation.rmNormal				();
 }
 
-void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
+void CRenderTarget::u_stencil_optimize(CBackend& cmd_list, eStencilOptimizeMode eSOM)
 {
 	//	TODO: DX10: remove half pixel offset?
 	VERIFY(RImplementation.o.nvstencil);
@@ -203,26 +203,26 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	pv->set(_w - _dw, -_dh, eps, 1.f, C, 0, 0);
 	pv++;
 	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-	RCache.set_Element(s_occq->E[1]);
+	cmd_list.set_Element(s_occq->E[1]);
 
 	switch (eSOM)
 	{
 	case SO_Light:
-		RCache.StateManager.SetStencilRef(dwLightMarkerID);
+		cmd_list.StateManager.SetStencilRef(dwLightMarkerID);
 		break;
 	case SO_Combine:
-		RCache.StateManager.SetStencilRef(0x01);
+		cmd_list.StateManager.SetStencilRef(0x01);
 		break;
 	default:
 		VERIFY(!"CRenderTarget::u_stencil_optimize. switch no default!");
 	}
 
-	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	cmd_list.set_Geometry(g_combine);
+	cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
 // 2D texgen (texture adjustment matrix)
-void CRenderTarget::u_compute_texgen_screen(Fmatrix& m_Texgen)
+void CRenderTarget::u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& m_Texgen)
 {
 	//float	_w						= float(Device.dwWidth);
 	//float	_h						= float(Device.dwHeight);
@@ -237,7 +237,7 @@ void CRenderTarget::u_compute_texgen_screen(Fmatrix& m_Texgen)
 		//0.5f + o_w,			0.5f + o_h,			0.0f,			1.0f
 		0.5f, 0.5f, 0.0f, 1.0f
 	};
-	m_Texgen.mul(m_TexelAdjust, RCache.xforms.m_wvp);
+	m_Texgen.mul(m_TexelAdjust, cmd_list.xforms.m_wvp);
 }
 
 // 2D texgen for jitter (texture adjustment matrix)

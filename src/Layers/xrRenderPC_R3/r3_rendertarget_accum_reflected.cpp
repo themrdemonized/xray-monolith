@@ -2,7 +2,7 @@
 
 void CRenderTarget::accum_reflected(light* L)
 {
-	phase_accumulator();
+	phase_accumulator(RCache);
 	RImplementation.stats.l_visible ++;
 
 	// *** assume accumulator setted up ***

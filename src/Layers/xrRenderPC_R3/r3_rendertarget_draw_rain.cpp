@@ -67,7 +67,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 	d_Z = center_pt.z;
 
 	// nv-stencil recompression
-	//if (RImplementation.o.nvstencil  && (SE_SUN_NEAR==sub_phase))	u_stencil_optimize();	//. driver bug?
+	//if (RImplementation.o.nvstencil  && (SE_SUN_NEAR==sub_phase))	u_stencil_optimize(RCache);	//. driver bug?
 
 	// Perform lighting
 	{
