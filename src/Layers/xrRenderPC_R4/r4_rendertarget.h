@@ -488,11 +488,11 @@ public:
 	void disable_aniso();
 
 	void draw_volume(CBackend& cmd_list, light* L);
-	void accum_direct(u32 sub_phase);
+	void accum_direct(CBackend& cmd_list, u32 sub_phase);
 	void accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
 	void accum_direct_f(CBackend& cmd_list, u32 sub_phase);
 	void accum_direct_lum(CBackend& cmd_list);
-	void accum_direct_blend();
+	void accum_direct_blend(CBackend& cmd_list);
 	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
 	void accum_point(CBackend& cmd_list, light* L);
 	void accum_spot(CBackend& cmd_list, light* L);
@@ -530,8 +530,8 @@ public:
 
 	//	Need to reset stencil only when marker overflows.
 	//	Don't clear when render for the first time
-	void reset_light_marker(bool bResetStencil = false);
-	void increment_light_marker();
+	void reset_light_marker(CBackend& cmd_list, bool bResetStencil = false);
+	void increment_light_marker(CBackend& cmd_list);
 
 	void DoAsyncScreenshot();
 

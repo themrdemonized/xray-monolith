@@ -376,10 +376,19 @@ Local result so far:
   - `accum_volumetric_lv(CBackend&, light*)`
   - `lights_render.cpp` passes `RCache` explicitly and no longer uses the temporary light invalidation bridge.
 - Remaining Sub-Phase 8 helper work after this slice:
+  - none for the backend-aware helper set ported in this sub-phase.
+- `accum_direct(CBackend&, u32)` and `accum_direct_blend(CBackend&)` are now strict-backend for R3/R4.
+- Light marker helpers are now strict-backend for R3/R4:
+  - `reset_light_marker(CBackend&, bool)`
+  - `increment_light_marker(CBackend&)`
+  - `phase_accumulator(CBackend&)`, point lights, spot lights, and direct sun blend pass their active backend explicitly.
+- R2 was also converted locally for uniform API shape:
   - `accum_direct(CBackend&, u32)`
   - `accum_direct_blend(CBackend&)`
-  - `mark_msaa_edges(CBackend&)`
-  - light marker helpers, if we decide to make marker mutation explicit too.
+  - `reset_light_marker(CBackend&, bool)`
+  - `increment_light_marker(CBackend&)`
+  - current immediate R2 call sites pass `RCache` explicitly.
+- `mark_msaa_edges()` is intentionally left immediate/no-backend. OpenXRay keeps this helper as `mark_msaa_edges()` and calls it from the immediate main render path in this commit, so converting it to `CBackend&` would be ahead of the upstream shape rather than a faithful port.
 
 Validation:
 
