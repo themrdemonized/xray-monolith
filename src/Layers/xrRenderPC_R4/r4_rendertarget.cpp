@@ -241,7 +241,7 @@ void CRenderTarget::u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& m_Texge
 }
 
 // 2D texgen for jitter (texture adjustment matrix)
-void CRenderTarget::u_compute_texgen_jitter(Fmatrix& m_Texgen_J)
+void CRenderTarget::u_compute_texgen_jitter(CBackend& cmd_list, Fmatrix& m_Texgen_J)
 {
 	// place into	0..1 space
 	Fmatrix m_TexelAdjust =
@@ -251,7 +251,7 @@ void CRenderTarget::u_compute_texgen_jitter(Fmatrix& m_Texgen_J)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.5f, 0.5f, 0.0f, 1.0f
 	};
-	m_Texgen_J.mul(m_TexelAdjust, RCache.xforms.m_wvp);
+	m_Texgen_J.mul(m_TexelAdjust, cmd_list.xforms.m_wvp);
 
 	// rescale - tile it
 	float scale_X = float(Device.dwWidth) / float(TEX_jitter);

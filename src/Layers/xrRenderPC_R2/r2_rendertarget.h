@@ -246,7 +246,7 @@ public:
 	void u_stencil_optimize(CBackend& cmd_list, BOOL common_stencil = TRUE);
 	void u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& dest);
 	void u_compute_texgen_screen_asd(Fmatrix& dest);
-	void u_compute_texgen_jitter(Fmatrix& dest);
+	void u_compute_texgen_jitter(CBackend& cmd_list, Fmatrix& dest);
 	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IDirect3DSurface9* zb);
 	void u_setrt(CBackend& cmd_list, u32 W, u32 H, IDirect3DSurface9* _1, IDirect3DSurface9* _2, IDirect3DSurface9* _3,
 	             IDirect3DSurface9* zb);
@@ -302,12 +302,12 @@ public:
 	void accum_direct_lum(CBackend& cmd_list);
 	void accum_direct_blend();
 	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
-	void accum_point(light* L);
-	void accum_spot(light* L);
-	void accum_reflected(light* L);
+	void accum_point(CBackend& cmd_list, light* L);
+	void accum_spot(CBackend& cmd_list, light* L);
+	void accum_reflected(CBackend& cmd_list, light* L);
 	//	Igor: for volumetric lights
-	void accum_volumetric(light* L);
-	void accum_volumetric_lv(light* L);
+	void accum_volumetric(CBackend& cmd_list, light* L);
+	void accum_volumetric_lv(CBackend& cmd_list, light* L);
 	void phase_bloom();
 	void phase_luminance();
 	void phase_combine();
