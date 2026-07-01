@@ -364,6 +364,11 @@ void CRender::render_lights(light_Package& LP)
 
 				flush_lights();
 			}
+			// Temporary bridge: per-light shadow rendering can use graph backends,
+			// while accumulation below still enters through RCache. When light
+			// accumulation target APIs take the selected cmd_list, replace this
+			// RCache repair with command-list-local invalidation.
+			RCache.Invalidate();
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{
