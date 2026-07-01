@@ -4,9 +4,9 @@
 
 //extern Fvector du_cone_vertices[DU_CONE_NUMVERTEX];
 
-void CRenderTarget::accum_spot(light* L)
+void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 {
-	phase_accumulator(RCache);
+	phase_accumulator(cmd_list);
 	RImplementation.stats.l_visible ++;
 
 	// *** assume accumulator setted up ***
@@ -26,44 +26,44 @@ void CRenderTarget::accum_spot(light* L)
 	BOOL bIntersect = FALSE; //enable_scissor(L);
 	{
 		// setup xform
-		RCache.set_xform_world(L->m_xform);
-		RCache.set_xform_view(Device.mView);
-		RCache.set_xform_project(Device.mProject);
+		cmd_list.set_xform_world(L->m_xform);
+		cmd_list.set_xform_view(Device.mView);
+		cmd_list.set_xform_project(Device.mProject);
 		bIntersect = enable_scissor(L);
 		enable_dbt_bounds(L);
 
 		// *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
 		// *** thus can cope without stencil clear with 127 lights
 		// *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
-		RCache.set_ColorWriteEnable(FALSE);
-		RCache.set_Element(s_accum_mask->E[SE_MASK_SPOT]); // masker
+		cmd_list.set_ColorWriteEnable(FALSE);
+		cmd_list.set_Element(s_accum_mask->E[SE_MASK_SPOT]); // masker
 
 		// backfaces: if (stencil>=1 && zfail)			stencil = light_id
-		RCache.set_CullMode(CULL_CW);
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+		cmd_list.set_CullMode(CULL_CW);
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 		                   D3DSTENCILOP_REPLACE);
-		draw_volume(RCache, L);
+		draw_volume(cmd_list, L);
 
 		// frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
-		RCache.set_CullMode(CULL_CCW);
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+		cmd_list.set_CullMode(CULL_CCW);
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 		                   D3DSTENCILOP_REPLACE);
-		draw_volume(RCache, L);
+		draw_volume(cmd_list, L);
 	}
 
 	// nv-stencil recompression
-	if (RImplementation.o.nvstencil) u_stencil_optimize(RCache);
+	if (RImplementation.o.nvstencil) u_stencil_optimize(cmd_list);
 
 	// *****************************	Minimize overdraw	*************************************
 	// Select shader (front or back-faces), *** back, if intersect near plane
-	RCache.set_ColorWriteEnable();
-	RCache.set_CullMode(CULL_CW); // back
+	cmd_list.set_ColorWriteEnable();
+	cmd_list.set_CullMode(CULL_CW); // back
 
 	// 2D texgens 
 	Fmatrix m_Texgen;
-	u_compute_texgen_screen(RCache, m_Texgen);
+	u_compute_texgen_screen(cmd_list, m_Texgen);
 	Fmatrix m_Texgen_J;
-	u_compute_texgen_jitter(m_Texgen_J);
+	u_compute_texgen_jitter(cmd_list, m_Texgen_J);
 
 	// Shadow xform (+texture adjustment matrix)
 	Fmatrix m_Shadow, m_Lmap;
@@ -132,18 +132,18 @@ void CRenderTarget::accum_spot(light* L)
 			_id = SE_L_UNSHADOWED;
 			m_Shadow = m_Lmap;
 		}
-		RCache.set_Element(shader->E[_id]);
+		cmd_list.set_Element(shader->E[_id]);
 
 		// Constants
 		float att_R = L->range * .95f;
 		float att_factor = 1.f / (att_R * att_R);
-		RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_texgen", m_Texgen);
-		RCache.set_c("m_texgen_J", m_Texgen_J);
-		RCache.set_c("m_shadow", m_Shadow);
-		RCache.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
-		RCache.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
+		cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
+		cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
+		cmd_list.set_c("m_texgen", m_Texgen);
+		cmd_list.set_c("m_texgen_J", m_Texgen_J);
+		cmd_list.set_c("m_shadow", m_Shadow);
+		cmd_list.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
+		cmd_list.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
 
 		// Fetch4 : enable
 		if (RImplementation.o.HW_smap_FETCH4)
@@ -153,8 +153,8 @@ void CRenderTarget::accum_spot(light* L)
 			HW.pDevice->SetSamplerState(0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4);
 		}
 
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
-		draw_volume(RCache, L);
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
+		draw_volume(cmd_list, L);
 
 		// Fetch4 : disable
 		if (RImplementation.o.HW_smap_FETCH4)
@@ -168,11 +168,11 @@ void CRenderTarget::accum_spot(light* L)
 	// blend-copy
 	if (!RImplementation.o.fp16_blend)
 	{
-		u_setrt(RCache, rt_Accumulator,NULL,NULL, HW.pBaseZB);
-		RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
-		RCache.set_c("m_texgen", m_Texgen);
-		RCache.set_c("m_texgen_J", m_Texgen_J);
-		draw_volume(RCache, L);
+		u_setrt(cmd_list, rt_Accumulator,NULL,NULL, HW.pBaseZB);
+		cmd_list.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
+		cmd_list.set_c("m_texgen", m_Texgen);
+		cmd_list.set_c("m_texgen_J", m_Texgen_J);
+		draw_volume(cmd_list, L);
 	}
 	CHK_DX(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
 	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up
@@ -182,17 +182,17 @@ void CRenderTarget::accum_spot(light* L)
 }
 
 // Stub to use vanilla
-void CRenderTarget::accum_volumetric_lv(light* L)
+void CRenderTarget::accum_volumetric_lv(CBackend& cmd_list, light* L)
 {
-    accum_volumetric(L);
+    accum_volumetric(cmd_list, L);
 }
 
-void CRenderTarget::accum_volumetric(light* L)
+void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 {
 	//if (L->flags.type != IRender_Light::SPOT) return;
 	if (!L->flags.bVolumetric) return;
 
-	phase_vol_accumulator(RCache);
+	phase_vol_accumulator(cmd_list);
 
 	ref_shader shader;
 	shader = L->s_volumetric;
@@ -204,22 +204,22 @@ void CRenderTarget::accum_volumetric(light* L)
 	BOOL bIntersect = FALSE; //enable_scissor(L);
 	{
 		// setup xform
-		RCache.set_xform_world(L->m_xform);
-		RCache.set_xform_view(Device.mView);
-		RCache.set_xform_project(Device.mProject);
+		cmd_list.set_xform_world(L->m_xform);
+		cmd_list.set_xform_view(Device.mView);
+		cmd_list.set_xform_project(Device.mProject);
 		bIntersect = enable_scissor(L);
 
 		//enable_dbt_bounds				(L);
 	}
 
-	RCache.set_ColorWriteEnable();
-	RCache.set_CullMode(CULL_NONE); // back
+	cmd_list.set_ColorWriteEnable();
+	cmd_list.set_CullMode(CULL_NONE); // back
 
 	// 2D texgens 
 	Fmatrix m_Texgen;
-	u_compute_texgen_screen(RCache, m_Texgen);
+	u_compute_texgen_screen(cmd_list, m_Texgen);
 	Fmatrix m_Texgen_J;
-	u_compute_texgen_jitter(m_Texgen_J);
+	u_compute_texgen_jitter(cmd_list, m_Texgen_J);
 
 	// Shadow xform (+texture adjustment matrix)
 	Fmatrix m_Shadow, m_Lmap;
@@ -355,7 +355,7 @@ void CRenderTarget::accum_volumetric(light* L)
 			_id						= SE_L_UNSHADOWED;
 			m_Shadow				= m_Lmap;
 		}
-		RCache.set_Element			(shader->E[ _id ]	);
+		cmd_list.set_Element			(shader->E[ _id ]	);
 		*/
 
 		//	Set correct depth surface
@@ -389,21 +389,21 @@ void CRenderTarget::accum_volumetric(light* L)
 		}
 
 
-		RCache.set_Element(shader->E[0]);
+		cmd_list.set_Element(shader->E[0]);
 
 		// Constants
 		float att_R = L->m_volumetric_distance * L->range * .95f;
 		float att_factor = 1.f / (att_R * att_R);
-		RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_texgen", m_Texgen);
-		RCache.set_c("m_texgen_J", m_Texgen_J);
-		RCache.set_c("m_shadow", m_Shadow);
-		RCache.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
-		RCache.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
-		RCache.set_c("vMinBounds", aabb.x1, aabb.y1, aabb.z1, 0);
+		cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
+		cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
+		cmd_list.set_c("m_texgen", m_Texgen);
+		cmd_list.set_c("m_texgen_J", m_Texgen_J);
+		cmd_list.set_c("m_shadow", m_Shadow);
+		cmd_list.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
+		cmd_list.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
+		cmd_list.set_c("vMinBounds", aabb.x1, aabb.y1, aabb.z1, 0);
 		//	Increase camera-space aabb z size to compensate decrease of slices number
-		RCache.set_c("vMaxBounds", aabb.x2, aabb.y2, aabb.z1 + (aabb.z2 - aabb.z1) / fQuality, 0);
+		cmd_list.set_c("vMaxBounds", aabb.x2, aabb.y2, aabb.z1 + (aabb.z2 - aabb.z1) / fQuality, 0);
 
 		//	Set up user clip planes
 		{
@@ -441,13 +441,13 @@ void CRenderTarget::accum_volumetric(light* L)
 			HW.pDevice->SetSamplerState(0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4);
 		}
 
-		RCache.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+		cmd_list.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 
-		RCache.set_Geometry(g_accum_volumetric);
-		//RCache.Render(D3DPT_TRIANGLELIST,0,0,VOLUMETRIC_SLICES*4,0,VOLUMETRIC_SLICES*2);
-		RCache.Render(D3DPT_TRIANGLELIST, 0, 0, iNumSlises * 4, 0, iNumSlises * 2);
+		cmd_list.set_Geometry(g_accum_volumetric);
+		//cmd_list.Render(D3DPT_TRIANGLELIST,0,0,VOLUMETRIC_SLICES*4,0,VOLUMETRIC_SLICES*2);
+		cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, iNumSlises * 4, 0, iNumSlises * 2);
 
-		RCache.set_ColorWriteEnable();
+		cmd_list.set_ColorWriteEnable();
 
 		// Fetch4 : disable
 		if (RImplementation.o.HW_smap_FETCH4)

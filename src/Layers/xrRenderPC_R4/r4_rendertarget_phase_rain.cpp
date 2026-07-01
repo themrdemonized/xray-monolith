@@ -1,13 +1,13 @@
 #include "stdafx.h"
 
-void CRenderTarget::phase_rain()
+void CRenderTarget::phase_rain(CBackend& cmd_list)
 {
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(RCache, rt_Color,NULL,NULL, HW.pBaseZB);
+		u_setrt(cmd_list, rt_Color,NULL,NULL, HW.pBaseZB);
 	else
-		u_setrt(RCache, rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
+		u_setrt(cmd_list, rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
 	//u_setrt	(rt_Normal,NULL,NULL,HW.pBaseZB);
-	RImplementation.rmNormal(RCache);
+	RImplementation.rmNormal(cmd_list);
 }
 
 void CRenderTarget::phase_ssfx_rain()

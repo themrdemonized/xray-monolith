@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-void CRenderTarget::draw_rain(light& RainSetup)
+void CRenderTarget::draw_rain(CBackend& cmd_list, light& RainSetup)
 {
 	float fRainFactor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
 
@@ -28,7 +28,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 	W_dirZ.normalize();
 
 	// Perform masking (only once - on the first/near phase)
-	//RCache.set_CullMode			(CULL_NONE	);
+	//cmd_list.set_CullMode			(CULL_NONE	);
 	//if (SE_SUN_NEAR==sub_phase)	//.
 	{
 		// Fill vertex buffer
@@ -42,20 +42,20 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
 		pv++;
 		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-		RCache.set_Geometry(g_combine);
+		cmd_list.set_Geometry(g_combine);
 
 		// setup
 		//		float	intensity			= 0.3f*fuckingsun->color.r + 0.48f*fuckingsun->color.g + 0.22f*fuckingsun->color.b;
 		//		Fvector	dir					= L_dir;
 		//		dir.normalize().mul	(- _sqrt(intensity+EPS));
-		//		RCache.set_Element			(s_accum_mask->E[SE_MASK_DIRECT]);		// masker
-		//		RCache.set_c				("Ldynamic_dir",		dir.x,dir.y,dir.z,0		);
+		//		cmd_list.set_Element			(s_accum_mask->E[SE_MASK_DIRECT]);		// masker
+		//		cmd_list.set_c				("Ldynamic_dir",		dir.x,dir.y,dir.z,0		);
 
 		// if (stencil>=1 && aref_pass)	stencil = light_id
 		//	Done in blender!
-		//RCache.set_ColorWriteEnable	(FALSE		);
-		//		RCache.set_Stencil			(TRUE,D3DCMP_LESSEQUAL,dwLightMarkerID,0x01,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE,D3DSTENCILOP_KEEP);
-		//		RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+		//cmd_list.set_ColorWriteEnable	(FALSE		);
+		//		cmd_list.set_Stencil			(TRUE,D3DCMP_LESSEQUAL,dwLightMarkerID,0x01,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE,D3DSTENCILOP_KEEP);
+		//		cmd_list.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
 	}
 
 	// recalculate d_Z, to perform depth-clipping
@@ -70,13 +70,13 @@ void CRenderTarget::draw_rain(light& RainSetup)
 	d_Z = center_pt.z;
 
 	// nv-stencil recompression
-	//if (RImplementation.o.nvstencil  && (SE_SUN_NEAR==sub_phase))	u_stencil_optimize(RCache);	//. driver bug?
+	//if (RImplementation.o.nvstencil  && (SE_SUN_NEAR==sub_phase))	u_stencil_optimize(cmd_list);	//. driver bug?
 
 	// Perform lighting
 	{
 		//		phase_accumulator					()	;
-		//		RCache.set_CullMode					(CULL_NONE);
-		//		RCache.set_ColorWriteEnable			()	;
+		//		cmd_list.set_CullMode					(CULL_NONE);
+		//		cmd_list.set_ColorWriteEnable			()	;
 
 
 		// texture adjustment matrix
@@ -187,16 +187,16 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		pv->set(1, 1, d_Z, d_W, C, 1, 0, scale_X, 0);
 		pv++;
 		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
-		RCache.set_Geometry(g_combine_2UV);
+		cmd_list.set_Geometry(g_combine_2UV);
 
 		// setup
-		//RCache.set_Element			(s_accum_direct->E[sub_phase]);
+		//cmd_list.set_Element			(s_accum_direct->E[sub_phase]);
 		//u_setrt	(rt_Normal,NULL,NULL,HW.pBaseZB);
-		//RCache.set_Element			(s_rain->E[0]);
-		//RCache.set_c				("Ldynamic_dir",		L_dir.x,L_dir.y,L_dir.z,0		);
-		//		RCache.set_c				("Ldynamic_color",		L_clr.x,L_clr.y,L_clr.z,L_spec	);
-		//RCache.set_c				("m_shadow",			m_shadow						);
-		//RCache.set_c				("m_sunmask",			m_clouds_shadow					);
+		//cmd_list.set_Element			(s_rain->E[0]);
+		//cmd_list.set_c				("Ldynamic_dir",		L_dir.x,L_dir.y,L_dir.z,0		);
+		//		cmd_list.set_c				("Ldynamic_color",		L_clr.x,L_clr.y,L_clr.z,L_spec	);
+		//cmd_list.set_c				("m_shadow",			m_shadow						);
+		//cmd_list.set_c				("m_sunmask",			m_clouds_shadow					);
 
 		/*
 		// nv-DBT
@@ -231,8 +231,8 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		//		}
 
 		// setup stencil
-		//		RCache.set_Stencil			(TRUE,D3DCMP_LESSEQUAL,dwLightMarkerID,0xff,0x00);
-		//		RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+		//		cmd_list.set_Stencil			(TRUE,D3DCMP_LESSEQUAL,dwLightMarkerID,0xff,0x00);
+		//		cmd_list.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
 
 		// Fetch4 : disable
 		//		if (RImplementation.o.HW_smap_FETCH4)	{
@@ -244,153 +244,153 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		//	Use for intermediate results
 		//	Patch normal
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(RCache, rt_Accumulator,NULL,NULL, HW.pBaseZB);
+			u_setrt(cmd_list, rt_Accumulator,NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(RCache, rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
+			u_setrt(cmd_list, rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
 
 		//u_setrt	(rt_Normal,NULL,NULL,HW.pBaseZB);
-		RCache.set_Element(s_rain->E[1]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
-		RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
-		RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
-		RCache.set_c("RainFallof", ps_r3_dyn_wet_surf_near, ps_r3_dyn_wet_surf_far, 0, 0);
+		cmd_list.set_Element(s_rain->E[1]);
+		cmd_list.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
+		cmd_list.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
+		cmd_list.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
+		cmd_list.set_c("m_shadow", m_shadow);
+		cmd_list.set_c("m_sunmask", m_clouds_shadow);
+		cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0);
+		cmd_list.set_c("RainFallof", ps_r3_dyn_wet_surf_near, ps_r3_dyn_wet_surf_far, 0, 0);
 		if (!RImplementation.o.dx10_msaa)
 		{
-			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
-			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
+			cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 		}
 		else
 		{
 			// per pixel execution
-			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0);
-			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0);
+			cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 			// per sample
 			if (RImplementation.o.dx10_msaa_opt)
 			{
-				RCache.set_Element(s_rain_msaa[0]->E[0]);
-				RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-				RCache.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
-				RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
-				RCache.set_c("m_shadow", m_shadow);
-				RCache.set_c("m_sunmask", m_clouds_shadow);
-				RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
-				RCache.set_CullMode(CULL_NONE);
-				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
-				RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+				cmd_list.set_Element(s_rain_msaa[0]->E[0]);
+				cmd_list.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
+				cmd_list.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
+				cmd_list.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
+				cmd_list.set_c("m_shadow", m_shadow);
+				cmd_list.set_c("m_sunmask", m_clouds_shadow);
+				cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0);
+				cmd_list.set_CullMode(CULL_NONE);
+				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
+				cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 			}
 			else
 			{
 				for (u32 i = 0; i < RImplementation.o.dx10_msaa_samples; ++i)
 				{
-					RCache.set_Element(s_rain_msaa[i]->E[0]);
-					RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-					RCache.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
-					RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
-					RCache.set_c("m_shadow", m_shadow);
-					RCache.set_c("m_sunmask", m_clouds_shadow);
-					RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
-					RCache.StateManager.SetSampleMask(u32(1) << i);
-					RCache.set_CullMode(CULL_NONE);
-					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
-					RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+					cmd_list.set_Element(s_rain_msaa[i]->E[0]);
+					cmd_list.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
+					cmd_list.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
+					cmd_list.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
+					cmd_list.set_c("m_shadow", m_shadow);
+					cmd_list.set_c("m_sunmask", m_clouds_shadow);
+					cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0);
+					cmd_list.StateManager.SetSampleMask(u32(1) << i);
+					cmd_list.set_CullMode(CULL_NONE);
+					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
+					cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 				}
-				RCache.StateManager.SetSampleMask(0xffffffff);
+				cmd_list.StateManager.SetSampleMask(0xffffffff);
 			}
 		}
 
 		//	Apply normal
-		RCache.set_Element(s_rain->E[2]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
+		cmd_list.set_Element(s_rain->E[2]);
+		cmd_list.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
+		cmd_list.set_c("m_shadow", m_shadow);
+		cmd_list.set_c("m_sunmask", m_clouds_shadow);
 
 			//	Do this in blender!
-			//RCache.StateManager.SetColorWriteEnable( D3Dxx_COLOR_WRITE_ENABLE_RED | D3Dxx_COLOR_WRITE_ENABLE_GREEN | D3Dxx_COLOR_WRITE_ENABLE_BLUE );
+			//cmd_list.StateManager.SetColorWriteEnable( D3Dxx_COLOR_WRITE_ENABLE_RED | D3Dxx_COLOR_WRITE_ENABLE_GREEN | D3Dxx_COLOR_WRITE_ENABLE_BLUE );
 			if( ! RImplementation.o.dx10_msaa )
-				u_setrt(RCache, rt_Position,NULL,NULL,HW.pBaseZB); 
+				u_setrt(cmd_list, rt_Position,NULL,NULL,HW.pBaseZB);
 			else
-				u_setrt(RCache, rt_Position,NULL,NULL,rt_MSAADepth->pZRT); 
+				u_setrt(cmd_list, rt_Position,NULL,NULL,rt_MSAADepth->pZRT);
 
 
 
 		if (! RImplementation.o.dx10_msaa)
 		{
-			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
-			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
+			cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 		}
 		else
 		{
 			// per pixel execution
-			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0);
-			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0);
+			cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 			// per sample
 			if (RImplementation.o.dx10_msaa_opt)
 			{
-				RCache.set_Element(s_rain_msaa[0]->E[1]);
-				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
-				RCache.set_CullMode(CULL_NONE);
-				RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+				cmd_list.set_Element(s_rain_msaa[0]->E[1]);
+				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
+				cmd_list.set_CullMode(CULL_NONE);
+				cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 			}
 			else
 			{
 				for (u32 i = 0; i < RImplementation.o.dx10_msaa_samples; ++ i)
 				{
-					RCache.set_Element(s_rain_msaa[i]->E[1]);
-					RCache.StateManager.SetSampleMask(u32(1) << i);
-					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
-					RCache.set_CullMode(CULL_NONE);
-					RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+					cmd_list.set_Element(s_rain_msaa[i]->E[1]);
+					cmd_list.StateManager.SetSampleMask(u32(1) << i);
+					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
+					cmd_list.set_CullMode(CULL_NONE);
+					cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 				}
-				RCache.StateManager.SetSampleMask(0xffffffff);
+				cmd_list.StateManager.SetSampleMask(0xffffffff);
 			}
 		}
 
 		//	Apply gloss
-		RCache.set_Element(s_rain->E[3]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
+		cmd_list.set_Element(s_rain->E[3]);
+		cmd_list.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
+		cmd_list.set_c("m_shadow", m_shadow);
+		cmd_list.set_c("m_sunmask", m_clouds_shadow);
 
 		//	It is restored automatically by a set_Element call
-		//RCache.StateManager.SetColorWriteEnable( D3Dxx_COLOR_WRITE_ENABLE_ALL );
+		//cmd_list.StateManager.SetColorWriteEnable( D3Dxx_COLOR_WRITE_ENABLE_ALL );
 		if (! RImplementation.o.dx10_msaa)
-			u_setrt(RCache, rt_Color,NULL,NULL, HW.pBaseZB);
+			u_setrt(cmd_list, rt_Color,NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(RCache, rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
+			u_setrt(cmd_list, rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
 
 		if (! RImplementation.o.dx10_msaa)
 		{
-			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
-			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
+			cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 		}
 		else
 		{
 			// per pixel execution
-			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0);
-			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x81, 0);
+			cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 			// per sample
 			if (RImplementation.o.dx10_msaa_opt)
 			{
-				RCache.set_Element(s_rain_msaa[0]->E[2]);
-				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
-				RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+				cmd_list.set_Element(s_rain_msaa[0]->E[2]);
+				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
+				cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 			}
 			else
 			{
 				for (u32 i = 0; i < RImplementation.o.dx10_msaa_samples; ++i)
 				{
-					RCache.set_Element(s_rain_msaa[i]->E[2]);
-					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
-					RCache.StateManager.SetSampleMask(u32(1) << i);
-					RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+					cmd_list.set_Element(s_rain_msaa[i]->E[2]);
+					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
+					cmd_list.StateManager.SetSampleMask(u32(1) << i);
+					cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 				}
-				RCache.StateManager.SetSampleMask(0xffffffff);
+				cmd_list.StateManager.SetSampleMask(0xffffffff);
 			}
 		}
 

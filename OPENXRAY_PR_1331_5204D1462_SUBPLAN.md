@@ -342,7 +342,7 @@ Tasks:
   - `accum_reflected`
   - `accum_volumetric`
   - light marker helpers
-- Keep immediate convenience overloads only where call sites are intentionally immediate-only.
+- Do not keep immediate convenience overloads for converted helpers; immediate-only call sites must pass `RCache` explicitly.
 - Convert implementation bodies from `RCache` to `cmd_list`.
 - Use the correct local R2/R3/R4 files instead of blindly following upstream's merged `xrRender_R2` layout.
 
@@ -363,7 +363,23 @@ Local result so far:
   - filtered/volumetric sun helper overloads used by the cascade path
   - `u_compute_texgen_screen(CBackend&, ...)` and `u_stencil_optimize(CBackend&, ...)`
 - The temporary sun-side `RCache.Invalidate()` bridge was removed because the shadow-map and direct accumulation portions of `render_sun_cascade()` now use the same `dsgraph.cmd_list`.
-- Rain and light accumulation phases are not yet converted to `CBackend&`, so those paths still invalidate `RCache` after graph-backend shadow rendering and before returning to immediate accumulation. These invalidations are temporary porting barriers: when the follow-up target/accumulation APIs use the same explicit `cmd_list`, remove or move them to upstream-style command-list boundaries instead of preserving them as permanent RCache repair points.
+- Rain accumulation is now strict-backend:
+  - `phase_rain(CBackend&)`
+  - `draw_rain(CBackend&, light&)`
+  - R3/R4 rain flush passes `RCache` explicitly and no longer uses the temporary rain invalidation bridge.
+- Light accumulation is now strict-backend for the current light render path:
+  - `u_compute_texgen_jitter(CBackend&, ...)`
+  - `accum_point(CBackend&, light*)`
+  - `accum_spot(CBackend&, light*)`
+  - `accum_reflected(CBackend&, light*)`
+  - `accum_volumetric(CBackend&, light*)`
+  - `accum_volumetric_lv(CBackend&, light*)`
+  - `lights_render.cpp` passes `RCache` explicitly and no longer uses the temporary light invalidation bridge.
+- Remaining Sub-Phase 8 helper work after this slice:
+  - `accum_direct(CBackend&, u32)`
+  - `accum_direct_blend(CBackend&)`
+  - `mark_msaa_edges(CBackend&)`
+  - light marker helpers, if we decide to make marker mutation explicit too.
 
 Validation:
 

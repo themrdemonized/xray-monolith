@@ -364,11 +364,6 @@ void CRender::render_lights(light_Package& LP)
 
 				flush_lights();
 			}
-			// Temporary bridge: per-light shadow rendering can use graph backends,
-			// while accumulation below still enters through RCache. When light
-			// accumulation target APIs take the selected cmd_list, replace this
-			// RCache repair with command-list-local invalidation.
-			RCache.Invalidate();
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{
@@ -376,7 +371,7 @@ void CRender::render_lights(light_Package& LP)
 				stats.ls_shadowed_rendered += (u32)L_spot_s.size();
 				for (light* L : L_spot_s)
 				{
-					Target->accum_spot(L);
+					Target->accum_spot(RCache, L);
 					render_indirect(L);
 					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
 					{
@@ -389,9 +384,9 @@ void CRender::render_lights(light_Package& LP)
 #endif
 
 						if (ps_pfx_volumetric_mode == 1)
-							Target->accum_volumetric_lv(L);
+							Target->accum_volumetric_lv(RCache, L);
 						else
-							Target->accum_volumetric(L);
+							Target->accum_volumetric(RCache, L);
 
 #ifdef USE_DX11
 						// Restore resolution
@@ -424,7 +419,7 @@ void CRender::render_lights(light_Package& LP)
 					if (!L->vis.visible)
 						continue;
 
-					Target->accum_point(L);
+					Target->accum_point(RCache, L);
 					++stats.ls_unshadowed_point_rendered;
 					render_indirect(L);
 				}
@@ -444,7 +439,7 @@ void CRender::render_lights(light_Package& LP)
 					if (!L->vis.visible)
 						continue;
 
-					Target->accum_spot(L);
+					Target->accum_spot(RCache, L);
 					++stats.ls_unshadowed_spot_rendered;
 					render_indirect(L);
 				}
@@ -504,6 +499,6 @@ void CRender::render_indirect(light* L)
 		if (x < 0.1f) continue;
 		LIGEN.set_range(x);
 
-		Target->accum_reflected(&LIGEN);
+		Target->accum_reflected(RCache, &LIGEN);
 	}
 }
