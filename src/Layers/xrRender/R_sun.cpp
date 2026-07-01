@@ -404,12 +404,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate");
-	// Temporary bridge: shadow-map rendering above uses a graph backend, while
-	// accumulation still enters through RCache. When phase_accumulator and
-	// accum_direct_cascade take the cascade cmd_list, replace this RCache repair
-	// with command-list-local invalidation at the real context boundary.
-	RCache.Invalidate();
-	Target->phase_accumulator();
+	Target->phase_accumulator(dsgraph.cmd_list);
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	if (Target->use_minmax_sm_this_frame())
@@ -417,7 +412,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if defined(USE_DX10) || defined(USE_DX11)
 		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
 #endif
-		Target->create_minmax_SM();
+		Target->create_minmax_SM(dsgraph.cmd_list);
 	}
 #endif
 
@@ -426,17 +421,17 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #endif
 
 	if (cascade_ind == 0)
-		Target->accum_direct_cascade(SE_SUN_NEAR, cascade.xform, cascade.xform,
+		Target->accum_direct_cascade(dsgraph.cmd_list, SE_SUN_NEAR, cascade.xform, cascade.xform,
 		                             cascade.bias);
 	else if (cascade_ind < m_sun_cascades.size() - 1)
-		Target->accum_direct_cascade(SE_SUN_MIDDLE, cascade.xform,
+		Target->accum_direct_cascade(dsgraph.cmd_list, SE_SUN_MIDDLE, cascade.xform,
 		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
 	else
-		Target->accum_direct_cascade(SE_SUN_FAR, cascade.xform,
+		Target->accum_direct_cascade(dsgraph.cmd_list, SE_SUN_FAR, cascade.xform,
 		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
 
 	// Restore XForms
-	RCache.set_xform_world(Fidentity);
-	RCache.set_xform_view(Device.mView);
-	RCache.set_xform_project(Device.mProject);
+	dsgraph.cmd_list.set_xform_world(Fidentity);
+	dsgraph.cmd_list.set_xform_view(Device.mView);
+	dsgraph.cmd_list.set_xform_project(Device.mProject);
 }

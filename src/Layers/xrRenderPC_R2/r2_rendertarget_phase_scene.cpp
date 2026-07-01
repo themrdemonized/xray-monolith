@@ -52,7 +52,7 @@ void CRenderTarget::phase_scene_end()
 	u_setrt(RCache, rt_Color, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
-	if (RImplementation.o.nvstencil) u_stencil_optimize(FALSE);
+	if (RImplementation.o.nvstencil) u_stencil_optimize(RCache, FALSE);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	RCache.set_ColorWriteEnable();
 

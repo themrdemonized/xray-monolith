@@ -2,7 +2,7 @@
 
 void CRenderTarget::accum_point(light* L)
 {
-	phase_accumulator();
+	phase_accumulator(RCache);
 	RImplementation.stats.l_visible ++;
 
 	ref_shader shader = L->s_point;
@@ -59,7 +59,7 @@ void CRenderTarget::accum_point(light* L)
 	draw_volume(RCache, L);
 
 	// nv-stencil recompression
-	if (RImplementation.o.nvstencil) u_stencil_optimize();
+	if (RImplementation.o.nvstencil) u_stencil_optimize(RCache);
 
 	// *****************************	Minimize overdraw	*************************************
 	// Select shader (front or back-faces), *** back, if intersect near plane
@@ -72,7 +72,7 @@ void CRenderTarget::accum_point(light* L)
 
 	// 2D texgens 
 	Fmatrix m_Texgen;
-	u_compute_texgen_screen(m_Texgen);
+	u_compute_texgen_screen(RCache, m_Texgen);
 	Fmatrix m_Texgen_J;
 	u_compute_texgen_jitter(m_Texgen_J);
 
