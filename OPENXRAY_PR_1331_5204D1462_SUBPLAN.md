@@ -317,7 +317,7 @@ Validation:
 
 ## Sub-Phase 8 - Render Target API Takes `CBackend&`
 
-Status: in progress locally.
+Status: complete locally.
 
 Goal: make render-target setup and R4/R2/R3 phase functions mutate the caller's backend.
 
@@ -400,8 +400,8 @@ Completion decision:
 - Sub-Phase 8 can be considered complete for this repo stage.
 - All targeted render-target helpers that mutate backend state now take `CBackend&` where applicable across R2/R3/R4.
 - Converted helpers no longer keep no-backend convenience overloads; immediate paths pass `RCache` explicitly.
-- Known remaining immediate `RCache` use is either outside this helper set, intentionally immediate (`mark_msaa_edges`, spot atlas clear), or a documented temporary state-cache bridge (`RCache.Invalidate()` after sun graph/cascade work, and the light-side bridge until the high-level light flow is moved to a single immediate command list).
-- Sub-Phase 9 should handle the broader render-loop routing so normal main render, sun flush, rain flush, and lights consistently use the selected immediate graph/backend instead of mixing explicit helper ownership with `RCache` call sites.
+- Known remaining immediate `RCache` use is either outside this helper set, intentionally immediate (`mark_msaa_edges`), or a documented temporary state-cache bridge (`RCache.Invalidate()` after sun graph/cascade work until the later lifecycle phase fully owns command-list submission).
+- Sub-Phase 9 handles the broader render-loop routing so normal main render, sun flush, rain flush, and lights consistently use the selected immediate graph/backend instead of mixing explicit helper ownership with `RCache` call sites.
 
 Validation:
 
@@ -411,30 +411,41 @@ Validation:
 
 ## Sub-Phase 9 - Main Render, Sun, Rain, and Lights Call Sites
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: route high-level render phases to the correct backend while keeping worker draw disabled.
 
 Tasks:
 
-- Use the immediate graph/backend for normal serial render flow:
+- [x] Use the immediate graph/backend for normal serial render flow:
   - `CDSGraphManager& dsgraph = DSGraphPool.get_immediate_context()`
   - `CBackend& cmd_list = dsgraph.cmd_list`
-- Convert R2/R3/R4 render loops to call target/detail/light helpers with `cmd_list`.
-- Convert sun cascade rendering:
+- [x] Convert R2/R3/R4 render loops to call target/light accumulation helpers with `cmd_list`.
+- [x] Convert sun cascade rendering:
   - each cascade uses its dsgraph context's `cmd_list`
   - `phase_smap_direct`, details, graph render, minmax, and accum direct cascade receive that backend
   - `flush_sun_cascades()` restores immediate backend state
-- Convert rain rendering:
+- [x] Convert rain rendering:
   - rain shadow-map uses rain dsgraph `cmd_list`
-  - `flush_rain()` restores immediate backend and performs accumulation/draw rain through immediate backend
-- Convert light rendering and visibility paths to receive the correct backend.
-- Keep Phase 3 guard: do not spawn worker draw tasks yet.
+  - `render_rain()` restores immediate backend and performs accumulation/draw rain through immediate backend while `flush_rain()` remains a later submission hook
+- [x] Convert light rendering and visibility paths to receive the correct backend.
+- [x] Keep Phase 3 guard: do not spawn worker draw tasks yet.
+
+Result:
+
+- R2/R3/R4 main render now route sun blend, self-illum accumulator state, and light accumulation through `GMBase.cmd_list`.
+- `render_lights(CBackend&, light_Package&)` and `render_indirect(CBackend&, light*)` now receive the selected backend explicitly, including shadowed, unshadowed, volumetric, and reflected/indirect light accumulation.
+- Spot shadow-map atlas clear now receives the selected immediate backend instead of using `RCache`.
+- Rain shadow-map rendering still uses the rain graph backend; rain accumulation now invalidates/restores `GMBase.cmd_list` and calls `phase_rain()` / `draw_rain()` with it.
+- `flush_sun_cascades()` now invalidates/restores `GMBase.cmd_list` after cascade contexts have rendered into immediate device state. Actual deferred-context command-list submission remains Sub-Phase 10/later work.
+- Remaining global target phases/post effects that still call `RCache` internally are intentionally left for later lifecycle/cleanup work; this subphase only routes the high-level call sites whose helper APIs already accept `CBackend&`.
 
 Validation:
 
 - `rg "sync_sun_cascades|render_sun_cascade|flush_sun_cascades|sync_rain|flush_rain" src/Layers`
 - `rg "Target->accum|Target->phase|Target->draw_rain|Target->u_setrt" src/Layers/xrRenderPC_R2 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R4 src/Layers/xrRender`
+- `rg "Target->(increment_light_marker|phase_accumulator|accum_direct_blend|accum_point|accum_spot|accum_reflected|accum_volumetric|accum_volumetric_lv|phase_rain|draw_rain)\\(RCache" src/Layers/xrRender src/Layers/xrRenderPC_R2 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R4` returns no matches.
+- `rg "render_lights\\(|render_indirect\\(" src/Layers/xrRender src/Layers/xrRenderPC_R2 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R4` shows only `CBackend&` signatures/call sites.
 - test serial image with `r2_mt_render 0`
 
 ## Sub-Phase 10 - Command List Lifecycle on Device Render
