@@ -230,8 +230,8 @@ public:
 	void render_forward();
 	void render_Reticle();
 	void render_smap_direct(Fmatrix& mCombined);
-	void render_indirect(light* L);
-	void render_lights(light_Package& LP);
+	void render_indirect(CBackend& cmd_list, light* L);
+	void render_lights(CBackend& cmd_list, light_Package& LP);
 	void calculate_main();
 	void wait_main_calculation();
 	void wait_sun_calculation();

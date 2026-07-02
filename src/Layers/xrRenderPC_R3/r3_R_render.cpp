@@ -92,6 +92,7 @@ void CRender::Render()
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
 	wait_main_calculation();
+	CBackend& cmd_list = GMBase.cmd_list;
 
 	Target->phase_scene_prepare();
 
@@ -164,40 +165,40 @@ void CRender::Render()
 		PIX_EVENT(DEFER_SUN);
 		RImplementation.stats.l_visible ++;
 		sync_sun_cascades();
-		Target->increment_light_marker(RCache);
-		Target->accum_direct_blend(RCache);
+		Target->increment_light_marker(cmd_list);
+		Target->accum_direct_blend(cmd_list);
 	}
 
 	{
 		PIX_EVENT(DEFER_SELF_ILLUM);
-		Target->phase_accumulator(RCache);
+		Target->phase_accumulator(cmd_list);
 		// Render emissive geometry, stencil - write 0x0 at pixel pos
-		RCache.set_xform_project(Device.mProject);
-		RCache.set_xform_view(Device.mView);
+		cmd_list.set_xform_project(Device.mProject);
+		cmd_list.set_xform_view(Device.mView);
 		// Stencil - write 0x1 at pixel pos - 
 		if (!RImplementation.o.dx10_msaa)
-			RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
+			cmd_list.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
 			                   D3DSTENCILOP_KEEP);
 		else
-			RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
+			cmd_list.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
 			                   D3DSTENCILOP_KEEP);
 		//RCache.set_Stencil				(TRUE,D3DCMP_ALWAYS,0x00,0xff,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE,D3DSTENCILOP_KEEP);
-		RCache.set_CullMode(CULL_CCW);
-		RCache.set_ColorWriteEnable();
+		cmd_list.set_CullMode(CULL_CCW);
+		cmd_list.set_ColorWriteEnable();
 		GMBase.r_dsgraph_render_emissive();
 	}
 
 	// Lighting, non dependant on OCCQ
 	{
 		PIX_EVENT(DEFER_LIGHT_NO_OCCQ);
-		Target->phase_accumulator(RCache);
-		render_lights(LP_normal);
+		Target->phase_accumulator(cmd_list);
+		render_lights(cmd_list, LP_normal);
 	}
 
 	// Lighting, dependant on OCCQ
 	{
 		PIX_EVENT(DEFER_LIGHT_OCCQ);
-		render_lights(LP_pending);
+		render_lights(cmd_list, LP_pending);
 	}
 
 	// Postprocess

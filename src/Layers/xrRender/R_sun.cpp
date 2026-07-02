@@ -184,6 +184,14 @@ void CRender::sync_sun_cascades()
 void CRender::flush_sun_cascades()
 {
 	// Command-list submission is introduced by later PR #1331 render-task phases.
+	// For now cascade contexts record directly into the immediate device state,
+	// so the immediate graph backend must forget its cached bindings before the
+	// main render path continues with sun blend/self-illum/lights.
+	CBackend& cmd_list = GMBase.cmd_list;
+	cmd_list.Invalidate();
+	cmd_list.set_xform_world(Fidentity);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
 }
 
 // sun::cascade_frame& frame is precomputed once before per sun calculation and should be used as read-only. Not const to make compilation easier, but should not be modified.

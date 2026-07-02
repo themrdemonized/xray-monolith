@@ -92,7 +92,7 @@ IC void hud_light_restore(xr_map<light*, std::pair<Fvector, Fvector>>& saved_pos
 	}
 }
 
-void CRender::render_lights(light_Package& LP)
+void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 {
 	xr_map<light*, std::pair<Fvector, Fvector>> saved_pos;
 	stats.ls_shadowed_in += (u32)LP.v_shadowed.size();
@@ -331,8 +331,7 @@ void CRender::render_lights(light_Package& LP)
 				PIX_EVENT(GENERATE_SHMAPS);
 #endif
 				// generate spot shadowmap
-				// OpenXRay passes get_imm_context().cmd_list here; local RCache is the same immediate graph backend.
-				Target->phase_smap_spot_clear(RCache);
+				Target->phase_smap_spot_clear(cmd_list);
 				xr_vector<light*>& source = LP.v_shadowed;
 				light* L = source.back();
 				u16			sid = L->vis.smap_ID;
@@ -364,11 +363,10 @@ void CRender::render_lights(light_Package& LP)
 
 				flush_lights();
 			}
-			// Temporary bridge: per-light shadow rendering can use graph backends,
-			// while accumulation below still enters through RCache. When light
-			// accumulation target APIs take the selected cmd_list, replace this
-			// RCache repair with command-list-local invalidation.
-			RCache.Invalidate();
+			// Worker shadow graph backends mutate the same immediate device state
+			// at this stage. Repair the selected immediate backend cache before
+			// accumulating the rendered shadowed lights.
+			cmd_list.Invalidate();
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{
@@ -376,8 +374,8 @@ void CRender::render_lights(light_Package& LP)
 				stats.ls_shadowed_rendered += (u32)L_spot_s.size();
 				for (light* L : L_spot_s)
 				{
-					Target->accum_spot(RCache, L);
-					render_indirect(L);
+					Target->accum_spot(cmd_list, L);
+					render_indirect(cmd_list, L);
 					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
 					{
 #ifdef USE_DX11
@@ -389,9 +387,9 @@ void CRender::render_lights(light_Package& LP)
 #endif
 
 						if (ps_pfx_volumetric_mode == 1)
-							Target->accum_volumetric_lv(RCache, L);
+							Target->accum_volumetric_lv(cmd_list, L);
 						else
-							Target->accum_volumetric(RCache, L);
+							Target->accum_volumetric(cmd_list, L);
 
 #ifdef USE_DX11
 						// Restore resolution
@@ -424,9 +422,9 @@ void CRender::render_lights(light_Package& LP)
 					if (!L->vis.visible)
 						continue;
 
-					Target->accum_point(RCache, L);
+					Target->accum_point(cmd_list, L);
 					++stats.ls_unshadowed_point_rendered;
-					render_indirect(L);
+					render_indirect(cmd_list, L);
 				}
 				LP.v_point.clear();
 			}
@@ -444,9 +442,9 @@ void CRender::render_lights(light_Package& LP)
 					if (!L->vis.visible)
 						continue;
 
-					Target->accum_spot(RCache, L);
+					Target->accum_spot(cmd_list, L);
 					++stats.ls_unshadowed_spot_rendered;
-					render_indirect(L);
+					render_indirect(cmd_list, L);
 				}
 				LP.v_spot.clear();
 			}
@@ -463,7 +461,7 @@ void CRender::render_lights(light_Package& LP)
 	
 }
 
-void CRender::render_indirect(light* L)
+void CRender::render_indirect(CBackend& cmd_list, light* L)
 {
 	if (!ps_r2_ls_flags.test(R2FLAG_GI)) return;
 
@@ -504,6 +502,6 @@ void CRender::render_indirect(light* L)
 		if (x < 0.1f) continue;
 		LIGEN.set_range(x);
 
-		Target->accum_reflected(RCache, &LIGEN);
+		Target->accum_reflected(cmd_list, &LIGEN);
 	}
 }

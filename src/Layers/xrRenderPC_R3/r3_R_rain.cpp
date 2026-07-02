@@ -232,14 +232,17 @@ void CRender::render_rain()
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
+	CBackend& cmd_list = GMBase.cmd_list;
+	cmd_list.Invalidate();
+
 	// Restore XForms
-	RCache.set_xform_world(Fidentity);
-	RCache.set_xform_view(Device.mView);
-	RCache.set_xform_project(Device.mProject);
+	cmd_list.set_xform_world(Fidentity);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
 
 	// Accumulate
-	Target->phase_rain(RCache);
-	Target->draw_rain(RCache, RainLight);
+	Target->phase_rain(cmd_list);
+	Target->draw_rain(cmd_list, RainLight);
 
 	m_rain_pending = false;
 }
