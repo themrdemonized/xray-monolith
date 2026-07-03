@@ -491,22 +491,38 @@ Validation:
 
 ## Sub-Phase 11 - Serial Stability Gate
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: finish this commit in a stable serial state before enabling worker draw.
 
 Tasks:
 
-- Keep `start_sun_render_task()` guarded.
-- Keep `sync_rain()` inline-only.
-- Keep `r2_mt_render` from spawning worker draw even if the cvar is set.
-- Run focused source audits for remaining `RCache` in paths that should be command-list-aware.
-- Document remaining immediate-only `RCache` uses as intentional.
+- [x] Keep `start_sun_render_task()` guarded.
+- [x] Keep `sync_rain()` inline-only.
+- [x] Keep `r2_mt_render` from spawning worker draw even if the cvar is set.
+- [x] Run focused source audits for remaining `RCache` in paths that should be command-list-aware.
+- [x] Document remaining immediate-only `RCache` uses as intentional.
+
+Result:
+
+- `start_sun_render_task()` still contains the upstream render-task lifecycle shape, but returns before scheduling. This keeps `r2_mt_render 1` from creating worker draw while this commit is still in a serial stability state.
+- `sync_sun_cascades()` verifies that no sun render task is pending and renders cascades inline.
+- `sync_rain()` waits calculation work and renders rain inline. Rain shadow/accumulation uses explicit command-list routing, but no worker render submission is enabled yet.
+- `render_lights`, `render_indirect`, sun accumulation, rain accumulation, and light marker paths no longer use old direct `RCache` call sites where a graph `cmd_list` is now available.
+- `RCache.Invalidate()` after sun cascade graph rendering is intentionally retained as a temporary immediate-backend cache repair. Removing it caused visible flickering/artifacts locally because later immediate phases reused stale cached state after cascade `dsgraph.cmd_list` mutated device state.
+
+Remaining intentional `RCache` categories:
+
+- Immediate render-device/application paths: menu rendering, UI/debug/stat/font paths, device begin/end setup, resource/device lifecycle, and other code that is not worker graph drawing.
+- Immediate target/postprocess paths: combine, bloom, blur, SMAA/DOF/SSFX, MSAA edge marking, and other full-screen target phases that still execute on the immediate backend in this port stage.
+- Scene setup/prepass bridges: terrain prepass, `phase_scene_*`, `u_setrt` callers that still pass `RCache`, and render mode setup such as `rmNormal(RCache)` while the surrounding target helpers still own immediate state internally.
+- Explicit immediate fallbacks: software details and other paths guarded to run only through `RCache` until a later phase provides command-list-safe implementations.
+- Temporary state bridges: `RCache.Invalidate()` around sun cascade graph rendering remains until real command-list submission/resource isolation owns this boundary.
 
 Validation:
 
-- `rg "RCache" src/Layers/xrRender src/Layers/xrRenderDX10 src/Layers/xrRenderPC_R4`
-- manually classify each remaining `RCache` hit as immediate-only, unconverted follow-up, or bug
+- `rg "render_lights\\(LP_|render_indirect\\(L\\)|Target->(increment_light_marker|phase_accumulator|accum_direct_blend|accum_point|accum_spot|accum_reflected|accum_volumetric|accum_volumetric_lv|phase_rain|draw_rain)\\(RCache" src/Layers/xrRender src/Layers/xrRenderPC_R2 src/Layers/xrRenderPC_R3 src/Layers/xrRenderPC_R4`
+- manually classified remaining `RCache` hits as immediate-only, unconverted follow-up, or temporary bridge
 - user-side compile and visual check with `r2_mt_render 0`
 - user-side smoke check with `r2_mt_render 1` should not spawn worker draw yet
 

@@ -133,14 +133,11 @@ void CRender::render_sun_cascades()
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
-    // Upstream PR #1331 adds the render-task lifecycle before all draw paths are
-    // command-list safe. Sun rendering still has later immediate-only restore
-    // and accumulation work, so scheduling this task with
-    // r2_mt_render 1 races/crashes until later command-list routing phases land.
-    // Keep the hook for the lifecycle shape, but render inline in sync_sun_cascades().
-
-    // Return early for now to disable code below
-    return;
+	// Serial stability gate: upstream PR #1331 adds the render-task lifecycle
+	// before worker draw is fully safe. Keep the hook for the lifecycle shape,
+	// but ignore r2_mt_render here and render inline in sync_sun_cascades()
+	// until later command-list submission/resource-isolation phases land.
+	return;
 
 	if (!o.mt_render || !m_sun_pending)
 		return;
@@ -166,9 +163,9 @@ void CRender::sync_sun_cascades()
 		return;
 
 #if RENDER == R_R4
-    // Sun render task is disabled for now even when o.mt_render is enabled. Later restore/accumulation phases still
-    // depend on immediate rendering state.
-    VERIFY(!m_sun_render_task_started);
+	// start_sun_render_task() is intentionally gated at this PR stage, so
+	// r2_mt_render must not leave a pending worker draw here.
+	VERIFY(!m_sun_render_task_started);
 	if (m_sun_render_task_started)
 		wait_sun_render_task();
 	else
@@ -412,10 +409,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate");
-    // Temporary bridge until real deferred contexts / command-list submission.
-    // Sun cascade graph backends mutate the same immediate D3D context as RCache.
-    // Invalidate RCache so later immediate render passes do not trust stale cached
-    // RT/state/shader bindings after dsgraph.cmd_list changed the device state.
+	// Temporary bridge until real deferred contexts / command-list submission.
+	// RCache is the immediate graph backend in R2+, and cascade graph backends
+	// still record into immediate device state. Invalidate it so later immediate
+	// passes do not trust stale RT/state/shader bindings after dsgraph.cmd_list
+	// changed the device state.
 	RCache.Invalidate();
 	Target->phase_accumulator(dsgraph.cmd_list);
 

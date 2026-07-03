@@ -254,9 +254,9 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	// Rain still uses immediate/global render target and backend paths. Keep it
-	// inline until later PR #1331 command-list routing phases make worker
-	// rendering safe.
+	// Serial stability gate: rain render/accumulation is command-list-routed,
+	// but it still records inline into immediate device state. Keep it inline
+	// until later render-task phases add safe submission/resource isolation.
 	render_rain();
 	flush_rain();
 }
