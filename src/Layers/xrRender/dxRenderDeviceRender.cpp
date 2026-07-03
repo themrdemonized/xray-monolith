@@ -46,7 +46,9 @@ void dxRenderDeviceRender::OnDeviceDestroy(BOOL bKeepTextures)
 	m_SelectionShader.destroy();
 
 	Resources->OnDeviceDestroy(bKeepTextures);
+#if RENDER == R_R1
 	RCache.OnDeviceDestroy();
+#endif
 
     // Quad
     QuadIB->Release();
@@ -111,57 +113,11 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 
 void dxRenderDeviceRender::SetupStates()
 {
-	HW.Caps.Update();
-
-#if defined(USE_DX10) || defined(USE_DX11)
-	//	TODO: DX10: Implement Resetting of render states into default mode
-	//VERIFY(!"dxRenderDeviceRender::SetupStates not implemented.");
-	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
-	SSManager.SetMipLODBias(ps_r__tf_Mipbias);
-#else	//	USE_DX10
-	for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
-	{
-		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MAXANISOTROPY, ps_r__tf_Anisotropic));
-		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MIPMAPLODBIAS, *(LPDWORD)&ps_r__tf_Mipbias));
-		CHK_DX(HW.pDevice->SetSamplerState ( i, D3DSAMP_MINFILTER, D3DTEXF_LINEAR ));
-		CHK_DX(HW.pDevice->SetSamplerState ( i, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR ));
-		CHK_DX(HW.pDevice->SetSamplerState ( i, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR ));
-	}
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_DITHERENABLE, TRUE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_COLORVERTEX, TRUE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_ZENABLE, TRUE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_SHADEMODE, D3DSHADE_GOURAUD ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_CULLMODE, D3DCULL_CCW ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_ALPHAFUNC, D3DCMP_GREATER ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_LOCALVIEWER, TRUE ));
-
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_MATERIAL ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_SPECULARMATERIALSOURCE,D3DMCS_MATERIAL ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_AMBIENTMATERIALSOURCE, D3DMCS_MATERIAL ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_EMISSIVEMATERIALSOURCE,D3DMCS_COLOR1 ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_MULTISAMPLEANTIALIAS, FALSE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_NORMALIZENORMALS, TRUE ));
-
-	if (psDeviceFlags.test(rsWireframe))
-		RCache.set_FillMode(D3DFILL_WIREFRAME);
-	else
-		RCache.set_FillMode(D3DFILL_SOLID);
-
-	// ******************** Fog parameters
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGCOLOR, 0 ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_RANGEFOGENABLE, FALSE ));
-	if (HW.Caps.bTableFog)
-	{
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGTABLEMODE, D3DFOG_LINEAR ));
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGVERTEXMODE, D3DFOG_NONE ));
-	}
-	else
-	{
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGTABLEMODE, D3DFOG_NONE ));
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR ));
-	}
-
-#endif	//	USE_DX10
+	RCache.SetupStates();
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+		RImplementation.DSGraphPool.setup_states(false);
+#endif
 }
 
 void dxRenderDeviceRender::OnDeviceCreate(LPCSTR shName)
@@ -172,6 +128,7 @@ void dxRenderDeviceRender::OnDeviceCreate(LPCSTR shName)
 	Index.Create();
 
 	RCache.OnDeviceCreate();
+	RCache.SetupStates();
 	m_Gamma.Update();
 	Resources->OnDeviceCreate(shName);
 	::Render->create();
@@ -473,11 +430,18 @@ void dxRenderDeviceRender::Begin()
 	CHK_DX(HW.pDevice->BeginScene());
 #endif	//	USE_DX10
 
-	RCache.OnFrameBegin();
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+		RImplementation.DSGraphPool.on_frame_begin();
+	else
+#endif
+	{
+		RCache.OnFrameBegin();
+		RCache.set_CullMode(CULL_CW);
+		RCache.set_CullMode(CULL_CCW);
+	}
     Vertex.Flush();
     Index.Flush();
-	RCache.set_CullMode(CULL_CW);
-	RCache.set_CullMode(CULL_CCW);  
 	if (HW.Caps.SceneMode) overdrawBegin();
 }
 
@@ -509,7 +473,12 @@ void dxRenderDeviceRender::End()
 
 	if (HW.Caps.SceneMode) overdrawEnd();
 
-	RCache.OnFrameEnd();
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+		RImplementation.DSGraphPool.on_frame_end();
+	else
+#endif
+		RCache.OnFrameEnd();
 	Memory.dbg_check();
 
 	{
@@ -560,12 +529,26 @@ void dxRenderDeviceRender::ClearTarget()
 
 void dxRenderDeviceRender::SetCacheXform(Fmatrix& mView, Fmatrix& mProject)
 {
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+	{
+		RImplementation.DSGraphPool.set_cache_xform(mView, mProject);
+		return;
+	}
+#endif
 	RCache.set_xform_view(mView);
 	RCache.set_xform_project(mProject);
 }
 
 void dxRenderDeviceRender::SetCacheXform_prev(Fmatrix& mView, Fmatrix& mProject)
 {
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+	{
+		RImplementation.DSGraphPool.set_cache_xform_prev(mView, mProject);
+		return;
+	}
+#endif
 	RCache.set_xform_view_prev(mView);
 	RCache.set_xform_project_prev(mProject);
 }

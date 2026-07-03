@@ -449,6 +449,7 @@ public:
 	void OnFrameEnd();
 	void OnDeviceCreate();
 	void OnDeviceDestroy();
+	void SetupStates();
 
 	// Debug render
 	void dbg_DP(D3DPRIMITIVETYPE pt, ref_geom geom, u32 vBase, u32 pc);

@@ -157,6 +157,81 @@ void CDSGraphManagerPool::reset_all()
 	reset_context(ContextImmediate);
 }
 
+template <typename Func>
+void CDSGraphManagerPool::for_each_backend(bool include_immediate, Func&& func)
+{
+	const u32 first_context = include_immediate ? ContextImmediate : ContextSunCascade0;
+	for (u32 context_id = first_context; context_id < ContextCount; ++context_id)
+		func(m_contexts[context_id].cmd_list);
+}
+
+void CDSGraphManagerPool::on_device_create(bool include_immediate)
+{
+	VERIFY(m_initialized);
+	for_each_backend(include_immediate, [](CBackend& cmd_list)
+	{
+		cmd_list.OnDeviceCreate();
+	});
+}
+
+void CDSGraphManagerPool::on_device_destroy()
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [](CBackend& cmd_list)
+	{
+		cmd_list.OnDeviceDestroy();
+	});
+}
+
+void CDSGraphManagerPool::setup_states(bool include_immediate)
+{
+	VERIFY(m_initialized);
+	for_each_backend(include_immediate, [](CBackend& cmd_list)
+	{
+		cmd_list.SetupStates();
+	});
+}
+
+void CDSGraphManagerPool::on_frame_begin()
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [](CBackend& cmd_list)
+	{
+		cmd_list.OnFrameBegin();
+		cmd_list.set_CullMode(CULL_CW);
+		cmd_list.set_CullMode(CULL_CCW);
+	});
+}
+
+void CDSGraphManagerPool::on_frame_end()
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [](CBackend& cmd_list)
+	{
+		cmd_list.OnFrameEnd();
+	});
+}
+
+void CDSGraphManagerPool::set_cache_xform(Fmatrix& mView, Fmatrix& mProject)
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [&mView, &mProject](CBackend& cmd_list)
+	{
+		cmd_list.set_xform_view(mView);
+		cmd_list.set_xform_project(mProject);
+	});
+}
+
+void CDSGraphManagerPool::set_cache_xform_prev(Fmatrix& mView, Fmatrix& mProject)
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [&mView, &mProject](CBackend& cmd_list)
+	{
+		cmd_list.set_xform_view_prev(mView);
+		cmd_list.set_xform_project_prev(mProject);
+	});
+}
+
 void CDSGraphManagerPool::verify_context_id(GraphContextID context_id) const
 {
 	VERIFY(context_id < ContextCount);
