@@ -223,7 +223,7 @@ Decision for this commit:
 
 ### 4. `5204d1462` - Pass Command Lists Through Render Phases
 
-Status: not implemented locally. See `OPENXRAY_PR_1331_5204D1462_SUBPLAN.md`.
+Status: complete locally as serial command-list plumbing. See `OPENXRAY_PR_1331_5204D1462_SUBPLAN.md`.
 
 Upstream change:
 
@@ -264,7 +264,9 @@ Decision for this commit:
 
 - split locally into several mechanical patches
 - keep old `RCache` macro as escape hatch during conversion
-- do not enable parallel draw until serial explicit-command-list rendering is visually stable
+- do not enable parallel draw at this commit stage
+- OpenXRay already creates real DX11 deferred contexts here, but this commit does not yet submit them with `FinishCommandList` / `ExecuteCommandList`
+- local port intentionally keeps rendering serial and treats `r2_mt_render` as gated until later command-list execution/resource-isolation commits are ported
 
 ### 5. `3e73ad78f` - R4 RT/DS Array Support
 

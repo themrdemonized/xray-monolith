@@ -21,24 +21,22 @@ The important upstream intent is:
 
 ## Current Local Status
 
-Phase 1 and Phase 2 of PR #1331 already prepared part of this foundation:
+Phase 1 and Phase 2 of PR #1331 prepared part of this foundation:
 
 - `CDSGraphManager` owns `CBackend cmd_list`
-- selected dsgraph sorted paths use `cmd_list`
+- dsgraph render paths use their selected `cmd_list`
 - `CBackend::context_id` exists
-- DX11 backend calls can route through `HW.get_context(context_id)`
-- state application and constant flush paths are partially context-aware
+- DX11 backend calls route through `HW.get_context(context_id)`
+- state application and constant flush paths are context-aware for the ported paths
 - Phase 3 added `sync_*` / `flush_*` lifecycle hooks
 
-But this commit is not locally complete. The crash seen with `r2_mt_render 1` confirms the remaining issue:
+This commit is now locally complete as serial command-list plumbing:
 
-- normal dsgraph queues still use global `RCache`
-- visual `Render` implementations still call global `RCache`
-- `R_constants::GetCBuffer` still resolves constant buffers through global `RCache`
-- texture binding still writes through global backend state in several paths
-- R4 render-target helpers still largely mutate immediate/global backend state
+- graph, visual, texture, constant, target, sun, rain, and light paths use explicit `CBackend&` where this commit requires it
+- remaining `RCache` usage is classified as immediate-only, deferred follow-up, or temporary state bridge
+- `r2_mt_render` must not spawn worker draw yet
 
-Until this phase is completed, worker rendering must remain inactive. The Phase 3 render-task hook is intentionally guarded.
+OpenXRay creates real DX11 deferred contexts at this commit, but there is still no command-list submission path (`FinishCommandList` / `ExecuteCommandList`) in this commit. Recording worker draw without submission has no rendering benefit and only expands the crash surface locally, so this port keeps the render-task hook present but gated.
 
 ## Local Adaptation Notes
 
