@@ -450,22 +450,39 @@ Validation:
 
 ## Sub-Phase 10 - Command List Lifecycle on Device Render
 
-Status: not implemented locally.
+Status: complete locally.
 
 Goal: initialize and reset every graph/backend command list consistently.
 
 Tasks:
 
-- Adapt upstream lifecycle work around local `dxRenderDeviceRender`.
-- Ensure all graph command lists receive the equivalent of:
+- [x] Adapt upstream lifecycle work around local `dxRenderDeviceRender`.
+- [x] Ensure all graph command lists receive the equivalent of:
   - `OnDeviceCreate`
   - `OnDeviceDestroy`
   - `SetupStates`
   - `OnFrameBegin`
   - `OnFrameEnd`
   - cache xform setup for current and previous matrices
-- Keep immediate-only device render behavior intact for menu/UI paths.
-- Avoid calling worker backend frame functions before graph pool initialization.
+- [x] Keep immediate-only device render behavior intact for menu/UI paths.
+- [x] Avoid calling worker backend frame functions before graph pool initialization.
+
+Result:
+
+- `CBackend::SetupStates()` now owns the backend state setup that was previously embedded in `dxRenderDeviceRender::SetupStates()`.
+- `CDSGraphManagerPool` now provides lifecycle fan-out helpers for graph backend command lists:
+  - `on_device_create()`
+  - `on_device_destroy()`
+  - `setup_states()`
+  - `on_frame_begin()`
+  - `on_frame_end()`
+  - `set_cache_xform()`
+  - `set_cache_xform_prev()`
+- Local startup order differs from OpenXRay: `CRenderDevice::_SetupStates()` runs before `dxRenderDeviceRender::OnDeviceCreate()`, and `DSGraphPool.initialize()` happens inside `CRender::create()`. To preserve that order:
+  - the immediate backend is still created/setup from `dxRenderDeviceRender::OnDeviceCreate()`;
+  - worker graph backends are created/setup immediately after `DSGraphPool.initialize()`;
+  - frame begin/end and cache xforms fan out to the pool only when the pool is initialized.
+- `CRender::destroy()` now destroys graph backend device state before destroying the graph pool. `dxRenderDeviceRender::OnDeviceDestroy()` skips a second `RCache.OnDeviceDestroy()` for R2/R3/R4 because `RCache` is the immediate graph backend there.
 
 Validation:
 

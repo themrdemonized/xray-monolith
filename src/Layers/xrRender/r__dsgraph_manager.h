@@ -194,8 +194,20 @@ public:
 	void reset_all();
 
 	IC CDSGraphManager& get_immediate_context() { return get_context(ContextImmediate); }
+	IC bool initialized() const { return m_initialized; }
+
+	void on_device_create(bool include_immediate);
+	void on_device_destroy();
+	void setup_states(bool include_immediate);
+	void on_frame_begin();
+	void on_frame_end();
+	void set_cache_xform(Fmatrix& mView, Fmatrix& mProject);
+	void set_cache_xform_prev(Fmatrix& mView, Fmatrix& mProject);
 
 private:
+	template <typename Func>
+	void for_each_backend(bool include_immediate, Func&& func);
+
 	void verify_context_id(GraphContextID context_id) const;
 	void verify_worker_contexts_released() const;
 

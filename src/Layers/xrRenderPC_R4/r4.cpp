@@ -537,6 +537,8 @@ void CRender::create()
 	rmNormal(RCache);
 
 	DSGraphPool.initialize();
+	DSGraphPool.on_device_create(false);
+	DSGraphPool.setup_states(false);
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
@@ -549,6 +551,7 @@ void CRender::destroy()
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
 	discard_calculations();
+	DSGraphPool.on_device_destroy();
 	DSGraphPool.destroy();
 
 	HWOCC.occq_destroy();
