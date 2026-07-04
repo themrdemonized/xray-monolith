@@ -34,6 +34,11 @@ CTexture::CTexture()
 {
 	pSurface = NULL;
 	m_pSRView = NULL;
+#ifdef USE_DX11
+	srv_all = NULL;
+	curr_slice = -1;
+	last_slice = -1;
+#endif
 	pAVI = NULL;
 	pTheora = NULL;
     gifPlayer = nullptr;
@@ -65,7 +70,30 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 	}
 	if (surf) surf->AddRef();
 	_RELEASE(pSurface);
+#ifdef USE_DX11
+	if (m_pSRView == srv_all)
+		m_pSRView = NULL;
+	else
+	{
+		for (ID3DShaderResourceView* srv : srv_per_slice)
+		{
+			if (m_pSRView == srv)
+			{
+				m_pSRView = NULL;
+				break;
+			}
+		}
+	}
+#endif
 	_RELEASE(m_pSRView);
+#ifdef USE_DX11
+	_RELEASE(srv_all);
+	for (ID3DShaderResourceView*& srv : srv_per_slice)
+		_RELEASE(srv);
+	srv_per_slice.clear();
+	curr_slice = -1;
+	last_slice = -1;
+#endif
 
 	pSurface = surf;
 
@@ -78,6 +106,7 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 		if (D3D_RESOURCE_DIMENSION_TEXTURE2D == type)
 		{
 			D3D_SHADER_RESOURCE_VIEW_DESC ViewDesc;
+			ZeroMemory(&ViewDesc, sizeof(ViewDesc));
 
 			if (desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE)
 			{
@@ -89,12 +118,19 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 			{
 				if (desc.SampleDesc.Count <= 1)
 				{
+#ifdef USE_DX11
+					ViewDesc.ViewDimension = (desc.ArraySize > 1) ? D3D_SRV_DIMENSION_TEXTURE2DARRAY : D3D_SRV_DIMENSION_TEXTURE2D;
+#else
 					ViewDesc.ViewDimension = D3D_SRV_DIMENSION_TEXTURE2D;
+#endif
 					ViewDesc.Texture2D.MostDetailedMip = 0;
 					ViewDesc.Texture2D.MipLevels = desc.MipLevels;
 				}
 				else
 				{
+#ifdef USE_DX11
+					VERIFY(desc.ArraySize == 1);
+#endif
 					ViewDesc.ViewDimension = D3D_SRV_DIMENSION_TEXTURE2DMS;
 					ViewDesc.Texture2D.MostDetailedMip = 0;
 					ViewDesc.Texture2D.MipLevels = desc.MipLevels;
@@ -115,10 +151,32 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 
 			// this would be supported by DX10.1 but is not needed for stalker
 			// if( ViewDesc.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS )
+#ifdef USE_DX11
+			if (desc.ArraySize > 1 && !(desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE))
+				ViewDesc.Texture2DArray.ArraySize = desc.ArraySize;
+
+			if ((desc.SampleDesc.Count <= 1) || (ViewDesc.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS))
+				CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &srv_all));
+			else
+				srv_all = 0;
+
+			if (desc.ArraySize > 1 && !(desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE))
+			{
+				srv_per_slice.resize(desc.ArraySize);
+				for (u32 id = 0; id < desc.ArraySize; ++id)
+				{
+					ViewDesc.Texture2DArray.ArraySize = 1;
+					ViewDesc.Texture2DArray.FirstArraySlice = id;
+					CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &srv_per_slice[id]));
+				}
+			}
+			set_slice(-1);
+#else
 			if ((desc.SampleDesc.Count <= 1) || (ViewDesc.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS))
 				CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &m_pSRView));
 			else
 				m_pSRView = 0;
+#endif
 		}
 		else
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
@@ -428,6 +486,22 @@ void CTexture::apply_normal(CBackend& cmd_list, u32 dwStage)
 	Apply(cmd_list, dwStage);
 };
 
+#ifdef USE_DX11
+void CTexture::set_slice(int slice)
+{
+	if (slice < 0)
+	{
+		m_pSRView = srv_all;
+	}
+	else
+	{
+		VERIFY(u32(slice) < srv_per_slice.size());
+		m_pSRView = srv_per_slice[slice];
+	}
+	curr_slice = slice;
+}
+#endif
+
 void CTexture::Preload()
 {
 	if (!Core.ParamsData.test(ECoreParams::r4_dev))
@@ -704,7 +778,30 @@ void CTexture::Unload()
 	_SHOW_REF		(msg_buff, pSurface);
 #endif // DEBUG
 	_RELEASE(pSurface);
+#ifdef USE_DX11
+	if (m_pSRView == srv_all)
+		m_pSRView = NULL;
+	else
+	{
+		for (ID3DShaderResourceView* srv : srv_per_slice)
+		{
+			if (m_pSRView == srv)
+			{
+				m_pSRView = NULL;
+				break;
+			}
+		}
+	}
+#endif
 	_RELEASE(m_pSRView);
+#ifdef USE_DX11
+	_RELEASE(srv_all);
+	for (ID3DShaderResourceView*& srv : srv_per_slice)
+		_RELEASE(srv);
+	srv_per_slice.clear();
+	curr_slice = -1;
+	last_slice = -1;
+#endif
 
 	xr_delete(pAVI);
 	xr_delete(pTheora);
