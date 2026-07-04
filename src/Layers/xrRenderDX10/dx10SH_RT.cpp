@@ -12,8 +12,12 @@ CRT::CRT()
 	pSurface = NULL;
 	pRT = NULL;
 	pZRT = NULL;
+	sampleCount = 1;
 #ifdef USE_DX11
+	dsv_all = NULL;
 	pUAView = NULL;
+	useUAV = false;
+	n_slices = 1;
 #endif
 	dwWidth = 0;
 	dwHeight = 0;
@@ -29,7 +33,7 @@ CRT::~CRT()
 }
 
 #ifdef USE_DX11
-void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)
+void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV)
 #else
 void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 #endif
@@ -45,6 +49,11 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	dwWidth = w;
 	dwHeight = h;
 	fmt = f;
+	sampleCount = SampleCount;
+#ifdef USE_DX11
+	this->useUAV = useUAV;
+	n_slices = slices_num;
+#endif
 
 	// Get caps
 	//D3DCAPS9	caps;
@@ -114,7 +123,11 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	desc.Width = dwWidth;
 	desc.Height = dwHeight;
 	desc.MipLevels = 1;
+#ifdef USE_DX11
+	desc.ArraySize = n_slices;
+#else
 	desc.ArraySize = 1;
+#endif
 	desc.Format = dx10FMT;
 	desc.SampleDesc.Count = SampleCount;
 	desc.Usage = D3D_USAGE_DEFAULT;
@@ -149,15 +162,27 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 		ViewDesc.Format = DXGI_FORMAT_UNKNOWN;
 		if (SampleCount <= 1)
 		{
+#ifdef USE_DX11
+			ViewDesc.ViewDimension = (n_slices > 1) ? D3D_DSV_DIMENSION_TEXTURE2DARRAY : D3D_DSV_DIMENSION_TEXTURE2D;
+#else
 			ViewDesc.ViewDimension = D3D_DSV_DIMENSION_TEXTURE2D;
+#endif
 		}
 		else
 		{
+#ifdef USE_DX11
+			VERIFY(n_slices == 1);
+#endif
 			ViewDesc.ViewDimension = D3D_DSV_DIMENSION_TEXTURE2DMS;
 			ViewDesc.Texture2DMS.UnusedField_NothingToDefine = 0;
 		}
 
-		ViewDesc.Texture2D.MipSlice = 0;
+#ifdef USE_DX11
+		if (n_slices > 1)
+			ViewDesc.Texture2DArray.MipSlice = 0;
+		else
+#endif
+			ViewDesc.Texture2D.MipSlice = 0;
 		switch (desc.Format)
 		{
 		case DXGI_FORMAT_R24G8_TYPELESS:
@@ -168,7 +193,26 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 			break;
 		}
 
+#ifdef USE_DX11
+		if (n_slices > 1)
+			ViewDesc.Texture2DArray.ArraySize = n_slices;
+
+		CHK_DX(HW.pDevice->CreateDepthStencilView( pSurface, &ViewDesc, &dsv_all));
+
+		dsv_per_slice.resize(n_slices);
+		for (u32 idx = 0; idx < n_slices; ++idx)
+		{
+			if (n_slices > 1)
+			{
+				ViewDesc.Texture2DArray.ArraySize = 1;
+				ViewDesc.Texture2DArray.FirstArraySlice = idx;
+			}
+			CHK_DX(HW.pDevice->CreateDepthStencilView(pSurface, &ViewDesc, &dsv_per_slice[idx]));
+		}
+		set_slice_write(-1);
+#else
 		CHK_DX(HW.pDevice->CreateDepthStencilView( pSurface, &ViewDesc, &pZRT));
+#endif
 	}
 	else
 		CHK_DX(HW.pDevice->CreateRenderTargetView( pSurface, 0, &pRT ));
@@ -199,7 +243,15 @@ void CRT::destroy()
 		pTexture = nullptr;		 
 	}
 	_RELEASE(pRT);
+#ifdef USE_DX11
+	for (ID3DDepthStencilView*& dsv : dsv_per_slice)
+		_RELEASE(dsv);
+	dsv_per_slice.clear();
+	_RELEASE(dsv_all);
+	pZRT = NULL;
+#else
 	_RELEASE(pZRT);
+#endif
 
 	HW.stats_manager.decrement_stats_rtarget(pSurface);
 	_RELEASE(pSurface);
@@ -214,14 +266,41 @@ void CRT::reset_begin()
 }
 
 void CRT::reset_end()
-{
-	create(*cName, dwWidth, dwHeight, fmt);
+{_
+#ifdef USE_DX11
+	create(*cName, dwWidth, dwHeight, fmt, sampleCount, n_slices, useUAV);
+#else
+	create(*cName, dwWidth, dwHeight, fmt, sampleCount);
+#endif
 }
 
 #ifdef USE_DX11
+void CRT::set_slice_read(int slice)
+{
+	pTexture->set_slice(slice);
+}
+
+void CRT::set_slice_write(int slice)
+{
+	if (slice < 0)
+	{
+		pZRT = dsv_all;
+	}
+	else
+	{
+		VERIFY(u32(slice) < dsv_per_slice.size());
+		pZRT = dsv_per_slice[slice];
+	}
+}
+
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)
 {
 	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, useUAV));
+}
+
+void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV)
+{
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, slices_num, useUAV));
 }
 #else
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)

@@ -266,7 +266,11 @@ void CBackend::set_ClipPlanes(u32 _enable, Fmatrix* _xform /*=NULL */, u32 fmask
 void CBackend::set_Textures(STextureList* _T)
 {
 	PROF_EVENT("set_Textures");
+#ifdef USE_DX11
+	// The texture list can stay the same while an RT texture switches between all-slice and per-slice SRVs.
+#else
 	if (T == _T) return;
+#endif
 	T = _T;
 	//	If resources weren't set at all we should clear from resource #0.
 	int _last_ps = -1;
@@ -294,7 +298,11 @@ void CBackend::set_Textures(STextureList* _T)
 			VERIFY(load_id<mtMaxPixelShaderTextures);
 			// ordinary pixel surface
 			if ((int)load_id > _last_ps) _last_ps = load_id;
-			if (textures_ps[load_id] != load_surf)
+			if (textures_ps[load_id] != load_surf
+#ifdef USE_DX11
+				|| (load_surf && load_surf->last_slice != load_surf->curr_slice)
+#endif
+			)
 			{
 				textures_ps[load_id] = load_surf;
 #ifdef DEBUG
@@ -305,6 +313,9 @@ void CBackend::set_Textures(STextureList* _T)
 					PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
 					load_surf->bind(*this, load_id);
 					//					load_surf->Apply	(load_id);
+#ifdef USE_DX11
+					load_surf->last_slice = load_surf->curr_slice;
+#endif
 				}
 			}
 		}

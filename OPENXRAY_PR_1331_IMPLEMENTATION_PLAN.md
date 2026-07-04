@@ -270,20 +270,20 @@ Decision for this commit:
 
 ### 5. `3e73ad78f` - R4 RT/DS Array Support
 
-Status: not implemented locally.
+Status: implemented locally as R4/DX11 array-view infrastructure.
 
 Upstream change:
 
 - lets `CRT::create` create texture arrays
 - adds slice read/write selection for render targets and depth-stencil targets
 - creates SRVs and DSVs for all slices and per-slice access
-- uses these for cascaded shadow maps so multiple deferred contexts can write separate slices
+- prepares these for cascaded shadow maps so later commits can bind separate slices
 
 Local relevance:
 
 - directly relevant for parallel R4 sun cascades
 - not needed for R1/R2/R3
-- local `CRT` / `CTexture` code still mostly assumes single render target/depth views
+- local `CRT` / `CTexture` now supports all-slice and per-slice DX11 SRV/DSV selection
 
 Local action:
 
@@ -292,14 +292,15 @@ Local action:
   - create texture arrays when `slices_num > 1`
   - create all-slice and per-slice SRVs
   - create all-slice and per-slice DSVs for depth textures
-  - add `set_slice_read(slice)` and `set_slice_write(context_id, slice)`
+  - add `set_slice_read(slice)` and `set_slice_write(slice)`
 - keep DX9/DX10 compatible overloads intact
-- update `rt_smap_depth` creation to use `light::DirectionalDataCount` or local cascade count when R4 supports RT arrays
+- keep `rt_smap_depth` single-slice at this commit; switching cascade rendering to array slices needs the later call-site work that chooses read/write slices
 
 Decision for this commit:
 
 - follow for R4
 - add compatibility overloads so existing call sites keep compiling
+- preserve the existing `useUAV` overload from this repo while adding the slice-count overload
 
 ### 6. `7af402afa` - Context Annotations
 

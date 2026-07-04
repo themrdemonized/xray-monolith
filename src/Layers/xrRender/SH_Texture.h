@@ -33,6 +33,9 @@ public:
 	void __stdcall apply_seq(CBackend& cmd_list, u32 stage);
     void __stdcall apply_gif(CBackend& cmd_list, u32 stage);
 	void __stdcall apply_normal(CBackend& cmd_list, u32 stage);
+#ifdef USE_DX11
+	void set_slice(int slice);
+#endif
 
 	void Preload();
 	void Load();
@@ -111,6 +114,11 @@ public: //	Public class members (must be encapsulated furthur)
 		u32 seqMSPF; // Sequence data milliseconds per frame
 	};
 
+#ifdef USE_DX11
+	int curr_slice;
+	int last_slice;
+#endif
+
 private:
 	ID3DBaseTexture* pSurface;
 	// Sequence data
@@ -124,6 +132,10 @@ private:
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	ID3DShaderResourceView*			m_pSRView;
+#ifdef USE_DX11
+	ID3DShaderResourceView* srv_all;
+	xr_vector<ID3DShaderResourceView*> srv_per_slice;
+#endif
 	// Sequence view data
 	xr_vector<ID3DShaderResourceView*>m_seqSRView;
 #endif	//	USE_DX10
