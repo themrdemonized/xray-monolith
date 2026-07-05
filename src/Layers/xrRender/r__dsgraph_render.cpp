@@ -16,6 +16,10 @@
 
 #include "../../xrEngine/xr_object.h"
 
+#ifndef PIX_EVENT_CTX
+#define PIX_EVENT_CTX(C, Name) do { } while (false)
+#endif
+
 using namespace R_dsgraph;
 
 extern float r_ssaDISCARD;
@@ -31,6 +35,8 @@ ICF float calcLOD(float ssa/*fDistSq*/, float R)
 template<typename T, bool Reverse>
 void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T, Reverse>& graph, bool _clear)
 {
+    PIX_EVENT_CTX(cmd_list, dsgraph_render_graph_sorted);
+
     if (graph.empty())
         return;
 
@@ -59,6 +65,8 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)
 {
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_graph);
+
 	CBackend& render_backend = cmd_list;
 
 	render_backend.set_xform_world(Fidentity);
@@ -181,6 +189,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 void CDSGraphManager::r_dsgraph_render_hud()
 {
 	PROF_EVENT("r_dsgraph_render_hud");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_hud);
 	CHudInitializer initializer(cmd_list, true);
 
 	// Rendering
@@ -220,6 +229,7 @@ void CDSGraphManager::r_dsgraph_render_hud()
 void CDSGraphManager::r_dsgraph_render_hud_ui()
 {
 	PROF_EVENT("r_dsgraph_render_hud_ui");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_hud_ui);
 	CHudInitializer initializer(cmd_list, true);
 
 	RImplementation.rmNear(cmd_list);
@@ -230,6 +240,7 @@ void CDSGraphManager::r_dsgraph_render_hud_ui()
 void CDSGraphManager::r_dsgraph_render_cam_ui()
 {
 	PROF_EVENT("r_dsgraph_render_cam_ui");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_cam_ui);
 
 	// Change projection
 	CHudInitializer initializer(cmd_list, 2);
@@ -246,6 +257,7 @@ void CDSGraphManager::r_dsgraph_render_sorted(bool render_hud)
 {
 	{
 		PROF_EVENT("r_dsgraph_render_sorted");
+		PIX_EVENT_CTX(cmd_list, dsgraph_render_sorted);
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Sorted, true);
 		r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Sorted, true);
@@ -281,6 +293,8 @@ void CDSGraphManager::r_dsgraph_capture_hud()
 // strict-sorted render
 void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shader Based Scopes 	
 {
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_scope_sorted);
+
 	// Change projection
 	CHudInitializer initializer(cmd_list, true);
 
@@ -294,6 +308,7 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shad
 void CDSGraphManager::r_dsgraph_render_sorted_hud()
 {
 	PROF_EVENT("r_dsgraph_render_sorted_hud");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_sorted_hud);
 #if	RENDER==R_R4
 	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
 #endif
@@ -309,6 +324,7 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 void CDSGraphManager::r_dsgraph_render_emissive(bool clear, bool renderHUD)
 {
 	PROF_EVENT("r_dsgraph_render_emissive");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_emissive);
 #if	RENDER!=R_R1
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Emissive, clear);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Emissive, clear);
@@ -330,6 +346,7 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 {
 #ifdef USE_DX11
 	PROF_EVENT("r_dsgraph_render_water_ssr");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_water_ssr);
 	std::sort(RGraph.mapWater.begin(), RGraph.mapWater.end());
 	for (auto& N : RGraph.mapWater)
 	{
@@ -356,6 +373,7 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 void CDSGraphManager::r_dsgraph_render_water()
 {
 	PROF_EVENT("r_dsgraph_render_water_ssr");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_water);
     std::sort(RGraph.mapWater.begin(), RGraph.mapWater.end());
     for (auto& N : RGraph.mapWater)
 	{
@@ -388,6 +406,7 @@ void CDSGraphManager::r_dsgraph_render_water()
 void CDSGraphManager::r_dsgraph_render_wmarks()
 {
 	PROF_EVENT("r_dsgraph_render_wmarks");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_wmarks);
 #if	RENDER!=R_R1
 	// Rendering
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Wmark);
@@ -406,6 +425,7 @@ void CDSGraphManager::r_dsgraph_render_wmarks()
 void CDSGraphManager::r_dsgraph_render_distort()
 {
 	PROF_EVENT("r_dsgraph_render_distort");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_distort);
 	// Rendering
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Distort, true);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Distort, true);

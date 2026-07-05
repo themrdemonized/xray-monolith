@@ -304,7 +304,7 @@ Decision for this commit:
 
 ### 6. `7af402afa` - Context Annotations
 
-Status: not implemented locally.
+Status: implemented locally.
 
 Upstream change:
 
@@ -327,6 +327,8 @@ Decision for this commit:
 
 - implement after command-list routing compiles
 - use it to verify worker contexts in GPU captures
+- local R4 annotations currently use the immediate-context `HW.pAnnotation`; deferred-context annotations remain no-op until per-context annotation storage is added with real command-list submission
+- note: upstream `7af402afa` changes `dxPixEventWrapper` to call `CBackend::gpu_mark_begin/end`, but those methods are actually introduced later by `509c1bf70`; local port pulled a guarded implementation forward so this phase compiles independently
 
 ### 7. `509c1bf70` - Parallel Sun and Rain Recording
 
@@ -340,6 +342,7 @@ Upstream change:
 - keeps accumulation on immediate context
 - exposes immediate command list to engine/UI/font paths
 - removes some direct context state from HW and moves it behind backend/context APIs
+- defines `CBackend::gpu_mark_begin/end` for the backend-owned annotation path that `7af402afa` already started using
 
 Local relevance:
 

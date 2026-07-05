@@ -260,6 +260,8 @@ public:
 	float o_sun;
 
 	void apply_lmaterial();
+	void gpu_mark_begin(LPCWSTR name);
+	void gpu_mark_end();
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	IC void get_ConstantDirect(shared_str& n, u32 DataSize, void** pVData, void** pGData, void** pPData);

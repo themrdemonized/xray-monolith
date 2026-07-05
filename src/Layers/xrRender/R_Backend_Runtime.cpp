@@ -8,6 +8,28 @@
 
 #include "../../xrCDB/frustum.h"
 
+void CBackend::gpu_mark_begin(LPCWSTR name)
+{
+#ifdef USE_DX11
+	// This phase only has an immediate-context annotation object locally.
+	// Deferred-context annotations need per-context annotation storage when real command-list submission lands.
+	if (context_id == CHW::IMM_CTX_ID && HW.pAnnotation)
+		HW.pAnnotation->BeginEvent(name);
+#else
+	D3DPERF_BeginEvent(D3DCOLOR_RGBA(127, 0, 0, 255), name);
+#endif
+}
+
+void CBackend::gpu_mark_end()
+{
+#ifdef USE_DX11
+	if (context_id == CHW::IMM_CTX_ID && HW.pAnnotation)
+		HW.pAnnotation->EndEvent();
+#else
+	D3DPERF_EndEvent();
+#endif
+}
+
 void CBackend::OnFrameEnd()
 {
 	//#ifndef DEDICATED_SERVER

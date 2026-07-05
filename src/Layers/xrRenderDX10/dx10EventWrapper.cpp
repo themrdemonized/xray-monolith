@@ -1,16 +1,15 @@
 #include "stdafx.h"
 #pragma hdrstop
 #include "dx10EventWrapper.h"
-#include "../xrRender/HW.h"
+#include "../xrRender/R_Backend.h"
 
-dxPixEventWrapper::dxPixEventWrapper(LPCWSTR wszName)
+dxPixEventWrapper::dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName)
+    : cmd_list(cmd_list)
 {
-    if (HW.pAnnotation)
-        HW.pAnnotation->BeginEvent(wszName);
+    cmd_list.gpu_mark_begin(wszName);
 }
 
 dxPixEventWrapper::~dxPixEventWrapper()
 {
-    if (HW.pAnnotation)
-        HW.pAnnotation->EndEvent();
-} 
+    cmd_list.gpu_mark_end();
+}

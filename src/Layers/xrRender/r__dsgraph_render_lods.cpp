@@ -9,6 +9,10 @@
 #include "../../xrEngine/environment.h"
 #endif
 
+#ifndef PIX_EVENT_CTX
+#define PIX_EVENT_CTX(C, Name) do { } while (false)
+#endif
+
 extern float r_ssaLOD_A;
 extern float r_ssaLOD_B;
 
@@ -16,6 +20,8 @@ xr_vector<int> lstLODgroups;
 void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 {
 	PROF_EVENT("LODS: Render");
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_lods);
+
 	if (RGraph.mapLOD.empty())
 		return;
 

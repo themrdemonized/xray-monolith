@@ -1,10 +1,16 @@
 #pragma once
 
-#define PIX_EVENT(Name) dxPixEventWrapper pixEvent##Name(L#Name)
+#define PIX_EVENT(Name) dxPixEventWrapper pixEvent##Name(RCache, L#Name)
+#define PIX_EVENT_CTX(C, Name) dxPixEventWrapper pixEvent##Name(C, L#Name)
+
+class CBackend;
 
 class dxPixEventWrapper
 {
 public:
-    dxPixEventWrapper(LPCWSTR wszName);
+    dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName);
     ~dxPixEventWrapper();
-}; 
+
+private:
+    CBackend& cmd_list;
+};
