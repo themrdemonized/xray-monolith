@@ -525,6 +525,9 @@ CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 Sam
 #endif
 {
 	R_ASSERT(Name && Name[0] && w && h);
+#ifdef USE_DX11
+	R_ASSERT(slices_num >= 1);
+#endif
 
 	// ***** first pass - search already created RT
 	LPSTR N = LPSTR(Name);

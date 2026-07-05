@@ -52,6 +52,7 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	sampleCount = SampleCount;
 #ifdef USE_DX11
 	this->useUAV = useUAV;
+	R_ASSERT(slices_num >= 1);
 	n_slices = slices_num;
 #endif
 
@@ -266,7 +267,7 @@ void CRT::reset_begin()
 }
 
 void CRT::reset_end()
-{_
+{
 #ifdef USE_DX11
 	create(*cName, dwWidth, dwHeight, fmt, sampleCount, n_slices, useUAV);
 #else
@@ -295,11 +296,12 @@ void CRT::set_slice_write(int slice)
 
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)
 {
-	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, useUAV));
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, 1, useUAV));
 }
 
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV)
 {
+	R_ASSERT(slices_num >= 1);
 	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, slices_num, useUAV));
 }
 #else
