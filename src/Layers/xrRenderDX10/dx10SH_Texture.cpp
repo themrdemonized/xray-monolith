@@ -68,6 +68,9 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 	{
 		SwitchToThread();
 	}
+
+	if (cName.size() && strstr(cName.c_str(), "$user$"))
+		flags.bUser = true;
 	if (surf) surf->AddRef();
 	_RELEASE(pSurface);
 #ifdef USE_DX11
@@ -310,6 +313,8 @@ void CTexture::Apply(CBackend& cmd_list, u32 dwStage)
 	{
 		SwitchToThread();
 	}
+	dwLastUsedFrame = RDEVICE.dwFrame;
+
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();
 
