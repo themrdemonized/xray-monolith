@@ -131,6 +131,10 @@ void CRender::Calculate()
 
 	o.mt_calculate = ps_r2_mt_calculate > 0;
 #if RENDER == R_R4
+	// PR #1331 phase 7 safety boundary:
+	// this cvar is allowed to describe requested worker rendering, but sun/rain
+	// draw scheduling stays gated until per-context constants, RT dimensions,
+	// smap array slices, submit/Invalidate, and R4-only guards are all in place.
 	o.mt_render = ps_r2_mt_render > 0;
 #endif
 

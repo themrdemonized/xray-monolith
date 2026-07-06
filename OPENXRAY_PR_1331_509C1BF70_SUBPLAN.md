@@ -86,25 +86,32 @@ Important guard rules:
 
 ## Sub-Phase 1 - Completion Boundary and Safety Gate
 
-Status: pending.
+Status: complete locally.
 
 Goal: define exactly when this commit is allowed to turn worker draw back on locally.
 
 Tasks:
 
-- Audit current local Phase 4 state:
+- [x] Audit current local Phase 4 state:
   - `start_sun_render_task()` is guarded
   - `sync_sun_cascades()` renders inline
   - `sync_rain()` renders inline
   - `flush_sun_cascades()` and `flush_rain()` exist
-- Add a phase note that this commit is not complete merely by adding `submit()`.
-- Require these prerequisites before enabling worker draw:
+- [x] Add a phase note that this commit is not complete merely by adding `submit()`.
+- [x] Require these prerequisites before enabling worker draw:
   - per-context constant buffers
   - per-context target dimensions
   - sun shadow-map depth array slice binding
   - command-list submit and immediate invalidation
   - R4-only runtime guard
-- Preserve serial behavior after each mechanical sub-phase until the final worker-enable slice.
+- [x] Preserve serial behavior after each mechanical sub-phase until the final worker-enable slice.
+
+Local result:
+
+- `o.mt_render` still mirrors the `r2_mt_render` cvar on R4, but a comment now documents that it is only a requested worker-render mode until the rest of phase 7 prerequisites are complete.
+- `start_sun_render_task()` remains an intentionally disabled lifecycle hook and now lists the concrete prerequisites that must land before removing the early return.
+- R4 `sync_rain()` remains inline-only and now carries the same phase 7 safety-boundary comment.
+- No behavior changed in this sub-phase; it only prevents accidental worker-draw enablement while later mechanical pieces are being ported.
 
 Validation:
 

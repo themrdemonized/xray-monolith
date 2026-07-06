@@ -253,9 +253,10 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	// Serial stability gate: rain render/accumulation is command-list-routed,
-	// but it still records inline into immediate device state. Keep it inline
-	// until later render-task phases add safe submission/resource isolation.
+	// PR #1331 phase 7 safety boundary:
+	// rain render/accumulation is command-list-routed, but worker draw remains
+	// disabled until per-context constants, RT dimensions, smap array slices,
+	// submit/Invalidate, and R4-only guards are all in place.
 	render_rain();
 	flush_rain();
 }
