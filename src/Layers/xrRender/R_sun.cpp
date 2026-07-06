@@ -133,10 +133,10 @@ void CRender::render_sun_cascades()
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
-	// Serial stability gate: upstream PR #1331 adds the render-task lifecycle
-	// before worker draw is fully safe. Keep the hook for the lifecycle shape,
-	// but ignore r2_mt_render here and render inline in sync_sun_cascades()
-	// until later command-list submission/resource-isolation phases land.
+	// PR #1331 phase 7 safety boundary:
+	// submit() alone is not enough to enable worker draw. Keep this lifecycle
+	// hook present, but render inline until per-context constants, RT dimensions,
+	// smap array slices, submit/Invalidate, and R4-only guards are all in place.
 	return;
 
 	if (!o.mt_render || !m_sun_pending)
