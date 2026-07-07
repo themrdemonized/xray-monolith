@@ -120,27 +120,38 @@ Validation:
 
 ## Sub-Phase 2 - Backend Submit and Annotation Ownership
 
-Status: partially complete locally from Phase 6; needs alignment.
+Status: complete locally.
 
 Goal: let a non-immediate `CBackend` finish its deferred context and execute it on the immediate context.
 
 Tasks:
 
-- Add or align `CBackend::submit()` for R4/DX11:
+- [x] Add or align `CBackend::submit()` for R4/DX11:
   - verify `context_id != CHW::IMM_CTX_ID`
   - call `FinishCommandList(false, &command_list)` on the backend context
   - call `ExecuteCommandList(command_list, false)` on the immediate context
   - release the temporary `ID3D11CommandList`
-- Move DX11 annotation ownership to backend command lists:
+- [x] Move DX11 annotation ownership to backend command lists:
   - store `ID3DUserDefinedAnnotation* pAnnotation` in `CBackend`
   - query it from `HW.get_context(context_id)` during `CBackend::OnDeviceCreate()`
   - release it during `CBackend::OnDeviceDestroy()`
-- Remove or bypass old `CHW::BeginPixEvent` / `CHW::EndPixEvent` style ownership if local code still has it.
-- Keep defensive null checks if local debug/runtime combinations can return no annotation interface.
+- [x] Remove or bypass old `CHW::BeginPixEvent` / `CHW::EndPixEvent` style ownership if local code still has it.
+- [x] Keep defensive null checks if local debug/runtime combinations can return no annotation interface.
 
 Local note:
 
 - We already pulled `gpu_mark_begin/end` forward during Phase 6 so context-aware PIX wrappers compile. This sub-phase should align that implementation with backend-owned annotation storage rather than leaving it tied only to `HW.pAnnotation`.
+
+Local result:
+
+- `CBackend::submit()` now finishes a non-immediate DX11 context and executes the resulting command list on the immediate context.
+- The temporary `ID3D11CommandList` is released after `ExecuteCommandList`, avoiding the leak present in the raw upstream snippet.
+- `CBackend` now owns `ID3DUserDefinedAnnotation* pAnnotation`.
+- `CBackend::gpu_mark_begin/end` now use the backend-owned annotation pointer and tolerate null annotations.
+- `CBackend::OnDeviceCreate()` queries annotations through `HW.get_context(context_id)` and preserves `context_id` across `Invalidate()`, because local `Invalidate()` still resets the backend to the immediate context.
+- `CDSGraphManagerPool::on_device_create()` assigns each DX11 graph backend its mapped command context before `OnDeviceCreate()`, so worker annotations query their own D3D context. Graph worker IDs are mapped to D3D worker IDs by subtracting `ContextSunCascade0`; the graph immediate context maps to `CHW::IMM_CTX_ID`.
+- `CHW` no longer owns or releases the immediate annotation pointer.
+- Worker draw remains disabled by Sub-Phase 1; this only makes backend submission/annotation ownership available for later slices.
 
 Validation:
 
