@@ -58,10 +58,25 @@ void CBackend::apply_lmaterial()
 // Device dependance
 void CBackend::OnDeviceCreate()
 {
+#if defined(USE_DX10) || defined(USE_DX11)
+	const u32 current_context_id = context_id;
+#endif
+
+#ifdef USE_DX11
+	_RELEASE(pAnnotation);
+	ID3DDeviceContext* context = HW.get_context(context_id);
+	if (context)
+		context->QueryInterface(__uuidof(ID3DUserDefinedAnnotation), reinterpret_cast<void**>(&pAnnotation));
+#endif
+
 	InitDebugDraw();
 
 	// invalidate caching
 	Invalidate();
+
+#if defined(USE_DX10) || defined(USE_DX11)
+	context_id = current_context_id;
+#endif
 }
 
 void CBackend::OnDeviceDestroy()
@@ -72,5 +87,9 @@ void CBackend::OnDeviceDestroy()
 	// Destroy per-backend state managers. Device-wide immutable state caches
 	// are owned by CHW and cleared with the D3D device.
 	StateManager.Reset();
+#endif
+
+#ifdef USE_DX11
+	_RELEASE(pAnnotation);
 #endif
 }

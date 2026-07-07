@@ -103,6 +103,7 @@ public:
 	u32 context_id = CHW::IMM_CTX_ID;
 #endif
 #ifdef USE_DX11
+	ID3DUserDefinedAnnotation* pAnnotation = nullptr;
 	R_LOD LOD;
 #endif
 
@@ -444,6 +445,7 @@ public:
 
 #ifdef USE_DX11
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
+	void submit();
 #endif
 
 	// Device create / destroy / frame signaling

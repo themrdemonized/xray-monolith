@@ -11,10 +11,8 @@
 void CBackend::gpu_mark_begin(LPCWSTR name)
 {
 #ifdef USE_DX11
-	// This phase only has an immediate-context annotation object locally.
-	// Deferred-context annotations need per-context annotation storage when real command-list submission lands.
-	if (context_id == CHW::IMM_CTX_ID && HW.pAnnotation)
-		HW.pAnnotation->BeginEvent(name);
+	if (pAnnotation)
+		pAnnotation->BeginEvent(name);
 #else
 	D3DPERF_BeginEvent(D3DCOLOR_RGBA(127, 0, 0, 255), name);
 #endif
@@ -23,12 +21,25 @@ void CBackend::gpu_mark_begin(LPCWSTR name)
 void CBackend::gpu_mark_end()
 {
 #ifdef USE_DX11
-	if (context_id == CHW::IMM_CTX_ID && HW.pAnnotation)
-		HW.pAnnotation->EndEvent();
+	if (pAnnotation)
+		pAnnotation->EndEvent();
 #else
 	D3DPERF_EndEvent();
 #endif
 }
+
+#ifdef USE_DX11
+void CBackend::submit()
+{
+	VERIFY(context_id != CHW::IMM_CTX_ID);
+
+	ID3D11CommandList* command_list = nullptr;
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
+	VERIFY(command_list);
+	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
+	_RELEASE(command_list);
+}
+#endif
 
 void CBackend::OnFrameEnd()
 {

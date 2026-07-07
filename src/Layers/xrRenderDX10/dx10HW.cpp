@@ -47,8 +47,7 @@ CHW::CHW() :
 	m_pOutput(nullptr),
 	pDevice(NULL),
 #if defined(USE_DX11)
-	m_move_window(true),
-	pAnnotation(nullptr)
+	m_move_window(true)
 #else
     m_move_window(true)
 #endif
@@ -609,8 +608,6 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
     _RELEASE(swapchain3);
 
-    R_CHK(pContext->QueryInterface(__uuidof(ID3DUserDefinedAnnotation), (void**)&pAnnotation));
-
 	for (u32 id = 0; id < D3DWorkerContextCount; ++id)
 	{
 		R_CHK(pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]));
@@ -761,7 +758,6 @@ void CHW::DestroyDevice()
     _RELEASE(m_pSwapChain);
 
 #ifdef USE_DX11
-	_RELEASE(pAnnotation);
 	for (u32 id = 0; id < D3DContextCount; ++id)
 	{
 		_SHOW_REF("refCount:pContext", d3d_contexts_pool[id]);

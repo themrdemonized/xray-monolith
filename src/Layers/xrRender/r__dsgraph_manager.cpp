@@ -168,10 +168,16 @@ void CDSGraphManagerPool::for_each_backend(bool include_immediate, Func&& func)
 void CDSGraphManagerPool::on_device_create(bool include_immediate)
 {
 	VERIFY(m_initialized);
-	for_each_backend(include_immediate, [](CBackend& cmd_list)
+	const u32 first_context = include_immediate ? ContextImmediate : ContextSunCascade0;
+	for (u32 context_id = first_context; context_id < ContextCount; ++context_id)
 	{
-		cmd_list.OnDeviceCreate();
-	});
+#if defined(USE_DX11)
+		const u32 command_context_id =
+			context_id == ContextImmediate ? CHW::IMM_CTX_ID : context_id - ContextSunCascade0;
+		m_contexts[context_id].set_command_context(command_context_id);
+#endif
+		m_contexts[context_id].cmd_list.OnDeviceCreate();
+	}
 }
 
 void CDSGraphManagerPool::on_device_destroy()
