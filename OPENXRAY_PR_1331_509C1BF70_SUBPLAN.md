@@ -160,24 +160,33 @@ Validation:
 
 ## Sub-Phase 3 - Context Allocation Semantics
 
-Status: pending.
+Status: complete locally.
 
 Goal: distinguish graph contexts that get a deferred command list from graph contexts that intentionally render through the immediate backend.
 
 Tasks:
 
-- Add/adapt `alloc_context(bool alloc_cmd_list = true)` behavior:
+- [x] Add/adapt `alloc_context(bool alloc_cmd_list = true)` behavior:
   - `true`: graph backend `context_id` maps to the graph/deferred context
   - `false`: graph backend `context_id` stays `CHW::IMM_CTX_ID`
-- Ensure allocated graph contexts reset their dsgraph data when acquired, not only when released.
-- Ensure `release_context()` no longer clears state before the caller has submitted or consumed the graph.
-- Set every backend command list's `context_id` before `OnDeviceCreate()` for R4 worker contexts.
-- Document local mapping between `CDSGraphManagerPool::WorkerContextCount` and DX11 context count if shared.
+- [x] Ensure allocated graph contexts reset their dsgraph data when acquired, not only when released.
+- [x] Ensure `release_context()` no longer clears state before the caller has submitted or consumed the graph.
+- [x] Set every backend command list's `context_id` before `OnDeviceCreate()` for R4 worker contexts.
+- [x] Document local mapping between `CDSGraphManagerPool::WorkerContextCount` and DX11 context count if shared.
 
 Use cases:
 
 - sun/rain should allocate true worker command lists only after final enablement
 - shadowed light batching should use immediate command list allocation where upstream uses `alloc_context(false)`
+
+Local result:
+
+- `CDSGraphManagerPool::allocate_context(..., bool alloc_cmd_list = true)` now exists for both automatic and explicit graph-context allocation.
+- Allocation still clears the dsgraph data on acquire, then assigns the command context selected by `alloc_cmd_list`.
+- `release_context()` no longer clears the dsgraph context; clearing is now owned by the next acquire or final destroy path, matching the upstream lifecycle where release must not erase a command list before the caller can submit/consume it.
+- DX11 graph-worker IDs map to D3D worker IDs by subtracting `ContextSunCascade0`; graph immediate maps to `CHW::IMM_CTX_ID`.
+- DX10/non-DX11 renderers always map graph backends to `CHW::IMM_CTX_ID`.
+- Current sun, rain, and shadowed-light call sites pass `alloc_cmd_list = false` so existing serial rendering still records through the immediate backend until Sub-Phase 13 enables worker draw deliberately.
 
 Validation:
 

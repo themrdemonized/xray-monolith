@@ -50,7 +50,7 @@ void CRender::calculate_sun_cascades()
 		VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0 && context_id <= CDSGraphManagerPool::ContextSunCascade2);
 		DSGraphPool.allocate_context(context_id, u32(0),
 			u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
-			{ true, false, false, false, true, false, false }, PHASE_SMAP);
+			{ true, false, false, false, true, false, false }, PHASE_SMAP, false);
 	}
 
 	bool b_need_to_render_sunshafts = Target->need_to_render_sunshafts();
