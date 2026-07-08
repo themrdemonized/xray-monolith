@@ -223,7 +223,7 @@ void CRender::Calculate()
 			m_rain_context = CDSGraphManagerPool::ContextAuxiliary;
 			DSGraphPool.allocate_context(m_rain_context,
 				u32(0), u32(STYPE_RENDERABLE),
-				{ true, false, false, false, true, false, false }, PHASE_SMAP);
+				{ true, false, false, false, true, false, false }, PHASE_SMAP, false);
 			m_rain_pending = true;
             if (o.mt_calculate)
             {

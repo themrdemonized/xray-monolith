@@ -11,6 +11,25 @@
 static PortalTraverseDebugStats g_portal_traverse_dbg_stats;
 static u32 g_portal_traverse_dbg_last_frame = u32(-1);
 
+namespace
+{
+u32 command_context_for_graph(CDSGraphManagerPool::GraphContextID context_id, bool alloc_cmd_list)
+{
+#if defined(USE_DX11)
+	if (!alloc_cmd_list || context_id == CDSGraphManagerPool::ContextImmediate)
+		return CHW::IMM_CTX_ID;
+
+	VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0);
+	VERIFY(context_id < CDSGraphManagerPool::ContextCount);
+	return u32(context_id) - u32(CDSGraphManagerPool::ContextSunCascade0);
+#else
+	UNUSED(context_id);
+	UNUSED(alloc_cmd_list);
+	return 0;
+#endif
+}
+} // namespace
+
 bool PortalTraverseDbg_Enabled()
 {
 	return !!ps_r__portal_traverse_stats;
@@ -83,7 +102,7 @@ void CDSGraphManagerPool::destroy()
 }
 
 CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
-	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list)
 {
 	VERIFY(m_initialized);
 
@@ -92,7 +111,7 @@ CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
 		if (!m_allocated[context_id])
 		{
 			const auto lease_id = static_cast<GraphContextID>(context_id);
-			allocate_context(lease_id, options, doptions, std::move(mask), phase);
+			allocate_context(lease_id, options, doptions, std::move(mask), phase, alloc_cmd_list);
 			return lease_id;
 		}
 	}
@@ -102,7 +121,7 @@ CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
 
 CDSGraphManager& CDSGraphManagerPool::allocate_context(
 	GraphContextID context_id, u32 options, u32 doptions,
-	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list)
 {
 	verify_context_id(context_id);
 	VERIFY(m_initialized);
@@ -111,6 +130,7 @@ CDSGraphManager& CDSGraphManagerPool::allocate_context(
 
 	CDSGraphManager& context = m_contexts[context_id];
 	context.clear();
+	context.set_command_context(command_context_for_graph(context_id, alloc_cmd_list));
 	context.configure(options, doptions, mask, phase);
 	m_allocated[context_id] = true;
 	return context;
@@ -140,7 +160,6 @@ void CDSGraphManagerPool::release_context(GraphContextID context_id)
 	VERIFY(context_id != ContextImmediate);
 	VERIFY(m_allocated[context_id]);
 
-	reset_context(context_id);
 	const bool empty_mask[CDSGraphManager::ConfigMaskCount]{};
 	m_contexts[context_id].configure(0, 0, empty_mask, IRender_interface::PHASE_NORMAL);
 	m_allocated[context_id] = false;
@@ -172,9 +191,8 @@ void CDSGraphManagerPool::on_device_create(bool include_immediate)
 	for (u32 context_id = first_context; context_id < ContextCount; ++context_id)
 	{
 #if defined(USE_DX11)
-		const u32 command_context_id =
-			context_id == ContextImmediate ? CHW::IMM_CTX_ID : context_id - ContextSunCascade0;
-		m_contexts[context_id].set_command_context(command_context_id);
+		m_contexts[context_id].set_command_context(
+			command_context_for_graph(static_cast<GraphContextID>(context_id), true));
 #endif
 		m_contexts[context_id].cmd_list.OnDeviceCreate();
 	}

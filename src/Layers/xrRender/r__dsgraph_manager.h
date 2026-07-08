@@ -185,9 +185,9 @@ public:
 	void destroy();
 
 	GraphContextID allocate_context(u32 options, u32 doptions,
-		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list = true);
 	CDSGraphManager& allocate_context(GraphContextID context_id, u32 options, u32 doptions,
-		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list = true);
 	CDSGraphManager& get_context(GraphContextID context_id);
 	void reset_context(GraphContextID context_id);
 	void release_context(GraphContextID context_id);
