@@ -7,6 +7,9 @@
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
+#	ifdef USE_DX11
+#		include "render_context_defs.h"
+#	endif
 #endif	//	USE_DX10
 
 
@@ -195,7 +198,11 @@ public:
 #if defined(USE_DX10) || defined(USE_DX11)
 	typedef std::pair<u32, ref_cbuffer> cb_table_record;
 	typedef xr_vector<cb_table_record> cb_table;
+#	ifdef USE_DX11
+	cb_table m_CBTable[RenderContext::ContextCount];
+#	else
 	cb_table m_CBTable;
+#	endif
 #endif	//	USE_DX10
 private:
 	void fatal(LPCSTR s);

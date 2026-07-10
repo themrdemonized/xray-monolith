@@ -601,8 +601,13 @@ IC void CBackend::set_Constants(R_constant_table* C)
 			m_aComputeConstants[i] = 0;
 #endif
 		}
-		R_constant_table::cb_table::iterator it = C->m_CBTable.begin();
-		R_constant_table::cb_table::iterator end = C->m_CBTable.end();
+#ifdef USE_DX11
+		R_constant_table::cb_table& cbTable = C->m_CBTable[context_id];
+#else
+		R_constant_table::cb_table& cbTable = C->m_CBTable;
+#endif
+		R_constant_table::cb_table::iterator it = cbTable.begin();
+		R_constant_table::cb_table::iterator end = cbTable.end();
 		for (; it != end; ++it)
 		{
 			//ID3DxxBuffer*	pBuffer = (it->second)->GetBuffer();

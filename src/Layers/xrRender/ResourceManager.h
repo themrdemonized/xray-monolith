@@ -9,6 +9,9 @@
 #include	"shader.h"
 #include	"tss_def.h"
 #include	"TextureDescrManager.h"
+#ifdef USE_DX11
+#	include "render_context_defs.h"
+#endif
 // refs
 struct lua_State;
 
@@ -72,7 +75,11 @@ private:
 	xr_vector<R_constant_table*> v_constant_tables;
 
 #if defined(USE_DX10) || defined(USE_DX11)
+#	ifdef USE_DX11
+	xr_vector<dx10ConstantBuffer*>						v_constant_buffer[RenderContext::ContextCount];
+#	else
 	xr_vector<dx10ConstantBuffer*>						v_constant_buffer;
+#	endif
 	xr_vector<SInputSignature*>							v_input_signature;
 #endif	//	USE_DX10
 
@@ -133,8 +140,13 @@ public:
 	void _DeleteConstantTable(const R_constant_table* C);
 
 #if defined(USE_DX10) || defined(USE_DX11)
+#	ifdef USE_DX11
+	dx10ConstantBuffer*				_CreateConstantBuffer(u32 context_id, ID3DShaderReflectionConstantBuffer* pTable);
+	void							_DeleteConstantBuffer(u32 context_id, const dx10ConstantBuffer* pBuffer);
+#	else
 	dx10ConstantBuffer*				_CreateConstantBuffer(ID3DShaderReflectionConstantBuffer* pTable);
 	void							_DeleteConstantBuffer(const dx10ConstantBuffer* pBuffer);
+#	endif
 
 	SInputSignature*				_CreateInputSignature(ID3DBlob* pBlob);
 	void							_DeleteInputSignature(const SInputSignature* pSignature);

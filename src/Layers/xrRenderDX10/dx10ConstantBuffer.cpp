@@ -3,11 +3,20 @@
 
 #include "dx10BufferUtils.h"
 #include "../xrRender/dxRenderDeviceRender.h"
+#ifdef USE_DX11
+#	include "../xrRender/render_context_defs.h"
+#endif
 
 dx10ConstantBuffer::~dx10ConstantBuffer()
 {
+#ifdef USE_DX11
+	if (Device.m_pRender && DEV)
+		for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+			DEV->_DeleteConstantBuffer(context_id, this);
+#else
 	if (Device.m_pRender && DEV)
 		DEV->_DeleteConstantBuffer(this);
+#endif
 	//	Flush();
 	_RELEASE(m_pBuffer);
 	xr_free(m_pBufferData);
