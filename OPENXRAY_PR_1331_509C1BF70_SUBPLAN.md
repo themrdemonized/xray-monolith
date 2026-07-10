@@ -195,21 +195,33 @@ Validation:
 
 ## Sub-Phase 4 - Per-Context Constant Buffers
 
-Status: pending.
+Status: complete locally.
 
 Goal: prevent worker command lists from writing into the same mutable constant buffers as the immediate backend.
 
 Tasks:
 
-- Change DX11 constant buffer registry from one vector to one vector per render context:
+- [x] Change DX11 constant buffer registry from one vector to one vector per render context:
   - upstream shape: `v_constant_buffer[R__NUM_CONTEXTS]`
-- Change constant table storage from one `m_CBTable` to `m_CBTable[R__NUM_CONTEXTS]`.
-- Change `_CreateConstantBuffer` / `_DeleteConstantBuffer` to accept `context_id`.
-- During shader reflection parse, create equivalent constant buffers for every context.
-- During constant table merge/clear, iterate every context table.
-- Update `CBackend::set_Constants()` to use `C->m_CBTable[context_id]`.
-- Update `dx11ConstantBuffer` destruction to unregister from every context vector.
-- Keep non-DX11 paths unchanged.
+- [x] Change constant table storage from one `m_CBTable` to `m_CBTable[R__NUM_CONTEXTS]`.
+- [x] Change `_CreateConstantBuffer` / `_DeleteConstantBuffer` to accept `context_id`.
+- [x] During shader reflection parse, create equivalent constant buffers for every context.
+- [x] During constant table merge/clear, iterate every context table.
+- [x] Update `CBackend::set_Constants()` to use `C->m_CBTable[context_id]`.
+- [x] Update `dx11ConstantBuffer` destruction to unregister from every context vector.
+- [x] Keep non-DX11 paths unchanged.
+
+Local result:
+
+- DX11 `R_constant_table` now stores `m_CBTable[RenderContext::ContextCount]`; DX10 keeps the previous single `m_CBTable`.
+- DX11 resource manager constant-buffer storage now uses `v_constant_buffer[RenderContext::ContextCount]`; DX10 keeps the previous single vector.
+- DX11 `_CreateConstantBuffer` / `_DeleteConstantBuffer` now take `context_id` and operate on the matching context vector.
+- Shader reflection creates a matching constant buffer entry for every DX11 render context.
+- Constant-table copy, merge, and clear now iterate all DX11 context tables.
+- `CBackend::set_Constants()` binds buffers from the active backend `context_id`.
+- `dx10ConstantBuffer` destruction unregisters from all DX11 context vectors. The DX11 delete path intentionally tolerates misses because each physical buffer object belongs to one context vector, while the destructor does not store that owner id.
+- `ComputeShader::Dispatch()` now flushes and binds buffers from the dispatch backend's context table. `ComputeShader::set_c()` broadcasts explicit values to every context copy for now; Sub-Phase 5 will clean this up with a backend-explicit API.
+- R1/R2/R3 and DX10 paths keep the old single-buffer behavior.
 
 Risk:
 

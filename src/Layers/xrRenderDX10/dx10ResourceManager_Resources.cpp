@@ -860,15 +860,27 @@ void CResourceManager::_DeleteConstantList(const SConstantList* L)
 }
 
 //--------------------------------------------------------------------------------------------------------------
+#ifdef USE_DX11
+dx10ConstantBuffer* CResourceManager::_CreateConstantBuffer(u32 context_id, ID3DShaderReflectionConstantBuffer* pTable)
+#else
 dx10ConstantBuffer* CResourceManager::_CreateConstantBuffer(ID3DShaderReflectionConstantBuffer* pTable)
+#endif
 {
 	VERIFY(pTable);
+#ifdef USE_DX11
+	VERIFY(context_id < RenderContext::ContextCount);
+#endif
 	xrCriticalSectionGuard guard(creationGuard);
 	dx10ConstantBuffer* pTempBuffer = xr_new<dx10ConstantBuffer>(pTable);
+#ifdef USE_DX11
+	auto& constant_buffer = v_constant_buffer[context_id];
+#else
+	auto& constant_buffer = v_constant_buffer;
+#endif
 
-	for (u32 it = 0; it < v_constant_buffer.size(); it++)
+	for (u32 it = 0; it < constant_buffer.size(); it++)
 	{
-		dx10ConstantBuffer* buf = v_constant_buffer[it];
+		dx10ConstantBuffer* buf = constant_buffer[it];
 		if (pTempBuffer->Similar(*buf))
 		{
 			xr_delete(pTempBuffer);
@@ -877,17 +889,31 @@ dx10ConstantBuffer* CResourceManager::_CreateConstantBuffer(ID3DShaderReflection
 	}
 
 	pTempBuffer->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	v_constant_buffer.push_back(pTempBuffer);
+	constant_buffer.push_back(pTempBuffer);
 	return pTempBuffer;
 }
 
 //--------------------------------------------------------------------------------------------------------------
+#ifdef USE_DX11
+void CResourceManager::_DeleteConstantBuffer(u32 context_id, const dx10ConstantBuffer* pBuffer)
+#else
 void CResourceManager::_DeleteConstantBuffer(const dx10ConstantBuffer* pBuffer)
+#endif
 {
 	if (0 == (pBuffer->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
+#ifdef USE_DX11
+	VERIFY(context_id < RenderContext::ContextCount);
+#endif
 	xrCriticalSectionGuard guard(creationGuard);
+#ifdef USE_DX11
+	if (reclaim(v_constant_buffer[context_id], pBuffer)) return;
+	// DX11 constant buffers are owned by one context table, but destruction unregisters
+	// from all context vectors to avoid storing the owner id in the buffer itself.
+	return;
+#else
 	if (reclaim(v_constant_buffer, pBuffer)) return;
 	Msg("! ERROR: Failed to find compiled constant buffer");
+#endif
 }
 
 //--------------------------------------------------------------------------------------------------------------

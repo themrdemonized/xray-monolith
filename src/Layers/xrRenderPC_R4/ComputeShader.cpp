@@ -6,6 +6,7 @@
 
 #include "stdafx.h"
 #include "ComputeShader.h"
+#include "../xrRender/render_context_defs.h"
 
 void ComputeShader::Construct(
 	ID3D11ComputeShader* cs,
@@ -43,7 +44,8 @@ u32 GetCB(R_constant* C)
 ComputeShader& ComputeShader::set_c(shared_str name, const Fvector4& value)
 {
 	R_constant* c = m_ctable->get(name);
-	m_ctable->m_CBTable[GetCB(c)].second->set(c, c->ps, value);
+	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+		m_ctable->m_CBTable[context_id][GetCB(c)].second->set(c, c->ps, value);
 	return *this;
 }
 
@@ -57,18 +59,19 @@ ComputeShader& ComputeShader::set_c(shared_str name, float x, float y, float z, 
 void ComputeShader::Dispatch(CBackend& cmd_list, u32 dimx, u32 dimy, u32 dimz)
 {
 	const u32 context_id = cmd_list.context_id;
-	u32 count = m_ctable->m_CBTable.size();
+	R_constant_table::cb_table& cbTable = m_ctable->m_CBTable[context_id];
+	u32 count = cbTable.size();
 
 	for (u32 i = 0; i < count; ++i)
 	{
-		m_ctable->m_CBTable[i].second->Flush(context_id);
+		cbTable[i].second->Flush(context_id);
 	}
 
 	ID3DBuffer* tempBuffer[CBackend::MaxCBuffers];
 
 	for (u32 i = 0; i < count; ++i)
 	{
-		tempBuffer[i] = m_ctable->m_CBTable[i].second->GetBuffer();
+		tempBuffer[i] = cbTable[i].second->GetBuffer();
 	}
 
 	// process constant-loaders
