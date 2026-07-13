@@ -235,16 +235,23 @@ Validation:
 
 ## Sub-Phase 5 - Compute Shader Constant Routing
 
-Status: pending.
+Status: complete locally.
 
 Goal: align R4 compute helper constants with per-context constant tables.
 
 Tasks:
 
-- Change `ComputeShader::set_c` overloads to take `CBackend& cmd_list`.
-- Update compute constant writes to use `m_ctable->m_CBTable[cmd_list.context_id]`.
-- Update `ComputeShader::Dispatch(CBackend&, ...)` to flush and bind buffers from the current backend context table.
-- Update R4 call sites to pass the active backend explicitly.
+- [x] Change `ComputeShader::set_c` overloads to take `CBackend& cmd_list`.
+- [x] Update compute constant writes to use `m_ctable->m_CBTable[cmd_list.context_id]`.
+- [x] Update `ComputeShader::Dispatch(CBackend&, ...)` to flush and bind buffers from the current backend context table.
+- [x] Update R4 call sites to pass the active backend explicitly.
+
+Local result:
+
+- R4 `ComputeShader::set_c` now requires an explicit `CBackend&`.
+- Compute constant writes now update only the active backend's context table instead of broadcasting to every context.
+- `ComputeShader::Dispatch(CBackend&, ...)` was already context-local after Sub-Phase 4 and still flushes/binds from `cmd_list.context_id`.
+- No active local R4 compute shader call sites currently use `ComputeShader::set_c` or `Dispatch`, so there were no caller migrations in this sub-phase.
 
 Validation:
 
