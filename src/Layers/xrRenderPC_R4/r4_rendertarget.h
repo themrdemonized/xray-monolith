@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../xrRender/ColorMapManager.h"
+#include "../xrRender/render_context_defs.h"
 #include "../xrRender/light_db.h"
 class light;
 
@@ -16,9 +17,10 @@ class CBackend;
 class CRenderTarget : public IRender_Target
 {
 private:
-	u32 dwWidth;
-	u32 dwHeight;
+	u32 dwWidth[RenderContext::ContextCount];
+	u32 dwHeight[RenderContext::ContextCount];
 	u32 dwAccumulatorClearMark;
+	void set_context_size(CBackend& cmd_list, u32 width, u32 height);
 public:
 	enum eStencilOptimizeMode
 	{
@@ -517,8 +519,10 @@ public:
 	virtual void set_color_gray(u32 f) { param_color_gray = f; }
 	virtual void set_color_add(const Fvector& f) { param_color_add = f; }
 
-	virtual u32 get_width() { return dwWidth; }
-	virtual u32 get_height() { return dwHeight; }
+	virtual u32 get_width(CBackend& cmd_list);
+	virtual u32 get_height(CBackend& cmd_list);
+	virtual u32 get_width() { return dwWidth[RenderContext::WorkerContextCount]; }
+	virtual u32 get_height() { return dwHeight[RenderContext::WorkerContextCount]; }
 
 	virtual void set_cm_imfluence(float f) { param_color_map_influence = f; }
 	virtual void set_cm_interpolate(float f) { param_color_map_interpolate = f; }

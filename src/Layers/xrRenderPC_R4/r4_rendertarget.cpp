@@ -36,6 +36,61 @@
 
 D3D_VIEWPORT custom_viewport[1] = { 0, 0, 0, 0, 0.f, 1.f };
 
+namespace
+{
+bool is_supported_dsv_dimension(UINT dimension)
+{
+	switch (dimension)
+	{
+	case D3D_DSV_DIMENSION_TEXTURE2D:
+	case D3D_DSV_DIMENSION_TEXTURE2DARRAY:
+	case D3D_DSV_DIMENSION_TEXTURE2DMS:
+	case D3D_DSV_DIMENSION_TEXTURE2DMSARRAY:
+		return true;
+	default:
+		return false;
+	}
+}
+
+void get_dsv_size(ID3DDepthStencilView* zb, u32& width, u32& height)
+{
+	D3D_DEPTH_STENCIL_VIEW_DESC desc;
+	zb->GetDesc(&desc);
+	VERIFY(is_supported_dsv_dimension(desc.ViewDimension));
+
+	ID3DResource* pRes;
+	zb->GetResource(&pRes);
+
+	ID3DTexture2D* pTex = (ID3DTexture2D*)pRes;
+
+	D3D_TEXTURE2D_DESC TexDesc;
+	pTex->GetDesc(&TexDesc);
+
+	width = TexDesc.Width;
+	height = TexDesc.Height;
+	_RELEASE(pRes);
+}
+} // namespace
+
+void CRenderTarget::set_context_size(CBackend& cmd_list, u32 width, u32 height)
+{
+	VERIFY(cmd_list.context_id < RenderContext::ContextCount);
+	dwWidth[cmd_list.context_id] = width;
+	dwHeight[cmd_list.context_id] = height;
+}
+
+u32 CRenderTarget::get_width(CBackend& cmd_list)
+{
+	VERIFY(cmd_list.context_id < RenderContext::ContextCount);
+	return dwWidth[cmd_list.context_id];
+}
+
+u32 CRenderTarget::get_height(CBackend& cmd_list)
+{
+	VERIFY(cmd_list.context_id < RenderContext::ContextCount);
+	return dwHeight[cmd_list.context_id];
+}
+
 void CRenderTarget::set_viewport_size(ID3DDeviceContext * dev, float w, float h)
 {
 	custom_viewport[0].Width = w;
@@ -49,30 +104,14 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 	VERIFY(_1 || zb);
 	if (_1)
 	{
-		dwWidth = _1->dwWidth;
-		dwHeight = _1->dwHeight;
+		set_context_size(cmd_list, _1->dwWidth, _1->dwHeight);
 	}
 	else
 	{
-		D3D_DEPTH_STENCIL_VIEW_DESC desc;
-		zb->GetDesc(&desc);
-
-		if (!RImplementation.o.dx10_msaa)
-			VERIFY(desc.ViewDimension == D3D_DSV_DIMENSION_TEXTURE2D);
-
-		ID3DResource* pRes;
-
-		zb->GetResource(&pRes);
-
-		ID3DTexture2D* pTex = (ID3DTexture2D*)pRes;
-
-		D3D_TEXTURE2D_DESC TexDesc;
-
-		pTex->GetDesc(&TexDesc);
-
-		dwWidth = TexDesc.Width;
-		dwHeight = TexDesc.Height;
-		_RELEASE(pRes);
+		u32 width = 0;
+		u32 height = 0;
+		get_dsv_size(zb, width, height);
+		set_context_size(cmd_list, width, height);
 	}
 
 	if (_1) cmd_list.set_RT(_1->pRT, 0);
@@ -93,30 +132,14 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 	VERIFY(_1||zb);
 	if (_1)
 	{
-		dwWidth = _1->dwWidth;
-		dwHeight = _1->dwHeight;
+		set_context_size(cmd_list, _1->dwWidth, _1->dwHeight);
 	}
 	else
 	{
-		D3D_DEPTH_STENCIL_VIEW_DESC desc;
-		zb->GetDesc(&desc);
-
-		if (!RImplementation.o.dx10_msaa)
-			VERIFY(desc.ViewDimension==D3D_DSV_DIMENSION_TEXTURE2D);
-
-		ID3DResource* pRes;
-
-		zb->GetResource(&pRes);
-
-		ID3DTexture2D* pTex = (ID3DTexture2D *)pRes;
-
-		D3D_TEXTURE2D_DESC TexDesc;
-
-		pTex->GetDesc(&TexDesc);
-
-		dwWidth = TexDesc.Width;
-		dwHeight = TexDesc.Height;
-		_RELEASE(pRes);
+		u32 width = 0;
+		u32 height = 0;
+		get_dsv_size(zb, width, height);
+		set_context_size(cmd_list, width, height);
 	}
 
 	if (_1) cmd_list.set_RT(_1->pRT, 0);
@@ -134,29 +157,14 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 	VERIFY(_1||zb);
 	if (_1)
 	{
-		dwWidth = _1->dwWidth;
-		dwHeight = _1->dwHeight;
+		set_context_size(cmd_list, _1->dwWidth, _1->dwHeight);
 	}
 	else
 	{
-		D3D_DEPTH_STENCIL_VIEW_DESC desc;
-		zb->GetDesc(&desc);
-		if (! RImplementation.o.dx10_msaa)
-			VERIFY(desc.ViewDimension==D3D_DSV_DIMENSION_TEXTURE2D);
-
-		ID3DResource* pRes;
-
-		zb->GetResource(&pRes);
-
-		ID3DTexture2D* pTex = (ID3DTexture2D *)pRes;
-
-		D3D_TEXTURE2D_DESC TexDesc;
-
-		pTex->GetDesc(&TexDesc);
-
-		dwWidth = TexDesc.Width;
-		dwHeight = TexDesc.Height;
-		_RELEASE(pRes);
+		u32 width = 0;
+		u32 height = 0;
+		get_dsv_size(zb, width, height);
+		set_context_size(cmd_list, width, height);
 	}
 
 	if (_1) cmd_list.set_RT(_1->pRT, 0);
@@ -171,8 +179,7 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetVi
                             ID3DRenderTargetView* _3, ID3DDepthStencilView* zb)
 {
 	//VERIFY									(_1);
-	dwWidth = W;
-	dwHeight = H;
+	set_context_size(cmd_list, W, H);
 	//VERIFY									(_1);
 	cmd_list.set_RT(_1, 0);
 	cmd_list.set_RT(_2, 1);
@@ -1298,8 +1305,11 @@ CRenderTarget::CRenderTarget()
 	g_menu.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 	//
-	dwWidth = Device.dwWidth;
-	dwHeight = Device.dwHeight;
+	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+	{
+		dwWidth[context_id] = Device.dwWidth;
+		dwHeight[context_id] = Device.dwHeight;
+	}
 }
 
 CRenderTarget::~CRenderTarget()

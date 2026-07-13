@@ -858,7 +858,7 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 void CRender::rmNear(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0, 0.02f};
+	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(cmd_list), (float)T->get_height(cmd_list), 0, 0.02f};
 
 	cmd_list.SetViewport(VP);
 }
@@ -866,7 +866,7 @@ void CRender::rmNear(CBackend& cmd_list)
 void CRender::rmFar(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0.99999f, 1.f};
+	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(cmd_list), (float)T->get_height(cmd_list), 0.99999f, 1.f};
 
 	cmd_list.SetViewport(VP);
 }
@@ -874,7 +874,7 @@ void CRender::rmFar(CBackend& cmd_list)
 void CRender::rmNormal(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0, 1.f};
+	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(cmd_list), (float)T->get_height(cmd_list), 0, 1.f};
 
 	cmd_list.SetViewport(VP);
 }

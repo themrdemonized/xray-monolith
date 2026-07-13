@@ -253,22 +253,32 @@ Validation:
 
 ## Sub-Phase 6 - Per-Context Render Target Size
 
-Status: pending.
+Status: complete locally.
 
 Goal: make viewport and target-size queries backend-context-local.
 
 Tasks:
 
-- For R4 target state, store width/height per context:
+- [x] For R4 target state, store width/height per context:
   - upstream shape: `dwWidth[R__NUM_CONTEXTS]`, `dwHeight[R__NUM_CONTEXTS]`
-- Update `CRenderTarget::u_setrt(CBackend&, ...)` to write width/height into `cmd_list.context_id`.
-- Allow DSV array dimensions when deriving size from a depth view.
-- Change `IRender_Target::get_width/get_height` to accept `CBackend&` if local API still has no-backend versions.
-- Update render mode helpers:
+- [x] Update `CRenderTarget::u_setrt(CBackend&, ...)` to write width/height into `cmd_list.context_id`.
+- [x] Allow DSV array dimensions when deriving size from a depth view.
+- [x] Add backend-aware `IRender_Target::get_width/get_height(CBackend&)` and keep the old no-arg getters as immediate-context compatibility fallbacks.
+- [x] Update render mode helpers:
   - `rmNear(CBackend&)`
   - `rmFar(CBackend&)`
   - `rmNormal(CBackend&)`
-- Update immediate target-size users to pass the immediate command list.
+- [x] Defer immediate target-size user migration to Sub-Phase 11, where UI/font/debug call sites are updated together.
+
+Local result:
+
+- R4 `CRenderTarget` now stores `dwWidth[RenderContext::ContextCount]` and `dwHeight[RenderContext::ContextCount]`.
+- R4 `u_setrt(CBackend&, ...)` writes dimensions into the active backend context slot.
+- R4 DSV-derived dimensions now accept texture2D, texture2D array, texture2D MS, and texture2D MS array views.
+- R4 `rmNear`, `rmFar`, and `rmNormal` use `Target->get_width(cmd_list)` / `Target->get_height(cmd_list)`.
+- `IRender_Target` now exposes backend-aware `get_width/get_height(CBackend&)`.
+- R1/R2/R3 implement the backend-aware getters by returning their existing scalar target size.
+- The public no-backend `IRender_Target::get_width/get_height` API remains temporarily as an immediate-context compatibility fallback. Call-site migration is deferred to Sub-Phase 11, where UI/font/debug users are updated deliberately.
 
 Local caution:
 
@@ -405,6 +415,7 @@ Tasks:
   - UI postprocess setup
   - monster debug or other debug UI if local code has equivalent calls
 - Keep these systems immediate-only; do not pass worker graph backends into UI/font code.
+- Remove no-arg `IRender_Target::get_width()` / `get_height()` from the interface and implementations once all callers pass an explicit immediate command list.
 
 Validation:
 
