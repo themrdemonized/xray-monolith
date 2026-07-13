@@ -6,7 +6,6 @@
 
 #include "stdafx.h"
 #include "ComputeShader.h"
-#include "../xrRender/render_context_defs.h"
 
 void ComputeShader::Construct(
 	ID3D11ComputeShader* cs,
@@ -41,19 +40,18 @@ u32 GetCB(R_constant* C)
 }
 
 
-ComputeShader& ComputeShader::set_c(shared_str name, const Fvector4& value)
+ComputeShader& ComputeShader::set_c(CBackend& cmd_list, shared_str name, const Fvector4& value)
 {
 	R_constant* c = m_ctable->get(name);
-	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
-		m_ctable->m_CBTable[context_id][GetCB(c)].second->set(c, c->ps, value);
+	m_ctable->m_CBTable[cmd_list.context_id][GetCB(c)].second->set(c, c->ps, value);
 	return *this;
 }
 
-ComputeShader& ComputeShader::set_c(shared_str name, float x, float y, float z, float w)
+ComputeShader& ComputeShader::set_c(CBackend& cmd_list, shared_str name, float x, float y, float z, float w)
 {
 	Fvector4 vec;
 	vec.set(x, y, z, w);
-	return set_c(name, vec);
+	return set_c(cmd_list, name, vec);
 }
 
 void ComputeShader::Dispatch(CBackend& cmd_list, u32 dimx, u32 dimy, u32 dimz)
