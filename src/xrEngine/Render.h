@@ -183,6 +183,8 @@ public:
 	virtual void set_color_gray(u32 f) = 0;
 	//virtual void set_color_add (u32 f) = 0;
 	virtual void set_color_add(const Fvector& f) = 0;
+	virtual u32 get_width(CBackend& cmd_list) = 0;
+	virtual u32 get_height(CBackend& cmd_list) = 0;
 	virtual u32 get_width() = 0;
 	virtual u32 get_height() = 0;
 	virtual void set_cm_imfluence(float f) = 0;

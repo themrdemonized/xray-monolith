@@ -96,6 +96,8 @@ public:
 		color_map_manager.SetTextures(tex0, tex1);
 	}
 
+	virtual u32 get_width(CBackend& cmd_list) { return curWidth; }
+	virtual u32 get_height(CBackend& cmd_list) { return curHeight; }
 	virtual u32 get_width() { return curWidth; }
 	virtual u32 get_height() { return curHeight; }
 

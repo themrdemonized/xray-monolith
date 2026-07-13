@@ -380,6 +380,8 @@ public:
 	virtual void set_color_gray(u32 f) { param_color_gray = f; }
 	virtual void set_color_add(const Fvector& f) { param_color_add = f; }
 
+	virtual u32 get_width(CBackend& cmd_list) { return dwWidth; }
+	virtual u32 get_height(CBackend& cmd_list) { return dwHeight; }
 	virtual u32 get_width() { return dwWidth; }
 	virtual u32 get_height() { return dwHeight; }
 
