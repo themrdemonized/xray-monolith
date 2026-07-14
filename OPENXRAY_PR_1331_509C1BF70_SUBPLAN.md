@@ -298,21 +298,29 @@ Validation:
 
 ## Sub-Phase 7 - Sun Shadow-Map Array Slice Path
 
-Status: pending.
+Status: complete locally.
 
 Goal: switch R4 sun shadow maps from sequential single-depth behavior to array-slice recording.
 
 Tasks:
 
-- Create `rt_smap_depth` with `R__NUM_SUN_CASCADES` slices for R4/DX11 where supported.
-- Add/verify `CRT::set_slice_read` and `CRT::set_slice_write` validation.
-- Add `render_sun::begin_smap_pass(cascade_ind, translucent_shadows)`:
+- [x] Create `rt_smap_depth` with `R__NUM_SUN_CASCADES` slices for R4/DX11 where supported.
+- [x] Add/verify `CRT::set_slice_read` and `CRT::set_slice_write` validation.
+- [x] Add `render_sun::begin_smap_pass(cascade_ind, translucent_shadows)`:
   - normal shadow pass selects `rt_smap_depth->set_slice_write(cascade_ind)`
   - binds the depth target through the cascade backend
   - clears only the selected slice
   - translucent pass keeps the current color target behavior
-- Add `render_sun::end_smap_pass()` to reset read/write slice selection to all slices.
-- Do not apply RT array slices to old renderers until the later CSM fallback commit adds the proper guard.
+- [x] Add `render_sun::end_smap_pass()` to reset read/write slice selection to all slices.
+- [x] Do not apply RT array slices to old renderers until the later CSM fallback commit adds the proper guard.
+
+Local result:
+
+- R4 `rt_smap_depth` is now created with `light::DirectionalDataCount` slices.
+- R4 local `CRender::begin_smap_pass()` / `end_smap_pass()` mirror upstream's sun smap slice selection while fitting the current `CRender`-based sun path.
+- The current local inline sun path sets `rt_smap_depth->set_slice_read(cascade_ind)` before `accum_direct_cascade()`. Upstream does this later in `render_sun::flush()`; our placement is temporary until Sub-Phase 8 moves accumulation to flush.
+- `CRT::set_slice_read()` / `set_slice_write()` now verify valid slice ranges and initialized views.
+- Rain and shadowed lights are pinned to slice 0 for now so they keep their legacy single-smap behavior until their later command-list/slice phases.
 
 Validation:
 

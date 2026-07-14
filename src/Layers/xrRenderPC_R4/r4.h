@@ -246,6 +246,8 @@ public:
 
 	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
 	void calculate_sun_cascades();
+	void begin_smap_pass(u32 cascade_ind, bool translucent_shadows);
+	void end_smap_pass();
 	void render_sun_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();

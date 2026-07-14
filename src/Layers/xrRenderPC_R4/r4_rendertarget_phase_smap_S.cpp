@@ -2,6 +2,12 @@
 
 void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 {
+	// Shadowed lights still use one shared smap slot at this PR stage. Later
+	// batching can spread lights across array slices, but for now keep the old
+	// single-map behavior on slice 0.
+	rt_smap_depth->set_slice_read(0);
+	rt_smap_depth->set_slice_write(0);
+
 	/*
 	if (RImplementation.b_HW_smap)		u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_depth->pRT);
 	else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_ZB);

@@ -722,7 +722,7 @@ CRenderTarget::CRenderTarget()
 		if (RImplementation.o.nullrt) nullrt = (D3DFORMAT)MAKEFOURCC('N', 'U', 'L', 'L');
 
 		u32 size = RImplementation.o.smapsize;
-		rt_smap_depth.create(r2_RT_smap_depth, size, size, depth_format);
+		rt_smap_depth.create(r2_RT_smap_depth, size, size, depth_format, 1, light::DirectionalDataCount, false);
 
 		if (RImplementation.o.dx10_minmax_sm)
 		{

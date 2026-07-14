@@ -278,18 +278,23 @@ void CRT::reset_end()
 #ifdef USE_DX11
 void CRT::set_slice_read(int slice)
 {
+	VERIFY(slice < 0 || u32(slice) < n_slices);
+	VERIFY(pTexture);
 	pTexture->set_slice(slice);
 }
 
 void CRT::set_slice_write(int slice)
 {
+	VERIFY(slice < 0 || u32(slice) < n_slices);
 	if (slice < 0)
 	{
+		VERIFY(dsv_all);
 		pZRT = dsv_all;
 	}
 	else
 	{
 		VERIFY(u32(slice) < dsv_per_slice.size());
+		VERIFY(dsv_per_slice[slice]);
 		pZRT = dsv_per_slice[slice];
 	}
 }

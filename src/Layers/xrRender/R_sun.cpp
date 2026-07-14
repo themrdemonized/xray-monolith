@@ -191,6 +191,37 @@ void CRender::flush_sun_cascades()
 	cmd_list.set_xform_project(Device.mProject);
 }
 
+#if RENDER == R_R4
+void CRender::begin_smap_pass(u32 cascade_ind, bool translucent_shadows)
+{
+	VERIFY(cascade_ind < light::DirectionalDataCount);
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
+	CBackend& cmd_list = dsgraph.cmd_list;
+
+	if (translucent_shadows)
+	{
+		cmd_list.set_ColorWriteEnable();
+		RImplementation.rmNormal(cmd_list);
+		FLOAT ColorRGBA[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+		cmd_list.ClearRT(cmd_list.get_RT(), ColorRGBA);
+	}
+	else
+	{
+		Target->rt_smap_depth->set_slice_write(cascade_ind);
+		Target->u_setrt(cmd_list, Target->rt_smap_surf, NULL, NULL, Target->rt_smap_depth->pZRT);
+		cmd_list.ClearZB(Target->rt_smap_depth->pZRT, 1.0f);
+		RImplementation.rmNormal(cmd_list);
+		cmd_list.set_Stencil(FALSE);
+	}
+}
+
+void CRender::end_smap_pass()
+{
+	Target->rt_smap_depth->set_slice_read(-1);
+	Target->rt_smap_depth->set_slice_write(-1);
+}
+#endif
+
 // sun::cascade_frame& frame is precomputed once before per sun calculation and should be used as read-only. Not const to make compilation easier, but should not be modified.
 void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 {
@@ -381,7 +412,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
             bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
             if (bDeffered_Shadows || bForward_Shadows)
             {
+#if RENDER == R_R4
+                begin_smap_pass(cascade_ind, false);
+#else
                 Target->phase_smap_direct(dsgraph.cmd_list, fuckingsun, SE_SUN_FAR);
+#endif
                 dsgraph.cmd_list.set_xform_world(Fidentity);
                 dsgraph.cmd_list.set_xform_view(Fidentity);
                 dsgraph.cmd_list.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
@@ -397,7 +432,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 if (bForward_Shadows)
                 {
                     fuckingsun->X.D[cascade_ind].transluent = TRUE;
+#if RENDER == R_R4
+                    begin_smap_pass(cascade_ind, true);
+#else
                     Target->phase_smap_direct_tsh(dsgraph.cmd_list, fuckingsun, SE_SUN_FAR);
+#endif
                     dsgraph.r_dsgraph_render_graph(1);			// normal level, secondary priority
                     dsgraph.r_dsgraph_render_sorted();			// strict-sorted geoms
                 }
@@ -415,6 +454,13 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	// passes do not trust stale RT/state/shader bindings after dsgraph.cmd_list
 	// changed the device state.
 	RCache.Invalidate();
+
+#if RENDER == R_R4
+	// Upstream switches the read slice in render_sun::flush() before immediate
+	// accumulation. Our local path still accumulates inline, so keep the same
+	// slice boundary here until Sub-Phase 8 moves accumulation to flush().
+	Target->rt_smap_depth->set_slice_read(cascade_ind);
+#endif
 	Target->phase_accumulator(dsgraph.cmd_list);
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -445,4 +491,8 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	dsgraph.cmd_list.set_xform_world(Fidentity);
 	dsgraph.cmd_list.set_xform_view(Device.mView);
 	dsgraph.cmd_list.set_xform_project(Device.mProject);
+
+#if RENDER == R_R4
+	end_smap_pass();
+#endif
 }
