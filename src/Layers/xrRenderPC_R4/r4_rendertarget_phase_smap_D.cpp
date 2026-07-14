@@ -2,6 +2,14 @@
 
 void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase)
 {
+	if (sub_phase == SE_SUN_RAIN_SMAP)
+	{
+		// Rain still uses the legacy single shadow-map path in this local stage.
+		// Keep it on slice 0 until the later rain command-list phase separates it.
+		rt_smap_depth->set_slice_read(0);
+		rt_smap_depth->set_slice_write(0);
+	}
+
 	//	TODO: DX10: Check thst we will never need old SMap implementation
 	// Targets
 	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pZRT);
