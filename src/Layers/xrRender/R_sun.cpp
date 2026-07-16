@@ -121,6 +121,7 @@ void CRender::render_sun_cascades()
 	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
 		render_sun_cascade(i);
 
+#if RENDER != R_R4
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
 		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
@@ -128,15 +129,15 @@ void CRender::render_sun_cascades()
 		DSGraphPool.release_context(context_id);
 		context_id = CDSGraphManagerPool::ContextInvalid;
 	}
+#endif
 }
 
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
-	// PR #1331 phase 7 safety boundary:
-	// submit() alone is not enough to enable worker draw. Keep this lifecycle
-	// hook present, but render inline until per-context constants, RT dimensions,
-	// smap array slices, submit/Invalidate, and R4-only guards are all in place.
+	// PR #1331 phase 8 safety boundary:
+	// sun render/flush is split now, but worker draw still waits for the final
+	// enablement slice so r2_mt_render cannot start deferred recording early.
 	return;
 
 	if (!o.mt_render || !m_sun_pending)
@@ -180,12 +181,74 @@ void CRender::sync_sun_cascades()
 
 void CRender::flush_sun_cascades()
 {
-	// Command-list submission is introduced by later PR #1331 render-task phases.
-	// For now cascade contexts record directly into the immediate device state,
-	// so the immediate graph backend must forget its cached bindings before the
-	// main render path continues with sun blend/self-illum/lights.
 	CBackend& cmd_list = GMBase.cmd_list;
+
+#if RENDER == R_R4
+	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
+
+	if (Target->use_minmax_sm_this_frame())
+	{
+#if defined(USE_DX10) || defined(USE_DX11)
+		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
+#endif
+		Target->create_minmax_SM(cmd_list);
+	}
+
+	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+	{
+		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
+		VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
+		CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
+
+#ifdef USE_DX11
+		if (dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID)
+			dsgraph.cmd_list.submit();
+#endif
+
+		// Cascade contexts are still usually immediate-backed in this local
+		// stage. Invalidate the immediate backend after either recording path:
+		// deferred submit changes the immediate device state, and immediate
+		// cascade recording bypasses this backend's cached bindings directly.
+		cmd_list.Invalidate();
+
+		DSGraphPool.release_context(context_id);
+		context_id = CDSGraphManagerPool::ContextInvalid;
+
+		Target->rt_smap_depth->set_slice_read(cascade_ind);
+
+		if (cascade_ind == 0)
+		{
+#if defined(USE_DX10) || defined(USE_DX11)
+			PIX_EVENT(SE_SUN_NEAR);
+#endif
+			Target->accum_direct_cascade(cmd_list, SE_SUN_NEAR, m_sun_cascades[cascade_ind].xform,
+			                             m_sun_cascades[cascade_ind].xform, m_sun_cascades[cascade_ind].bias);
+		}
+		else if (cascade_ind < m_sun_cascades.size() - 1)
+		{
+#if defined(USE_DX10) || defined(USE_DX11)
+			PIX_EVENT(SE_SUN_MIDDLE);
+#endif
+			Target->accum_direct_cascade(cmd_list, SE_SUN_MIDDLE, m_sun_cascades[cascade_ind].xform,
+			                             m_sun_cascades[cascade_ind - 1].xform, m_sun_cascades[cascade_ind].bias);
+		}
+		else
+		{
+#if defined(USE_DX10) || defined(USE_DX11)
+			PIX_EVENT(SE_SUN_FAR);
+#endif
+			Target->accum_direct_cascade(cmd_list, SE_SUN_FAR, m_sun_cascades[cascade_ind].xform,
+			                             m_sun_cascades[cascade_ind - 1].xform, m_sun_cascades[cascade_ind].bias);
+		}
+	}
+
+	end_smap_pass();
+#else
+	// Non-R4 renderers still perform sun accumulation inside render_sun_cascade().
+	// Keep the old immediate cache reset here.
 	cmd_list.Invalidate();
+#endif
+
 	cmd_list.set_xform_world(Fidentity);
 	cmd_list.set_xform_view(Device.mView);
 	cmd_list.set_xform_project(Device.mProject);
@@ -398,7 +461,9 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 {
 	PROF_EVENT("Render Cascade");
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
+#if RENDER != R_R4
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];
+#endif
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 
     // Finalize & Cleanup
@@ -446,6 +511,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         // End SMAP-render
     }	
 
+#if RENDER != R_R4
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate");
 	// Temporary bridge until real deferred contexts / command-list submission.
@@ -455,12 +521,6 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	// changed the device state.
 	RCache.Invalidate();
 
-#if RENDER == R_R4
-	// Upstream switches the read slice in render_sun::flush() before immediate
-	// accumulation. Our local path still accumulates inline, so keep the same
-	// slice boundary here until Sub-Phase 8 moves accumulation to flush().
-	Target->rt_smap_depth->set_slice_read(cascade_ind);
-#endif
 	Target->phase_accumulator(dsgraph.cmd_list);
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -491,8 +551,5 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	dsgraph.cmd_list.set_xform_world(Fidentity);
 	dsgraph.cmd_list.set_xform_view(Device.mView);
 	dsgraph.cmd_list.set_xform_project(Device.mProject);
-
-#if RENDER == R_R4
-	end_smap_pass();
 #endif
 }
