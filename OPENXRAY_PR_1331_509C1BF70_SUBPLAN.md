@@ -328,20 +328,20 @@ Validation:
 
 ## Sub-Phase 8 - Sun Render and Flush Submission
 
-Status: pending.
+Status: complete locally.
 
 Goal: record cascade shadow-map rendering into cascade command lists and submit before immediate accumulation.
 
 Tasks:
 
-- Refactor `render_sun::render()`:
+- [x] Refactor `render_sun::render()`:
   - for each cascade, get its graph context
   - call `begin_smap_pass(cascade_ind, false)`
   - set world/view/project xforms on the cascade backend
   - render graph priority 0
   - if translucent shadows are present, call `begin_smap_pass(cascade_ind, true)` and render graph priority 1 plus sorted geometry
-- Move min/max shadow-map generation to `flush()` on the immediate backend.
-- Refactor `render_sun::flush()`:
+- [x] Move min/max shadow-map generation to `flush()` on the immediate backend.
+- [x] Refactor `render_sun::flush()`:
   - early return if inactive
   - get immediate command list
   - create min/max shadow map on immediate command list if needed
@@ -353,7 +353,15 @@ Tasks:
     - run `accum_direct_cascade()` on the immediate backend
   - reset slice selection with `end_smap_pass()`
   - restore immediate xforms
-- Preserve local comments explaining why immediate invalidation is required at the boundary.
+- [x] Preserve local comments explaining why immediate invalidation is required at the boundary.
+
+Local result:
+
+- R4 `render_sun_cascade()` now records only the cascade shadow-map pass.
+- R4 `render_sun_cascades()` no longer releases cascade contexts; ownership is handed to `flush_sun_cascades()`.
+- R4 `flush_sun_cascades()` now creates min/max shadow maps on `GMBase.cmd_list`, conditionally submits deferred cascade backends, invalidates the immediate backend, releases cascade contexts, selects the cascade read slice, and accumulates through the immediate backend.
+- Non-R4 renderers keep the previous inline accumulation/release path.
+- Worker draw remains gated in `start_sun_render_task()`; this sub-phase changes the lifecycle shape but still runs inline until Sub-Phase 13 deliberately enables R4 worker draw.
 
 Staging:
 
