@@ -202,6 +202,7 @@ void CRender::calculate_rain()
 void CRender::render_rain()
 {
 	VERIFY(m_rain_pending);
+	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 
 	PIX_EVENT(render_rain);
 
@@ -211,9 +212,8 @@ void CRender::render_rain()
 	// Render shadow-map
 	//. !!! We should clip based on shrinked frustum (again)
 	{
-		bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
-		bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
-		if(bDeffered_Shadows || bForward_Shadows)
+		const bool bNormal = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
+		if (bNormal)
 		{
 			Target->phase_smap_direct(dsgraph.cmd_list, &RainLight, SE_SUN_RAIN_SMAP);
 			dsgraph.cmd_list.set_xform_world(Fidentity);
@@ -227,6 +227,32 @@ void CRender::render_rain()
 	{
 		//		fuckingsun->svis.end					();
 	}
+}
+
+void CRender::sync_rain()
+{
+	wait_rain_calculation();
+
+	if (!m_rain_pending)
+		return;
+
+	// PR #1331 phase 9 safety boundary:
+	// rain render/flush is split like upstream, but still runs inline until the
+	// final worker-enable sub-phase proves deferred rain recording end-to-end.
+	render_rain();
+	flush_rain();
+}
+
+void CRender::flush_rain()
+{
+	VERIFY(m_rain_pending);
+	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
+
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
+#ifdef USE_DX11
+	if (dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID)
+		dsgraph.cmd_list.submit();
+#endif
 
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
@@ -239,29 +265,12 @@ void CRender::render_rain()
 	cmd_list.set_xform_view(Device.mView);
 	cmd_list.set_xform_project(Device.mProject);
 
+	light& RainLight = *Lights.rain_light;
+
 	// Accumulate
 	Target->phase_rain(cmd_list);
 	Target->draw_rain(cmd_list, RainLight);
 
+	RainLight.frame_render = Device.dwFrame;
 	m_rain_pending = false;
-}
-
-void CRender::sync_rain()
-{
-	wait_rain_calculation();
-
-	if (!m_rain_pending)
-		return;
-
-	// PR #1331 phase 7 safety boundary:
-	// rain render/accumulation is command-list-routed, but worker draw remains
-	// disabled until per-context constants, RT dimensions, smap array slices,
-	// submit/Invalidate, and R4-only guards are all in place.
-	render_rain();
-	flush_rain();
-}
-
-void CRender::flush_rain()
-{
-	// Command-list submission is introduced by later PR #1331 render-task phases.
 }

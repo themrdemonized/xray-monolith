@@ -376,28 +376,35 @@ Validation:
 
 ## Sub-Phase 9 - Rain Render and Flush Submission
 
-Status: pending.
+Status: complete.
 
 Goal: record the rain shadow-map pass into the rain command list and keep rain accumulation on immediate.
 
 Tasks:
 
-- In `render_rain::init()`, set:
+- [Upstream] In `render_rain::init()`, set:
   - `o.mt_calc_enabled = RImplementation.o.mt_calculate`
   - `o.mt_draw_enabled = RImplementation.o.mt_render`
-- Keep rain context preallocation.
-- In `render_rain::render()`:
+- [Local] There is no `render_rain::init()` object yet; rain context preallocation remains in `CRender::Calculate`, where the rain context is still allocated immediate-backed (`alloc_cmd_list = false`) until the final worker-enable sub-phase.
+- [Done] Keep rain context preallocation.
+- [Done] In `render_rain()`:
   - get the rain graph context
   - if normal shadow-map queues are non-empty, record `phase_smap_direct()` and `render_graph(0)` through rain `cmd_list`
   - do not release context here; release after submit in `flush()`
-- In `render_rain::flush()`:
-  - submit rain backend if active and deferred
+- [Done] In `flush_rain()`:
+  - submit rain backend when the rain backend is a real DX11 deferred context
   - release rain graph context
   - invalidate immediate backend cache
   - restore immediate xforms
   - run `phase_rain()` and `draw_rain()` on immediate backend
   - update `RainLight.frame_render`
-- Keep serial inline path until final worker-enable sub-phase.
+- [Done] Keep serial inline path until final worker-enable sub-phase.
+
+Result:
+
+- `render_rain()` now records only the rain shadow-map graph work and leaves context lifetime to `flush_rain()`.
+- `flush_rain()` conditionally submits non-immediate DX11 rain command lists, releases the rain graph context, restores immediate backend state, performs rain accumulation on `GMBase.cmd_list`, updates `RainLight.frame_render`, and clears `m_rain_pending`.
+- `sync_rain()` still executes render and flush inline. This preserves the serial stability gate while matching upstream's render/flush boundary.
 
 Validation:
 
