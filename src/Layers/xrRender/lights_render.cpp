@@ -180,6 +180,14 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			LP.v_shadowed = refactored;
 		}
 
+#ifdef USE_DX11
+		if (!LP.v_shadowed.empty())
+		{
+			Target->rt_smap_depth->set_slice_read(0);
+			Target->rt_smap_depth->set_slice_write(0); // Later light batches can use separate smap array slices.
+		}
+#endif
+
 		//////////////////////////////////////////////////////////////////////////
 		// sort lights by importance???
 		// while (has_any_lights_that_cast_shadows) {

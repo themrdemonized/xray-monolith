@@ -414,17 +414,24 @@ Validation:
 
 ## Sub-Phase 10 - Shadowed Light Context Rules
 
-Status: pending.
+Status: complete.
 
 Goal: keep light rendering stable while sun/rain get real worker recording.
 
 Tasks:
 
-- Set shadowed light smap read/write slice to 0 before light shadow rendering.
-- Use `alloc_context(false)` or local equivalent for shadowed light graph batches so they remain immediate-backed at this stage.
-- Keep comment that later light batching can render into separate smap array slices, but this commit does not parallelize lights.
-- Remove temporary deferred-context `ClearState()` hacks if they only existed before real submit.
-- Invalidate immediate command list after shadowed light batches before unshadowed light accumulation.
+- [Done] Set shadowed light smap read/write slice to 0 before light shadow rendering.
+- [Done] Use `alloc_context(false)` or local equivalent for shadowed light graph batches so they remain immediate-backed at this stage.
+- [Done] Keep comment that later light batching can render into separate smap array slices, but this commit does not parallelize lights.
+- [Done] Remove temporary deferred-context `ClearState()` hacks if they only existed before real submit.
+- [Done] Invalidate immediate command list after shadowed light batches before unshadowed light accumulation.
+
+Result:
+
+- `render_lights()` now pins `rt_smap_depth` read/write slices to 0 before shadowed-light smap batches under `USE_DX11`, matching OpenXRay's shared shadowed-light smap slot rule.
+- Shadowed-light graph batches already allocate with `alloc_cmd_list = false`, so they remain immediate-backed at this stage.
+- The earlier R4 helper-local slice pin in `phase_smap_spot_clear()` was removed; slice ownership now lives at the shadowed-light render entry like upstream.
+- The existing `cmd_list.Invalidate()` after shadowed-light batch flush remains required because these batches still render through immediate-backed contexts before accumulation.
 
 Validation:
 
