@@ -477,25 +477,52 @@ Validation:
 
 - `rg "mFullTransform|mProject" src/Layers/xrRender/r__dsgraph_render.cpp`
 
-## Sub-Phase 13 - Worker Draw Enablement
+## Sub-Phase 13 - Serial Deferred Sun/Rain Validation
 
 Status: pending.
 
-Goal: turn on R4 sun/rain worker recording only after the mechanical prerequisites are complete.
+Goal: switch R4 sun/rain graph contexts from immediate-backed recording to real DX11 deferred contexts while keeping render recording inline, so deferred-context correctness is validated separately from worker scheduling.
+
+Tasks:
+
+- Allocate sun cascade and rain graph contexts with real deferred command lists for R4/DX11.
+- Keep sun and rain render recording inline on the main render thread in this sub-phase, regardless of `r2_mt_render`.
+- Submit those deferred command lists in `flush_sun_cascades()` / `flush_rain()` before immediate accumulation.
+- Keep immediate-backed graph contexts only for non-R4 renderers and other explicitly serial paths.
+- Keep the existing `start_sun_render_task()` safety gate and do not add rain worker scheduling yet.
+- Keep `r2_mt_render` ineffective for actual worker recording until Sub-Phase 14.
+- Leave light rendering serial/immediate-backed.
+
+Validation:
+
+- user-side compile
+- runtime smoke with R4/DX11 deferred contexts but inline recording:
+  - `r2_mt_render 0`, sun on/off, rain on/off
+  - `r2_mt_render 1`, sun on/off, rain on/off; behavior should still be inline in this sub-phase
+  - level reload
+  - game exit
+  - HUD model and first-person body visibility
+  - shadow stability with moving camera
+
+## Sub-Phase 14 - Worker Draw Enablement
+
+Status: pending.
+
+Goal: enable OpenXRay-style parallel recording for R4 sun/rain after the serial deferred-context path is proven stable.
 
 Tasks:
 
 - Revisit `start_sun_render_task()` and `sync_sun_cascades()`:
   - if R4/DX11 and `o.mt_render` is enabled, schedule sun render work
-  - otherwise keep inline render
+  - otherwise keep inline deferred command-list recording
   - wait before `flush_sun_cascades()`
 - Revisit `sync_rain()`:
   - if R4/DX11 and `o.mt_render` is enabled, schedule rain render work
-  - otherwise keep inline render
+  - otherwise keep inline deferred command-list recording
   - wait before `flush_rain()`
 - Ensure command-list submission is always completed before immediate accumulation.
 - Keep `r2_mt_render` disabled or ineffective for non-R4 renderers.
-- Leave light rendering serial.
+- Leave light rendering serial/immediate-backed.
 
 Validation:
 
@@ -522,7 +549,8 @@ Validation:
 10. Sub-Phase 10: shadowed light context rules.
 11. Sub-Phase 11: immediate command-list API users.
 12. Sub-Phase 12: HUD projection cleanup.
-13. Sub-Phase 13: R4 worker draw enablement.
+13. Sub-Phase 13: serial deferred sun/rain validation.
+14. Sub-Phase 14: R4 worker draw enablement.
 
 ## Completion Criteria
 
