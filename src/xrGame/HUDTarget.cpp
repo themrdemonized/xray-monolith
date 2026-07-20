@@ -268,8 +268,8 @@ void CrosshairPair::RenderAimLine(
 ) const
 {
 	Fvector2 scr_size = {
-		float(::Render->getTarget()->get_width()),
-		float(::Render->getTarget()->get_height())
+		float(::Render->getTarget()->get_width(::Render->get_imm_command_list())),
+		float(::Render->getTarget()->get_height(::Render->get_imm_command_list()))
 	};
 
 	int verts = 2;

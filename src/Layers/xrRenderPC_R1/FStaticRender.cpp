@@ -280,6 +280,7 @@ IDirect3DIndexBuffer9* CRender::getIB(int id)
 }
 
 IRender_Target* CRender::getTarget() { return Target; }
+CBackend& CRender::get_imm_command_list() { return GMBase.cmd_list; }
 
 FSlideWindowItem* CRender::getSWI(int id)
 {
@@ -435,7 +436,8 @@ void CRender::Calculate()
 	// Transfer to global space to avoid deep pointer access
 	IRender_Target* T = getTarget();
 	float fov_factor = _sqr(90.f / Device.fFOV);
-	g_fSCREEN = float(T->get_width() * T->get_height()) * fov_factor * (EPS_S + ps_r__LOD);
+	CBackend& imm_cmd_list = ::Render->get_imm_command_list();
+	g_fSCREEN = float(T->get_width(imm_cmd_list) * T->get_height(imm_cmd_list)) * fov_factor * (EPS_S + ps_r__LOD);
 	r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
 	r_ssaDONTSORT = _sqr(ps_r__ssaDONTSORT / 3) / g_fSCREEN;
 	r_ssaLOD_A = _sqr(ps_r1_ssaLOD_A / 3) / g_fSCREEN;
@@ -480,21 +482,21 @@ void CRender::Calculate()
 void CRender::rmNear(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 0.02f};
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0, 0.02f};
 	cmd_list.SetViewport(VP);
 }
 
 void CRender::rmFar(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0.99999f, 1.f};
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0.99999f, 1.f};
 	cmd_list.SetViewport(VP);
 }
 
 void CRender::rmNormal(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 1.f};
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0, 1.f};
 	cmd_list.SetViewport(VP);
 }
 

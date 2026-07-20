@@ -34,8 +34,8 @@ void CRenderTarget::phase_hdao()
 		//HW.get_context(CHW::IMM_CTX_ID)->CSSetShaderResources( 0, 2, new_srv );
 		HW.get_context(CHW::IMM_CTX_ID)->CSSetUnorderedAccessViews(0, 1, &rt_ssao_temp->pUAView, &UAVInitialCounts);
 
-		int iGroupsX = (int)ceil((float)get_width() / (float)g_uGroupTexelDimensionAfterOverlap);
-		int iGroupsY = (int)ceil((float)get_height() / (float)g_uGroupTexelDimensionAfterOverlap);
+		int iGroupsX = (int)ceil((float)get_width(RCache) / (float)g_uGroupTexelDimensionAfterOverlap);
+		int iGroupsY = (int)ceil((float)get_height(RCache) / (float)g_uGroupTexelDimensionAfterOverlap);
 		RCache.Compute(iGroupsX, iGroupsY, 1);
 
 		HW.get_context(CHW::IMM_CTX_ID)->CSSetUnorderedAccessViews(0, 1, uav, &UAVInitialCounts);
