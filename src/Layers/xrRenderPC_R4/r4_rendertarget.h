@@ -521,8 +521,6 @@ public:
 
 	virtual u32 get_width(CBackend& cmd_list);
 	virtual u32 get_height(CBackend& cmd_list);
-	virtual u32 get_width() { return dwWidth[RenderContext::WorkerContextCount]; }
-	virtual u32 get_height() { return dwHeight[RenderContext::WorkerContextCount]; }
 
 	virtual void set_cm_imfluence(float f) { param_color_map_influence = f; }
 	virtual void set_cm_interpolate(float f) { param_color_map_interpolate = f; }

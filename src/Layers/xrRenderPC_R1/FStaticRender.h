@@ -156,6 +156,7 @@ public:
 	void							detectSectors_frustum(CSector* sector, FixedSet<IRender_Sector*>& m_sectors, CFrustum* _frustum);
 	int translateSector(IRender_Sector* pSector);
 	virtual IRender_Target* getTarget();
+	virtual CBackend& get_imm_command_list();
 
 	// Main 
 	virtual void flush();

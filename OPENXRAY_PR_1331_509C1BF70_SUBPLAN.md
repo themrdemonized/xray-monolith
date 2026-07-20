@@ -439,25 +439,33 @@ Validation:
 
 ## Sub-Phase 11 - Immediate Command List API Users
 
-Status: pending.
+Status: complete.
 
 Goal: ensure engine/UI systems that need target dimensions use the immediate backend explicitly.
 
 Tasks:
 
-- Ensure public renderer interface exposes `get_imm_command_list()` or local equivalent.
-- Update font and UI code that reads target dimensions:
+- [Done] Ensure public renderer interface exposes `get_imm_command_list()` or local equivalent.
+- [Done] Update font and UI code that reads target dimensions:
   - game font DI-to-pixel conversion
   - HUD crosshair size calculations
   - UI postprocess setup
   - monster debug or other debug UI if local code has equivalent calls
-- Keep these systems immediate-only; do not pass worker graph backends into UI/font code.
-- Remove no-arg `IRender_Target::get_width()` / `get_height()` from the interface and implementations once all callers pass an explicit immediate command list.
+- [Done] Keep these systems immediate-only; do not pass worker graph backends into UI/font code.
+- [Done] Remove no-arg `IRender_Target::get_width()` / `get_height()` from the interface and implementations once all callers pass an explicit immediate command list.
+
+Result:
+
+- `IRender_interface::get_imm_command_list()` now exposes the immediate backend for explicit target-size reads.
+- `IRender_Target` now only exposes `get_width(CBackend&)` / `get_height(CBackend&)`.
+- Game font, HUD crosshair, HUD target, UI postprocess, monster debug, renderer SSA setup, render-mode viewport helpers, and R4 target-local size reads now pass an explicit backend.
+- R2/R3/R4 render-mode helpers pass their active `cmd_list`; UI/game/debug code passes `::Render->get_imm_command_list()`.
 
 Validation:
 
-- `rg "getTarget\\(\\)->get_width|getTarget\\(\\)->get_height" src/xrEngine src/xrGame src/xrUICore src/Layers`
+- `rg "getTarget\\(\\)->get_width|getTarget\\(\\)->get_height" src/xrEngine src/xrGame src/Layers`
 - `rg "get_imm_command_list" src`
+- `rg "get_width\\(\\)|get_height\\(\\)" src/xrEngine src/xrGame src/Layers -g "*.h" -g "*.cpp"`
 
 ## Sub-Phase 12 - HUD Projection and Graph Transform Cleanup
 
@@ -535,6 +543,26 @@ Validation:
   - HUD model and first-person body visibility
   - shadow stability with moving camera
 
+## Sub-Phase 15 - Immediate Backend Access Cleanup
+
+Status: pending.
+
+Goal: standardize explicit immediate backend access after deferred sun/rain recording is stable.
+
+Tasks:
+
+- Prefer `::Render->get_imm_command_list()` for call sites that intentionally need the immediate backend and do not already receive a `CBackend&`.
+- Prefer an existing `CBackend& cmd_list` parameter when a function is already backend-explicit.
+- Audit remaining `RCache` uses and convert target-size, viewport, and immediate-only helper calls where doing so does not create noisy churn.
+- Audit direct `GMBase.cmd_list` uses and keep only narrow renderer-internal ownership cases, such as `get_imm_command_list()` implementations or places where replacing it would obscure graph-manager ownership.
+- Keep worker graph code using its passed/owned `cmd_list`; do not replace worker backends with `get_imm_command_list()`.
+
+Validation:
+
+- `rg "RCache|get_imm_command_list|GMBase\\.cmd_list" src/Layers src/xrEngine src/xrGame`
+- user-side compile
+- runtime smoke with `r2_mt_render 0` and `r2_mt_render 1`
+
 ## Recommended Implementation Order
 
 1. Sub-Phase 1: safety boundary and comments.
@@ -551,6 +579,7 @@ Validation:
 12. Sub-Phase 12: HUD projection cleanup.
 13. Sub-Phase 13: serial deferred sun/rain validation.
 14. Sub-Phase 14: R4 worker draw enablement.
+15. Sub-Phase 15: immediate backend access cleanup.
 
 ## Completion Criteria
 
@@ -566,6 +595,7 @@ This phase can be considered complete locally when:
 - Lights remain serial/immediate-backed unless a later phase deliberately parallelizes them.
 - `r2_mt_render 0` remains stable.
 - `r2_mt_render 1` no longer crashes and only enables R4 sun/rain worker recording.
+- Intentional immediate-backend users are standardized on `get_imm_command_list()` where practical.
 
 ## Known Deferred Work
 

@@ -98,8 +98,6 @@ public:
 
 	virtual u32 get_width(CBackend& cmd_list) { return curWidth; }
 	virtual u32 get_height(CBackend& cmd_list) { return curHeight; }
-	virtual u32 get_width() { return curWidth; }
-	virtual u32 get_height() { return curHeight; }
 
 	u32 get_rtwidth() { return rtWidth; }
 	u32 get_rtheight() { return rtHeight; }

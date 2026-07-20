@@ -775,6 +775,7 @@ FSlideWindowItem* CRender::getSWI(int id)
 }
 
 IRender_Target* CRender::getTarget() { return Target; }
+CBackend& CRender::get_imm_command_list() { return GMBase.cmd_list; }
 
 IRender_Light* CRender::light_create() { return Lights.Create(); }
 IRender_Glow* CRender::glow_create() { return xr_new<CGlow>(); }

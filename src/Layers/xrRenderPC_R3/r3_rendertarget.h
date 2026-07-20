@@ -382,8 +382,6 @@ public:
 
 	virtual u32 get_width(CBackend& cmd_list) { return dwWidth; }
 	virtual u32 get_height(CBackend& cmd_list) { return dwHeight; }
-	virtual u32 get_width() { return dwWidth; }
-	virtual u32 get_height() { return dwHeight; }
 
 	virtual void set_cm_imfluence(float f) { param_color_map_influence = f; }
 	virtual void set_cm_interpolate(float f) { param_color_map_interpolate = f; }

@@ -252,6 +252,7 @@ public:
 	virtual IRenderVisual* getVisual(int id);
 	virtual IRender_Sector* detectSector(const Fvector& P);
 	virtual IRender_Target* getTarget();
+	virtual CBackend& get_imm_command_list();
 
 	// Main
 	virtual void flush();

@@ -185,8 +185,6 @@ public:
 	virtual void set_color_add(const Fvector& f) = 0;
 	virtual u32 get_width(CBackend& cmd_list) = 0;
 	virtual u32 get_height(CBackend& cmd_list) = 0;
-	virtual u32 get_width() = 0;
-	virtual u32 get_height() = 0;
 	virtual void set_cm_imfluence(float f) = 0;
 	virtual void set_cm_interpolate(float f) = 0;
 	virtual void set_cm_textures(const shared_str& tex0, const shared_str& tex1) = 0;
@@ -347,6 +345,7 @@ public:
 	virtual IRenderVisual* getVisual(int id) = 0;
 	virtual IRender_Sector* detectSector(const Fvector& P) = 0;
 	virtual IRender_Target* getTarget() = 0;
+	virtual CBackend& get_imm_command_list() = 0;
 
 	// Main
 	virtual void flush() = 0;
