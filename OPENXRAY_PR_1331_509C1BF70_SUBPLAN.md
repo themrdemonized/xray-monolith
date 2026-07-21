@@ -469,21 +469,29 @@ Validation:
 
 ## Sub-Phase 12 - HUD Projection and Graph Transform Cleanup
 
-Status: pending.
+Status: complete.
 
 Goal: avoid mutating global `Device.mProject`/`Device.mFullTransform` when a graph backend only needs local HUD projection state.
 
 Tasks:
 
-- Update HUD transform helper to build a local projection matrix.
-- Set the local projection on the active `cmd_list`.
-- Restore the previous projection only in the backend command list.
-- Avoid changing `Device.mFullTransform` in this helper.
-- Keep global device matrices for frame-level camera state, not temporary graph draw modes.
+- [Done] Update HUD transform helper to use local/backend projection state.
+- [Done] Set the local projection on the active `cmd_list`.
+- [Done] Restore the previous projection only in the backend command list.
+- [Done] Avoid changing `Device.mFullTransform` in this helper.
+- [Done] Keep global device matrices for frame-level camera state, not temporary graph draw modes.
+
+Result:
+
+- `CHudInitializer` now saves/restores the active backend view/projection instead of writing temporary HUD/Cam state into `Device.mView`, `Device.mProject`, or `Device.mFullTransform`.
+- HUD and camera-attached modes set `Device` HUD/Cam matrices into the active `cmd_list` only.
+- `CHudInitializer::GetFullTransform()` exposes the currently selected local full transform for callers that need it without mutating global device state.
+- HUD particle texgen now uses the initializer's local full transform, preserving HUD particle behavior after removing global `Device.mFullTransform` mutation.
 
 Validation:
 
 - `rg "mFullTransform|mProject" src/Layers/xrRender/r__dsgraph_render.cpp`
+- `rg "Device\\.m(View|Project|FullTransform)\\.set|Device\\.m(View|Project|FullTransform)\\s*=" src/Layers/xrRender/CHudInitializer.cpp`
 
 ## Sub-Phase 13 - Serial Deferred Sun/Rain Validation
 
