@@ -11,6 +11,7 @@ public:
 	void SetHudMode();
 	void SetCamMode();
 	void SetDefaultMode();
+	const Fmatrix& GetFullTransform() const { return mFullTransform_current; }
 private:
 	void set(int);
 	CBackend& cmd_list;
@@ -18,4 +19,5 @@ private:
 	Fmatrix mView_saved;
 	Fmatrix mProject_saved;
 	Fmatrix mFullTransform_saved;
+	Fmatrix mFullTransform_current;
 };
