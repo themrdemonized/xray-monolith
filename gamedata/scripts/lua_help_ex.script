@@ -10,6 +10,8 @@
 
         pseudogiant_can_damage_objects_on_stomp [0; 1] // Enable the ability for pseudogiants to damage objects on stomp
 
+        pseudogiant_dodge_stomp_while_falling [0; 1] // Prevent pseudogiants stomp attack from damaging actor if they are falling
+
         telekinetic_objects_include_corpses [0; 1] // Enable the ability for poltergeists and burers to throw corpses
         
         sds_enable [0; 1] // Enable shader based scopes
@@ -479,7 +481,27 @@
         function EngineCurTorque() -> float
         function DoorOpen(number bone_id) / DoorClose / DoorUse / DoorSwitch
         function IsDoor(number bone_id) -> bool
-
+		
+		function SetUseAction(string)
+		function GetZoomFactor() -> float
+		function GetViewportNear() float
+		function SetViewportNear(float)
+		
+		/* Camera scope with different zooming levels. */
+		function IsScopeEnable() -> bool
+		function GetScopeSize() number
+		function GetScopeActive() number
+		function SetScopeActive(number)
+		
+		/* Drone subclass */
+		function CCarDrone_GetPowerEfficiency() -> float
+		function CCarDrone_SetPowerEfficiency(float)
+		
+		/* Visual 3D camera on model */
+		function VisualCamera_GetDesireAngle() -> float
+		function VisualCamera_GetRotXCur() -> float
+		function VisualCamera_GetRotYCur() -> float
+		
         callbacks (see callbacks_gameobject.script): car_on_hit, car_on_weapon_fired
     }
 
@@ -642,11 +664,13 @@
         function get_object_visible_distance(game_object)
         function get_object_luminocity(game_object)
         void set_aim_params(float max_angle, float min_angle, float min_speed, float predict_time) // Per-NPC sight-manager aim params (swing speed, firing cone, target lead). Unset or negative components follow the live ai_aim_max_angle / ai_aim_min_angle / ai_aim_min_speed / ai_aim_predict_time cvars, so pass negatives to revert to vanilla. Set once per NPC (e.g. on spawn by rank); read per frame in C++, no per-frame Lua.
+        void set_fire_queue_scale(float size_k, float interval_k) // Per-NPC scale on the combat planner's burst roll (select_queue_params): burst size and inter-burst interval multiply after the weapon-type x distance band is picked, so [fire_queue_params] retunes stay respected. Scaled size clamps to >= 1. Negative = unset (vanilla queues). Touches planner fire only - script set_item queues and the death mag dump are not scaled. Not serialized; re-set on spawn.
         bool can_kill_enemy() // Engine posture-aware shot clearance: fire-point ray (with safety-angle probes) reaches the NPC's current selected enemy. False when no weapon is out. At most one recompute per frame (shared cache with the engine friendly-fire gate).
         bool can_kill_member() // As can_kill_enemy but true when the ray would hit a squad member (friendly fire). False when no weapon is out.
         bool fire_make_sense() // Engine fire-discipline gate for the current selected enemy: occlusion before target (pick_distance + ai_fire_range_extension), floor gap (ai_fire_max_height_diff), point-blank (ai_fire_min_dist), unseen enemy only within ai_fire_make_sense_interval and with an automatic weapon.
         bool affect_cover() // Returns true when the NPC considers itself in a tactically covered position (physically arrived at cover). Set by combat actions, reset on action transition. Use in BeforeHitCallback to detect hits in the open.
         void best_cover_invalidate() // Forces the NPC to re-evaluate its best cover point on the next tick. Call after affect_cover() returns false on a hit to make the NPC seek new cover.
+        void make_enemy_visible(game_object enemy) // Force-plant enemy as a VISIBLE-memory object on this stalker (CMemoryManager::make_object_visible_somewhen - the engine's own squad wounded-target distribution call). Enemy selection scores "currently seen" far above hit/sound memory, so a shooter injected only via hit memory never wins selection; this puts him in the seen class where the engine's nearest-seen logic takes over. Visibility then decays through normal memory rules. Stalker receiver, alive-entity argument, no-op with an error log otherwise.
         string rank_name() // Returns rank id string from CharacterInfo: "novice", "experienced", "veteran", "master", "expert". More reliable than rank() since raw integer thresholds vary per modpack.
         string get_current_smart_cover_name() // Returns cName() of the smart cover the NPC is currently occupying, or "" if none.
         string get_current_loophole_id() // Returns the loophole id within the current smart cover, or "" if none.
@@ -704,6 +728,9 @@
         function set_bone_visible(string bone_name, bool bVisibility, bool bRecursive, bool bHud)
 
         function list_bones(bool bHud = false)
+		
+		bool GetBulletCheckVisual()
+		void SetBulletCheckVisual(bool)
 
         // HUD item fire points/bones
         Fvector hud_fire_point()
@@ -725,6 +752,9 @@
         void set_hud_fire_bone2(string bone_name)
         void set_hud_fire_bone_silencer(u16 id)
         void set_hud_fire_bone_silencer(string bone_name)
+        // HUD item inertia
+        bool set_hud_inertion_enabled()
+        void hud_inertion_enabled(bool value)
 
         // Torch
         function update_torch()
@@ -912,6 +942,8 @@
 
 		// Forcibly set the zoom type for the weapon
 		function ForceSetZoomType(float)
+
+        callbacks (see callbacks_gameobject.script): npc_on_weapon_reload_start, npc_on_weapon_reload_stop -- (npc, wpn), fired on a stalker's weapon entering/leaving the reload state; actor reloads fire actor_on_weapon_reload instead
     }
 
     class CWeaponKnife : CWeapon {
