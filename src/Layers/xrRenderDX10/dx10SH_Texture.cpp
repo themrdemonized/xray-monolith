@@ -244,7 +244,7 @@ void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
         // load, so this never touches D3D resources that are being created
         // concurrently. Once the queued Load() completes, PostLoad() re-points
         // `bind` at the real apply_* handler and subsequent calls stop landing here.
-        apply_normal(dwStage);
+        apply_normal(cmd_list, dwStage);
         return;
     }
 
