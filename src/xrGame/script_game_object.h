@@ -838,6 +838,7 @@ public:
 	bool sniper_fire_mode() const;
 
 	void set_aim_params(float max_angle, float min_angle, float min_speed, float predict_time);
+	void set_fire_queue_scale(float size_k, float interval_k);
 	void set_vision_speed(float value);
 	bool can_kill_enemy();
 	bool can_kill_member();
@@ -848,6 +849,7 @@ public:
 
 	void register_in_combat();
 	void unregister_in_combat();
+	void make_enemy_visible(CScriptGameObject* enemy);
 	CCoverPoint const* find_best_cover(Fvector position_to_cover_from);
 
 	// approved by Dima smart covers functions
@@ -1067,6 +1069,8 @@ public:
 	void set_hud_fire_bone2(LPCSTR bone_name);
 	void set_hud_fire_bone_silencer(u16 bone_id);
 	void set_hud_fire_bone_silencer(LPCSTR bone_name);
+	bool hud_inertion_enabled() const;
+	void set_hud_inertion_enabled(bool value);
 	//Works for anything with visual
 	u16 bone_id(LPCSTR bone_name, bool bHud);
 	u16 bone_id(LPCSTR bone_name) { return bone_id(bone_name, false); }
@@ -1104,6 +1108,11 @@ public:
 	u16 bone_parent(LPCSTR bone_name) { return bone_parent(bone_id(bone_name), false); }
 
 	::luabind::object list_bones(bool bHud = false);
+
+#ifdef CBULLETMANAGER_EX
+    bool GetBulletCheckVisual();
+    void SetBulletCheckVisual(bool value);
+#endif
 
 	bool IsBoneVisible(LPCSTR bone_name, bool bHud = false);	
 	void SetBoneVisible(LPCSTR bone_name, bool bVisibility, bool bRecursive = true, bool bHud = false);	
