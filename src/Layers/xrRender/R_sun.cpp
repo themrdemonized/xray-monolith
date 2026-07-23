@@ -48,9 +48,14 @@ void CRender::calculate_sun_cascades()
 		context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
 			u32(CDSGraphManagerPool::ContextSunCascade0) + cascade_ind);
 		VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0 && context_id <= CDSGraphManagerPool::ContextSunCascade2);
+#if RENDER == R_R4
+		const bool alloc_cmd_list = true;
+#else
+		const bool alloc_cmd_list = false;
+#endif
 		DSGraphPool.allocate_context(context_id, u32(0),
 			u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
-			{ true, false, false, false, true, false, false }, PHASE_SMAP, false);
+			{ true, false, false, false, true, false, false }, PHASE_SMAP, alloc_cmd_list);
 	}
 
 	bool b_need_to_render_sunshafts = Target->need_to_render_sunshafts();
@@ -135,9 +140,9 @@ void CRender::render_sun_cascades()
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
-	// PR #1331 phase 8 safety boundary:
-	// sun render/flush is split now, but worker draw still waits for the final
-	// enablement slice so r2_mt_render cannot start deferred recording early.
+	// PR #1331 phase 13 safety boundary:
+	// sun now records into deferred contexts, but still records inline until the
+	// worker-enable sub-phase proves cross-thread recording separately.
 	return;
 
 	if (!o.mt_render || !m_sun_pending)
@@ -165,7 +170,7 @@ void CRender::sync_sun_cascades()
 
 #if RENDER == R_R4
 	// start_sun_render_task() is intentionally gated at this PR stage, so
-	// r2_mt_render must not leave a pending worker draw here.
+	// r2_mt_render only validates inline deferred recording here.
 	VERIFY(!m_sun_render_task_started);
 	if (m_sun_render_task_started)
 		wait_sun_render_task();
