@@ -495,23 +495,33 @@ Validation:
 
 ## Sub-Phase 13 - Serial Deferred Sun/Rain Validation
 
-Status: pending.
+Status: complete.
 
 Goal: switch R4 sun/rain graph contexts from immediate-backed recording to real DX11 deferred contexts while keeping render recording inline, so deferred-context correctness is validated separately from worker scheduling.
 
 Tasks:
 
-- Allocate sun cascade and rain graph contexts with real deferred command lists for R4/DX11.
-- Keep sun and rain render recording inline on the main render thread in this sub-phase, regardless of `r2_mt_render`.
-- Submit those deferred command lists in `flush_sun_cascades()` / `flush_rain()` before immediate accumulation.
-- Keep immediate-backed graph contexts only for non-R4 renderers and other explicitly serial paths.
-- Keep the existing `start_sun_render_task()` safety gate and do not add rain worker scheduling yet.
-- Keep `r2_mt_render` ineffective for actual worker recording until Sub-Phase 14.
-- Leave light rendering serial/immediate-backed.
+- [Done] Allocate sun cascade and rain graph contexts with real deferred command lists for R4/DX11.
+- [Done] Keep sun and rain render recording inline on the main render thread in this sub-phase, regardless of `r2_mt_render`.
+- [Done] Submit those deferred command lists in `flush_sun_cascades()` / `flush_rain()` before immediate accumulation.
+- [Done] Keep immediate-backed graph contexts only for non-R4 renderers and other explicitly serial paths.
+- [Done] Keep the existing `start_sun_render_task()` safety gate and do not add rain worker scheduling yet.
+- [Done] Keep `r2_mt_render` ineffective for actual worker recording until Sub-Phase 14.
+- [Done] Leave light rendering serial/immediate-backed.
+
+Result:
+
+- R4 sun cascade contexts now allocate with `alloc_cmd_list = true`, so they map to DX11 deferred context IDs while still recording inline through `sync_sun_cascades()`.
+- R4 rain now allocates its auxiliary graph context with `alloc_cmd_list = true`, so rain smap recording also validates the deferred-context path inline.
+- Non-R4 sun/rain allocations remain immediate-backed.
+- `start_sun_render_task()` remains gated; `r2_mt_render` does not start worker rendering yet.
+- Existing `flush_sun_cascades()` / `flush_rain()` submit non-immediate command lists and invalidate the immediate backend before accumulation.
+- Shadowed lights remain serial/immediate-backed via their existing `alloc_cmd_list = false` allocation.
 
 Validation:
 
 - user-side compile
+- `rg "alloc_cmd_list|alloc_rain_cmd_list|cmd_list\\.submit|start_sun_render_task|sync_rain" src/Layers/xrRender src/Layers/xrRenderPC_R4`
 - runtime smoke with R4/DX11 deferred contexts but inline recording:
   - `r2_mt_render 0`, sun on/off, rain on/off
   - `r2_mt_render 1`, sun on/off, rain on/off; behavior should still be inline in this sub-phase

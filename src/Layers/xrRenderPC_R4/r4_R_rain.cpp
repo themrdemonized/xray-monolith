@@ -236,9 +236,9 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	// PR #1331 phase 9 safety boundary:
-	// rain render/flush is split like upstream, but still runs inline until the
-	// final worker-enable sub-phase proves deferred rain recording end-to-end.
+	// PR #1331 phase 13 safety boundary:
+	// rain records into a deferred context now, but still records inline until
+	// the worker-enable sub-phase proves cross-thread recording separately.
 	render_rain();
 	flush_rain();
 }
