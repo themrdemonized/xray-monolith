@@ -234,6 +234,9 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 	if (phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 #endif
+	static shared_str strBlenderMode("m_blender_mode");
+	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
+	blender_mode.w = 1.f;
 
 	RDEVICE.Statistic->RenderDUMP_DT_Count = 0;
 
@@ -268,6 +271,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 			// Setup matrices + colors (and flush it as nesessary)
 			cmd_list.set_Element(Object.shader->E[lod_id]);
 			cmd_list.apply_lmaterial();
+			cmd_list.set_c(strBlenderMode, blender_mode);
 			u32 c_base = x_array->vs.index;
 			Fvector4* c_storage = cmd_list.get_ConstantCache_Vertex().get_array_f().access(c_base);
 

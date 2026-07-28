@@ -268,12 +268,14 @@ public:
 
 	void Load();
 	void Unload();
-	void Render(CBackend& cmd_list, u32 phase);
+	void Render(CBackend& cmd_list, u32 phase, float pass_fade_distance = 99999.f,
+		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
 
 	/// MT stuff
 	u32 m_frame_calc;
 	xr_atomic_u32 m_frame_rendered;
 	xrCriticalSection m_mt_calc_guard;
+	xrCriticalSection m_render_guard;
 	void __stdcall MT_CALC();
 
 	CDetailManager();

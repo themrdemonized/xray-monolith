@@ -165,6 +165,10 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 
 	static shared_str strExData("exdata");
 	static shared_str strGrassAlign("grass_align");
+	static shared_str strBlenderMode("m_blender_mode");
+
+	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
+	blender_mode.w = 1.f;
 
 	// Grass benders data
 	IGame_Persistent::grass_data& GData = g_pGamePersistent->grass_shader_data;
@@ -203,6 +207,9 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 				//RCache.set_Element				(Object.shader->E[lod_id]);
 				cmd_list.set_Element(Object.shader->E[lod_id], iPass);
 				cmd_list.apply_lmaterial();
+				// Keep grass mode local to this backend. Changing the global value here
+				// races with constant binding on the immediate render thread.
+				cmd_list.set_c(strBlenderMode, blender_mode);
 
 				//	This could be cached in the corresponding consatant buffer
 				//	as it is done for DX9

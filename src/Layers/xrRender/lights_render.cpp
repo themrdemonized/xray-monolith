@@ -299,9 +299,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 						if (Details && Details->dtFS && check_grass_shadow(L, ViewBase) &&
 							L->flags.bShadow && !entry.decorative)
 						{
-							Details->fade_distance = -1;
-							Details->light_position.set(L->position);
-							Details->hw_Render(dsgraph.cmd_list, dsgraph.get_phase(), L, &dsgraph);
+							Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
 						}
 
 						L->X.S.transluent = FALSE;

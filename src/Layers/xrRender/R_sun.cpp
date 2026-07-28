@@ -484,8 +484,8 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
                 if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
                 {
-                    Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-                    Details->Render(dsgraph.cmd_list, dsgraph.get_phase());
+					const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+					Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
                 }
 
                 fuckingsun->X.D[cascade_ind].transluent = FALSE;
