@@ -534,11 +534,12 @@ void CRender::Render()
 	}
 
 	Device.Statistic->RenderDUMP.Begin();
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	// Begin
 	Target->Begin();
 	GMBase.r_dsgraph_render_hud(); // hud
 	GMBase.r_dsgraph_render_graph(0); // normal level
-	if (Details)Details->Render(GMBase.cmd_list, GMBase.get_phase()); // grass / details
+	if (Details)Details->Render(cmd_list, GMBase.get_phase()); // grass / details
 	GMBase.r_dsgraph_render_lods(true, false); // lods - FB
 
 	CEnvironment* Env = &g_pGamePersistent->Environment();

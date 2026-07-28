@@ -184,7 +184,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 		if (!LP.v_shadowed.empty())
 		{
 			Target->rt_smap_depth->set_slice_read(0);
-			Target->rt_smap_depth->set_slice_write(0); // Later light batches can use separate smap array slices.
+			Target->rt_smap_depth->set_slice_write(0); // Serial shadowed lights share slice 0.
 		}
 #endif
 
@@ -371,9 +371,8 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 
 				flush_lights();
 			}
-			// Worker shadow graph backends mutate the same immediate device state
-			// at this stage. Repair the selected immediate backend cache before
-			// accumulating the rendered shadowed lights.
+			// Shadow-light graph backends are immediate-backed; invalidate the cache
+			// before accumulating the rendered shadowed lights.
 			cmd_list.Invalidate();
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())

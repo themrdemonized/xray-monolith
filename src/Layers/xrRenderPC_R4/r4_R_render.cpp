@@ -95,7 +95,7 @@ void CRender::Render()
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
 	wait_main_calculation();
-	CBackend& cmd_list = GMBase.cmd_list;
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 
 	Target->phase_scene_prepare();
 
@@ -172,7 +172,7 @@ void CRender::Render()
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true,true);
-		if (Details) Details->Render(GMBase.cmd_list, GMBase.get_phase());
+		if (Details) Details->Render(cmd_list, GMBase.get_phase());
 		Target->phase_scene_end();
 	}
 

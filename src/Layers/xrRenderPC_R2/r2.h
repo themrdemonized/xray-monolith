@@ -151,7 +151,7 @@ public:
 	};
 	bool m_sun_pending = false;
 
-	// CPU scene gathering only. Command recording remains R4/DX11-only later.
+	// CPU scene gathering only. R2 never owns deferred GPU command contexts.
 	xr_task_group main_calculate_task;
 	xr_task_group sun_calculate_task;
 

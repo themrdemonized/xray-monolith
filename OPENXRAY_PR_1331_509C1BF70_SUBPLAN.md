@@ -361,7 +361,7 @@ Local result:
 - R4 `render_sun_cascades()` no longer releases cascade contexts; ownership is handed to `flush_sun_cascades()`.
 - R4 `flush_sun_cascades()` now creates min/max shadow maps on `GMBase.cmd_list`, conditionally submits deferred cascade backends, invalidates the immediate backend, releases cascade contexts, selects the cascade read slice, and accumulates through the immediate backend.
 - Non-R4 renderers keep the previous inline accumulation/release path.
-- Worker draw remains gated in `start_sun_render_task()`; this sub-phase changes the lifecycle shape but still runs inline until Sub-Phase 13 deliberately enables R4 worker draw.
+- Worker draw remains gated in `start_sun_render_task()`; this sub-phase changes the lifecycle shape but still runs inline until Sub-Phase 13 validates deferred recording and Sub-Phase 14 enables worker draw.
 
 Staging:
 
@@ -385,7 +385,7 @@ Tasks:
 - [Upstream] In `render_rain::init()`, set:
   - `o.mt_calc_enabled = RImplementation.o.mt_calculate`
   - `o.mt_draw_enabled = RImplementation.o.mt_render`
-- [Local] There is no `render_rain::init()` object yet; rain context preallocation remains in `CRender::Calculate`, where the rain context is still allocated immediate-backed (`alloc_cmd_list = false`) until the final worker-enable sub-phase.
+- [Local] There is no `render_rain::init()` object yet; rain context preallocation remains in `CRender::Calculate`. At this sub-phase it stayed immediate-backed; Sub-Phase 13 later switched R4 rain to a real deferred command list.
 - [Done] Keep rain context preallocation.
 - [Done] In `render_rain()`:
   - get the rain graph context
@@ -398,13 +398,13 @@ Tasks:
   - restore immediate xforms
   - run `phase_rain()` and `draw_rain()` on immediate backend
   - update `RainLight.frame_render`
-- [Done] Keep serial inline path until final worker-enable sub-phase.
+- [Done] Keep serial inline path at this stage; Sub-Phase 14 later enables worker recording.
 
 Result:
 
 - `render_rain()` now records only the rain shadow-map graph work and leaves context lifetime to `flush_rain()`.
 - `flush_rain()` conditionally submits non-immediate DX11 rain command lists, releases the rain graph context, restores immediate backend state, performs rain accumulation on `GMBase.cmd_list`, updates `RainLight.frame_render`, and clears `m_rain_pending`.
-- `sync_rain()` still executes render and flush inline. This preserves the serial stability gate while matching upstream's render/flush boundary.
+- At this stage, `sync_rain()` still executed render and flush inline. Sub-Phase 14 later enables worker recording while preserving this render/flush boundary.
 
 Validation:
 
@@ -532,27 +532,41 @@ Validation:
 
 ## Sub-Phase 14 - Worker Draw Enablement
 
-Status: pending.
+Status: complete.
 
 Goal: enable OpenXRay-style parallel recording for R4 sun/rain after the serial deferred-context path is proven stable.
 
 Tasks:
 
-- Revisit `start_sun_render_task()` and `sync_sun_cascades()`:
+- [Done] Revisit `start_sun_render_task()` and `sync_sun_cascades()`:
   - if R4/DX11 and `o.mt_render` is enabled, schedule sun render work
   - otherwise keep inline deferred command-list recording
   - wait before `flush_sun_cascades()`
-- Revisit `sync_rain()`:
+- [Done] Revisit `sync_rain()`:
   - if R4/DX11 and `o.mt_render` is enabled, schedule rain render work
   - otherwise keep inline deferred command-list recording
   - wait before `flush_rain()`
-- Ensure command-list submission is always completed before immediate accumulation.
-- Keep `r2_mt_render` disabled or ineffective for non-R4 renderers.
-- Leave light rendering serial/immediate-backed.
+- [Done] Ensure command-list submission is always completed before immediate accumulation.
+- [Done] Keep `r2_mt_render` disabled or ineffective for non-R4 renderers.
+- [Done] Leave light rendering serial/immediate-backed.
+
+Result:
+
+- R4 `start_sun_render_task()` now starts sun cascade recording on `sun_render_task` when `r2_mt_render` is enabled.
+- `sync_sun_cascades()` waits for the sun render task before `flush_sun_cascades()`; otherwise it records inline.
+- R4 rain now has `rain_render_task`, `m_rain_render_task_started`, `start_rain_render_task()`, and `wait_rain_render_task()`.
+- Rain calculation starts rain render work after `calculate_rain()` when `r2_mt_render` is enabled.
+- `sync_rain()` waits for rain render work before `flush_rain()`; otherwise it records inline.
+- Global/discard wait paths wait rain calculation before rain render, so the render task cannot be missed if calculation started it.
+- Non-R4 rain/sun paths remain unchanged by the worker draw gate.
+- Shadowed lights remain serial/immediate-backed.
+- Pool device-create/setup now includes the immediate graph backend, matching OpenXRay's all-context initialization and keeping immediate-backed shadow-light graph backends valid.
+- `CBackend::set_Constants()` now uses call-local constant-buffer reference arrays, matching OpenXRay. The previous static scratch arrays were shared by parallel render threads and could release buffers still referenced by another backend.
 
 Validation:
 
 - user-side compile
+- `rg "m_rain_render_task_started|rain_render_task|start_rain_render_task|wait_rain_render_task|start_sun_render_task|phase 14" src/Layers/xrRender src/Layers/xrRenderPC_R4`
 - runtime smoke:
   - `r2_mt_render 0`, sun on/off, rain on/off
   - `r2_mt_render 1`, sun on/off, rain on/off
@@ -563,17 +577,27 @@ Validation:
 
 ## Sub-Phase 15 - Immediate Backend Access Cleanup
 
-Status: pending.
+Status: complete.
 
 Goal: standardize explicit immediate backend access after deferred sun/rain recording is stable.
 
 Tasks:
 
-- Prefer `::Render->get_imm_command_list()` for call sites that intentionally need the immediate backend and do not already receive a `CBackend&`.
-- Prefer an existing `CBackend& cmd_list` parameter when a function is already backend-explicit.
-- Audit remaining `RCache` uses and convert target-size, viewport, and immediate-only helper calls where doing so does not create noisy churn.
-- Audit direct `GMBase.cmd_list` uses and keep only narrow renderer-internal ownership cases, such as `get_imm_command_list()` implementations or places where replacing it would obscure graph-manager ownership.
-- Keep worker graph code using its passed/owned `cmd_list`; do not replace worker backends with `get_imm_command_list()`.
+- [Done] Prefer `::Render->get_imm_command_list()` for call sites that intentionally need the immediate backend and do not already receive a `CBackend&`.
+- [Done] Prefer an existing `CBackend& cmd_list` parameter when a function is already backend-explicit.
+- [Done] Audit remaining `RCache` uses and convert target-size, viewport, and immediate-only helper calls where doing so does not create noisy churn.
+- [Done] Audit direct `GMBase.cmd_list` uses and keep only narrow renderer-internal ownership cases, such as `get_imm_command_list()` implementations or places where replacing it would obscure graph-manager ownership.
+- [Done] Keep worker graph code using its passed/owned `cmd_list`; do not replace worker backends with `get_imm_command_list()`.
+
+Result:
+
+- Main R1/R2/R3/R4 render paths now acquire their immediate backend through `get_imm_command_list()` and reuse it for detail rendering.
+- Sun and rain flush/accumulation paths explicitly acquire the immediate backend after deferred recording.
+- R4 HDAO and postprocess target-size helpers now use an explicit immediate `CBackend&` instead of the `RCache` compatibility macro.
+- `GetRCache()` now delegates to `RImplementation.get_imm_command_list()`, so compatibility users and explicit users resolve through the same accessor.
+- Direct `GMBase.cmd_list` access remains only inside renderer-specific `get_imm_command_list()` implementations, where it expresses backend ownership.
+- Worker dsgraph rendering continues to use each graph's own `cmd_list`.
+- No-argument `IRender_Target::get_width()` / `get_height()` overloads remain removed; all target-size queries pass a backend explicitly.
 
 Validation:
 

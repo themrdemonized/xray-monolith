@@ -6,11 +6,7 @@
 
 CBackend& GetRCache()
 {
-#if RENDER == R_R1
-	return RImplementation.GMBase.cmd_list;
-#else
-	return RImplementation.DSGraphPool.get_immediate_context().cmd_list;
-#endif
+	return RImplementation.get_imm_command_list();
 }
 
 void CBackend::apply_lmaterial()

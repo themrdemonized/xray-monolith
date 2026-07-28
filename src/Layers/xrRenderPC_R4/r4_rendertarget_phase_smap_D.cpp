@@ -4,8 +4,7 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 {
 	if (sub_phase == SE_SUN_RAIN_SMAP)
 	{
-		// Rain still uses the legacy single shadow-map path in this local stage.
-		// Keep it on slice 0 until the later rain command-list phase separates it.
+		// Rain records through its own context but retains the legacy single-slice shadow map.
 		rt_smap_depth->set_slice_read(0);
 		rt_smap_depth->set_slice_write(0);
 	}
