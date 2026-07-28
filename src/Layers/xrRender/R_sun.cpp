@@ -482,7 +482,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 dsgraph.cmd_list.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
                 dsgraph.r_dsgraph_render_graph(0);
 
-                if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
+				// A zero cascade setting disables grass shadows. The old condition still
+				// admitted cascade 0 and only appeared disabled when the main detail pass
+				// happened to clear its visibility lists before serial sun rendering.
+				if (psDeviceFlags2.test(rsGrassShadow) && ps_ssfx_grass_shadows.x > 0.f &&
+					cascade_ind <= ps_ssfx_grass_shadows.x)
                 {
 					const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
 					Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
