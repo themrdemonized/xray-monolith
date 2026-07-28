@@ -562,6 +562,7 @@ Result:
 - Shadowed lights remain serial/immediate-backed.
 - Pool device-create/setup now includes the immediate graph backend, matching OpenXRay's all-context initialization and keeping immediate-backed shadow-light graph backends valid.
 - `CBackend::set_Constants()` now uses call-local constant-buffer reference arrays, matching OpenXRay. The previous static scratch arrays were shared by parallel render threads and could release buffers still referenced by another backend.
+- Detail rendering is serialized across immediate/deferred passes because this codebase mutates shared wind, fade, and per-instance state while rendering. Grass mode is written directly to each backend's constant cache instead of toggling the global `m_blender_mode.w`, which could leak into unrelated main-thread draws during worker recording.
 
 Validation:
 

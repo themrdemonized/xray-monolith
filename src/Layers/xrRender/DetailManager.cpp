@@ -481,7 +481,8 @@ void CDetailManager::UpdateVisibleM()
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
 }
 
-void CDetailManager::Render(CBackend& cmd_list, u32 phase)
+void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_distance,
+	light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("Render details");
 
@@ -490,12 +491,18 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase)
 	if (!psDeviceFlags.is(rsDetails)) return;
 #endif
 
+	// Detail rendering updates shared animation/instance state. It must not be
+	// recorded by the immediate and deferred passes at the same time.
+	xrCriticalSectionGuard render_guard(m_render_guard);
+	fade_distance = pass_fade_distance;
+	if (L)
+		light_position.set(L->position);
+
 	// Always ensure per-frame detail visibility/cache are prepared before drawing.
 	// In MT mode this acts as a synchronization point with the worker task.
 	MT_CALC();
 
 	RDEVICE.Statistic->RenderDUMP_DT_Render.Begin();
-	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 1.0f; //--#SM+#-- Флaa нaчaлa ?aндa?a o?aвu [begin of grass render]
 
 #ifndef _EDITOR
 	float factor = g_pGamePersistent->Environment().wind_strength_factor;
@@ -508,7 +515,7 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase)
 	cmd_list.set_xform_world(Fidentity);
 	if (UseVS())
 	{
-		hw_Render(cmd_list, phase);
+		hw_Render(cmd_list, phase, L, shadow_graph);
 	}
 	else
 	{
@@ -519,8 +526,6 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase)
 	}
 	cmd_list.set_CullMode(CULL_CCW);
 
-	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 0.0f; //--#SM+#-- Флaa eонцa ?aндa?a o?aвu [end of grass render]	
-	
 	RDEVICE.Statistic->RenderDUMP_DT_Render.End();
 	m_frame_rendered.store(RDEVICE.dwFrame, std::memory_order_release);
 }
@@ -559,6 +564,7 @@ void __stdcall CDetailManager::MT_CALC()
 void CDetailManager::details_clear()
 {
     PROF_EVENT("details_clear");
+	xrCriticalSectionGuard render_guard(m_render_guard);
 
 	// Disable fade, next render will be scene
 	fade_distance = 99999;
