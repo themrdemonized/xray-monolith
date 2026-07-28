@@ -332,7 +332,7 @@ Decision for this commit:
 
 ### 7. `509c1bf70` - Parallel Sun and Rain Recording
 
-Status: planned. See `OPENXRAY_PR_1331_509C1BF70_SUBPLAN.md`.
+Status: complete locally, with a deferred SSFX grass-shadow artifact documented in `OPENXRAY_PR_1331_509C1BF70_SUBPLAN.md`.
 
 Upstream change:
 

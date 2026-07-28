@@ -3,7 +3,7 @@
 Commit: `509c1bf707281bb31e108e2e1ed18640c732af73`  
 Title: `R4: Parallel sun and rain`
 
-Status: planned.
+Status: complete locally, with one deferred grass-shadow validation issue.
 
 ## Purpose
 
@@ -643,6 +643,14 @@ This phase can be considered complete locally when:
 
 ## Known Deferred Work
 
+- R4 worker recording has a remaining local SSFX grass-shadow artifact:
+  - trigger: `r2_mt_render 1` with `ps_ssfx_grass_shadows.x > 0`
+  - symptom: a subset of detail shadows flickers or is missing depending on camera angle; ordinary sun shadows remain stable
+  - stable controls: `r2_mt_render 0` and `ps_ssfx_grass_shadows.x == 0`
+  - `r2_mt 0` does not remove the artifact, which rules out the HOM worker path as its cause
+  - attempted HOM ordering and detail-state experiments did not resolve it and were reverted
+  - revisit after the later parallel-cascade stabilization phases; likely audit points are the local detail-only mutable render state and the camera-SSA-dependent `var_id == 0` bucket that is currently omitted during `PHASE_SMAP`
+  - OpenXRay does not contain this repo's SSFX grass-shadow extension, so this needs a local adaptation rather than a strict upstream copy
 - Old-renderer CSM fallback is handled by later commit `1a1f004a8`.
 - Parallel cascade stabilization is handled by later commits `e7cf2d7ad` and `4502a7b92`.
 - `set_pass_targets` cleanup is handled by later commit `ad4cbc9b5`.
