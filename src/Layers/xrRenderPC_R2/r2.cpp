@@ -358,8 +358,8 @@ void CRender::create()
 	//rmNormal					();
 
 	DSGraphPool.initialize();
-	DSGraphPool.on_device_create(false);
-	DSGraphPool.setup_states(false);
+	DSGraphPool.on_device_create(true);
+	DSGraphPool.setup_states(true);
 
 	Device.ModelDefferClear = xr_make_delegate(Models, &CModelPool::DeleteQueuedDeffer);
 }

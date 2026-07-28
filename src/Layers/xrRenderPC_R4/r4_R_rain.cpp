@@ -229,6 +229,23 @@ void CRender::render_rain()
 	}
 }
 
+void CRender::start_rain_render_task()
+{
+	if (!o.mt_render || !m_rain_pending)
+		return;
+
+	VERIFY(!m_rain_render_task_started);
+	m_rain_render_task_started = true;
+
+	static DWORD this_thread_id = 0;
+	this_thread_id = GetCurrentThreadId();
+	rain_render_task.run([this]
+	{
+		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		render_rain();
+	});
+}
+
 void CRender::sync_rain()
 {
 	wait_rain_calculation();
@@ -236,10 +253,15 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	// PR #1331 phase 13 safety boundary:
-	// rain records into a deferred context now, but still records inline until
-	// the worker-enable sub-phase proves cross-thread recording separately.
-	render_rain();
+#if RENDER == R_R4
+	if (m_rain_render_task_started)
+		wait_rain_render_task();
+	else
+#endif
+	{
+		render_rain();
+	}
+
 	flush_rain();
 }
 
@@ -257,7 +279,7 @@ void CRender::flush_rain()
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
-	CBackend& cmd_list = GMBase.cmd_list;
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	cmd_list.Invalidate();
 
 	// Restore XForms

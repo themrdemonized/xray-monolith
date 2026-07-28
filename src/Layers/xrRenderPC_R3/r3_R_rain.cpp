@@ -232,7 +232,7 @@ void CRender::render_rain()
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
-	CBackend& cmd_list = GMBase.cmd_list;
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	cmd_list.Invalidate();
 
 	// Restore XForms
@@ -254,14 +254,12 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	// Serial stability gate: rain render/accumulation is command-list-routed,
-	// but it still records inline into immediate device state. Keep it inline
-	// until later render-task phases add safe submission/resource isolation.
+	// R3 has no deferred contexts; keep rain rendering and accumulation inline.
 	render_rain();
 	flush_rain();
 }
 
 void CRender::flush_rain()
 {
-	// Command-list submission is introduced by later PR #1331 render-task phases.
+	// R3 records directly into immediate device state, so there is no command list to submit.
 }

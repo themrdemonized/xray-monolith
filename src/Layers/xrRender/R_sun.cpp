@@ -140,11 +140,6 @@ void CRender::render_sun_cascades()
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
-	// PR #1331 phase 13 safety boundary:
-	// sun now records into deferred contexts, but still records inline until the
-	// worker-enable sub-phase proves cross-thread recording separately.
-	return;
-
 	if (!o.mt_render || !m_sun_pending)
 		return;
 
@@ -169,9 +164,6 @@ void CRender::sync_sun_cascades()
 		return;
 
 #if RENDER == R_R4
-	// start_sun_render_task() is intentionally gated at this PR stage, so
-	// r2_mt_render only validates inline deferred recording here.
-	VERIFY(!m_sun_render_task_started);
 	if (m_sun_render_task_started)
 		wait_sun_render_task();
 	else
@@ -186,7 +178,7 @@ void CRender::sync_sun_cascades()
 
 void CRender::flush_sun_cascades()
 {
-	CBackend& cmd_list = GMBase.cmd_list;
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 
 #if RENDER == R_R4
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
@@ -210,10 +202,8 @@ void CRender::flush_sun_cascades()
 			dsgraph.cmd_list.submit();
 #endif
 
-		// Cascade contexts are still usually immediate-backed in this local
-		// stage. Invalidate the immediate backend after either recording path:
-		// deferred submit changes the immediate device state, and immediate
-		// cascade recording bypasses this backend's cached bindings directly.
+		// Executing the deferred command list changes immediate device state
+		// outside this backend's cache.
 		cmd_list.Invalidate();
 
 		DSGraphPool.release_context(context_id);
@@ -519,11 +509,8 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER != R_R4
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate");
-	// Temporary bridge until real deferred contexts / command-list submission.
-	// RCache is the immediate graph backend in R2+, and cascade graph backends
-	// still record into immediate device state. Invalidate it so later immediate
-	// passes do not trust stale RT/state/shader bindings after dsgraph.cmd_list
-	// changed the device state.
+	// Non-R4 cascade graph backends record into immediate device state. Invalidate
+	// the cache so subsequent passes do not trust bindings changed by the graph.
 	RCache.Invalidate();
 
 	Target->phase_accumulator(dsgraph.cmd_list);

@@ -205,12 +205,14 @@ public:
 		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
-	// CPU scene gathering only. Future DX11 command recording uses separate tasks.
+	// Sun and rain use separate calculation and deferred-recording task groups.
 	xr_task_group main_calculate_task;
 	xr_task_group sun_calculate_task;
 	xr_task_group sun_render_task;
 	xr_task_group rain_calculate_task;
+	xr_task_group rain_render_task;
 	bool m_sun_render_task_started = false;
+	bool m_rain_render_task_started = false;
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -237,10 +239,12 @@ public:
 	void wait_sun_calculation();
 	void wait_sun_render_task();
 	void wait_rain_calculation();
+	void wait_rain_render_task();
 	void wait_calculation_tasks();
 	void discard_calculations();
 	void calculate_rain();
 	void render_rain();
+	void start_rain_render_task();
 	void sync_rain();
 	void flush_rain();
 

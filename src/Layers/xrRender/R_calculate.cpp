@@ -46,6 +46,15 @@ void CRender::wait_sun_render_task()
 	sun_render_task.wait();
 	m_sun_render_task_started = false;
 }
+
+void CRender::wait_rain_render_task()
+{
+	if (!m_rain_render_task_started)
+		return;
+
+	rain_render_task.wait();
+	m_rain_render_task_started = false;
+}
 #endif
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -64,6 +73,9 @@ void CRender::wait_calculation_tasks()
 #endif
 #if RENDER == R_R3 || RENDER == R_R4
 	wait_rain_calculation();
+#endif
+#if RENDER == R_R4
+	wait_rain_render_task();
 #endif
 }
 
@@ -109,6 +121,7 @@ void CRender::Calculate()
 	m_sun_pending = false;
 #if RENDER == R_R4
 	VERIFY(!m_sun_render_task_started);
+	VERIFY(!m_rain_render_task_started);
 #endif
 #if RENDER == R_R3 || RENDER == R_R4
 	VERIFY(!m_rain_pending);
@@ -132,10 +145,6 @@ void CRender::Calculate()
 
 	o.mt_calculate = ps_r2_mt_calculate > 0;
 #if RENDER == R_R4
-	// PR #1331 phase 7 safety boundary:
-	// this cvar is allowed to describe requested worker rendering, but sun/rain
-	// draw scheduling stays gated until per-context constants, RT dimensions,
-	// smap array slices, submit/Invalidate, and R4-only guards are all in place.
 	o.mt_render = ps_r2_mt_render > 0;
 #endif
 
@@ -239,11 +248,19 @@ void CRender::Calculate()
                 {
                     if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
                     calculate_rain();
+#if RENDER == R_R4
+					start_rain_render_task();
+#endif
                 });
             }
 				
 			else
+			{
 				calculate_rain();
+#if RENDER == R_R4
+				start_rain_render_task();
+#endif
+			}
 		}
 	}
 #endif
