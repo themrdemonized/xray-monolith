@@ -461,18 +461,20 @@ void CWallmarksEngine::UpdateWallmarks()
 float r_wallmarks_ssa_k = 0.5f;
 void CWallmarksEngine::Render()
 {
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
+
 	//	if (marks.empty())			return;
 	// Projection and xform
-	float _43 = Device.mProject._43;
-	Device.mProject._43 -= ps_r__WallmarkSHIFT;
-	RCache.set_xform_world(Fidentity);
-	RCache.set_xform_project(Device.mProject);
+	Fmatrix project = Device.mProject;
+	project._43 -= ps_r__WallmarkSHIFT;
+	cmd_list.set_xform_world(Fidentity);
+	cmd_list.set_xform_project(project);
 
-	Fmatrix mSavedView = Device.mView;
 	Fvector mViewPos;
 	mViewPos.mad(Device.vCameraPosition, Device.vCameraDirection, ps_r__WallmarkSHIFT_V);
-	Device.mView.build_camera_dir(mViewPos, Device.vCameraDirection, Device.vCameraTop);
-	RCache.set_xform_view(Device.mView);
+	Fmatrix view;
+	view.build_camera_dir(mViewPos, Device.vCameraDirection, Device.vCameraTop);
+	cmd_list.set_xform_view(view);
 
 	Device.Statistic->RenderDUMP_WM.Begin();
 	Device.Statistic->RenderDUMP_WMS_Count = 0;
@@ -597,9 +599,6 @@ void CWallmarksEngine::Render()
 	RImplementation.GMBase.r_dsgraph_render_wmarks();
 	Device.Statistic->RenderDUMP_WM.End();
 
-	// Projection
-	Device.mView = mSavedView;
-	Device.mProject._43 = _43;
-	RCache.set_xform_view(Device.mView);
-	RCache.set_xform_project(Device.mProject);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
 }

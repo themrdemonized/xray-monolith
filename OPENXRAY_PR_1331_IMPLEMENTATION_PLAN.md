@@ -410,7 +410,7 @@ Local result:
 
 ### 9. `68decad6c` and `9b85ab227` - Exit and Wallmark Stabilization
 
-Status: not implemented locally.
+Status: complete locally.
 
 Upstream change:
 
@@ -432,6 +432,15 @@ Decision for these commits:
 
 - port the wallmark fix if local code still mutates global xforms
 - port exit fix only if the same release pattern exists locally
+
+Local result:
+
+- Ported `9b85ab227`: wallmark rendering now applies its shifted projection and view through the immediate `CBackend` without modifying `Device.mProject` or `Device.mView`.
+- The immediate backend is restored from the unchanged Device matrices after wallmark rendering.
+- `68decad6c` does not require a matching source change in this tree. Sequence and GIF textures assign borrowed `m_pSRView` aliases, so clearing those aliases after their owners are released and before the common release path prevents a second release.
+- DX11 array textures also use explicit alias checks before releasing `m_pSRView`, `srv_all`, and per-slice SRVs; removing the common release as upstream did would leak independently owned non-array views here.
+- The local `_RELEASE` macro and buffer statistics helpers already tolerate null volumetric buffers, so upstream's explicit R2 null checks are redundant.
+- Runtime validation remains shutdown, level unload, and wallmark-heavy scenes; compilation was intentionally left to the user.
 
 ### 10. `1a1f004a8` - CSM Fallback for Old Renderers
 
