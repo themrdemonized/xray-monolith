@@ -371,7 +371,7 @@ Decision for this commit:
 
 ### 8. `5ec73384d`, `990b139d4`, `e6767de26` - Renderer Build Fixes
 
-Status: not directly applicable until previous phases are ported.
+Status: complete locally as an audit-only compatibility checkpoint.
 
 Upstream change:
 
@@ -396,6 +396,17 @@ Decision for these commits:
 
 - treat as compatibility checkpoints
 - skip GL-only edits if no local GL target exists
+
+Local result:
+
+- No source changes were required; user validation confirms all current renderer projects compile.
+- `5ec73384d` mainly repairs R1 after shared backend signatures changed. Local R1 already passes its immediate `CBackend&` through target-size, viewport, constant-binding, graph, and detail-render paths, so copying upstream's temporary `RCache` substitutions would undo the explicit-backend port.
+- `990b139d4` mainly repairs R2 signatures and supplies immediate-only fallbacks for APIs introduced by R4. Local R2 already exposes the matching `CBackend&` render-target helpers and keeps scalar target dimensions, which is appropriate because it has no deferred contexts.
+- Local R3 remains a single-context DX10 renderer with `CHW::IMM_CTX_ID == 0`; it uses the explicit backend APIs without requiring DX11 deferred-context state.
+- `r2_mt_render` is registered and copied into renderer options only for `RENDER == R_R4`.
+- Shared `CBackend` context IDs, annotations, compute submission, RT slices, and deferred submission remain guarded by `USE_DX10`/`USE_DX11` as appropriate.
+- `e6767de26` is not applicable because this repository has no `xrRenderGL` or `xrRenderPC_GL` target.
+- Later old-renderer CSM behavior remains Phase 10 work; this checkpoint only confirms that current R1/R2/R3 interfaces do not inherit R4 deferred-context requirements.
 
 ### 9. `68decad6c` and `9b85ab227` - Exit and Wallmark Stabilization
 
