@@ -444,7 +444,7 @@ Local result:
 
 ### 10. `1a1f004a8` - CSM Fallback for Old Renderers
 
-Status: not implemented locally.
+Status: complete locally; runtime validation remains for R2/R3 CSM.
 
 Upstream change:
 
@@ -471,6 +471,20 @@ Decision for this commit:
 
 - follow closely
 - this is the main guard preventing old-renderer regressions
+
+Local result:
+
+- Added `o.support_rt_arrays` to R2, R3, and R4 renderer options.
+- R2 and R3 set the capability to `false`; R4 sets it to `true` and uses it to choose the `rt_smap_depth` slice count.
+- Replaced dynamically sized sun-cascade vectors with fixed-size `xr_array` storage based on `light::DirectionalDataCount`.
+- Consolidated cascade accumulation in `CRender::accumulate_cascade()`.
+- R2/R3 now render one cascade into their single shadow map, release/invalidate the graph context, and accumulate that cascade immediately through the immediate backend before rendering the next cascade.
+- R4 retains the array path: all cascades record into separate slices first, then each deferred command list is submitted and accumulated through the immediate backend.
+- Old-renderer `phase_smap_direct*` calls now receive the actual cascade index instead of always receiving `SE_SUN_FAR`.
+- Min/max shadow-map generation is restricted to `SE_SUN_NEAR`, matching upstream instead of repeating for every fallback cascade.
+- `r2_mt_render` remains exposed and effective only for R4.
+- The local explicit `RCache.Invalidate()` behavior is preserved through immediate-backend invalidation before accumulation because graph rendering/submission changes device state outside that backend cache.
+- Compilation was intentionally not run per user request.
 
 ### 11. `e7cf2d7ad`, `4502a7b92`, `dfb964679` - Parallel Cascade Stabilization
 

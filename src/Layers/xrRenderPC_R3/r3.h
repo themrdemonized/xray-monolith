@@ -95,6 +95,7 @@ public:
 		u32 forcegloss : 1;
 		u32 forceskinw : 1;
 		u32 mt_calculate : 1;
+		u32 support_rt_arrays : 1;
 		float forcegloss_v;
 	} o;
 
@@ -155,7 +156,7 @@ public:
 
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
-	xr_vector<sun::cascade> m_sun_cascades;
+	xr_array<sun::cascade, light::DirectionalDataCount> m_sun_cascades;
 	CDSGraphManagerPool::GraphContextID m_sun_contexts[light::DirectionalDataCount] =
 	{
 		CDSGraphManagerPool::ContextInvalid,
@@ -214,6 +215,7 @@ public:
 	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
 	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
+	void accumulate_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
 	void sync_sun_cascades();

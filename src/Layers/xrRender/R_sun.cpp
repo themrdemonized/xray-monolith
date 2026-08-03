@@ -14,9 +14,6 @@ float OLES_SUN_LIMIT_27_01_07 = 100.f;
 
 void CRender::init_cacades()
 {
-	u32 cascade_count = light::DirectionalDataCount;
-	m_sun_cascades.resize(cascade_count);
-
 	float fBias = -0.0000025f;
 	//	float size = MAP_SIZE_START;
 	m_sun_cascades[0].reset_chain = true;
@@ -123,18 +120,12 @@ void CRender::render_sun_cascades()
 	VERIFY(m_sun_pending);
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
-	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
-		render_sun_cascade(i);
-
-#if RENDER != R_R4
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
-		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
-		VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
-		DSGraphPool.release_context(context_id);
-		context_id = CDSGraphManagerPool::ContextInvalid;
+		render_sun_cascade(cascade_ind);
+		if (!o.support_rt_arrays)
+			accumulate_cascade(cascade_ind);
 	}
-#endif
 }
 
 #if RENDER == R_R4
@@ -183,65 +174,13 @@ void CRender::flush_sun_cascades()
 #if RENDER == R_R4
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
-	if (Target->use_minmax_sm_this_frame())
+	if (o.support_rt_arrays)
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
-		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
-#endif
-		Target->create_minmax_SM(cmd_list);
-	}
-
-	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
-	{
-		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
-		VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
-		CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
-
-#ifdef USE_DX11
-		if (dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID)
-			dsgraph.cmd_list.submit();
-#endif
-
-		// Executing the deferred command list changes immediate device state
-		// outside this backend's cache.
-		cmd_list.Invalidate();
-
-		DSGraphPool.release_context(context_id);
-		context_id = CDSGraphManagerPool::ContextInvalid;
-
-		Target->rt_smap_depth->set_slice_read(cascade_ind);
-
-		if (cascade_ind == 0)
-		{
-#if defined(USE_DX10) || defined(USE_DX11)
-			PIX_EVENT(SE_SUN_NEAR);
-#endif
-			Target->accum_direct_cascade(cmd_list, SE_SUN_NEAR, m_sun_cascades[cascade_ind].xform,
-			                             m_sun_cascades[cascade_ind].xform, m_sun_cascades[cascade_ind].bias);
-		}
-		else if (cascade_ind < m_sun_cascades.size() - 1)
-		{
-#if defined(USE_DX10) || defined(USE_DX11)
-			PIX_EVENT(SE_SUN_MIDDLE);
-#endif
-			Target->accum_direct_cascade(cmd_list, SE_SUN_MIDDLE, m_sun_cascades[cascade_ind].xform,
-			                             m_sun_cascades[cascade_ind - 1].xform, m_sun_cascades[cascade_ind].bias);
-		}
-		else
-		{
-#if defined(USE_DX10) || defined(USE_DX11)
-			PIX_EVENT(SE_SUN_FAR);
-#endif
-			Target->accum_direct_cascade(cmd_list, SE_SUN_FAR, m_sun_cascades[cascade_ind].xform,
-			                             m_sun_cascades[cascade_ind - 1].xform, m_sun_cascades[cascade_ind].bias);
-		}
+		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+			accumulate_cascade(cascade_ind);
 	}
 
 	end_smap_pass();
-#else
-	// Non-R4 renderers still perform sun accumulation inside render_sun_cascade().
-	// Keep the old immediate cache reset here.
-	cmd_list.Invalidate();
 #endif
 
 	cmd_list.set_xform_world(Fidentity);
@@ -456,9 +395,6 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 {
 	PROF_EVENT("Render Cascade");
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
-#if RENDER != R_R4
-	sun::cascade& cascade = m_sun_cascades[cascade_ind];
-#endif
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 
     // Finalize & Cleanup
@@ -475,7 +411,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
                 begin_smap_pass(cascade_ind, false);
 #else
-                Target->phase_smap_direct(dsgraph.cmd_list, fuckingsun, SE_SUN_FAR);
+                Target->phase_smap_direct(dsgraph.cmd_list, fuckingsun, cascade_ind);
 #endif
                 dsgraph.cmd_list.set_xform_world(Fidentity);
                 dsgraph.cmd_list.set_xform_view(Fidentity);
@@ -499,7 +435,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
                     begin_smap_pass(cascade_ind, true);
 #else
-                    Target->phase_smap_direct_tsh(dsgraph.cmd_list, fuckingsun, SE_SUN_FAR);
+                    Target->phase_smap_direct_tsh(dsgraph.cmd_list, fuckingsun, cascade_ind);
 #endif
                     dsgraph.r_dsgraph_render_graph(1);			// normal level, secondary priority
                     dsgraph.r_dsgraph_render_sorted();			// strict-sorted geoms
@@ -510,42 +446,64 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         // End SMAP-render
     }	
 
-#if RENDER != R_R4
-	// Accumulate
+}
+
+void CRender::accumulate_cascade(u32 cascade_ind)
+{
 	PROF_EVENT("Render Cascade: Accumulate");
-	// Non-R4 cascade graph backends record into immediate device state. Invalidate
-	// the cache so subsequent passes do not trust bindings changed by the graph.
-	RCache.Invalidate();
+	VERIFY(cascade_ind < m_sun_cascades.size());
 
-	Target->phase_accumulator(dsgraph.cmd_list);
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	if (Target->use_minmax_sm_this_frame())
+	if (cascade_ind == SE_SUN_NEAR && Target->use_minmax_sm_this_frame())
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
 		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
-#endif
-		Target->create_minmax_SM(dsgraph.cmd_list);
+		Target->create_minmax_SM(cmd_list);
 	}
 #endif
 
+	CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
+	VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
+
+#ifdef USE_DX11
+	if (dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID)
+		dsgraph.cmd_list.submit();
+#endif
+
+	// Graph rendering and deferred command-list execution change immediate device
+	// state outside this backend's cache.
+	cmd_list.Invalidate();
+	DSGraphPool.release_context(context_id);
+	context_id = CDSGraphManagerPool::ContextInvalid;
+
+#if RENDER == R_R4
+	Target->rt_smap_depth->set_slice_read(cascade_ind);
+#endif
+
+	sun::cascade& cascade = m_sun_cascades[cascade_ind];
+	if (cascade_ind == SE_SUN_NEAR)
+	{
 #if defined(USE_DX10) || defined(USE_DX11)
-	PIX_EVENT(SE_SUN_NEAR);
+		PIX_EVENT(SE_SUN_NEAR);
 #endif
-
-	if (cascade_ind == 0)
-		Target->accum_direct_cascade(dsgraph.cmd_list, SE_SUN_NEAR, cascade.xform, cascade.xform,
-		                             cascade.bias);
+		Target->accum_direct_cascade(cmd_list, SE_SUN_NEAR, cascade.xform, cascade.xform, cascade.bias);
+	}
 	else if (cascade_ind < m_sun_cascades.size() - 1)
-		Target->accum_direct_cascade(dsgraph.cmd_list, SE_SUN_MIDDLE, cascade.xform,
-		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
-	else
-		Target->accum_direct_cascade(dsgraph.cmd_list, SE_SUN_FAR, cascade.xform,
-		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
-
-	// Restore XForms
-	dsgraph.cmd_list.set_xform_world(Fidentity);
-	dsgraph.cmd_list.set_xform_view(Device.mView);
-	dsgraph.cmd_list.set_xform_project(Device.mProject);
+	{
+#if defined(USE_DX10) || defined(USE_DX11)
+		PIX_EVENT(SE_SUN_MIDDLE);
 #endif
+		Target->accum_direct_cascade(cmd_list, SE_SUN_MIDDLE, cascade.xform,
+		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
+	}
+	else
+	{
+#if defined(USE_DX10) || defined(USE_DX11)
+		PIX_EVENT(SE_SUN_FAR);
+#endif
+		Target->accum_direct_cascade(cmd_list, SE_SUN_FAR, cascade.xform,
+		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
+	}
 }
