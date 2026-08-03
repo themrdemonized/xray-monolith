@@ -185,6 +185,7 @@ void CRender::create()
 
 	// hardware
 	o.smapsize = 2048;
+	o.support_rt_arrays = false;
 	o.mrt = (HW.Caps.raster.dwMRT_count >= 3);
 	o.mrtmixdepth = (HW.Caps.raster.b_MRT_mixdepth);
 
