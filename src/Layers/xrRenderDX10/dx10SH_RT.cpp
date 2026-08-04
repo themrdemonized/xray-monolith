@@ -210,7 +210,8 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 			}
 			CHK_DX(HW.pDevice->CreateDepthStencilView(pSurface, &ViewDesc, &dsv_per_slice[idx]));
 		}
-		set_slice_write(-1);
+		for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+			set_slice_write(context_id, -1);
 #else
 		CHK_DX(HW.pDevice->CreateDepthStencilView( pSurface, &ViewDesc, &pZRT));
 #endif
@@ -249,6 +250,7 @@ void CRT::destroy()
 		_RELEASE(dsv);
 	dsv_per_slice.clear();
 	_RELEASE(dsv_all);
+	ZeroMemory(pZRTContexts, sizeof(pZRTContexts));
 	pZRT = NULL;
 #else
 	_RELEASE(pZRT);
@@ -283,20 +285,31 @@ void CRT::set_slice_read(int slice)
 	pTexture->set_slice(slice);
 }
 
-void CRT::set_slice_write(int slice)
+void CRT::set_slice_write(u32 context_id, int slice)
 {
+	VERIFY(context_id < RenderContext::ContextCount);
 	VERIFY(slice < 0 || u32(slice) < n_slices);
 	if (slice < 0)
 	{
 		VERIFY(dsv_all);
-		pZRT = dsv_all;
+		pZRTContexts[context_id] = dsv_all;
 	}
 	else
 	{
 		VERIFY(u32(slice) < dsv_per_slice.size());
 		VERIFY(dsv_per_slice[slice]);
-		pZRT = dsv_per_slice[slice];
+		pZRTContexts[context_id] = dsv_per_slice[slice];
 	}
+
+	// Legacy immediate-only paths still use pZRT directly.
+	if (context_id == CHW::IMM_CTX_ID)
+		pZRT = pZRTContexts[context_id];
+}
+
+ID3DDepthStencilView* CRT::get_ZB(u32 context_id) const
+{
+	VERIFY(context_id < RenderContext::ContextCount);
+	return pZRTContexts[context_id];
 }
 
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)

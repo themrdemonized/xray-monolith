@@ -62,6 +62,7 @@ R_constant* R_constant_table::get(LPCSTR S)
 R_constant* R_constant_table::get(shared_str& S)
 {
 	PROF_EVENT("R_constant_table::get shared_str");
+	xrCriticalSectionGuard lock(render_lock);
 	// demonized: use lower_bound for shared_str search, sorted by pointer
     static auto sortFunc = [](const ref_constant& C, const shared_str& S) noexcept { return C->name < S; };
     auto it = std::lower_bound(table.begin(), table.end(), S, sortFunc);
@@ -217,6 +218,8 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 /// !!!!!!!!FIX THIS FOR DX11!!!!!!!!!
 void R_constant_table::merge(R_constant_table* T)
 {
+	xrCriticalSectionGuard lock(render_lock);
+
 	if (0 == T) return;
 
 	// Real merge
@@ -286,6 +289,8 @@ void R_constant_table::merge(R_constant_table* T)
 
 void R_constant_table::clear()
 {
+	xrCriticalSectionGuard lock(render_lock);
+
 	//.
 	for (u32 it = 0; it < table.size(); it++)
 		table[it] = 0; //.g_constant_allocator.destroy(table[it]);
@@ -302,6 +307,8 @@ void R_constant_table::clear()
 
 BOOL R_constant_table::equal(R_constant_table& C)
 {
+	xrCriticalSectionGuard lock(render_lock);
+
 	if (table.size() != C.table.size()) return FALSE;
 	u32 size = table.size();
 	for (u32 it = 0; it < size; it++)

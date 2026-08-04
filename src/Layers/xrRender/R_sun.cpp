@@ -120,11 +120,21 @@ void CRender::render_sun_cascades()
 	VERIFY(m_sun_pending);
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
-	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+	const auto render_cascade = [this](u32 cascade_ind)
 	{
 		render_sun_cascade(cascade_ind);
 		if (!o.support_rt_arrays)
 			accumulate_cascade(cascade_ind);
+	};
+
+#if RENDER == R_R4
+	if (o.mt_render && o.support_rt_arrays)
+		xr_parallel_for<u32>(0, u32(m_sun_cascades.size()), render_cascade);
+	else
+#endif
+	{
+		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+			render_cascade(cascade_ind);
 	}
 }
 
@@ -180,7 +190,6 @@ void CRender::flush_sun_cascades()
 			accumulate_cascade(cascade_ind);
 	}
 
-	end_smap_pass();
 #endif
 
 	cmd_list.set_xform_world(Fidentity);
@@ -194,6 +203,7 @@ void CRender::begin_smap_pass(u32 cascade_ind, bool translucent_shadows)
 	VERIFY(cascade_ind < light::DirectionalDataCount);
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 	CBackend& cmd_list = dsgraph.cmd_list;
+	VERIFY(cmd_list.context_id == cascade_ind);
 
 	if (translucent_shadows)
 	{
@@ -204,18 +214,13 @@ void CRender::begin_smap_pass(u32 cascade_ind, bool translucent_shadows)
 	}
 	else
 	{
-		Target->rt_smap_depth->set_slice_write(cascade_ind);
-		Target->u_setrt(cmd_list, Target->rt_smap_surf, NULL, NULL, Target->rt_smap_depth->pZRT);
-		cmd_list.ClearZB(Target->rt_smap_depth->pZRT, 1.0f);
+		Target->rt_smap_depth->set_slice_write(cmd_list.context_id, cascade_ind);
+		ID3DDepthStencilView* const zb = Target->rt_smap_depth->get_ZB(cmd_list.context_id);
+		Target->u_setrt(cmd_list, Target->rt_smap_surf, NULL, NULL, zb);
+		cmd_list.ClearZB(zb, 1.0f);
 		RImplementation.rmNormal(cmd_list);
 		cmd_list.set_Stencil(FALSE);
 	}
-}
-
-void CRender::end_smap_pass()
-{
-	Target->rt_smap_depth->set_slice_read(-1);
-	Target->rt_smap_depth->set_slice_write(-1);
 }
 #endif
 
@@ -455,14 +460,6 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 
 	CBackend& cmd_list = RImplementation.get_imm_command_list();
 
-#if defined(USE_DX10) || defined(USE_DX11)
-	if (cascade_ind == SE_SUN_NEAR && Target->use_minmax_sm_this_frame())
-	{
-		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
-		Target->create_minmax_SM(cmd_list);
-	}
-#endif
-
 	CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
 	VERIFY(context_id != CDSGraphManagerPool::ContextInvalid);
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
@@ -480,6 +477,15 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 
 #if RENDER == R_R4
 	Target->rt_smap_depth->set_slice_read(cascade_ind);
+#endif
+
+#if defined(USE_DX10) || defined(USE_DX11)
+	// Min/max generation is immediate-only and must observe the submitted near slice.
+	if (cascade_ind == SE_SUN_NEAR && Target->use_minmax_sm_this_frame())
+	{
+		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
+		Target->create_minmax_SM(cmd_list);
+	}
 #endif
 
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];

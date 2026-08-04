@@ -2,6 +2,10 @@
 #define SH_RT_H
 #pragma once
 
+#ifdef USE_DX11
+#include "render_context_defs.h"
+#endif
+
 //////////////////////////////////////////////////////////////////////////
 class CRT : public xr_resource_named
 {
@@ -19,16 +23,19 @@ public:
 	IC BOOL valid() { return !!pTexture; }
 #ifdef USE_DX11
 	void set_slice_read(int slice);
-	void set_slice_write(int slice);
+	void set_slice_write(u32 context_id, int slice);
+	ID3DDepthStencilView* get_ZB(u32 context_id) const;
 #endif
 
 public:
 	ID3DTexture2D* pSurface;
 	ID3DRenderTargetView* pRT;
 #if defined(USE_DX10) || defined(USE_DX11)
+	// DX11 compatibility alias for legacy immediate-context call sites.
 	ID3DDepthStencilView*	pZRT;
 
 #ifdef USE_DX11
+	ID3DDepthStencilView* pZRTContexts[RenderContext::ContextCount]{};
 	ID3DDepthStencilView* dsv_all;
 	xr_vector<ID3DDepthStencilView*> dsv_per_slice;
 	ID3D11UnorderedAccessView*	pUAView;
