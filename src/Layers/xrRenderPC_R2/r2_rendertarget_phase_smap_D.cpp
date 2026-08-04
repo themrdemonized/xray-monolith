@@ -11,10 +11,10 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 	{
 		// optimized clear
 		D3DRECT R;
-		R.x1 = L->X.D[0].minX;
-		R.x2 = L->X.D[0].maxX;
-		R.y1 = L->X.D[0].minY;
-		R.y2 = L->X.D[0].maxY;
+		R.x1 = L->X.D[sub_phase].minX;
+		R.x2 = L->X.D[sub_phase].maxX;
+		R.y1 = L->X.D[sub_phase].minY;
+		R.y2 = L->X.D[sub_phase].maxY;
 		CHK_DX(HW.pDevice->Clear( 1L, &R, D3DCLEAR_ZBUFFER, 0xFFFFFFFF, 1.0f, 0L));
 	}
 	else

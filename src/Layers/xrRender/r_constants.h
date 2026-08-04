@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../xrcore/xr_resource.h"
+#include "../../xrCore/xrSyncronize.h"
 
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -205,6 +206,13 @@ public:
 #	endif
 #endif	//	USE_DX10
 private:
+	// Temporary stabilization until every backend owns an immutable constant table.
+#ifdef PROFILE_CRITICAL_SECTIONS
+	xrCriticalSection render_lock{"R_constant_table"};
+#else
+	xrCriticalSection render_lock;
+#endif
+
 	void fatal(LPCSTR s);
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -213,7 +221,8 @@ private:
 #endif	//	USE_DX10
 
 public:
-	//R_constant_table() = default;
+	R_constant_table() = default;
+	R_constant_table(const R_constant_table& other) : xr_resource_flagged(other) { _copy(other); }
 	~R_constant_table();
 
 	//R_constant_table& operator=(const R_constant& Other) = delete;

@@ -8,14 +8,21 @@ void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 	CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
 	*/
 
-	cmd_list.ClearZB(rt_smap_depth->pZRT, 1.0f);
+	// Spot shadow rendering starts from a known D3D state. ClearState bypasses
+	// CBackend, so invalidate its mirrors before recording the next light.
+	HW.get_context(CHW::IMM_CTX_ID)->ClearState();
+	cmd_list.Invalidate();
+	cmd_list.ClearZB(rt_smap_depth->get_ZB(cmd_list.context_id), 1.0f);
 }
 
 void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 {
+	rt_smap_depth->set_slice_write(cmd_list.context_id, 0); // Shadowed lights currently share slice 0.
+
 	// Targets + viewport
 	//	TODO: DX10: CHeck if we don't need old-style SMAP
-	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pZRT);
+	if (RImplementation.o.HW_smap)
+		u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->get_ZB(cmd_list.context_id));
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");

@@ -182,10 +182,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 
 #ifdef USE_DX11
 		if (!LP.v_shadowed.empty())
-		{
 			Target->rt_smap_depth->set_slice_read(0);
-			Target->rt_smap_depth->set_slice_write(0); // Serial shadowed lights share slice 0.
-		}
 #endif
 
 		//////////////////////////////////////////////////////////////////////////

@@ -488,7 +488,7 @@ Local result:
 
 ### 11. `e7cf2d7ad`, `4502a7b92`, `dfb964679` - Parallel Cascade Stabilization
 
-Status: not implemented locally.
+Status: complete locally (source validation only; compilation intentionally left to the user).
 
 Upstream change:
 
@@ -511,14 +511,29 @@ Local action:
 - verify context release/submission order:
   - worker records shadow map
   - worker command list submitted
-  - immediate context invalidated/restored
-  - immediate accumulates cascade
-  - context released
+  - immediate context invalidated
+  - submitted worker context released
+  - immediate generates near min/max data and accumulates the cascade
 
 Decision for these commits:
 
-- follow after a serial validation point
-- keep a cvar or compile guard to disable parallel cascade draw quickly during testing
+- followed after the serial deferred-context validation point
+- `r2_mt_render` remains the runtime gate for parallel cascade recording; RT-array support is also required
+
+Local result:
+
+- R4 sun cascade recording uses `xr_parallel_for` when `r2_mt_render 1` and RT arrays are supported; the serial path remains active for `r2_mt_render 0` and for R2/R3.
+- Shadow depth-slice selection is stored per D3D backend context. Worker sun/rain paths and shadow-light setup resolve the DSV through `cmd_list.context_id`.
+- `CRT::pZRT` is retained as an immediate-context compatibility alias for legacy immediate-only render-target call sites. Worker paths never mutate or consume this alias.
+- Shadowed-light rendering resets the immediate D3D state and invalidates the matching backend cache before continuing, corresponding to `e7cf2d7ad`.
+- The global shadow-light slice write was removed from `render_lights`; `phase_smap_spot` now selects slice 0 for its own command context.
+- The temporary upstream constant-table lock was ported with an owned `xrCriticalSection` and copy-safe construction. It can be removed once constant tables are immutable or fully backend-owned.
+- Sun command lists are submitted and the immediate backend is invalidated before min/max generation or cascade accumulation. Near-cascade min/max generation remains immediate-only and now explicitly reads the submitted near slice.
+- The final `set_slice_read(-1)` / `set_slice_write(-1)` cleanup was removed because context-local write selection is overwritten by the next pass and must not race across workers.
+- The R2 near-cascade clear rectangle now indexes `L->X.D[sub_phase]`, corresponding to `dfb964679`.
+- `dx10State` already had a non-`explicit` constructor, and R4 target height already used `cmd_list.context_id`; no additional local changes were needed for those cleanup hunks.
+- Context release remains in cascade accumulation after submission. The upstream `cleanup_contexts()` relocation has no direct call-site equivalent here: worker leases are released explicitly, graph storage is cleared when a context is leased again, and end-of-frame backend-state cleanup is already centralized in `CDSGraphManagerPool::on_frame_end()`.
+- `git diff --check` passes. The project was not compiled per the standing request.
 
 ### 12. `ad4cbc9b5` and `01b770350` - `set_pass_targets` and Stabilization
 
