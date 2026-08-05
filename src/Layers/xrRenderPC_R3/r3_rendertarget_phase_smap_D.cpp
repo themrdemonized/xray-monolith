@@ -4,7 +4,7 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 {
 	//	TODO: DX10: Check thst we will never need old SMap implementation
 	// Targets
-	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pZRT);
+	if (RImplementation.o.HW_smap) cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");
@@ -30,9 +30,7 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 	cmd_list.ClearZB(rt_smap_depth->pZRT, 1.0f);
 
 	//	Prepare viewport for shadow map rendering
-	if (sub_phase != SE_SUN_RAIN_SMAP)
-		RImplementation.rmNormal(cmd_list);
-	else
+	if (sub_phase == SE_SUN_RAIN_SMAP)
 	{
 		D3D_VIEWPORT VP = {
 			(float)L->X.D[0].minX, (float)L->X.D[0].minY,

@@ -2,20 +2,22 @@
 
 void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 {
-	(void)cmd_list;
-
-	/*
-	if (RImplementation.b_HW_smap)		u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_depth->pRT);
-	else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_ZB);
-	CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
-	*/
+	cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr,
+		RImplementation.o.HW_smap ? rt_smap_depth : ref_rt{});
+	IDirect3DSurface9* const depth_target = RImplementation.o.HW_smap ? rt_smap_depth->pRT : rt_smap_ZB;
+	if (!RImplementation.o.HW_smap)
+		cmd_list.set_ZB(depth_target);
+	CHK_DX(HW.pDevice->Clear(0L, nullptr, D3DCLEAR_ZBUFFER, 0xffffffff, 1.0f, 0L));
 }
 
 void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 {
 	// Targets + viewport
-	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pRT);
-	else u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_ZB);
+	cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr,
+		RImplementation.o.HW_smap ? rt_smap_depth : ref_rt{});
+	IDirect3DSurface9* const depth_target = RImplementation.o.HW_smap ? rt_smap_depth->pRT : rt_smap_ZB;
+	if (!RImplementation.o.HW_smap)
+		cmd_list.set_ZB(depth_target);
 	D3DVIEWPORT9 VP = {L->X.S.posX, L->X.S.posY, L->X.S.size, L->X.S.size, 0, 1};
 	cmd_list.SetViewport(VP);
 
@@ -25,7 +27,7 @@ void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 	// no transparency
 #pragma todo("can optimize for multi-lights covering more than say 50%...")
 	if (RImplementation.o.HW_smap) cmd_list.set_ColorWriteEnable(FALSE);
-	CHK_DX(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER, 0xffffffff, 1.0f, 0L));
+	CHK_DX(HW.pDevice->Clear(0L, nullptr, D3DCLEAR_ZBUFFER, 0xffffffff, 1.0f, 0L));
 }
 
 void CRenderTarget::phase_smap_spot_tsh(CBackend& cmd_list, light* L)
