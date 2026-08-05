@@ -74,6 +74,7 @@ void R_occlusion::occq_stats()
 u32 R_occlusion::occq_begin(u32& ID)
 {
 	PROF_EVENT("R_occlusion::occq_begin");
+	xrCriticalSectionGuard guard(render_lock);
 	if (!enabled) return 0;
 
 	//	Igor: prevent release crash if we issue too many queries
@@ -122,6 +123,7 @@ u32 R_occlusion::occq_begin(u32& ID)
 void R_occlusion::occq_end(u32& ID)
 {
 	PROF_EVENT("R_occlusion::occq_end");
+	xrCriticalSectionGuard guard(render_lock);
 	if (!enabled) return;
 
 	//	Igor: prevent release crash if we issue too many queries
@@ -135,6 +137,7 @@ void R_occlusion::occq_end(u32& ID)
 R_occlusion::occq_result R_occlusion::occq_get(u32& ID)
 {
 	PROF_EVENT("R_occlusion::occq_get");
+	xrCriticalSectionGuard guard(render_lock);
 	if (!enabled) return 0xffffffff;
 
 	//	Igor: prevent release crash if we issue too many queries
