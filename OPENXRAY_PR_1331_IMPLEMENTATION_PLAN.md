@@ -572,7 +572,7 @@ Decision for these commits:
 
 ### 13. `9ccf11e25` - Occlusion Query Locking
 
-Status: not implemented locally.
+Status: complete locally.
 
 Upstream change:
 
@@ -582,16 +582,19 @@ Local relevance:
 
 - relevant because query management may be touched from multiple render/task paths after command-list work
 
-Local action:
+Local result:
 
-- add a small lock to local `R_occlusion`
-- guard query pool mutation and result access
-- keep actual query API calls on immediate context
+- Added an owned `xrCriticalSection` to `R_occlusion`.
+- `occq_begin`, `occq_end`, and `occq_get` now hold an `xrCriticalSectionGuard` across query-handle validation, query API access, and pool/used/free-ID bookkeeping.
+- The lock in `occq_get` intentionally remains held during the bounded GPU-result wait, matching upstream and preventing another thread from recycling the same query while its result is pending.
+- The recovery path in `occq_begin` can still call `occq_destroy` and `occq_create` safely because those helpers do not acquire the same lock recursively.
+- `occq_create` and `occq_destroy` remain lifecycle operations expected to run while rendering is stopped. `occq_refresh` and `occq_stats` have no local callers and were left unchanged, matching the upstream commit scope.
+- Query API routing is otherwise unchanged; this phase only serializes management of the shared query containers and handles.
+- Static call-site checks and `git diff --check` pass. The project was not compiled per the standing request.
 
 Decision for this commit:
 
-- follow
-- keep lock scope tight
+- ported using the repository-native `xrCriticalSection` / `xrCriticalSectionGuard` pair
 
 ### 14. `8beba3c7c` and `bd7808b7f` - Style and Old Cascade Alignment
 
