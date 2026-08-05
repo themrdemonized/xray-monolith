@@ -48,6 +48,27 @@ IC void CBackend::set_ZB(ID3DDepthStencilView* ZB)
 	}
 }
 
+IC void CBackend::set_pass_targets(const ref_rt& mrt0, const ref_rt& mrt1, const ref_rt& mrt2, const ref_rt& zb)
+{
+	VERIFY(mrt0 || zb);
+	const ref_rt& dimensions = mrt0 ? mrt0 : zb;
+	curr_rt_width = dimensions->dwWidth;
+	curr_rt_height = dimensions->dwHeight;
+
+	set_RT(mrt0 ? mrt0->pRT : nullptr, 0);
+	set_RT(mrt1 ? mrt1->pRT : nullptr, 1);
+	set_RT(mrt2 ? mrt2->pRT : nullptr, 2);
+#ifdef USE_DX11
+	set_ZB(zb ? zb->get_ZB(context_id) : nullptr);
+#else
+	set_ZB(zb ? zb->pZRT : nullptr);
+#endif
+
+	const D3D_VIEWPORT viewport = {0.f, 0.f, static_cast<float>(curr_rt_width),
+		static_cast<float>(curr_rt_height), 0.f, 1.f};
+	SetViewport(viewport);
+}
+
 IC void CBackend::ClearRT(ID3DRenderTargetView* rt, const Fcolor& color)
 {
 	HW.get_context(context_id)->ClearRenderTargetView(rt, reinterpret_cast<const FLOAT*>(&color));

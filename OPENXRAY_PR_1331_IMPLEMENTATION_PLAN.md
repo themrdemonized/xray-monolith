@@ -60,7 +60,7 @@ OpenXRay converts the renderer from "one global backend cache plus CPU dsgraph c
 - R4 creates one DX11 immediate context plus several deferred contexts.
 - Backend runtime calls use `HW.get_context(context_id)` instead of direct `HW.pContext`.
 - Render target, state-manager, constant-buffer, texture, and RT/DS helpers become context-aware.
-- Sun and rain shadow-map render phases can record into worker command lists and submit to the immediate context before accumulation.
+- Sun and rain shadow-map render phases can record into worker command lists. Sun accumulation is appended to each cascade command list before submission; rain retains its established submission boundary.
 - Several late commits stabilize old renderers, CSM fallback, occlusion queries, resource reference counting, and shader constant initialization.
 
 ## Do We Need This PR?
@@ -360,8 +360,8 @@ Local action:
   - perform rain accumulation/draw on immediate command list
 - sun:
   - record each cascade into its own worker command list
-  - submit before cascade accumulation
-  - keep final `accum_direct_cascade` on immediate command list
+  - initially submit before cascade accumulation during worker enablement
+  - move `accum_direct_cascade` onto the cascade command list in Phase 12 before final submission
 - keep `r2_mt_render` visible only for R4
 
 Decision for this commit:
@@ -479,11 +479,11 @@ Local result:
 - Replaced dynamically sized sun-cascade vectors with fixed-size `xr_array` storage based on `light::DirectionalDataCount`.
 - Consolidated cascade accumulation in `CRender::accumulate_cascade()`.
 - R2/R3 now render one cascade into their single shadow map, release/invalidate the graph context, and accumulate that cascade immediately through the immediate backend before rendering the next cascade.
-- R4 retains the array path: all cascades record into separate slices first, then each deferred command list is submitted and accumulated through the immediate backend.
+- R4 retains the array path: all cascades record into separate slices first. Phase 10 initially submitted before immediate accumulation; Phase 12 later appends accumulation to each deferred command list before its single submission.
 - Old-renderer `phase_smap_direct*` calls now receive the actual cascade index instead of always receiving `SE_SUN_FAR`.
 - Min/max shadow-map generation is restricted to `SE_SUN_NEAR`, matching upstream instead of repeating for every fallback cascade.
 - `r2_mt_render` remains exposed and effective only for R4.
-- The local explicit `RCache.Invalidate()` behavior is preserved through immediate-backend invalidation before accumulation because graph rendering/submission changes device state outside that backend cache.
+- The local explicit `RCache.Invalidate()` behavior is preserved. Phase 12 performs the immediate-backend invalidation after the cascade submissions because graph execution changes device state outside that backend cache.
 - Compilation was intentionally not run per user request.
 
 ### 11. `e7cf2d7ad`, `4502a7b92`, `dfb964679` - Parallel Cascade Stabilization
@@ -528,7 +528,7 @@ Local result:
 - Shadowed-light rendering resets the immediate D3D state and invalidates the matching backend cache before continuing, corresponding to `e7cf2d7ad`.
 - The global shadow-light slice write was removed from `render_lights`; `phase_smap_spot` now selects slice 0 for its own command context.
 - The temporary upstream constant-table lock was ported with an owned `xrCriticalSection` and copy-safe construction. It can be removed once constant tables are immutable or fully backend-owned.
-- Sun command lists are submitted and the immediate backend is invalidated before min/max generation or cascade accumulation. Near-cascade min/max generation remains immediate-only and now explicitly reads the submitted near slice.
+- Phase 11 submitted sun command lists before immediate min/max generation and cascade accumulation. Phase 12 supersedes that temporary boundary: both operations are now appended to the owning cascade backend before its single submission.
 - The final `set_slice_read(-1)` / `set_slice_write(-1)` cleanup was removed because context-local write selection is overwritten by the next pass and must not race across workers.
 - The R2 near-cascade clear rectangle now indexes `L->X.D[sub_phase]`, corresponding to `dfb964679`.
 - `dx10State` already had a non-`explicit` constructor, and R4 target height already used `cmd_list.context_id`; no additional local changes were needed for those cleanup hunks.
@@ -537,7 +537,7 @@ Local result:
 
 ### 12. `ad4cbc9b5` and `01b770350` - `set_pass_targets` and Stabilization
 
-Status: not implemented locally.
+Status: complete locally.
 
 Upstream change:
 
@@ -551,17 +551,24 @@ Local relevance:
 - highly useful once `CBackend` is command-list-owned
 - our target size queries and render target state are still global-ish in many places
 
-Local action:
+Local result:
 
-- add `curr_rt_width` and `curr_rt_height` to `CBackend`
-- implement `set_pass_targets` for DX9/DX10/DX11 as appropriate
-- update `CRenderTarget::u_setrt` to delegate to the command list where possible
-- update code that reads target width/height during parallel phases to use the command list or target accessor that accepts `CBackend&`
+- Added `curr_rt_width`, `curr_rt_height`, and `CBackend::set_pass_targets` for DX9 and the shared DX10/DX11 backend runtime.
+- `set_pass_targets` derives dimensions from the primary color target, or the depth target when no color target is present, binds up to three color targets plus depth, and establishes the full-target viewport on the same backend.
+- DX11 depth binding resolves the DSV through `cmd_list.context_id`; it does not use the immediate-context compatibility alias.
+- R2/R3/R4 spot shadow setup, R3/R4 direct shadow setup, R4 rain setup, and R4 sun cascade setup now use the helper. Atlas and rain passes still apply their custom viewport after the full-target viewport.
+- R2 retains direct `IDirect3DDevice9::Clear` calls because this codebase has no DX9 implementation of `CBackend::ClearZB`; target binding and viewport ownership still go through the backend helper.
+- The broad `CRenderTarget::u_setrt` API was not rewritten. Upstream only introduces `set_pass_targets` at the shadow-pass call sites in this commit, and legacy immediate passes still depend on the existing overloads.
+- R4 min/max generation and direct cascade accumulation now record on the same cascade backend as shadow rendering. The command list is submitted once after accumulation, then its graph lease is released.
+- The immediate backend is invalidated once after all cascade submissions before restoring world/view/project transforms.
+- R2/R3 retain their existing immediate accumulation path.
+- Existing R4 spot-light `ClearState` and backend invalidation ordering is preserved before target binding; this is a local safety requirement established during earlier stabilization.
+- The existing MSAA accumulator workaround still performs one immediate `OMSetRenderTargets` call while the first cascade backend is being recorded. This matches the upstream state at `01b770350` (including its context-routing TODO) and is left for a later focused cleanup.
+- Static signature/call-site checks and `git diff --check` pass. The project was not compiled per the standing request.
 
 Decision for these commits:
 
-- port after explicit command-list routing
-- use it to simplify later R4 sun/rain code
+- ported with local DX9 clear handling and the existing R4 state-reset safeguards preserved
 
 ### 13. `9ccf11e25` - Occlusion Query Locking
 
@@ -676,7 +683,7 @@ Completion criteria:
 
 - serial explicit-command-list sun/rain path is stable
 - R4 `mt_render` can record rain and sun cascade shadow maps into worker command lists
-- command lists submit before immediate accumulation
+- sun command lists submit after command-list-owned accumulation; immediate state is invalidated before subsequent immediate rendering
 - RT array path is used only when supported
 - old renderers use fallback CSM behavior
 

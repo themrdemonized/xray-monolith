@@ -2,12 +2,7 @@
 
 void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 {
-	/*
-	if (RImplementation.b_HW_smap)		u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_depth->pRT);
-	else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_d_ZB);
-	CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xffffffff,	1.0f, 0L));
-	*/
-
+	cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
 	cmd_list.ClearZB(rt_smap_depth->pZRT, 1.0f);
 }
 
@@ -15,7 +10,7 @@ void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 {
 	// Targets + viewport
 	//	TODO: DX10: CHeck if we don't need old-style SMAP
-	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pZRT);
+	if (RImplementation.o.HW_smap) cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");

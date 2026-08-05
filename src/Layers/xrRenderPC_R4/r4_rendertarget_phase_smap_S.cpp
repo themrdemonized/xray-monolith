@@ -12,6 +12,8 @@ void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 	// CBackend, so invalidate its mirrors before recording the next light.
 	HW.get_context(CHW::IMM_CTX_ID)->ClearState();
 	cmd_list.Invalidate();
+	rt_smap_depth->set_slice_write(cmd_list.context_id, 0);
+	cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
 	cmd_list.ClearZB(rt_smap_depth->get_ZB(cmd_list.context_id), 1.0f);
 }
 
@@ -22,7 +24,7 @@ void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 	// Targets + viewport
 	//	TODO: DX10: CHeck if we don't need old-style SMAP
 	if (RImplementation.o.HW_smap)
-		u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->get_ZB(cmd_list.context_id));
+		cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");
