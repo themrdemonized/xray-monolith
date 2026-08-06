@@ -598,7 +598,7 @@ Decision for this commit:
 
 ### 14. `8beba3c7c` and `bd7808b7f` - Style and Old Cascade Alignment
 
-Status: mostly audit-only.
+Status: complete locally.
 
 Upstream change:
 
@@ -607,18 +607,23 @@ Upstream change:
 
 Local relevance:
 
-- style commit should not be ported mechanically
-- old cascade code is only relevant if we later introduce `oldshadowcascades`
+- `8beba3c7c` is mechanical reference-style churn; its only non-whitespace addition is an upstream target-size TODO already superseded by this port's command-list-aware target API
+- the dedicated upstream `render_sun_old` path and `oldshadowcascades` option do not exist locally; R2 uses the shared cascade implementation
+- two R2 compatibility helpers still contained behavior addressed by `bd7808b7f`
 
 Local action:
 
 - skip pure style churn
-- audit old-cascade references only if local optional old sun path exists
+- use `X.D[sub_phase]` rather than cascade zero in R2 `accum_direct`
+- route R2 `phase_smap_direct` target setup through `CBackend::set_pass_targets`, retaining explicit `set_ZB` for the raw non-HW DX9 depth surface
+- keep the unified local sun lifecycle unchanged; its non-array R2/R3 fallback already renders and accumulates each cascade in order
 
 Decision for these commits:
 
 - do not port style churn
-- skip old cascade alignment unless old cascade mode is added
+- port the two applicable R2 cascade/target alignments
+- skip the unavailable `render_sun_old` lifecycle hunks rather than recreating a retired parallel implementation
+- project compilation remains delegated to the user; static verification only
 
 ### 15. `bc3b0feda` and `2dca91763` - Resource Refcount and Initialization Cleanup
 

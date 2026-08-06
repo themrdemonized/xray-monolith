@@ -3,8 +3,10 @@
 void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase)
 {
 	// Targets
-	if (RImplementation.o.HW_smap) u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_depth->pRT);
-	else u_setrt(cmd_list, rt_smap_surf, NULL, NULL, rt_smap_ZB);
+	cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr,
+		RImplementation.o.HW_smap ? rt_smap_depth : ref_rt{});
+	if (!RImplementation.o.HW_smap)
+		cmd_list.set_ZB(rt_smap_ZB);
 
 	// Clear
 	if (SE_SUN_NEAR == sub_phase)
