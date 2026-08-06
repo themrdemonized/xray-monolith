@@ -206,13 +206,6 @@ public:
 #	endif
 #endif	//	USE_DX10
 private:
-	// Temporary stabilization until every backend owns an immutable constant table.
-#ifdef PROFILE_CRITICAL_SECTIONS
-	xrCriticalSection render_lock{"R_constant_table"};
-#else
-	xrCriticalSection render_lock;
-#endif
-
 	void fatal(LPCSTR s);
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -231,8 +224,8 @@ public:
 	void clear();
 	BOOL parse(void* desc, u32 destination);
 	void merge(R_constant_table* C);
-	R_constant* get(LPCSTR name); // slow search
-	R_constant* get(shared_str& name); // fast search
+	R_constant* get(LPCSTR name) const; // slow search
+	R_constant* get(const shared_str& name) const; // fast search
 
 	BOOL equal(R_constant_table& C);
 	BOOL equal(R_constant_table* C) { return equal(*C); }

@@ -627,7 +627,7 @@ Decision for these commits:
 
 ### 15. `bc3b0feda` and `2dca91763` - Resource Refcount and Initialization Cleanup
 
-Status: not implemented locally.
+Status: complete locally.
 
 Upstream change:
 
@@ -639,23 +639,26 @@ Upstream change:
 
 Local relevance:
 
-- resource refcounting is relevant once shader constants/resources can be accessed during worker recording
-- member initialization cleanup is low risk and useful
-- disabling broken static geo parallelism may already match our local code, but should be audited
+- the local resource count was already atomic, but still used the old `dwReference` API and lacked polymorphic base destruction
+- `CMatrix` and `CConstant` still cleared their complete object storage, which is invalid once `xr_resource` has a virtual destructor and also overwrote already-constructed base members
+- the constant-table lock added during cascade stabilization now matches the temporary lock removed by `bc3b0feda`
+- local dsgraph construction has no static-geometry `parallel_for` path to disable
 
 Local action:
 
-- inspect local `src/xrCore/xr_resource.h`
-- if it still uses non-atomic `dwReference`, port atomic `ref_count`
-- update resource-manager code from `dwReference` to `ref_count`
-- update `SH_Constant.h`, `SH_Matrix.h`, and `WaveForm.h` to use member initializers
-- verify no code still relies on zeroing entire objects with `memset`
-- audit static geometry parallel collection in dsgraph build; keep disabled unless local maps are per-worker safe
+- renamed the atomic resource counter to `ref_count` across the intrusive pointer, resource managers, and local direct users
+- retained the local relaxed increment/acquire-release decrement ordering and zero-on-copy semantics instead of copying a live intrusive count
+- restored the virtual `xr_resource` destructor and explicitly initialized local `xr_resource_flagged` members
+- replaced whole-object initialization in `CMatrix` and `CConstant` with member initializers and moved `WaveForm` defaults to its members
+- removed the temporary `R_constant_table` critical section and made lookup methods const
+- applied the upstream `i_Sampler` const-correctness and removed the unused `sbones_array` declaration
+- confirmed static geometry collection is already serial locally
 
 Decision for these commits:
 
-- follow if local resource base still matches the old model
-- keep this phase late because it is cross-cutting and easy to make noisy
+- ported with the repository's existing atomic type and memory-order policy
+- no static-geometry change was required
+- project compilation remains delegated to the user; static verification only
 
 ## Proposed Local Milestones
 
