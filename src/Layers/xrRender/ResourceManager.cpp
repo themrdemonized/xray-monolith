@@ -521,7 +521,7 @@ void CResourceManager::_DumpMemoryUsage()
 		{
 			u32 m = I->second->flags.MemoryUsage;
 			shared_str n = I->second->cName;
-			mtex.insert(mk_pair(m, mk_pair(I->second->dwReference.load(std::memory_order_relaxed), n)));
+			mtex.insert(mk_pair(m, mk_pair(I->second->ref_count.load(std::memory_order_relaxed), n)));
 		}
 	}
 
@@ -613,9 +613,9 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
       continue;
     }
-    if (tex->dwReference.load(std::memory_order_relaxed) > 1) {
+    if (tex->ref_count.load(std::memory_order_relaxed) > 1) {
 #ifdef DEBUG
-      u32 refs = tex->dwReference.load(std::memory_order_relaxed);
+      u32 refs = tex->ref_count.load(std::memory_order_relaxed);
       if (refs > 2)
         Msg("* [TexEvict] stuck: [%4d] %s", refs, tex->cName.c_str());
       skip_refs++;

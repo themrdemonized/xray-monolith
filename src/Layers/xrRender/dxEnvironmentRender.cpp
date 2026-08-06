@@ -103,13 +103,13 @@ void dxEnvDescriptorMixerRender::Copy(IEnvDescriptorMixerRender& _in)
 	dxEnvDescriptorMixerRender* other = (dxEnvDescriptorMixerRender*)&_in;
 
 	clouds_r_textures.assign(other->clouds_r_textures.begin(), other->clouds_r_textures.end());
-	clouds_r_textures.dwReference++;
+	clouds_r_textures.ref_count.fetch_add(1, std::memory_order_relaxed);
 
 	sky_r_textures.assign(other->sky_r_textures.begin(), other->sky_r_textures.end());
-	sky_r_textures.dwReference++;
+	sky_r_textures.ref_count.fetch_add(1, std::memory_order_relaxed);
 
 	sky_r_textures_env.assign(other->sky_r_textures_env.begin(), other->sky_r_textures_env.end());
-	sky_r_textures_env.dwReference++;
+	sky_r_textures_env.ref_count.fetch_add(1, std::memory_order_relaxed);
 }
 
 void dxEnvironmentRender::Copy(IEnvironmentRender& _in)
