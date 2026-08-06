@@ -538,8 +538,8 @@ void CRender::create()
 	rmNormal(RCache);
 
 	DSGraphPool.initialize();
-	DSGraphPool.on_device_create(true);
-	DSGraphPool.setup_states(true);
+	DSGraphPool.on_device_create(false);
+	DSGraphPool.setup_states(false);
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);

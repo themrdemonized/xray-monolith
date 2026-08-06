@@ -76,7 +76,7 @@ Our repo already has important preparation from PR #1317:
 - renderable locking.
 - current `mt_calculate` and `mt_render` console controls.
 
-But our repo still has the global `CBackend RCache` in `src/Layers/xrRender/R_Backend.cpp` / `R_Backend.h`, and many paths still call `HW.pContext` directly. That means the actual command-list recording part is not complete yet.
+At the start of this port, our repo still had the global `CBackend RCache` in `src/Layers/xrRender/R_Backend.cpp` / `R_Backend.h`, and many paths still called `HW.pContext` directly. The completed port removes that limitation.
 
 Recommended scope:
 
@@ -158,7 +158,7 @@ Upstream change:
 Local relevance:
 
 - directly relevant for R4 only
-- local code still has many direct `HW.pContext` calls in R4 and shared DX11 code
+- the pre-port code had many direct `HW.pContext` calls in R4 and shared DX11 code
 - DX10/R3 must not be accidentally pulled into DX11 deferred-context behavior
 
 Local action:
@@ -327,7 +327,7 @@ Decision for this commit:
 
 - implement after command-list routing compiles
 - use it to verify worker contexts in GPU captures
-- local R4 annotations currently use the immediate-context `HW.pAnnotation`; deferred-context annotations remain no-op until per-context annotation storage is added with real command-list submission
+- final state: annotations are backend-owned and queried from each backend's mapped DX11 context, including deferred sun/rain contexts
 - note: upstream `7af402afa` changes `dxPixEventWrapper` to call `CBackend::gpu_mark_begin/end`, but those methods are actually introduced later by `509c1bf70`; local port pulled a guarded implementation forward so this phase compiles independently
 
 ### 7. `509c1bf70` - Parallel Sun and Rain Recording
@@ -671,7 +671,7 @@ Completion criteria:
 - no global `CBackend RCache` instance remains
 - immediate `RCache` macro/function resolves to immediate context `cmd_list`
 - graph contexts own backend state
-- all command-list lifetime hooks run from `dxRenderDeviceRender`
+- immediate backend creation/setup runs through `dxRenderDeviceRender`; worker backend creation/setup and non-R1 teardown run exactly once through `CDSGraphManagerPool`
 - R1/R2/R3/R4 still render with no parallel draw enabled
 
 ### Milestone B - R4 Deferred Context Infrastructure
@@ -745,7 +745,7 @@ Expected end state:
 - no real global backend instance
 - only intentional immediate-context compatibility remains
 - direct `HW.pContext` usage is rare and documented
-- R4 command-list paths are behind runtime `mt_render`
+- R4 sun/rain always record and submit deferred command lists; runtime `mt_render` controls whether recording runs on worker threads
 - non-R4 renderers do not allocate deferred contexts
 
 ## Risk Notes
@@ -768,3 +768,25 @@ The PR #1331 port is complete when:
 - RT/DS arrays are correctly guarded and used for R4 CSM
 - resource/query/thread-safety stabilization commits are either ported or explicitly judged not applicable
 - image remains stable across sun, rain, HUD, MSAA, level reload, and game exit testing
+
+## Final Acceptance Audit
+
+Static source audit completed on 2026-08-06 against OpenXRay merge commit `dfa2bdc3fe34f3e000468b6adaed2fe919244c6b`.
+
+- Milestones A-D meet their source-level completion criteria.
+- `RCache` resolves to the immediate graph backend; no global `CBackend RCache` object remains.
+- R4 owns one immediate and four deferred DX11 contexts with an explicit graph-to-DX11 context mapping.
+- Sun and rain use deferred command lists in serial mode and worker-thread recording when `r2_mt_render` is enabled.
+- R2/R3 retain immediate-context behavior and do not allocate DX11 deferred contexts.
+- Backend creation/setup now initializes the immediate backend through `dxRenderDeviceRender` and worker backends through `CDSGraphManagerPool`, avoiding duplicate initialization.
+- Context-aware render-target, constant, texture, state, annotation, RT/DS array, wallmark, occlusion, and resource-lifetime changes are present.
+- The accepted residual issue is the view-dependent SSFX grass-shadow artifact with `ps_ssfx_grass_shadows.x > 0` and `r2_mt_render 1`, documented in `OPENXRAY_PR_1331_509C1BF70_SUBPLAN.md` for later investigation:
+  -  R4 worker recording has a remaining local SSFX grass-shadow artifact:
+    - trigger: `r2_mt_render 1` with `ps_ssfx_grass_shadows.x > 0`
+    - symptom: a subset of detail shadows flickers or is missing depending on camera angle; ordinary sun shadows remain stable
+    - stable controls: `r2_mt_render 0` and `ps_ssfx_grass_shadows.x == 0`
+    - `r2_mt 0` does not remove the artifact, which rules out the HOM worker path as its cause
+    - attempted HOM ordering and detail-state experiments did not resolve it and were reverted
+    - revisit after the later parallel-cascade stabilization phases; likely audit points are the local detail-only mutable render state and the camera-SSA-dependent `var_id == 0` bucket that is currently omitted during `PHASE_SMAP`
+    - OpenXRay does not contain this repo's SSFX grass-shadow extension, so this needs a local adaptation rather than a strict upstream copy
+- Compilation and final runtime coverage remain user-owned; this audit intentionally performs static checks only.
