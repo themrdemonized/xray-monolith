@@ -497,6 +497,9 @@ public:
 
 	CBackend()
 		: xforms(*this), hemi(*this), tree(*this)
+#ifdef USE_DX11
+		, LOD(*this)
+#endif
 #if defined(USE_DX10) || defined(USE_DX11)
 		, StateManager(*this)
 		, constants(*this)
