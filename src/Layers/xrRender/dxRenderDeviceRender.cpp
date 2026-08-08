@@ -77,7 +77,7 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
     _SHOW_REF("*ref -CRenderDevice::ResetTotal: DeviceREF:",HW.pDevice);
 #endif // DEBUG
 
-	Resources->reset_begin();
+	::Render->reset_begin();
 	Memory.mem_compact();
 
 #if !defined(USE_DX10) && !defined(USE_DX11)
