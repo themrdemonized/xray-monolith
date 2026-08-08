@@ -888,6 +888,9 @@ dx10ConstantBuffer* CResourceManager::_CreateConstantBuffer(ID3DShaderReflection
 		}
 	}
 
+#ifdef USE_DX11
+	pTempBuffer->m_context_id = context_id;
+#endif
 	pTempBuffer->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	constant_buffer.push_back(pTempBuffer);
 	return pTempBuffer;
@@ -907,9 +910,10 @@ void CResourceManager::_DeleteConstantBuffer(const dx10ConstantBuffer* pBuffer)
 	xrCriticalSectionGuard guard(creationGuard);
 #ifdef USE_DX11
 	if (reclaim(v_constant_buffer[context_id], pBuffer)) return;
-	// DX11 constant buffers are owned by one context table, but destruction unregisters
-	// from all context vectors to avoid storing the owner id in the buffer itself.
-	return;
+#ifndef MASTER_GOLD
+	Msg("! ERROR: Failed to find compiled constant buffer '%s' in context [%u]",
+		pBuffer->GetBufferName(), context_id);
+#endif
 #else
 	if (reclaim(v_constant_buffer, pBuffer)) return;
 	Msg("! ERROR: Failed to find compiled constant buffer");

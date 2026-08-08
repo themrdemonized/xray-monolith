@@ -10,9 +10,11 @@
 dx10ConstantBuffer::~dx10ConstantBuffer()
 {
 #ifdef USE_DX11
-	if (Device.m_pRender && DEV)
-		for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
-			DEV->_DeleteConstantBuffer(context_id, this);
+	if ((dwFlags & xr_resource_flagged::RF_REGISTERED) && Device.m_pRender && DEV)
+	{
+		VERIFY(m_context_id < RenderContext::ContextCount);
+		DEV->_DeleteConstantBuffer(m_context_id, this);
+	}
 #else
 	if (Device.m_pRender && DEV)
 		DEV->_DeleteConstantBuffer(this);
