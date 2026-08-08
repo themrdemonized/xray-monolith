@@ -10,9 +10,6 @@
 
 void CResourceManager::reset_begin()
 {
-	// destroy everything, renderer may use
-	::Render->reset_begin();
-
 	// destroy state-blocks
 	for (u32 _it = 0; _it < v_states.size(); _it++)
 	_RELEASE(v_states[_it]->state);
