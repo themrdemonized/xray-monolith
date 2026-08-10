@@ -129,12 +129,23 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 				if (desc.SampleDesc.Count <= 1)
 				{
 #ifdef USE_DX11
-					ViewDesc.ViewDimension = (desc.ArraySize > 1) ? D3D_SRV_DIMENSION_TEXTURE2DARRAY : D3D_SRV_DIMENSION_TEXTURE2D;
+					const bool isArray = desc.ArraySize > 1;
+					ViewDesc.ViewDimension = isArray ? D3D_SRV_DIMENSION_TEXTURE2DARRAY : D3D_SRV_DIMENSION_TEXTURE2D;
+					if (isArray)
+					{
+						ViewDesc.Texture2DArray.MostDetailedMip = 0;
+						ViewDesc.Texture2DArray.MipLevels = desc.MipLevels;
+					}
+					else
+					{
+						ViewDesc.Texture2D.MostDetailedMip = 0;
+						ViewDesc.Texture2D.MipLevels = desc.MipLevels;
+					}
 #else
 					ViewDesc.ViewDimension = D3D_SRV_DIMENSION_TEXTURE2D;
-#endif
 					ViewDesc.Texture2D.MostDetailedMip = 0;
 					ViewDesc.Texture2D.MipLevels = desc.MipLevels;
+#endif
 				}
 				else
 				{
@@ -170,13 +181,16 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 			else
 				srv_all = 0;
 
-			if (desc.ArraySize > 1 && !(desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE))
+			if (srv_all && !(desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE))
 			{
 				srv_per_slice.resize(desc.ArraySize);
 				for (u32 id = 0; id < desc.ArraySize; ++id)
 				{
-					ViewDesc.Texture2DArray.ArraySize = 1;
-					ViewDesc.Texture2DArray.FirstArraySlice = id;
+					if (desc.ArraySize > 1)
+					{
+						ViewDesc.Texture2DArray.ArraySize = 1;
+						ViewDesc.Texture2DArray.FirstArraySlice = id;
+					}
 					CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &srv_per_slice[id]));
 				}
 			}
