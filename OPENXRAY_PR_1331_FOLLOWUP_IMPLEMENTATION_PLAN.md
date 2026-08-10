@@ -62,7 +62,7 @@ Relevant but not required for correctness in this follow-up:
 
 Upstream commits: `481d4dc8e`, `41cd172e2`, `3a5155740`
 
-Status: pending validation; the required non-MSAA cascade behavior appears present locally.
+Status: implementation and source audit complete; runtime validation pending.
 
 Goal: prove that pooled graph reuse and R4 shadow-map arrays preserve no stale allocations, views, slices, or backend state across frames and device reset.
 
@@ -78,6 +78,16 @@ Tasks:
 - Confirm sun/rain command-list submission restores the immediate backend's readable slice and invalidates stale bindings.
 - Compare the local SRV/DSV descriptor setup with `41cd172e2`.
 - Keep full MSAA-array support optional unless a local render target actually combines `SampleCount > 1` with `n_slices > 1`.
+
+Local result:
+
+- `CDSGraphManager::clear()` calls `RGraph.clear()` with the default freeing policy, which uses `clear_and_free()` for retained render queues. Render-time queue consumption can still request the non-freeing specialization intentionally.
+- Context allocation clears the leased graph, invalidates its backend, then assigns the requested command-context ID before capture begins.
+- `CRT::reset_end()` already preserves `n_slices`, and R4 creates the sun shadow map with three slices and `SampleCount == 1` when render-target arrays are supported.
+- R4 already owns all-slices and per-slice DSVs, per-context writable DSV selection, and all-slices/per-slice SRVs for the cascade array.
+- `CTexture` now also creates a slice-0 SRV for the single-slice fallback. This matches upstream behavior and makes unconditional `set_slice_read(0)` calls valid when render-target arrays are unavailable.
+- Sun and rain submissions invalidate the immediate backend after executing deferred command lists. Sun selects the required cascade SRV before accumulation; rain explicitly restores slice 0 before recording its shadow pass.
+- Full multisampled-array SRV/DSV support from `41cd172e2` is not ported in this phase because the local sun shadow target always uses `SampleCount == 1`; no local target currently combines multiple samples with multiple slices.
 
 Validation:
 
