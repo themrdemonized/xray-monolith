@@ -174,6 +174,7 @@ BOOL ps_r2_particle_dt = FALSE;
 int ps_r2_mt_calculate = 0;
 int ps_r2_mt_calculate_lights = 0;
 int ps_r2_mt_render = 0;
+int ps_r2_mt_render_sun_task = 1;
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1215,6 +1216,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_calculate_lights", &ps_r2_mt_calculate_lights, 0, 1);
 #if RENDER == R_R4
 	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
 #endif
 
 #ifdef DEBUG
