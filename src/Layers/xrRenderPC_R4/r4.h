@@ -214,6 +214,7 @@ public:
 	xr_task_group rain_render_task;
 	bool m_sun_render_task_started = false;
 	bool m_rain_render_task_started = false;
+	xr_atomic_u32 m_main_detail_pass_completed_frame{ 0 };
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
