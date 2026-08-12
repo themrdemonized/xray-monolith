@@ -173,6 +173,9 @@ void CRender::Render()
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true,true);
 		if (Details) Details->Render(cmd_list, GMBase.get_phase());
+		// Sun cascades may record ordinary geometry early, but their detail pass
+		// must not race ahead of the current frame's main detail pass.
+		m_main_detail_pass_completed_frame.store(RDEVICE.dwFrame, std::memory_order_release);
 		Target->phase_scene_end();
 	}
 
