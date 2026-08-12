@@ -109,7 +109,7 @@ Completion criteria:
 
 Upstream commits: `4383e548b`, with scheduling context from `136bf5e3d` and `2d5310ba1`
 
-Status: pending; known MT grass-shadow flicker remains with `ps_ssfx_grass_shadows.x > 0`.
+Status: implementation and source audit complete; runtime validation pending.
 
 Goal: ensure detail visibility, instance animation, shadow rendering, and the active camera all consume one coherent frame snapshot.
 
@@ -129,6 +129,20 @@ Tasks:
 - Keep `m_render_guard` or replace it only when per-pass detail state is isolated.
 - Determine whether `details_clear()` can race with any deferred detail draw or remove items needed by another cascade.
 - Use the OpenXRay current-transform change as behavioral guidance, not as a blind one-line replacement.
+
+Local result:
+
+- The local `mFullTransform_saved` and `vCameraPosition_saved` values are written from the current camera immediately before `PreRenderPostTransformsThread` dispatches detail calculation. They are therefore the current frame's stable render snapshot, unlike the stale saved transform corrected by upstream `4383e548b`.
+- Removed the unused `View_old`/live-transform frustum. Detail visibility now explicitly consumes the captured current-frame camera and full-transform snapshot.
+- Detail calculation captures the frame's wind strength plus current/previous grass-bender constants once. DX10/DX11 detail recording no longer reads live camera, transform, or bender data independently from each sun cascade or the main pass.
+- Grass-bender constant uploads now dirty the complete fixed two-by-16 vector layout. The previous active-count-sized range did not cover the second array stored at offset 16 and could leave direction entries stale.
+- Per-instance alpha now advances once during the frame's visibility calculation instead of once per render pass. Parallel cascade ordering can no longer change fade state or make main and shadow passes consume different alpha values.
+- DX10/DX11 wind animation timing and previous-frame constants now advance once per frame. Every main/sun/light detail command list records the same animation snapshot regardless of which pass acquires `m_render_guard` first.
+- Changed the per-instance fade rejection from `break` to `continue`; one faded blade no longer drops every later blade in the same visible slot.
+- The camera-SSA `var_id == 0` bucket is no longer omitted during `PHASE_SMAP`. Cheap/still details now cast shadows instead of disappearing as camera angle changes their visibility bucket.
+- `m_render_guard` remains required and protects shared pass fade/light state, animation state, visibility consumption, and `details_clear()` across immediate and deferred recording.
+- Sun recording is synchronized before `details_clear()`, shadowed-light details are rendered before that clear on the immediate path, and the current rain path does not render details. No current pass can clear detail lists while another cascade is consuming them.
+- Static checks and `git diff --check` pass. Compilation and the visual matrix below remain user-owned.
 
 Validation:
 
