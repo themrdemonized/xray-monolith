@@ -12,6 +12,10 @@ static_assert(light::DirectionalDataCount == SE_SUN_FAR + 1);
 
 float OLES_SUN_LIMIT_27_01_07 = 100.f;
 
+#if RENDER == R_R4
+extern int ps_r2_mt_render_sun_task;
+#endif
+
 void CRender::init_cacades()
 {
 	float fBias = -0.0000025f;
@@ -141,7 +145,7 @@ void CRender::render_sun_cascades()
 #if RENDER == R_R4
 void CRender::start_sun_render_task()
 {
-	if (!o.mt_render || !m_sun_pending)
+	if (!o.mt_render || !ps_r2_mt_render_sun_task || !m_sun_pending)
 		return;
 
 	VERIFY(!m_sun_render_task_started);
