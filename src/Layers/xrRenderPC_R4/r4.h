@@ -214,7 +214,8 @@ public:
 	xr_task_group rain_render_task;
 	bool m_sun_render_task_started = false;
 	bool m_rain_render_task_started = false;
-	xr_atomic_u32 m_main_detail_pass_completed_frame{ 0 };
+    xr_concurrency_event m_main_detail_pass_completed;
+	xr_atomic_bool m_cancel_sun_detail_pass{ false };
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -240,6 +241,10 @@ public:
 	void wait_main_calculation();
 	void wait_sun_calculation();
 	void wait_sun_render_task();
+	void reset_main_detail_pass_sync();
+	void signal_main_detail_pass_complete();
+	void cancel_main_detail_pass_wait();
+	bool wait_main_detail_pass();
 	void wait_rain_calculation();
 	void wait_rain_render_task();
 	void wait_calculation_tasks();
