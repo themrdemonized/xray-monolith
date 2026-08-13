@@ -230,10 +230,6 @@ void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraph
 void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, u32 phase,
 	light* L, CDSGraphManager* shadow_graph)
 {
-#if RENDER==R_R2
-	if (phase == CRender::PHASE_SMAP && var_id == 0)
-		return;
-#endif
 	static shared_str strBlenderMode("m_blender_mode");
 	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
 	blender_mode.w = 1.f;

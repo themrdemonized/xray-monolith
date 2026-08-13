@@ -91,6 +91,14 @@ CDetailManager::CDetailManager()
 	m_time_rot_2 = 0;
 	m_time_pos = 0;
 	m_global_time_old = 0;
+	m_detail_camera_position.set(0.f, 0.f, 0.f);
+	m_detail_full_transform.identity();
+	m_detail_wind_strength = .3f;
+	m_detail_benders_count = 1;
+	m_detail_animation_frame = u32(-1);
+	m_detail_prev_time = 0.f;
+	m_detail_prev_dir1.set(0.f, 0.f, 0.f, 0.f);
+	m_detail_prev_dir2.set(0.f, 0.f, 0.f, 0.f);
 
     m_frame_calc = 0;
     m_frame_rendered.store(0, std::memory_order_relaxed);
@@ -294,14 +302,10 @@ extern float ps_r__ssaDISCARD_exp;
 extern float ps_r__ssaDISCARD_fade_k;
 void CDetailManager::UpdateVisibleM()
 {
-	Fvector EYE = RDEVICE.vCameraPosition_saved;
+	const Fvector& EYE = m_detail_camera_position;
 
 	CFrustum View;
-	View.CreateFromMatrix(RDEVICE.mFullTransform_saved, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-
-	CFrustum View_old;
-	Fmatrix Viewm_old = RDEVICE.mFullTransform;
-	View_old.CreateFromMatrix(Viewm_old, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	View.CreateFromMatrix(m_detail_full_transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 
 	float fade_limit = dm_fade;
 	fade_limit = fade_limit * fade_limit;
@@ -481,6 +485,29 @@ void CDetailManager::UpdateVisibleM()
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
 }
 
+void CDetailManager::UpdateVisibleAlpha()
+{
+	const float step = RDEVICE.fTimeDelta;
+
+	for (vis_list& list : m_visibles)
+	{
+		for (xr_vector<SlotItemVec*>& visible_object : list)
+		{
+			for (SlotItemVec* items : visible_object)
+			{
+				for (SlotItem* item : *items)
+				{
+					const float difference = _abs(item->alpha - item->alpha_target);
+					if (difference <= step)
+						item->alpha = item->alpha_target;
+					else
+						item->alpha += item->alpha < item->alpha_target ? step : -step;
+				}
+			}
+		}
+	}
+}
+
 void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_distance,
 	light* L, CDSGraphManager* shadow_graph)
 {
@@ -505,7 +532,7 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_dista
 	RDEVICE.Statistic->RenderDUMP_DT_Render.Begin();
 
 #ifndef _EDITOR
-	float factor = g_pGamePersistent->Environment().wind_strength_factor;
+	float factor = m_detail_wind_strength;
 #else
 	float factor			= 0.3f;
 #endif
@@ -547,7 +574,36 @@ void __stdcall CDetailManager::MT_CALC()
 
 	if (frame_calc != current_frame && (frame_rendered + 1) == current_frame)
 	{
-		Fvector EYE = RDEVICE.vCameraPosition_saved;
+		m_detail_camera_position.set(RDEVICE.vCameraPosition_saved);
+		m_detail_full_transform.set(RDEVICE.mFullTransform_saved);
+
+#ifndef _EDITOR
+		m_detail_wind_strength = g_pGamePersistent->Environment().wind_strength_factor;
+		m_detail_benders_count = _min(16, ps_ssfx_grass_interactive.y + 1);
+
+		m_detail_grass_pos[0].set(0.f, 0.f, 0.f, 0.f);
+		if (ps_ssfx_grass_interactive.x > 0.f)
+			m_detail_grass_pos[0].set(m_detail_camera_position.x, m_detail_camera_position.y,
+				m_detail_camera_position.z, -1.f);
+		m_detail_grass_dir[0].set(0.f, -99.f, 0.f, 1.f);
+
+		const IGame_Persistent::grass_data& grass = g_pGamePersistent->grass_shader_data;
+		for (int bend = 1; bend < m_detail_benders_count; ++bend)
+		{
+			m_detail_grass_pos[bend].set(grass.pos[bend].x, grass.pos[bend].y, grass.pos[bend].z,
+				grass.radius_curr[bend]);
+			m_detail_grass_dir[bend].set(grass.dir[bend].x, grass.dir[bend].y, grass.dir[bend].z,
+				grass.str[bend]);
+		}
+
+		for (int bend = 0; bend < m_detail_benders_count; ++bend)
+		{
+			m_detail_grass_prev_pos[bend].set(grass.prev_pos[bend]);
+			m_detail_grass_prev_dir[bend].set(grass.prev_dir[bend]);
+		}
+#endif
+
+		Fvector& EYE = m_detail_camera_position;
 
 		int s_x = iFloor(EYE.x / dm_slot_size + .5f);
 		int s_z = iFloor(EYE.z / dm_slot_size + .5f);
@@ -557,6 +613,7 @@ void __stdcall CDetailManager::MT_CALC()
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
 
 		UpdateVisibleM();
+		UpdateVisibleAlpha();
 		m_frame_calc = current_frame;
 	}
 }

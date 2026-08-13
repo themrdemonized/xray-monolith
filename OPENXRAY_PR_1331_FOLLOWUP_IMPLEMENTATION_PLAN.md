@@ -132,11 +132,20 @@ Tasks:
 
 Local result:
 
+- The local `mFullTransform_saved` and `vCameraPosition_saved` values are written from the current camera immediately before `PreRenderPostTransformsThread` dispatches detail calculation. They are therefore the current frame's stable render snapshot, unlike the stale saved transform corrected by upstream `4383e548b`.
+- Removed the unused `View_old`/live-transform frustum. Detail visibility now explicitly consumes the captured current-frame camera and full-transform snapshot.
+- Detail calculation captures the frame's wind strength plus current/previous grass-bender constants once. DX10/DX11 detail recording no longer reads live camera, transform, or bender data independently from each sun cascade or the main pass.
+- Grass-bender constant uploads now dirty the complete fixed two-by-16 vector layout. The previous active-count-sized range did not cover the second array stored at offset 16 and could leave direction entries stale.
+- Per-instance alpha now advances once during the frame's visibility calculation instead of once per render pass. Parallel cascade ordering can no longer change fade state or make main and shadow passes consume different alpha values.
+- DX10/DX11 wind animation timing and previous-frame constants now advance once per frame. Every main/sun/light detail command list records the same animation snapshot regardless of which pass acquires `m_render_guard` first.
+- Changed the per-instance fade rejection from `break` to `continue`; one faded blade no longer drops every later blade in the same visible slot.
+- The camera-SSA `var_id == 0` bucket is no longer omitted during `PHASE_SMAP`. Cheap/still details now cast shadows instead of disappearing as camera angle changes their visibility bucket.
 - `m_render_guard` remains required and protects shared pass fade/light state, animation state, visibility consumption, and `details_clear()` across immediate and deferred recording.
 - Sun recording is synchronized before `details_clear()`, shadowed-light details are rendered before that clear on the immediate path, and the current rain path does not render details. No current pass can clear detail lists while another cascade is consuming them.
 - Runtime isolation confirmed that ordinary early sun geometry recording is stable, but sun detail recording must not precede the current frame's main detail pass. R4 now gates only sun `Details->Render()` with a scheduler-aware `concurrency::event`; the main pass signals it after its detail attempt, while discard/reset cancels and releases waiters safely. Early sun geometry recording remains enabled, and waiting cascade contexts yield to other PPL work instead of spinning or blocking scheduler threads.
 - User runtime validation confirmed that the ordering fix eliminates the grass-shadow flicker with both `r2_mt_render 1` and `r2_mt_render_sun_task 1`. A profiler capture confirms that ordinary cascade geometry records early, only sun detail rendering waits for the main detail pass, and cascade workers resume afterward.
 - Static checks and `git diff --check` pass.
+
 Validation:
 
 - `ps_ssfx_grass_shadows.x = 0`, `1`, and a higher configured value
