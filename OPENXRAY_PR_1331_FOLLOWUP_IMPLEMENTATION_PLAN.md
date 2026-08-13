@@ -109,7 +109,7 @@ Completion criteria:
 
 Upstream commits: `4383e548b`, with scheduling context from `136bf5e3d` and `2d5310ba1`
 
-Status: implementation and source audit complete; runtime validation pending.
+Status: complete.
 
 Goal: ensure detail visibility, instance animation, shadow rendering, and the active camera all consume one coherent frame snapshot.
 
@@ -143,7 +143,8 @@ Local result:
 - `m_render_guard` remains required and protects shared pass fade/light state, animation state, visibility consumption, and `details_clear()` across immediate and deferred recording.
 - Sun recording is synchronized before `details_clear()`, shadowed-light details are rendered before that clear on the immediate path, and the current rain path does not render details. No current pass can clear detail lists while another cascade is consuming them.
 - Runtime isolation confirmed that ordinary early sun geometry recording is stable, but sun detail recording must not precede the current frame's main detail pass. R4 now gates only sun `Details->Render()` with a scheduler-aware `concurrency::event`; the main pass signals it after its detail attempt, while discard/reset cancels and releases waiters safely. Early sun geometry recording remains enabled, and waiting cascade contexts yield to other PPL work instead of spinning or blocking scheduler threads.
-- Static checks and `git diff --check` pass. Compilation and the visual matrix below remain user-owned.
+- User runtime validation confirmed that the ordering fix eliminates the grass-shadow flicker with both `r2_mt_render 1` and `r2_mt_render_sun_task 1`. A profiler capture confirms that ordinary cascade geometry records early, only sun detail rendering waits for the main detail pass, and cascade workers resume afterward.
+- Static checks and `git diff --check` pass.
 
 Validation:
 
