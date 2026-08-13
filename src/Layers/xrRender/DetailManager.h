@@ -175,18 +175,6 @@ public:
 	float m_time_rot_2;
 	float m_time_pos;
 	float m_global_time_old;
-	Fvector m_detail_camera_position;
-	Fmatrix m_detail_full_transform;
-	float m_detail_wind_strength;
-	int m_detail_benders_count;
-	u32 m_detail_animation_frame;
-	float m_detail_prev_time;
-	Fvector4 m_detail_prev_dir1;
-	Fvector4 m_detail_prev_dir2;
-	Fvector4 m_detail_grass_pos[16];
-	Fvector4 m_detail_grass_dir[16];
-	Fvector4 m_detail_grass_prev_pos[16];
-	Fvector4 m_detail_grass_prev_dir[16];
 public:
 	IReader* dtFS;
 	DetailHeader dtH;
@@ -224,7 +212,6 @@ public:
 	PSS poolSI; // pool из которого выделяются SlotItem
 
 	void UpdateVisibleM();
-	void UpdateVisibleAlpha();
 	void UpdateVisibleS();
 public:
 #ifdef _EDITOR

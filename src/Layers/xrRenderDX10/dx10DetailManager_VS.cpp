@@ -7,6 +7,11 @@
 
 #include "../xrRenderDX10/dx10BufferUtils.h"
 
+// Vars to store wind prev frame data ( Motion vectors )
+static u32 prev_frame = -1;
+static float prev_time = 0;
+static Fvector4	prev_dir1 = { 0, 0, 0 }, prev_dir2 = { 0, 0, 0 };
+
 const int quant = 16384;
 const int c_hdr = 10;
 const int c_size = 4;
@@ -32,6 +37,21 @@ short QC(float v);
 //	return short(t&0xffff);
 //}
 
+float GoToValue(float& current, float go_to)
+{
+	float diff = abs(current - go_to);
+
+	float r_value = Device.fTimeDelta;
+
+	if (diff - r_value <= 0)
+	{
+		current = go_to;
+		return 0;
+	}
+
+	return current < go_to ? r_value : -r_value;
+}
+
 void CDetailManager::hw_Load_Shaders()
 {
 	// Create shader to access constant storage
@@ -51,26 +71,16 @@ void CDetailManager::hw_Load_Shaders()
 void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
-	// Advance shared animation state exactly once per frame. Sun cascades and the
-	// main pass may record in either order, but they must use identical current
-	// and previous-frame constants.
-	if (m_detail_animation_frame != Device.dwFrame)
-	{
-		m_detail_prev_time = m_time_pos;
-		m_detail_prev_dir1.set(_sin(m_time_rot_1), 0, _cos(m_time_rot_1), 0).normalize().mul(swing_current.amp1);
-		m_detail_prev_dir2.set(_sin(m_time_rot_2), 0, _cos(m_time_rot_2), 0).normalize().mul(swing_current.amp2);
+	// Render-prepare
+	//	Update timer
+	//	Can't use Device.fTimeDelta since it is smoothed! Don't know why, but smoothed value looks more choppy!
+	float fDelta = Device.fTimeGlobal - m_global_time_old;
+	if ((fDelta < 0) || (fDelta > 1)) fDelta = 0.03;
+	m_global_time_old = Device.fTimeGlobal;
 
-		// Can't use Device.fTimeDelta since it is smoothed. The unsmoothed global
-		// time produces less choppy detail animation.
-		float fDelta = Device.fTimeGlobal - m_global_time_old;
-		if ((fDelta < 0) || (fDelta > 1)) fDelta = 0.03f;
-		m_global_time_old = Device.fTimeGlobal;
-
-		m_time_rot_1 += PI_MUL_2 * fDelta / swing_current.rot1;
-		m_time_rot_2 += PI_MUL_2 * fDelta / swing_current.rot2;
-		m_time_pos += fDelta * swing_current.speed;
-		m_detail_animation_frame = Device.dwFrame;
-	}
+	m_time_rot_1 += (PI_MUL_2 * fDelta / swing_current.rot1);
+	m_time_rot_2 += (PI_MUL_2 * fDelta / swing_current.rot2);
+	m_time_pos += fDelta * swing_current.speed;
 
 	//float		tm_rot1		= (PI_MUL_2*Device.fTimeGlobal/swing_current.rot1);
 	//float		tm_rot2		= (PI_MUL_2*Device.fTimeGlobal/swing_current.rot2);
@@ -93,28 +103,40 @@ void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraph
 	consts.set(scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient);
 	//wave.set				(1.f/5.f,		1.f/7.f,	1.f/3.f,	Device.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos);
-	prev_wave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_detail_prev_time);
+	prev_wave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, prev_time);
 	//RCache.set_c			(&*hwc_consts,	scale,		scale,		ps_r__Detail_l_aniso,	ps_r__Detail_l_ambient);				// consts
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir1);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	1, 0, c_hdr );
-	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), m_detail_prev_dir1, 1, 0, phase, L, shadow_graph);
+	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, phase, L, shadow_graph);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	Device.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
-	prev_wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_detail_prev_time);
+	prev_wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, prev_time);
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir2);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	2, 0, c_hdr );
-	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), m_detail_prev_dir2, 2, 0, phase, L, shadow_graph);
+	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, phase, L, shadow_graph);
 
 	// Still
 	consts.set(scale, scale, scale, 1.f);
 	//RCache.set_c			(&*hwc_s_consts,scale,		scale,		scale,				1.f);
 	//RCache.set_c			(&*hwc_s_xform,	Device.mFullTransform);
 	//hw_Render_dump			(&*hwc_s_array,	0, 1, c_hdr );
-	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), m_detail_prev_dir2, 0, 1, phase, L, shadow_graph);
+	hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, phase, L, shadow_graph);
+
+	if (prev_frame != Device.dwFrame) 
+	{
+		prev_frame = Device.dwFrame;
+		
+		// Prev Frame swing time
+		prev_time = m_time_pos;
+
+		// Prev frame dir
+		prev_dir1.set(dir1);
+		prev_dir2.set(dir2);
+	}
 
 	cmd_list.set_CullMode(CULL_CCW);
 }
@@ -123,6 +145,9 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id,
 									u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
+	if (phase == CRender::PHASE_SMAP && var_id == 0)
+		return;
+
 	static shared_str strConsts("consts");
 	static shared_str strWave("wave");
 	static shared_str strDir2D("dir2D");
@@ -145,7 +170,14 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
 	blender_mode.w = 1.f;
 
-	const int BendersQty = m_detail_benders_count;
+	// Grass benders data
+	IGame_Persistent::grass_data& GData = g_pGamePersistent->grass_shader_data;
+	Fvector4 player_pos = { 0, 0, 0, 0 };
+	int BendersQty = _min(16, ps_ssfx_grass_interactive.y + 1);
+
+	// Add Player?
+	if (ps_ssfx_grass_interactive.x > 0)
+		player_pos.set(Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z, -1);
 
 	Device.Statistic->RenderDUMP_DT_Count = 0;
 
@@ -184,39 +216,40 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 				cmd_list.set_c(strConsts, consts);
 				cmd_list.set_c(strWave, wave);
 				cmd_list.set_c(strDir2D, wind);
-				cmd_list.set_c(strXForm, m_detail_full_transform);
+				cmd_list.set_c(strXForm, Device.mFullTransform);
 				cmd_list.set_c(strGrassAlign, ps_ssfx_terrain_grass_align);
 
 				cmd_list.set_c(strWavePrev, prev_wave);
 				cmd_list.set_c(strDir2DPrev, prev_wind);
 
-				if (BendersQty > 1)
+				if (ps_ssfx_grass_interactive.y > 0)
 				{
 					cmd_list.set_c(strGrassSetup, ps_ssfx_int_grass_params_1);
 
 					Fvector4* c_grass;
 					{
 						void* GrassData;
-						cmd_list.get_ConstantDirect(strPos, sizeof(m_detail_grass_pos) + sizeof(m_detail_grass_dir),
-							&GrassData, 0, 0);
+						cmd_list.get_ConstantDirect(strPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
 						c_grass = (Fvector4*)GrassData;
 					}
 					VERIFY(c_grass);
 
 					if (c_grass)
 					{
-						for (int Bend = 0; Bend < BendersQty; Bend++)
+						c_grass[0].set(player_pos);
+						c_grass[16].set(0.0f, -99.0f, 0.0f, 1.0f);
+
+						for (int Bend = 1; Bend < BendersQty; Bend++)
 						{
-							c_grass[Bend].set(m_detail_grass_pos[Bend]);
-							c_grass[Bend + 16].set(m_detail_grass_dir[Bend]);
+							c_grass[Bend].set(GData.pos[Bend].x, GData.pos[Bend].y, GData.pos[Bend].z, GData.radius_curr[Bend]);
+							c_grass[Bend + 16].set(GData.dir[Bend].x, GData.dir[Bend].y, GData.dir[Bend].z, GData.str[Bend]);
 						}
 					}
 
 					Fvector4* c_prev_grass;
 					{
 						void* prev_GrassData;
-						cmd_list.get_ConstantDirect(strPrevPos,
-							sizeof(m_detail_grass_prev_pos) + sizeof(m_detail_grass_prev_dir), &prev_GrassData, 0, 0);
+						cmd_list.get_ConstantDirect(strPrevPos, BendersQty * sizeof(Fvector4) * 2, &prev_GrassData, 0, 0);
 						c_prev_grass = (Fvector4*)prev_GrassData;
 					}
 					VERIFY(c_prev_grass);
@@ -225,8 +258,8 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 					{
 						for (int Bend = 0; Bend < BendersQty; Bend++)
 						{
-							c_prev_grass[Bend].set(m_detail_grass_prev_pos[Bend]);
-							c_prev_grass[Bend + 16].set(m_detail_grass_prev_dir[Bend]);
+							c_prev_grass[Bend].set(GData.prev_pos[Bend]);
+							c_prev_grass[Bend + 16].set(GData.prev_dir[Bend]);
 						}
 					}
 				}
@@ -283,6 +316,8 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 
 						u32 base = dwBatch * 4;
 
+						Instance.alpha += GoToValue(Instance.alpha, Instance.alpha_target);
+
 						float scale = 1.f;
 
 						// Sort of fade using the scale
@@ -293,7 +328,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 							scale *= 1.0f - abs(Instance.distance - fade_distance) * 0.005f;
 
 						if (scale <= 0 || Instance.alpha <= 0)
-							continue;
+							break;
 
 						// Build matrix ( 3x4 matrix, last row - color )
 						Fmatrix& M = Instance.mRotY_calculated;
