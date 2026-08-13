@@ -436,15 +436,18 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 				if (psDeviceFlags2.test(rsGrassShadow) && ps_ssfx_grass_shadows.x > 0.f &&
 					cascade_ind <= ps_ssfx_grass_shadows.x)
                 {
+					bool render_sun_details = true;
 					#if RENDER == R_R4
 					// Keep ordinary cascade geometry recording asynchronous, but preserve
 					// the serial renderer's main-details-before-sun-details ordering.
-					while (m_main_detail_pass_completed_frame.load(std::memory_order_acquire) != RDEVICE.dwFrame)
-						SwitchToThread();
+					render_sun_details = wait_main_detail_pass();
 					#endif
 
-					const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-					Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
+					if (render_sun_details)
+					{
+						const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+						Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
+					}
                 }
 
                 fuckingsun->X.D[cascade_ind].transluent = FALSE;

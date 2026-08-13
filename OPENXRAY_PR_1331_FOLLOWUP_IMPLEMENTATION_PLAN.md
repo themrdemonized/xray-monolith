@@ -24,7 +24,7 @@ Required work:
 - restore occlusion-query capacity parity with the #1331 context count
 - port on-demand occlusion-query growth so exhaustion cannot destroy active queries
 - verify graph reset and shadow-map array lifetime behavior
-- verify current-frame detail visibility and resolve the remaining MT grass-shadow flicker
+- verify current-frame detail visibility and validate the MT grass-shadow ordering fix
 - verify shadow-light task captures and serial fallback behavior
 - run a serial/parallel stability matrix before changing defaults
 
@@ -33,7 +33,7 @@ Deliberate local policy:
 - `r2_mt_calculate_lights` remains a separate local control and stays disabled by default
 - R1/R2/R3 remain immediate-context renderers
 - real deferred command-list recording remains R4-only
-- do not enable `r2_mt_render` by default while the known grass-shadow flicker remains reproducible
+- do not enable `r2_mt_render` by default until the grass-shadow ordering fix passes the full runtime matrix
 
 ## Relevant Upstream Commits
 
@@ -142,6 +142,7 @@ Local result:
 - The camera-SSA `var_id == 0` bucket is no longer omitted during `PHASE_SMAP`. Cheap/still details now cast shadows instead of disappearing as camera angle changes their visibility bucket.
 - `m_render_guard` remains required and protects shared pass fade/light state, animation state, visibility consumption, and `details_clear()` across immediate and deferred recording.
 - Sun recording is synchronized before `details_clear()`, shadowed-light details are rendered before that clear on the immediate path, and the current rain path does not render details. No current pass can clear detail lists while another cascade is consuming them.
+- Runtime isolation confirmed that ordinary early sun geometry recording is stable, but sun detail recording must not precede the current frame's main detail pass. R4 now gates only sun `Details->Render()` with a scheduler-aware `concurrency::event`; the main pass signals it after its detail attempt, while discard/reset cancels and releases waiters safely. Early sun geometry recording remains enabled, and waiting cascade contexts yield to other PPL work instead of spinning or blocking scheduler threads.
 - Static checks and `git diff --check` pass. Compilation and the visual matrix below remain user-owned.
 
 Validation:
@@ -284,7 +285,7 @@ Completion criteria:
 
 Upstream commit: `02a65d0b8`
 
-Status: blocked by the known grass-shadow issue and Phase 3 occlusion work.
+Status: blocked by Phase 2 runtime validation and Phase 3 occlusion work.
 
 Goal: decide whether local defaults can safely match OpenXRay.
 
