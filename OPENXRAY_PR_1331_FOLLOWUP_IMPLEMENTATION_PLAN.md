@@ -168,7 +168,7 @@ Upstream commit: `4987250c5`
 
 Baseline dependency: #1331 already scaled `occq_size` by `R__NUM_PARALLEL_CONTEXTS`; the local port currently does not.
 
-Status: required and not implemented locally.
+Status: implementation and source audit complete; runtime validation pending.
 
 Goal: prevent parallel contexts from exhausting the fixed query pool and invalidating queries still owned by other render work.
 
@@ -183,6 +183,16 @@ Tasks:
 - Keep a throttled warning only when creating another query actually fails.
 - Include active query count and current capacity in the warning.
 - Verify teardown still releases both pooled and used queries exactly once.
+
+Local result:
+
+- The initial pool now scales `2 * 768` by `RenderContext::WorkerContextCount`; the current three sun contexts plus auxiliary context produce a 6144-query R4 baseline.
+- `occq_begin()` no longer destroys and recreates `HWOCC` when the free pool is empty. It reserves `used`, `pool`, and `fids` in 768-entry increments, creates one query through the existing `QueryHelper`, and allocates it without disturbing live IDs.
+- Query creation failure invalidates only the requesting ID. A warning is emitted at most once per 40 frames and reports both active queries and the currently allocated query capacity.
+- Initial creation, destruction, refresh, statistics, allocation, completion, and collection now share `render_lock`; all `used`/`pool`/`fids` mutation is serialized.
+- Monotonic query ordering is preserved across on-demand growth and reset only after teardown.
+- Teardown still releases every non-null entry in `used` and every entry in `pool` exactly once; returned queries have their `used` pointer cleared before their ID enters `fids`.
+- Static checks and `git diff --check` pass. Runtime validation remains user-owned.
 
 Validation:
 
@@ -286,7 +296,7 @@ Completion criteria:
 
 Upstream commit: `02a65d0b8`
 
-Status: blocked by Phase 2 runtime validation and Phase 3 occlusion work.
+Status: blocked by the remaining Phase 1, Phase 3, Phase 4, and Phase 5 validation/work.
 
 Goal: decide whether local defaults can safely match OpenXRay.
 

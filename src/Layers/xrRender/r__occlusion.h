@@ -1,6 +1,9 @@
 #pragma once
 
-const u32 occq_size = 2 * 768; //256	;	// queue for occlusion queries
+#include "render_context_defs.h"
+
+constexpr u32 occq_size_base = 768;
+constexpr u32 occq_size = 2 * occq_size_base * RenderContext::WorkerContextCount;
 
 // must conform to following order of allocation/free
 // a(A), a(B), a(C), a(D), ....
@@ -28,6 +31,8 @@ private:
 	xr_vector<_Q> used; // id's are generated from this and it is cleared from back only
 	xr_vector<u32> fids; // free id's
 	xrCriticalSection render_lock;
+	u32 next_order = 0;
+	u32 last_create_failure_frame = u32(-1);
 public:
 #if defined(USE_DX10) || defined(USE_DX11)
 	typedef u64 occq_result;
