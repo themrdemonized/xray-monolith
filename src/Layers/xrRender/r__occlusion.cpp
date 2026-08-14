@@ -17,15 +17,21 @@ R_occlusion::~R_occlusion(void)
 
 void R_occlusion::occq_create(u32 limit)
 {
+	xrCriticalSectionGuard guard(render_lock);
 	enabled = !Core.ParamsData.test(ECoreParams::no_occq);
 	pool.reserve(limit);
 	used.reserve(limit);
 	fids.reserve(limit);
 	for (u32 it = 0; it < limit; it++)
 	{
-		_Q q;
-		q.order = it;
-		if (FAILED(CreateQuery(&q.Q, D3DQUERYTYPE_OCCLUSION))) break;
+		_Q q{};
+		q.order = next_order;
+		if (FAILED(CreateQuery(&q.Q, D3DQUERYTYPE_OCCLUSION)))
+		{
+			_RELEASE(q.Q);
+			break;
+		}
+		next_order++;
 		pool.push_back(q);
 	}
 	std::reverse(pool.begin(), pool.end());
@@ -33,6 +39,7 @@ void R_occlusion::occq_create(u32 limit)
 
 void R_occlusion::occq_destroy()
 {
+	xrCriticalSectionGuard guard(render_lock);
 	while (!used.empty())
 	{
 		_RELEASE(used.back().Q);
@@ -46,10 +53,13 @@ void R_occlusion::occq_destroy()
 	used.clear();
 	pool.clear();
 	fids.clear();
+	next_order = 0;
+	last_create_failure_frame = u32(-1);
 }
 
 void R_occlusion::occq_refresh()
 {
+	xrCriticalSectionGuard guard(render_lock);
 	if (!enabled) return;
 	
 	PROF_EVENT("R_occlusion::occq_refresh");
@@ -67,8 +77,10 @@ void R_occlusion::occq_refresh()
 
 void R_occlusion::occq_stats()
 {
+	xrCriticalSectionGuard guard(render_lock);
 	if (occq_debug)
-		Msg("R_occlusion::occq_stats: pool: %d fids: %d used: %d", pool.size(), fids.size(), used.size());
+		Msg("R_occlusion::occq_stats: pool: %u fids: %u used: %u",
+			u32(pool.size()), u32(fids.size()), u32(used.size()));
 }
 
 u32 R_occlusion::occq_begin(u32& ID)
@@ -80,21 +92,35 @@ u32 R_occlusion::occq_begin(u32& ID)
 	//	Igor: prevent release crash if we issue too many queries
 	if (pool.empty())
 	{
-		if (occq_debug && Device.dwFrame % 40 == 0)
-			Msg(" RENDER [Warning]: Too many occlusion queries were issued(>1536)!!!");
-		ID = iInvalidHandle;
-
-		//HACK: recreate HWOCC
-		occq_destroy();
-		occq_create(occq_size);
-
-		if (pool.empty()) //error in recreating stage :(
+		if (used.size() == used.capacity())
 		{
-			occq_destroy();
-			enabled = FALSE;
+			const size_t new_capacity = used.capacity() + occq_size_base;
+			used.reserve(new_capacity);
+			pool.reserve(new_capacity);
+			fids.reserve(new_capacity);
 		}
 
-		return 0;
+		_Q q{};
+		q.order = next_order;
+		if (FAILED(CreateQuery(&q.Q, D3DQUERYTYPE_OCCLUSION)))
+		{
+			_RELEASE(q.Q);
+			const u32 current_frame = Device.dwFrame;
+			if (last_create_failure_frame == u32(-1) || current_frame - last_create_failure_frame >= 40)
+			{
+				last_create_failure_frame = current_frame;
+				const u32 active_count = u32(used.size() - fids.size());
+				const u32 capacity = active_count + u32(pool.size());
+				Msg(" RENDER [Warning]: Failed to grow occlusion query pool (active=%u, capacity=%u).",
+					active_count, capacity);
+			}
+
+			ID = iInvalidHandle;
+			return 0;
+		}
+
+		next_order++;
+		pool.push_back(q);
 	}
 
 	RImplementation.stats.o_queries ++;
