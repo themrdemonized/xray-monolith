@@ -215,7 +215,7 @@ Completion criteria:
 
 Upstream commits: `2495753ee`, `f1d9682a2`
 
-Status: pending formal validation; local batch storage and waits appear equivalent.
+Status: implementation and source audit complete; runtime validation pending.
 
 Goal: prove that no light calculation task captures a dead stack object, reused batch entry, or released graph context.
 
@@ -228,6 +228,17 @@ Tasks:
 - Confirm batch arrays are not overwritten while a previous batch task is running.
 - Confirm exceptions or early returns cannot skip task waits or context release.
 - Preserve serial light calculation as the default local policy.
+
+Local result:
+
+- Each `ShadowLightBatchEntry` occupies a fixed stack-array slot sized to `CDSGraphManagerPool::WorkerContextCount`. Tasks capture a pointer to that stable slot, while the calculation closure itself is copied into the task rather than referenced from the stack.
+- A batch slot is not overwritten until `flush_lights()` has waited every scheduled task, rendered its graph, released its leased context, and reset `lights_count`.
+- Contexts are allocated before queue publication, retrieved by their stored ID during calculation/rendering, and released only after the corresponding task wait and shadow submission. Context exhaustion flushes the current batch and retries the same unconsumed light.
+- Decorative-light early return exits only the calculation body; `flush_lights()` still waits the task, renders the captured decorative graph, and releases the context.
+- Serial mode, disabled MT calculation, and single-entry batches invoke `calculate_light()` directly without creating a task. `r2_mt_calculate_lights` remains `0` by default.
+- The renderer project has C++ exceptions disabled, and there is no normal early return from `render_lights()` after a batch has been queued. Every queued path reaches `flush_lights()`.
+- Static task groups are reused only after their preceding `wait()`, including across the normal and pending light-package calls.
+- Static checks and `git diff --check` pass. Runtime validation remains user-owned.
 
 Validation:
 
