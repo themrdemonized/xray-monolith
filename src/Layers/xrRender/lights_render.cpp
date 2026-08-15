@@ -3,8 +3,6 @@
 #include "FBasicVisual.h"
 #include "SkeletonCustom.h"
 
-#include <optional>
-
 extern int ps_r2_shadow_omnipart_vischeck;
 
 namespace
@@ -248,7 +246,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				{
 					ShadowLightBatchEntry* entry = &lights_queue[batch_index];
 					light_calculate_tasks[batch_index].run(
-						[&calculate_light, entry]() { calculate_light(*entry); });
+						[calculate_light, entry]() { calculate_light(*entry); });
 				}
 			}
 			else
