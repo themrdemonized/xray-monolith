@@ -160,8 +160,20 @@ void CDSGraphManagerPool::release_context(GraphContextID context_id)
 	VERIFY(context_id != ContextImmediate);
 	VERIFY(m_allocated[context_id]);
 
+	CDSGraphManager& context = m_contexts[context_id];
+#if defined(USE_DX11)
+	if (context.cmd_list.context_id != CHW::IMM_CTX_ID)
+	{
+		// A submitted command list invalidates its backend before release.
+		// A still-deferred backend therefore owns an abandoned recording that
+		// must be finished without execution before this context can be reused.
+		context.cmd_list.discard();
+		context.clear();
+	}
+#endif
+
 	const bool empty_mask[CDSGraphManager::ConfigMaskCount]{};
-	m_contexts[context_id].configure(0, 0, empty_mask, IRender_interface::PHASE_NORMAL);
+	context.configure(0, 0, empty_mask, IRender_interface::PHASE_NORMAL);
 	m_allocated[context_id] = false;
 }
 
