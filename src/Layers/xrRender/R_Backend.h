@@ -451,6 +451,7 @@ public:
 #ifdef USE_DX11
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
 	void submit();
+	void discard();
 #endif
 
 	// Device create / destroy / frame signaling

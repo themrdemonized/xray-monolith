@@ -260,7 +260,7 @@ Completion criteria:
 
 Upstream context: accumulated #1331 stabilization before `02a65d0b8`.
 
-Status: pending.
+Status: implementation and source audit complete; runtime validation pending.
 
 Goal: validate the complete immediate/deferred command-list lifecycle independently of visual spot checks.
 
@@ -278,6 +278,18 @@ Tasks:
 - Verify no command list retains references across device reset or renderer destruction.
 - Exercise game exit, `vid_restart`, menu transitions, and level unload with worker work active.
 - Check D3D11 debug-layer output rather than relying only on the final image.
+
+Local result:
+
+- R4 has exactly two deferred submission producers: three fixed sun-cascade contexts and the auxiliary rain context. Shadow-light contexts remain immediate and never enter `CBackend::submit()`.
+- Every normal sun cascade records its shadow-map writes and matching accumulation into the same deferred command list. `sync_sun_cascades()` waits calculation and recording before `flush_sun_cascades()` submits cascades in near/middle/far order; the immediate direct-light blend runs only after all three submissions.
+- Rain recording is likewise waited by `sync_rain()`. Its deferred shadow command list is submitted before the immediate `phase_rain()`/`draw_rain()` resolve and accumulation.
+- `CBackend::submit()` now accepts only worker context IDs, finishes and executes one command list, releases it, and invalidates the worker backend. A second submission without a new context allocation therefore fails the worker-context assertion instead of silently finalizing the wrong context.
+- Added the complementary `CBackend::discard()` path. It finishes and releases an abandoned deferred command list without executing it, then invalidates the backend so recorded resources are not retained.
+- `CDSGraphManagerPool::release_context()` now distinguishes the two terminal states: an already-submitted backend is immediate and can be released directly; a still-deferred backend is unfinished and is discarded and cleared before the lease becomes reusable.
+- Menu/first-frame early returns, level unload, `vid_restart`, and renderer destruction all enter `discard_calculations()`, release the sun-detail wait, wait every calculation/recording task, and then release pending contexts. Those cancellation releases now drain abandoned D3D11 recordings before resources, graphs, or the device are reset/destroyed.
+- Normal submission invalidates the immediate backend after command-list execution in both sun and rain paths, so later immediate draws cannot reuse stale mirrored bindings.
+- Source checks find only the sun and rain submit call sites, both behind their respective synchronization points. Static checks and `git diff --check` pass. Runtime and D3D11 debug-layer validation remain user-owned.
 
 Validation matrix:
 

@@ -31,13 +31,31 @@ void CBackend::gpu_mark_end()
 #ifdef USE_DX11
 void CBackend::submit()
 {
-	VERIFY(context_id != CHW::IMM_CTX_ID);
+	VERIFY(context_id < CHW::IMM_CTX_ID);
 
 	ID3D11CommandList* command_list = nullptr;
 	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
 	VERIFY(command_list);
 	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
 	_RELEASE(command_list);
+
+	// FinishCommandList(FALSE) resets the deferred D3D context. Keep the
+	// backend mirror in the same state and make a second finalization fail.
+	Invalidate();
+}
+
+void CBackend::discard()
+{
+	VERIFY(context_id < CHW::IMM_CTX_ID);
+
+	// Finishing and releasing without execution is the D3D11 discard path.
+	// It also releases every resource retained by the abandoned recording.
+	ID3D11CommandList* command_list = nullptr;
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
+	VERIFY(command_list);
+	_RELEASE(command_list);
+
+	Invalidate();
 }
 #endif
 
