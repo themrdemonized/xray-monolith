@@ -1,6 +1,7 @@
 #pragma once
 
 struct ID3DUserDefinedAnnotation;
+class CBackend;
 
 // The Event Browser tints a region only on the D3DPERF path
 enum dx10_marker_color : u32
@@ -12,8 +13,9 @@ enum dx10_marker_color : u32
     dx10_marker_post = 0xffb06fd6,
 };
 
-#define PIX_EVENT(Name) dxPixEventWrapper pixEvent##Name(L#Name)
-#define PIX_EVENT_C(Name, Color) dxPixEventWrapper pixEvent##Name(L#Name, Color)
+#define PIX_EVENT(Name) dxPixEventWrapper pixEvent##Name(RCache, L#Name)
+#define PIX_EVENT_CTX(C, Name) dxPixEventWrapper pixEvent##Name(C, L#Name)
+#define PIX_EVENT_C(Name, Color) dxPixEventWrapper pixEvent##Name(RCache, L#Name, Color)
 
 void dx10_annotate_frame();
 
@@ -23,6 +25,6 @@ class dxPixEventWrapper
     bool perf_event;
 
 public:
-    dxPixEventWrapper(LPCWSTR wszName, u32 color = 0);
+    dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName, u32 color = 0);
     ~dxPixEventWrapper();
 };
