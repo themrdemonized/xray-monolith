@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #pragma hdrstop
 #include "dx10EventWrapper.h"
-#include "../xrRender/HW.h"
+#include "../xrRender/R_Backend.h"
 #include "../../xrEngine/renderdoc_integration.h"
 
 namespace
@@ -67,9 +67,10 @@ namespace
     }
 }
 
-dxPixEventWrapper::dxPixEventWrapper(LPCWSTR wszName, u32 color) : annotation(nullptr), perf_event(false)
+dxPixEventWrapper::dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName, u32 color)
+    : annotation(nullptr), perf_event(false)
 {
-    ID3DUserDefinedAnnotation* const listener = HW.pAnnotation;
+    ID3DUserDefinedAnnotation* const listener = cmd_list.pAnnotation;
     if (!listener)
         return;
 
