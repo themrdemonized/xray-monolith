@@ -13,6 +13,7 @@
 #pragma warning(default:4995)
 #include "../xrRender/HW.h"
 #include "../../xrEngine/XR_IOConsole.h"
+#include "../../xrEngine/renderdoc_integration.h"
 #include "../../Include/xrAPI/xrAPI.h"
 #include "../xrRender/xrRender_console.h"
 #include "StateManager/dx10SamplerStateCache.h"
@@ -612,6 +613,8 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 	{
 		R_CHK(pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]));
 	}
+
+    renderdoc_set_active_window(pDevice, m_hWnd);
 
 #else
 	R = D3DX10CreateDeviceAndSwapChain(m_pAdapter,
