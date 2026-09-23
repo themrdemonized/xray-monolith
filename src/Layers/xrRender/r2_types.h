@@ -213,7 +213,7 @@ extern float ps_r2_gloss_min;
 #if RENDER == R_R4
 extern int ps_ssfx_gloss_method;
 extern float ps_ssfx_gloss_factor;
-extern Fvector4 ps_ssfx_gloss_minmax;
+extern Fvector3 ps_ssfx_gloss_minmax;
 #endif
 
 IC float u_diffuse2s(float x, float y, float z)
