@@ -263,6 +263,7 @@ script_attachment::script_attachment(LPCSTR name, LPCSTR model_name): ISpatial(g
 	m_anim_end = 0;
 	m_type = eSA_World;
 	m_hud_category = eSAH_Parent;
+	m_hud_shaders_type = eSA_undefined;
 	m_last_upd_frame = 0;
 	m_current_motion = "idle";
 	m_current_motion_def = nullptr;
@@ -511,6 +512,18 @@ void script_attachment::Update()
 {
 	if (m_last_upd_frame == Device.dwFrame) return;
 	m_last_upd_frame = Device.dwFrame;
+
+	// children draw in the pass of their root attachment, level attachments draw in the world pass
+	script_attachment* root = this;
+	while (root->m_parent_attachment)
+		root = root->m_parent_attachment;
+
+	const u16 hud_type = (root->m_type == eSA_World || root->m_parent_level) ? eSA_World : eSA_HUD;
+	if (m_hud_shaders_type != hud_type && renderable.visual)
+	{
+		renderable.visual->SetHudShaders(hud_type == eSA_HUD);
+		m_hud_shaders_type = hud_type;
+	}
 
 	if (m_script_ui)
 		m_script_ui->Update();
@@ -1701,6 +1714,7 @@ void script_attachment::LoadModel(LPCSTR model_name, bool keep_bc)
 		::Render->model_Delete(renderable.visual);
 	}
 	
+	m_hud_shaders_type = eSA_undefined;
 	renderable.visual = ::Render->model_Create(*m_model_name);
 	R_ASSERT(renderable.visual);
 	R_ASSERT(renderable.visual->dcast_PKinematics());
