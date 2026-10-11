@@ -244,6 +244,8 @@ public:
 
 	ICF void apply_object(CBackend& cmd_list, IRenderable* O)
 	{
+		cmd_list.bus_object.apply(O);
+		cmd_list.o_hotness_own = false;
 		if (0 == O) return;
 		if (0 == O->renderable_ROS()) return;
 		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
@@ -252,7 +254,9 @@ public:
 		//o_hemi						= 0.5f*LT.get_hemi			()	;
 		cmd_list.o_sun = 0.75f * LT.get_sun();
 
-		cmd_list.hemi.set_hotness(O->GetHotness(), O->GetTransparency(), 0.f, 0.f);		//--DSR-- HeatVision
+		float hotness = O->GetHotness();
+		cmd_list.o_hotness_own = ShaderBus::object_hotness(O->renderable.bus_values, hotness);
+		cmd_list.hemi.set_hotness(hotness, O->GetTransparency(), 0.f, 0.f);		//--DSR-- HeatVision
 		cmd_list.hemi.set_glowing(														//--DSR-- SilencerOverheat
 			sil_glow_color.x,
 			sil_glow_color.y,

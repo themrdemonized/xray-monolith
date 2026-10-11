@@ -24,7 +24,6 @@ private:
     std::optional<float> m_fwd_offset = std::nullopt;
     float                   m_y_offset = 0.f;
     Fmatrix                 m_legs_transform;
-    Fmatrix                 m_shadow_legs_transform;
     bool                    m_first_frame = true;
     xr_vector<Fmatrix>      m_prev_bones;
     bool                    m_has_prev = false;
@@ -37,7 +36,7 @@ private:
 
     bool    resolve_config(CActor* actor, shared_str& sect, shared_str& model);
     bool    ensure_model(const shared_str& sect, const shared_str& model);
-    void    copy_bones_from_actor(CActor* actor, IKinematics* model, bool isShadowPass);
+    void    copy_bones_from_actor(CActor* actor);
     void    warn_once(const char* fmt, ...);
     bool is_keep_bind_bone(LPCSTR bone_name) const;
 };

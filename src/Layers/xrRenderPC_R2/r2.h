@@ -211,6 +211,7 @@ public:
 
 	ICF void apply_object(CBackend& cmd_list, IRenderable* O)
 	{
+		cmd_list.bus_object.apply(O);
 		if (0 == O) return;
 		if (0 == O->renderable_ROS()) return;
 		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
