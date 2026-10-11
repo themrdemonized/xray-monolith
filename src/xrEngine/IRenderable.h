@@ -4,6 +4,11 @@
 #include "render.h"
 #include "../xrCore/xrSyncronize.h"
 
+namespace ShaderBus
+{
+	struct object_values;
+}
+
 //////////////////////////////////////////////////////////////////////////
 // definition ("Renderable")
 class ENGINE_API IRenderable:
@@ -18,6 +23,8 @@ public:
 		IRenderVisual* visual;
 		IRender_ObjectSpecific* pROS;
 		BOOL pROS_Allowed;
+		// own values on shader bus obj_ lanes, null while it has none
+		ShaderBus::object_values* bus_values = nullptr;
 	} renderable;
 
 public:

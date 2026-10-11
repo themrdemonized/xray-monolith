@@ -211,6 +211,8 @@ void CBackend::Invalidate()
 
 	o_hemi = 0.f;
 	o_sun = 0.f;
+	o_hotness_own = false;
+	bus_object.unmap();
 	for (float& face : o_hemi_cube)
 		face = 0.f;
 
