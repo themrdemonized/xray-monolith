@@ -30,7 +30,13 @@ public:
 
 class PROTECT_API CDialogHolder : public pureFrame
 {
+    friend class CUIDialogWnd;
+
+    void UnregisterDialog(CUIDialogWnd* dialog);
+    void ClearDialogHolders();
+
     //dialogs
+    xr_vector<CUIDialogWnd*> m_heldDialogs;
     xr_vector<recvItem> m_input_receivers;
     xr_vector<dlgItem> m_dialogsToRender;
     xr_vector<dlgItem> m_dialogsToRender_new;
