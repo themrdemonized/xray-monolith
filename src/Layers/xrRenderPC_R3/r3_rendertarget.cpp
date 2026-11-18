@@ -1074,6 +1074,15 @@ CRenderTarget::CRenderTarget()
 
 	// Menu
 	s_menu.create("distort");
+
+	const s32 saved_skinning = Engine.External.GetSkinningMode();
+	for (s32 skinning = -1; skinning <= 4; ++skinning)
+	{
+		Engine.External.SetSkinningMode(skinning);
+		s_ui_icons[skinning + 1].create("ui_icons");
+	}
+	Engine.External.SetSkinningMode(saved_skinning);
+
 	g_menu.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 	//
@@ -1083,6 +1092,8 @@ CRenderTarget::CRenderTarget()
 
 CRenderTarget::~CRenderTarget()
 {
+	_RELEASE(ui_icons_depth);
+	_RELEASE(ui_icons_depth_texture);
 	_RELEASE(t_ss_async);
 
 	// Textures

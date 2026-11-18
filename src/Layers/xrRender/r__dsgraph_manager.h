@@ -19,6 +19,14 @@ public:
 	};
 
 	R_dsgraph::DynamicSceneRgraph RGraph;
+	xr_list<Fmatrix> owned_transforms;
+	xr_vector<IRenderable*> renderable_ui;
+	virtual void add_RenderableUI(IRenderable* object) override
+	{
+		if (i_mask[fl_normal]) renderable_ui.push_back(object);
+	}
+	void r_dsgraph_render_ui();
+	void r_dsgraph_render_ui_3d();
 	u32										i_options = 0;		// input:	culling options
 	u32										i_doptions = 0;
 	u32										i_phase = IRender_interface::PHASE_NORMAL;
@@ -134,6 +142,8 @@ public:
 	{
 		xrSRWLockGuard guard(&S_LC, false);
 		RGraph.clear();
+		renderable_ui.clear();
+		owned_transforms.clear();
 		if (m_sector_frustums.size())
 		{
 			for (auto& pair : m_sector_frustums)
@@ -150,6 +160,8 @@ public:
 		S.clear();
 		D.clear();
 		val_pObject = nullptr;
+		val_bUI3D = false;
+		val_fCustomFOV = 0.f;
 		i_start = nullptr;
 		cmd_list.Invalidate();
 		reset_command_context();
