@@ -105,6 +105,13 @@ extern LPCSTR c_sbase;
 #define r2_RT_dof "$user$dof"
 #define r2_RT_ui "$user$ui"
 
+#if RENDER == R_R4
+#define r2_RT_ui_3d_icons "$user$ui_3d_icons"
+#define r2_RT_ui_3d_icons_raw "$user$ui_3d_icons_raw"
+#define r2_RT_ui_3d_icons_raw_msaa "$user$ui_3d_icons_raw_msaa"
+#define r2_RT_ui_3d_icons_depth "$user$ui_3d_icons_depth"
+#endif
+
 #define r2_RT_scopert "$user$scopeRT"
 #define r2_RT_heat "$user$heat"
 
