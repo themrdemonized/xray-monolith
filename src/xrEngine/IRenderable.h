@@ -34,6 +34,7 @@ public:
 	BENCH_SEC_SCRAMBLEVTBL2
 	virtual void renderable_Render(IDSGraphManager* DM) = 0;
 	void renderable_Render_safed(IDSGraphManager* DM);
+	virtual void renderable_RenderUI() {}
 	virtual BOOL renderable_ShadowGenerate() { return FALSE; };
 	virtual BOOL renderable_ShadowReceive() { return FALSE; };
 

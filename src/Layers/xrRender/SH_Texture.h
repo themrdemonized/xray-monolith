@@ -97,7 +97,9 @@ public: //	Public class members (must be encapsulated furthur)
 #endif	//	USE_DX10
 	} flags;
 
-	u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction	
+    u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction
+    // Set by owners that copy the surface instead of applying it, eviction skips these
+    bool bNoEvict = false;
 
 	xr_delegate<void(CBackend&, u32)> bind;
 

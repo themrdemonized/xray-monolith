@@ -58,6 +58,37 @@ ICF float calcLOD(float ssa/*fDistSq*/, float R)
 	return _sqrt(clampr((ssa - r_ssaGLOD_end) / (r_ssaGLOD_start - r_ssaGLOD_end), 0.f, 1.f));
 }
 
+namespace
+{
+class CCustomFOVInitializer
+{
+	CBackend& cmd_list;
+	bool enabled;
+	bool near_depth;
+	Fmatrix saved_project;
+
+public:
+	explicit CCustomFOVInitializer(CBackend& cmd_list_in, float fov, bool adjust_depth = false)
+		: cmd_list(cmd_list_in), enabled(fov != 0.f), near_depth(adjust_depth)
+	{
+		if (!enabled) return;
+		saved_project = cmd_list.get_xform_project();
+		Fmatrix project;
+		project.build_projection(deg2rad(fov), Device.fASPECT, R_VIEWPORT_NEAR,
+			g_pGamePersistent->Environment().CurrentEnv->far_plane);
+		if (near_depth) RImplementation.rmNear(cmd_list);
+		cmd_list.set_xform_project(project);
+	}
+
+	~CCustomFOVInitializer()
+	{
+		if (!enabled) return;
+		if (near_depth) RImplementation.rmNormal(cmd_list);
+		cmd_list.set_xform_project(saved_project);
+	}
+};
+}
+
 template<typename T, bool Reverse>
 void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T, Reverse>& graph, bool _clear)
 {
@@ -73,6 +104,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 		dxRender_Visual* V = item.pVisual;
 		VERIFY(V && V->shader._get());
 		cmd_list.set_Element(item.pSE);
+		CCustomFOVInitializer projection(cmd_list, item.fov);
 		cmd_list.set_xform_world(*item.pMatrix);
 		RImplementation.apply_object(cmd_list, item.pObject);
 		cmd_list.apply_lmaterial();
@@ -191,6 +223,8 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
             }
 
 			auto& item = packet.item;
+			// Opaque custom-FOV geometry keeps all of its original material passes.
+			CCustomFOVInitializer projection(render_backend, item.fov, true);
 			if (!static_geometry)
 			{
 				render_backend.set_xform_world(*item.pMatrix);
@@ -221,7 +255,13 @@ void CDSGraphManager::r_dsgraph_render_hud()
 	// Rendering
 	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUD);
+	r_dsgraph_render_graph_sorted(RGraph.mapCustomFOV);
 
+	if (!RGraph.mapCamAttached.empty())
+	{
+		initializer.SetCamMode();
+		r_dsgraph_render_graph_sorted(RGraph.mapCamAttached);
+	}
 	RImplementation.rmNormal(cmd_list);
 
 #if defined(USE_DX11) //  Redotix99: for 3D Shader Based Scopes 		
@@ -229,27 +269,20 @@ void CDSGraphManager::r_dsgraph_render_hud()
 	{
 		cmd_list.set_RT(RImplementation.Target->rt_ssfx_temp->pRT, 3); // Render scope_3D to any buffer
 
+		initializer.SetHudMode();
 		r_dsgraph_render_graph_sorted(RGraph.mapScopeHUD);
+		initializer.SetCamMode();
+		r_dsgraph_render_graph_sorted(RGraph.mapScopeCamAttached);
+		initializer.SetHudMode();
 
 		if (!RImplementation.o.ssfx_motionvectors)
 			cmd_list.set_RT(NULL, 3);
 		else
 			cmd_list.set_RT(RImplementation.Target->rt_ssfx_motion_vectors->pRT, 3);
 	}
+	RGraph.mapScopeHUD.clear();
+	RGraph.mapScopeCamAttached.clear();
 #endif
-
-	if (RGraph.mapCamAttached.size())
-	{
-		RImplementation.rmNear(cmd_list);
-
-		// Change projection
-		initializer.SetCamMode();
-
-		// Rendering
-		r_dsgraph_render_graph_sorted(RGraph.mapCamAttached);
-
-		RImplementation.rmNormal(cmd_list);
-	}
 }
 
 void CDSGraphManager::r_dsgraph_render_hud_ui()
@@ -281,28 +314,19 @@ void CDSGraphManager::r_dsgraph_render_cam_ui()
 // strict-sorted render
 void CDSGraphManager::r_dsgraph_render_sorted(bool render_hud)
 {
+	r_dsgraph_render_ui();
 	{
 		PROF_EVENT("r_dsgraph_render_sorted");
 		PIX_EVENT_CTX(cmd_list, dsgraph_render_sorted);
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Sorted, true);
 		r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Sorted, true);
+		r_dsgraph_render_graph_sorted(RGraph.mapCustomFOVSorted.Sorted, true);
 	}
 
 	if (render_hud)
 		r_dsgraph_render_sorted_hud();
 
-	// Camera Script Attachments
-	if (RGraph.mapCamAttachedSorted.Sorted.size())
-	{
-		RImplementation.rmNear(cmd_list);
-		// Change projection
-		CHudInitializer initializer(cmd_list, 2);
-
-		// Rendering
-		r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
-		RImplementation.rmNormal(cmd_list);
-	}
 }
 
 void CDSGraphManager::r_dsgraph_capture_hud()
@@ -327,6 +351,8 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shad
 	// Rendering
 	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapScopeHUDSorted, true);
+	initializer.SetCamMode();
+	r_dsgraph_render_graph_sorted(RGraph.mapScopeCamAttachedSorted, true);
 	RImplementation.rmNormal(cmd_list);
 }
 #endif
@@ -342,6 +368,8 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 
 	RImplementation.rmNear(cmd_list);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, true);
+	initializer.SetCamMode();
+	r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
 	RImplementation.rmNormal(cmd_list);
 }
 
@@ -354,6 +382,7 @@ void CDSGraphManager::r_dsgraph_render_emissive(bool clear, bool renderHUD)
 #if	RENDER!=R_R1
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Emissive, clear);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Emissive, clear);
+	r_dsgraph_render_graph_sorted(RGraph.mapCustomFOVSorted.Emissive, clear);
 	
 	//	HACK: Calculate this only once
 	CHudInitializer initializer(cmd_list, true);
@@ -455,6 +484,7 @@ void CDSGraphManager::r_dsgraph_render_distort()
 	// Rendering
 	r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Distort, true);
 	r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Distort, true);
+	r_dsgraph_render_graph_sorted(RGraph.mapCustomFOVSorted.Distort, true);
 	//	HACK: Calculate this only once
 	CHudInitializer initializer(cmd_list, true);
 
@@ -791,4 +821,66 @@ void CDSGraphManager::r_dsgraph_capture(bool lights, bool dynamic, CObject* O)
 
 	if (dynamic)
 		r_dsgraph_capture_dynamic(O);
+}
+
+void CDSGraphManager::r_dsgraph_render_ui_3d()
+{
+    // This graph only queues icons; all UI draws share the render thread's
+    // backend and state cache, not the standalone graph's command list.
+    CBackend& render_backend = RImplementation.get_imm_command_list();
+    const Fmatrix saved_world = render_backend.get_xform_world();
+    const Fmatrix saved_view = render_backend.get_xform_view();
+    const Fmatrix saved_project = render_backend.get_xform_project();
+    render_backend.set_xform_view(Device.mView);
+    render_backend.set_xform_project(Device.mProject3DIcons);
+    auto render_icons = [&](auto& graph, bool material_shader = false)
+    {
+        std::sort(graph.begin(), graph.end());
+        for (auto& item : graph)
+        {
+            dxRender_Visual* visual = item.pVisual;
+            VERIFY(visual && visual->shader._get());
+            if (material_shader)
+            {
+                // DX11 sorted icons use main's selected mesh material and distance-based LOD.
+                render_backend.set_Element(item.pSE);
+                render_backend.set_xform_world(*item.pMatrix);
+                RImplementation.apply_object(render_backend, item.pObject);
+                render_backend.apply_lmaterial();
+                visual->Render(render_backend, calcLOD(item.sortKey, visual->vis.sphere.R), i_phase);
+                continue;
+            }
+            R_ASSERT(visual->skinning >= -1 && visual->skinning <= 4);
+            render_backend.set_Shader(RImplementation.Target->s_ui_icons[visual->skinning + 1]);
+            render_backend.set_Textures(visual->shader->E[0]->passes[0]->T);
+            render_backend.set_xform_world(*item.pMatrix);
+#if RENDER == R_R4
+            RImplementation.apply_object(render_backend, nullptr);
+            render_backend.apply_lmaterial();
+#endif
+            visual->Render(render_backend, 0.f, i_phase);
+        }
+        graph.clear();
+    };
+    render_icons(RGraph.mapUI3D);
+#if RENDER != R_R1
+    render_icons(RGraph.mapUI3DEmissive);
+#endif
+#if RENDER == R_R4
+    render_icons(RGraph.mapUI3DSorted, true);
+#else
+    render_icons(RGraph.mapUI3DSorted);
+#endif
+    owned_transforms.clear();
+    render_backend.set_xform_world(saved_world);
+    render_backend.set_xform_view(saved_view);
+    render_backend.set_xform_project(saved_project);
+}
+
+void CDSGraphManager::r_dsgraph_render_ui()
+{
+	// Capture may run on workers; UI drawing touches RCache and runs here on the render thread.
+	for (IRenderable* object : renderable_ui)
+		object->renderable_RenderUI();
+	renderable_ui.clear();
 }

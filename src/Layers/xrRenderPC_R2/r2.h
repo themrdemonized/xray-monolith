@@ -20,6 +20,7 @@
 #include "../xrRender/r_sun_cascades.h"
 
 #include "../../xrEngine/irenderable.h"
+#include "../../Include/xrRender/RenderVisual.h"
 #include "../../xrEngine/fmesh.h"
 
 
@@ -133,6 +134,9 @@ public:
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
 	Fmatrix rainwet_cull_xform;
+
+	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false }, PHASE_NORMAL);
+	virtual IDSGraphManager* GetUI3DGraph() override { return &GMUI3D; }
 
 	CDSGraphManagerPool DSGraphPool{
 		u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
@@ -304,7 +308,7 @@ public:
 	virtual void models_Prefetch();
 	virtual void models_PrefetchOne(LPCSTR name, bool assert = true);
 	virtual void models_Clear(BOOL b_complete);
-	virtual bool models_Exists(LPCSTR name);
+	virtual bool models_Exists(LPCSTR name, bool no_prefetch = false);
 
 	// anglobes: Sun Values
 	virtual Fvector GetSunPosition()
@@ -349,6 +353,7 @@ public:
 	virtual void Calculate();
 	virtual void Render();
 	virtual void RenderMenu();
+	virtual void RenderUI3DDirect();
 	virtual void Screenshot(ScreenshotMode mode = SM_NORMAL, LPCSTR name = 0);
 	virtual void Screenshot(ScreenshotMode mode, CMemoryWriter& memory_writer);
 	virtual void ScreenshotAsyncBegin();
