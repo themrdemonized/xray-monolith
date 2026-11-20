@@ -256,6 +256,11 @@ void CPhysicsShellHolder::activate_physic_shell()
 	l_p2.c.add(l_fw);
 
 	m_pPhysicsShell->Activate(l_p1, 0, l_p2);
+
+    float shell_scale = READ_IF_EXISTS(pSettings, r_float, cNameSect_str(), "shell_scale", 0.f);
+    if (shell_scale != 0.f)
+        m_pPhysicsShell->SetScale(shell_scale);
+
 	if (H_Parent() && H_Parent()->Visual())
 	{
 		smart_cast<IKinematics*>(H_Parent()->Visual())->CalculateBones_Invalidate();
