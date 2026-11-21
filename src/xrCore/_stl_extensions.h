@@ -4,6 +4,8 @@
 using std::swap;
 
 #include <functional>
+#include <unordered_map>
+#include <unordered_set>
 #include "_type_traits.h"
 
 #ifdef __BORLANDC__
@@ -24,7 +26,7 @@ using std::swap;
 #define xr_set std::set
 #define xr_multiset std::multiset
 #define xr_map std::map
-#define xr_hash_map std::hash_map
+#define xr_hash_map std::unordered_map
 #define xr_multimap std::multimap
 #define xr_string std::string
 
@@ -300,14 +302,14 @@ public:
 	u32 size() const { return (u32)__super::size(); }
 };
 
-template <typename K, class V, class P = std::less<K>, typename allocator = xalloc<std::pair<K, V>>>
+template <typename K, class V, class P = std::less<K>, typename allocator = xalloc<std::pair<const K, V>>>
 class xr_map : public std::map<K, V, P, allocator>
 {
 public:
 	u32 size() const { return (u32)__super::size(); }
 };
 
-template <typename K, class V, class P = std::less<K>, typename allocator = xalloc<std::pair<K, V>>>
+template <typename K, class V, class P = std::less<K>, typename allocator = xalloc<std::pair<const K, V>>>
 class xr_multimap : public std::multimap<K, V, P, allocator>
 {
 public:
@@ -321,9 +323,9 @@ template <typename V, class _HashFcn = std::hash<V>, class _EqualKey = std::equa
 template <typename K, class V, class _HashFcn = std::hash<K>, class _EqualKey = std::equal_to<K>, typename allocator = xalloc<std::pair<K, V> > > class xr_hash_map : public std::hash_map < K, V, _HashFcn, _EqualKey, allocator > { public: u32 size() const { return (u32)__super::size(); } };
 template <typename K, class V, class _HashFcn = std::hash<K>, class _EqualKey = std::equal_to<K>, typename allocator = xalloc<std::pair<K, V> > > class xr_hash_multimap : public std::hash_multimap < K, V, _HashFcn, _EqualKey, allocator > { public: u32 size() const { return (u32)__super::size(); } };
 #else
-template <typename K, class V, class _Traits = stdext::hash_compare<K, std::less<K>>, typename allocator = xalloc<std::
-	          pair<K, V>>>
-class xr_hash_map : public stdext::hash_map<K, V, _Traits, allocator>
+template <typename K, class V, class Hasher = std::hash<K>, class Equal = std::equal_to<K>,
+          typename allocator = xalloc<std::pair<const K, V>>>
+class xr_hash_map : public std::unordered_map<K, V, Hasher, Equal, allocator>
 {
 public:
 	u32 size() const { return (u32)__super::size(); }
@@ -335,12 +337,12 @@ public:
 template <class _Ty1, class _Ty2>
 inline std::pair<_Ty1, _Ty2> mk_pair(_Ty1 _Val1, _Ty2 _Val2) { return (std::pair<_Ty1, _Ty2>(_Val1, _Val2)); }
 
-struct pred_str : public std::binary_function<char*, char*, bool>
+struct pred_str
 {
 	IC bool operator()(const char* x, const char* y) const { return xr_strcmp(x, y) < 0; }
 };
 
-struct pred_stri : public std::binary_function<char*, char*, bool>
+struct pred_stri
 {
 	IC bool operator()(const char* x, const char* y) const { return stricmp(x, y) < 0; }
 };
