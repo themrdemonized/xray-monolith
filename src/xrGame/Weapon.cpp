@@ -1803,7 +1803,7 @@ void CWeapon::SpawnAmmo(u32 boxCurr, LPCSTR ammoSect, u32 ParentID)
 		CSE_ALifeItemAmmo* l_pA = smart_cast<CSE_ALifeItemAmmo*>(D);
 		R_ASSERT(l_pA);
 		l_pA->m_boxSize = (u16)pSettings->r_s32(ammoSect, "box_size");
-		D->s_name = ammoSect;
+		//D->s_name = ammoSect;
 		D->set_name_replace("");
 		//.		D->s_gameid					= u8(GameID());
 		D->s_RP = 0xff;

@@ -1092,3 +1092,14 @@ function on_game_start()
 	    ui_inventory_UIInventory_On_Item_Exchange(self, npc_from, npc_to, obj)
 	end
 end
+
+-- Lucy: callback to replace a section before spawning the object
+AddScriptCallback("alife_before_spawn_section")
+
+local spawn_replace = { sec = "" }
+
+function alife_spawn_section(sec)
+	spawn_replace.sec = sec
+	SendScriptCallback("alife_before_spawn_section", spawn_replace)
+	return spawn_replace.sec
+end

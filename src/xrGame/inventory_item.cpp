@@ -306,7 +306,7 @@ bool CInventoryItem::Detach(const char* item_section_name, bool b_spawn_item)
 		l_tpALifeDynamicObject->m_tNodeID = (g_dedicated_server) ? u32(-1) : object().ai_location().level_vertex_id();
 
 		// Fill
-		D->s_name = item_section_name;
+		//D->s_name = item_section_name;
 		D->set_name_replace("");
 		//.		D->s_gameid			=	u8(GameID());
 		D->s_RP = 0xff;

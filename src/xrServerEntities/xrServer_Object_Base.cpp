@@ -12,6 +12,7 @@
 #include "game_base_space.h"
 #include "script_value_container_impl.h"
 #include "clsid_game.h"
+#include "script_engine.h"
 
 #pragma warning(push)
 #pragma warning(disable:4995)
@@ -292,6 +293,15 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 	tNetPacket.r_u16(ID);
 	tNetPacket.r_u16(ID_Parent);
 	tNetPacket.r_u16(ID_Phantom);
+
+    // Lucy: callback to replace a section before spawning the object
+    ::luabind::functor<LPCSTR> funct;
+    if (ai().script_engine().functor("callbacks_gameobject.alife_spawn_section", funct))
+    {
+        xr_string new_sect = funct(s_name.c_str()); 
+        if (!new_sect.empty())
+            s_name = new_sect.c_str();
+    }
 
 	tNetPacket.r_u16(s_flags.flags);
 
