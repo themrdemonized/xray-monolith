@@ -199,7 +199,9 @@ void CBaseGraviZone::AffectPullAlife(CEntityAlive* EA, const Fvector& throw_in_d
 
 void CBaseGraviZone::AffectPullDead(CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
 {
-	float push = vehicle_push_scale(GO, this); // cars only feel a slight pull
+	// cars with the overhaul: one pull toward the centre as they get into the field, a stronger one at the core
+	if (vehicle_anomaly_pull(GO, this, throw_in_dir, RelativePower(dist, Radius()))) return;
+	float push = vehicle_push_scale(GO, this);
 	if (push <= 0.f) return;
 	GO->PPhysicsShell()->applyImpulse(throw_in_dir, push * dist * m_fThrowInImpulse * GO->GetMass() / 100.f);
 }
@@ -210,6 +212,8 @@ void CBaseGraviZone::AffectThrow(SZoneObjectInfo* O, CPhysicsShellHolder* GO, co
 
 	float power = Power(dist, Radius()); //Power(GO->Position().distance_to(zone_center));
 	float impulse = m_fHitImpulseScale * power * GO->GetMass();
+	// cars with the overhaul: one throw out of the burst (event); the hit keeps only its damage
+	if (power > 0.01f && vehicle_anomaly_throw(GO, this, throw_in_dir, RelativePower(dist, Radius()))) impulse = 0.f;
 
 	if (power > 0.01f)
 	{

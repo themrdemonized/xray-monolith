@@ -16,11 +16,16 @@ bool vehicle_blocks_push(CPhysicsShellHolder* obj, CObject* pusher);
 // the overhaul.
 float vehicle_push_scale(CPhysicsShellHolder* obj, CObject* pusher);
 
-// Whirlwind anomalies (CMincer) move loose objects with telekinesis, which cars refuse below a full push.
-// These give such cars a scaled drag toward the centre while the anomaly works (rel_power 0..1 by distance)
-// and a kick out of it when it bursts. They do nothing for non-cars and for cars that telekinesis can take.
-void vehicle_anomaly_pull(CPhysicsShellHolder* obj, CObject* zone, const Fvector& dir, float rel_power);
-void vehicle_anomaly_throw(CPhysicsShellHolder* obj, CObject* zone, const Fvector& dir, float power);
+// Anomalies and cars with the overhaul (S9.2): events, not forces. A gravitational anomaly (CBaseGraviZone, CMincer)
+// gives the car one impulse toward its centre when the car gets into its field and one stronger one if it reaches the
+// core; a springboard (CMosquitoBald) one shove away from its centre; a burst one throw out of it. Each kind fires
+// once per visit, sized by the car's mass (HandlingAnomalyResponse), never by its speed, and added to its motion.
+// Each returns true when obj is such a car (the caller then gives it no physical impulse of its own: its hit keeps
+// only its damage), false for anything else, which the anomaly treats as before.
+// rel_power: 0 at the edge of the anomaly .. 1 at its centre (CCustomZone::RelativePower).
+bool vehicle_anomaly_pull(CPhysicsShellHolder* obj, CObject* zone, const Fvector& dir, float rel_power);
+bool vehicle_anomaly_push(CPhysicsShellHolder* obj, CObject* zone, const Fvector& centre, float rel_power);
+bool vehicle_anomaly_throw(CPhysicsShellHolder* obj, CObject* zone, const Fvector& dir, float rel_power);
 
 // ms a zone recharges at least after it hit obj with hit_type: a car with the overhaul drains an electric
 // anomaly (shock_recharge), so the driver can restart and get away before the next discharge. 0 otherwise.

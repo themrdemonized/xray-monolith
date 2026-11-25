@@ -53,7 +53,7 @@ class CEntityAlive;
 	X(automatic, 1.f) X(final_drive, 0.f) X(reverse_ratio, 3.5f) X(shift_up_rpm, 0.f) X(shift_down_rpm, 0.f) \
 	X(shift_time, 0.3f) X(shift_cooldown, 1.5f) X(driveline_efficiency, 0.9f) X(engine_shift_keys, 1.f) \
 	X(throttle_rise, 2.5f) X(throttle_fall, 5.f) X(brake_rise, 3.f) X(brake_scale, 1.f) X(handbrake_scale, 1.f) \
-	X(handbrake_rear_only, 1.f) X(handbrake_grip, 0.35f) X(handbrake_recover, 3.f) X(handbrake_declutch, 1.f) X(handbrake_double_tap, 0.f) \
+	X(handbrake_rear_only, 1.f) X(handbrake_recover, 3.f) X(handbrake_declutch, 1.f) X(handbrake_double_tap, 0.f) \
 	X(reverse_switch_speed, 1.f) \
 	X(drag, 0.6f) X(rolling_resistance, 0.015f) X(tyre_friction, 1.f) X(offroad, 1.f) X(grip_scale, 1.f) X(cornering_stiffness, 50000.f) \
 	X(tyre_spring, 0.02f) X(tyre_damping, 0.01f) \
@@ -64,7 +64,7 @@ class CEntityAlive;
 	X(bump_start, 0.07f) X(bump_stiffness, 5.f) X(bump_damping, 1.5f) X(anti_roll, 0.5f) \
 	X(damper_bump, 1.f) X(damper_rebound, 1.f) X(damper_knee, 0.f) X(damper_soft, 1.f) X(damper_firm, 1.f) \
 	X(susp_level, 0.f) X(ride_height, 0.f) X(bump_ramp, 0.04f) X(cog_height, 0.f) X(spawn_lift, 0.f) \
-	X(slide_grip, 1.f) X(slide_speed, 2.5f) X(weather_grip, 1.f) X(handbrake_slip, 4.6f) X(flip_speed, 0.7f) \
+	X(slide_grip, 1.f) X(slide_speed, 2.5f) X(weather_grip, 1.f) X(flip_speed, 0.7f) \
 	X(throttle_calm, 1.f) X(clutch_pedal, 0.f) \
 	X(temp_thermostat, 88.f) X(temp_derate, 108.f) X(temp_damage, 115.f) X(temp_seize, 128.f) X(temp_restart, 100.f) \
 	X(drivetrain_inertia, 0.f) X(inertia_cap, 40.f) X(slip_rpm, 0.f) X(tc_stall_rpm, 0.f) X(tc_multiply, 1.f) \
@@ -79,16 +79,19 @@ class CEntityAlive;
 	X(snd_pitch_idle, 0.6f) X(snd_pitch_max, 1.6f) X(snd_volume_idle, 0.75f) X(snd_volume_load, 1.f) \
 	X(run_over_damage, 0.006f) X(run_over_impulse, 40.f) X(run_over_speed, 3.f) \
 	X(ram_mass, 150.f) X(ram_damage, 0.005f) X(ram_player_damage, 0.008f) \
-	X(shock_recharge, 15.f) X(anomaly_pull, 20.f) X(anomaly_lift, 1.6f) X(anomaly_lift_height, 1.5f) \
+	X(shock_recharge, 15.f) X(anomaly_pull_dv, 0.f) X(anomaly_core_dv, 0.f) X(anomaly_core_lift, 0.f) X(anomaly_push_dv, 0.f) \
+	X(anomaly_push_offset, 0.f) X(anomaly_mass_ref, 1250.f) X(anomaly_mass_exp, 0.6f) X(anomaly_resp_min, 0.25f) X(anomaly_resp_max, 1.6f) \
 	X(anomaly_kick, 8.f) X(anomaly_fire_damage, 0.8f) X(anomaly_push_damage, 0.15f) \
 	X(anomaly_push, 0.2f) X(creature_push, 0.f) X(heavy_push, 1.f) X(real_mass, 0.f) X(easy_enter, 0.f) X(camera_raise, 0.f) \
 	X(brake_g, 0.f) X(brake_front, 0.f) X(handbrake_lock, 0.f) X(slide_peak, 0.f) X(slide_full, 0.f) \
-	X(cornering_load, 0.f) X(steer_slip, 0.f) X(steer_slip_rate, 0.f) X(spin_side_grip, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) X(brake_calm, 1.f) \
+	X(cornering_load, 0.f) X(steer_slip, 0.f) X(steer_slip_rate, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) X(brake_calm, 1.f) \
 	X(brake_build, 0.f) X(brake_bite, 0.3f) X(stall_time, 0.4f) X(idle_hold, 0.f) X(clutch_assist, 0.f) X(temp_warmup, 1.f) \
-	X(reverse_corner_g, 0.f) X(slide_drive, 1.f) X(tip_margin, 0.f) \
+	X(reverse_corner_g, 0.f) X(tip_margin, 0.f) \
 	X(yaw_assist, 0.f) X(yaw_limit, 1.15f) X(yaw_assist_max, 0.35f) X(yaw_assist_fade, 30.f) X(crash_rebound, 0.f) \
 	X(anomaly_shock_damage, 0.05f) X(anomaly_acid_damage, 0.25f) X(anomaly_hit_cap, 0.3f) X(anomaly_burn_rate, 0.04f) \
-	X(rain_lift, 0.15f) X(handbrake_side_grip, 0.5f) \
+	X(rain_lift, 0.15f) X(steer_speed_half, 0.f) X(tyre_knee, 0.f) X(bush_drag, 0.f) X(slide_keep, 0.f) X(steer_counter_rate, 0.f) \
+	X(inertia_repair, 0.f) X(model_air_drag, 1.f) X(front_weight, 0.f) X(handling_wheelbase, 0.f) X(handling_track, 0.f) \
+	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
 	X(debug_trace, 0.f)
 
 class CCar :
@@ -893,7 +896,8 @@ private:
 		// more it may not come back off it
 		Fvector rebound_dir;
 		float rebound_lost, rebound_timer;
-		float spun_timer; // the car was just spun or rolling against its gear: no clutch rule may stall the engine
+		float spun_timer; // the car was just spun or sliding far sideways: no clutch rule may stall the engine
+		float ground_speed; // m/s over the ground (in the car's plane: along and across), whatever way the car points
 		u32 zone_hit_time; // ms: an anomaly's last hit
 		float ground_mu; // mean friction under the wheels on the ground, last step (yaw_assist)
 		u32 ground_wheels; // how many are on the ground
@@ -909,6 +913,7 @@ private:
 		bool script_steer_on, locked, hold_brake, overrev, last_hit_explosive;
 		bool declutched; // hand brake held by the driver: the engine revs freely
 		bool hand_latched; // hand brake left on with a double tap (handbrake_double_tap)
+		bool park_hold; // hand brake held at (or down to) a standstill: it holds every wheel like the parking brake
 		u32 hand_tap; // time of the last hand brake press, for the double tap
 		float clutch_engage; // 0..1 auto-clutch engagement when pulling away in a high manual gear
 		bool low_range_on, diff_locked, crank_ok;
@@ -946,6 +951,9 @@ private:
 		float mass_k; // physics mass / real_mass: forces are scaled so the car behaves like its real weight
 		CPhysicsElement* chassis;
 		u32 step_count;
+		u32 bush_hit; // step_count + 1 when HandlingBushPass last dropped a side contact with a bush (0 = never)
+		Fvector lvl_v; // susp_level: last step's body velocity, and its horizontal acceleration smoothed (m/s2)
+		float lvl_a;
 		// this step's intermediate values, for the handling trace
 		float dbg_thr_in, dbg_brk_in, dbg_steer_k, dbg_shaft, dbg_t_engine, dbg_t_shaft, dbg_t_wheels, dbg_crash_lost;
 		u32 dbg_flags;
@@ -984,6 +992,17 @@ private:
 		// creature section -> index in heavy_species, -1 = an ordinary creature. By section, not object id: the game
 		// reuses ids, and there are only as many entries as creature types the car has met
 		xr_map<shared_str, int> pusher_cache;
+		// anomalies that have given this car an impulse since it last came within reach of them: one event of each kind
+		// per visit (HandlingAnomalyEvent); an entry goes once the car is well outside the anomaly again
+		struct SAnomalyMem
+		{
+			u16 zone;
+			Fvector centre;
+			float radius;
+			u8 done; // ANOMALY_* bits
+		};
+		xr_vector<SAnomalyMem> anomaly_mem;
+		xr_string log_notes; // anomaly events for the drive log, written with its next rows (only while it records)
 		// wheels the overhaul drives: the model's driving wheels, plus the rest with all_wheel_drive, minus the
 		// front axle with rear_drive_only
 		xr_vector<SWheelDrive> drive;
@@ -1064,6 +1083,11 @@ private:
 	Fvector HandlingFrontAxleVel();
 	void HandlingSteer(float step);
 	bool HandlingIsRear(const SWheel& w) const { return (w.pos.z - m_vho.s.axle_mid_z) * m_vho.s.front_sign < 0.f; }
+	// the real vehicle's wheelbase and track where a model's differ (handling_wheelbase, handling_track): only for values the
+	// handling derives from them (steering geometry, the inertia reference). What the physics does at the wheels it
+	// works out from the model's real wheel positions, which these do not move.
+	float HandlingWheelbase() const { return m_vho.p.handling_wheelbase > 0.f ? m_vho.p.handling_wheelbase : m_vho.s.wheelbase; }
+	float HandlingTrack() const { return m_vho.p.handling_track > 0.f ? m_vho.p.handling_track : m_vho.s.track; }
 	void HandlingSurfaceFactors(const SHandlingSurface* s, float& grip, float& rolling, float& slip) const;
 	void HandlingShift(size_t gear);
 	void HandlingShiftRequest(int dir);
@@ -1101,6 +1125,10 @@ private:
 	static void HandlingCreatureContact(bool& do_colide, bool bo1, dContact& c, SGameMtl* material_1,
 	                                    SGameMtl* material_2);
 	bool HandlingIsGhost(CObject* obj);
+	void HandlingExitPosition(Fvector& pos);
+	bool HandlingBushPass(const dContact& c, SGameMtl* mtl);
+	void HandlingModelAir(float k);
+	void HandlingContactCount(); // a spot beside the car a person fits, when the door's own does not
 	void HandlingRunOver(CObject* obj, bool knock);
 	bool HandlingSelectGear(size_t gear);
 	void HandlingTraceRecord(float step);
@@ -1112,6 +1140,11 @@ private:
 public:
 	float HandlingPushScale(CObject* pusher, bool explosion);
 	float HandlingMassScale(); // 1250 kg / mass, at most 1.5: shoves that move anything alike, as a fixed impulse
+	enum { ANOMALY_PULL = 1, ANOMALY_CORE = 2, ANOMALY_PUSH = 4, ANOMALY_THROW = 8 };
+	float HandlingAnomalyResponse(); // anomaly velocity change against a reference car: (mass_ref / mass)^exp, clamped
+	bool HandlingAnomalyActive(CObject* zone); // anomalies move this car through HandlingAnomalyEvent, not their own hits
+	void HandlingAnomalyEvent(CObject* zone, u8 kind, const Fvector& centre, float radius, const Fvector& dir, float severity);
+	void HandlingAnomalyRearm();
 	const SHandlingParams& HandlingParams() const { return m_vho.p; }
 	void SetGear(int gear); // 1..N forward gears; holds a manual choice against the automatic box for a while
 	void ShiftGear(int dir); // +1 up, -1 down

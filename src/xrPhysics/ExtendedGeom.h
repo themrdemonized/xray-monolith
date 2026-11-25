@@ -114,16 +114,21 @@ public:
 class CGameObject;
 class Iscript_attachment;
 
-// Joint feedback for the contacts of one body in one collision pass. Asking for it does not change the solution
-// (tools/vho_tests/ode_experiment, E7).
+// The contacts of one body in one collision pass: their joints, valid until the contact group is emptied after the step
+// (a vehicle tyre rescales them in its PhTune, between collision and step), and, only while tracing (want_fb), the
+// solver's force on each. Asking for feedback does not change the solution (tools/vho_tests/ode_experiment, E7).
 struct dxContactFeedbackSlots
 {
 	enum { MAX_CONTACTS = 32 };
 	dJointFeedback fb[MAX_CONTACTS];
+	dJointID joint[MAX_CONTACTS];
 	bool first[MAX_CONTACTS]; // the body is the joint's first
 	u32 used;
-	dxContactFeedbackSlots() : used(0) {}
+	bool want_fb;
+	dxContactFeedbackSlots() : used(0), want_fb(false) {}
 };
+// multiplies a contact joint's force-dependent slip across the tyre (slip2), when it has one
+XRPHYSICS_API void PHContactScaleSlip2(dJointID contact, float k);
 
 struct dxGeomUserData
 {

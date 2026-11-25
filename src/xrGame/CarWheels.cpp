@@ -33,12 +33,20 @@ IC bool CCar::SWheel::applywheelCollisionParams(dxGeomUserData* ud, bool& do_col
 		ud->push_keeps_mu = overhaul;
 		if (overhaul)
 		{
+			// a bush met from the side is pushed through (bush_drag), not struck
+			if (cp.wheel->car->HandlingBushPass(c, material_2))
+			{
+				do_colide = false;
+				return true;
+			}
 			cp.wheel->car->HandlingContact(*cp.wheel, c, material_2, !tyre_done);
 			ud->contact_fb = cp.wheel->car->HandlingTraceSlots(*cp.wheel);
 			// set by the triangle collider before the callbacks
 			if (ud->pushing_neg || ud->pushing_b_neg) cp.wheel->vho_dbg_neg = true;
 			return true;
 		}
+		// stock wheel (the overhaul off): no contact slots, which HandlingRestore has freed
+		ud->contact_fb = NULL;
 		dSurfaceParameters& sp = c.surface;
 		sp.mu *= cp.mu_factor;
 		MulSprDmp(sp.soft_cfm, sp.soft_cfm, cp.spring_factor, cp.damping_factor);

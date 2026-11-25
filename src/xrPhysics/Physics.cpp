@@ -296,7 +296,8 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 				{
 					// a null first body is swapped by dJointAttach, so the other body's force comes back in f1
 					slots->first[slots->used] = side == 0 || !contact_body_1;
-					dJointSetFeedback(contact_joint, &slots->fb[slots->used]);
+					slots->joint[slots->used] = contact_joint;
+					if (slots->want_fb) dJointSetFeedback(contact_joint, &slots->fb[slots->used]);
 					++slots->used;
 				}
 			}
@@ -574,4 +575,13 @@ const dReal* dJointGetPositionContact(dJointID joint)
 	VERIFY2(dJointGetType(joint)==dJointTypeContact, "not a contact!");
 	dxJointContact* c_joint = (dxJointContact*)joint;
 	return c_joint->contact.geom.pos;
+}
+
+// A vehicle tyre touching n triangles gets n contacts, each with its own slip2, and their side compliances act in
+// parallel: the tyre would be n times as stiff sideways. The car multiplies each by n once the pass is complete.
+void PHContactScaleSlip2(dJointID joint, float k)
+{
+	if (!joint || dJointGetType(joint) != dJointTypeContact) return;
+	dxJointContact* c_joint = (dxJointContact*)joint;
+	if (c_joint->contact.surface.mode & dContactSlip2) c_joint->contact.surface.slip2 *= k;
 }

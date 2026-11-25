@@ -236,6 +236,7 @@ void CRender::render_rain()
 	//r_dsgraph_render_subspace				(cull_sector, &cull_frustum, cull_xform, cull_COP, TRUE);
 	// static geometry, and the dynamic objects flagged as rain occluders (vehicles), so their interiors stay dry;
 	// with none (no Vehicle Handling Overhaul) static geometry only, as stock
+	rain_cabins = 0; // the dry-cabin boxes are gathered again while the occluders are drawn
 	r_dsgraph_render_subspace(cull_sector, &cull_frustum, cull_xform, cull_COP, IRenderable::rain_occluders > 0 ? 2 : FALSE);
 
 	// Finalize & Cleanup

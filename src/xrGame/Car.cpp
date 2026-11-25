@@ -401,6 +401,7 @@ void CCar::net_Destroy()
 	m_damage_particles.Clear();
 	CPHDestroyable::RespawnInit();
 	CPHCollisionDamageReceiver::Clear();
+	m_vho.s.chassis = NULL; // an element of the shell deleted below: VHO must not keep pointing at it
 	if (m_pPhysicsShell)
 	{
 		m_pPhysicsShell->Deactivate();
@@ -2519,5 +2520,6 @@ Fvector CCar::ExitPosition()
 {
 	if (!m_doors.empty())m_doors.begin()->second.GetExitPosition(m_exit_position);
 	else m_exit_position.set(Position());
+	if (m_vho.enabled) HandlingExitPosition(m_exit_position); // on its side or roof, or the door against a wall
 	return m_exit_position;
 }

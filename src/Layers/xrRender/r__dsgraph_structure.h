@@ -32,6 +32,15 @@ public:
 	float val_fRainLift; // m that object is drawn above itself there (renderable.rain_lift)
 	// per vertex layout, the shadow element of an opaque part seen on a rain occluder (see rain_cover_element)
 	xr_vector<std::pair<ref_declaration, ref_selement>> rain_cover;
+	// Dry cabins: the (up to 4) rain occluders nearest the camera, each as a world -> unit box transform (-1..1 across its
+	// visual's bounds), filled while the rain map is drawn and passed to the rain pass as vho_cabin0..3 / vho_cabin_n.
+	// The shader keeps a surface inside one dry when it faces into the car and the space just behind it is under the
+	// car's own roof in the rain map (see the Vehicle Handling Overhaul's rain_patch_normal.ps)
+	u32 rain_cabins;
+	Fmatrix rain_cabin[4];
+	float rain_cabin_d2[4];
+	IRenderable* rain_cabin_obj[4];
+	void rain_cabin_add(IRenderable* r);
 	R_feedback* val_feedback; // feedback for geometry being rendered
 	u32 val_feedback_breakp; // breakpoint
 	xr_vector<Fbox3,render_alloc<Fbox3>>* val_recorder; // coarse structure recorder
@@ -158,6 +167,7 @@ public:
 		val_bRecordMP = FALSE;
 		val_bRainOccluder = FALSE;
 		val_fRainLift = 0.f;
+		rain_cabins = 0;
 		val_fCustomFOV = 0.f;
 		val_feedback = 0;
 		val_feedback_breakp = 0;

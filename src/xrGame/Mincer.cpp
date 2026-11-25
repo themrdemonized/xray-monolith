@@ -91,8 +91,7 @@ void CMincer::AffectPullDead(CPhysicsShellHolder* GO, const Fvector& throw_in_di
 
 void CMincer::AffectThrow(SZoneObjectInfo* O, CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
 {
-	inherited::AffectThrow(O, GO, throw_in_dir, dist);
-	vehicle_anomaly_throw(GO, this, throw_in_dir, Power(dist, Radius()));
+	inherited::AffectThrow(O, GO, throw_in_dir, dist); // cars with the overhaul: one throw event there (CBaseGraviZone)
 }
 
 bool CMincer::BlowoutState()

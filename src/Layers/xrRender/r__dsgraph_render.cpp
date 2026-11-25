@@ -1031,6 +1031,7 @@ void R_dsgraph_structure::r_dsgraph_render_subspace(IRender_Sector* _sector, CFr
 					val_fRainLift = renderable->renderable.rain_lift;
 					renderable->renderable_Render();
 					val_bRainOccluder = FALSE;
+					rain_cabin_add(renderable);
 					continue;
 				}
 
@@ -1042,6 +1043,39 @@ void R_dsgraph_structure::r_dsgraph_render_subspace(IRender_Sector* _sector, CFr
 	// Restore
 	ViewBase = ViewSave;
 	View = 0;
+}
+
+// a rain occluder's box for the dry-cabin test, keeping the 4 nearest the camera (see rain_cabins)
+void R_dsgraph_structure::rain_cabin_add(IRenderable* r)
+{
+	dxRender_Visual* v = (dxRender_Visual*)r->renderable.visual;
+	if (!v) return;
+	for (u32 i = 0; i < rain_cabins; ++i)
+		if (rain_cabin_obj[i] == r) return; // seen through another frustum of the same pass
+	const Fbox& b = v->vis.box;
+	if (b.min.x > b.max.x || b.min.y > b.max.y || b.min.z > b.max.z) return; // not computed
+	Fvector c, h;
+	b.getcenter(c);
+	b.getradius(h);
+	h.set(_max(h.x, 0.1f), _max(h.y, 0.1f), _max(h.z, 0.1f));
+	float d2 = r->renderable.xform.c.distance_to_sqr(Device.vCameraPosition);
+	u32 slot = rain_cabins;
+	if (slot >= 4)
+	{
+		slot = 0;
+		for (u32 i = 1; i < 4; ++i)
+			if (rain_cabin_d2[i] > rain_cabin_d2[slot]) slot = i;
+		if (d2 >= rain_cabin_d2[slot]) return;
+	}
+	else
+		++rain_cabins;
+	Fmatrix unit, world;
+	unit.scale(h);
+	unit.translate_over(c);
+	world.mul_43(r->renderable.xform, unit); // unit box -> model -> world
+	rain_cabin[slot].invert(world);
+	rain_cabin_d2[slot] = d2;
+	rain_cabin_obj[slot] = r;
 }
 
 #include "fhierrarhyvisual.h"
