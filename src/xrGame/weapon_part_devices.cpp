@@ -157,6 +157,7 @@ void CWeaponPartDevices::sync(CWeapon& w)
 				d->laser_range = sect_read<float>(s, "laser_range", 100.f, &CInifile::r_float);
 				d->laser_color = pSettings->line_exist(s, "laser_color") ? pSettings->r_fcolor(s, "laser_color") : Fcolor().set(1, 0, 0, 1);
 				d->laser_dot = sect_bool(s, "laser_dot", true);
+				d->beam_world = sect_bool(s, "laser_beam_world", false);
 				if (pSettings->line_exist(s, "laser_beam_bones"))
 				{
 					LPCSTR list = pSettings->r_string(s, "laser_beam_bones");
@@ -214,7 +215,8 @@ bool CWeaponPartDevices::owner_rule(CWeapon& w, bool laser)
 			const float hour = Level().GetGameDayTimeSec() / 3600.f;
 			const bool night = hour >= 21.f || hour < 5.f;
 			m_rule[0] = night && combat;
-			m_rule[1] = combat;
+			m_rule[1] = 0; // NPCs never light lasers by default: the beam is a modelled rod that looks wrong from outside
+
 		}
 	}
 	return m_rule[laser ? 1 : 0] > 0;
@@ -279,7 +281,13 @@ void CWeaponPartDevices::update(CWeapon& w)
 		{
 			if (lit != d.lit && t)
 				for (const shared_str& b : d.beam_bones)
-					t->set_bone_visible(d.id, b.c_str(), lit, CWeaponPartTree::VIEW_BOTH);
+				{
+					// The beam is a long modelled cylinder: by default it shows in first person only, where it reads as a
+					// beam; seen from outside it looks like a red rod. laser_beam_world = true shows it everywhere.
+					t->set_bone_visible(d.id, b.c_str(), false, CWeaponPartTree::VIEW_BOTH);
+					if (lit)
+						t->set_bone_visible(d.id, b.c_str(), true, d.beam_world ? CWeaponPartTree::VIEW_BOTH : CWeaponPartTree::VIEW_HUD);
+				}
 			bool dot_on = false;
 			if (lit && d.dot && t)
 			{

@@ -55,6 +55,7 @@ private:
 		float laser_range = 100.f;
 		Fcolor laser_color;
 		bool laser_dot = true;
+		bool beam_world = false;      // laser_beam_world: beam surfaces also in third person and on dropped guns
 		ref_light dot;
 		float drain = 0.f;             // battery charge used and not yet written
 	};
