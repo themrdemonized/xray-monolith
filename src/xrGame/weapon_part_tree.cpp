@@ -19,7 +19,7 @@
 static xr_string placement_key(const CSE_InstanceRecord& r, u16 id)
 {
 	xr_string k;
-	for (LPCSTR key : { "bone", "offset", "hides", "visual" })
+	for (LPCSTR key : { "bone", "offset", "hides", "visual", "rail_pos", "mount_adjust" })
 	{
 		LPCSTR v = r.get_part_prop(id, key);
 		k += v ? v : "\x01";
@@ -28,7 +28,14 @@ static xr_string placement_key(const CSE_InstanceRecord& r, u16 id)
 	return k;
 }
 
-bool CWeaponPartTree::update_placement(const CSE_InstanceRecord& record, IKinematics* gun)
+// 8.4: a mount line's bone <root> is the owner model's root bone, whatever it is called (static part models)
+static void root_bone(shared_str& bone, IKinematics* model)
+{
+	if (model && bone.size() && !xr_strcmp(bone, "<root>"))
+		bone = model->LL_BoneName_dbg(model->LL_GetBoneRoot());
+}
+
+bool CWeaponPartTree::update_placement(const CSE_InstanceRecord& record, IKinematics* gun, LPCSTR item_section)
 {
 	if (record.is_opaque() || record.parts.size() != m_nodes.size() || m_nodes.empty())
 		return false;
@@ -39,6 +46,7 @@ bool CWeaponPartTree::update_placement(const CSE_InstanceRecord& record, IKinema
 		weapon_parts::SPlacement pl;
 		xr_string key;
 		u16 root_bone;
+		bool from_mount = false;
 	};
 	xr_vector<SMove> moves;
 	for (const SInstancePart& part : record.parts)
@@ -62,8 +70,10 @@ bool CWeaponPartTree::update_placement(const CSE_InstanceRecord& record, IKinema
 		m.node = node;
 		m.key = key;
 		m.root_bone = BI_NONE;
-		if (!weapon_parts::read_placement(part, m.pl))
+		bool from_mount = false;
+		if (!weapon_parts::resolve_placement(record, part, item_section, m.pl, &from_mount))
 			return false;
+		m.from_mount = from_mount;
 		IKinematics* parent_model = gun;
 		if (node->parent)
 		{
@@ -74,6 +84,7 @@ bool CWeaponPartTree::update_placement(const CSE_InstanceRecord& record, IKinema
 		}
 		if (!parent_model)
 			return false;
+		root_bone(m.pl.bone, parent_model);
 		const u16 bid = parent_model->LL_BoneID(m.pl.bone);
 		if (bid == BI_NONE)
 			return false; // the full build logs why it isn't drawn
@@ -96,6 +107,9 @@ bool CWeaponPartTree::update_placement(const CSE_InstanceRecord& record, IKinema
 		}
 		n.hides = m.pl.hides;
 		n.key = m.key;
+		n.pos = m.pl.pos;
+		n.hpb = m.pl.hpb;
+		n.from_mount = m.from_mount;
 	}
 	++m_moves;
 	return true;
@@ -372,7 +386,7 @@ static LPCSTR section_part_visual(const shared_str& section)
 	return nullptr;
 }
 
-void CWeaponPartTree::build(const CSE_InstanceRecord& record, IKinematics* gun, LPCSTR owner, CGameObject* holder)
+void CWeaponPartTree::build(const CSE_InstanceRecord& record, IKinematics* gun, LPCSTR owner, CGameObject* holder, LPCSTR item_section)
 {
 	clear();
 	if (record.is_opaque() || record.parts.empty())
@@ -416,15 +430,21 @@ void CWeaponPartTree::build(const CSE_InstanceRecord& record, IKinematics* gun, 
 			const bool data_only = !_stricmp(vis_prop ? vis_prop : (vis_sect ? vis_sect : ""), "none");
 
 			weapon_parts::SPlacement pl;
+			bool from_mount = false, quiet = data_only;
+			xr_string why;
 			if (data_only)
 				node.reason = "data only (visual = none)";
 			else if (parent && !parent->att)
 				node.reason = "its parent part is not drawn";
-			else if (!weapon_parts::read_placement(part, pl))
-				node.reason = "no placement (bone) yet";
+			else if (!weapon_parts::resolve_placement(record, part, item_section, pl, &from_mount, &why, &quiet))
+				node.reason = xr_string("no placement: ") + why;
 			else
 			{
+				root_bone(pl.bone, parent ? parent->att->Kinematics() : gun);
 				node.bone = pl.bone;
+				node.pos = pl.pos;
+				node.hpb = pl.hpb;
+				node.from_mount = from_mount;
 				LPCSTR model = pl.visual.size() ? pl.visual.c_str() : section_part_visual(part.section);
 				xr_string resolved;
 				if (!model)
@@ -474,7 +494,7 @@ void CWeaponPartTree::build(const CSE_InstanceRecord& record, IKinematics* gun, 
 				LPCSTR vis = record.get_part_prop(part.id, "visual");
 				node.visual_prop = vis ? vis : "";
 			}
-			if (!node.att && !data_only)
+			if (!node.att && !quiet)
 				Msg("~ [weapon parts] %s: part %u [%s] not drawn: %s", owner, u32(part.id), part.section.c_str(), node.reason.c_str());
 			m_nodes.push_back(node);
 		}

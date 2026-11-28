@@ -31,13 +31,17 @@ public:
 		xr_string reason;
 		xr_string key;                 // the placement props it was built from (4d)
 		xr_string visual_prop;         // the visual prop it was built with (4d)
+		Fvector pos = { 0.f, 0.f, 0.f }; // where it is drawn, in its bone's frame (8.4: worked out from its mount)
+		Fvector hpb = { 0.f, 0.f, 0.f }; // degrees
+		bool from_mount = false;       // placed by its mount (8.4), not by bone props
 	};
 
 	~CWeaponPartTree();
 
 	// Rebuilds every attachment from the record. gun: the gun's kinematics, to check root bones. owner: for log lines.
 	// holder: the weapon, whose physics shell takes the parts' collision while the gun lies in the world (4c).
-	void build(const CSE_InstanceRecord& record, IKinematics* gun, LPCSTR owner, CGameObject* holder);
+	// item_section: the gun's section, whose part_mounts place parts without bone props (8.4)
+	void build(const CSE_InstanceRecord& record, IKinematics* gun, LPCSTR owner, CGameObject* holder, LPCSTR item_section);
 	void clear();
 
 	// The holder's physics shell was created (true) or is about to go (false): add or remove the parts' collision
@@ -55,7 +59,7 @@ public:
 	// 4d: the placement-only short path. When the record has the same parts as the tree (ids, parents,
 	// sections) and only placement props of drawn parts changed (bone, offset, hides; not visual), moves the
 	// attachments in place and returns true. Anything else returns false and changes nothing: rebuild.
-	bool update_placement(const CSE_InstanceRecord& record, IKinematics* gun);
+	bool update_placement(const CSE_InstanceRecord& record, IKinematics* gun, LPCSTR item_section);
 
 	u32 builds() const { return m_builds; }
 	u32 moves() const { return m_moves; }

@@ -22,6 +22,11 @@
 #include "script_light_inline.h"
 #include "script_attachment_manager.h"
 #include "part_items.h"
+#include "part_loadout.h"
+#include "part_paint.h"
+#include "alife_graph_registry.h"
+#include "../xrServerEntities/xrServer_Objects_ALife_Monsters.h"
+#include "../xrServerEntities/PartPlacementMemory.h"
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
 #include "../Include/xrRender/Kinematics.h"
@@ -558,10 +563,68 @@ namespace instance_record_script
 		return item ? item->instance_record().get_part_prop(id, key) : nullptr;
 	}
 
+	// 8.4: the player's part placements (WEAPON_ENGINE_PLAN.md 8.4) ////////////////////////////////////////////
+	// Whose memory an edit uses: the actor holding the item; nobody's for an NPC or another creature; the player's
+	// (single player) for an item on the ground or in a box, which only the player edits
+	static CPartPlacementMemory* placement_memory(u16 owner)
+	{
+		if (!ai().get_alife())
+			return nullptr;
+		if (owner != u16(-1))
+			if (CSE_ALifeDynamicObject* o = ai().alife().objects().object(owner, true))
+			{
+				if (CPartPlacementMemory* m = o->part_placement_memory())
+					return m;
+				if (smart_cast<CSE_ALifeCreatureAbstract*>(o))
+					return nullptr;
+			}
+		CSE_ALifeCreatureActor* a = ai().alife().graph().actor();
+		return a ? &a->m_part_placements : nullptr;
+	}
+
+	static bool is_mount_prop(LPCSTR key)
+	{
+		return key && (!xr_strcmp(key, weapon_parts::PROP_RAIL_POS) || !xr_strcmp(key, weapon_parts::PROP_MOUNT_ADJUST));
+	}
+
+	// Writes where part id sits now (its rail_pos and mount_adjust props; none: forgets the entry)
+	static void remember_placement(u16 owner, const CSE_InstanceRecord& r, u16 id, LPCSTR item_section)
+	{
+		const SInstancePart* p = r.find_part(id);
+		CPartPlacementMemory* memo = p ? placement_memory(owner) : nullptr;
+		const weapon_parts::SMountSet* set = memo ? weapon_parts::owner_mount_set(r, *p, item_section) : nullptr;
+		if (set && set->find(p->mount.c_str()))
+			memo->remember(set->section, p->mount, p->section, r.get_part_prop(id, weapon_parts::PROP_RAIL_POS),
+				r.get_part_prop(id, weapon_parts::PROP_MOUNT_ADJUST));
+	}
+
+	// A freshly fitted part with no placement of its own goes where the player last had it on this mount set
+	static void recall_placement(u16 owner, CSE_InstanceRecord& r, u16 id, LPCSTR item_section)
+	{
+		const SInstancePart* p = r.find_part(id);
+		if (!p || r.get_part_prop(id, weapon_parts::PROP_BONE) || r.get_part_prop(id, weapon_parts::PROP_RAIL_POS) ||
+			r.get_part_prop(id, weapon_parts::PROP_MOUNT_ADJUST))
+			return;
+		CPartPlacementMemory* memo = placement_memory(owner);
+		const weapon_parts::SMountSet* set = memo ? weapon_parts::owner_mount_set(r, *p, item_section) : nullptr;
+		const SPartPlacementMemo* e = set ? memo->find(set->section, p->mount, p->section) : nullptr;
+		if (!e)
+			return;
+		if (e->rail_pos.size())
+			r.set_part_prop(id, weapon_parts::PROP_RAIL_POS, e->rail_pos.c_str());
+		if (e->mount_adjust.size())
+			r.set_part_prop(id, weapon_parts::PROP_MOUNT_ADJUST, e->mount_adjust.c_str());
+	}
+
 	bool go_set_part_prop(CScriptGameObject* self, u16 id, LPCSTR key, const ::luabind::object& value)
 	{
 		CInventoryItem* item = game_item(self);
-		return item && edit_game(item, [&](CSE_InstanceRecord& r) { return set_part_prop(r, id, key, value); });
+		if (!item || !edit_game(item, [&](CSE_InstanceRecord& r) { return set_part_prop(r, id, key, value); }))
+			return false;
+		if (is_mount_prop(key)) // 8.4: the player moved a part on its mount
+			remember_placement(item->object().H_Parent() ? item->object().H_Parent()->ID() : u16(-1), item->instance_record(), id,
+				item->object().cNameSect().c_str());
+		return true;
 	}
 
 	::luabind::object go_get_part_tree(lua_State* L, CScriptGameObject* self)
@@ -585,6 +648,9 @@ namespace instance_record_script
 			node["bone"] = n.bone.size() ? n.bone.c_str() : "";
 			node["drawn"] = n.att != nullptr;
 			node["reason"] = n.reason.c_str();
+			node["pos"] = n.pos;            // 8.4: where it is drawn, in its bone's frame
+			node["hpb"] = n.hpb;
+			node["from_mount"] = n.from_mount;
 			xr_string hides;
 			for (const shared_str& b : n.hides)
 				hides += (hides.empty() ? "" : ",") + xr_string(b.c_str());
@@ -910,6 +976,7 @@ namespace instance_record_script
 		}
 		if (props && !apply_props(r, id, *props))
 			return 0;
+		recall_placement(target.owner(), r, id, target.name()); // 8.4
 		if (!target.commit(r))
 			return 0;
 		if (from)
@@ -964,6 +1031,9 @@ namespace instance_record_script
 			if (!loose && pid != id)
 				break; // the contents travel inside the first item
 			const SInstancePart* p = before.find_part(pid);
+			// 8.4: where it sat goes to the player's memory, not with the item (the next gun may differ)
+			if (loose || pid == id)
+				remember_placement(target.owner(), before, pid, target.name());
 			SSpawn s;
 			s.section = p->section;
 			s.condition = p->condition_f();
@@ -1234,6 +1304,125 @@ namespace instance_record_script
 		return call_slot(s_npc_light_rule, NPC_LIGHT_RULE_KEY, npc, gun, "the NPC light rule");
 	}
 
+	// 8.4 script API ///////////////////////////////////////////////////////////////////////////////////////////
+	static CPartPlacementMemory* player_memory()
+	{
+		CSE_ALifeCreatureActor* a = ai().get_alife() ? ai().alife().graph().actor() : nullptr;
+		return a ? &a->m_part_placements : nullptr;
+	}
+
+	// {{mounts, mount, part, rail_pos, mount_adjust}, ...}, oldest first
+	::luabind::object lua_part_placement_memory(lua_State* L)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		if (CPartPlacementMemory* m = player_memory())
+		{
+			int i = 1;
+			for (const SPartPlacementMemo& e : m->entries())
+			{
+				::luabind::object o = ::luabind::newtable(L);
+				o["mounts"] = e.mounts.c_str();
+				o["mount"] = e.mount.c_str();
+				o["part"] = e.part.c_str();
+				o["rail_pos"] = e.rail_pos.size() ? e.rail_pos.c_str() : "";
+				o["mount_adjust"] = e.mount_adjust.size() ? e.mount_adjust.c_str() : "";
+				t[i++] = o;
+			}
+		}
+		return t;
+	}
+
+	bool forget_part_placement(LPCSTR mounts, LPCSTR mount, LPCSTR part)
+	{
+		CPartPlacementMemory* m = player_memory();
+		return m && mounts && mount && part && m->forget(mounts, mount, part);
+	}
+
+	void clear_part_placements()
+	{
+		if (CPartPlacementMemory* m = player_memory())
+			m->clear();
+	}
+
+	static LPCSTR joined(const xr_vector<shared_str>& v, xr_string& buf)
+	{
+		buf.clear();
+		for (const shared_str& s : v)
+			buf += (buf.empty() ? "" : ", ") + xr_string(s.c_str());
+		return buf.c_str();
+	}
+
+	// The mounts on the item (id 0) or on its part id: {{name, bone, length, accepts, hides, used_by, set}, ...}
+	::luabind::object go_get_part_mounts(lua_State* L, CScriptGameObject* self, u16 id)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		CInventoryItem* item = game_item(self);
+		if (!item)
+			return t;
+		const CSE_InstanceRecord& r = item->instance_record();
+		const SInstancePart* owner = id ? r.find_part(id) : nullptr;
+		if (id && !owner)
+			return t;
+		const weapon_parts::SMountSet* set = weapon_parts::mount_set(owner ? owner->section.c_str() : item->object().cNameSect().c_str());
+		if (!set)
+			return t;
+		int i = 1;
+		xr_string buf;
+		for (const weapon_parts::SMount& m : set->mounts)
+		{
+			::luabind::object o = ::luabind::newtable(L);
+			o["name"] = m.name.c_str();
+			o["bone"] = m.bone.size() ? m.bone.c_str() : "";
+			o["length"] = m.length;
+			o["accepts"] = joined(m.accepts, buf);
+			o["hides"] = joined(m.hides, buf);
+			o["set"] = set->section.c_str();
+			u16 used = 0;
+			for (const SInstancePart& p : r.parts)
+				if (p.parent == id && p.mount == m.name)
+					used = p.id;
+			o["used_by"] = used;
+			t[i++] = o;
+		}
+		return t;
+	}
+
+	// The first free mount that takes part_section: the item's own mounts first, then those on its parts in record
+	// order. {found = true, parent = id, mount = name} or {found = false}
+	::luabind::object go_find_mount_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		t["found"] = false;
+		CInventoryItem* item = game_item(self);
+		if (!item || !part_section)
+			return t;
+		const CSE_InstanceRecord& r = item->instance_record();
+		xr_vector<std::pair<u16, shared_str>> owners;
+		owners.push_back({ u16(0), item->object().cNameSect() });
+		for (const SInstancePart& p : r.parts)
+			owners.push_back({ p.id, p.section });
+		for (const auto& o : owners)
+		{
+			const weapon_parts::SMountSet* set = weapon_parts::mount_set(o.second.c_str());
+			if (!set)
+				continue;
+			for (const weapon_parts::SMount& m : set->mounts)
+			{
+				bool used = false;
+				for (const SInstancePart& p : r.parts)
+					used = used || (p.parent == o.first && p.mount == m.name);
+				if (!used && weapon_parts::mount_accepts(m, part_section))
+				{
+					t["found"] = true;
+					t["parent"] = o.first;
+					t["mount"] = m.name.c_str();
+					return t;
+				}
+			}
+		}
+		return t;
+	}
+
 	bool go_set_part_on(CScriptGameObject* self, u16 id, bool on)
 	{
 		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
@@ -1256,6 +1445,168 @@ namespace instance_record_script
 	{
 		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
 		return w && CWeaponPartDevices::toggle(*w);
+	}
+
+	// W11 / W14 (WEAPON_ENGINE_PLAN.md 11, 13) ////////////////////////////////////////////////////////////////
+	// A paintjob value from Lua: nil or "" clears, a string must name a section. false: refused (logged)
+	bool paint_value(const ::luabind::object& v, shared_str& out)
+	{
+		xr_string s;
+		switch (script_value(v, s))
+		{
+		case eClear: out = nullptr; return true;
+		case eSet:
+			if (s.empty())
+			{
+				out = nullptr;
+				return true;
+			}
+			if (!pSettings->section_exist(s.c_str()))
+			{
+				Msg("! [paintjob] no paintjob section [%s]", s.c_str());
+				return false;
+			}
+			out = s.c_str();
+			return true;
+		default: return false;
+		}
+	}
+
+	bool set_self_paintjob(CSE_InstanceRecord& r, const ::luabind::object& v)
+	{
+		shared_str pj;
+		if (!paint_value(v, pj) || r.self_paintjob == pj)
+			return false;
+		r.self_paintjob = pj;
+		return true;
+	}
+
+	bool set_part_paintjob(CSE_InstanceRecord& r, u16 id, const ::luabind::object& v)
+	{
+		SInstancePart* p = r.find_part(id);
+		shared_str pj;
+		if (!p || !paint_value(v, pj) || p->paintjob == pj)
+			return false;
+		p->paintjob = pj;
+		return true;
+	}
+
+	// Rolls a loadout; true when the record changed (parts, or only a paintjob)
+	bool roll_changed(CSE_InstanceRecord& r, LPCSTR loadout, u32& added, int tier, LPCSTR item_section)
+	{
+		const shared_str paint = r.self_paintjob;
+		const xr_vector<SInstancePart> before = r.parts;
+		added = part_loadout::roll(r, loadout, tier, item_section);
+		return added || r.self_paintjob != paint || !(r.parts == before);
+	}
+
+	bool set_part_condition(CSE_InstanceRecord& r, u16 id, float c)
+	{
+		SInstancePart* p = r.find_part(id);
+		if (!p)
+			return false;
+		const u8 before = p->condition;
+		p->set_condition(c);
+		return p->condition != before;
+	}
+
+	bool go_set_paintjob(CScriptGameObject* self, const ::luabind::object& v)
+	{
+		CInventoryItem* item = game_item(self);
+		return item && edit_game(item, [&](CSE_InstanceRecord& r) { return set_self_paintjob(r, v); });
+	}
+
+	LPCSTR go_get_paintjob(CScriptGameObject* self)
+	{
+		CInventoryItem* item = game_item(self);
+		return item && item->instance_record().self_paintjob.size() ? item->instance_record().self_paintjob.c_str() : nullptr;
+	}
+
+	bool go_set_part_paintjob(CScriptGameObject* self, u16 id, const ::luabind::object& v)
+	{
+		CInventoryItem* item = game_item(self);
+		return item && edit_game(item, [&](CSE_InstanceRecord& r) { return set_part_paintjob(r, id, v); });
+	}
+
+	LPCSTR go_get_part_paintjob(CScriptGameObject* self, u16 id)
+	{
+		CInventoryItem* item = game_item(self);
+		const SInstancePart* p = item ? item->instance_record().find_part(id) : nullptr;
+		return p && p->paintjob.size() ? p->paintjob.c_str() : nullptr;
+	}
+
+	// {{default = tex, current = tex}, ...} of a visual's sub-meshes
+	static ::luabind::object mesh_textures(lua_State* L, IRenderVisual* v)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		xr_vector<std::pair<shared_str, shared_str>> list;
+		part_paint::textures(v, list);
+		int i = 1;
+		for (const auto& e : list)
+		{
+			::luabind::object m = ::luabind::newtable(L);
+			m["default"] = e.first.size() ? e.first.c_str() : "";
+			m["current"] = e.second.size() ? e.second.c_str() : "";
+			t[i++] = m;
+		}
+		return t;
+	}
+
+	// id 0: the item's own visual; else the drawn part with that id
+	::luabind::object go_get_mesh_textures(lua_State* L, CScriptGameObject* self, u16 id)
+	{
+		CInventoryItem* item = game_item(self);
+		if (!item)
+			return ::luabind::newtable(L);
+		CWeapon* w = smart_cast<CWeapon*>(item);
+		if (w)
+			w->part_tree_rw(); // a pending rebuild first, which paints
+		if (item->paint_dirty())
+			item->paint_apply();
+		if (!id)
+			return mesh_textures(L, item->object().Visual());
+		if (w && w->part_tree())
+			for (const CWeaponPartTree::SNode& n : w->part_tree()->nodes())
+				if (n.id == id)
+					return mesh_textures(L, n.att ? n.att->Visual() : nullptr);
+		return ::luabind::newtable(L);
+	}
+
+	u32 go_roll_parts_tier(CScriptGameObject* self, LPCSTR loadout, int tier)
+	{
+		CInventoryItem* item = game_item(self);
+		u32 added = 0;
+		if (item)
+			edit_game(item, [&](CSE_InstanceRecord& r) { return roll_changed(r, loadout, added, tier, item->object().cNameSect().c_str()); });
+		return added;
+	}
+
+	u32 go_roll_parts(CScriptGameObject* self, LPCSTR loadout) { return go_roll_parts_tier(self, loadout, -1); }
+
+	int part_loadout_tier(int rank) { return part_loadout::tier_of_rank(rank); }
+	int part_loadout_stash_tier() { return part_loadout::stash_tier(); }
+
+	bool go_set_part_condition(CScriptGameObject* self, u16 id, float c)
+	{
+		CInventoryItem* item = game_item(self);
+		return item && edit_game(item, [&](CSE_InstanceRecord& r) { return set_part_condition(r, id, c); });
+	}
+
+	float go_get_part_condition(CScriptGameObject* self, u16 id)
+	{
+		CInventoryItem* item = game_item(self);
+		const SInstancePart* p = item ? item->instance_record().find_part(id) : nullptr;
+		return p ? p->condition_f() : -1.f;
+	}
+
+	// {weight = the parts' inv_weight, cost = their cost by condition}
+	::luabind::object go_get_parts_value(lua_State* L, CScriptGameObject* self)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		CInventoryItem* item = game_item(self);
+		t["weight"] = item ? item->parts_weight() : 0.f;
+		t["cost"] = item ? item->parts_cost() : 0;
+		return t;
 	}
 
 	::luabind::object go_get_hud_aim_offset(lua_State* L, CScriptGameObject* self, bool alt)
@@ -1432,7 +1783,47 @@ namespace instance_record_script
 
 	bool se_set_part_prop(CSE_ALifeInventoryItem* self, u16 id, LPCSTR key, const ::luabind::object& value)
 	{
-		return edit_server(self, [&](CSE_InstanceRecord& r) { return set_part_prop(r, id, key, value); });
+		if (!edit_server(self, [&](CSE_InstanceRecord& r) { return set_part_prop(r, id, key, value); }))
+			return false;
+		if (is_mount_prop(key))
+			remember_placement(self->base()->ID_Parent, server_view(self), id, self->base()->s_name.c_str());
+		return true;
+	}
+
+	bool se_set_paintjob(CSE_ALifeInventoryItem* self, const ::luabind::object& v)
+	{
+		return edit_server(self, [&](CSE_InstanceRecord& r) { return set_self_paintjob(r, v); });
+	}
+
+	LPCSTR se_get_paintjob(CSE_ALifeInventoryItem* self)
+	{
+		return self && server_view(self).self_paintjob.size() ? server_view(self).self_paintjob.c_str() : nullptr;
+	}
+
+	bool se_set_part_paintjob(CSE_ALifeInventoryItem* self, u16 id, const ::luabind::object& v)
+	{
+		return edit_server(self, [&](CSE_InstanceRecord& r) { return set_part_paintjob(r, id, v); });
+	}
+
+	u32 se_roll_parts_tier(CSE_ALifeInventoryItem* self, LPCSTR loadout, int tier)
+	{
+		u32 added = 0;
+		if (self)
+			edit_server(self, [&](CSE_InstanceRecord& r) { return roll_changed(r, loadout, added, tier, self->base()->s_name.c_str()); });
+		return added;
+	}
+
+	u32 se_roll_parts(CSE_ALifeInventoryItem* self, LPCSTR loadout) { return se_roll_parts_tier(self, loadout, -1); }
+
+	bool se_set_part_condition(CSE_ALifeInventoryItem* self, u16 id, float c)
+	{
+		return edit_server(self, [&](CSE_InstanceRecord& r) { return set_part_condition(r, id, c); });
+	}
+
+	float se_get_part_condition(CSE_ALifeInventoryItem* self, u16 id)
+	{
+		const SInstancePart* p = self ? server_view(self).find_part(id) : nullptr;
+		return p ? p->condition_f() : -1.f;
 	}
 
 	bool se_add_modifier_mode(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode)
@@ -1498,4 +1889,11 @@ void weapon_parts_registrator::script_register(lua_State* L)
 	lua_register(L, "set_part_light_toggle_callback", &instance_record_script::lua_set_part_light_toggle_callback);
 	lua_register(L, "set_part_npc_light_rule", &instance_record_script::lua_set_part_npc_light_rule);
 	lua_register(L, "unregister_place_parts", &instance_record_script::lua_unregister_place_parts);
+	::luabind::module(L)[
+		::luabind::def("part_placement_memory", &instance_record_script::lua_part_placement_memory, ::luabind::raw<1>()),
+		::luabind::def("forget_part_placement", &instance_record_script::forget_part_placement),
+		::luabind::def("clear_part_placements", &instance_record_script::clear_part_placements),
+		::luabind::def("part_loadout_tier", &instance_record_script::part_loadout_tier),
+		::luabind::def("part_loadout_stash_tier", &instance_record_script::part_loadout_stash_tier)
+	];
 }

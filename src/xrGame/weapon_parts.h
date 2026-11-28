@@ -45,7 +45,7 @@ namespace weapon_parts
 	// Muzzle (5b-3): every muzzle part, the ones nearest the gun first, so the outermost wins a shared key. Data:
 	// its section's `muzzle_section`, else its section. Copied: silencer_* (not the gun's status, name, icon
 	// place), snd_silncer_*, flame_particles, smoke_particles, and its `muzzle_keys`. A muzzle part is a
-	// silencer when its data has `silencer = true` or is a vanilla silencer item (class W_SILENC): then
+	// silencer when its data has `silencer = true` or is a vanilla silencer item (class WP_SILEN or W_SILENC): then
 	// silencer_status = 1 and silencer_koef_section = the outermost silencer's data.
 	void muzzle_parts(const CSE_InstanceRecord& record, xr_vector<const SInstancePart*>& out);
 	shared_str muzzle_data_section(const SInstancePart& part);
@@ -78,6 +78,51 @@ namespace weapon_parts
 	};
 	// Reads the placement props of a part. false when it has no bone (the props are written by the resolver)
 	bool read_placement(const SInstancePart& part, SPlacement& out);
+
+	// Mounts (8.4). A gun or part section names its mount set with part_mounts = <section>. Each line of that
+	// section is one mount:
+	//   <mount> = <bone | none> : x, y, z [, h, p, b] : accepts, ... [: length]
+	//   <mount>_hides = bone, ...        optional: bones of the owner hidden while the mount holds a part
+	// bone: on the owner's model (the gun's, or the part's for a mount on a part); <root> = that model's root bone,
+	// whatever it is called; none = a mount with no place
+	// (a magazine well, a battery compartment: its parts are data only). The offset is the rail's start and frame
+	// in that bone's frame. accepts: the mount_type values it takes. length: a rail, along the frame's +z.
+	struct SMount
+	{
+		shared_str name;
+		shared_str bone;               // empty: no place
+		Fvector pos = { 0.f, 0.f, 0.f };
+		Fvector hpb = { 0.f, 0.f, 0.f }; // degrees
+		float length = 0.f;
+		xr_vector<shared_str> accepts;
+		xr_vector<shared_str> hides;
+	};
+	struct SMountSet
+	{
+		shared_str section;            // the mount set section: the key of the player's placements
+		xr_vector<SMount> mounts;      // in name order
+		const SMount* find(LPCSTR name) const;
+	};
+	// The mount set an owner section names; nullptr when it names none. Cached; bad lines are logged once.
+	const SMountSet* mount_set(LPCSTR owner_section);
+	// The set a part's mount is in: its parent part's section's, or item_section's for a part on the item itself
+	const SMountSet* owner_mount_set(const CSE_InstanceRecord& r, const SInstancePart& part, LPCSTR item_section);
+	// True when one of the part section's mount_type values is in the mount's accepts
+	bool mount_accepts(const SMount& m, LPCSTR part_section);
+
+	// Mount-relative placement props (8.4): where a part sits on its mount. Each falls back to the part section's
+	// key of the same name, then 0. They are placement props: a change moves the part in place, and they don't stay
+	// with an item taken off (the player's placement memory keeps them).
+	//   rail_pos     = metres along the mount's rail from its start (clamped to the rail's length)
+	//   mount_adjust = x, y, z [, h, p, b] in the mount's frame at that point
+	extern LPCSTR const PROP_RAIL_POS;
+	extern LPCSTR const PROP_MOUNT_ADJUST;
+
+	// Where a part is drawn: its bone props when it has them (a script or bench placed it), else its mount with
+	// rail_pos and mount_adjust. false when neither gives a place; why says which (quiet: a mount with no place,
+	// which is data only on purpose).
+	bool resolve_placement(const CSE_InstanceRecord& r, const SInstancePart& part, LPCSTR item_section, SPlacement& out,
+		bool* from_mount = nullptr, xr_string* why = nullptr, bool* quiet = nullptr);
 
 	// Bind pose of one bone in model space (composed with its parents), as the model was exported
 	struct SBindBone

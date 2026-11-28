@@ -13,6 +13,7 @@
 #include "pch_script.h"
 #include "instance_section.h"
 #include "weapon_parts.h"
+#include "part_paint.h"
 #include "ai_space.h"
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
@@ -263,6 +264,8 @@ void CInventoryItem::UpdateCL()
 	// 3c: state values reach the server copy at most every 0.5 s
 	if (m_instance_unsent && Device.dwTimeGlobal >= m_instance_flush_time)
 		send_instance_record(false);
+	if (m_paint_dirty)
+		paint_apply(); // W14
 }
 
 void CInventoryItem::OnEvent(NET_Packet& P, u16 type)
@@ -370,9 +373,24 @@ bool CInventoryItem::set_instance_record(const CSE_InstanceRecord& record, bool 
 	const bool config_changed = !m_instance.same_config(record) ||
 		weapon_parts::role_signature(m_instance) != weapon_parts::role_signature(record);
 	const bool parts_changed = !(m_instance.parts == record.parts);
+	const bool paint_changed = parts_changed || config_changed || m_instance.self_paintjob != record.self_paintjob;
 	m_instance = record;
 	if (parts_changed)
+	{
 		on_instance_parts_changed();
+		// W11: the parts' weight and cost; the holder's load follows
+		m_parts_value_stale = true;
+		if (m_pInventory)
+			m_pInventory->CalcTotalWeight();
+	}
+	if (paint_changed)
+	{
+		// W14: after a config change the paintjob key is read from the rebuilt section, on the next UpdateCL
+		if (config_changed)
+			m_paint_dirty = true;
+		else
+			paint_apply();
+	}
 	if (config_changed)
 	{
 		// 2f/3c: rebuilt on the next config read, so several changes in one frame build it once
@@ -396,6 +414,44 @@ void CInventoryItem::refresh_instance_section() const
 	m_instance_section_stale = false;
 	m_instance_section = instance_section::build(object().cNameSect().c_str(), object_id(), m_instance, &m_upgrades); // 2f
 	++s_instance_builds;
+}
+
+// W11 (WEAPON_ENGINE_PLAN.md 11): what the fitted parts add. A part section's inv_weight counts as it is; its
+// cost scales with the part's condition.
+void CInventoryItem::refresh_parts_value() const
+{
+	m_parts_value_stale = false;
+	float w = 0.f, c = 0.f;
+	if (!m_instance.is_opaque())
+		for (const SInstancePart& p : m_instance.parts)
+		{
+			if (!p.section.size() || !pSettings->section_exist(p.section))
+				continue;
+			w += READ_IF_EXISTS(pSettings, r_float, p.section, "inv_weight", 0.f);
+			c += float(READ_IF_EXISTS(pSettings, r_u32, p.section, "cost", 0)) * p.condition_f();
+		}
+	m_parts_weight = w;
+	m_parts_cost = u32(iFloor(c + .5f));
+}
+
+// W14 (WEAPON_ENGINE_PLAN.md 13)
+// Only the record: paintjobs are the player's (applied at a bench, with a kit, or by a loadout that asks for one),
+// so there is no config default that would paint every NPC's gun of a section.
+shared_str CInventoryItem::own_paintjob() const
+{
+	return m_instance.self_paintjob;
+}
+
+void CInventoryItem::paint_own_visual()
+{
+	m_paint_dirty = false;
+	if (IRenderVisual* v = object().Visual())
+		part_paint::apply(v, part_paint::get(own_paintjob()), nullptr);
+}
+
+void CInventoryItem::paint_apply()
+{
+	paint_own_visual();
 }
 
 void CInventoryItem::send_instance_record(bool direct)
@@ -452,6 +508,10 @@ BOOL CInventoryItem::net_Spawn(CSE_Abstract* DC)
 		m_instance_section_stale = false;
 		m_instance_unsent = false;
 	}
+
+	m_parts_value_stale = true; // W11
+	paint_own_visual();         // W14: the visual exists by now; derived visuals follow in paint_apply (UpdateCL)
+	m_paint_dirty = true;
 
 	//!!!
 	m_fCondition = pSE_InventoryItem->m_fCondition;

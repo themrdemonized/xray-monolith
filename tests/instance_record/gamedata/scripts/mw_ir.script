@@ -45,6 +45,13 @@
 --   run_string mw_ir.launchers()      5b-4 launcher parts on an AK and, refused, on a PM.
 --   run_string mw_ir.aim()            5c part_aim_* aim offsets (gun in hands, first person).
 --   run_string mw_ir.devices()        5d light, laser and battery parts, the toggle and power.
+--   run_string mw_ir.value()          W11 parts add their weight and their cost by condition (a fresh AK).
+--   run_string mw_ir.loadouts()       W11 roll_parts and the spawn roll into NPCs and stashes (console wpn_part_loadouts).
+--   run_string mw_ir.tiers()          11.2 loadout tiers by NPC rank: slots, cascade, caps, the NPC and stash spawn roll.
+--   run_string mw_ir.paint()          W14 paintjobs on a fresh AK and its parts, loose part items, config paintjobs.
+--   run_string mw_ir.paint_show()     W14 a painted AK with painted parts in your backpack, to look at (not in all()).
+--   run_string mw_ir.mounts()         8.4 part_mounts, rail_pos / mount_adjust and the player's placement memory (a fresh gun).
+--   run_string mw_ir.mounts_check()   after a save/load following mounts(): the placement memory survived.
 --   run_string mw_ir.all()            every suite that runs on its own, in a row, with a summary at the end.
 --   run_string mw_ir.moves()          after parts(): 4d placement-only moves and place_parts hooks (moves_clear()).
 --   run_string mw_ir.hooks()          after parts(): script hooks on the test parts (bone visibility by view,
@@ -2144,6 +2151,585 @@ function devices()
 end
 
 ---------------------------------------------------------------------------
+-- value(): W11 (WEAPON_ENGINE_PLAN.md 11). On a fresh wpn_ak74 in your backpack: parts add their inv_weight to the
+-- gun's weight and their cost times condition to its cost, nested ones too, and the actor's load follows. The AK is
+-- released afterwards.
+---------------------------------------------------------------------------
+
+function value()
+	begin()
+	if not check(ini_sys:section_exist("mw_pt_value") and ini_sys:section_exist("mw_pt_value2"), "the W11 test parts exist") then
+		return finish("value")
+	end
+	spawn_online("wpn_ak74", "value", function(w)
+		local id = w:id()
+		local w0, c0 = w:weight(), w:cost()
+		local t0 = db.actor:get_total_weight_force_update()
+		local pv = w:get_parts_value()
+		check(pv.weight == 0 and pv.cost == 0, "a gun without parts: get_parts_value() is 0 kg, 0")
+
+		local a = w:fit_part("mw_pt_value", 0, "mw_val_a")
+		check(a ~= 0 and near(w:weight() - w0, 1.5), string.format("a part with inv_weight 1.5 adds 1.5 kg: +%.3f", w:weight() - w0))
+		check(w:cost() - c0 == 1000, "and its cost 1000 at full condition: +" .. tostring(w:cost() - c0))
+		check(near(db.actor:get_total_weight() - t0, 1.5), string.format("the actor's load follows at once: +%.3f", db.actor:get_total_weight() - t0))
+
+		check(w:set_part_condition(a, 0.5) and math.abs(w:get_part_condition(a) - 0.5) < 0.01,
+			"set_part_condition(a, 0.5): " .. tostring(w:get_part_condition(a)))
+		check(math.abs(w:cost() - c0 - 500) <= 5, "at condition 0.5 it adds half its cost: +" .. tostring(w:cost() - c0))
+		check(near(w:weight() - w0, 1.5), "condition doesn't change the weight")
+		local se = alife():object(id)
+		check(se and math.abs(se:get_part_condition(a) - 0.5) < 0.01, "the server object sees the condition: " .. tostring(se and se:get_part_condition(a)))
+		check(w:get_part_condition(9999) < 0, "get_part_condition of a missing part is -1")
+		check(not w:set_part_condition(9999, 0.5), "set_part_condition of a missing part is refused")
+
+		local b = w:fit_part("mw_pt_value2", a, "mw_val_b")
+		check(b ~= 0 and near(w:weight() - w0, 1.75), string.format("a nested part adds its weight too: +%.3f", w:weight() - w0))
+		check(math.abs(w:cost() - c0 - 700) <= 5, "and its cost: +" .. tostring(w:cost() - c0))
+		pv = w:get_parts_value()
+		check(near(pv.weight, 1.75) and pv.cost == w:cost() - c0,
+			string.format("get_parts_value(): %.3f kg, %s", pv.weight, tostring(pv.cost)))
+
+		w:record_remove_part(a)
+		check(near(w:weight(), w0) and w:cost() == c0, string.format("removing them restores the gun's own weight and cost: %.3f, %s", w:weight(), tostring(w:cost())))
+		check(near(db.actor:get_total_weight(), t0), "and the actor's load")
+		alife_release_id(id)
+		finish("value")
+	end)
+end
+
+---------------------------------------------------------------------------
+-- loadouts(): W11 parts loadouts. roll_parts on a fresh wpn_ak74 (mounts, none, condition, a part rolling its own
+-- loadout, taken mounts, chance, weights), then the spawn roll: mw_wpn_w11_test rolls its parts_loadout when it
+-- spawns into an NPC or a stash, never into your backpack, and not with wpn_part_loadouts 0. Everything it makes is
+-- released. The NPC part needs an online stalker on the level, the stash part an inv_backpack section; each is
+-- skipped (and said so) without.
+---------------------------------------------------------------------------
+
+local function by_mount(obj)
+	local m = {}
+	for _, p in pairs(obj:get_parts()) do m[p.mount] = p end
+	return m
+end
+
+local function loadouts_spawn()
+	local function rolled(se)
+		local m = se and by_mount(se) or {}
+		return m.mw_lo_auto and m.mw_lo_auto.section == "mw_pt_value"
+	end
+	local made = {}
+	local function release()
+		for i = #made, 1, -1 do alife_release_id(made[i]) end
+	end
+
+	local mine = alife_create_item("mw_wpn_w11_test", db.actor)
+	made[#made + 1] = mine.id
+	check(mine and not rolled(mine) and #plist(mine) == 0, "a gun spawned into your backpack doesn't roll its loadout")
+
+	local npc
+	for oid = 1, 65534 do
+		local o = level.object_by_id(oid)
+		if o and IsStalker(o) and o:alive() and oid ~= 0 then npc = o break end
+	end
+	if npc then
+		local sim = alife()
+		local se = sim:create("mw_wpn_w11_test", npc:position(), npc:level_vertex_id(), npc:game_vertex_id(), npc:id())
+		made[#made + 1] = se.id
+		check(rolled(se), "a gun spawned into an NPC (" .. npc:name() .. ") rolls its parts_loadout")
+		check(se and se:get_paintjob() == nil, "and stays unpainted (its loadout has no paintjob_chance)")
+		get_console():execute("wpn_part_loadouts 0")
+		local off = sim:create("mw_wpn_w11_test", npc:position(), npc:level_vertex_id(), npc:game_vertex_id(), npc:id())
+		get_console():execute("wpn_part_loadouts 1")
+		made[#made + 1] = off.id
+		check(#plist(off) == 0, "with wpn_part_loadouts 0 it doesn't")
+	else
+		say("loadouts: no online stalker on this level; the NPC spawn roll was not checked")
+	end
+
+	local box_sect
+	for _, s in ipairs({ "inventory_box", "inv_backpack" }) do
+		if not box_sect and ini_sys:section_exist(s) and ini_sys:r_string_ex(s, "class") == "S_INVBOX" then box_sect = s end
+	end
+	if box_sect then
+		local p = db.actor:position()
+		local box = alife():create(box_sect, p, db.actor:level_vertex_id(), db.actor:game_vertex_id())
+		local se = box and alife():create("mw_wpn_w11_test", p, db.actor:level_vertex_id(), db.actor:game_vertex_id(), box.id)
+		if se then made[#made + 1] = se.id end
+		check(rolled(se), "a gun spawned into a stash rolls its parts_loadout")
+		if box then
+			release()
+			made = {}
+			alife_release_id(box.id)
+		end
+	else
+		say("loadouts: no inventory box section (class S_INVBOX); the stash spawn roll was not checked")
+	end
+	release()
+	finish("loadouts")
+end
+
+function loadouts()
+	begin()
+	if not check(ini_sys:section_exist("mw_lo_test") and ini_sys:section_exist("mw_wpn_w11_test"), "the W11 loadout test sections exist") then
+		return finish("loadouts")
+	end
+	spawn_online("wpn_ak74", "loadouts", function(w)
+		local id = w:id()
+		local n = w:roll_parts("mw_lo_test")
+		local m = by_mount(w)
+		check(n == 3, "mw_lo_test rolls 3 parts (two mounts and the light's own battery): " .. tostring(n))
+		check(m.mw_lo_a and m.mw_lo_a.section == "mw_pt_value" and m.mw_lo_a.parent == 0, "mount mw_lo_a got mw_pt_value")
+		check(m.mw_lo_b and m.mw_lo_b.section == "mw_pt_lo_light" and m.mw_lo_b.parent == 0, "mount mw_lo_b got mw_pt_lo_light")
+		check(not m.mw_lo_c, "a mount that rolls none stays empty")
+		check(m.mw_lo_cell and m.mw_lo_b and m.mw_lo_cell.parent == m.mw_lo_b.id and m.mw_lo_cell.section == "mw_pt_cell",
+			"the light rolled its own parts_loadout: a battery inside it")
+		check(m.mw_lo_a and math.abs(m.mw_lo_a.condition - 0.5) < 0.01 and m.mw_lo_b and math.abs(m.mw_lo_b.condition - 0.5) < 0.01,
+			"the rolled parts have the loadout's condition, 0.5")
+		check(w:roll_parts("mw_lo_test") == 0, "rolling it again adds nothing: its mounts are taken")
+		check(w:get_paintjob() == nil, "a loadout without paintjob_chance paints nothing")
+		w:roll_parts("mw_lo_paint_never")
+		check(w:get_paintjob() == nil, "a paintjob line without paintjob_chance never paints (default 0)")
+		w:roll_parts("mw_lo_paint")
+		check(w:get_paintjob() == "mw_pj_gun", "paintjob_chance = 1 paints the gun: " .. tostring(w:get_paintjob()))
+		w:set_paintjob("mw_pj_part")
+		w:roll_parts("mw_lo_paint")
+		check(w:get_paintjob() == "mw_pj_part", "a loadout never paints over a paintjob already there")
+		w:set_paintjob(nil)
+		check(w:roll_parts("mw_lo_never") == 0, "a loadout with chance = 0 never rolls")
+		check(w:roll_parts("mw_no_such_loadout") == 0, "a missing loadout section rolls nothing (logged)")
+
+		local hits = 0
+		for i = 1, 40 do
+			if w:roll_parts("mw_lo_half") == 1 then
+				hits = hits + 1
+				remove_at(w, { "mw_lo_h" })
+			end
+		end
+		check(hits >= 8 and hits <= 32, "mw_pt_value2:1, none:1 gives a part about half the time: " .. hits .. " of 40")
+
+		remove_at(w, { "mw_lo_a" })
+		local se = alife():object(id)
+		check(se and se:roll_parts("mw_lo_test") == 1 and by_mount(w).mw_lo_a, "se:roll_parts fills the one empty mount again")
+		alife_release_id(id)
+		loadouts_spawn()
+	end)
+end
+
+---------------------------------------------------------------------------
+-- paint(): W14 paintjobs (WEAPON_ENGINE_PLAN.md 13). On a fresh wpn_ak74 with two parts drawn from the AK test model
+-- (meshes\mw\wpn_ak74_n_one.ogf, whose textures the test paintjobs name): the gun's paintjob (its default on the gun,
+-- its list on the parts), a part's own, a missing texture, clearing, a part leaving as an item and coming back, and a
+-- paintjob from the config. Everything is released afterwards. Look at the gun before it goes if you like: run
+-- paint_show() for a painted copy that stays.
+---------------------------------------------------------------------------
+
+local TEX = "wpn\\wpn_eft_ak74_"
+local PJ_BODY, PJ_HAND, PJ_BOLT = TEX .. "body_diff", TEX .. "handguard_diff", TEX .. "bolt_diff"
+local PJ_RECV, PJ_MUZZ, PJ_KOLO = TEX .. "reciever_diff", TEX .. "muzzle_diff", TEX .. "kolodka_diff"
+local PAINT = {}
+
+-- Every sub-mesh's current texture is want(default); the message lists the ones that aren't
+local function meshes_are(list, want, what)
+	local bad = {}
+	for _, m in ipairs(list or {}) do
+		local w = want(m.default)
+		if m.current ~= w then bad[#bad + 1] = m.default .. " is " .. m.current .. ", not " .. w end
+	end
+	return check(list and #list > 0 and #bad == 0, what .. ": " .. tostring(list and #list or 0) .. " sub-meshes"
+		.. (#bad > 0 and ("; " .. table.concat(bad, "; ", 1, math.min(#bad, 3))) or ""))
+end
+
+local function own(d) return d end
+local function gun_paint(d) return d == PJ_BODY and PJ_HAND or PJ_BOLT end
+local function inherited(d) return d == PJ_BODY and PJ_HAND or d end
+local function part_paint(d) return d == PJ_RECV and PJ_MUZZ or PJ_KOLO end
+
+local function textures_available()
+	local fs = getFS()
+	for _, t in ipairs({ PJ_BODY, PJ_HAND, PJ_BOLT, PJ_RECV, PJ_MUZZ, PJ_KOLO }) do
+		if not fs:exist("$game_textures$", t .. ".dds") then return false, t end
+	end
+	if not fs:exist("$game_meshes$", OGF_MODEL .. ".ogf") then return false, OGF_MODEL .. ".ogf" end
+	return true
+end
+
+local function paint_done()
+	for _, oid in ipairs(PAINT.cleanup or {}) do alife_release_id(oid) end
+	PAINT.cleanup = {}
+	finish("paint")
+end
+
+local function paint_config()
+	-- Paintjobs are the player's: a paintjob key in the item section does nothing; a loadout paints only with
+	-- paintjob_chance
+	spawn_online("mw_wpn_w11_test", "paint_cfg", function(g)
+		PAINT.cleanup[#PAINT.cleanup + 1] = g:id()
+		check(g:get_paintjob() == nil, "mw_wpn_w11_test has no paintjob in its record")
+		meshes_are(g:get_mesh_textures(0), own, "its section's paintjob key is ignored: own textures")
+		check(g:roll_parts("mw_lo_paint") == 0 and g:get_paintjob() == "mw_pj_gun", "a loadout with paintjob_chance = 1 paints it")
+		meshes_are(g:get_mesh_textures(0), gun_paint, "and it is drawn with mw_pj_gun")
+		paint_done()
+	end)
+end
+
+local function paint_refit()
+	local w = level.object_by_id(PAINT.gun)
+	local item = level.object_by_id(PAINT.item)
+	if not (w and item) then check(false, "the gun and the loose part are online") return paint_done() end
+	check(item:get_paintjob() == "mw_pj_part", "the loose part item kept its paintjob: " .. tostring(item:get_paintjob()))
+	meshes_are(item:get_mesh_textures(0), part_paint, "the loose item is drawn with it (its own model)")
+	local b = w:fit_part(item, 0, "mw_pj_b", PAINT.place_b)
+	for i = #PAINT.cleanup, 1, -1 do
+		if PAINT.cleanup[i] == PAINT.item then table.remove(PAINT.cleanup, i) end
+	end
+	check(b ~= 0 and w:get_part_paintjob(b) == "mw_pj_part", "fitted again, the part has its paintjob back")
+	meshes_are(w:get_mesh_textures(b), part_paint, "and is drawn with it on the gun")
+	paint_config()
+end
+
+function paint()
+	begin()
+	if not check(ini_sys:section_exist("mw_pj_gun") and ini_sys:section_exist("mw_wpn_w11_test"), "the W14 test sections exist") then
+		return finish("paint")
+	end
+	local ok, missing = textures_available()
+	if not check(ok, "the test model and its textures are there: " .. (missing and ("missing " .. missing) or "yes")) then
+		return finish("paint")
+	end
+	PAINT = { cleanup = {} }
+	spawn_online("wpn_ak74", "paint", function(w)
+		local id = w:id()
+		PAINT.gun = id
+		PAINT.cleanup[#PAINT.cleanup + 1] = id
+		local root, root_bone
+		for name, bn in pairs(model_bones(w:section()) or {}) do
+			if bn.parent == "" then root, root_bone = name, bn end
+		end
+		if not check(root, "wpn_ak74 has a root bone") then return paint_done() end
+		local place_a = { visual = OGF_MODEL, bone = root, offset = offset_in_bone(root_bone, { 0, 0.15, 0 }, { 0, 0, 0 }) }
+		PAINT.place_b = { visual = OGF_MODEL, bone = root, offset = offset_in_bone(root_bone, { 0, 0.30, 0 }, { 0, 0, 0 }) }
+
+		meshes_are(w:get_mesh_textures(0), own, "a fresh gun has its own textures")
+		local a = w:fit_part("mw_pt_light", 0, "mw_pj_a", place_a)
+		local b = w:fit_part("mw_pt_light", 0, "mw_pj_b", PAINT.place_b)
+		local ta = w:get_mesh_textures(a)
+		check(#ta == 13, "part A is drawn from the test model: 13 sub-meshes, got " .. #ta)
+		meshes_are(ta, own, "part A has the model's own textures")
+
+		-- The gun's paintjob
+		check(not w:set_paintjob("mw_no_such_paintjob"), "a paintjob section that doesn't exist is refused (logged)")
+		check(w:set_paintjob("mw_pj_gun") and w:get_paintjob() == "mw_pj_gun", "set_paintjob(mw_pj_gun)")
+		meshes_are(w:get_mesh_textures(0), gun_paint, "the gun: its default (bolt) everywhere, body -> handguard")
+		meshes_are(w:get_mesh_textures(a), inherited, "part A: only the gun's list (body -> handguard), not its default")
+		local se = alife():object(id)
+		check(se and se:get_paintjob() == "mw_pj_gun", "the server object has it")
+
+		-- A part's own paintjob
+		check(w:set_part_paintjob(b, "mw_pj_part") and w:get_part_paintjob(b) == "mw_pj_part", "set_part_paintjob(B, mw_pj_part)")
+		meshes_are(w:get_mesh_textures(b), part_paint, "part B: its own list (receiver -> muzzle) and default (kolodka) over the gun's")
+		meshes_are(w:get_mesh_textures(a), inherited, "part A is still on the gun's list")
+		check(w:set_part_paintjob(a, "mw_pj_missing"), "a paintjob whose texture is missing can be set")
+		meshes_are(w:get_mesh_textures(a), inherited, "but changes nothing (logged); A stays on the gun's list")
+		check(w:set_part_paintjob(a, nil) and w:get_part_paintjob(a) == nil, "set_part_paintjob(A, nil) clears it")
+
+		-- Clearing the gun's
+		check(w:set_paintjob(nil) and w:get_paintjob() == nil, "set_paintjob(nil) clears the gun's")
+		meshes_are(w:get_mesh_textures(0), own, "the gun has its own textures again")
+		meshes_are(w:get_mesh_textures(a), own, "and so has part A")
+		meshes_are(w:get_mesh_textures(b), part_paint, "part B keeps its own paintjob")
+		check(se and se:set_paintjob("mw_pj_gun") and w:get_paintjob() == "mw_pj_gun", "se:set_paintjob on the online gun goes through its object")
+		meshes_are(w:get_mesh_textures(0), gun_paint, "and paints it")
+		w:set_paintjob(nil)
+
+		-- Part B leaves as an item and comes back
+		local out = w:remove_part(b) or {}
+		check(#out == 1, "part B comes off as an item")
+		PAINT.item = out[1]
+		if out[1] then PAINT.cleanup[#PAINT.cleanup + 1] = out[1] end
+		if not out[1] then return paint_done() end
+		await("paint_item", out[1], function() return true end, "the loose part came online", function() paint_refit() end, "paint",
+			function() for _, oid in ipairs(PAINT.cleanup) do alife_release_id(oid) end end)
+	end)
+end
+
+-- A painted wpn_ak74 with two painted test-model parts, put in your backpack to look at (first and third person,
+-- dropped). Not part of all().
+function paint_show()
+	local ok, missing = textures_available()
+	if not ok then return say("paint_show: missing " .. tostring(missing)) end
+	spawn_online("wpn_ak74", "paint_show", function(w)
+		local root, root_bone
+		for name, bn in pairs(model_bones(w:section()) or {}) do
+			if bn.parent == "" then root, root_bone = name, bn end
+		end
+		local a = w:fit_part("mw_pt_light", 0, "mw_pj_a", { visual = OGF_MODEL, bone = root, offset = offset_in_bone(root_bone, { 0, 0.15, 0 }, { 0, 0, 0 }) })
+		local b = w:fit_part("mw_pt_light", 0, "mw_pj_b", { visual = OGF_MODEL, bone = root, offset = offset_in_bone(root_bone, { 0, 0.30, 0 }, { 0, 0, 0 }) })
+		w:set_paintjob("mw_pj_gun")
+		w:set_part_paintjob(b, "mw_pj_part")
+		say("paint_show: a painted AK is in your backpack. The gun is bolt-textured, the lower copy has handguard on its body, "
+			.. "the upper copy is kolodka with a muzzle-textured receiver.")
+	end)
+end
+
+---------------------------------------------------------------------------
+-- mounts(): 8.4 mounts and the player's placement memory, on a fresh mw_wpn_mnt_test (the AK test model with
+-- part_mounts) in your backpack, with no placement script involved: parts land on their mounts, rail_pos slides
+-- one along a rail (clamped, in place), mount_adjust and turned mounts, a mount on a part, a mount with no place,
+-- bone props winning, and a tuned part coming back where it was after another part used its mount. Leaves one
+-- remembered placement behind for mounts_check(), to run after a save/load. The gun is released.
+---------------------------------------------------------------------------
+
+local MNT_SET = "mw_mnt_test_set"
+
+local function memo_of(set, mount, part)
+	for _, e in ipairs(part_placement_memory()) do
+		if e.mounts == set and e.mount == mount and e.part == part then return e end
+	end
+end
+
+local function forget_test_placements()
+	for _, e in ipairs(part_placement_memory()) do
+		if string.sub(e.mounts, 1, 11) == "mw_mnt_test" then forget_part_placement(e.mounts, e.mount, e.part) end
+	end
+end
+
+local function vec_is(v, x, y, z)
+	return v and math.abs(v.x - x) < 0.0005 and math.abs(v.y - y) < 0.0005 and math.abs(v.z - z) < 0.0005
+end
+
+local function vtxt(v) return v and string.format("%.3f, %.3f, %.3f", v.x, v.y, v.z) or "nil" end
+
+local MNT = {}
+
+local function mounts_refit()
+	local w = level.object_by_id(MNT.gun)
+	local item = level.object_by_id(MNT.item)
+	if not (w and item) then
+		check(false, "the gun and the removed scope are online")
+		alife_release_id(MNT.gun)
+		if MNT.item then alife_release_id(MNT.item) end
+		return finish("mounts")
+	end
+
+	-- Another part uses the mount meanwhile: it lands on the default
+	local s2 = w:fit_part("mw_pt_mnt_scope2", 0, "top")
+	check(s2 ~= 0 and vec_is(tree_by_id(w)[s2].pos, 0, 0.05, 0), "another sight on the rail lands on its start: " .. vtxt(tree_by_id(w)[s2].pos))
+	w:record_remove_part(s2)
+
+	-- The tuned scope comes back where the player had it, its cap still inside and drawn
+	local s3 = w:fit_part(item, 0, "top")
+	local t = tree_by_id(w)
+	check(s3 ~= 0 and w:get_part_prop(s3, "rail_pos") == "0.1", "refitted, the scope gets its remembered rail_pos: " .. tostring(s3 ~= 0 and w:get_part_prop(s3, "rail_pos")))
+	check(t[s3] and vec_is(t[s3].pos, 0, 0.05, 0.1), "and sits 0.1 m along the rail again: " .. vtxt(t[s3] and t[s3].pos))
+	local cap
+	for _, n in pairs(t) do if n.parent == s3 then cap = n end end
+	check(cap and cap.drawn and cap.from_mount, "its cap came back inside it, placed by the scope's own mount")
+
+	-- Clearing the tuning forgets it; tuning again remembers it (left for mounts_check after a save/load)
+	w:set_part_prop(s3, "rail_pos", nil)
+	check(memo_of(MNT_SET, "top", "mw_pt_mnt_scope") == nil, "clearing rail_pos forgets the placement")
+	w:set_part_prop(s3, "rail_pos", 0.15)
+	local e = memo_of(MNT_SET, "top", "mw_pt_mnt_scope")
+	check(e and e.rail_pos == "0.15", "setting it again remembers 0.15")
+	alife_release_id(MNT.gun)
+	finish("mounts")
+	say("mounts: save, load and run mw_ir.mounts_check(): the player's placement memory must still hold the scope at 0.15 m.")
+end
+
+function mounts()
+	begin()
+	if not check(ini_sys:section_exist("mw_wpn_mnt_test") and getFS():exist("$game_meshes$", OGF_MODEL .. ".ogf"),
+		"the 8.4 test sections and the AK test model exist") then
+		return finish("mounts")
+	end
+	forget_test_placements()
+	MNT = {}
+	spawn_online("mw_wpn_mnt_test", "mounts", function(w)
+		MNT.gun = w:id()
+		local function fail_out() alife_release_id(MNT.gun) end
+
+		-- The mounts, and where a part would go
+		local ms = {}
+		for _, m in ipairs(w:get_part_mounts(0)) do ms[m.name] = m end
+		check(ms.top and ms.top.bone == "wpn_scope" and math.abs(ms.top.length - 0.2) < 0.0001 and ms.top.accepts == "mw_rail" and ms.top.hides == "magazin"
+			and ms.top.set == MNT_SET, "get_part_mounts lists the rail: bone, length, accepts, hides, set")
+		check(ms.well and ms.well.bone == "" and ms.side, "and the mount with no place, and the side mount")
+		local f = w:find_mount_for("mw_pt_mnt_scope")
+		check(f.found and f.parent == 0 and f.mount == "top", "find_mount_for puts a sight on the rail: " .. tostring(f.mount))
+		check(w:find_mount_for("mw_pt_mnt_mag").mount == "well", "and a magazine in the well")
+		check(not w:find_mount_for("bandage").found, "nothing takes a part without a matching mount_type")
+
+		-- A part lands on its mount with no script and no placement props
+		local s = w:fit_part("mw_pt_mnt_scope", 0, "top")
+		local t = tree_by_id(w)
+		check(s ~= 0 and t[s] and t[s].drawn and t[s].from_mount and t[s].bone == "wpn_scope", "the sight is drawn on its mount: " .. tostring(t[s] and t[s].reason))
+		check(t[s] and vec_is(t[s].pos, 0, 0.05, 0), "at the rail's start: " .. vtxt(t[s] and t[s].pos))
+		check(w:get_part_prop(s, "bone") == nil, "nothing is written into its props")
+		check(t[s] and t[s].hides == "magazin", "the mount's hides apply: " .. tostring(t[s] and t[s].hides))
+		check(not w:find_mount_for("mw_pt_mnt_scope2").found, "the rail is taken now")
+
+		-- Sliding along the rail is an in-place move, clamped to the rail, and the player's memory follows
+		local b0, m0 = stats(w)
+		check(w:set_part_prop(s, "rail_pos", 0.1), "set_part_prop(rail_pos, 0.1)")
+		t = tree_by_id(w)
+		local b1, m1 = stats(w)
+		check(vec_is(t[s].pos, 0, 0.05, 0.1) and b1 == b0 and m1 == m0 + 1, string.format("it slides 0.1 m in place: %s, builds %d -> %d, moves %d -> %d", vtxt(t[s].pos), b0, b1, m0, m1))
+		local e = memo_of(MNT_SET, "top", "mw_pt_mnt_scope")
+		check(e and e.rail_pos == "0.1", "the player's memory has it at 0.1: " .. tostring(e and e.rail_pos))
+		w:set_part_prop(s, "rail_pos", 0.5)
+		check(vec_is(tree_by_id(w)[s].pos, 0, 0.05, 0.2), "0.5 m is clamped to the rail's 0.2 m: " .. vtxt(tree_by_id(w)[s].pos))
+		w:set_part_prop(s, "rail_pos", 0.1)
+		check(not w:set_part_prop(s, "rail_pos", "far"), "a rail_pos that isn't a number is refused")
+
+		-- A turned mount, with the part section's mount_adjust
+		local d = w:fit_part("mw_pt_mnt_side", 0, "side")
+		t = tree_by_id(w)
+		local p = t[d] and t[d].pos
+		local dist = p and math.sqrt((p.x - 0.1) ^ 2 + p.y ^ 2 + p.z ^ 2)
+		check(t[d] and t[d].drawn and vec_is(t[d].hpb, 0, 0, 90), "the side part takes the mount's turn: " .. vtxt(t[d] and t[d].hpb))
+		check(dist and math.abs(dist - 0.01) < 0.0005,
+			"its mount_adjust (1 cm) is applied in the mount's frame: " .. vtxt(p))
+
+		-- A mount on a part, and a mount with no place
+		local c = w:fit_part("mw_pt_mnt_cap", s, "cap")
+		t = tree_by_id(w)
+		check(t[c] and t[c].drawn and t[c].parent == s and t[c].bone == "wpn_body" and vec_is(t[c].pos, 0, 0.1, 0), "a part on the sight's own mount is drawn on the sight")
+		local g = w:fit_part("mw_pt_mnt_mag", 0, "well")
+		t = tree_by_id(w)
+		check(t[g] and not t[g].drawn and string.find(t[g].reason, "has no place", 1, true), "a part in a mount with no place isn't drawn: " .. tostring(t[g] and t[g].reason))
+		w:record_remove_part(g)
+		w:record_remove_part(d)
+
+		-- Bone props win over the mount (a script or bench placing it); clearing them gives the mount back
+		w:set_part_prop(s, "bone", "wpn_body")
+		w:set_part_prop(s, "offset", "0, 0.3, 0")
+		t = tree_by_id(w)
+		check(t[s].bone == "wpn_body" and not t[s].from_mount and vec_is(t[s].pos, 0, 0.3, 0), "bone and offset props place it instead")
+		w:set_part_prop(s, "bone", nil)
+		w:set_part_prop(s, "offset", nil)
+		t = tree_by_id(w)
+		check(t[s].from_mount and vec_is(t[s].pos, 0, 0.05, 0.1), "without them it is back on its mount, still 0.1 m along")
+
+		-- Off the gun: the item doesn't keep the tuning, the player does
+		local out = w:remove_part(s) or {}
+		MNT.item = out[1]
+		check(#out == 1, "the sight comes off as an item, its cap inside")
+		e = memo_of(MNT_SET, "top", "mw_pt_mnt_scope")
+		check(e and e.rail_pos == "0.1", "the player still remembers it at 0.1")
+		if not MNT.item then fail_out() return finish("mounts") end
+		await("mounts_item", MNT.item, function() return true end, "the removed sight came online", mounts_refit, "mounts",
+			function() fail_out() alife_release_id(MNT.item) end)
+	end)
+end
+
+-- After a save/load: the placement mounts() left in the player's memory is still there. Then forgets it.
+function mounts_check()
+	begin()
+	local e = memo_of(MNT_SET, "top", "mw_pt_mnt_scope")
+	check(e and e.rail_pos == "0.15", "the player's placement memory survived: " .. tostring(e and e.rail_pos))
+	forget_test_placements()
+	check(memo_of(MNT_SET, "top", "mw_pt_mnt_scope") == nil, "forget_part_placement forgets it")
+	finish("mounts_check")
+end
+
+---------------------------------------------------------------------------
+-- tiers(): 11.2 loadout tiers. The rank to tier table, roll_parts(loadout, tier) on a fresh wpn_ak74 (each tier
+-- gets its tier_max parts in slot order, the 50% cascade never skips a slot, taken mounts are passed over), slots
+-- checked against a gun's part_mounts, and the spawn roll into an online NPC (by its rank) and a stash. Everything
+-- it makes is released.
+---------------------------------------------------------------------------
+
+local TIER_MOUNTS = { "mw_lo_s1", "mw_lo_s2", "mw_lo_s3", "mw_lo_s3b" }
+
+local function tiers_spawn()
+	local made = {}
+	local function count_of(se) return se and #plist(se) or -1 end
+	local npc
+	for oid = 1, 65534 do
+		local o = level.object_by_id(oid)
+		if o and IsStalker(o) and o:alive() and oid ~= 0 then npc = o break end
+	end
+	if npc then
+		local tier = part_loadout_tier(npc:character_rank())
+		local se = alife():create("mw_wpn_tier_test", npc:position(), npc:level_vertex_id(), npc:game_vertex_id(), npc:id())
+		made[#made + 1] = se.id
+		check(count_of(se) == tier, string.format("a gun spawned into %s (rank %d, tier %d) gets %d parts: %d",
+			npc:name(), npc:character_rank(), tier, tier, count_of(se)))
+	else
+		say("tiers: no online stalker on this level; the NPC spawn roll was not checked")
+	end
+	local box_sect = ini_sys:section_exist("inventory_box") and "inventory_box"
+	if box_sect then
+		local p = db.actor:position()
+		local box = alife():create(box_sect, p, db.actor:level_vertex_id(), db.actor:game_vertex_id())
+		local se = alife():create("mw_wpn_tier_test", p, db.actor:level_vertex_id(), db.actor:game_vertex_id(), box.id)
+		check(count_of(se) == part_loadout_stash_tier(), "a gun spawned into a stash gets the stash tier's parts: " .. count_of(se))
+		alife_release_id(se.id)
+		alife_release_id(box.id)
+	end
+	for _, id in ipairs(made) do alife_release_id(id) end
+	finish("tiers")
+end
+
+function tiers()
+	begin()
+	if not check(ini_sys:section_exist("mw_lo_tiered") and ini_sys:section_exist("mw_wpn_tier_test"), "the 11.2 test sections exist") then
+		return finish("tiers")
+	end
+	-- Anomaly's ranks (game_relations rating), two per tier unless [part_loadout_tiers] says otherwise
+	local expect = { [0] = 0, [4000] = 0, [7000] = 1, [10000] = 1, [13000] = 2, [16000] = 2, [20000] = 3, [30000] = 3 }
+	local bad = {}
+	for rank, tier in pairs(expect) do
+		if part_loadout_tier(rank) ~= tier then bad[#bad + 1] = rank .. " -> " .. part_loadout_tier(rank) end
+	end
+	check(#bad == 0, "rank values map to tiers: novice/trainee 0 ... master/legend 3" .. (#bad > 0 and (": " .. table.concat(bad, ", ")) or ""))
+	check(part_loadout_stash_tier() == 2, "a stash is tier 2 by default: " .. part_loadout_stash_tier())
+
+	spawn_online("wpn_ak74", "tiers", function(w)
+		local id = w:id()
+		local function at() return by_mount(w) end
+		for tier = 0, 3 do
+			remove_at(w, TIER_MOUNTS)
+			local n = w:roll_parts("mw_lo_tiered", tier)
+			local m = at()
+			local ok = n == tier and (tier < 1 or m.mw_lo_s1) and (tier < 2 or m.mw_lo_s2) and (tier < 3 or m.mw_lo_s3 or m.mw_lo_s3b)
+			check(ok, string.format("tier %d gets %d parts, in slot order: %d", tier, tier, n))
+		end
+		remove_at(w, TIER_MOUNTS)
+		check(w:roll_parts("mw_lo_tiered") == 3, "no tier given: the last values (3 parts)")
+
+		-- A taken mount is passed over without a roll: slot 2 fills instead
+		remove_at(w, TIER_MOUNTS)
+		w:record_add_part(0, "mw_lo_s1", "mw_pt_value")
+		local n = w:roll_parts("mw_lo_tiered", 1)
+		check(n == 1 and at().mw_lo_s2, "with slot 1's mount taken, tier 1 fills slot 2: " .. n)
+
+		-- 50% per slot: the first miss ends the roll
+		local counts, broken = { [0] = 0, 0, 0, 0 }, 0
+		for i = 1, 80 do
+			remove_at(w, TIER_MOUNTS)
+			local k = w:roll_parts("mw_lo_tiered_half", 3)
+			local m = at()
+			if (m.mw_lo_s2 and not m.mw_lo_s1) or ((m.mw_lo_s3 or m.mw_lo_s3b) and not m.mw_lo_s2) then broken = broken + 1 end
+			counts[k] = (counts[k] or 0) + 1
+		end
+		check(broken == 0, "a later slot never fills without the earlier ones")
+		check(counts[0] >= 25 and counts[0] <= 55 and counts[3] >= 2 and counts[3] <= 22,
+			string.format("at 50%% per slot: %d none, %d one, %d two, %d three (of 80; expected about 40, 20, 10, 10)", counts[0], counts[1], counts[2], counts[3]))
+		remove_at(w, TIER_MOUNTS)
+		alife_release_id(id)
+
+		-- Slots against a gun's mounts
+		spawn_online("mw_wpn_mnt_test", "tiers_mnt", function(g)
+			local k = g:roll_parts("mw_lo_tier_mounts", 3)
+			local m = by_mount(g)
+			check(k == 1 and m.top and not m.side, "on a gun with part_mounts, slots it can't take are passed over: " .. k)
+			alife_release_id(g:id())
+			tiers_spawn()
+		end)
+	end)
+end
+
+---------------------------------------------------------------------------
 -- all(): every suite that runs on its own, one after the other, on the gun in your hands (first person, idle,
 -- not aiming; keep it like that until the summary). Each suite has up to two minutes. The summary is the last
 -- [mw_ir] line, and each suite's lines are above it as usual.
@@ -2153,6 +2739,7 @@ local ALL = {
 	{ "api" }, { "mods" }, { "placement" },
 	{ "parts" }, { "hooks", after = "hooks_clear" }, { "moves", after = "moves_clear" }, { "parts", run = "parts_clear", sync = true },
 	{ "fits" }, { "upgrade_keep" }, { "roles" }, { "sights" }, { "muzzles" }, { "launchers" }, { "aim" }, { "devices" },
+	{ "value" }, { "loadouts" }, { "tiers" }, { "paint" }, { "mounts" },
 }
 
 function all(from)

@@ -320,6 +320,10 @@ void CModelPool::DeleteInternal(dxRender_Visual* & V, BOOL bDiscard)
 		if (it != Registry.end())
 		{
 			// Registry entry found - move it to pool and reset changed shader/texture if necessary
+			xr_vector<IRenderVisual*>* hidden = V->get_children_invisible(); // paintjobs (WEAPON_ENGINE_PLAN.md 13) touch these too
+			if (hidden)
+				for (auto* child : *hidden)
+					child->ResetShaderTexture();
 			xr_vector<IRenderVisual*>* children = V->get_children();
 			if (children)
 				for (auto* child : *children)

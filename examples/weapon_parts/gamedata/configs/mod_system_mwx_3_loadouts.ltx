@@ -1,0 +1,83 @@
+; ==================================================================================================================
+; Example parts loadouts (W11, WEAPON_ENGINE_PLAN.md 11.1 and 11.2).
+;
+; An item section names loadouts with parts_loadout = lo_a, lo_b. They roll once when the item spawns into an NPC,
+; a trader or a stash (NPC gear from npc_loadouts.ltx, alife():create(..., npc_id), trader stock), never for the
+; player's backpack and never for an item that already has parts. Console wpn_part_loadouts 0 turns it off.
+; Scripts roll on demand with obj:roll_parts(loadout [, tier]) / se_obj:roll_parts(loadout [, tier]).
+;
+; A loadout section:
+;   chance          = 0..1         the whole loadout rolls with this chance (default 1)
+;   condition       = lo, hi       condition range of the parts it adds (default 1, 1)
+;   tier_max        = per tier     most parts the loadout adds itself (not counting what they roll inside them)
+;   tier_chance     = per tier     chance of each slot
+;   slot_<n>        = mount/part:weight, ...   slots roll in order (slot_1, slot_2, ...): each puts one part on one
+;                                  of its mounts. The first slot that misses its chance ends the roll, so slot 2
+;                                  never fills without slot 1. A slot whose mounts are taken, or that the gun's
+;                                  part_mounts can't take, is passed over without a roll.
+;   mount_<name>    = part:weight, none:weight   untiered picks, one per mount, after the slots and within the cap
+;   paintjob        = pj:weight, ...   optional, picked by weight
+;   paintjob_chance = 0..1         how often it paints the item it rolls into (default 0: paintjobs are the player's)
+; Per-tier lists give one value per tier, novice first; the last value repeats. Without tier_max there is no cap.
+; A rolled part with parts_loadout of its own rolls into itself (three levels deep at most): the light below brings
+; its battery.
+; ==================================================================================================================
+
+; ------------------------------------------------------------------------------------------------------------------
+; Tiers: which tier each NPC rank is (its rank name from game_relations rating). These are the engine's defaults
+; (Anomaly's eight ranks, two per tier, as npc_loadouts.ltx pairs them); a mod changes them here.
+;   stash   = the tier of guns spawned into stashes and boxes
+;   unknown = an NPC without a rank
+; Script rolls without a tier use each list's last value.
+; ------------------------------------------------------------------------------------------------------------------
+[part_loadout_tiers]
+novice                  = 0
+trainee                 = 0
+experienced             = 1
+professional            = 1
+veteran                 = 2
+expert                  = 2
+master                  = 3
+legend                  = 3
+stash                   = 2
+unknown                 = 1
+
+; ------------------------------------------------------------------------------------------------------------------
+; The AK's NPC loadout, by tier:
+;   novice       nothing
+;   experienced  a sight, half the time
+;   veteran      a sight (60%), then a grip (60% more)
+;   master       a sight (70%), a grip, then a light, laser or launcher
+; Because the first miss ends the roll, a veteran has a grip only if they also have a sight, and so on.
+; ------------------------------------------------------------------------------------------------------------------
+[mwx_lo_ak74]
+condition               = 0.4, 0.9
+tier_max                = 0, 1, 2, 3
+tier_chance             = 0, 0.5, 0.6, 0.7
+slot_1                  = top/mwx_sight_kobra:3, top/mwx_sight_pso:2, top/mwx_sight_acog:1
+slot_2                  = grip/mwx_grip_vertical
+slot_3                  = side/mwx_flashlight:3, side/mwx_laser:1, side/mwx_peq:1, underbarrel/mwx_gp25:2
+; A painted one now and then: almost every NPC gun keeps its own textures
+paintjob                = mwx_pj_ak74_dark
+paintjob_chance         = 0.02
+
+; A story character's gun: the same kit every time (the rail still rolls which device it carries), always painted,
+; everything like new. No tier_max, so the rank doesn't matter.
+[mwx_lo_ak74_unique]
+condition               = 1, 1
+mount_top               = mwx_sight_acog
+mount_muzzle            = mwx_sil_atg
+mount_side              = mwx_rail_side
+mount_grip              = mwx_grip_vertical
+mount_magazine          = mwx_mag_45
+paintjob                = mwx_pj_ak74_dark
+paintjob_chance         = 1
+
+; Rolled by the side rail (its parts_loadout): what goes on its device mount
+[mwx_lo_rail_side]
+mount_device            = mwx_flashlight:3, mwx_peq:1, mwx_laser:1
+
+; Rolled by the light and the laser (their parts_loadout): a battery inside, anywhere from flat to full
+[mwx_lo_battery]
+condition               = 0.0, 1.0
+mount_battery           = mwx_cr123:4, none:1

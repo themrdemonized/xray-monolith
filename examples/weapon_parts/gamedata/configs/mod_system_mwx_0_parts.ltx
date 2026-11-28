@@ -1,0 +1,281 @@
+; ==================================================================================================================
+; Example parts for mwx_ak74 (mod_system_mwx_1_weapon.ltx): one per role, plus the shapes that come up in practice.
+; [engine] / [script] mark what the engine reads and what is data for the placement or bench script.
+;
+; Keys the engine reads from any part section:
+;   role        = sight, muzzle, launcher, light, laser, battery, or any tag of your own (stock, grip, magazine...).
+;                 Several roles per part are fine. A part's `role` prop replaces this for that one part.
+;   part_visual = the model drawn when the part is fitted: a mesh path or a section with a visual. Default: the
+;                 item's own `visual`. none = data only (never drawn, e.g. a battery inside a light).
+;   stat_mods   = a section of modifiers this part adds to the gun while fitted (6.3): <key> = value [, flat|pct]
+;   inv_weight, cost         = added to the gun's weight, and cost times the part's condition (W11)
+;   parts_loadout            = loadouts the part rolls into itself when a loadout rolls it (W11)
+;   mount_type   = the mount kinds it fits (a mount's accepts lists the kinds it takes, 8.4)
+;   rail_pos     = default metres along a rail mount from its start (the player's tuning and scripts override it)
+;   mount_adjust = default x, y, z [, h, p, b] correction on its mount (its model's origin isn't at the clamp)
+;   part_mounts  = the part's own mounts, for parts on parts (same format as a gun's, bones of the part's model)
+; ==================================================================================================================
+
+; ------------------------------------------------------------------------------------------------------------------
+; A template for parts that aren't vanilla addons: a plain inventory item (no use action), with the battery's
+; model and icon as stand-ins. Real content sets its own visual and inv_grid_*.
+; ------------------------------------------------------------------------------------------------------------------
+[mwx_part_base]:identity_immunities
+class                   = II_ATTCH
+kind                    = i_attach
+cform                   = skeleton
+visual                  = dynamics\equipments\trade\battery.ogf
+inv_name                = mwx_part_name
+inv_name_short          = mwx_part_name
+description             = mwx_part_descr
+inv_weight              = 0.1
+cost                    = 100
+inv_grid_width          = 1
+inv_grid_height         = 1
+inv_grid_x              = 0
+inv_grid_y              = 26
+
+; ==================================================================================================================
+; SIGHTS (role = sight). The active sight's scope keys become the gun's built-in scope (9.1, 5b-2): scope_*,
+; s3ds_*, min_scope_zoom_factor, zoom_step_count, holder_range_modifier, holder_fov_modifier, zoom_enabled, the keys
+; named in sight_keys, and part_aim_* (aim offsets, 9.1b). The data comes from sight_section when it is set, else
+; from the part's own section. The active sight is the state value active_sight when it names a fitted sight, else
+; the one with the fewest mounts between it and the gun.
+; ==================================================================================================================
+
+; A vanilla scope item used as a part as it is: its scope data is its own section (inherited), its model its visual
+[mwx_sight_pso]:wpn_addon_scope
+inv_name                = mwx_sight_pso_name
+inv_name_short          = mwx_sight_pso_name
+role                    = sight                         ; [engine]
+mount_type              = dovetail                      ; [engine] fits the gun's top rail
+rail_pos                = 0.04                          ; [engine] default eye relief: 4 cm along the rail
+part_aim_delta_pos      = 0, -0.012, 0                  ; [engine] lowers the aim to this sight's height over the rail
+
+; A part whose sight data lives in another section: here a vanilla ACOG, model and all. sight_section lets many
+; part items (colours, wear variants) share one set of scope values.
+[mwx_sight_acog]:mwx_part_base
+inv_name                = mwx_sight_acog_name
+inv_name_short          = mwx_sight_acog_name
+inv_weight              = 0.45
+cost                    = 2400
+inv_grid_x              = 10
+inv_grid_y              = 22
+role                    = sight
+sight_section           = wpn_addon_scope_acog          ; [engine] scope_* and the rest come from here
+part_visual             = wpn_addon_scope_acog          ; [engine] a section name works: its visual is used
+mount_type              = picatinny
+
+; A collimator with its data in its own section and no scope texture: aiming only zooms a little.
+; sight_keys copies other keys of this section into the gun too; here the time it takes to aim.
+[mwx_sight_kobra]:mwx_part_base
+inv_name                = mwx_sight_kobra_name
+inv_name_short          = mwx_sight_kobra_name
+inv_weight              = 0.25
+cost                    = 900
+role                    = sight
+part_visual             = wpn_addon_scope              ; stand-in model
+scope_zoom_factor       = 60                            ; [engine] FOV when aiming
+zoom_rotate_time        = 0.2
+sight_keys              = zoom_rotate_time              ; [engine]
+part_aim_delta_pos      = 0, -0.008, 0
+mount_type              = dovetail
+mount_adjust            = 0, 0.003, 0                   ; its stand-in model sits 3 mm low on the rail
+
+; ==================================================================================================================
+; MUZZLE (role = muzzle). Every muzzle part feeds the gun, nearest the gun first, so the outermost wins a shared key
+; (5b-3). Copied: silencer_* (not status, name, icon place), snd_silncer_*, flame_particles, smoke_particles and the
+; keys in muzzle_keys; data from muzzle_section, else the part section. A part is a silencer when its data says
+; silencer = true or it is a vanilla silencer item (class WP_SILEN); then the gun is silenced, with this part's
+; koefs (bullet_hit_power_k, bullet_speed_k, cam_dispersion_k...). The gun needs snd_silncer_shot (the AK-74 has it).
+; ==================================================================================================================
+
+; A vanilla silencer item as a part: class WP_SILEN makes it a silencer, its koefs come along
+[mwx_sil_pbs]:wpn_addon_silencer
+inv_name                = mwx_sil_pbs_name
+inv_name_short          = mwx_sil_pbs_name
+role                    = muzzle
+mount_type              = muzzle_24x1.5
+
+; A silencer of your own, data in its section
+[mwx_sil_atg]:mwx_part_base
+inv_name                = mwx_sil_atg_name
+inv_name_short          = mwx_sil_atg_name
+inv_weight              = 0.35
+cost                    = 1800
+role                    = muzzle
+silencer                = true                          ; [engine]
+part_visual             = wpn_addon_silencer            ; stand-in model
+bullet_hit_power_k      = 0.95                          ; [engine] koefs, as on a vanilla silencer
+bullet_speed_k          = 0.92
+cam_dispersion_k        = 0.9
+cam_dispersion_inc_k    = 0.9
+mount_type              = muzzle_24x1.5
+
+; A muzzle brake: a muzzle part that isn't a silencer. Its stat_mods cut recoil; it could also replace keys with
+; muzzle_keys (flame_particles for a bigger flash, say), which copies the named keys from this section as they are.
+[mwx_brake]:mwx_part_base
+inv_name                = mwx_brake_name
+inv_name_short          = mwx_brake_name
+inv_weight              = 0.12
+cost                    = 600
+role                    = muzzle
+part_visual             = wpn_addon_silencer            ; stand-in model
+stat_mods               = mwx_brake_mods
+mount_type              = muzzle_24x1.5
+
+[mwx_brake_mods]
+cam_dispersion          = -0.15, pct                    ; 15% less recoil climb
+cam_dispersion_inc      = -0.1, pct
+
+; ==================================================================================================================
+; LAUNCHER (role = launcher). The launcher part nearest the gun makes the launcher built in (5b-4). Copied:
+; grenade_vel, grenade_class, grenade_flame_particles, snd_shoot_grenade, launcher_*, launcher_keys; data from
+; launcher_section, else the part section. Only on a launcher class gun (WP_AK74, WP_GROZA...) whose base
+; grenade_launcher_status is 1 or 2; elsewhere the part stays fitted and does nothing (logged).
+; ==================================================================================================================
+
+; A vanilla GP-25 as a part (grenade_vel = 77 is inherited)
+[mwx_gp25]:wpn_addon_grenade_launcher
+inv_name                = mwx_gp25_name
+inv_name_short          = mwx_gp25_name
+role                    = launcher
+mount_type              = gp_mount
+
+; ==================================================================================================================
+; LIGHT, LASER, BATTERY (5d, 9.1a). The engine makes the light and the laser dot from these keys and switches them
+; with the wpn_light_toggle key (bind wpn_light_toggle kL); scripts can take over with set_part_light_toggle_callback
+; and set_part_npc_light_rule, or with the part prop script_light = 1. NPCs: lights at night in combat, lasers never.
+; needs_power = true: works only while a battery part inside it has charge, and drains it while on. Console
+; wpn_part_power 0 powers everything.
+; ==================================================================================================================
+
+[mwx_flashlight]:mwx_part_base
+inv_name                = mwx_flashlight_name
+inv_name_short          = mwx_flashlight_name
+inv_weight              = 0.2
+cost                    = 750
+role                    = light
+part_visual             = dynamics\devices\dev_torch_light\dev_torch_light.ogf
+needs_power             = true
+light_color             = 1, 0.95, 0.85                 ; r, g, b
+light_range             = 35                            ; metres (default 30)
+light_cone              = 40                            ; degrees (default 45)
+light_shadow            = true                          ; default true
+light_volumetric        = false                         ; default false
+;light_texture          = internal\internal_light_spot  ; optional projector texture
+;light_bone             = lamp                          ; bone of the part's model; default its origin, shining along +z
+mount_type              = side_rail
+; Rolled with it in loadouts: a battery inside, at the loadout's condition (mod_system_mwx_3_loadouts.ltx)
+parts_loadout           = mwx_lo_battery
+part_mounts             = mwx_battery_well
+
+; A laser with a modelled beam. Its model needs the bones named here; the beam shows only while on and, by default,
+; only in first person (a long red cylinder looks wrong from outside).
+[mwx_laser]:mwx_part_base
+inv_name                = mwx_laser_name
+inv_name_short          = mwx_laser_name
+inv_weight              = 0.15
+cost                    = 1200
+role                    = laser
+part_visual             = mw\mwx_laser_placeholder      ; your model: missing ones are logged and not drawn
+needs_power             = true
+laser_color             = 1, 0, 0
+laser_range             = 100                           ; metres (default 100)
+laser_dot               = true                          ; a dot where the beam hits (default true)
+laser_bone              = laser_emit                    ; where the beam starts, along its +z; default the origin
+laser_beam_bones        = laser_beam                    ; shown only while on
+laser_beam_world        = false                         ; true: the beam shows in third person too
+mount_type              = side_rail
+parts_loadout           = mwx_lo_battery
+part_mounts             = mwx_battery_well
+
+; A combined light and laser unit: two roles, one battery
+[mwx_peq]:mwx_laser
+inv_name                = mwx_peq_name
+inv_name_short          = mwx_peq_name
+role                    = light, laser
+light_range             = 25
+light_cone              = 30
+
+; A battery: data only, never drawn. battery_capacity is hours of use for a full one; the part's condition is the
+; charge. A loose battery item shows its charge as its condition.
+[mwx_cr123]:mwx_part_base
+inv_name                = mwx_cr123_name
+inv_name_short          = mwx_cr123_name
+inv_weight              = 0.02
+cost                    = 80
+role                    = battery
+part_visual             = none
+battery_capacity        = 2
+mount_type              = cr123
+
+; The battery compartment of the light and the laser: a mount with no place (its battery is data only)
+[mwx_battery_well]
+battery                 = none : : cr123
+
+; ==================================================================================================================
+; A RAIL ON A PART. Parts can carry mounts of their own; whatever sits on them moves with the part. Here a side rail
+; for the light or laser (the battery's model stands in for the rail). Its mount uses <root>, the root bone of its
+; model, so the mount works whatever the bone is called.
+; ==================================================================================================================
+
+[mwx_rail_side]:mwx_part_base
+inv_name                = mwx_rail_side_name
+inv_name_short          = mwx_rail_side_name
+inv_weight              = 0.08
+cost                    = 300
+role                    = rail
+mount_type              = side_rail
+parts_loadout           = mwx_lo_rail_side
+part_mounts             = mwx_rail_side_mounts
+
+[mwx_rail_side_mounts]
+device                  = <root> : 0, 0.03, 0 : side_rail
+
+; ==================================================================================================================
+; STATS-ONLY PARTS. Roles the engine has no subsystem for (stock, grip, magazine...) are tags for scripts; their
+; gameplay comes from stat_mods. flat adds, pct scales; percentages add up before they apply, and every key can be
+; clamped in [stat_mod_limits] (see mod_system_mwx_1_weapon.ltx).
+; ==================================================================================================================
+
+[mwx_stock_skeleton]:mwx_part_base
+inv_name                = mwx_stock_skeleton_name
+inv_name_short          = mwx_stock_skeleton_name
+inv_weight              = 0.3
+cost                    = 700
+role                    = stock
+part_visual             = wpn_addon_silencer            ; stand-in model
+stat_mods               = mwx_stock_skeleton_mods
+mount_type              = ak_stock
+
+[mwx_stock_skeleton_mods]
+cam_dispersion          = 0.1, pct                      ; lighter stock: more recoil climb
+fire_dispersion_base    = 0.05, pct
+
+[mwx_grip_vertical]:mwx_part_base
+inv_name                = mwx_grip_vertical_name
+inv_name_short          = mwx_grip_vertical_name
+inv_weight              = 0.1
+cost                    = 450
+role                    = grip
+part_visual             = wpn_addon_silencer            ; stand-in model
+stat_mods               = mwx_grip_vertical_mods
+mount_type              = picatinny
+
+[mwx_grip_vertical_mods]
+cam_dispersion_inc      = -0.12, pct
+
+; A 45-round magazine: data only (the gun model keeps its own magazine), adds 15 rounds
+[mwx_mag_45]:mwx_part_base
+inv_name                = mwx_mag_45_name
+inv_name_short          = mwx_mag_45_name
+inv_weight              = 0.35
+cost                    = 500
+role                    = magazine
+part_visual             = none
+stat_mods               = mwx_mag_45_mods
+mount_type              = ak_mag
+
+[mwx_mag_45_mods]
+ammo_mag_size           = 15                            ; flat (no mode given)

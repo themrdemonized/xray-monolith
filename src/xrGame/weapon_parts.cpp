@@ -17,6 +17,8 @@ namespace weapon_parts
 	LPCSTR const PROP_HIDES = "hides";
 	LPCSTR const PROP_VISUAL = "visual";
 	LPCSTR const PROP_ROLE = "role";
+	LPCSTR const PROP_RAIL_POS = "rail_pos";
+	LPCSTR const PROP_MOUNT_ADJUST = "mount_adjust";
 }
 
 namespace
@@ -79,7 +81,7 @@ namespace weapon_parts
 	bool is_placement_prop(LPCSTR key)
 	{
 		return key && (!xr_strcmp(key, PROP_BONE) || !xr_strcmp(key, PROP_OFFSET) || !xr_strcmp(key, PROP_HIDES) ||
-			!xr_strcmp(key, PROP_VISUAL));
+			!xr_strcmp(key, PROP_VISUAL) || !xr_strcmp(key, PROP_RAIL_POS) || !xr_strcmp(key, PROP_MOUNT_ADJUST));
 	}
 
 	bool normalise_prop(LPCSTR key, LPCSTR value, xr_string& out, xr_string& error)
@@ -126,13 +128,26 @@ namespace weapon_parts
 			out = name;
 			return true;
 		}
-		if (!xr_strcmp(key, PROP_OFFSET))
+		if (!xr_strcmp(key, PROP_RAIL_POS))
+		{
+			float v;
+			if (!parse_number(value, v))
+			{
+				error = "rail_pos must be a number (metres along the rail)";
+				return false;
+			}
+			string64 buf;
+			xr_sprintf(buf, "%g", v);
+			out = buf;
+			return true;
+		}
+		if (!xr_strcmp(key, PROP_OFFSET) || !xr_strcmp(key, PROP_MOUNT_ADJUST))
 		{
 			float v[6];
 			int count;
 			if (!parse_offset(value, v, count))
 			{
-				error = "offset must be x, y, z or x, y, z, h, p, b";
+				error = xr_string(key) + " must be x, y, z or x, y, z, h, p, b";
 				return false;
 			}
 			string256 buf;
@@ -319,7 +334,11 @@ namespace weapon_parts
 			return false;
 		if (pSettings->line_exist(sect, "silencer"))
 			return !!pSettings->r_bool(sect, "silencer");
-		return pSettings->line_exist(sect, "class") && !xr_strcmp(pSettings->r_string(sect, "class"), "W_SILENC");
+		if (!pSettings->line_exist(sect, "class"))
+			return false;
+		// Anomaly's configs name the script class (WP_SILEN); the engine clsid is W_SILENC
+		LPCSTR cls = pSettings->r_string(sect, "class");
+		return !xr_strcmp(cls, "WP_SILEN") || !xr_strcmp(cls, "W_SILENC");
 	}
 
 	u16 active_launcher(const CSE_InstanceRecord& record)
@@ -457,6 +476,207 @@ namespace weapon_parts
 				out.visual = p.value;
 		}
 		return out.bone.size() != 0;
+	}
+
+	// 8.4 mounts ////////////////////////////////////////////////////////////////////////////////////////////////
+	const SMount* SMountSet::find(LPCSTR name) const
+	{
+		if (!name)
+			return nullptr;
+		for (const SMount& m : mounts)
+			if (!xr_strcmp(m.name, name))
+				return &m;
+		return nullptr;
+	}
+
+	// Splits "a : b : c" into at most `max` trimmed fields
+	static void split_fields(LPCSTR value, xr_vector<xr_string>& out, u32 max)
+	{
+		out.clear();
+		xr_string cur;
+		for (LPCSTR c = value; ; ++c)
+		{
+			if (!*c || (*c == ':' && out.size() + 1 < max))
+			{
+				string512 buf;
+				xr_strcpy(buf, cur.c_str());
+				out.push_back(_Trim(buf));
+				cur.clear();
+				if (!*c)
+					break;
+			}
+			else
+				cur += *c;
+		}
+	}
+
+	static SMountSet* load_mount_set(LPCSTR set_section)
+	{
+		SMountSet* set = xr_new<SMountSet>();
+		set->section = set_section;
+		const CInifile::Sect& S = pSettings->r_section(set_section);
+		for (const CInifile::Item& it : S.Data)
+		{
+			LPCSTR key = it.first.c_str();
+			const u32 len = xr_strlen(key);
+			if (len > 6 && !xr_strcmp(key + len - 6, "_hides"))
+				continue;
+			SMount m;
+			m.name = key;
+			xr_vector<xr_string> f;
+			split_fields(it.second.c_str(), f, 4);
+			if (f.size() < 3)
+			{
+				Msg("! [weapon parts] [%s] mount %s: expected bone : offset : accepts [: length], got '%s'", set_section, key, it.second.c_str());
+				continue;
+			}
+			if (f[0].size() && _stricmp(f[0].c_str(), "none"))
+				m.bone = f[0].c_str();
+			if (f[1].size())
+			{
+				float v[6];
+				int count;
+				if (!parse_offset(f[1].c_str(), v, count))
+				{
+					Msg("! [weapon parts] [%s] mount %s: offset must be x, y, z or x, y, z, h, p, b: '%s'", set_section, key, f[1].c_str());
+					continue;
+				}
+				m.pos.set(v[0], v[1], v[2]);
+				m.hpb.set(v[3], v[4], v[5]);
+			}
+			split_names(f[2].c_str(), m.accepts);
+			if (f.size() > 3 && f[3].size() && (!parse_number(f[3].c_str(), m.length) || m.length < 0.f))
+			{
+				Msg("! [weapon parts] [%s] mount %s: length must be a number >= 0: '%s'", set_section, key, f[3].c_str());
+				m.length = 0.f;
+			}
+			string256 hk;
+			xr_sprintf(hk, "%s_hides", key);
+			if (pSettings->line_exist(set_section, hk))
+				split_names(pSettings->r_string(set_section, hk), m.hides);
+			set->mounts.push_back(m);
+		}
+		return set;
+	}
+
+	const SMountSet* mount_set(LPCSTR owner_section)
+	{
+		static xr_map<shared_str, SMountSet*> cache; // by mount set section
+		if (!owner_section || !*owner_section || !pSettings->section_exist(owner_section) || !pSettings->line_exist(owner_section, "part_mounts"))
+			return nullptr;
+		LPCSTR set_section = pSettings->r_string(owner_section, "part_mounts");
+		if (!set_section || !*set_section)
+			return nullptr;
+		const shared_str key = set_section;
+		auto it = cache.find(key);
+		if (it != cache.end())
+			return it->second;
+		SMountSet* set = nullptr;
+		if (!pSettings->section_exist(set_section))
+			Msg("! [weapon parts] [%s] part_mounts: no section [%s]", owner_section, set_section);
+		else
+			set = load_mount_set(set_section);
+		cache[key] = set;
+		return set;
+	}
+
+	const SMountSet* owner_mount_set(const CSE_InstanceRecord& r, const SInstancePart& part, LPCSTR item_section)
+	{
+		if (!part.parent)
+			return mount_set(item_section);
+		const SInstancePart* parent = r.find_part(part.parent);
+		return parent ? mount_set(parent->section.c_str()) : nullptr;
+	}
+
+	bool mount_accepts(const SMount& m, LPCSTR part_section)
+	{
+		if (!part_section || !pSettings->section_exist(part_section) || !pSettings->line_exist(part_section, "mount_type"))
+			return false;
+		xr_vector<shared_str> types;
+		split_names(pSettings->r_string(part_section, "mount_type"), types);
+		for (const shared_str& t : types)
+			if (std::find(m.accepts.begin(), m.accepts.end(), t) != m.accepts.end())
+				return true;
+		return false;
+	}
+
+	// A part's value for key: its prop, else its section's key, else null
+	static LPCSTR part_value(const SInstancePart& part, LPCSTR key)
+	{
+		for (const SInstanceProp& p : part.props)
+			if (!xr_strcmp(p.key, key) && p.value.size())
+				return p.value.c_str();
+		if (part.section.size() && pSettings->section_exist(part.section) && pSettings->line_exist(part.section, key))
+			return pSettings->r_string(part.section, key);
+		return nullptr;
+	}
+
+	bool resolve_placement(const CSE_InstanceRecord& r, const SInstancePart& part, LPCSTR item_section, SPlacement& out,
+		bool* from_mount, xr_string* why, bool* quiet)
+	{
+		if (from_mount)
+			*from_mount = false;
+		if (quiet)
+			*quiet = false;
+		if (read_placement(part, out))
+			return true; // placed by a script or the bench
+
+		const SMountSet* set = owner_mount_set(r, part, item_section);
+		const SMount* m = set ? set->find(part.mount.c_str()) : nullptr;
+		if (!m)
+		{
+			if (why)
+				*why = set ? xr_string("no bone prop, and mount ") + part.mount.c_str() + " isn't in [" + set->section.c_str() + "]"
+				           : xr_string("no bone prop, and its owner has no part_mounts");
+			return false;
+		}
+		if (!m->bone.size())
+		{
+			if (why)
+				*why = xr_string("mount ") + m->name.c_str() + " has no place (data only)";
+			if (quiet)
+				*quiet = true;
+			return false;
+		}
+
+		float rail = 0.f;
+		if (LPCSTR v = part_value(part, PROP_RAIL_POS))
+			parse_number(v, rail);
+		clamp(rail, 0.f, m->length);
+
+		Fvector rot;
+		Fmatrix M;
+		rot.mul(m->hpb, PI / 180.f);
+		M.setHPB(rot.x, rot.y, rot.z);
+		M.translate_over(m->pos);
+		if (rail != 0.f)
+			M.mulB_43(Fmatrix().translate(0.f, 0.f, rail));
+		if (LPCSTR v = part_value(part, PROP_MOUNT_ADJUST))
+		{
+			float a[6];
+			int count;
+			if (parse_offset(v, a, count))
+			{
+				Fmatrix A;
+				A.setHPB(a[3] * PI / 180.f, a[4] * PI / 180.f, a[5] * PI / 180.f);
+				A.translate_over(Fvector().set(a[0], a[1], a[2]));
+				M.mulB_43(A);
+			}
+		}
+		out.bone = m->bone;
+		out.pos.set(M.c);
+		M.getHPB(out.hpb);
+		out.hpb.mul(180.f / PI);
+		for (Fvector* v : { &out.pos, &out.hpb })
+			for (int i = 0; i < 3; ++i)
+				if (_abs((*v)[i]) < 1e-5f)
+					(*v)[i] = 0.f; // keep -0 and float dust out of logs and comparisons
+		for (const shared_str& h : m->hides)
+			if (std::find(out.hides.begin(), out.hides.end(), h) == out.hides.end())
+				out.hides.push_back(h);
+		if (from_mount)
+			*from_mount = true;
+		return true;
 	}
 
 	bool resolve_model(LPCSTR model_or_section, xr_string& out)

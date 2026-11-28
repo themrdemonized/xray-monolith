@@ -1,0 +1,96 @@
+; ==================================================================================================================
+; Example modular weapon for the Modded Exes engine (WEAPON_ENGINE_PLAN.md). All example sections start with mwx_.
+;
+; What the engine reads from a gun section, and what is only data for scripts, is marked on each key:
+;   [engine]  read by the engine
+;   [script]  read only by scripts (scripts\mwx_place.script, your bench); the engine never looks at it
+;
+; The parts are in mod_system_mwx_0_parts.ltx, paintjobs in mod_system_mwx_2_paintjobs.ltx, loadouts in
+; mod_system_mwx_3_loadouts.ltx. In game: run_string mwx_place.give() puts a fully built gun in your backpack.
+; ==================================================================================================================
+
+; ------------------------------------------------------------------------------------------------------------------
+; The gun. Built on vanilla Anomaly's AK-74, with Part_bench's single model (meshes\mw\wpn_ak74_n_one.ogf) as both
+; the world and the first-person model (W1, one model instance for both views). Any gun works; a vanilla model only
+; loses the one-instance benefits (the HUD gets its own copy, which the engine paints and fills with parts too).
+; ------------------------------------------------------------------------------------------------------------------
+[mwx_ak74]:wpn_ak74
+parent_section          = mwx_ak74
+inv_name                = mwx_ak74_name
+inv_name_short          = mwx_ak74_name
+description             = mwx_ak74_descr
+hud                     = mwx_ak74_hud
+visual                  = mw\wpn_ak74_n_one.ogf
+position                = -0.026, 0.0, 0.0
+orientation             = 0, 0, 0
+fire_point              = 0, 0.0, 0.656
+fire_point2             = 0, 0.161, 0.583
+
+; [engine] Vanilla addon statuses. A role part takes its subsystem over on this gun (WEAPON_ENGINE_PLAN.md 9.1) and
+; writes status 1 (built in) into the gun's generated section, so these only matter while no part has the role.
+;   0 = no vanilla addon of that kind can be attached. A parts-only gun uses 0 for scope and silencer.
+;   The launcher is the exception: a launcher part works only on a gun whose base status is 1 or 2, because that
+;   says the gun has the launcher animations (the AK-74's mechanic upgrade sets 2 for the same reason).
+scope_status            = 0
+silencer_status         = 0
+grenade_launcher_status = 2
+; Anomaly's own script scopes (item_weapon.script, the `scopes` list and its combo sections) don't know about
+; parts. A parts mod should make its scope attach check obj:has_part_role("sight") (see 9.1 grandfathering).
+
+; [engine] Where parts go: the mount set below
+part_mounts             = mwx_ak74_mounts
+
+; [engine] Rolled once when the gun spawns into an NPC, a trader or a stash; never in the player's backpack, never
+; for a gun that already has parts. How many parts follows the NPC's rank (tiers, mod_system_mwx_3_loadouts.ltx):
+; the same gun section serves every rank. Several loadouts roll in turn. Console wpn_part_loadouts 0 turns rolling off.
+parts_loadout           = mwx_lo_ak74
+
+; [engine] Ignored on purpose: paintjobs are the player's, so no config key paints a gun (WEAPON_ENGINE_PLAN.md
+; 13.7). Paint comes from set_paintjob (a bench or kit script) or a loadout with paintjob_chance.
+; paintjob              = mwx_pj_ak74_dark
+
+[mwx_ak74_hud]:wpn_ak74_hud
+item_visual             = mw\wpn_ak74_n_one.ogf
+; The model's motion file uses its own names; the second field names the gun's motion (WEAPON_ENGINE_PLAN.md 7.3)
+anm_reload              = ak_74_reload1, reload
+anm_shots               = ak_74_shoot, shoot
+
+; A unique gun for a story character: always the same kit, always painted
+[mwx_ak74_unique]:mwx_ak74
+parts_loadout           = mwx_lo_ak74_unique
+
+; ------------------------------------------------------------------------------------------------------------------
+; [engine] Mounts (WEAPON_ENGINE_PLAN.md 8.4). Fitted parts land on their mount with no script: from fit_part,
+; loadout rolls, and drag and drop. One line per mount:
+;   <mount> = <bone | <root> | none> : x, y, z [, h, p, b] : accepts, ... [: length]
+;   <mount>_hides = bone, ...     gun bones hidden while the mount holds a part (the rear sight under a scope)
+; bone: on the gun's model; none = a mount with no place (its parts are data only). The offset is where the mount
+; (or a rail's start) is in that bone's frame, metres and degrees. accepts: the mount_type values it takes.
+; length: a rail along the mount's +z; a part slides along it with its rail_pos.
+; Where a part sits on its mount is the part's rail_pos and mount_adjust (props, or its section's defaults). When
+; the player moves a part and later takes it off, the player remembers the spot per mount set, part and mount, and
+; the part goes back there when it is fitted again (8.4). NPCs and loadouts always use the defaults.
+; The offsets below are placeholders on the model's addon bones: measure real ones by fitting a part and nudging it
+; (set_part_prop(id, "mount_adjust", ...)), then copy the result here.
+; Guns that share a mount set (same rails) share what the player tuned on it: name the same section.
+; ------------------------------------------------------------------------------------------------------------------
+[mwx_ak74_mounts]
+top                     = wpn_scope : 0, 0, 0 : dovetail, picatinny : 0.1
+top_hides               = wpn_scope
+muzzle                  = wpn_silencer : 0, 0, 0 : muzzle_24x1.5
+underbarrel             = wpn_launcher : 0, 0, 0 : gp_mount
+side                    = wpn_body : 0.03, 0, 0.35, 0, 0, 90 : side_rail
+stock                   = wpn_body : 0, 0, -0.25 : ak_stock
+grip                    = wpn_body : 0, -0.05, 0.28 : picatinny
+; The magazine part has no model of its own here (the gun's magazin bone stays visible): a mount with no place
+magazine                = none : : ak_mag
+
+; ------------------------------------------------------------------------------------------------------------------
+; [engine] Limits for stacked modifiers (stat_mods on parts and upgrades, add_modifier from scripts) live in
+; configs\misc\stat_mods.ltx, section [stat_mod_limits]: one line per key, <key> = min, max [, default]. The example
+; parts use these keys; add lines like these there (not here: a mod's [stat_mod_limits] replaces the whole table):
+;   ammo_mag_size        = 1, 100
+;   cam_dispersion       = 0.05, 5
+;   cam_dispersion_inc   = 0.005, 1
+;   fire_dispersion_base = 0.01, 5
+; ------------------------------------------------------------------------------------------------------------------

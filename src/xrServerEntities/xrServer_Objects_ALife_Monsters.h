@@ -13,6 +13,7 @@
 #include "character_info_defs.h"
 #include "associative_vector.h"
 #include "alife_movement_manager_holder.h"
+#include "PartPlacementMemory.h"
 
 
 class CALifeMonsterBrain;
@@ -341,6 +342,10 @@ SERVER_ENTITY_DECLARE_BEGIN3(CSE_ALifeCreatureActor, CSE_ALifeCreatureAbstract, 
 	u8 m_BoneDataSize;
 	char m_DeadBodyData[1024];
 	///////////////////////////////////////////
+	// WEAPON_ENGINE_PLAN.md 8.4: where this player last had each part, per mount set. Saved after the state
+	// (Spawn_Write), like an item's instance record.
+	CPartPlacementMemory m_part_placements;
+	virtual CPartPlacementMemory* part_placement_memory() { return &m_part_placements; }
 	CSE_ALifeCreatureActor(LPCSTR caSection);
 	virtual ~CSE_ALifeCreatureActor();
 	virtual CSE_Abstract* base();

@@ -465,6 +465,7 @@
     <ClInclude Include="..\xrServerEntities\xrServer_Objects_ALife_All.h" />
     <ClInclude Include="..\xrServerEntities\xrServer_Objects_ALife_Items.h" />
     <ClInclude Include="..\xrServerEntities\InstanceRecord.h" />
+    <ClInclude Include="..\xrServerEntities\PartPlacementMemory.h" />
     <ClInclude Include="..\xrServerEntities\xrServer_Objects_ALife_Monsters.h" />
     <ClInclude Include="..\xrServerEntities\xrServer_Objects_Alife_Smartcovers.h" />
     <ClInclude Include="..\xrServerEntities\xrServer_Object_Base.h" />
@@ -1258,6 +1259,8 @@
     <ClInclude Include="weapon_parts.h" />
     <ClInclude Include="weapon_part_tree.h" />
     <ClInclude Include="weapon_part_devices.h" />
+    <ClInclude Include="part_loadout.h" />
+    <ClInclude Include="part_paint.h" />
     <ClInclude Include="part_items.h" />
     <ClInclude Include="instance_record_script.h" />
     <ClInclude Include="inventory_item_impl.h" />
@@ -2136,6 +2139,7 @@
     <ClCompile Include="..\xrServerEntities\xrServer_Objects_ALife.cpp" />
     <ClCompile Include="..\xrServerEntities\xrServer_Objects_ALife_Items.cpp" />
     <ClCompile Include="..\xrServerEntities\InstanceRecord.cpp" />
+    <ClCompile Include="..\xrServerEntities\PartPlacementMemory.cpp" />
     <ClCompile Include="..\xrServerEntities\xrServer_Objects_ALife_Items_script.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
@@ -3049,6 +3053,8 @@
     <ClCompile Include="weapon_parts.cpp" />
     <ClCompile Include="weapon_part_tree.cpp" />
     <ClCompile Include="weapon_part_devices.cpp" />
+    <ClCompile Include="part_loadout.cpp" />
+    <ClCompile Include="part_paint.cpp" />
     <ClCompile Include="part_items.cpp" />
     <ClCompile Include="instance_record_script.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>

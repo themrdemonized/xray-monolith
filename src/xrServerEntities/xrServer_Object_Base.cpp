@@ -13,6 +13,7 @@
 #include "script_value_container_impl.h"
 #include "clsid_game.h"
 #include "xrServer_Objects_ALife_Items.h"
+#include "PartPlacementMemory.h"
 
 #pragma warning(push)
 #pragma warning(disable:4995)
@@ -252,8 +253,13 @@ void CSE_Abstract::Spawn_Write(NET_Packet& tNetPacket, BOOL bLocal)
 	// Version 129: an inventory item's instance record follows its state, inside the frame. It is written here,
 	// not in STATE_Write, so the packets scripts build with STATE_Write/STATE_Read stay as they were.
 	if (!tNetPacket.inistream)
+	{
 		if (const CSE_ALifeInventoryItem* item = cast_inventory_item())
 			item->m_instance.write(tNetPacket);
+		// 8.4: the actor's part placements, the same way (a tagged block; older builds leave it unread)
+		else if (CPartPlacementMemory* memo = part_placement_memory())
+			memo->write(tNetPacket);
+	}
 	u16 size = u16(tNetPacket.w_tell() - position);
 	//#ifdef XRSE_FACTORY_EXPORTS
 	R_ASSERT3((m_tClassID == CLSID_SPECTATOR) || (size > sizeof(size)),
@@ -394,6 +400,19 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 				item->m_instance.read(record);
 				tNetPacket.r_pos = frame_end;
 			}
+		}
+	}
+	else if (CPartPlacementMemory* memo = part_placement_memory())
+	{
+		memo->clear();
+		const u32 frame_end = frame_start + size;
+		if (m_wVersion > 128 && !tNetPacket.inistream && tNetPacket.r_pos < frame_end && frame_end <= tNetPacket.B.count)
+		{
+			NET_Packet block;
+			block.construct(&tNetPacket.B.data[tNetPacket.r_pos], frame_end - tNetPacket.r_pos);
+			block.r_pos = 0;
+			memo->read(block);
+			tNetPacket.r_pos = frame_end;
 		}
 	}
 	return TRUE;

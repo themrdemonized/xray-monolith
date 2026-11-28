@@ -3727,5 +3727,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "show_actor_body", &showActorBody, 0, 2);
     extern int g_wpn_part_power;
     CMD4(CCC_Integer, "wpn_part_power", &g_wpn_part_power, 0, 1); // 5d: 0 = light and laser parts always powered
+    extern int g_wpn_part_loadouts;
+    CMD4(CCC_Integer, "wpn_part_loadouts", &g_wpn_part_loadouts, 0, 1); // W11: 0 = spawned guns never roll parts_loadout
     CMD4(CCC_Integer, "disable_actor_body_rotation_delay", &disableActorBodyRotationDelay, 0, 1);
 }

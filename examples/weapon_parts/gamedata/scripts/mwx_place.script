@@ -1,0 +1,108 @@
+-- Example script for the mwx_ example parts (configs\mod_system_mwx_*.ltx).
+--
+-- Placement needs no script: the gun's part_mounts put every fitted part on its mount, at the part's rail_pos and
+-- mount_adjust, and the player's own tuning comes back when a part is refitted (WEAPON_ENGINE_PLAN.md 8.4). This
+-- file only shows the calls a bench or fitting script uses:
+--
+--   run_string mwx_place.give()                          a fully built mwx_ak74 and a paint kit in your backpack
+--   run_string mwx_place.fit("mwx_sight_kobra")          fits one from your backpack to the gun in hands, on the
+--                                                        first free mount that takes it (as drag and drop does)
+--   run_string mwx_place.slide("mwx_sight_pso", 0.06)    slides a fitted part along its rail (remembered)
+--   run_string mwx_place.use_kit("mwx_kit_ak74_dark")    paints the gun in your hands with the kit, using it up
+--   run_string mwx_place.roll("mwx_lo_ak74", 3)          rolls a loadout onto the gun in your hands as for that tier
+--                                                        (0 novice .. 3 master; no tier: the top one)
+--
+-- A script that wants full control can still place a part itself: set its bone and offset props
+-- (set_part_prop(id, "bone", ...)), which win over the mount, or register a place_parts hook (8.1).
+
+local function gun()
+	local w = db.actor:active_item()
+	if w and IsWeapon(w) then return w end
+	printf("! mwx_place: take a gun in your hands")
+end
+
+-- Fits a part by section on the first free mount that takes it: the gun's mounts, then those on its parts
+local function fit_section(w, section)
+	local m = w:find_mount_for(section)
+	if not m.found then
+		printf("! mwx_place: no free mount on %s takes %s", w:section(), section)
+		return 0
+	end
+	return w:fit_part(section, m.parent, m.mount)
+end
+
+-- A gun with one part of each kind, and a paint kit. The order matters only for parts on parts: the battery needs
+-- the light, the light needs the side rail.
+function give()
+	local se = alife_create_item("mwx_ak74", db.actor)
+	alife_create_item("mwx_kit_ak74_dark", db.actor)
+	local id, tries = se.id, 0
+	CreateTimeEvent("mwx_place", "give", 0.2, function()
+		local w = level.object_by_id(id)
+		tries = tries + 1
+		if not w then
+			if tries > 50 then printf("! mwx_place: the gun never came online") return true end
+			ResetTimeEvent("mwx_place", "give", 0.2)
+			return false
+		end
+		for _, s in ipairs({ "mwx_sight_pso", "mwx_sil_pbs", "mwx_gp25", "mwx_stock_skeleton", "mwx_grip_vertical",
+			"mwx_mag_45", "mwx_rail_side", "mwx_flashlight", "mwx_cr123" }) do
+			fit_section(w, s)
+		end
+		local v = w:get_parts_value()
+		printf("mwx_place: built an mwx_ak74 with %d parts (+%.2f kg, +%d RU); a paint kit is in your backpack too",
+			#w:get_part_tree(), v.weight, v.cost)
+		return true
+	end)
+end
+
+-- Fits a part item from the backpack to the gun in hands (the item, with its condition and contents)
+function fit(section)
+	local w = gun()
+	local item = w and db.actor:object(section)
+	if not item then return printf("! mwx_place: no %s in your backpack", tostring(section)) end
+	local m = w:find_mount_for(section)
+	if not m.found then return printf("! mwx_place: no free mount on %s takes %s", w:section(), section) end
+	printf("mwx_place: %s on %s: part %d", section, m.mount, w:fit_part(item, m.parent, m.mount))
+end
+
+-- Slides a fitted part along its rail; the player's memory keeps the spot for the next time it is fitted
+function slide(section, metres)
+	local w = gun()
+	if not w then return end
+	for _, p in pairs(w:get_parts()) do
+		if p.section == section then
+			w:set_part_prop(p.id, "rail_pos", metres)
+			return printf("mwx_place: %s at %s m along %s", section, tostring(metres), p.mount)
+		end
+	end
+	printf("! mwx_place: no %s on the gun", section)
+end
+
+-- Uses up a paint kit on the gun in hands, if the kit is made for it
+function use_kit(kit_section)
+	local w = gun()
+	local kit = db.actor:object(kit_section)
+	local pj = ini_sys:r_string_ex(kit_section, "kit_paintjob")
+	if not (w and kit and pj) then
+		return printf("! mwx_place: need a gun in hands and a %s in the backpack", kit_section)
+	end
+	local base = ini_sys:r_string_ex(w:section(), "parent_section") or w:section()
+	local allowed = ini_sys:r_string_ex(kit_section, "kit_applies_to")
+	if allowed and not string.find("," .. allowed:gsub("%s", "") .. ",", "," .. base .. ",", 1, true) then
+		return printf("! mwx_place: %s is not for %s", kit_section, base)
+	end
+	if w:set_paintjob(pj) then
+		alife_release_id(kit:id())
+		printf("mwx_place: painted with %s", pj)
+	end
+end
+
+-- Rolls a loadout onto the gun in hands (fills its empty mounts), as for an NPC of that tier
+function roll(loadout, tier)
+	local w = gun()
+	if w then
+		local n = tier and w:roll_parts(loadout, tier) or w:roll_parts(loadout)
+		printf("mwx_place: %s added %d parts", loadout, n)
+	end
+end

@@ -1,0 +1,54 @@
+; ==================================================================================================================
+; Example paintjobs (W14, WEAPON_ENGINE_PLAN.md 13.7).
+;
+; Paintjobs are the player's. The engine never paints from an item's config; paint comes from:
+;   - a bench or kit script: obj:set_paintjob(sect) on the gun, obj:set_part_paintjob(id, sect) on a fitted part
+;     (nil clears). The mwx_kit_* items below and mwx_place.use_kit() show the kit route.
+;   - a loadout with paintjob_chance above 0 (default 0), for rare painted NPC or trader guns and unique characters
+;     (mod_system_mwx_3_loadouts.ltx).
+; The paint is saved with the item and stays on a part when it moves to another gun or into the backpack.
+;
+; A paintjob section:
+;   textures = <default texture>:<replacement>, ...   matched against the texture the model file names for each
+;              sub-mesh (get_mesh_textures(0) lists them), so one paintjob can cover a gun and its parts
+;   default  = <texture>     optional: every other sub-mesh of the object the paintjob is put on (not its parts)
+;   shader   = <shader>      optional: for the replaced sub-meshes; default keeps each one's own
+; Texture names: as in the model, without .dds; case and slashes don't matter. A replacement whose .dds isn't found
+; is logged once and dropped. Each replacement needs its .thm and bump textures like any model texture.
+;
+; Which texture a sub-mesh gets, first match wins:
+;   1. its object's own paintjob lists its texture     (a part's own paintjob, or the gun's for the gun)
+;   2. its object's own paintjob has a default
+;   3. for a part: the gun's paintjob lists its texture (the gun's default doesn't spread to parts)
+;   4. the model's own texture
+; ==================================================================================================================
+
+; Works out of the box on mwx_ak74: it swaps textures the model already has (a darker receiver and body, the
+; bakelite grip colour on the handguard), so it needs no new files. The textures are Part_bench's EFT AK set.
+[mwx_pj_ak74_dark]
+textures                = wpn\wpn_eft_ak74_body_diff:wpn\wpn_eft_ak74_bolt_diff, wpn\wpn_eft_ak74_reciever_diff:wpn\wpn_eft_ak74_bolt_diff, wpn\wpn_eft_ak74_handguard_diff:wpn\wpn_eft_ak74_pistolgrip_bakelite_diff
+
+; What a real skin looks like: its own textures for the gun's sub-meshes, and for parts that share the gun's
+; textures (a part made from the same texture sheet is painted with the gun, unless it has paint of its own).
+; The files named here don't exist: ship them with your skin.
+[mwx_pj_ak74_tiger]
+textures                = wpn\wpn_eft_ak74_body_diff:wpn\skins\mwx_ak74_tiger_body, wpn\wpn_eft_ak74_handguard_diff:wpn\skins\mwx_ak74_tiger_handguard, wpn\wpn_eft_ak74_reciever_diff:wpn\skins\mwx_ak74_tiger_reciever
+;shader                 = models\model
+
+; A part's own paintjob: one texture for the whole part, whatever its sub-meshes are (a tan scope or silencer).
+; Painted for one model's UV layout: put it only on parts made for it. The file is a placeholder.
+[mwx_pj_part_tan]
+default                 = wpn\skins\mwx_part_tan
+
+; ------------------------------------------------------------------------------------------------------------------
+; [script] Paint kits: plain items a bench or kit script consumes to apply a paintjob. Only scripts read the kit_*
+; keys (the engine reads no paintjob key from items). mwx_place.use_kit(section) applies one to the gun in hands.
+; ------------------------------------------------------------------------------------------------------------------
+[mwx_kit_ak74_dark]:mwx_part_base
+inv_name                = mwx_kit_ak74_dark_name
+inv_name_short          = mwx_kit_ak74_dark_name
+description             = mwx_kit_descr
+inv_weight              = 0.3
+cost                    = 2500
+kit_paintjob            = mwx_pj_ak74_dark
+kit_applies_to          = mwx_ak74                      ; parent_section of the guns it may go on

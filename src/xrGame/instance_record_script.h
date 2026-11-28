@@ -79,6 +79,25 @@ namespace instance_record_script
 	bool run_light_toggle(CScriptGameObject* gun);
 	int run_npc_light_rule(CScriptGameObject* npc, CScriptGameObject* gun); // -1: no answer
 	bool go_set_part_on(CScriptGameObject* self, u16 id, bool on);
+	// 8.4 (WEAPON_ENGINE_PLAN.md): mounts, and the player's part placements
+	::luabind::object go_get_part_mounts(lua_State* L, CScriptGameObject* self, u16 id);
+	::luabind::object go_find_mount_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section);
+	::luabind::object lua_part_placement_memory(lua_State* L);
+	bool forget_part_placement(LPCSTR mounts, LPCSTR mount, LPCSTR part);
+	void clear_part_placements();
+	// W11 / W14 (WEAPON_ENGINE_PLAN.md 11, 13): loadouts, part condition, the parts' value, paintjobs
+	bool go_set_paintjob(CScriptGameObject* self, const ::luabind::object& v);
+	LPCSTR go_get_paintjob(CScriptGameObject* self);
+	bool go_set_part_paintjob(CScriptGameObject* self, u16 id, const ::luabind::object& v);
+	LPCSTR go_get_part_paintjob(CScriptGameObject* self, u16 id);
+	::luabind::object go_get_mesh_textures(lua_State* L, CScriptGameObject* self, u16 id);
+	u32 go_roll_parts(CScriptGameObject* self, LPCSTR loadout);
+	u32 go_roll_parts_tier(CScriptGameObject* self, LPCSTR loadout, int tier);
+	int part_loadout_tier(int rank);
+	int part_loadout_stash_tier();
+	bool go_set_part_condition(CScriptGameObject* self, u16 id, float c);
+	float go_get_part_condition(CScriptGameObject* self, u16 id);
+	::luabind::object go_get_parts_value(lua_State* L, CScriptGameObject* self);
 	bool go_is_part_on(CScriptGameObject* self, u16 id);
 	bool go_is_part_powered(CScriptGameObject* self, u16 id);
 	bool go_toggle_part_lights(CScriptGameObject* self);
@@ -111,6 +130,13 @@ namespace instance_record_script
 	::luabind::object se_explain_stat(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key);
 	LPCSTR se_get_part_prop(CSE_ALifeInventoryItem* self, u16 id, LPCSTR key);
 	bool se_set_part_prop(CSE_ALifeInventoryItem* self, u16 id, LPCSTR key, const ::luabind::object& value);
+	bool se_set_paintjob(CSE_ALifeInventoryItem* self, const ::luabind::object& v);
+	LPCSTR se_get_paintjob(CSE_ALifeInventoryItem* self);
+	bool se_set_part_paintjob(CSE_ALifeInventoryItem* self, u16 id, const ::luabind::object& v);
+	u32 se_roll_parts(CSE_ALifeInventoryItem* self, LPCSTR loadout);
+	u32 se_roll_parts_tier(CSE_ALifeInventoryItem* self, LPCSTR loadout, int tier);
+	bool se_set_part_condition(CSE_ALifeInventoryItem* self, u16 id, float c);
+	float se_get_part_condition(CSE_ALifeInventoryItem* self, u16 id);
 	// 5a fit and remove on server entities: offline items; an online one goes through its object
 	u16 se_fit_part_item(CSE_ALifeInventoryItem* self, CSE_ALifeInventoryItem* item, u16 parent, LPCSTR mount);
 	u16 se_fit_part_item_props(CSE_ALifeInventoryItem* self, CSE_ALifeInventoryItem* item, u16 parent, LPCSTR mount, const ::luabind::object& props);

@@ -22,6 +22,8 @@
 #include "level_graph.h"
 #include "inventory_upgrade_manager.h"
 #include "level.h"
+#include "part_loadout.h"
+#include "xrServer_Objects_ALife_Monsters.h"
 
 #pragma warning(push)
 #pragma warning(disable:4995)
@@ -139,6 +141,23 @@ CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& pos
 
 	dynamic_object->spawn_supplies();
 	dynamic_object->on_spawn();
+
+	// Parts loadout (WEAPON_ENGINE_PLAN.md 11): an item spawned straight into an NPC, a trader or a stash rolls
+	// its parts_loadout once. The actor's items, loose items and items with a record already are left alone.
+	if (g_wpn_part_loadouts && parent_id != ALife::_OBJECT_ID(-1) && pSettings->line_exist(section, "parts_loadout"))
+		if (CSE_ALifeInventoryItem* inv = smart_cast<CSE_ALifeInventoryItem*>(abstract))
+			if (inv->m_instance.empty())
+			{
+				CSE_ALifeDynamicObject* parent = objects().object(parent_id, true);
+				if (parent && !smart_cast<CSE_ALifeCreatureActor*>(parent))
+				{
+					// 11.2: an NPC's rank decides how many parts its gun gets; a stash has its own tier
+					if (CSE_ALifeHumanAbstract* human = smart_cast<CSE_ALifeHumanAbstract*>(parent))
+						part_loadout::roll_item(inv->m_instance, section, part_loadout::tier_of_rank(static_cast<CSE_ALifeTraderAbstract*>(human)->m_rank));
+					else if (smart_cast<CSE_ALifeInventoryBox*>(parent))
+						part_loadout::roll_item(inv->m_instance, section, part_loadout::stash_tier());
+				}
+			}
 
 	//	Msg							("LSS : SPAWN : [%s],[%s], level %s",*dynamic_object->s_name,dynamic_object->name_replace(),*ai().game_graph().header().level(ai().game_graph().vertex(dynamic_object->m_tGraphID)->level_id()).name());
 	return (dynamic_object);

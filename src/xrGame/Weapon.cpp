@@ -42,6 +42,8 @@
 #include "instance_record_script.h"
 #include "weapon_parts.h"
 #include "weapon_part_devices.h"
+#include "part_paint.h"
+#include "script_attachment_manager.h"
 #include "Scope.h"
 #include "Silencer.h"
 #include "GrenadeLauncher.h"
@@ -185,7 +187,12 @@ CWeapon::~CWeapon()
 	delete_data(m_scopes);
 	xr_delete(m_part_devices); // before the tree: it takes its lights off the tree's parts
 	xr_delete(m_part_tree);
+	if (s_hud_painter == this)
+		s_hud_painter = nullptr;
 }
+
+// W14: HUD models are pooled by HUD section, so another gun of the same section may have painted this one last
+CWeapon* CWeapon::s_hud_painter = nullptr;
 
 void CWeapon::Hit(SHit* pHDS)
 {
@@ -1231,11 +1238,12 @@ void CWeapon::parts_rebuild()
 		if (!m_part_tree)
 			m_part_tree = xr_new<CWeaponPartTree>();
 		// 4d: a placement-only change moves the attachments in place; anything else rebuilds the tree
-		if (!m_part_tree->update_placement(instance_record(), gun))
-			m_part_tree->build(instance_record(), gun, owner, this);
+		if (!m_part_tree->update_placement(instance_record(), gun, cNameSect().c_str()))
+			m_part_tree->build(instance_record(), gun, owner, this, cNameSect().c_str());
 	}
 
 	part_devices_sync(); // 5d: lights go on the freshly built parts
+	paint_apply();       // W14: fresh attachments come with their model's textures
 
 	// 4c: the gun bones the parts hide
 	xr_vector<shared_str> hides;
@@ -1251,6 +1259,41 @@ void CWeapon::parts_rebuild()
 		if (Visual())
 			UpdateAddonsVisibility();
 	}
+}
+
+const char* CWeapon::part_paintjob(u16 id) const
+{
+	const SInstancePart* p = instance_record().find_part(id);
+	if (!p)
+		return nullptr;
+	return p->paintjob.size() ? p->paintjob.c_str() : nullptr; // the record only, as for the gun (13.7)
+}
+
+// W14 (WEAPON_ENGINE_PLAN.md 13.4): the gun's paintjob on its visual and its own HUD model; each part with its own
+// paintjob, else the textures the gun's paintjob lists (not its default, which is the gun's only)
+void CWeapon::paint_apply()
+{
+	if (m_part_tree_dirty)
+	{
+		m_paint_dirty = true; // parts_rebuild paints the new tree
+		return;
+	}
+	paint_own_visual();
+	const part_paint::SPaint* gun = part_paint::get(own_paintjob());
+
+	attachable_hud_item* hi = HudItemData();
+	m_paint_hud_model = hi && !hi->m_model_shared ? hi->m_model : nullptr;
+	if (m_paint_hud_model && m_paint_hud_model->dcast_RenderVisual() != Visual())
+	{
+		part_paint::apply(m_paint_hud_model->dcast_RenderVisual(), gun, nullptr);
+		s_hud_painter = this;
+	}
+
+	if (m_part_tree)
+		for (const CWeaponPartTree::SNode& n : m_part_tree->nodes())
+			if (n.att)
+				if (IRenderVisual* v = n.att->Visual())
+					part_paint::apply(v, part_paint::get(part_paintjob(n.id)), gun);
 }
 
 void CWeapon::part_devices_sync()
@@ -1646,6 +1689,15 @@ void CWeapon::UpdateCL()
 	parts_update();
 	if (m_part_devices)
 		m_part_devices->update(*this); // 5d
+	{
+		// W14: a HUD model created since the last paint (the gun was taken in hands) is painted too
+		attachable_hud_item* hi = HudItemData();
+		IKinematics* hud = hi && !hi->m_model_shared ? hi->m_model : nullptr;
+		if (hud != m_paint_hud_model || (hud && s_hud_painter != this))
+			m_paint_dirty = true;
+		if (m_paint_dirty)
+			paint_apply();
+	}
 	if (Device.dwTimeGlobal >= m_instance_sync_time)
 	{
 		m_instance_sync_time = Device.dwTimeGlobal + 500;
@@ -2539,6 +2591,7 @@ void CWeapon::RerunLoad(SWeaponRestoreReport* report)
 	m_secondary_scope_tex_name = nullptr;
 
 	Load(section.c_str());
+	m_paint_dirty = true; // W14: the config may name another paintjob
 	// Upgrades change config values Load just reset, addon statuses among them, so replay them as net_Spawn does.
 	// The gun is in rifle layout here, which is what the ammo upgrades expect.
 	{

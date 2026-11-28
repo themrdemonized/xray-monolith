@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="mwx_ak74_name"><text>AK-74N (modular example)</text></string>
+	<string id="mwx_ak74_descr"><text>Example gun for engine-side weapon parts. Fit, strip, roll and paint it with the mwx_place script.</text></string>
+	<string id="mwx_part_name"><text>Weapon part (example)</text></string>
+	<string id="mwx_part_descr"><text>An example weapon part.</text></string>
+	<string id="mwx_sight_pso_name"><text>PSO-1 sight (part)</text></string>
+	<string id="mwx_sight_acog_name"><text>ACOG sight (part)</text></string>
+	<string id="mwx_sight_kobra_name"><text>Kobra collimator (part)</text></string>
+	<string id="mwx_sil_pbs_name"><text>PBS suppressor (part)</text></string>
+	<string id="mwx_sil_atg_name"><text>ATG suppressor (part)</text></string>
+	<string id="mwx_brake_name"><text>Muzzle brake (part)</text></string>
+	<string id="mwx_gp25_name"><text>GP-25 launcher (part)</text></string>
+	<string id="mwx_flashlight_name"><text>Weapon light (part)</text></string>
+	<string id="mwx_laser_name"><text>Laser module (part)</text></string>
+	<string id="mwx_peq_name"><text>Light and laser unit (part)</text></string>
+	<string id="mwx_cr123_name"><text>CR123 battery (part)</text></string>
+	<string id="mwx_rail_side_name"><text>Side rail (part)</text></string>
+	<string id="mwx_stock_skeleton_name"><text>Skeleton stock (part)</text></string>
+	<string id="mwx_grip_vertical_name"><text>Vertical grip (part)</text></string>
+	<string id="mwx_mag_45_name"><text>45-round magazine (part)</text></string>
+	<string id="mwx_kit_ak74_dark_name"><text>AK paint kit: dark</text></string>
+	<string id="mwx_kit_descr"><text>Paints the AK in your hands (run_string mwx_place.use_kit("mwx_kit_ak74_dark")).</text></string>
+</string_table>

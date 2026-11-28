@@ -196,8 +196,13 @@ public:
 	CWeaponPartTree* part_tree_rw_nobuild() { return m_part_tree; }
 	CWeaponPartDevices* part_devices() { return m_part_devices; }
 	void part_devices_sync();
+	// W14 (WEAPON_ENGINE_PLAN.md 13): the gun's visual, its own HUD model and every drawn part
+	virtual void paint_apply();
+	const char* part_paintjob(u16 id) const; // the paintjob a part is drawn with, nullptr for none
 protected:
 	bool m_part_tree_dirty = false;
+	IKinematics* m_paint_hud_model = nullptr; // W14: the HUD model painted last; another one is painted again
+	static CWeapon* s_hud_painter;            // W14: the gun that painted a HUD model last (they are pooled)
 	xr_vector<u16> m_role_parts[PART_SUBSYSTEMS];
 	bool m_role_parts_dirty = true;
 	void refresh_role_parts();

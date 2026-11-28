@@ -151,9 +151,9 @@ public:
 	BOOL IsInvalid() const;
 
 	BOOL IsQuestItem() const { return m_flags.test(FIsQuestItem); }
-	virtual u32 Cost() const { return m_cost; }
+	virtual u32 Cost() const { return m_cost + parts_cost(); } // W11: plus the fitted parts'
 	//			u32					Cost				()	const	{ return m_cost; }
-	virtual float Weight() const { return m_weight; }
+	virtual float Weight() const { return m_weight + parts_weight(); } // W11: plus the fitted parts'
 	void SetWeight(float w) { m_weight = w; };
 
 public:
@@ -336,6 +336,36 @@ protected:
 	virtual void on_instance_config_changed() {}
 	// 4b: the record's parts or their props changed; a weapon rebuilds its part tree
 	virtual void on_instance_parts_changed() {}
+
+	// W11 (WEAPON_ENGINE_PLAN.md 11): the fitted parts' inv_weight, and their cost times condition; cached until
+	// the parts change
+	mutable float m_parts_weight = 0.f;
+	mutable u32 m_parts_cost = 0;
+	mutable bool m_parts_value_stale = true;
+	void refresh_parts_value() const;
+	// W14 (WEAPON_ENGINE_PLAN.md 13): the paint needs applying again (the record or the visuals changed)
+	bool m_paint_dirty = true;
+	// Paints the item's own visual only; safe before a derived class finished spawning
+	void paint_own_visual();
+
+public:
+	float parts_weight() const
+	{
+		if (m_parts_value_stale)
+			refresh_parts_value();
+		return m_parts_weight;
+	}
+	u32 parts_cost() const
+	{
+		if (m_parts_value_stale)
+			refresh_parts_value();
+		return m_parts_cost;
+	}
+	// W14: the paintjob section on the item itself: the record's self_paintjob (no config default: paint is the player's)
+	shared_str own_paintjob() const;
+	// Applies the paintjobs to every visual the item draws; weapons add their HUD model and parts
+	virtual void paint_apply();
+	bool paint_dirty() const { return m_paint_dirty; }
 
 public:
 	const CSE_InstanceRecord& instance_record() const { return m_instance; }
