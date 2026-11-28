@@ -11,7 +11,7 @@
 #include "gameobject.h"
 #include "explosive.h"
 
-bool CDangerExplosive::operator==(const u16& object_id) const
+bool CDangerExplosive::operator==(const xr_object_id& object_id) const
 {
 	if (!m_grenade)
 		return (false);

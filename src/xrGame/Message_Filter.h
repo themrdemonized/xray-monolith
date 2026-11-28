@@ -31,7 +31,7 @@ private:
 		}
 
 		u16 msg_type;
-		u16 dest_obj_id;
+		xr_object_id dest_obj_id;
 		u32 msg_subtype;
 		u32 msg_receive_time;
 

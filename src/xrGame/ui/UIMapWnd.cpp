@@ -665,7 +665,7 @@ void CUIMapWnd::GatherSpotsUnderCursor(CMapSpot* clicked, xr_vector<CMapSpot*>& 
 		sp->GetAbsoluteRect(r);
 		if (!r.in(cur))
 			continue;
-		u16 id = sp->MapLocation()->ObjectID();
+		xr_object_id id = sp->MapLocation()->ObjectID();
 		if (std::none_of(out.begin(), out.end(),
 		                 [id](CMapSpot* o) { return o->MapLocation()->ObjectID() == id; }))
 			out.push_back(sp);
@@ -674,14 +674,14 @@ void CUIMapWnd::GatherSpotsUnderCursor(CMapSpot* clicked, xr_vector<CMapSpot*>& 
 		out.push_back(clicked);
 }
 
-void CUIMapWnd::AddSpotProperties(CUIPropertiesBox* box, u16 id, const shared_str& level, LPCSTR hint)
+void CUIMapWnd::AddSpotProperties(CUIPropertiesBox* box, xr_object_id id, const shared_str& level, LPCSTR hint)
 {
 	::luabind::functor<void> funct;
 	if (ai().script_engine().functor("pda.property_box_add_properties", funct))
 		funct(box, id, (LPCSTR)level.c_str(), hint);
 }
 
-void CUIMapWnd::TagSubmenuOwners(CUIPropertiesBox* box, CUIListBoxItem* owner_item, u16 id, const shared_str& level, const shared_str& hint)
+void CUIMapWnd::TagSubmenuOwners(CUIPropertiesBox* box, CUIListBoxItem* owner_item, xr_object_id id, const shared_str& level, const shared_str& hint)
 {
 	auto& subs = box->GetItemSubmenus();
 	auto it = subs.find(owner_item);
@@ -714,7 +714,7 @@ void CUIMapWnd::ActivatePropertiesBox(const xr_vector<CMapSpot*>& spots)
 	{
 		if (!sp || !sp->MapLocation())
 			continue;
-		u16 id = sp->MapLocation()->ObjectID();
+		xr_object_id id = sp->MapLocation()->ObjectID();
 		shared_str level = sp->MapLocation()->GetLevelName();
 		LPCSTR hint = sp->MapLocation()->GetHint();
 
@@ -743,7 +743,7 @@ void CUIMapWnd::ActivatePropertiesBox(const xr_vector<CMapSpot*>& spots)
 		shared_str pos_level;
 		shared_str pos_hint = (top && top->MapLocation()) ? top->MapLocation()->GetHint() : NULL;
 		u32 before = m_UIPropertiesBox->GetItemsCount();
-		u16 pos_id = AddRightClickMapProperties(top, pos_level);
+		xr_object_id pos_id = AddRightClickMapProperties(top, pos_level);
 		u32 after = m_UIPropertiesBox->GetItemsCount();
 		for (u32 i = before; i < after; ++i)
 		{
@@ -772,9 +772,9 @@ void CUIMapWnd::ActivatePropertiesBox(const xr_vector<CMapSpot*>& spots)
 	}
 }
 
-u16 CUIMapWnd::AddRightClickMapProperties(CMapSpot* top, shared_str& out_level)
+xr_object_id CUIMapWnd::AddRightClickMapProperties(CMapSpot* top, shared_str& out_level)
 {
-	u16 obj_id = (top && top->MapLocation()) ? top->MapLocation()->ObjectID() : u16(65535);
+	xr_object_id obj_id = (top && top->MapLocation()) ? top->MapLocation()->ObjectID() : u16(65535);
 	out_level = (top && top->MapLocation()) ? top->MapLocation()->GetLevelName() : shared_str("");
 
 	// demonized: possibility to click trigger properties box anywhere on the map with right click

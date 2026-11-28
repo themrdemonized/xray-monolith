@@ -15,8 +15,8 @@ class CPHCollisionDamageReceiver :
 
 	struct SFind
 	{
-		u16 id;
-		SFind(u16 _id) { id = _id; };
+		xr_object_id id;
+		SFind(xr_object_id _id) { id = _id; };
 		bool operator ()(const SControledBone& cb) { return cb.first == id; }
 	};
 
@@ -28,13 +28,13 @@ protected:
 
 	void Clear();
 private:
-	void BoneInsert(u16 id, float k);
+	void BoneInsert(xr_object_id id, float k);
 
-	IC DAMAGE_BONES_I FindBone(u16 id)
+	IC DAMAGE_BONES_I FindBone(xr_object_id id)
 	{
 		return std::find_if(m_controled_bones.begin(), m_controled_bones.end(), SFind(id));
 	}
 
 	//	static	void 						CollisionCallback			(bool& do_colide,bool bo1,dContact& c,SGameMtl* material_1,SGameMtl* material_2)	;
-	void CollisionHit(u16 source_id, u16 bone_id, float power, const Fvector& dir, Fvector& pos);
+	void CollisionHit(xr_object_id source_id, u16 bone_id, float power, const Fvector& dir, Fvector& pos);
 };

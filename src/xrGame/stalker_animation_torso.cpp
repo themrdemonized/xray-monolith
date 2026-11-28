@@ -24,7 +24,7 @@ const u32 need_look_back_time_interval = 2000;
 // NPC relaxed standing idle source (cvar npc_relaxed_idle_mode): 0 vanilla player pose, 1 own idle_0, 2 per-NPC spread across the authored variants
 int g_npc_relaxed_idle_mode = 0;
 
-static u32 relaxed_idle_index(u16 id, u32 count)
+static u32 relaxed_idle_index(xr_object_id id, u32 count)
 {
 	switch (g_npc_relaxed_idle_mode)
 	{

@@ -311,7 +311,7 @@ void CUIGameCTA::ShowBuyMenu()
 }
 
 /*
-void CUIGameCTA::BuyMenuItemIDInserter(u16 const & itemID)
+void CUIGameCTA::BuyMenuItemIDInserter(xr_object_id const & itemID)
 {
 	
 }*/

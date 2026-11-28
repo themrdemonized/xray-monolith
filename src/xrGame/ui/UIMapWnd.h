@@ -108,12 +108,12 @@ public:
 
 private:
 	void GatherSpotsUnderCursor(CMapSpot* clicked, xr_vector<CMapSpot*>& out);
-	void AddSpotProperties(CUIPropertiesBox* box, u16 id, const shared_str& level, LPCSTR hint);
-	u16  AddRightClickMapProperties(CMapSpot* top, shared_str& out_level);
+	void AddSpotProperties(CUIPropertiesBox* box, xr_object_id id, const shared_str& level, LPCSTR hint);
+	xr_object_id  AddRightClickMapProperties(CMapSpot* top, shared_str& out_level);
 
-	struct SPropertyOwner { CUIListBoxItem* item; u16 id; shared_str level; shared_str hint; };
+	struct SPropertyOwner { CUIListBoxItem* item; xr_object_id id; shared_str level; shared_str hint; };
 	xr_vector<SPropertyOwner> m_property_owners;
-	void TagSubmenuOwners(CUIPropertiesBox* box, CUIListBoxItem* owner_item, u16 id, const shared_str& level, const shared_str& hint);
+	void TagSubmenuOwners(CUIPropertiesBox* box, CUIListBoxItem* owner_item, xr_object_id id, const shared_str& level, const shared_str& hint);
 
 	// DIRTY HACK
 	// Never shown; absorbs the items mods re-add when the add-properties callback is

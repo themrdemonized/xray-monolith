@@ -2,6 +2,8 @@
 #pragma hdrstop
 #include "NET_utils.h"
 
+XRCORE_API bool g_extended_object_ids = false;
+
 
 // ---NET_Packet
 // reading

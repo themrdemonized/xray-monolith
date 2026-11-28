@@ -206,9 +206,17 @@ void CSE_Abstract::Spawn_Write(NET_Packet& tNetPacket, BOOL bLocal)
 	tNetPacket.w_vec3(o_Position);
 	tNetPacket.w_vec3(o_Angle);
 	tNetPacket.w_u16(RespawnTime);
-	tNetPacket.w_u16(ID);
-	tNetPacket.w_u16(ID_Parent);
-	tNetPacket.w_u16(ID_Phantom);
+	const bool legacy_ids = tNetPacket.legacy_object_ids();
+	// Keep the legacy prefix readable so the version can be discovered before
+	// selecting the width of IDs in the state payload (all.spawn is still v128).
+	auto prefix_id = [legacy_ids](xr_object_id id) -> u16
+	{
+		R_ASSERT2(!legacy_ids || id <= INVALID_OBJECT_ID, "Extended object in a legacy Lua spawn packet");
+		return id <= INVALID_OBJECT_ID ? u16(id) : u16(INVALID_OBJECT_ID);
+	};
+	tNetPacket.w_u16(prefix_id(ID));
+	tNetPacket.w_u16(prefix_id(ID_Parent));
+	tNetPacket.w_u16(prefix_id(ID_Phantom));
 
 	s_flags.set(M_SPAWN_VERSION,TRUE);
 	if (bLocal)
@@ -216,7 +224,13 @@ void CSE_Abstract::Spawn_Write(NET_Packet& tNetPacket, BOOL bLocal)
 	else
 		tNetPacket.w_u16(u16(s_flags.flags & ~(M_SPAWN_OBJECT_LOCAL | M_SPAWN_OBJECT_ASPLAYER)));
 
-	tNetPacket.w_u16(SPAWN_VERSION);
+	tNetPacket.w_u16(legacy_ids ? 128 : SPAWN_VERSION);
+	if (!legacy_ids)
+	{
+		tNetPacket.w_u32(ID);
+		tNetPacket.w_u32(ID_Parent);
+		tNetPacket.w_u32(ID_Phantom);
+	}
 
 	tNetPacket.w_u16(m_gameType.m_GameType.get());
 
@@ -289,15 +303,23 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 	tNetPacket.r_vec3(o_Position);
 	tNetPacket.r_vec3(o_Angle);
 	tNetPacket.r_u16(RespawnTime);
-	tNetPacket.r_u16(ID);
-	tNetPacket.r_u16(ID_Parent);
-	tNetPacket.r_u16(ID_Phantom);
+	ID = tNetPacket.r_u16();
+	ID_Parent = tNetPacket.r_u16();
+	ID_Phantom = tNetPacket.r_u16();
 
 	tNetPacket.r_u16(s_flags.flags);
 
 	// dangerous!!!!!!!!!
 	if (s_flags.is(M_SPAWN_VERSION))
 		tNetPacket.r_u16(m_wVersion);
+
+	tNetPacket.legacy_object_ids(m_wVersion < 129);
+	if (m_wVersion >= 129)
+	{
+		ID = tNetPacket.r_u32();
+		ID_Parent = tNetPacket.r_u32();
+		ID_Phantom = tNetPacket.r_u32();
+	}
 
 	if (m_wVersion > 120)
 	{

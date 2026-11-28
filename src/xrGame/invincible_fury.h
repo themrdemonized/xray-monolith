@@ -23,7 +23,7 @@ namespace award_system
 		virtual float const get_float_param() { return 0.0f; };
 		virtual void reset_game();
 
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 	private:
 		static u32 const max_fury_time = 6000;

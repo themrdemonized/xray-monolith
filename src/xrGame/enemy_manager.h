@@ -30,7 +30,7 @@ public:
 
 private:
 	CCustomMonster* m_object;
-    mutable xr_unordered_flat_map<u16, cached_useful> m_useful_cache;
+    mutable xr_unordered_flat_map<xr_object_id, cached_useful> m_useful_cache;
 	CAI_Stalker* m_stalker;
 	float m_ignore_monster_threshold;
 	float m_max_ignore_distance;

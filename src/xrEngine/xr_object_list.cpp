@@ -324,9 +324,11 @@ void CObjectList::ProcessDestroyQueueImpl(Objects& queue)
 void CObjectList::net_Register(CObject* O)
 {
 	R_ASSERT(O);
-	R_ASSERT(O->ID() < 0xffff);
-
-	map_NETID[O->ID()] = O;
+	R_ASSERT(valid_object_id_value(O->ID()));
+	if (O->ID() < INVALID_OBJECT_ID)
+		map_NETID[O->ID()] = O;
+	else
+		m_extended_net_ids[O->ID()] = O;
 
 
 	//. map_NETID.insert(mk_pair(O->ID(),O));
@@ -338,6 +340,8 @@ void CObjectList::net_Unregister(CObject* O)
 	//R_ASSERT (O->ID() < 0xffff);
 	if (O->ID() < 0xffff) //demo_spectator can have 0xffff
 		map_NETID[O->ID()] = NULL;
+	else
+		m_extended_net_ids.erase(O->ID());
 	/*
 	 xr_map<u32,CObject*>::iterator it = map_NETID.find(O->ID());
 	 if ((it!=map_NETID.end()) && (it->second == O)) {
@@ -362,7 +366,7 @@ u32 CObjectList::net_Export(NET_Packet* _Packet, u32 start, u32 max_object_size)
 			             : objects_sleeping[start - objects_active.size()];
 		if (P->net_Relevant() && !P->getDestroy())
 		{
-			Packet.w_u16(u16(P->ID()));
+			Packet.w_object_id(xr_object_id(P->ID()));
 			Packet.w_chunk_open8(position);
 			//Msg ("cl_export: %d '%s'",P->ID(),*P->cName());
 			P->net_Export(Packet);
@@ -399,8 +403,8 @@ void CObjectList::net_Import(NET_Packet* Packet)
 
 	while (!Packet->r_eof())
 	{
-		u16 ID;
-		Packet->r_u16(ID);
+		xr_object_id ID;
+		Packet->r_object_id(ID);
 		u8 size;
 		Packet->r_u8(size);
 		CObject* P = net_Find(ID);
@@ -419,7 +423,7 @@ void CObjectList::net_Import(NET_Packet* Packet)
 }
 
 /*
-CObject* CObjectList::net_Find(u16 ID)
+CObject* CObjectList::net_Find(xr_object_id ID)
 {
 
 xr_map<u32,CObject*>::iterator it = map_NETID.find(ID);

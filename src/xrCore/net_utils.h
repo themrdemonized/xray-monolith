@@ -4,6 +4,8 @@
 
 #include "client_id.h"
 
+extern XRCORE_API bool g_extended_object_ids;
+
 #pragma pack(push,1)
 
 const u32 NET_PacketSizeLimit = 16 * 1024;
@@ -17,6 +19,8 @@ struct NET_Buffer
 class XRCORE_API NET_Packet
 {
 public:
+	bool legacy_object_ids() const { return m_object_id_format ? m_object_id_format == 1 : !g_extended_object_ids; }
+	void legacy_object_ids(bool legacy) { m_object_id_format = legacy ? 1 : 2; }
 	void construct(const void* data, unsigned size)
 	{
 		memcpy(B.data, data, size);
@@ -26,8 +30,29 @@ public:
 	NET_Buffer B;
 	u32 r_pos;
 	u32 timeReceive;
+private:
+	// Zero follows the process protocol; explicit views are used by spawn
+	// readers and legacy Lua STATE_Read/STATE_Write utilities.
+	u8 m_object_id_format = 0;
 public:
 	NET_Packet() = default;
+
+	// Save payloads have a fixed format even when transported in a legacy
+	// packet. Restore the exact outer format, including automatic mode.
+	class ObjectIDFormatScope
+	{
+		NET_Packet& m_packet;
+		const u8 m_previous_format;
+	public:
+		ObjectIDFormatScope(NET_Packet& packet, bool legacy) :
+			m_packet(packet), m_previous_format(packet.m_object_id_format)
+		{
+			m_packet.legacy_object_ids(legacy);
+		}
+		~ObjectIDFormatScope() { m_packet.m_object_id_format = m_previous_format; }
+		ObjectIDFormatScope(const ObjectIDFormatScope&) = delete;
+		ObjectIDFormatScope& operator=(const ObjectIDFormatScope&) = delete;
+	};
 
 	// writing - main
 	IC void write_start()
@@ -75,6 +100,38 @@ public:
 	IC void w_u32(u32 a) { w(&a, 4); }			// dword (4b)
 	IC void w_s32(s32 a) { w(&a, 4); }			// dword (4b)
 	IC void w_u16(u16 a) { w(&a, 2); }			// word (2b)
+	IC void w_object_id(xr_object_id id)
+	{
+		if (legacy_object_ids())
+		{
+			R_ASSERT2(id <= INVALID_OBJECT_ID, "Extended object ID cannot be written to a legacy 16-bit packet");
+			w_u16(u16(id));
+		}
+		else
+			w_u32(id);
+	}
+
+	IC xr_object_id r_object_id() { return legacy_object_ids() ? r_u16() : r_u32(); }
+	IC void r_object_id(xr_object_id& id) { id = r_object_id(); }
+
+	template <typename Container>
+	void w_object_ids(const Container& ids)
+	{
+		w_u32(u32(ids.size()));
+		for (xr_object_id id : ids)
+			w_object_id(id);
+	}
+
+	template <typename Container>
+	void r_object_ids(Container& ids)
+	{
+		const u32 count = r_u32();
+		R_ASSERT2(count <= r_elapsed() / (legacy_object_ids() ? sizeof(u16) : sizeof(u32)), "Invalid object ID list");
+		ids.clear();
+		ids.reserve(count);
+		for (u32 i = 0; i < count; ++i)
+			ids.push_back(r_object_id());
+	}
 	IC void w_s16(s16 a) { w(&a, 2); }			// word (2b)
 	IC void w_u8(u8 a) { w(&a, 1); }			// byte (1b)
 	IC void w_s8(s8 a) { w(&a, 1); }			// byte (1b)

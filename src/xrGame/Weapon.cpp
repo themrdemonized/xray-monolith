@@ -1811,7 +1811,7 @@ void CWeapon::SpawnAmmo(u32 boxCurr, LPCSTR ammoSect, u32 ParentID)
 		D->s_RP = 0xff;
 		D->ID = 0xffff;
 		if (ParentID == 0xffffffff)
-			D->ID_Parent = (u16)H_Parent()->ID();
+			D->ID_Parent = H_Parent()->ID();
 		else
 			D->ID_Parent = (u16)ParentID;
 

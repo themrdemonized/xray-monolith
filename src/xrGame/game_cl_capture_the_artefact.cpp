@@ -394,8 +394,8 @@ void game_cl_CaptureTheArtefact::TranslateGameMessage(u32 msg, NET_Packet& P)
 		{
 			u8 delivererTeam;
 			P.r_u8(delivererTeam);
-			u16 deliverer_id; //who deliver the artefact
-			P.r_u16(deliverer_id);
+			xr_object_id deliverer_id; //who deliver the artefact
+			P.r_object_id(deliverer_id);
 			game_PlayerState const* ps = GetPlayerByGameID(deliverer_id);
 
 			if (!local_player) //can be NULL, because not actor or spectator spawned yet...
@@ -920,7 +920,7 @@ void game_cl_CaptureTheArtefact::OnSpawn(CObject* pObj)
 	}
 }
 
-void game_cl_CaptureTheArtefact::SetInvinciblePlayer(u16 const gameId, bool const invincible)
+void game_cl_CaptureTheArtefact::SetInvinciblePlayer(xr_object_id const gameId, bool const invincible)
 {
 	CObject* pObject = Level().Objects.net_Find(gameId);
 
@@ -1559,13 +1559,13 @@ void game_cl_CaptureTheArtefact::OnSwitchPhase(u32 old_phase, u32 new_phase)
 	}
 }
 
-u16 game_cl_CaptureTheArtefact::GetGreenArtefactOwnerID() const
+xr_object_id game_cl_CaptureTheArtefact::GetGreenArtefactOwnerID() const
 {
 	R_ASSERT2(haveGotUpdate, "synchronization problem: not received client update, while try to get values");
 	return greenArtefactOwner;
 }
 
-u16 game_cl_CaptureTheArtefact::GetBlueArtefactOwnerID() const
+xr_object_id game_cl_CaptureTheArtefact::GetBlueArtefactOwnerID() const
 {
 	R_ASSERT2(haveGotUpdate, "synchronization problem: not received client update, while try to get values");
 	return blueArtefactOwner;
@@ -1589,13 +1589,13 @@ float game_cl_CaptureTheArtefact::GetBaseRadius() const
 	return m_baseRadius;
 }
 
-u16 game_cl_CaptureTheArtefact::GetGreenArtefactID() const
+xr_object_id game_cl_CaptureTheArtefact::GetGreenArtefactID() const
 {
 	R_ASSERT2(haveGotUpdate, "synchronization problem: not received client update, while try to get values");
 	return greenArtefact;
 }
 
-u16 game_cl_CaptureTheArtefact::GetBlueArtefactID() const
+xr_object_id game_cl_CaptureTheArtefact::GetBlueArtefactID() const
 {
 	R_ASSERT2(haveGotUpdate, "synchronization problem: not received client update, while try to get values");
 	return blueArtefact;
@@ -1620,7 +1620,7 @@ void game_cl_CaptureTheArtefact::OnRender()
 		for (; it != players.end(); ++it)
 		{
 			game_PlayerState* ps = it->second;
-			u16 id = ps->GameID;
+			xr_object_id id = ps->GameID;
 			if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 				continue;
 
@@ -1674,9 +1674,9 @@ bool game_cl_CaptureTheArtefact::PlayerCanSprint(CActor* pActor)
 	if (m_bBearerCantSprint)
 		return true;
 
-	u16 greenArtefactOwner = GetGreenArtefactOwnerID();
-	u16 blueArtefactOwner = GetBlueArtefactOwnerID();
-	u16 myID = pActor->ID();
+	xr_object_id greenArtefactOwner = GetGreenArtefactOwnerID();
+	xr_object_id blueArtefactOwner = GetBlueArtefactOwnerID();
+	xr_object_id myID = pActor->ID();
 	if ((myID == greenArtefactOwner) ||
 		(myID == blueArtefactOwner))
 	{

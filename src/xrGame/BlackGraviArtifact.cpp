@@ -226,8 +226,8 @@ void CBlackGraviArtefact::GraviStrike()
 				NET_Packet P;
 				SHit HS;
 				HS.GenHeader(GE_HIT, pGameObject->ID()); //				u_EventGen		(P,GE_HIT, pGameObject->ID());				
-				HS.whoID = ID(); //				P.w_u16			(ID());
-				HS.weaponID = ID(); //				P.w_u16			(ID());
+				HS.whoID = ID(); //				P.w_object_id(ID());
+				HS.weaponID = ID(); //				P.w_object_id(ID());
 				HS.dir = strike_dir; //				P.w_dir			(strike_dir);
 				HS.power = hit_power; //				P.w_float		(hit_power);
 				HS.boneID = element; //				P.w_s16			(element);

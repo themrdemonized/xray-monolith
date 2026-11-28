@@ -57,7 +57,7 @@ SERVER_ENTITY_DECLARE_BEGIN0(CSE_ALifeTraderAbstract)
 
 #ifdef XRGAME_EXPORTS
 	//для работы с relation system
-	u16 object_id() const;
+	xr_object_id object_id() const;
 	CHARACTER_COMMUNITY_INDEX Community() const;
 	LPCSTR CommunityName() const;
 	CHARACTER_RANK_VALUE Rank();
@@ -332,7 +332,7 @@ SERVER_ENTITY_DECLARE_BEGIN3(CSE_ALifeCreatureActor, CSE_ALifeCreatureAbstract, 
 	u8 weapon;
 	///////////////////////////////////////////
 	u16 m_u16NumItems;
-	u16 m_holderID;
+	xr_object_id m_holderID;
 	//	DEF_DEQUE		(PH_STATES, SPHNetState); 
 	SPHNetState m_AliveState;
 	//	PH_STATES						m_DeadStates;
@@ -431,7 +431,7 @@ SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeMonsterZombie, CSE_ALifeMonsterAbstract)
 SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeMonsterBase, CSE_ALifeMonsterAbstract, CSE_PHSkeleton)
-	u16 m_spec_object_id;
+	xr_object_id m_spec_object_id;
 
 	CSE_ALifeMonsterBase(LPCSTR caSection); // constructor for variable initialization
 	virtual ~CSE_ALifeMonsterBase();

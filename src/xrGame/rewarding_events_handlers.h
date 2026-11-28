@@ -20,15 +20,15 @@ namespace award_system
 		void init();
 		void set_null_handler(reward_event_handler* new_handler);
 
-		virtual void OnWeapon_Fire(u16 sender, u16 sender_weapon_id);
-		virtual void OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position, const Fvector& direction);
+		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
+		virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction);
 		virtual void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon, u16 const bone);
 		virtual void OnArtefactSpawned();
 		virtual void OnPlayerTakeArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerDropArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerBringArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerSpawned(game_PlayerState const* ps);
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 		virtual void OnPlayerChangeTeam(s8 team);
 		virtual void OnPlayerRankChanged();

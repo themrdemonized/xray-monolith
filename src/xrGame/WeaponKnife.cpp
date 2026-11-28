@@ -881,7 +881,7 @@ CObject* CWeaponKnife::TryPick(Fvector const& start_pos, Fvector const& dir, flo
 
 //predicates implementation
 
-CWeaponKnife::victim_filter::victim_filter(u16 except_id,
+CWeaponKnife::victim_filter::victim_filter(xr_object_id except_id,
                                            Fvector const& pos,
                                            float query_distance) :
 	m_except_id(except_id),
@@ -924,7 +924,7 @@ bool CWeaponKnife::victim_filter::operator()(spartial_base_t::value_type const& 
 }
 
 CWeaponKnife::best_victim_selector::best_victim_selector(
-	u16 except_id,
+	xr_object_id except_id,
 	Fvector const& pos,
 	float const query_distance,
 	spartial_base_t::value_type& dest_result) :

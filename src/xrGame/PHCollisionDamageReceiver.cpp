@@ -10,7 +10,7 @@
 #include "xrMessages.h"
 #include "CharacterPhysicsSupport.h"
 
-void CPHCollisionDamageReceiver::BoneInsert(u16 id, float k)
+void CPHCollisionDamageReceiver::BoneInsert(xr_object_id id, float k)
 {
 	R_ASSERT2(FindBone(id)==m_controled_bones.end(), "duplicate bone!");
 	m_controled_bones.push_back(SControledBone(id, k));
@@ -41,7 +41,7 @@ void CPHCollisionDamageReceiver::Init()
 
 const static float hit_threthhold = 5.f;
 
-void CPHCollisionDamageReceiver::CollisionHit(u16 source_id, u16 bone_id, float power, const Fvector& dir, Fvector& pos)
+void CPHCollisionDamageReceiver::CollisionHit(xr_object_id source_id, u16 bone_id, float power, const Fvector& dir, Fvector& pos)
 {
 	DAMAGE_BONES_I i = FindBone(bone_id);
 	if (i == m_controled_bones.end())return;
@@ -53,8 +53,8 @@ void CPHCollisionDamageReceiver::CollisionHit(u16 source_id, u16 bone_id, float 
 	SHit HS;
 
 	HS.GenHeader(GE_HIT, ph->ID()); //	ph->u_EventGen(P,GE_HIT,ph->ID());
-	HS.whoID = ph->ID(); //	P.w_u16		(ph->ID());
-	HS.weaponID = source_id; //	P.w_u16		(source_id);
+	HS.whoID = ph->ID(); //	P.w_object_id(ph->ID());
+	HS.weaponID = source_id; //	P.w_object_id(source_id);
 	HS.dir = dir; //	P.w_dir		(dir);
 	HS.power = power; //	P.w_float	(power);
 	HS.boneID = s16(bone_id); //	P.w_s16		(s16(bone_id));

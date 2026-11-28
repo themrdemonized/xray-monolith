@@ -1017,7 +1017,7 @@ void CSE_ALifeItemPDA::STATE_Read(NET_Packet& tNetPacket, u16 size)
 {
 	inherited::STATE_Read(tNetPacket, size);
 	if (m_wVersion > 58)
-		tNetPacket.r_u16(m_original_owner);
+		tNetPacket.r_object_id(m_original_owner);
 
 	if (m_wVersion > 89)
 
@@ -1039,7 +1039,7 @@ void CSE_ALifeItemPDA::STATE_Read(NET_Packet& tNetPacket, u16 size)
 void CSE_ALifeItemPDA::STATE_Write(NET_Packet& tNetPacket)
 {
 	inherited::STATE_Write(tNetPacket);
-	tNetPacket.w_u16(m_original_owner);
+	tNetPacket.w_object_id(m_original_owner);
 #ifdef XRGAME_EXPORTS
 	tNetPacket.w_stringZ(m_specific_character);
 	tNetPacket.w_stringZ(m_info_portion);

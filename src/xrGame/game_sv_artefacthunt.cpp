@@ -402,7 +402,7 @@ void game_sv_ArtefactHunt::assign_RP(CSE_Abstract* E, game_PlayerState* ps_who)
 		NET_Packet P;
 		pPlayer->u_EventGen(P, GE_GAME_EVENT, pPlayer->ID());
 		P.w_u16(GAME_EVENT_PLAYER_KILL);
-		P.w_u16(u16(pPlayer->ID()));
+		P.w_object_id(xr_object_id(pPlayer->ID()));
 		pPlayer->u_EventSend(P);
 	}
 	else
@@ -505,7 +505,7 @@ void game_sv_ArtefactHunt::LoadTeams()
 	LoadTeamData("artefacthunt_team2");
 };
 
-BOOL game_sv_ArtefactHunt::OnTouch(u16 eid_who, u16 eid_what, BOOL bForced)
+BOOL game_sv_ArtefactHunt::OnTouch(xr_object_id eid_who, xr_object_id eid_what, BOOL bForced)
 {
 	CSE_Abstract* e_who = m_server->ID_to_entity(eid_who);
 	VERIFY(e_who);
@@ -532,7 +532,7 @@ BOOL game_sv_ArtefactHunt::OnTouch(u16 eid_who, u16 eid_what, BOOL bForced)
 				//P.w_begin			(M_GAMEMESSAGE);
 				GenerateGameMessage(P);
 				P.w_u32(GAME_EVENT_ARTEFACT_TAKEN);
-				P.w_u16(ps_who->GameID);
+				P.w_object_id(ps_who->GameID);
 				P.w_u16(ps_who->team);
 				u_EventSend(P);
 				//-- Artefact is taken for first time
@@ -583,7 +583,7 @@ BOOL game_sv_ArtefactHunt::OnTouch(u16 eid_who, u16 eid_what, BOOL bForced)
 	return inherited::OnTouch(eid_who, eid_what, bForced);
 };
 
-void game_sv_ArtefactHunt::OnDetach(u16 eid_who, u16 eid_what)
+void game_sv_ArtefactHunt::OnDetach(xr_object_id eid_who, xr_object_id eid_what)
 {
 	CSE_Abstract* e_who = m_server->ID_to_entity(eid_who);
 	VERIFY(e_who);
@@ -611,7 +611,7 @@ void game_sv_ArtefactHunt::OnDetach(u16 eid_who, u16 eid_what)
 				NET_Packet P;
 				GenerateGameMessage(P);
 				P.w_u32(GAME_EVENT_ARTEFACT_DROPPED);
-				P.w_u16(ps_who->GameID);
+				P.w_object_id(ps_who->GameID);
 				P.w_u16(ps_who->team);
 				u_EventSend(P);
 			};
@@ -621,7 +621,7 @@ void game_sv_ArtefactHunt::OnDetach(u16 eid_who, u16 eid_what)
 	inherited::OnDetach(eid_who, eid_what);
 };
 
-void game_sv_ArtefactHunt::OnObjectEnterTeamBase(u16 id, u16 zone_team)
+void game_sv_ArtefactHunt::OnObjectEnterTeamBase(xr_object_id id, u16 zone_team)
 {
 	CSE_Abstract* e_who = m_server->ID_to_entity(id);
 	VERIFY(e_who);
@@ -635,8 +635,8 @@ void game_sv_ArtefactHunt::OnObjectEnterTeamBase(u16 id, u16 zone_team)
 
 			signal_Syncronize();
 
-			xr_vector<u16>& C = eActor->children;
-			xr_vector<u16>::iterator c = std::find(C.begin(), C.end(), m_dwArtefactID);
+			xr_vector<xr_object_id>& C = eActor->children;
+			xr_vector<xr_object_id>::iterator c = std::find(C.begin(), C.end(), m_dwArtefactID);
 			if (C.end() != c)
 			{
 				OnArtefactOnBase(eActor->owner->ID);
@@ -646,7 +646,7 @@ void game_sv_ArtefactHunt::OnObjectEnterTeamBase(u16 id, u16 zone_team)
 	};
 };
 
-void game_sv_ArtefactHunt::OnObjectLeaveTeamBase(u16 id, u16 zone_team)
+void game_sv_ArtefactHunt::OnObjectLeaveTeamBase(xr_object_id id, u16 zone_team)
 {
 	CSE_Abstract* e_who = m_server->ID_to_entity(id);
 	if (!e_who) return;
@@ -743,7 +743,7 @@ void game_sv_ArtefactHunt::OnArtefactOnBase(ClientID id_who)
 	P.w_begin(M_EVENT);
 	P.w_u32(Device.dwTimeGlobal);
 	P.w_u16(GE_DESTROY);
-	P.w_u16(m_dwArtefactID);
+	P.w_object_id(m_dwArtefactID);
 
 	Level().Send(P, net_flags(TRUE,TRUE));
 	//-----------------------------------------------
@@ -752,7 +752,7 @@ void game_sv_ArtefactHunt::OnArtefactOnBase(ClientID id_who)
 	//	P.w_begin			(M_GAMEMESSAGE);
 	GenerateGameMessage(P);
 	P.w_u32(GAME_EVENT_ARTEFACT_ONBASE);
-	P.w_u16(ps->GameID);
+	P.w_object_id(ps->GameID);
 	P.w_u16(ps->team);
 	u_EventSend(P);
 	//-----------------------------------------------
@@ -815,7 +815,7 @@ void game_sv_ArtefactHunt::RemoveArtefact()
 		//-----------------------------------------------
 		GenerateGameMessage(P);
 		P.w_u32(GAME_EVENT_ARTEFACT_DESTROYED);
-		P.w_u16(m_dwArtefactID);
+		P.w_object_id(m_dwArtefactID);
 		u_EventSend(P);
 		//-----------------------------------------------
 		u_EventGen(P, GE_DESTROY, m_dwArtefactID);
@@ -930,7 +930,7 @@ bool game_sv_ArtefactHunt::ArtefactSpawn_Allowed()
 	return TRUE;
 };
 
-void game_sv_ArtefactHunt::OnCreate(u16 id_who)
+void game_sv_ArtefactHunt::OnCreate(xr_object_id id_who)
 {
 	inherited::OnCreate(id_who);
 
@@ -991,9 +991,9 @@ void game_sv_ArtefactHunt::net_Export_State(NET_Packet& P, ClientID id_to)
 {
 	inherited::net_Export_State(P, id_to);
 	P.w_u8(u8(Get_ArtefactsCount()));
-	P.w_u16(artefactBearerID);
+	P.w_object_id(artefactBearerID);
 	P.w_u8(teamInPossession);
-	P.w_u16(m_dwArtefactID);
+	P.w_object_id(m_dwArtefactID);
 	P.w_u8((u8)Get_BearerCantSprint());
 
 	P.w_s32(Get_ReinforcementTime());
@@ -1216,7 +1216,7 @@ void game_sv_ArtefactHunt::MoveAllAlivePlayers()
 			m_server->SendTo(l_pC->ID, P, net_flags(TRUE,TRUE));
 			//------------------------------------------------
 			P.B.count = 0;
-			tmpP.w_u16(pA->ID);
+			tmpP.w_object_id(pA->ID);
 			tmpP.w_vec3(pA->o_Position);
 			tmpP.w_vec3(pA->o_Angle);
 			//------------------------------------------------
@@ -1292,7 +1292,7 @@ void game_sv_ArtefactHunt::ReplicatePlayersStateToPlayer(ClientID CID)
 			//-----------------------------------------------
 			NET_Packet P;
 			P.B.count = 0;
-			tmpP.w_u16(pA->ID);
+			tmpP.w_object_id(pA->ID);
 			tmpP.w_vec3(pA->o_Position);
 			tmpP.w_vec3(pA->o_Angle);
 			//------------------------------------------------
@@ -1497,7 +1497,7 @@ void game_sv_ArtefactHunt::OnPlayerHitPlayer_Case(game_PlayerState* ps_hitter, g
 	inherited::OnPlayerHitPlayer_Case(ps_hitter, ps_hitted, pHitS);
 };
 
-void game_sv_ArtefactHunt::OnPlayerHitPlayer(u16 id_hitter, u16 id_hitted, NET_Packet& P)
+void game_sv_ArtefactHunt::OnPlayerHitPlayer(xr_object_id id_hitter, xr_object_id id_hitted, NET_Packet& P)
 {
 	inherited::OnPlayerHitPlayer(id_hitter, id_hitted, P);
 
@@ -1556,7 +1556,7 @@ void game_sv_ArtefactHunt::WriteGameState(CInifile& ini, LPCSTR sect, bool bRoun
 		ii != iie; ++ii)
 	{
 		VERIFY(*ii);
-		u16 object_id = (*ii)->object().ID();
+		xr_object_id object_id = (*ii)->object().ID();
 		CSE_Abstract* tempEntity = m_server->ID_to_entity(object_id);
 		VERIFY(tempEntity);
 		

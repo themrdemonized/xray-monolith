@@ -37,13 +37,13 @@ struct TALK_CONTACT_DATA
 	{
 	};
 
-	TALK_CONTACT_DATA(u16 contact_id, ALife::_TIME_ID contact_time): id(contact_id), time(contact_time)
+	TALK_CONTACT_DATA(xr_object_id contact_id, ALife::_TIME_ID contact_time): id(contact_id), time(contact_time)
 	{
 	};
 	//время контакта
 	ALife::_TIME_ID time;
 	//id персонажа с которым говорили
-	u16 id;
+	xr_object_id id;
 };
 
 DEFINE_VECTOR(TALK_CONTACT_DATA, TALK_CONTACT_VECTOR, TALK_CONTACT_VECTOR_IT);

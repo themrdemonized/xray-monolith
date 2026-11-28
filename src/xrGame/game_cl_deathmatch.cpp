@@ -927,7 +927,7 @@ void game_cl_Deathmatch::GetMapEntities(xr_vector<SZoneMapEntityData>& dst)
 	for(;it!=players.end();++it)
 	{
 		game_PlayerState* ps = it->second;
-		u16 id = ps->GameID;
+		xr_object_id id = ps->GameID;
 		if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) continue;
 		CObject* pObject = Level().Objects.net_Find(id);
 		if (!pObject) continue;
@@ -959,7 +959,7 @@ void game_cl_Deathmatch::OnRender()
 		for (; it != players.end(); ++it)
 		{
 			game_PlayerState* ps = it->second;
-			u16 id = ps->GameID;
+			xr_object_id id = ps->GameID;
 			if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) continue;
 			if (!ps->testFlag(GAME_PLAYER_FLAG_INVINCIBLE)) continue;
 			CObject* pObject = Level().Objects.net_Find(id);
@@ -1211,11 +1211,11 @@ void game_cl_Deathmatch::OnPlayerFlagsChanged(game_PlayerState* ps)
 	pActor->conditions().SetCanBeHarmedState(!ps->testFlag(GAME_PLAYER_FLAG_INVINCIBLE));
 };
 
-void game_cl_Deathmatch::SendPickUpEvent(u16 ID_who, u16 ID_what)
+void game_cl_Deathmatch::SendPickUpEvent(xr_object_id ID_who, xr_object_id ID_what)
 {
 	NET_Packet P;
 	u_EventGen(P, GE_OWNERSHIP_TAKE_MP_FORCED, ID_who);
-	P.w_u16(ID_what);
+	P.w_object_id(ID_what);
 	u_EventSend(P);
 };
 

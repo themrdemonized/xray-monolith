@@ -97,7 +97,7 @@ namespace award_system
 		return false;
 	}
 
-	bool best_scores_helper::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	bool best_scores_helper::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                        std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		game_PlayerState* local_player = m_player_state_accum->get_local_player();

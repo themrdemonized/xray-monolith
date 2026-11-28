@@ -41,7 +41,7 @@ float g_ai_vision_speed_boost = 1.0f;
  //Alundaio
 //-Alundaio
 
-void SetActorVisibility(u16 who, float value);
+void SetActorVisibility(xr_object_id who, float value);
 
 struct SRemoveOfflinePredicate
 {
@@ -872,7 +872,7 @@ void CVisualMemoryManager::save(NET_Packet& packet) const
 			continue;
 
 		VERIFY((*I).m_object);
-		packet.w_u16((*I).m_object->ID());
+		packet.w_object_id((*I).m_object->ID());
 		// object params
 		packet.w_u32((*I).m_object_params.m_level_vertex_id);
 		packet.w_vec3((*I).m_object_params.m_position);
@@ -920,7 +920,7 @@ void CVisualMemoryManager::load(IReader& packet)
 	for (int i = 0; i < count; ++i)
 	{
 		CDelayedVisibleObject delayed_object;
-		delayed_object.m_object_id = packet.r_u16();
+		delayed_object.m_object_id = packet.r_object_id();
 
 		CVisibleObject& object = delayed_object.m_visible_object;
 		object.m_object = smart_cast<CGameObject*>(Level().Objects.net_Find(delayed_object.m_object_id));

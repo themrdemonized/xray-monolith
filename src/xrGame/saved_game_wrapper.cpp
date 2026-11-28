@@ -38,7 +38,7 @@ bool CSavedGameWrapper::valid_saved_game(IReader& stream)
 	if (stream.length() < 8)
 		return (false);
 
-	if (stream.r_u32() != u32(-1))
+	if (stream.r_u32() != ALIFE_SAVE_MAGIC)
 		return (false);
 
 	if (stream.r_u32() < ALIFE_VERSION)

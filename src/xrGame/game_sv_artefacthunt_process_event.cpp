@@ -8,7 +8,7 @@ void game_sv_ArtefactHunt::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID s
 	{
 	case GAME_EVENT_PLAYER_ENTER_TEAM_BASE:
 		{
-			u16 pl_id = P.r_u16();
+			xr_object_id pl_id = P.r_object_id();
 			u8 z_t_id = P.r_u8();
 			OnObjectEnterTeamBase(pl_id, z_t_id);
 		}
@@ -16,7 +16,7 @@ void game_sv_ArtefactHunt::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID s
 
 	case GAME_EVENT_PLAYER_LEAVE_TEAM_BASE:
 		{
-			u16 pl_id = P.r_u16();
+			xr_object_id pl_id = P.r_object_id();
 			u8 z_t_id = P.r_u8();
 			OnObjectLeaveTeamBase(pl_id, z_t_id);
 		}

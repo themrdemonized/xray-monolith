@@ -338,7 +338,7 @@ void game_sv_TeamDeathmatch::OnPlayerChangeTeam(ClientID id_who, s16 team)
 	//	P.w_begin			(M_GAMEMESSAGE);
 	GenerateGameMessage(P);
 	P.w_u32(PLAYER_CHANGE_TEAM);
-	P.w_u16(ps_who->GameID);
+	P.w_object_id(ps_who->GameID);
 	P.w_u16(ps_who->team);
 	P.w_u16(team);
 	u_EventSend(P);
@@ -508,7 +508,7 @@ void game_sv_TeamDeathmatch::OnPlayerHitPlayer_Case(game_PlayerState* ps_hitter,
 	inherited::OnPlayerHitPlayer_Case(ps_hitter, ps_hitted, pHitS);
 };
 
-void game_sv_TeamDeathmatch::OnPlayerHitPlayer(u16 id_hitter, u16 id_hitted, NET_Packet& P)
+void game_sv_TeamDeathmatch::OnPlayerHitPlayer(xr_object_id id_hitter, xr_object_id id_hitted, NET_Packet& P)
 {
 	inherited::OnPlayerHitPlayer(id_hitter, id_hitted, P);
 };
@@ -658,7 +658,7 @@ BOOL game_sv_TeamDeathmatch::OnTouchItem(CSE_ActorMP* actor, CSE_Abstract* item)
 					{
 						NET_Packet P;
 						u_EventGen(P, GE_OWNERSHIP_REJECT, item->ID);
-						P.w_u16(e_child_item->ID);
+						P.w_object_id(e_child_item->ID);
 
 						m_server->Process_event_reject(P, m_server->GetServerClient()->ID, 0, item->ID,
 						                               e_child_item->ID);
@@ -699,7 +699,7 @@ void game_sv_TeamDeathmatch::OnDetachItem(CSE_ActorMP* actor, CSE_Abstract* item
 	if (item->m_tClassID == CLSID_OBJECT_PLAYERS_BAG)
 	{
 		//move all items from player to rukzak
-		xr_vector<u16>::const_iterator it_e = actor->children.end();
+		xr_vector<xr_object_id>::const_iterator it_e = actor->children.end();
 
 		xr_vector<CSE_Abstract*> to_transfer;
 		xr_vector<CSE_Abstract*> to_destroy;
@@ -707,10 +707,10 @@ void game_sv_TeamDeathmatch::OnDetachItem(CSE_ActorMP* actor, CSE_Abstract* item
 		// may be there is a sense to move next invokation into the ProcessDeath method...
 		FillDeathActorRejectItems(actor, to_reject);
 
-		for (xr_vector<u16>::const_iterator it = actor->children.begin();
+		for (xr_vector<xr_object_id>::const_iterator it = actor->children.begin();
 		     it != it_e; ++it)
 		{
-			u16 ItemID = *it;
+			xr_object_id ItemID = *it;
 			CSE_Abstract* e_item = get_entity_from_eid(ItemID);
 
 			R_ASSERT(e_item->ID_Parent == actor->ID);
@@ -761,7 +761,7 @@ void game_sv_TeamDeathmatch::OnDetachItem(CSE_ActorMP* actor, CSE_Abstract* item
 }
 
 
-BOOL game_sv_TeamDeathmatch::OnTouch(u16 eid_who, u16 eid_what, BOOL bForced)
+BOOL game_sv_TeamDeathmatch::OnTouch(xr_object_id eid_who, xr_object_id eid_what, BOOL bForced)
 {
 	CSE_ActorMP* e_who = smart_cast<CSE_ActorMP*>(m_server->ID_to_entity(eid_who));
 	if (!e_who)
@@ -774,7 +774,7 @@ BOOL game_sv_TeamDeathmatch::OnTouch(u16 eid_who, u16 eid_what, BOOL bForced)
 	return OnTouchItem(e_who, e_entity);
 }
 
-void game_sv_TeamDeathmatch::OnDetach(u16 eid_who, u16 eid_what)
+void game_sv_TeamDeathmatch::OnDetach(xr_object_id eid_who, xr_object_id eid_what)
 {
 	CSE_ActorMP* e_who = smart_cast<CSE_ActorMP*>(m_server->ID_to_entity(eid_who));
 	if (!e_who)
@@ -787,7 +787,7 @@ void game_sv_TeamDeathmatch::OnDetach(u16 eid_who, u16 eid_what)
 	OnDetachItem(e_who, e_entity);
 }
 
-void game_sv_TeamDeathmatch::OnObjectEnterTeamBase(u16 id, u16 zone_team)
+void game_sv_TeamDeathmatch::OnObjectEnterTeamBase(xr_object_id id, u16 zone_team)
 {
 	CSE_Abstract* e_who = m_server->ID_to_entity(id);
 	VERIFY(e_who);
@@ -805,7 +805,7 @@ void game_sv_TeamDeathmatch::OnObjectEnterTeamBase(u16 id, u16 zone_team)
 	}
 }
 
-void game_sv_TeamDeathmatch::OnObjectLeaveTeamBase(u16 id, u16 zone_team)
+void game_sv_TeamDeathmatch::OnObjectLeaveTeamBase(xr_object_id id, u16 zone_team)
 {
 	CSE_Abstract* e_who = m_server->ID_to_entity(id);
 	if (!e_who)

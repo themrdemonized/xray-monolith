@@ -19,7 +19,7 @@ namespace award_system
 		m_aveng_count = 0;
 	}
 
-	void player_state_avenger::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	void player_state_avenger::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                          std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		struct need_revenge : xray::noncopyable

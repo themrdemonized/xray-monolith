@@ -11,6 +11,7 @@ private:
 	// data
 	//. xr_map<u32,CObject*> map_NETID;
 	CObject* map_NETID[0xffff];
+	xr_hash_map<xr_object_id, CObject*> m_extended_net_ids;
 
 private:
 	typedef xr_vector<CObject*> Objects;
@@ -76,12 +77,15 @@ public:
 	u32 net_Export(NET_Packet* P, u32 _start, u32 _count); // return next start
 	void net_Import(NET_Packet* P);
 
-	ICF CObject* net_Find(u16 ID) const
+	ICF CObject* net_Find(xr_object_id ID) const
 	{
 		if (ID == u16(-1))
 			return (0);
 
-		return (map_NETID[ID]);
+		if (ID < INVALID_OBJECT_ID)
+			return map_NETID[ID];
+		const auto found = m_extended_net_ids.find(ID);
+		return found == m_extended_net_ids.end() ? nullptr : found->second;
 	}
 
 	void o_crow(CObject* O);

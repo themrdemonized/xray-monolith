@@ -307,12 +307,12 @@ protected:
 	void AttachAddon(PIItem item_to_upgrade);
 	void DetachAddon(LPCSTR addon_name, PIItem itm = NULL);
 
-	void SendEvent_Item2Slot(PIItem pItem, u16 parent, u16 slot_id);
-	void SendEvent_Item2Belt(PIItem pItem, u16 parent);
-	void SendEvent_Item2Ruck(PIItem pItem, u16 parent);
-	void SendEvent_Item_Drop(PIItem pItem, u16 parent);
-	void SendEvent_Item_Eat(PIItem pItem, u16 parent);
-	void SendEvent_ActivateSlot(u16 slot, u16 recipient);
+	void SendEvent_Item2Slot(PIItem pItem, xr_object_id parent, u16 slot_id);
+	void SendEvent_Item2Belt(PIItem pItem, xr_object_id parent);
+	void SendEvent_Item2Ruck(PIItem pItem, xr_object_id parent);
+	void SendEvent_Item_Drop(PIItem pItem, xr_object_id parent);
+	void SendEvent_Item_Eat(PIItem pItem, xr_object_id parent);
+	void SendEvent_ActivateSlot(u16 slot, xr_object_id recipient);
 	void DropAllCurrentItem();
 	void OnPressUserKey();
 

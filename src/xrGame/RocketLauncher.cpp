@@ -51,7 +51,7 @@ void CRocketLauncher::SpawnRocket(const shared_str& rocket_section, CGameObject*
 	F_entity_Destroy(D);
 }
 
-void CRocketLauncher::AttachRocket(u16 rocket_id, CGameObject* parent_rocket_launcher)
+void CRocketLauncher::AttachRocket(xr_object_id rocket_id, CGameObject* parent_rocket_launcher)
 {
 	CObject* obj = Level().Objects.net_Find(rocket_id);
 	if (!obj) return;
@@ -64,7 +64,7 @@ void CRocketLauncher::AttachRocket(u16 rocket_id, CGameObject* parent_rocket_lau
 	m_rockets.push_back(pRocket);
 }
 
-void CRocketLauncher::DetachRocket(u16 rocket_id, bool bLaunch)
+void CRocketLauncher::DetachRocket(xr_object_id rocket_id, bool bLaunch)
 {
 	CObject* obj = Level().Objects.net_Find(rocket_id);
 	if (!obj) return;

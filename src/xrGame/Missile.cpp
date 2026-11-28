@@ -585,7 +585,7 @@ void CMissile::Throw()
 	{
 		NET_Packet P;
 		u_EventGen(P, GE_OWNERSHIP_REJECT, ID());
-		P.w_u16(u16(m_fake_missile->ID()));
+		P.w_object_id(xr_object_id(m_fake_missile->ID()));
 		u_EventSend(P);
 	}
 }
@@ -593,12 +593,12 @@ void CMissile::Throw()
 void CMissile::OnEvent(NET_Packet& P, u16 type)
 {
 	inherited::OnEvent(P, type);
-	u16 id;
+	xr_object_id id;
 	switch (type)
 	{
 	case GE_OWNERSHIP_TAKE:
 		{
-			P.r_u16(id);
+			P.r_object_id(id);
 			CMissile* missile = smart_cast<CMissile*>(Level().Objects.net_Find(id));
 			m_fake_missile = missile;
 			missile->H_SetParent(this);
@@ -607,7 +607,7 @@ void CMissile::OnEvent(NET_Packet& P, u16 type)
 		}
 	case GE_OWNERSHIP_REJECT:
 		{
-			P.r_u16(id);
+			P.r_object_id(id);
 			bool IsFakeMissile = false;
 			if (m_fake_missile && (id == m_fake_missile->ID()))
 			{

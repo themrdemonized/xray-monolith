@@ -30,8 +30,8 @@ void CInventoryBox::OnEvent(NET_Packet& P, u16 type)
 	case GE_TRADE_BUY:
 	case GE_OWNERSHIP_TAKE:
 		{
-			u16 id;
-			P.r_u16(id);
+			xr_object_id id;
+			P.r_object_id(id);
 			CObject* itm = Level().Objects.net_Find(id);
 			VERIFY(itm);
 			m_items.push_back(id);
@@ -55,13 +55,13 @@ void CInventoryBox::OnEvent(NET_Packet& P, u16 type)
 	case GE_TRADE_SELL:
 	case GE_OWNERSHIP_REJECT:
 		{
-			u16 id;
-			P.r_u16(id);
+			xr_object_id id;
+			P.r_object_id(id);
 			CObject* itm = Level().Objects.net_Find(id);
 			// The item's client spawn may still be deferred by spawn antifreeze.
 			if (!itm)
 				break;
-			xr_vector<u16>::iterator it;
+			xr_vector<xr_object_id>::iterator it;
 			it = std::find(m_items.begin(), m_items.end(), id);
 			VERIFY(it!=m_items.end());
 			m_items.erase(it);
@@ -121,8 +121,8 @@ void CInventoryBox::net_Relcase(CObject* O)
 
 void CInventoryBox::AddAvailableItems(TIItemContainer& items_container) const
 {
-	xr_vector<u16>::const_iterator it = m_items.begin();
-	xr_vector<u16>::const_iterator it_e = m_items.end();
+	xr_vector<xr_object_id>::const_iterator it = m_items.begin();
+	xr_vector<xr_object_id>::const_iterator it_e = m_items.end();
 
 	for (; it != it_e; ++it)
 	{

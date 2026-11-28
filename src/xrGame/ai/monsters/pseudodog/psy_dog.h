@@ -81,7 +81,7 @@ class CPsyDogPhantom : public CAI_PseudoDog
 	LPCSTR m_particles_appear;
 	LPCSTR m_particles_disappear;
 
-	u16 m_parent_id;
+	xr_object_id m_parent_id;
 
 	u32 m_time_spawned;
 

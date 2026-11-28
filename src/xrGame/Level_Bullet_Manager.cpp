@@ -52,8 +52,8 @@ void SBullet::Init(const Fvector& position,
                    float power,
                    //.				   float power_critical,
                    float impulse,
-                   u16 sender_id,
-                   u16 sendersweapon_id,
+                   xr_object_id sender_id,
+                   xr_object_id sendersweapon_id,
                    ALife::EHitType e_hit_type,
                    float maximum_distance,
                    const CCartridge& cartridge,
@@ -138,9 +138,9 @@ void populateBulletTable (
 	float fly_dist,
 	LPCSTR catridgeSection,
 	u32 bulletId,
-	u16 weaponId,
-	u16 parentId,
-	u16 targetId,
+	xr_object_id weaponId,
+	xr_object_id parentId,
+	xr_object_id targetId,
 	LPCSTR materialName,
 	float life_time,
 	int element
@@ -258,8 +258,8 @@ void CBulletManager::AddBullet(const Fvector& position,
                                float power,
                                //.							   float power_critical,
                                float impulse,
-                               u16 sender_id,
-                               u16 sendersweapon_id,
+                               xr_object_id sender_id,
+                               xr_object_id sendersweapon_id,
                                ALife::EHitType e_hit_type,
                                float maximum_distance,
                                const CCartridge& cartridge,
@@ -989,8 +989,8 @@ static bool try_update_bullet(SBullet& bullet, Fvector const& gravity, float con
 			bullet.dir = ::luabind::object_cast<Fvector>(table["direction"]);
 			bullet.speed = ::luabind::object_cast<float>(table["speed"]);
 			bullet.fly_dist = ::luabind::object_cast<float>(table["distance"]);
-			bullet.weapon_id = ::luabind::object_cast<u16>(table["weapon_id"]);
-			bullet.parent_id = ::luabind::object_cast<u16>(table["parent_id"]);
+			bullet.weapon_id = ::luabind::object_cast<xr_object_id>(table["weapon_id"]);
+			bullet.parent_id = ::luabind::object_cast<xr_object_id>(table["parent_id"]);
 		}
 		*/
 	}

@@ -18,7 +18,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 
 	u32 timestamp;
 	u16 type;
-	u16 destination;
+	xr_object_id destination;
 	u32 MODE = net_flags(TRUE,TRUE);
 
 	// correct timestamp with server-unique-time (note: direct message correction)
@@ -26,7 +26,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 
 	// read generic info
 	P.r_u16(type);
-	P.r_u16(destination);
+	P.r_object_id(destination);
 
 	CSE_Abstract* receiver = game->get_entity_from_eid(destination);
 	if (receiver)
@@ -61,7 +61,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 		break;
 	case GEG_PLAYER_ACTIVATEARTEFACT:
 		{
-			Process_event_activate(P, sender, timestamp, destination, P.r_u16(), true);
+			Process_event_activate(P, sender, timestamp, destination, P.r_object_id(), true);
 			break;
 		};
 	case GE_INV_ACTION:
@@ -106,7 +106,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 	case GE_OWNERSHIP_REJECT:
 	case GE_LAUNCH_ROCKET:
 		{
-			Process_event_reject(P, sender, timestamp, destination, P.r_u16());
+			Process_event_reject(P, sender, timestamp, destination, P.r_object_id());
 #ifdef DEBUG
 			VERIFY(verify_entities());
 #endif
@@ -122,8 +122,8 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 		break;
 	case GE_TRANSFER_AMMO:
 		{
-			u16 id_entity;
-			P.r_u16(id_entity);
+			xr_object_id id_entity;
+			P.r_object_id(id_entity);
 			CSE_Abstract* e_parent = receiver; // кто забирает (для своих нужд)
 			CSE_Abstract* e_entity = game->get_entity_from_eid(id_entity); // кто отдает
 			if (!e_entity) break;
@@ -145,7 +145,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 	case GE_HIT:
 	case GE_HIT_STATISTIC:
 		{
-			P.r_pos -= 2;
+			P.r_pos -= P.legacy_object_ids() ? sizeof(u16) : sizeof(xr_object_id);
 			if (type == GE_HIT_STATISTIC)
 			{
 				P.B.count -= 4;
@@ -156,8 +156,8 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 		break;
 	case GE_ASSIGN_KILLER:
 		{
-			u16 id_src;
-			P.r_u16(id_src);
+			xr_object_id id_src;
+			P.r_object_id(id_src);
 
 			CSE_Abstract* e_dest = receiver; // кто умер
 			// this is possible when hit event is sent before destroy event
@@ -184,8 +184,8 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 	case GE_DIE:
 		{
 			// Parse message
-			u16 id_dest = destination, id_src;
-			P.r_u16(id_src);
+			xr_object_id id_dest = destination, id_src;
+			P.r_object_id(id_src);
 
 
 			xrClientData* l_pC = ID_to_client(sender);
@@ -235,8 +235,8 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 				P.w_begin(M_EVENT);
 				P.w_u32(timestamp);
 				P.w_u16(type);
-				P.w_u16(destination);
-				P.w_u16(id_src);
+				P.w_object_id(destination);
+				P.w_object_id(id_src);
 				P.w_clientID(c_src->ID);
 			}
 
@@ -249,8 +249,8 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 				P.w_begin(M_EVENT);
 				P.w_u32(timestamp);
 				P.w_u16(GE_KILL_SOMEONE);
-				P.w_u16(id_src);
-				P.w_u16(destination);
+				P.w_object_id(id_src);
+				P.w_object_id(destination);
 				SendTo(c_src->ID, P, net_flags(TRUE, TRUE));
 			}
 			//////////////////////////////////////////////////////////////////////////

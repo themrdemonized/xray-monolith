@@ -26,12 +26,12 @@ protected:
 	virtual void OnBuySpawnMenu_Ok();
 public:
 	u8 artefactsNum; //ah
-	u16 artefactBearerID; //ah,ZoneMap
-	u16 old_artefactBearerID;
+	xr_object_id artefactBearerID; //ah,ZoneMap
+	xr_object_id old_artefactBearerID;
 	u8 teamInPossession; //ah,ZoneMap
 	u8 old_teamInPossession;
-	u16 artefactID;
-	u16 old_artefactID;
+	xr_object_id artefactID;
+	xr_object_id old_artefactID;
 	s32 iReinforcementTime;
 	s32 dReinforcementTime;
 
@@ -53,6 +53,6 @@ public :
 
 	virtual void OnSpawn(CObject* pObj);
 	virtual void OnDestroy(CObject* pObj);
-	virtual void SendPickUpEvent(u16 ID_who, u16 ID_what);
+	virtual void SendPickUpEvent(xr_object_id ID_who, xr_object_id ID_what);
 	virtual void OnConnected();
 };

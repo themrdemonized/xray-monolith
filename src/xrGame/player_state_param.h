@@ -26,11 +26,11 @@ namespace award_system
 		virtual float const get_float_param() = 0;
 		virtual void reset_game() = 0;
 
-		virtual void OnWeapon_Fire(u16 sender, u16 sender_weapon_id)
+		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
 		{
 		};
 
-		virtual void OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position, const Fvector& direction)
+		virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction)
 		{
 		};
 
@@ -58,7 +58,7 @@ namespace award_system
 		{
 		};
 
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 		{
 		};

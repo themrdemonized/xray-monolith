@@ -45,7 +45,7 @@ public:
 	virtual LPCSTR _BCL ObjectNameSect() const =0;
 	virtual bool _BCL ObjectGetDestroy() const =0;
 	virtual ICollisionHitCallback* _BCL ObjectGetCollisionHitCallback() =0;
-	virtual u16 _BCL ObjectID() const =0;
+	virtual xr_object_id _BCL ObjectID() const =0;
 	virtual ICollisionForm* _BCL ObjectCollisionModel() =0;
 	//	virtual	IRenderVisual*				_BCL	ObjectVisual						()						=0;
 	virtual IKinematics* _BCL ObjectKinematics() =0;

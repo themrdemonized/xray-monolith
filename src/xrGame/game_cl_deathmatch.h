@@ -165,7 +165,7 @@ public:
 	virtual u8 GetTeamCount() { return 1; };
 
 	virtual void OnPlayerFlagsChanged(game_PlayerState* ps);
-	virtual void SendPickUpEvent(u16 ID_who, u16 ID_what);
+	virtual void SendPickUpEvent(xr_object_id ID_who, xr_object_id ID_what);
 
 	virtual void OnGameRoundStarted();
 	virtual void UpdateMapLocations();

@@ -42,7 +42,7 @@ public:
 	virtual bool feel_touch_contact(CObject* O);
 
 
-	virtual u16 GetOriginalOwnerID() { return m_idOriginalOwner; }
+	virtual xr_object_id GetOriginalOwnerID() { return m_idOriginalOwner; }
 	virtual CInventoryOwner* GetOriginalOwner();
 	virtual CObject* GetOwnerObject();
 
@@ -78,7 +78,7 @@ protected:
 	xr_vector<CObject*> m_active_contacts;
 	float m_fRadius;
 
-	u16 m_idOriginalOwner;
+	xr_object_id m_idOriginalOwner;
 	shared_str m_SpecificChracterOwner;
 	xr_string m_sFullName;
 

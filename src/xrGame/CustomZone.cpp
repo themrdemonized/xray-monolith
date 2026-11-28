@@ -1423,8 +1423,8 @@ u32 CCustomZone::ef_weapon_type() const
 	return (m_ef_weapon_type);
 }
 
-void CCustomZone::CreateHit(u16 id_to,
-                            u16 id_from,
+void CCustomZone::CreateHit(xr_object_id id_to,
+                            xr_object_id id_from,
                             const Fvector& hit_dir,
                             float hit_power,
                             s16 bone_id,

@@ -80,7 +80,7 @@ void game_sv_CaptureTheArtefact::MyTeam::OnPlayerDetachArtefact(
 	freeArtefactTimeStart = Level().timeServer();
 }
 
-void game_sv_CaptureTheArtefact::MyTeam::OnPlayerActivateArtefact(u16 eid_who)
+void game_sv_CaptureTheArtefact::MyTeam::OnPlayerActivateArtefact(xr_object_id eid_who)
 {
 	activationArtefactTimeStart = Level().timeServer();
 	artefactActivated = true;
@@ -118,7 +118,7 @@ bool game_sv_CaptureTheArtefact::MinPlayersFunctor::operator()(
 
 bool game_sv_CaptureTheArtefact::SearchArtefactIdFunctor::operator()(
 	const TeamPair& tr,
-	u16 artefactId) const
+	xr_object_id artefactId) const
 {
 	if (tr.second.artefact)
 	{
@@ -132,7 +132,7 @@ bool game_sv_CaptureTheArtefact::SearchArtefactIdFunctor::operator()(
 
 bool game_sv_CaptureTheArtefact::SearchOwnerIdFunctor::operator()(
 	const TeamPair& tr,
-	u16 actorId) const
+	xr_object_id actorId) const
 {
 	if (tr.second.artefactOwner)
 	{

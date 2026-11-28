@@ -44,7 +44,7 @@ CALifeSimulator* alife()
 CSE_ALifeDynamicObject* alife_object(const CALifeSimulator* self, ALife::_OBJECT_ID object_id)
 {
 	VERIFY(self);
-	if (object_id == 0xffff)
+	if (!valid_object_id_value(object_id))
 	{
 		Msg("alife():object(id) ! invalid id specified");
         ai().script_engine().print_stack();
@@ -56,7 +56,7 @@ CSE_ALifeDynamicObject* alife_object(const CALifeSimulator* self, ALife::_OBJECT
 bool valid_object_id(const CALifeSimulator* self, ALife::_OBJECT_ID object_id)
 {
 	VERIFY(self);
-	return (object_id != 0xffff);
+	return valid_object_id_value(object_id);
 }
 
 #ifdef DEBUG
@@ -174,12 +174,12 @@ CSE_ALifeDynamicObject* CALifeSimulator__create(CALifeSimulator* self, ALife::_S
 CSE_Abstract* CALifeSimulator__spawn_item(CALifeSimulator* self, LPCSTR section, const Fvector& position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id)
 {
 	THROW(self);
-	return (self->spawn_item(section, position, level_vertex_id, game_vertex_id, ALife::_OBJECT_ID(-1)));
+	return (self->spawn_item(section, position, level_vertex_id, game_vertex_id, INVALID_OBJECT_ID));
 }
 
 CSE_Abstract* CALifeSimulator__spawn_item2(CALifeSimulator* self, LPCSTR section, const Fvector& position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, ALife::_OBJECT_ID id_parent)
 {
-	if (id_parent == ALife::_OBJECT_ID(-1))
+	if (id_parent == INVALID_OBJECT_ID)
 		return (self->spawn_item(section, position, level_vertex_id, game_vertex_id, id_parent));
 
 	CSE_ALifeDynamicObject* object = ai().alife().objects().object(id_parent, true);
@@ -216,7 +216,7 @@ CSE_Abstract* CALifeSimulator__spawn_item3(CALifeSimulator* self, LPCSTR section
 	if (reg == true)
 		return CALifeSimulator__spawn_item2(self, section, position, level_vertex_id, game_vertex_id, id_parent);
 
-	if (id_parent == ALife::_OBJECT_ID(-1))
+	if (id_parent == INVALID_OBJECT_ID)
 		return (self->spawn_item(section, position, level_vertex_id, game_vertex_id, id_parent));
 
 	CSE_ALifeDynamicObject* object = ai().alife().objects().object(id_parent, true);
@@ -270,7 +270,7 @@ CSE_Abstract* CALifeSimulator__spawn_on_level2(CALifeSimulator* self, LPCSTR sec
 		if (level_vertex_id == u32(-1))
 			level_vertex_id = graph.vertex(vertex_id)->level_vertex_id();
 	}
-	return (self->spawn_item(section, position, level_vertex_id, game_vertex_id, ALife::_OBJECT_ID(-1)));
+	return (self->spawn_item(section, position, level_vertex_id, game_vertex_id, INVALID_OBJECT_ID));
 }
 
 CSE_Abstract* CALifeSimulator__spawn_on_level(CALifeSimulator* self, LPCSTR section, LPCSTR level_name, const Fvector& position)
@@ -280,10 +280,10 @@ CSE_Abstract* CALifeSimulator__spawn_on_level(CALifeSimulator* self, LPCSTR sect
 
 CSE_Abstract* CALifeSimulator__spawn_ammo(CALifeSimulator* self, LPCSTR section, const Fvector& position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, ALife::_OBJECT_ID id_parent, int ammo_to_spawn)
 {
-	//	if (id_parent == ALife::_OBJECT_ID(-1))
+	//	if (id_parent == INVALID_OBJECT_ID)
 	//		return							(self->spawn_item(section,position,level_vertex_id,game_vertex_id,id_parent));
 	CSE_ALifeDynamicObject* object = 0;
-	if (id_parent != ALife::_OBJECT_ID(-1))
+	if (id_parent != INVALID_OBJECT_ID)
 	{
 		object = ai().alife().objects().object(id_parent, true);
 		if (!object)
@@ -355,7 +355,7 @@ void CALifeSimulator__release(CALifeSimulator* self, CSE_Abstract* object, bool)
 	packet.w_begin(M_EVENT);
 	packet.w_u32(Level().timeServer());
 	packet.w_u16(GE_DESTROY);
-	packet.w_u16(object->ID);
+	packet.w_object_id(object->ID);
 	Level().Send(packet, net_flags(TRUE,TRUE));
 }
 
@@ -604,10 +604,11 @@ alife_object_without_actor_iterator alife_object_without_actor_iter(const CALife
 
 ALife::_OBJECT_ID alife_max_id(const CALifeSimulator* self)
 {
-	return self->objects().max_id;
+	const auto& objects = self->objects().objects();
+	return objects.empty() ? INVALID_OBJECT_ID : objects.rbegin()->first;
 }
 
-ALife::_OBJECT_ID alife_object_count(const CALifeSimulator* self)
+u32 alife_object_count(const CALifeSimulator* self)
 {
     return self->objects().objects().size();
 }
@@ -625,7 +626,7 @@ ALife::_OBJECT_ID alife_object_count(const CALifeSimulator* self)
 		{
 			continue;
 		}
-		const int index = keytable ? id : i;
+		const lua_Number index = keytable ? lua_Number(id) : lua_Number(i);
 		result[index] = keytable ? true : id;
 		i++;
 	}
@@ -645,14 +646,14 @@ ALife::_OBJECT_ID alife_object_count(const CALifeSimulator* self)
 		{
 			continue;
 		}
-		const int index = keytable ? id : i;
+		const lua_Number index = keytable ? lua_Number(id) : lua_Number(i);
 		result[index] = obj;
 		i++;
 	}
 	return result;
 }
 
-xr_vector<u16>& get_children(const CALifeSimulator *self, CSE_Abstract *object)
+xr_vector<xr_object_id>& get_children(const CALifeSimulator *self, CSE_Abstract *object)
 {
 	VERIFY(self);
 	return object->children;

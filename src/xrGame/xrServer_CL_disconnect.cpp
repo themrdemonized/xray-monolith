@@ -20,7 +20,7 @@ void xrServer::OnCL_Disconnected(IClient* CL)
 		return;
 
 	P.w_stringZ(xrCData->ps->getName());
-	P.w_u16(xrCData->ps->GameID);
+	P.w_object_id(xrCData->ps->GameID);
 	P.r_pos = 0;
 
 	ClientID clientID;
@@ -32,7 +32,7 @@ void xrServer::OnCL_Disconnected(IClient* CL)
 	if (GetClientsCount() > 1 && !CL->flags.bLocal)
 	{
 		// Migrate entities
-		for (u16 id : get_entity_ids_in_spawn_order())
+		for (xr_object_id id : get_entity_ids_in_spawn_order())
 		{
 			CSE_Abstract* entity = ID_to_entity(id);
 			if (entity && entity->owner == CL) PerformMigration(entity, (xrClientData*)CL,

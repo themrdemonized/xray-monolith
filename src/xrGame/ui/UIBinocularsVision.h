@@ -19,7 +19,7 @@ public:
 	CUIBinocularsVisionObject()
 	{
 	};
-	u16 m_id;
+	xr_object_id m_id;
 	const CUIBinocularsVision* m_vision;
 	CUIStatic m_lt;
 	CUIStatic m_lb;

@@ -48,9 +48,23 @@ ClientID r_clientID(NET_Packet* self)
 
 extern u16 script_server_object_version();
 
+namespace
+{
+	// Preserve the layout consumed by existing utils_stpk and mod serializers.
+	// Native packets follow the process setting; Lua can opt in explicitly.
+	struct legacy_script_packet : NET_Packet
+	{
+		legacy_script_packet() { legacy_object_ids(true); }
+	};
+}
+
 #pragma optimize("s",on)
 void CScriptNetPacket::script_register(lua_State* L)
 {
+	auto packet_class = class_<NET_Packet>(g_extended_object_ids ? "net_packet_base" : "net_packet");
+	if (!g_extended_object_ids)
+		std::move(packet_class).def(constructor<>());
+
 	module(L)
 	[
 		def("script_server_object_version", &script_server_object_version),
@@ -61,8 +75,10 @@ void CScriptNetPacket::script_register(lua_State* L)
 		.def("set", &ClientID::set)
 		.def(self == other<ClientID>()),
 
-		class_<NET_Packet>("net_packet")
-		.def(constructor<>())
+		std::move(packet_class)
+		.def("use_extended_object_ids", +[](NET_Packet* packet, bool extended) { packet->legacy_object_ids(!extended); })
+		.def("w_object_id", &NET_Packet::w_object_id)
+		.def("r_object_id", (xr_object_id (NET_Packet::*)())(&NET_Packet::r_object_id))
 		.def("w_begin", &NET_Packet::w_begin)
 		//			.def("w",				&NET_Packet::w				)
 		//			.def("w_seek",			&NET_Packet::w_seek			)
@@ -129,4 +145,7 @@ void CScriptNetPacket::script_register(lua_State* L)
 		.def("r_eof", &r_eof)
 
 	];
+
+	if (g_extended_object_ids)
+		module(L)[class_<legacy_script_packet, NET_Packet>("net_packet").def(constructor<>())];
 }

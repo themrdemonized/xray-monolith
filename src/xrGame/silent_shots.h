@@ -22,10 +22,10 @@ namespace award_system
 		virtual float const get_float_param() { return 0.0f; };
 		virtual void reset_game();
 
-		virtual void OnWeapon_Fire(u16 sender, u16 sender_weapon_id);
+		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
 	protected:
 		u32 m_thunder_count;
-		u16 m_last_shoot_weapon;
+		xr_object_id m_last_shoot_weapon;
 	}; //class silent_shots
 
 }

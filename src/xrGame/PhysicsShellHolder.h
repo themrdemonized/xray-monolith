@@ -135,7 +135,7 @@ private: //IPhysicsShellHolder
 	virtual LPCSTR _BCL ObjectNameSect() const;
 	virtual bool _BCL ObjectGetDestroy() const;
 	virtual ICollisionHitCallback* _BCL ObjectGetCollisionHitCallback();
-	virtual u16 _BCL ObjectID() const;
+	virtual xr_object_id _BCL ObjectID() const;
 	virtual ICollisionForm* _BCL ObjectCollisionModel();
 	//virtual	IRenderVisual*			_BCL					ObjectVisual						()						;
 	virtual IKinematics* _BCL ObjectKinematics();

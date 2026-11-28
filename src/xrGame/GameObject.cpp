@@ -188,7 +188,7 @@ void CGameObject::OnEvent(NET_Packet& P, u16 type)
 						float			ap = 0.0f;
 			
 						P.r_u16			(id);
-						P.r_u16			(weapon_id);
+						P.r_object_id(weapon_id);
 						P.r_dir			(dir);
 						P.r_float		(power);
 						P.r_s16			(element);
@@ -984,7 +984,7 @@ void CGameObject::u_EventGen(NET_Packet& P, u32 type, u32 dest)
 	P.w_begin(M_EVENT);
 	P.w_u32(Level().timeServer());
 	P.w_u16(u16(type & 0xffff));
-	P.w_u16(u16(dest & 0xffff));
+	P.w_object_id(xr_object_id(dest));
 }
 
 void CGameObject::u_EventSend(NET_Packet& P, u32 dwFlags)

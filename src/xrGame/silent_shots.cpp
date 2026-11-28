@@ -20,7 +20,7 @@ namespace award_system
 		m_last_shoot_weapon = 0;
 	}
 
-	void silent_shots::OnWeapon_Fire(u16 sender, u16 sender_weapon_id)
+	void silent_shots::OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
 	{
 		if (m_last_shoot_weapon == sender_weapon_id)
 			return;

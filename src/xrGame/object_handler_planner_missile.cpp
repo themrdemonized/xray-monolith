@@ -19,7 +19,7 @@ using namespace ObjectHandlerSpace;
 
 void CObjectHandlerPlanner::add_evaluators(CMissile* missile)
 {
-	u16 id = missile->ID();
+	xr_object_id id = missile->ID();
 	// dynamic state properties
 	add_evaluator(uid(id, eWorldPropertyHidden), xr_new<CObjectPropertyEvaluatorMissileHidden>(missile, m_object));
 	add_evaluator(uid(id, eWorldPropertyThrowStarted),
@@ -38,7 +38,7 @@ void CObjectHandlerPlanner::add_evaluators(CMissile* missile)
 
 void CObjectHandlerPlanner::add_operators(CMissile* missile)
 {
-	u16 id = missile->ID(), ff = u16(-1);
+	xr_object_id id = missile->ID(), ff = u16(-1);
 	CActionBase<CAI_Stalker>* action;
 
 	// show

@@ -64,8 +64,8 @@ namespace award_system
 		m_amm_groups.init(m_item_mngr);
 	}
 
-	void game_state_accumulator::OnWeapon_Fire(u16 sender,
-	                                           u16 sender_weapon_id)
+	void game_state_accumulator::OnWeapon_Fire(xr_object_id sender,
+	                                           xr_object_id sender_weapon_id)
 	{
 		for (accumulative_values_collection_t::iterator i = m_accumulative_values.begin(),
 		                                                ie = m_accumulative_values.end(); i != ie; ++i)
@@ -74,8 +74,8 @@ namespace award_system
 		}
 	}
 
-	void game_state_accumulator::OnBullet_Fire(u16 sender,
-	                                           u16 sender_weapon_id,
+	void game_state_accumulator::OnBullet_Fire(xr_object_id sender,
+	                                           xr_object_id sender_weapon_id,
 	                                           const Fvector& position,
 	                                           const Fvector& direction)
 	{
@@ -153,7 +153,7 @@ namespace award_system
 		}
 	}
 
-	void game_state_accumulator::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	void game_state_accumulator::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		if (!is_enemies(killer_id, target_id))
@@ -227,7 +227,7 @@ namespace award_system
 		return static_cast<u16>(itm_index);
 	}
 
-	u16 game_state_accumulator::get_object_id(u16 item_object_id)
+	u16 game_state_accumulator::get_object_id(xr_object_id item_object_id)
 	{
 		CObject* tmp_object = Level().Objects.net_Find(item_object_id);
 		if (!tmp_object)
@@ -492,7 +492,7 @@ namespace award_system
 		return smart_cast<CWeapon*>(tmp_inv_item);
 	}
 
-	CActor* game_state_accumulator::get_players_actor(u16 game_id)
+	CActor* game_state_accumulator::get_players_actor(xr_object_id game_id)
 	{
 		CObject* tmp_obj = Level().Objects.net_Find(game_id);
 		if (!tmp_obj)
@@ -501,7 +501,7 @@ namespace award_system
 		return smart_cast<CActor*>(tmp_obj);
 	}
 
-	bool game_state_accumulator::is_enemies(u16 left_pid, u16 right_pid) const
+	bool game_state_accumulator::is_enemies(xr_object_id left_pid, xr_object_id right_pid) const
 	{
 		game_PlayerState const* tmp_lp = Game().GetPlayerByGameID(left_pid);
 		game_PlayerState const* tmp_rp = Game().GetPlayerByGameID(right_pid);

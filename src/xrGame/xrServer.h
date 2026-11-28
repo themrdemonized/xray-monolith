@@ -25,7 +25,7 @@ class CSE_Abstract;
 const u32 NET_Latency = 50; // time in (ms)
 
 // t-defs
-typedef xr_hash_map<u16, CSE_Abstract*> xrS_entities;
+typedef xr_hash_map<xr_object_id, CSE_Abstract*> xrS_entities;
 
 class xrClientData : public IClient
 {
@@ -65,7 +65,7 @@ public:
 struct svs_respawn
 {
 	u32 timestamp;
-	u16 phantom;
+	xr_object_id phantom;
 };
 
 IC bool operator <(const svs_respawn& A, const svs_respawn& B) { return A.timestamp < B.timestamp; }
@@ -91,8 +91,8 @@ class xrServer : public IPureServer
 private:
 	xrS_entities entities;
 	xr_multiset<svs_respawn> q_respawn;
-	xr_vector<u16> conn_spawned_ids;
-	xr_vector<u16> get_entity_ids_in_spawn_order();
+	xr_vector<xr_object_id> conn_spawned_ids;
+	xr_vector<xr_object_id> get_entity_ids_in_spawn_order();
 	cheaters_t m_cheaters;
 
 	file_transfer::server_site* m_file_transfers;
@@ -142,18 +142,7 @@ private:
 	void SendUpdatesToAll();
 	void _stdcall SendGameUpdateTo(IClient* client);
 private:
-	typedef
-	CID_Generator<
-		u32, // time identifier type
-		u8, // compressed id type 
-		u16, // id type
-		u8, // block id type
-		u16, // chunk id type
-		0, // min value
-		u16(-2), // max value
-		256, // block size
-		u16(-1) // invalid id
-	> id_generator_type;
+	using id_generator_type = CObjectIDGenerator;
 
 private:
 	id_generator_type m_tID_Generator;
@@ -172,15 +161,15 @@ public:
 
 	IC void clear_ids()
 	{
-		m_tID_Generator = id_generator_type();
+		m_tID_Generator.reset();
 	}
 
-	IC u16 PerformIDgen(u16 ID)
+	IC xr_object_id PerformIDgen(xr_object_id ID)
 	{
 		return (m_tID_Generator.tfGetID(ID));
 	}
 
-	IC void FreeID(u16 ID, u32 time)
+	IC void FreeID(xr_object_id ID, u32 time)
 	{
 		return (m_tID_Generator.vfFreeID(ID, time));
 	}
@@ -195,12 +184,12 @@ public:
 	void Process_update(NET_Packet& P, ClientID sender);
 	void Process_save(NET_Packet& P, ClientID sender);
 	void Process_event(NET_Packet& P, ClientID sender);
-	void Process_event_ownership(NET_Packet& P, ClientID sender, u32 time, u16 ID, BOOL bForced = FALSE);
-	bool Process_event_reject(NET_Packet& P, const ClientID sender, const u32 time, const u16 id_parent,
-	                          const u16 id_entity, bool send_message = true);
-	void Process_event_destroy(NET_Packet& P, ClientID sender, u32 time, u16 ID, NET_Packet* pEPack);
-	void Process_event_activate(NET_Packet& P, const ClientID sender, const u32 time, const u16 id_parent,
-	                            const u16 id_entity, bool send_message = true);
+	void Process_event_ownership(NET_Packet& P, ClientID sender, u32 time, xr_object_id ID, BOOL bForced = FALSE);
+	bool Process_event_reject(NET_Packet& P, const ClientID sender, const u32 time, const xr_object_id id_parent,
+	                          const xr_object_id id_entity, bool send_message = true);
+	void Process_event_destroy(NET_Packet& P, ClientID sender, u32 time, xr_object_id ID, NET_Packet* pEPack);
+	void Process_event_activate(NET_Packet& P, const ClientID sender, const u32 time, const xr_object_id id_parent,
+	                            const xr_object_id id_entity, bool send_message = true);
 
 	xrClientData* SelectBestClientToMigrateTo(CSE_Abstract* E, BOOL bForceAnother = FALSE);
 	void SendConnectResult(IClient* CL, u8 res, u8 res1, char* ResultStr);
@@ -268,7 +257,7 @@ public:
 		return (xrClientData*)(IPureServer::ID_to_client(ID, ScanAll));
 	}
 
-	CSE_Abstract* ID_to_entity(u16 ID);
+	CSE_Abstract* ID_to_entity(xr_object_id ID);
 
 	// main
 	virtual EConnect Connect(shared_str& session_name, GameDescriptionData& game_descr);
@@ -297,7 +286,7 @@ public:
 	virtual void GetServerInfo(CServerInfo* si);
 	void SendPlayersInfo(ClientID const& to_client);
 public:
-	xr_string ent_name_safe(u16 eid);
+	xr_string ent_name_safe(xr_object_id eid);
 #ifdef DEBUG
 			bool			verify_entities		() const;
 			void			verify_entity		(const CSE_Abstract *entity) const;

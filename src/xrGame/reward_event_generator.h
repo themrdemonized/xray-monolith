@@ -25,15 +25,15 @@ namespace award_system
 		void init_bone_groups(CActor* first_spawned_actor);
 		void update();
 
-		void OnWeapon_Fire(u16 sender, u16 sender_weapon_id);
-		void OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position, const Fvector& direction);
+		void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
+		void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction);
 		void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject* weapon, u16 const bone);
 		void OnArtefactSpawned();
 		void OnPlayerTakeArtefact(game_PlayerState const* ps);
 		void OnPlayerDropArtefact(game_PlayerState const* ps);
 		void OnPlayerBringArtefact(game_PlayerState const* ps);
 		void OnPlayerSpawned(game_PlayerState const* ps);
-		void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 		void OnPlayerChangeTeam(s8 team);
 		void OnPlayerRankdChanged();

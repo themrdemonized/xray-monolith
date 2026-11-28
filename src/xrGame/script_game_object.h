@@ -210,7 +210,7 @@ public:
 	_DECLARE_FUNCTION10(Position, Fvector);
 	_DECLARE_FUNCTION10(Direction, Fvector);
 	_DECLARE_FUNCTION10(Mass, float);
-	_DECLARE_FUNCTION10(ID, u16);
+	_DECLARE_FUNCTION10(ID, xr_object_id);
 	_DECLARE_FUNCTION10(getVisible, BOOL);
 	_DECLARE_FUNCTION10(getEnabled, BOOL);
 	_DECLARE_FUNCTION10(story_id, ALife::_STORY_ID);
@@ -516,7 +516,7 @@ public:
 
 	CScriptGameObject* GetObjectByName(LPCSTR caObjectName) const;
 	CScriptGameObject* GetObjectByIndex(int iIndex) const;
-	CScriptGameObject * GetObjectById(u16 id) const;
+	CScriptGameObject * GetObjectById(xr_object_id id) const;
 
 
 	// Callbacks
@@ -570,7 +570,7 @@ public:
 	Fvector memory_position(const CScriptGameObject& lua_game_object);
 	CScriptGameObject* best_weapon();
 	void explode(u32 level_time);
-	void set_initiator(u16 id);
+	void set_initiator(xr_object_id id);
 	CScriptGameObject* GetEnemy() const;
 	CScriptGameObject* GetCorpse() const;
 	CScriptSoundInfo GetSoundInfo();
@@ -679,7 +679,7 @@ public:
 	                              float min_enemy_distance, float max_enemy_distance);
 	const CCoverPoint* safe_cover(const Fvector& position, float radius, float min_distance);
 	CScriptIniFile* spawn_ini() const;
-	bool active_zone_contact(u16 id);
+	bool active_zone_contact(xr_object_id id);
 
 	///
 	void add_restrictions(LPCSTR out, LPCSTR in);

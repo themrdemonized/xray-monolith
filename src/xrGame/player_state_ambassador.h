@@ -22,7 +22,7 @@ namespace award_system
 		virtual float const get_float_param() { return -1.0f; };
 		virtual void reset_game();
 
-		virtual void OnWeapon_Fire(u16 sender, u16 sender_weapon_id);
+		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
 		virtual void OnPlayerTakeArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerDropArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerBringArtefact(game_PlayerState const* ps);

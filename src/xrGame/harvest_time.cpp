@@ -61,9 +61,9 @@ namespace award_system
 		u32 m_after_time;
 	}; //struct victim_raw_kill
 
-	void harvest_time::OnPlayerKilled(u16 killer_id,
-	                                  u16 target_id,
-	                                  u16 weapon_id,
+	void harvest_time::OnPlayerKilled(xr_object_id killer_id,
+	                                  xr_object_id target_id,
+	                                  xr_object_id weapon_id,
 	                                  std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		game_PlayerState* tmp_local_player = m_owner->get_local_player();

@@ -320,8 +320,8 @@ protected:
 	DEFINE_VECTOR(SZoneObjectInfo, OBJECT_INFO_VEC, OBJECT_INFO_VEC_IT);
 	OBJECT_INFO_VEC m_ObjectInfoMap;
 
-	void CreateHit(u16 id_to,
-	               u16 id_from,
+	void CreateHit(xr_object_id id_to,
+	               xr_object_id id_from,
 	               const Fvector& hit_dir,
 	               float hit_power,
 	               s16 bone_id,

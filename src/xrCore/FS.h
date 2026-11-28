@@ -48,6 +48,7 @@ public:
 	// generalized writing functions
 	IC void w_u64(u64 d) { w(&d, sizeof(u64)); }
 	IC void w_u32(u32 d) { w(&d, sizeof(u32)); }
+	IC void w_object_id(xr_object_id id) { w_u32(id); }
 	IC void w_u16(u16 d) { w(&d, sizeof(u16)); }
 	IC void w_u8(u8 d) { w(&d, sizeof(u8)); }
 	IC void w_s64(s64 d) { w(&d, sizeof(s64)); }
@@ -241,6 +242,7 @@ public:
 		r(&tmp, sizeof(tmp));
 		return tmp;
 	};
+	IC xr_object_id r_object_id() { return r_u32(); }
 	IC u8 r_u8()
 	{
 		u8 tmp;

@@ -860,9 +860,9 @@ void game_cl_mp::OnPlayerKilled(NET_Packet& P)
 	CStringTable st;
 	//-----------------------------------------------------------
 	KILL_TYPE KillType = KILL_TYPE(P.r_u8());
-	u16 KilledID = P.r_u16();
-	u16 KillerID = P.r_u16();
-	u16 WeaponID = P.r_u16();
+	xr_object_id KilledID = P.r_object_id();
+	xr_object_id KillerID = P.r_object_id();
+	xr_object_id WeaponID = P.r_object_id();
 	SPECIAL_KILL_TYPE SpecialKill = SPECIAL_KILL_TYPE(P.r_u8());
 	if (m_reward_generator)
 		m_reward_generator->OnPlayerKilled(KillerID, KilledID, WeaponID, std::make_pair(KillType, SpecialKill));
@@ -1113,7 +1113,7 @@ void game_cl_mp::OnPlayerChangeName(NET_Packet& P)
 {
 	CStringTable st;
 
-	u16 ObjID = P.r_u16();
+	xr_object_id ObjID = P.r_object_id();
 	s16 Team = P.r_s16();
 	string1024 OldName, NewName;
 	P.r_stringZ(OldName);

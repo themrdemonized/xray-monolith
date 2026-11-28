@@ -118,9 +118,9 @@ struct spawn_and_prefetch_events
     xrSRWLock* prefetch_lock = nullptr;
 };
 
-u16	GetSpawnInfo(NET_Packet& P, u16& parent_id, shared_str& section)
+xr_object_id GetSpawnInfo(NET_Packet& P, xr_object_id& parent_id, shared_str& section)
 {
-    u16 dummy16, id;
+    u16 dummy16;
     P.r_begin(dummy16);
 
     shared_str s_name;
@@ -138,8 +138,16 @@ u16	GetSpawnInfo(NET_Packet& P, u16& parent_id, shared_str& section)
     P.r_vec3(o_Position);
     P.r_vec3(o_Angle);
     P.r_u16(RespawnTime);
-    P.r_u16(id);
-    P.r_u16(parent_id);
+    xr_object_id id = P.r_u16();
+    parent_id = P.r_u16();
+    P.r_u16(); // legacy phantom ID
+    const u16 flags = P.r_u16();
+    const u16 version = (flags & M_SPAWN_VERSION) ? P.r_u16() : 0;
+    if (version >= 129)
+    {
+        id = P.r_u32();
+        parent_id = P.r_u32();
+    }
 
     P.r_pos = 0;
     return id;
@@ -448,7 +456,7 @@ int CLevel::get_RPID(LPCSTR /**name/**/)
 
 bool g_bDebugEvents = false;
 
-void CLevel::cl_Process_Event(u16 dest, u16 type, NET_Packet& P)
+void CLevel::cl_Process_Event(xr_object_id dest, u16 type, NET_Packet& P)
 {
     // Msg("--- event[%d] for [%d]",type,dest);
     CObject* O = Objects.net_Find(dest);
@@ -479,7 +487,7 @@ void CLevel::cl_Process_Event(u16 dest, u16 type, NET_Packet& P)
     {
         // handle GE_DESTROY_REJECT here
         u32 pos = P.r_tell();
-        u16 id = P.r_u16();
+        xr_object_id id = P.r_object_id();
         P.r_seek(pos);
         bool ok = true;
         CObject* D = Objects.net_Find(id);
@@ -509,7 +517,7 @@ void CLevel::cl_Process_Event(u16 dest, u16 type, NET_Packet& P)
 
 //AVO: used by SPAWN_ANTIFREEZE (by alpet, edited by demonized)
 #ifdef SPAWN_ANTIFREEZE
-bool CLevel::PostponedSpawnFind(u16 id, const NET_Event& E) const
+bool CLevel::PostponedSpawnFind(xr_object_id id, const NET_Event& E) const
 {
     auto data = make_intrusive<ProcessNetPacket>();
     NET_Packet& P = data->P;
@@ -517,14 +525,14 @@ bool CLevel::PostponedSpawnFind(u16 id, const NET_Event& E) const
     return PostponedSpawnFind(id, P);
 }
 
-bool CLevel::PostponedSpawnFind(u16 id, NET_Packet& P) const
+bool CLevel::PostponedSpawnFind(xr_object_id id, NET_Packet& P) const
 {
-    u16 parent_id;
+    xr_object_id parent_id;
     shared_str section;
     return id == GetSpawnInfo(P, parent_id, section);
 }
 
-bool CLevel::PostponedSpawn(u16 id)
+bool CLevel::PostponedSpawn(xr_object_id id)
 {
     PROF_EVENT("ProcessGameEvents PostponedSpawn", PROF_CAT(GameLogic));
 
@@ -547,10 +555,10 @@ int CLevel::GetSpawnEventPriority(const NET_Event& e) const
         NET_Packet& P = data->P;
         e.implication(P);
 
-        u16 parent_id = 0;
+        xr_object_id parent_id = 0;
         shared_str section;
         GetSpawnInfo(P, parent_id, section);
-        if (parent_id < 0xFFFF)
+        if (parent_id != INVALID_OBJECT_ID)
             return 1;
 
         return 2;
@@ -678,16 +686,17 @@ void CLevel::ProcessSpawnEvents()
 	for (const auto& E : events_to_process)
 	{
 		auto data = make_intrusive<ProcessNetPacket>();
-		u16 ID, dest, type;
+		u16 ID, type;
+		xr_object_id dest;
 		NET_Packet& P = data->P;
 		ID = E.ID;
 		dest = E.destination;
 		type = E.type;
 		E.implication(P);
 
-		u16 parent_id;
+		xr_object_id parent_id;
 		shared_str section;
-		u16 obj_id = GetSpawnInfo(P, parent_id, section);
+		xr_object_id obj_id = GetSpawnInfo(P, parent_id, section);
 
 		// Parent left the level while this spawn waited, so the item would drop where the parent stood
 		if (parent_id != 0xffff)
@@ -782,7 +791,7 @@ void CLevel::ProcessGameEvents()
 		{
 			PROF_EVENT("ProcessGameEvents game_events queue", PROF_CAT(GameLogic));
 			u16 ID = it->ID;
-			u16 dest = it->destination;
+			xr_object_id dest = it->destination;
 			u16 type = it->type;
 
 			auto data = make_intrusive<ProcessGameEventsData>();
@@ -807,11 +816,11 @@ void CLevel::ProcessGameEvents()
 				{
 					PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
 
-					u16 parent_id;
+					xr_object_id parent_id;
 					shared_str section;
-					u16 obj_id = GetSpawnInfo(P, parent_id, section);
+					xr_object_id obj_id = GetSpawnInfo(P, parent_id, section);
 
-					static auto isValidToPrefetch = [](u16 parent_id, shared_str& section, u16 obj_id, NET_Packet& P) {
+					static auto isValidToPrefetch = [](xr_object_id parent_id, shared_str& section, xr_object_id obj_id, NET_Packet& P) {
 						if (pSettings->line_exist("spawn_antifreeze_ignore", section))
 						{
 							return false;
@@ -919,9 +928,9 @@ void CLevel::ProcessGameEvents()
 #ifdef SPAWN_ANTIFREEZE
 					if (spawn_antifreeze_debug)
 					{
-						u16 parent_id;
+						xr_object_id parent_id;
 						shared_str section;
-						u16 obj_id = GetSpawnInfo(P, parent_id, section);
+						xr_object_id obj_id = GetSpawnInfo(P, parent_id, section);
 						Msg("[ProcessGameEvents] M_SPAWN: section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
 					}
 #endif
@@ -943,7 +952,7 @@ void CLevel::ProcessGameEvents()
 					u8 Count = P.r_u8();
 					for (u8 i = 0; i < Count; i++)
 					{
-						u16 ID = P.r_u16();
+						xr_object_id ID = P.r_object_id();
 						Fvector NewPos, NewDir;
 						P.r_vec3(NewPos);
 						P.r_vec3(NewDir);

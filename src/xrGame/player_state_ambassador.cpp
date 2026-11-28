@@ -29,7 +29,7 @@ namespace award_system
 	}
 
 
-	void player_state_ambassador::OnWeapon_Fire(u16 sender, u16 sender_weapon_id)
+	void player_state_ambassador::OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
 	{
 		game_PlayerState* tmp_local_player = m_owner->get_local_player();
 

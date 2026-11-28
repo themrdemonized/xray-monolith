@@ -37,7 +37,7 @@ public:
 	IC const xr_vector<CAttachableItem*>& attached_objects() const;
 
 	CAttachableItem* attachedItem(CLASS_ID clsid) const;
-	CAttachableItem* attachedItem(u16 id) const;
+	CAttachableItem* attachedItem(xr_object_id id) const;
 	CAttachableItem* attachedItem(shared_str& section) const;
 };
 

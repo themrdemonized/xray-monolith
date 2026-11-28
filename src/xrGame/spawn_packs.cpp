@@ -21,7 +21,7 @@ namespace
 
 	const LPCSTR PACK_MASK = "*.spawn";
 	// Packet version whose layout peek_graph_vertex reads.
-	const u16 PEEKED_SPAWN_VERSION = 128;
+	const u16 PEEKED_SPAWN_VERSION = 129;
 	static_assert(SPAWN_VERSION == PEEKED_SPAWN_VERSION, "peek_graph_vertex mirrors Spawn_Read for version 128; update both");
 	static_assert(XRAI_CURRENT_VERSION == 10, "CGameGraphBuilder::readable_version lists the all.spawn layouts the pack readers walk; update it");
 
@@ -169,8 +169,14 @@ namespace
 			return u32(-1);
 		const u16 flags = packet.r_u16();
 		const u16 version = packet.r_u16();
-		if (!(flags & M_SPAWN_VERSION) || version != PEEKED_SPAWN_VERSION)
+		if (!(flags & M_SPAWN_VERSION) || (version != 128 && version != PEEKED_SPAWN_VERSION))
 			return u32(-1);
+		if (version >= 129)
+		{
+			if (!has_bytes(packet, 3 * sizeof(u32)))
+				return u32(-1);
+			packet.r_advance(3 * sizeof(u32)); // extended object, parent and phantom IDs
+		}
 		if (!has_bytes(packet, 2 * sizeof(u16) + sizeof(u16)))
 			return u32(-1);
 		packet.r_advance(2 * sizeof(u16)); // game type, script version

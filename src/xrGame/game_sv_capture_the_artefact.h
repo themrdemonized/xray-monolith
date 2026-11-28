@@ -27,7 +27,7 @@ private:
 		CSE_ALifeItemArtefact* artefact;
 		CSE_ActorMP* artefactOwner;
 		u32 freeArtefactTimeStart;
-		u16 last_activator_id;
+		xr_object_id last_activator_id;
 
 		u32 activationArtefactTimeStart;
 
@@ -37,7 +37,7 @@ private:
 		void SetArtefactRPoint(const RPoint& rpoint);
 		void OnPlayerAttachArtefact(CSE_ActorMP* newArtefactOwner);
 		void OnPlayerDetachArtefact(CSE_ActorMP* oldArtefactOwner);
-		void OnPlayerActivateArtefact(u16 eid_who);
+		void OnPlayerActivateArtefact(xr_object_id eid_who);
 		bool IsArtefactActivated();
 		void DeactivateArtefact();
 		CSE_ActorMP* GetArtefactOwner() const;
@@ -53,12 +53,12 @@ private:
 
 	struct SearchArtefactIdFunctor
 	{
-		bool operator()(const TeamPair& tr, u16 artefactId) const;
+		bool operator()(const TeamPair& tr, xr_object_id artefactId) const;
 	};
 
 	struct SearchOwnerIdFunctor
 	{
-		bool operator()(const TeamPair& tr, u16 actorId) const;
+		bool operator()(const TeamPair& tr, xr_object_id actorId) const;
 	};
 
 	typedef xr_map<ETeam, MyTeam> TeamsMap;
@@ -66,13 +66,13 @@ private:
 
 	//todo: transmit work with anomalies into other class...
 	//----------------------------------------------------
-	typedef std::pair<xr_string, u16> TNameGameIDAnomalyPair;
+	typedef std::pair<xr_string, xr_object_id> TNameGameIDAnomalyPair;
 	typedef xr_vector<TNameGameIDAnomalyPair> TAnomaliesVector;
 
 	typedef std::pair<TAnomaliesVector, u8> TAnomalyStartedPair;
 	typedef xr_vector<TAnomalyStartedPair> TAnomalySet;
 
-	typedef std::pair<u16, u8> TGIDCPair; //GameIDCountPair
+	typedef std::pair<xr_object_id, u8> TGIDCPair; //GameIDCountPair
 	typedef xr_multimap<xr_string, TGIDCPair> TMultiMap;
 
 	typedef xr_map<ClientID, int> TGameIDToBoughtFlag;
@@ -117,7 +117,7 @@ private:
 	void CheckAnomalyUpdate(u32 current_time);
 	void CheckForWarmap(u32 current_time);
 
-	u16 GetMinUsedAnomalyID(LPCSTR zone_name);
+	xr_object_id GetMinUsedAnomalyID(LPCSTR zone_name);
 	//----------------------------------------------------
 
 	void LoadTeamData(ETeam eteam, const shared_str& caSection);
@@ -167,8 +167,8 @@ private:
 	BOOL OnTouchItem(CSE_ActorMP* actor, CSE_Abstract* item);
 	void OnDetachItem(CSE_ActorMP* actor, CSE_Abstract* item);
 
-	void OnObjectEnterTeamBase(u16 id, u16 zone_team);
-	void OnObjectLeaveTeamBase(u16 id, u16 zone_team);
+	void OnObjectEnterTeamBase(xr_object_id id, u16 zone_team);
+	void OnObjectLeaveTeamBase(xr_object_id id, u16 zone_team);
 
 	/// Moves and prepears all player for new round (invokes 
 	/// PrepareActorForNewRound, MoveActorToPoint.
@@ -230,7 +230,7 @@ public:
 	virtual LPCSTR type_name() const;
 	virtual void Create(shared_str& options);
 	virtual void OnPlayerConnect(ClientID id_who);
-	virtual void OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID);
+	virtual void OnPlayerDisconnect(ClientID id_who, LPSTR Name, xr_object_id GameID);
 	virtual void OnPlayerConnectFinished(ClientID id_who);
 	virtual void OnPlayerHitted(NET_Packet P);
 
@@ -243,9 +243,9 @@ public:
 	virtual void OnRoundEnd();
 
 	virtual BOOL OnPreCreate(CSE_Abstract* E);
-	virtual void OnCreate(u16 eid_who);
-	virtual void OnPostCreate(u16 id_who);
-	virtual void OnDestroyObject(u16 eid_who);
+	virtual void OnCreate(xr_object_id eid_who);
+	virtual void OnPostCreate(xr_object_id id_who);
+	virtual void OnDestroyObject(xr_object_id eid_who);
 
 	virtual void Update();
 
@@ -258,12 +258,12 @@ public:
 	virtual void OnPlayerKillPlayer(game_PlayerState* ps_killer, game_PlayerState* ps_killed, KILL_TYPE KillType,
 	                                SPECIAL_KILL_TYPE SpecialKillType, CSE_Abstract* pWeaponA);
 
-	virtual void OnPlayerHitPlayer(u16 id_hitter, u16 id_hitted, NET_Packet& P);
+	virtual void OnPlayerHitPlayer(xr_object_id id_hitter, xr_object_id id_hitted, NET_Packet& P);
 	virtual void OnPlayerHitPlayer_Case(game_PlayerState* ps_hitter, game_PlayerState* ps_hitted, SHit* pHitS);
 
-	virtual BOOL OnTouch(u16 eid_who, u16 eid_target, BOOL bForced = FALSE); // TRUE=allow ownership, FALSE=denied
-	virtual void OnDetach(u16 eid_who, u16 eid_target);
-	virtual BOOL OnActivate(u16 eid_who, u16 eid_target);
+	virtual BOOL OnTouch(xr_object_id eid_who, xr_object_id eid_target, BOOL bForced = FALSE); // TRUE=allow ownership, FALSE=denied
+	virtual void OnDetach(xr_object_id eid_who, xr_object_id eid_target);
+	virtual BOOL OnActivate(xr_object_id eid_who, xr_object_id eid_target);
 	virtual void OnEvent(NET_Packet& tNetPacket, u16 type, u32 time, ClientID sender);
 	virtual void RespawnPlayer(ClientID id_who, bool NoSpectator);
 	virtual void OnPlayerBuySpawn(ClientID sender);

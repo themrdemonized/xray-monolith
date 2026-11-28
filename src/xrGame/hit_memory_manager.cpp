@@ -82,7 +82,7 @@ void CHitMemoryManager::Load(LPCSTR section)
 void CHitMemoryManager::reinit()
 {
 	m_hits = 0;
-	m_last_hit_object_id = ALife::_OBJECT_ID(-1);
+	m_last_hit_object_id = INVALID_OBJECT_ID;
 	m_last_hit_time = 0;
 }
 
@@ -256,7 +256,7 @@ void CHitMemoryManager::remove_links(CObject* object)
 {
 	if (m_last_hit_object_id == object->ID())
 	{
-		m_last_hit_object_id = ALife::_OBJECT_ID(-1);
+		m_last_hit_object_id = INVALID_OBJECT_ID;
 		m_last_hit_time = 0;
 	}
 
@@ -293,7 +293,7 @@ void CHitMemoryManager::save(NET_Packet& packet) const
 	for (; I != E; ++I)
 	{
 		VERIFY((*I).m_object);
-		packet.w_u16((*I).m_object->ID());
+		packet.w_object_id((*I).m_object->ID());
 		// object params
 		packet.w_u32((*I).m_object_params.m_level_vertex_id);
 		packet.w_vec3((*I).m_object_params.m_position);
@@ -338,7 +338,7 @@ void CHitMemoryManager::load(IReader& packet)
 	for (int i = 0; i < count; ++i)
 	{
 		CDelayedHitObject delayed_object;
-		delayed_object.m_object_id = packet.r_u16();
+		delayed_object.m_object_id = packet.r_object_id();
 
 		CHitObject& object = delayed_object.m_hit_object;
 		object.m_object = smart_cast<CEntityAlive*>(Level().Objects.net_Find(delayed_object.m_object_id));

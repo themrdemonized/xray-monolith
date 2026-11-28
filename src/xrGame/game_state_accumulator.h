@@ -26,32 +26,32 @@ namespace award_system
 		void init_player(game_PlayerState* local_player);
 		void init_bone_groups(CActor* first_spawned_actor);
 
-		u16 get_object_id(u16 item_object_id);
+		u16 get_object_id(xr_object_id item_object_id);
 		u16 get_object_id(CObject const* obj);
 		bool is_item_in_group(u16 item_id, ammunition_group::enum_group_id gid);
 		bool is_bone_in_group(u16 bone_id, bone_group::enum_group_id gid);
 		u16 get_armor_of_player(game_PlayerState* player);
 		u16 get_active_weapon_of_player(game_PlayerState* player);
 		CWeapon* get_active_weapon(game_PlayerState* player);
-		CActor* get_players_actor(u16 game_id);
+		CActor* get_players_actor(xr_object_id game_id);
 		game_PlayerState* get_local_player() const { return m_local_player; };
 		hits_store& get_hits_store() { return m_hits; };
 		kills_store& get_kills_store() { return m_kills; };
-		bool is_enemies(u16 left_pid, u16 right_pid) const;
+		bool is_enemies(xr_object_id left_pid, xr_object_id right_pid) const;
 		bool is_enemies(game_PlayerState const* left_player, game_PlayerState const* right_player) const;
 
 
 		void reset_player_game();
 
-		virtual void OnWeapon_Fire(u16 sender, u16 sender_weapon_id);
-		virtual void OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position, const Fvector& direction);
+		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
+		virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction);
 		virtual void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon, u16 const bone);
 		virtual void OnArtefactSpawned();
 		virtual void OnPlayerTakeArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerDropArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerBringArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerSpawned(game_PlayerState const* ps);
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 		virtual void OnPlayerChangeTeam(s8 team);
 		virtual void OnPlayerRankChanged();

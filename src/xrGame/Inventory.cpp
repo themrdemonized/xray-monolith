@@ -351,7 +351,7 @@ bool CInventory::Slot(u16 slot_id, PIItem pIItem, bool bNotActivate, bool strict
 
 	if (!IsGameTypeSingle())
 	{
-		u16 real_parent = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
+		xr_object_id real_parent = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
 		if (GetOwner()->object_id() != real_parent)
 		{
 			Msg("! WARNING: CL: actor [%d] tries to place to slot not own item [%d], that has parent [%d]",
@@ -401,7 +401,7 @@ bool CInventory::Slot(u16 slot_id, PIItem pIItem, bool bNotActivate, bool strict
 		}
 		else
 		{
-			u16 real_parent = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
+			xr_object_id real_parent = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
 			R_ASSERT2(GetOwner()->object_id() == real_parent,
 			          make_string("! ERROR: CL: actor [%d] doesn't contain [%d], real parent is [%d]",
 				          GetOwner()->object_id(), pIItem->object_id(), real_parent).c_str()
@@ -505,7 +505,7 @@ bool CInventory::Ruck(PIItem pIItem, bool strict_placement)
 
 	if (!IsGameTypeSingle())
 	{
-		u16 real_parent = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
+		xr_object_id real_parent = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
 		if (GetOwner()->object_id() != real_parent)
 		{
 			Msg("! WARNING: CL: actor [%d] tries to place to ruck not own item [%d], that has parent [%d]",
@@ -532,8 +532,8 @@ bool CInventory::Ruck(PIItem pIItem, bool strict_placement)
 
 		if (!IsGameTypeSingle())
 		{
-			u16 item_parent_id = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
-			u16 inventory_owner_id = GetOwner()->object_id();
+			xr_object_id item_parent_id = pIItem->object().H_Parent() ? pIItem->object().H_Parent()->ID() : u16(-1);
+			xr_object_id inventory_owner_id = GetOwner()->object_id();
 			R_ASSERT2(item_parent_id == inventory_owner_id,
 			          make_string(
 				          "! ERROR: CL: Actor[%d] tries to place to ruck not own item [%d], real item owner is [%d]",
@@ -939,7 +939,7 @@ void CInventory::UpdateDropItem(PIItem pIItem)
 		{
 			NET_Packet P;
 			pIItem->object().u_EventGen(P, GE_OWNERSHIP_REJECT, pIItem->object().H_Parent()->ID());
-			P.w_u16(u16(pIItem->object().ID()));
+			P.w_object_id(xr_object_id(pIItem->object().ID()));
 			pIItem->object().u_EventSend(P);
 		}
 	} // dropManual
@@ -1008,7 +1008,7 @@ PIItem CInventory::Get(CLASS_ID cls_id, bool bSearchRuck) const
 	return NULL;
 }
 
-PIItem CInventory::Get(const u16 id, bool bSearchRuck) const
+PIItem CInventory::Get(const xr_object_id id, bool bSearchRuck) const
 {
 	const TIItemContainer& list = bSearchRuck ? m_ruck : m_belt;
 
@@ -1190,7 +1190,7 @@ bool CInventory::ClientEat(PIItem pIItem)
 
 	NET_Packet P;
 	CGameObject::u_EventGen(P, GEG_PLAYER_ITEM_EAT, pIItem->parent_id());
-	P.w_u16(pIItem->object().ID());
+	P.w_object_id(pIItem->object().ID());
 	CGameObject::u_EventSend(P);
 	return true;
 }
@@ -1301,7 +1301,7 @@ CInventoryItem* CInventory::GetItemFromInventory(LPCSTR caItemName)
 	return (0);
 }
 
-CInventoryItem* CInventory::GetItemFromInventory(u16 id)
+CInventoryItem* CInventory::GetItemFromInventory(xr_object_id id)
 {
 	TIItemContainer& l_list = m_all;
 

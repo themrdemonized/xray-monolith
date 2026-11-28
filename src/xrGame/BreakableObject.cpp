@@ -248,7 +248,7 @@ void CBreakableObject::SendDestroy()
 }
 
 
-void CBreakableObject::CollisionHit(u16 source_id, u16 bone_id, float c_damage, const Fvector& dir, Fvector& pos)
+void CBreakableObject::CollisionHit(xr_object_id source_id, u16 bone_id, float c_damage, const Fvector& dir, Fvector& pos)
 {
 	VERIFY(source_id == u16(-1));
 	VERIFY(bone_id == u16(-1));

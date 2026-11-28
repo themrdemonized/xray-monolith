@@ -627,8 +627,8 @@ void CExplosive::OnEvent(NET_Packet& P, u16 type)
 				break;
 
 			Fvector pos, normal;
-			u16 parent_id;
-			P.r_u16(parent_id);
+			xr_object_id parent_id;
+			P.r_object_id(parent_id);
 			P.r_vec3(pos);
 			P.r_vec3(normal);
 
@@ -662,7 +662,7 @@ void CExplosive::GenExplodeEvent(const Fvector& pos, const Fvector& normal)
 
 	NET_Packet P;
 	cast_game_object()->u_EventGen(P, GE_GRENADE_EXPLODE, cast_game_object()->ID());
-	P.w_u16(Initiator());
+	P.w_object_id(Initiator());
 	P.w_vec3(pos);
 	P.w_vec3(normal);
 	cast_game_object()->u_EventSend(P);
@@ -766,8 +766,8 @@ void CExplosive::ExplodeWaveProcessObject(collide::rq_results& storage, CPhysics
 		NET_Packet P;
 		SHit HS;
 		HS.GenHeader(GE_HIT, l_pGO->ID()); //		cast_game_object()->u_EventGen		(P,GE_HIT,l_pGO->ID());
-		HS.whoID = Initiator(); //		P.w_u16			(Initiator());
-		HS.weaponID = cast_game_object()->ID(); //		P.w_u16			(cast_game_object()->ID());
+		HS.whoID = Initiator(); //		P.w_object_id(Initiator());
+		HS.weaponID = cast_game_object()->ID(); //		P.w_object_id(cast_game_object()->ID());
 		HS.dir = l_dir; //		P.w_dir			(l_dir);
 		HS.power = l_hit; //		P.w_float		(l_hit);
 		HS.p_in_bone_space = l_goPos; //		P.w_vec3		(l_goPos);
@@ -844,9 +844,9 @@ void CExplosive::net_Relcase(CObject* O)
 	}
 }
 
-u16 CExplosive::Initiator()
+xr_object_id CExplosive::Initiator()
 {
-	u16 initiator = CurrentParentID();
+	xr_object_id initiator = CurrentParentID();
 	if (initiator == u16(-1))initiator = cast_game_object()->ID();
 	return initiator;
 }

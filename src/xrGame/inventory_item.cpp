@@ -261,8 +261,8 @@ void CInventoryItem::OnEvent(NET_Packet& P, u16 type)
 	{
 	case GE_ADDON_ATTACH:
 		{
-			u16 ItemID;
-			P.r_u16(ItemID);
+			xr_object_id ItemID;
+			P.r_object_id(ItemID);
 			CInventoryItem* ItemToAttach = smart_cast<CInventoryItem*>(Level().Objects.net_Find(ItemID));
 			if (!ItemToAttach) break;
 			Attach(ItemToAttach, true);
@@ -316,13 +316,13 @@ bool CInventoryItem::Detach(const char* item_section_name, bool b_spawn_item)
 		D->ID = 0xffff;
 		if (GameID() == eGameIDSingle)
 		{
-			D->ID_Parent = u16(object().H_Parent()->ID());
+			D->ID_Parent = object().H_Parent()->ID();
 		}
 		else // i'm not sure this is right
 		{
 			// but it is simpliest way to avoid exception in MP BuyWnd... [Satan]
 			if (object().H_Parent())
-				D->ID_Parent = u16(object().H_Parent()->ID());
+				D->ID_Parent = object().H_Parent()->ID();
 			else
 				D->ID_Parent = 0xffff;
 		}
@@ -1521,12 +1521,12 @@ BOOL CInventoryItem::IsInvalid() const
 	return object().getDestroy() || GetDropManual();
 }
 
-u16 CInventoryItem::object_id() const
+xr_object_id CInventoryItem::object_id() const
 {
 	return object().ID();
 }
 
-u16 CInventoryItem::parent_id() const
+xr_object_id CInventoryItem::parent_id() const
 {
 	return (object().H_Parent()) ? object().H_Parent()->ID() : u16(-1);
 }

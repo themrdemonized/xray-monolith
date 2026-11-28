@@ -38,8 +38,8 @@ private:
 	bool haveGotUpdate;
 	//bool sendedSpawnMe;
 
-	u16 greenArtefactOwner; //GameID, if 0, then no body took the artefact
-	u16 blueArtefactOwner;
+	xr_object_id greenArtefactOwner; //GameID, if 0, then no body took the artefact
+	xr_object_id blueArtefactOwner;
 
 	const shared_str& GetLocalPlayerTeamSection() const;
 	ETeam GetLocalPlayerTeam() const;
@@ -64,7 +64,7 @@ private:
 	void LoadSndMessages();
 	void OnPlayerEnterBase();
 	void OnPlayerLeaveBase();
-	void SetInvinciblePlayer(u16 const gameId, bool const invincible);
+	void SetInvinciblePlayer(xr_object_id const gameId, bool const invincible);
 	void SpawnMe();
 
 	void PlayCapturedTheArtefact(game_PlayerState const* capturer);
@@ -151,14 +151,14 @@ public:
 
 	virtual void OnSwitchPhase(u32 old_phase, u32 new_phase);
 	virtual void OnGameRoundStarted();
-	u16 GetGreenArtefactOwnerID() const;
-	u16 GetBlueArtefactOwnerID() const;
+	xr_object_id GetGreenArtefactOwnerID() const;
+	xr_object_id GetBlueArtefactOwnerID() const;
 
 	Fvector const& GetGreenArtefactRPoint() const;
 	Fvector const& GetBlueArtefactRPoint() const;
 	float GetBaseRadius() const;
-	u16 GetGreenArtefactID() const;
-	u16 GetBlueArtefactID() const;
+	xr_object_id GetGreenArtefactID() const;
+	xr_object_id GetBlueArtefactID() const;
 	bool CanActivateArtefact() const;
 
 	bool InWarmUp() const;

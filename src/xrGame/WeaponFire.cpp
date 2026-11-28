@@ -168,8 +168,8 @@ void CWeapon::FireBullet(const Fvector& pos,
 	const Fvector& shot_dir,
 	float fire_disp,
 	const CCartridge& cartridge,
-	u16 parent_id,
-	u16 weapon_id,
+	xr_object_id parent_id,
+	xr_object_id weapon_id,
 	bool send_hit, int iShotNum)
 {
 	CShootingObject::FireBullet(pos, shot_dir, fire_disp, cartridge, parent_id, weapon_id, send_hit, iShotNum);

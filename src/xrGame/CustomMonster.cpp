@@ -62,7 +62,7 @@
 #include "ai/stalker/ai_stalker.h"
 #endif
 
-void SetActorVisibility(u16 who, float value);
+void SetActorVisibility(xr_object_id who, float value);
 extern int g_AI_inactive_time;
 
 #ifndef MASTER_GOLD

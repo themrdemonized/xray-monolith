@@ -21,7 +21,7 @@ namespace award_system
 		virtual u32 const get_u32_param();
 		virtual float const get_float_param() { return m_killer_victim_angle_cos; };
 		virtual void reset_game();
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 	protected:
 		float m_killer_victim_angle_cos;

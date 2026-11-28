@@ -322,7 +322,7 @@ private:
 	void AddElementRecursive(CPhysicsElement* root_e, u16 id, Fmatrix global_parent, u16 element_number,
 	                         bool* vis_check);
 	void PlaceBindToElFormsRecursive(Fmatrix parent, u16 id, u16 element, Flags64& mask);
-	void BonesBindCalculate(u16 id_from = 0);
+	void BonesBindCalculate(xr_object_id id_from = 0);
 	void BonesBindCalculateRecursive(Fmatrix parent, u16 id);
 	void ZeroCallbacksRecursive(u16 id);
 	void SetCallbacksRecursive(u16 id, u16 element);

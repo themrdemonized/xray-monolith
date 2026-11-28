@@ -24,7 +24,7 @@ protected:
 	u32 m_dwArtefactRemoveTime;
 
 	u16 m_ArtefactsSpawnedTotal;
-	u16 m_dwArtefactID;
+	xr_object_id m_dwArtefactID;
 
 	ARTEFACT_STATE m_eAState;
 	bool m_bArtefactWasTaken;
@@ -35,8 +35,8 @@ protected:
 	//.	u8								m_LastRespawnPointID;
 	CRandom ArtefactChooserRandom;
 
-	u16 artefactBearerID; //ah,ZoneMap
-	u16 m_iAfBearerMenaceID;
+	xr_object_id artefactBearerID; //ah,ZoneMap
+	xr_object_id m_iAfBearerMenaceID;
 	u8 teamInPossession; //ah,ZoneMap
 
 	bool bNoLostMessage;
@@ -80,7 +80,7 @@ public:
 	virtual bool OnKillResult(KILL_RES KillResult, game_PlayerState* pKiller, game_PlayerState* pVictim);
 	virtual void OnGiveBonus(KILL_RES KillResult, game_PlayerState* pKiller, game_PlayerState* pVictim,
 	                         KILL_TYPE KillType, SPECIAL_KILL_TYPE SpecialKillType, CSE_Abstract* pWeaponA);
-	virtual void OnPlayerHitPlayer(u16 id_hitter, u16 id_hitted, NET_Packet& P);
+	virtual void OnPlayerHitPlayer(xr_object_id id_hitter, xr_object_id id_hitted, NET_Packet& P);
 	virtual void OnPlayerHitPlayer_Case(game_PlayerState* ps_hitter, game_PlayerState* ps_hitted, SHit* pHitS);
 	virtual void OnPlayerKillPlayer(game_PlayerState* ps_killer, game_PlayerState* ps_killed, KILL_TYPE KillType,
 	                                SPECIAL_KILL_TYPE SpecialKillType, CSE_Abstract* pWeaponA);
@@ -110,14 +110,14 @@ public:
 
 	virtual char* GetAnomalySetBaseName() { return "artefacthunt_game_anomaly_sets"; };
 
-	virtual void OnObjectEnterTeamBase(u16 id, u16 zone_team);
-	virtual void OnObjectLeaveTeamBase(u16 id, u16 zone_team);
+	virtual void OnObjectEnterTeamBase(xr_object_id id, u16 zone_team);
+	virtual void OnObjectLeaveTeamBase(xr_object_id id, u16 zone_team);
 
 	void OnArtefactOnBase(ClientID id_who);
 
-	virtual BOOL OnTouch(u16 eid_who, u16 eid_what, BOOL bForced = FALSE);
-	virtual void OnDetach(u16 eid_who, u16 eid_what);
-	virtual void OnCreate(u16 id_who);
+	virtual BOOL OnTouch(xr_object_id eid_who, xr_object_id eid_what, BOOL bForced = FALSE);
+	virtual void OnDetach(xr_object_id eid_who, xr_object_id eid_what);
+	virtual void OnCreate(xr_object_id id_who);
 
 
 	virtual void Update();

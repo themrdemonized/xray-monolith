@@ -18,7 +18,7 @@ namespace award_system
 		delete_data(m_events_store);
 	}
 
-	void rewarding_event_handlers::OnWeapon_Fire(u16 sender, u16 sender_weapon_id)
+	void rewarding_event_handlers::OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
 	{
 		for (handlers_store_t::iterator i = m_events_store.begin(),
 		                                ie = m_events_store.end(); i != ie; ++i)
@@ -33,7 +33,7 @@ namespace award_system
 			m_null_hanlder->OnWeapon_Fire(sender, sender_weapon_id);
 	}
 
-	void rewarding_event_handlers::OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position,
+	void rewarding_event_handlers::OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position,
 	                                             const Fvector& direction)
 	{
 		for (handlers_store_t::iterator i = m_events_store.begin(),
@@ -140,7 +140,7 @@ namespace award_system
 			m_null_hanlder->OnPlayerSpawned(ps);
 	}
 
-	void rewarding_event_handlers::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	void rewarding_event_handlers::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                              std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		for (handlers_store_t::iterator i = m_events_store.begin(),

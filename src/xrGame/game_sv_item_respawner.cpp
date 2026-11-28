@@ -29,7 +29,7 @@ item_respawn_manager::spawn_item::spawn_item(spawn_item const& clone)
 	last_spawn_time = clone.last_spawn_time;
 }
 
-bool item_respawn_manager::search_by_id_predicate::operator()(spawn_item const& left, u16 right) const
+bool item_respawn_manager::search_by_id_predicate::operator()(spawn_item const& left, xr_object_id right) const
 {
 	if (left.last_game_id == right)
 		return true;
@@ -287,7 +287,7 @@ void item_respawn_manager::add_new_rpoint(shared_str profile_sect, RPoint const&
 	}
 }
 
-void item_respawn_manager::check_to_delete(u16 item_id)
+void item_respawn_manager::check_to_delete(xr_object_id item_id)
 {
 	respawn_iter temp_iter = std::find_if(m_respawns.begin(), m_respawns.end(),
 		[item_id](const spawn_item& left) { return search_by_id_predicate{}(left, item_id); });
@@ -297,7 +297,7 @@ void item_respawn_manager::check_to_delete(u16 item_id)
 		temp_iter->last_spawn_time = Level().timeServer();
 	}
 
-	xr_set<u16>::iterator temp_li_iter = level_items_respawn.find(item_id);
+	xr_set<xr_object_id>::iterator temp_li_iter = level_items_respawn.find(item_id);
 	if (temp_li_iter != level_items_respawn.end())
 	{
 		level_items_respawn.erase(temp_li_iter);
@@ -329,7 +329,7 @@ void item_respawn_manager::respawn_all_items()
 	}
 }
 
-u16 item_respawn_manager::respawn_item(CSE_Abstract* item_object)
+xr_object_id item_respawn_manager::respawn_item(CSE_Abstract* item_object)
 {
 	R_ASSERT(item_object);
 	spawn_packet_store.write_start();
@@ -348,8 +348,8 @@ u16 item_respawn_manager::respawn_item(CSE_Abstract* item_object)
 
 void item_respawn_manager::clear_level_items()
 {
-	xr_set<u16>::iterator ie = level_items_respawn.end();
-	for (xr_set<u16>::iterator i = level_items_respawn.begin(); i != ie; ++i)
+	xr_set<xr_object_id>::iterator ie = level_items_respawn.end();
+	for (xr_set<xr_object_id>::iterator i = level_items_respawn.begin(); i != ie; ++i)
 	{
 		CSE_Abstract* entity = m_server->ID_to_entity(*i);
 		if (!entity)

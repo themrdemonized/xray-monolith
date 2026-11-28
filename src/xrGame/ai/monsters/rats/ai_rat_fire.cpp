@@ -42,13 +42,13 @@ void CAI_Rat::Exec_Action(float /**dt/**/)
 					VERIFY(entity_alive);
 
 					//					entity_alive->Hit(m_fHitPower,tDirection,this,0,position_in_bone_space,0);
-					u16 id_to = entity_alive->ID();
-					u16 id_from = ID();
+					xr_object_id id_to = entity_alive->ID();
+					xr_object_id id_from = ID();
 					NET_Packet l_P;
 					SHit HS;
 					HS.GenHeader(GE_HIT, id_to); //					u_EventGen	(l_P,GE_HIT, id_to);
-					HS.whoID = (id_from); //					l_P.w_u16	(id_from);
-					HS.weaponID = (id_from); //					l_P.w_u16	(id_from);
+					HS.whoID = (id_from); //					l_P.w_object_id(id_from);
+					HS.weaponID = (id_from); //					l_P.w_object_id(id_from);
 					HS.dir = (tDirection); //					l_P.w_dir	(tDirection);
 					HS.power = (m_fHitPower); //					l_P.w_float	(m_fHitPower);
 					HS.boneID = (0); //					l_P.w_s16	(0);

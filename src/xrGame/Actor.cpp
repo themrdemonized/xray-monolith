@@ -2089,7 +2089,7 @@ void CActor::shedule_Update(u32 DT)
 	Check_for_AutoPickUp();
 };
 
-void SetActorVisibility(u16 who_id, float value)
+void SetActorVisibility(xr_object_id who_id, float value)
 {
     if (!IsGameTypeSingle())
         return;
@@ -2151,7 +2151,7 @@ void CActor::SetVisibilityValue(float value)
     m_visibility_tgt = value;
 }
 
-void CActor::SetVisibilityFromObject(u16 who_id, float value)
+void CActor::SetVisibilityFromObject(xr_object_id who_id, float value)
 {
     clamp(value, 0.f, 1.f);
 

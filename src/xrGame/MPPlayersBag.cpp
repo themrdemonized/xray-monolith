@@ -18,12 +18,12 @@ CMPPlayersBag::~CMPPlayersBag()
 void CMPPlayersBag::OnEvent(NET_Packet& P, u16 type)
 {
 	CInventoryItemObject::OnEvent(P, type);
-	u16 id;
+	xr_object_id id;
 	switch (type)
 	{
 	case GE_OWNERSHIP_TAKE:
 		{
-			P.r_u16(id);
+			P.r_object_id(id);
 			CObject* O = Level().Objects.net_Find(id);
 			CInventoryItem* pIItem = smart_cast<CInventoryItem*>(O);
 			R_ASSERT(pIItem->m_pInventory==NULL);
@@ -38,7 +38,7 @@ void CMPPlayersBag::OnEvent(NET_Packet& P, u16 type)
 		break;
 	case GE_OWNERSHIP_REJECT:
 		{
-			P.r_u16(id);
+			P.r_object_id(id);
 			CObject* O = Level().Objects.net_Find(id);
 
 #ifdef MP_LOGGING

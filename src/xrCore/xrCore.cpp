@@ -6,6 +6,7 @@
 #include <mmsystem.h>
 #include <objbase.h>
 #include "xrCore.h"
+#include "NET_utils.h"
 
 #pragma comment(lib,"winmm.lib")
 
@@ -129,6 +130,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 		cmdlineTxt.close();
 
 		xrParams::LoadParams();
+		g_extended_object_ids = strstr(Params, "-extended_object_ids") != nullptr;
 	}
 	if (init_fs)
 	{

@@ -27,9 +27,9 @@ namespace award_system
 		return u32(acosf(m_killer_victim_angle_cos) * (180.f / PI));
 	}
 
-	void killer_victim_angle::OnPlayerKilled(u16 killer_id,
-	                                         u16 target_id,
-	                                         u16 weapon_id,
+	void killer_victim_angle::OnPlayerKilled(xr_object_id killer_id,
+	                                         xr_object_id target_id,
+	                                         xr_object_id weapon_id,
 	                                         std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		game_PlayerState* tmp_local_player = m_owner->get_local_player();

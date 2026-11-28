@@ -300,8 +300,8 @@ public:
 		return (*m_object);
 	}
 
-	u16 object_id() const;
-	u16 parent_id() const;
+	xr_object_id object_id() const;
+	xr_object_id parent_id() const;
 
 	virtual void on_activate_physic_shell()
 	{

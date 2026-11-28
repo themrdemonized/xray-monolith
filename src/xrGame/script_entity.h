@@ -26,13 +26,13 @@ class CScriptEntity
 public:
 	struct CSavedSound
 	{
-		u16 m_game_object_id;
+		xr_object_id m_game_object_id;
 		int m_sound_type;
 		Fvector m_position;
 		float m_sound_power;
 
 		IC CSavedSound(
-			u16 game_object_id,
+			xr_object_id game_object_id,
 			int sound_type,
 			const Fvector& position,
 			float sound_power

@@ -21,9 +21,9 @@ extern u32 C_ON_FRIEND;
 
 struct FindVisObjByObject
 {
-	u16 id;
+	xr_object_id id;
 
-	FindVisObjByObject(u16 _id): id(_id)
+	FindVisObjByObject(xr_object_id _id): id(_id)
 	{
 	}
 

@@ -99,7 +99,7 @@ public:
 
 	virtual void shedule_Update(u32 dt);
 
-	void u_EventGen(NET_Packet& P, u16 type, u16 dest);
+	void u_EventGen(NET_Packet& P, u16 type, xr_object_id dest);
 	void u_EventSend(NET_Packet& P);
 
 	virtual void ChatSay(LPCSTR phrase, bool bAll)
@@ -174,7 +174,7 @@ public:
 	virtual void OnPlayerVoted(game_PlayerState* ps)
 	{
 	};
-	virtual void SendPickUpEvent(u16 ID_who, u16 ID_what);
+	virtual void SendPickUpEvent(xr_object_id ID_who, xr_object_id ID_what);
 
 	virtual bool IsPlayerInTeam(game_PlayerState* ps, ETeam team) { return ps->team == team; };
 	virtual void OnConnected();

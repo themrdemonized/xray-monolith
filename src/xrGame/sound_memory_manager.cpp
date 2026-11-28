@@ -426,7 +426,7 @@ void CSoundMemoryManager::save(NET_Packet& packet) const
 	SOUNDS::const_iterator E = objects().end();
 	for (; I != E; ++I)
 	{
-		packet.w_u16((*I).m_object ? (*I).m_object->ID() : ALife::_OBJECT_ID(-1));
+		packet.w_object_id((*I).m_object ? (*I).m_object->ID() : INVALID_OBJECT_ID);
 		// object params
 		packet.w_u32((*I).m_object_params.m_level_vertex_id);
 		packet.w_vec3((*I).m_object_params.m_position);
@@ -470,10 +470,10 @@ void CSoundMemoryManager::load(IReader& packet)
 	for (int i = 0; i < count; ++i)
 	{
 		CDelayedSoundObject delayed_object;
-		delayed_object.m_object_id = packet.r_u16();
+		delayed_object.m_object_id = packet.r_object_id();
 
 		CSoundObject& object = delayed_object.m_sound_object;
-		if (delayed_object.m_object_id != ALife::_OBJECT_ID(-1))
+		if (delayed_object.m_object_id != INVALID_OBJECT_ID)
 			object.m_object = smart_cast<CGameObject*>(Level().Objects.net_Find(delayed_object.m_object_id));
 		else
 			object.m_object = 0;
@@ -514,7 +514,7 @@ void CSoundMemoryManager::load(IReader& packet)
 		object.m_sound_type = (ESoundTypes)packet.r_u32();
 		object.m_power = packet.r_float();
 
-		if (object.m_object || (delayed_object.m_object_id == ALife::_OBJECT_ID(-1)))
+		if (object.m_object || (delayed_object.m_object_id == INVALID_OBJECT_ID))
 		{
 			add(object, true);
 			continue;

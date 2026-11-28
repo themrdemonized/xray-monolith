@@ -31,7 +31,7 @@
 #include "HUDManager.h"
 //#include "CustomMonster.h"
 
-CMapLocation::CMapLocation(LPCSTR type, u16 object_id)
+CMapLocation::CMapLocation(LPCSTR type, xr_object_id object_id)
 {
 	m_flags.zero();
 
@@ -727,7 +727,7 @@ CMapSpot* CMapLocation::GetSpotBorder(CMapSpot* sp)
 }
 
 
-CRelationMapLocation::CRelationMapLocation(const shared_str& type, u16 object_id, u16 pInvOwnerActorID)
+CRelationMapLocation::CRelationMapLocation(const shared_str& type, xr_object_id object_id, xr_object_id pInvOwnerActorID)
 	: CMapLocation(*type, object_id), m_last_relation()
 {
 	m_curr_spot_name = type;

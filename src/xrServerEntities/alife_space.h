@@ -11,7 +11,9 @@
 //#include "../xrcore/_std_extensions.h"
 
 // ALife objects, events and tasks
-#define ALIFE_VERSION				0x0006
+// Version 8 fixes client-save payloads to 32-bit object IDs in both network modes.
+#define ALIFE_VERSION				0x0008
+#define ALIFE_SAVE_MAGIC             u32(0xfffffffe)
 #define ALIFE_CHUNK_DATA			0x0000
 #define SPAWN_CHUNK_DATA			0x0001
 #define OBJECT_CHUNK_DATA			0x0002
@@ -36,7 +38,7 @@ class CGameGraph;
 namespace ALife
 {
 	typedef u64 _CLASS_ID; // Class ID
-	typedef u16 _OBJECT_ID; // Object ID
+	typedef xr_object_id _OBJECT_ID; // Runtime object ID; 0xffff remains invalid for Lua.
 	typedef u64 _TIME_ID; // Time  ID
 	typedef u32 _EVENT_ID; // Event ID
 	typedef u32 _TASK_ID; // Event ID

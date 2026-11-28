@@ -96,7 +96,7 @@ void CALifeSimulatorBase::reload(LPCSTR section)
 }
 
 CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& position, u32 level_vertex_id,
-                                              GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration)
+                                              GameGraph::_GRAPH_ID game_vertex_id, xr_object_id parent_id, bool registration)
 {
 	CSE_Abstract* abstract = F_entity_Create(section);
 	R_ASSERT3(abstract, "Cannot find item with section", section);
@@ -119,7 +119,8 @@ CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& pos
 	if (abstract->ID < 10)
 		xr_strcat(s_name_replace, "0");
 	string16 S1;
-	xr_strcat(s_name_replace, itoa(abstract->ID, S1, 10));
+	xr_sprintf(S1, "%u", abstract->ID);
+	xr_strcat(s_name_replace, S1);
 	abstract->set_name_replace(s_name_replace);
 
 	CSE_ALifeDynamicObject* dynamic_object = smart_cast<CSE_ALifeDynamicObject*>(abstract);
@@ -175,7 +176,8 @@ CSE_Abstract* CALifeSimulatorBase::create(CSE_ALifeGroupAbstract* tpALifeGroupAb
 	if (k->ID < 10)
 		xr_strcat(s_name_replace, "0");
 	string16 S1;
-	xr_strcat(s_name_replace, itoa(k->ID, S1, 10));
+	xr_sprintf(S1, "%u", k->ID);
+	xr_strcat(s_name_replace, S1);
 	k->set_name_replace(s_name_replace);
 
 	register_object(k, true);
@@ -252,7 +254,7 @@ void CALifeSimulatorBase::create(CSE_ALifeObject* object)
 
 	if (0xffff != dynamic_object->ID_Parent)
 	{
-		u16 id = dynamic_object->ID_Parent;
+		xr_object_id id = dynamic_object->ID_Parent;
 		CSE_ALifeDynamicObject* parent = objects().object(id);
 		VERIFY(parent);
 		dynamic_object->m_tGraphID = parent->m_tGraphID;

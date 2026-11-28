@@ -250,7 +250,7 @@ public:
 	virtual bool useful(const CEnemyManager* manager, const CEntityAlive* object) const;
 
 	// PDA && Dialogs
-	//	virtual void						ReceivePdaMessage					(u16 who, EPdaMsg msg, shared_str info_id);
+	//	virtual void						ReceivePdaMessage					(xr_object_id who, EPdaMsg msg, shared_str info_id);
 	virtual void UpdateAvailableDialogs(CPhraseDialogManager* partner);
 
 	// scripts
@@ -362,7 +362,7 @@ private:
 		}
 
 		IC bool operator<(const CTradeItem& trade_item) const;
-		IC bool operator==(u16 id) const;
+		IC bool operator==(xr_object_id id) const;
 	};
 
 private:
@@ -392,7 +392,7 @@ protected:
 	void transfer_item(CInventoryItem* item, CGameObject* old_owner, CGameObject* new_owner);
 
 	void update_sell_info();
-	bool tradable_item(CInventoryItem* inventory_item, const u16& current_owner_id);
+	bool tradable_item(CInventoryItem* inventory_item, const xr_object_id& current_owner_id);
 	bool can_sell(CInventoryItem* item);
 
 	bool non_conflicted(const CInventoryItem* item, const CWeapon* new_weapon) const;

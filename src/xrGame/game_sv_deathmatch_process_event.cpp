@@ -9,7 +9,7 @@ void game_sv_Deathmatch::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID sen
 	{
 	case GAME_EVENT_PLAYER_KILL: //dm only  (g_kill)
 		{
-			u16 ID = P.r_u16();
+			xr_object_id ID = P.r_object_id();
 			xrClientData* l_pC = (xrClientData*)get_client(ID);
 			if (!l_pC) break;
 			KillPlayer(l_pC->ID, l_pC->ps->GameID);

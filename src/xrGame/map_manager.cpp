@@ -17,9 +17,9 @@
 struct FindLocationBySpotID
 {
 	shared_str spot_id;
-	u16 object_id;
+	xr_object_id object_id;
 
-	FindLocationBySpotID(const shared_str& s, u16 id): spot_id(s), object_id(id)
+	FindLocationBySpotID(const shared_str& s, xr_object_id id): spot_id(s), object_id(id)
 	{
 	}
 
@@ -31,9 +31,9 @@ struct FindLocationBySpotID
 
 struct FindLocationByID
 {
-	u16 object_id;
+	xr_object_id object_id;
 
-	FindLocationByID(u16 id): object_id(id)
+	FindLocationByID(xr_object_id id): object_id(id)
 	{
 	}
 
@@ -122,7 +122,7 @@ CMapManager::~CMapManager()
 	delete_data(m_locations_wrapper);
 }
 
-CMapLocation* CMapManager::AddMapLocation(const shared_str& spot_type, u16 id)
+CMapLocation* CMapManager::AddMapLocation(const shared_str& spot_type, xr_object_id id)
 {
 	CMapLocation* l = xr_new<CMapLocation>(spot_type.c_str(), id);
 	Locations().push_back(SLocationKey(spot_type, id));
@@ -183,7 +183,7 @@ void CMapManager::Destroy(CMapLocation* ml)
 	m_deffered_destroy_queue.push_back(ml);
 }
 
-void CMapManager::RemoveMapLocation(const shared_str& spot_type, u16 id)
+void CMapManager::RemoveMapLocation(const shared_str& spot_type, xr_object_id id)
 {
 	FindLocationBySpotID key(spot_type, id);
 	Locations_it it = std::find_if(Locations().begin(), Locations().end(), key);
@@ -199,7 +199,7 @@ void CMapManager::RemoveMapLocation(const shared_str& spot_type, u16 id)
 }
 
 // demonized: remove all map object spots by id
-void CMapManager::RemoveAllMapLocationsById(u16 id)
+void CMapManager::RemoveAllMapLocationsById(xr_object_id id)
 {
 	for (Locations_it it = Locations().begin(); it != Locations().end(); ) {
 		if (it->object_id == id) {
@@ -214,7 +214,7 @@ void CMapManager::RemoveAllMapLocationsById(u16 id)
 	}
 }
 
-void CMapManager::RemoveMapLocationByObjectID(u16 id) //call on destroy object
+void CMapManager::RemoveMapLocationByObjectID(xr_object_id id) //call on destroy object
 {
 	FindLocationByID key(id);
 	Locations_it it = std::find_if(Locations().begin(), Locations().end(), key);
@@ -247,7 +247,7 @@ void CMapManager::RemoveMapLocation(CMapLocation* ml)
 	}
 }
 
-bool CMapManager::GetMapLocationsForObject(u16 id, xr_vector<CMapLocation*>& res)
+bool CMapManager::GetMapLocationsForObject(xr_object_id id, xr_vector<CMapLocation*>& res)
 {
 	res.clear_not_free();
 	Locations_it it = Locations().begin();
@@ -260,14 +260,14 @@ bool CMapManager::GetMapLocationsForObject(u16 id, xr_vector<CMapLocation*>& res
 	return (res.size() != 0);
 }
 
-bool CMapManager::HasMapLocation(const shared_str& spot_type, u16 id)
+bool CMapManager::HasMapLocation(const shared_str& spot_type, xr_object_id id)
 {
 	CMapLocation* l = GetMapLocation(spot_type, id);
 
 	return (l != NULL);
 }
 
-CMapLocation* CMapManager::GetMapLocation(const shared_str& spot_type, u16 id)
+CMapLocation* CMapManager::GetMapLocation(const shared_str& spot_type, xr_object_id id)
 {
 	FindLocationBySpotID key(spot_type, id);
 	Locations_it it = std::find_if(Locations().begin(), Locations().end(), key);
@@ -277,7 +277,7 @@ CMapLocation* CMapManager::GetMapLocation(const shared_str& spot_type, u16 id)
 	return 0;
 }
 
-void CMapManager::GetMapLocations(const shared_str& spot_type, u16 id, xr_vector<CMapLocation*>& res)
+void CMapManager::GetMapLocations(const shared_str& spot_type, xr_object_id id, xr_vector<CMapLocation*>& res)
 {
 	FindLocationBySpotID key(spot_type, id);
 	Locations_it it = std::find_if(Locations().begin(), Locations().end(), key);
@@ -290,7 +290,7 @@ void CMapManager::GetMapLocations(const shared_str& spot_type, u16 id, xr_vector
 }
 
 // demonized: get all map locations by id
-void CMapManager::GetMapLocations(u16 id, xr_vector<CMapLocation*>& res)
+void CMapManager::GetMapLocations(xr_object_id id, xr_vector<CMapLocation*>& res)
 {
 	FindLocationByID key(id);
 	Locations_it it = std::find_if(Locations().begin(), Locations().end(), key);
@@ -360,12 +360,12 @@ Locations& CMapManager::Locations()
 	return *m_locations;
 }
 
-void CMapManager::OnObjectDestroyNotify(u16 id)
+void CMapManager::OnObjectDestroyNotify(xr_object_id id)
 {
 	RemoveMapLocationByObjectID(id);
 }
 
-void CMapManager::QueueRemovedNotify(const shared_str& spot_type, u16 id)
+void CMapManager::QueueRemovedNotify(const shared_str& spot_type, xr_object_id id)
 {
 	if (!IsGameTypeSingle())
 		return;
@@ -399,7 +399,7 @@ void CMapManager::FlushRemovedNotify()
 	for (u32 i = 0; i < count; ++i)
 	{
 		shared_str spot_type = m_removed_spots[i].spot_type;
-		u16 id = m_removed_spots[i].object_id;
+		xr_object_id id = m_removed_spots[i].object_id;
 		on_removed(spot_type.c_str(), id);
 	}
 

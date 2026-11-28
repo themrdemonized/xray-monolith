@@ -25,7 +25,7 @@ protected:
 	// Biography
 	CUIScrollView* pUIBio;
 	bool m_bForceUpdate;
-	u16 m_ownerID;
+	xr_object_id m_ownerID;
 
 
 	enum UIItemType
@@ -68,13 +68,13 @@ public:
 	void Init_StrInfoItem(CUIXml& xml_doc, LPCSTR item_str, UIItemType type);
 	void Init_IconInfoItem(CUIXml& xml_doc, LPCSTR item_str, UIItemType type);
 
-	void InitCharacter(u16 id);
+	void InitCharacter(xr_object_id id);
 	void ClearInfo();
 	void InitCharacterMP(LPCSTR player_name, LPCSTR player_icon);
 
 	virtual void Update();
 
-	u16 OwnerID() const { return m_ownerID; }
+	xr_object_id OwnerID() const { return m_ownerID; }
 
 	CUIStatic& UIIcon() const
 	{

@@ -270,6 +270,7 @@ void CObjectHandlerPlanner::setup(CAI_Stalker* object)
 	m_next_time_change = 0;
 
 	clear();
+	m_object_ids.clear();
 
 	init_storage();
 
@@ -289,6 +290,7 @@ void CObjectHandlerPlanner::setup(CAI_Stalker* object)
 
 void CObjectHandlerPlanner::add_item(CInventoryItem* inventory_item)
 {
+	m_object_ids.add(inventory_item->object().ID());
 	CWeapon* weapon = smart_cast<CWeapon*>(inventory_item);
 	if (weapon)
 	{
@@ -317,6 +319,7 @@ void CObjectHandlerPlanner::remove_item(CInventoryItem* inventory_item)
 
 	remove_evaluators(&inventory_item->object());
 	remove_operators(&inventory_item->object());
+	m_object_ids.remove(inventory_item->object().ID());
 }
 
 void CObjectHandlerPlanner::update()
@@ -330,6 +333,7 @@ void CObjectHandlerPlanner::update()
 
 CObjectHandlerPlanner::_condition_type CObjectHandlerPlanner::uid(const u32 id0, const u32 id1) const
 {
-	VERIFY(!((id0 << 16) & id1));
-	return ((id0 << 16) | id1);
+	const u32 slot = m_object_ids.slot(id0);
+	VERIFY(!((slot << 16) & id1));
+	return ((slot << 16) | id1);
 }

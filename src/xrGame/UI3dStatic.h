@@ -39,7 +39,7 @@ protected:
     void DrawAttachmentIcon(script_attachment* att, const Fmatrix& matrix, IKinematics* parent);
 
     CGameObject* m_pCurrentItem;
-    u16 m_currentItemId;
+    xr_object_id m_currentItemId;
     IRenderVisual* m_pFakeVisual;
     CUIStaticItem m_atlasItem;
     Frect m_atlasRect;

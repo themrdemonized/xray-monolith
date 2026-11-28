@@ -137,7 +137,7 @@ void CtaGameArtefact::CreateArtefactActivation()
 	{
 		NET_Packet P;
 		CGameObject::u_EventGen(P, GE_OWNERSHIP_REJECT, H_Parent()->ID());
-		P.w_u16(ID());
+		P.w_object_id(ID());
 		P.w_u8(0);
 		P.w_vec3(m_artefact_rpoint ? *m_artefact_rpoint : Position());
 		CGameObject::u_EventSend(P);

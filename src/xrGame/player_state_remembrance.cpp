@@ -24,9 +24,9 @@ namespace award_system
 		m_is_remembrance = false;
 	}
 
-	void player_state_remembrance::OnPlayerKilled(u16 killer_id,
-	                                              u16 target_id,
-	                                              u16 weapon_id,
+	void player_state_remembrance::OnPlayerKilled(xr_object_id killer_id,
+	                                              xr_object_id target_id,
+	                                              xr_object_id weapon_id,
 	                                              std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		game_PlayerState* tmp_local_player = m_owner->get_local_player();

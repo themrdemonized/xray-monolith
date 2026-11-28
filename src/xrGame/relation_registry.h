@@ -44,19 +44,19 @@ public:
 
 	//личное отношение (благосклонность) одного персонажа к другому - 
 	//величина от -100< (крайне враждебное) до >100 (очень дрюжелюбное)
-	CHARACTER_GOODWILL GetGoodwill(u16 from, u16 to) const;
-	void SetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwill);
-	void ForceSetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwill);
-	void ChangeGoodwill(u16 from, u16 to, CHARACTER_GOODWILL delta_goodwill);
+	CHARACTER_GOODWILL GetGoodwill(xr_object_id from, xr_object_id to) const;
+	void SetGoodwill(xr_object_id from, xr_object_id to, CHARACTER_GOODWILL goodwill);
+	void ForceSetGoodwill(xr_object_id from, xr_object_id to, CHARACTER_GOODWILL goodwill);
+	void ChangeGoodwill(xr_object_id from, xr_object_id to, CHARACTER_GOODWILL delta_goodwill);
 
 	//отношения группировки к персонажу (именно так, а не наоборот)
 	//т.е. персонаж сам помнит, как к нему какая группировка отностися
-	CHARACTER_GOODWILL GetCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character) const;
-	void SetCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character, CHARACTER_GOODWILL goodwill);
-	void ChangeCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character,
+	CHARACTER_GOODWILL GetCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, xr_object_id to_character) const;
+	void SetCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, xr_object_id to_character, CHARACTER_GOODWILL goodwill);
+	void ChangeCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, xr_object_id to_character,
 	                             CHARACTER_GOODWILL delta_goodwill);
 
-	void ClearRelations(u16 person_id);
+	void ClearRelations(xr_object_id person_id);
 
 	CHARACTER_GOODWILL GetCommunityRelation(CHARACTER_COMMUNITY_INDEX, CHARACTER_COMMUNITY_INDEX) const;
 	void SetCommunityRelation(CHARACTER_COMMUNITY_INDEX index1, CHARACTER_COMMUNITY_INDEX index2,
@@ -93,8 +93,8 @@ public:
 	struct FIGHT_DATA
 	{
 		FIGHT_DATA();
-		u16 attacker;
-		u16 defender;
+		xr_object_id attacker;
+		xr_object_id defender;
 		float total_hit;
 		u32 time;
 		u32 time_old;
@@ -116,7 +116,7 @@ public:
 	};
 
 	//зарегистрировать драку (реакция на Hit в EntityAlive)
-	void FightRegister(u16 attacker, u16 defender, ALife::ERelationType defender_to_attacker, float hit_amount);
+	void FightRegister(xr_object_id attacker, xr_object_id defender, ALife::ERelationType defender_to_attacker, float hit_amount);
 	void UpdateFightRegister();
 
 private:
@@ -124,7 +124,7 @@ private:
 	static FIGHT_VECTOR* m_fight_registry;
 	static FIGHT_VECTOR& fight_registry();
 
-	FIGHT_DATA* FindFight(u16 object_id, bool by_attacker/* = true*/);
+	FIGHT_DATA* FindFight(xr_object_id object_id, bool by_attacker/* = true*/);
 	static RELATION_MAP_SPOTS* m_spot_names;
 public:
 	const shared_str& GetSpotName(ALife::ERelationType& type);

@@ -80,7 +80,7 @@ struct HitData
 
 	s16 BoneID;
 	shared_str BoneName;
-	u16 TargetID;
+	xr_object_id TargetID;
 	shared_str TargetName;
 	u32 BulletID;
 	bool Deadly;
@@ -263,7 +263,7 @@ struct WeaponUsageStatistic
 	//-----------------------------------------------
 	void OnWeaponBought(game_PlayerState* ps, LPCSTR WeaponName);
 	void OnBullet_Fire(SBullet* pBullet, const CCartridge& cartridge);
-	virtual void OnBullet_Hit(SBullet* pBullet, u16 TargetID, s16 element, Fvector HitLocation);
+	virtual void OnBullet_Hit(SBullet* pBullet, xr_object_id TargetID, s16 element, Fvector HitLocation);
 	void OnBullet_Remove(SBullet* pBullet);
 	//-----------------------------------------------
 
@@ -286,7 +286,7 @@ struct WeaponUsageStatistic
 	virtual void OnPlayerBringArtefact(game_PlayerState* ps);
 	void OnPlayerKillPlayer(game_PlayerState* ps, KILL_TYPE KillType, SPECIAL_KILL_TYPE SpecialKillType);
 	virtual void OnExplosionKill(game_PlayerState* ps, const SHit& hit);
-	void OnBleedKill(game_PlayerState* killer_ps, game_PlayerState* victim_ps, u16 weapon_id);
+	void OnBleedKill(game_PlayerState* killer_ps, game_PlayerState* victim_ps, xr_object_id weapon_id);
 	//-----------------------------------------------
 	void Update();
 	void OnUpdateRequest(NET_Packet* P);

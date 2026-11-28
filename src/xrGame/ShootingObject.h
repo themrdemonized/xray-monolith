@@ -42,7 +42,7 @@ private:
 
 protected:
 	//ID персонажа который иницировал действие
-	u16 m_iCurrentParentID;
+	xr_object_id m_iCurrentParentID;
 
 
 	//////////////////////////////////////////////////////////////////////////
@@ -55,8 +55,8 @@ protected:
 	                        const Fvector& dir,
 	                        float fire_disp,
 	                        const CCartridge& cartridge,
-	                        u16 parent_id,
-	                        u16 weapon_id,
+	                        xr_object_id parent_id,
+	                        xr_object_id weapon_id,
 	                        bool send_hit,
 	                        int iShotNum = 0);
 	void SetBulletSpeed(float new_speed) { m_fStartBulletSpeed = new_speed; }

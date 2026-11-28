@@ -33,7 +33,7 @@ namespace award_system
 		m_shot_count = 0;
 	}
 
-	void double_shot_double_kill::OnWeapon_Fire(u16 sender, u16 sender_weapon_id)
+	void double_shot_double_kill::OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
 	{
 		game_PlayerState* tmp_local_player = m_owner->get_local_player();
 		if (!tmp_local_player)
@@ -45,7 +45,7 @@ namespace award_system
 		++m_shot_count;
 	}
 
-	void double_shot_double_kill::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	void double_shot_double_kill::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                             std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		game_PlayerState* tmp_local_player = m_owner->get_local_player();

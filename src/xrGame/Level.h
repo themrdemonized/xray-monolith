@@ -57,11 +57,11 @@ struct prefetch_event
 {  
     NET_Packet p;  
 	models_set models;
-    u16 id;
+    xr_object_id id;
     bool hasAlifeObject;
 };
 using prefetch_event_queue = xr_vector<prefetch_event>;
-using spawn_events_data_map = xr_unordered_flat_map<u16, prefetch_event>;
+using spawn_events_data_map = xr_unordered_flat_map<xr_object_id, prefetch_event>;
 
 class CLevel :
 	public IGame_Level,
@@ -245,7 +245,7 @@ public:
 
 	virtual shared_str OpenDemoFile(const char* demo_file_name);
 	virtual void net_StartPlayDemo();
-	void cl_Process_Event(u16 dest, u16 type, NET_Packet& P);
+	void cl_Process_Event(xr_object_id dest, u16 type, NET_Packet& P);
 	void cl_Process_Spawn(NET_Packet& P);
 
 	script_attachment* add_attachment(LPCSTR name, script_attachment* att);
@@ -264,15 +264,15 @@ public:
 	prefetch_event_queue* prefetch_events = nullptr;
 	models_set* prefetched_models = nullptr;
 	xrSRWLock prefetch_lock;
-    bool PostponedSpawn(u16 id);
+    bool PostponedSpawn(xr_object_id id);
 	void ProcessSpawnEvents();
 	static void ProcessPrefetchEvents(void* args);
 	void SortSpawnEventsQueue();
 private:
 	bool closeSignal = false;
 	int GetSpawnEventPriority(const NET_Event& e) const;
-	bool PostponedSpawnFind(u16 id, const NET_Event& E) const;
-	bool PostponedSpawnFind(u16 id, NET_Packet& P) const;
+	bool PostponedSpawnFind(xr_object_id id, const NET_Event& E) const;
+	bool PostponedSpawnFind(xr_object_id id, NET_Packet& P) const;
 	bool SpawnEventCompare(const NET_Event& a, const NET_Event& b) const;
 #endif	
 
@@ -363,7 +363,7 @@ public:
 	IC CBulletManager& BulletManager() { return *m_pBulletManager; }
 	bool IsServer();
 	bool IsClient();
-	CSE_Abstract* spawn_item(LPCSTR section, const Fvector& position, u32 level_vertex_id, u16 parent_id,
+	CSE_Abstract* spawn_item(LPCSTR section, const Fvector& position, u32 level_vertex_id, xr_object_id parent_id,
 	                         bool return_item = false);
 
 protected:

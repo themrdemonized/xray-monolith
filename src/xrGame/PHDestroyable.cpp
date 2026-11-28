@@ -49,7 +49,7 @@ CPHDestroyable::CPHDestroyable()
 }
 
 /////////spawn object representing destroyed item//////////////////////////////////////////////////////////////////////////////////
-void CPHDestroyable::GenSpawnReplace(u16 ref_id, LPCSTR section, shared_str visual_name)
+void CPHDestroyable::GenSpawnReplace(xr_object_id ref_id, LPCSTR section, shared_str visual_name)
 {
 	CSE_Abstract* D = F_entity_Create(section); //*cNameSect()
 	VERIFY(D);
@@ -134,7 +134,7 @@ void CPHDestroyable::PhysicallyRemovePart(CPHDestroyableNotificate* dn)
 	s->DisableCollision();
 }
 
-void CPHDestroyable::Destroy(u16 source_id/*=u16(-1)*/, LPCSTR section/*="ph_skeleton_object"*/)
+void CPHDestroyable::Destroy(xr_object_id source_id/*=u16(-1)*/, LPCSTR section/*="ph_skeleton_object"*/)
 {
 	if (!CanDestroy())return;
 	m_notificate_objects.clear();

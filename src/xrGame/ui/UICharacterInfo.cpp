@@ -24,7 +24,7 @@
 
 using namespace InventoryUtilities;
 
-CSE_ALifeTraderAbstract* ch_info_get_from_id(u16 id)
+CSE_ALifeTraderAbstract* ch_info_get_from_id(xr_object_id id)
 {
 	if (ai().get_alife() && ai().get_game_graph())
 	{
@@ -148,7 +148,7 @@ void CUICharacterInfo::InitCharacterInfo(CUIXml* xml_doc, LPCSTR node_str)
 	xml_doc->SetLocalRoot(stored_root);
 }
 
-void CUICharacterInfo::InitCharacter(u16 id)
+void CUICharacterInfo::InitCharacter(xr_object_id id)
 {
 	m_ownerID = id;
 

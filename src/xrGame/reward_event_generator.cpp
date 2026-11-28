@@ -60,13 +60,13 @@ namespace award_system
 		//m_submit_queue->update	();
 	}
 
-	void reward_event_generator::OnWeapon_Fire(u16 sender, u16 sender_weapon_id)
+	void reward_event_generator::OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
 	{
 		m_state_accum->OnWeapon_Fire(sender, sender_weapon_id);
 		m_event_handlers->OnWeapon_Fire(sender, sender_weapon_id);
 	}
 
-	void reward_event_generator::OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position,
+	void reward_event_generator::OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position,
 	                                           const Fvector& direction)
 	{
 		m_state_accum->OnBullet_Fire(sender, sender_weapon_id, position, direction);
@@ -116,7 +116,7 @@ namespace award_system
 		m_state_event_checker->check_for_events();
 	}
 
-	void reward_event_generator::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	void reward_event_generator::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		m_event_handlers->OnPlayerKilled(killer_id, target_id, weapon_id, kill_type);

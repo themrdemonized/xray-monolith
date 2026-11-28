@@ -73,7 +73,7 @@ void game_sv_mp::Update()
 	{
 		if (m_CorpseList.size() <= g_dwMaxCorpses) break;
 
-		u16 CorpseID = m_CorpseList[i];
+		xr_object_id CorpseID = m_CorpseList[i];
 
 		CSE_Abstract* pCorpseObj = get_entity_from_eid(CorpseID);
 
@@ -238,7 +238,7 @@ struct real_sender
 	}
 };
 
-void game_sv_mp::KillPlayer(ClientID id_who, u16 GameID)
+void game_sv_mp::KillPlayer(ClientID id_who, xr_object_id GameID)
 {
 	CObject* pObject = Level().Objects.net_Find(GameID);
 	if (!pObject || !smart_cast<CActor*>(pObject)) return;
@@ -275,7 +275,7 @@ void game_sv_mp::KillPlayer(ClientID id_who, u16 GameID)
 		pActor->set_death_time();
 	}
 	//-------------------------------------------------------
-	u16 PlayerID = (xrCData != 0) ? xrCData->ps->GameID : GameID;
+	xr_object_id PlayerID = (xrCData != 0) ? xrCData->ps->GameID : GameID;
 	//-------------------------------------------------------
 	SendPlayerKilledMessage(PlayerID, KT_HIT, PlayerID, 0, SKT_NONE);
 	//-------------------------------------------------------
@@ -284,7 +284,7 @@ void game_sv_mp::KillPlayer(ClientID id_who, u16 GameID)
 	// Kill Player on all clients
 	NET_Packet P;
 	u_EventGen(P, GE_DIE, PlayerID);
-	P.w_u16(PlayerID);
+	P.w_object_id(PlayerID);
 	P.w_clientID(id_who);
 
 	u_EventSend(P, net_flags(TRUE, TRUE, FALSE, TRUE));
@@ -621,7 +621,7 @@ void game_sv_mp::SpawnPlayer(ClientID id, LPCSTR N)
 	signal_Syncronize();
 }
 
-void game_sv_mp::AllowDeadBodyRemove(ClientID id, u16 GameID)
+void game_sv_mp::AllowDeadBodyRemove(ClientID id, xr_object_id GameID)
 {
 	CSE_Abstract* pSObject = get_entity_from_eid(GameID);
 
@@ -647,7 +647,7 @@ void game_sv_mp::OnPlayerConnect(ClientID id_who)
 	inherited::OnPlayerConnect(id_who);
 }
 
-void game_sv_mp::OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID)
+void game_sv_mp::OnPlayerDisconnect(ClientID id_who, LPSTR Name, xr_object_id GameID)
 {
 	//---------------------------------------------------
 	NET_Packet P;
@@ -667,7 +667,7 @@ void game_sv_mp::OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID)
 	inherited::OnPlayerDisconnect(id_who, Name, GameID);
 }
 
-void game_sv_mp::SetSkin(CSE_Abstract* E, u16 Team, u16 ID)
+void game_sv_mp::SetSkin(CSE_Abstract* E, u16 Team, xr_object_id ID)
 {
 	if (!E) return;
 	//-------------------------------------------
@@ -734,7 +734,7 @@ TeamStruct* game_sv_mp::GetTeamData(u32 Team)
 	return &(TeamList[Team]);
 };
 
-/*void	game_sv_mp::SpawnWeaponForActor		(u16 actorId,  LPCSTR N, bool isScope, bool isGrenadeLauncher, bool isSilencer)
+/*void	game_sv_mp::SpawnWeaponForActor		(xr_object_id actorId,  LPCSTR N, bool isScope, bool isGrenadeLauncher, bool isSilencer)
 {
 		u8 addon_flags = 0;
 		if(isScope)
@@ -881,7 +881,7 @@ void game_sv_mp::SetAmmoForWeapon(CSE_ALifeItemWeapon* weapon,
 	}
 }
 
-void game_sv_mp::SpawnAmmoDifference(u16 actorId, ammo_diff_t const& ammo_diff)
+void game_sv_mp::SpawnAmmoDifference(xr_object_id actorId, ammo_diff_t const& ammo_diff)
 {
 	if (!ammo_diff.first.size() || !ammo_diff.second)
 		return;
@@ -894,7 +894,7 @@ void game_sv_mp::SpawnAmmoDifference(u16 actorId, ammo_diff_t const& ammo_diff)
 	spawn_end(ammo_entity, m_server->GetServerClient()->ID);
 }
 
-void game_sv_mp::SpawnWeapon4Actor(u16 actorId, LPCSTR N, u8 Addons, game_PlayerState::PLAYER_ITEMS_LIST& playerItems)
+void game_sv_mp::SpawnWeapon4Actor(xr_object_id actorId, LPCSTR N, u8 Addons, game_PlayerState::PLAYER_ITEMS_LIST& playerItems)
 {
 	if (!N) return;
 
@@ -916,7 +916,7 @@ void game_sv_mp::SpawnWeapon4Actor(u16 actorId, LPCSTR N, u8 Addons, game_Player
 	SpawnAmmoDifference(actorId, ammo_diff);
 };
 
-void game_sv_mp::OnDestroyObject(u16 eid_who)
+void game_sv_mp::OnDestroyObject(xr_object_id eid_who)
 {
 	CORPSE_LIST_it it = std::find(m_CorpseList.begin(), m_CorpseList.end(), eid_who);
 	if (it != m_CorpseList.end())
@@ -1441,10 +1441,10 @@ void game_sv_mp::ClearPlayerState(game_PlayerState* ps)
 
 void game_sv_mp::OnPlayerKilled(NET_Packet P)
 {
-	u16 KilledID = P.r_u16();
+	xr_object_id KilledID = P.r_object_id();
 	KILL_TYPE KillType = KILL_TYPE(P.r_u8());
-	u16 KillerID = P.r_u16();
-	u16 WeaponID = P.r_u16();
+	xr_object_id KillerID = P.r_object_id();
+	xr_object_id WeaponID = P.r_object_id();
 	SPECIAL_KILL_TYPE SpecialKill = SPECIAL_KILL_TYPE(P.r_u8());
 
 	game_PlayerState* ps_killer = get_eid(KillerID);
@@ -1481,8 +1481,8 @@ void game_sv_mp::OnPlayerKilled(NET_Packet P)
 
 void game_sv_mp::OnPlayerHitted(NET_Packet P)
 {
-	u16 id_hitted = P.r_u16();
-	u16 id_hitter = P.r_u16();
+	xr_object_id id_hitted = P.r_object_id();
+	xr_object_id id_hitter = P.r_object_id();
 	float dHealth = P.r_float() * 100;
 	game_PlayerState* PSHitter = get_eid(id_hitter);
 	if (!PSHitter) return;
@@ -1496,7 +1496,7 @@ void game_sv_mp::OnPlayerHitted(NET_Packet P)
 	};
 };
 
-void game_sv_mp::SendPlayerKilledMessage(u16 KilledID, KILL_TYPE KillType, u16 KillerID, u16 WeaponID,
+void game_sv_mp::SendPlayerKilledMessage(xr_object_id KilledID, KILL_TYPE KillType, xr_object_id KillerID, xr_object_id WeaponID,
                                          SPECIAL_KILL_TYPE SpecialKill)
 {
 #ifndef MASTER_GOLD
@@ -1507,9 +1507,9 @@ void game_sv_mp::SendPlayerKilledMessage(u16 KilledID, KILL_TYPE KillType, u16 K
 	P.w_u32(GAME_EVENT_PLAYER_KILLED);
 
 	P.w_u8(u8(KillType));
-	P.w_u16(KilledID);
-	P.w_u16(KillerID);
-	P.w_u16(WeaponID);
+	P.w_object_id(KilledID);
+	P.w_object_id(KillerID);
+	P.w_object_id(WeaponID);
 	P.w_u8(u8(SpecialKill));
 
 	struct player_killed_sender
@@ -1546,7 +1546,7 @@ void game_sv_mp::OnPlayerSpeechMessage(NET_Packet& P, ClientID sender)
 		NET_Packet NP;
 		GenerateGameMessage(NP);
 		NP.w_u32(GAME_EVENT_SPEECH_MESSAGE);
-		NP.w_u16(ps->GameID);
+		NP.w_object_id(ps->GameID);
 		NP.w_u8(P.r_u8());
 		NP.w_u8(P.r_u8());
 		NP.w_u8(P.r_u8());
@@ -1733,7 +1733,7 @@ void game_sv_mp::UpdatePlayersMoney()
 };
 
 /*
-bool	game_sv_mp::GetTeamItem_ByID		(WeaponDataStruct** pRes, TEAM_WPN_LIST* pWpnList, u16 ItemID)
+bool	game_sv_mp::GetTeamItem_ByID		(WeaponDataStruct** pRes, TEAM_WPN_LIST* pWpnList, xr_object_id ItemID)
 {
 	if (!pWpnList) return false;
 	TEAM_WPN_LIST_it pWpnI	= std::find(pWpnList->begin(), pWpnList->end(), (ItemID));
@@ -1878,7 +1878,7 @@ void game_sv_mp::DestroyGameItem(CSE_Abstract* entity)
 	P.w_begin(M_EVENT);
 	P.w_u32(Device.dwTimeGlobal - 2 * NET_Latency);
 	P.w_u16(GE_DESTROY);
-	P.w_u16(entity->ID);
+	P.w_object_id(entity->ID);
 	Level().Send(P, net_flags(TRUE,TRUE));
 	//m_server->Perform_destroy(entity, net_flags(TRUE,TRUE));
 }
@@ -1915,7 +1915,7 @@ void game_sv_mp::RejectGameItem(CSE_Abstract* entity)
 
 	NET_Packet P;
 	u_EventGen(P, GE_OWNERSHIP_REJECT, e_parent->ID);
-	P.w_u16(entity->ID);
+	P.w_object_id(entity->ID);
 	Level().Send(P, net_flags(TRUE,TRUE));
 }
 
@@ -2220,7 +2220,7 @@ void game_sv_mp::DestroyAllPlayerItems(ClientID id_who) //except rukzak
 			*ii, make_string("PIItem in player`s inventory not found. Destroy all items of actor[%d]", ps->GameID).c_str
 			());
 
-		u16 object_id = (*ii)->object().ID();
+		xr_object_id object_id = (*ii)->object().ID();
 		CSE_Abstract* tempEntity = m_server->ID_to_entity(object_id);
 
 		//		R_ASSERT2( tempEntity, make_string("entity not found [%d]. Destroy all items of actor[%d]", object_id, ps->GameID).c_str() );
@@ -2345,7 +2345,7 @@ void game_sv_mp::OnPlayerChangeName(NET_Packet& P, ClientID sender)
 		NET_Packet P;
 		GenerateGameMessage(P);
 		P.w_u32(GAME_EVENT_PLAYER_NAME);
-		P.w_u16(pClient->owner->ID);
+		P.w_object_id(pClient->owner->ID);
 		P.w_s16(ps->team);
 		P.w_stringZ(old_name.c_str());
 		P.w_stringZ(ps->getName());

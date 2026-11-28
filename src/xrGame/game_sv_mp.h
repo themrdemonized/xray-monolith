@@ -35,7 +35,7 @@ class game_sv_mp : public game_sv_GameState
 
 protected:
 	//список трупов для удаления
-	DEF_DEQUE(CORPSE_LIST, u16);
+	DEF_DEQUE(CORPSE_LIST, xr_object_id);
 
 	CORPSE_LIST m_CorpseList;
 
@@ -70,15 +70,15 @@ protected:
 
 protected:
 
-	virtual void SendPlayerKilledMessage(u16 KilledID, KILL_TYPE KillType, u16 KillerID, u16 WeaponID,
+	virtual void SendPlayerKilledMessage(xr_object_id KilledID, KILL_TYPE KillType, xr_object_id KillerID, xr_object_id WeaponID,
 	                                     SPECIAL_KILL_TYPE SpecialKill);
 	virtual void RespawnPlayer(ClientID id_who, bool NoSpectator);
-	virtual void SetSkin(CSE_Abstract* E, u16 Team, u16 ID);
+	virtual void SetSkin(CSE_Abstract* E, u16 Team, xr_object_id ID);
 	bool GetPosAngleFromActor(ClientID id, Fvector& Pos, Fvector& Angle);
-	void AllowDeadBodyRemove(ClientID id, u16 GameID);
-	void SpawnWeapon4Actor(u16 actorId, LPCSTR N, u8 Addons, game_PlayerState::PLAYER_ITEMS_LIST& playerItems);
+	void AllowDeadBodyRemove(ClientID id, xr_object_id GameID);
+	void SpawnWeapon4Actor(xr_object_id actorId, LPCSTR N, u8 Addons, game_PlayerState::PLAYER_ITEMS_LIST& playerItems);
 	virtual bool CanChargeFreeAmmo(char const* ammo_section) { return false; };
-	//void				SpawnWeaponForActor		(u16 actorId,  LPCSTR N, bool isScope, bool isGrenadeLauncher, bool isSilencer);
+	//void				SpawnWeaponForActor		(xr_object_id actorId,  LPCSTR N, bool isScope, bool isGrenadeLauncher, bool isSilencer);
 	void SetCanOpenBuyMenu(ClientID id);
 
 	// spawning weapons 	
@@ -89,10 +89,10 @@ protected:
 	                ammo_diff_t& ammo_diff);
 	void ChargeGrenades(CSE_ALifeItemWeapon* weapon, LPCSTR grenades_string,
 	                    game_PlayerState::PLAYER_ITEMS_LIST& playerItems);
-	void SpawnAmmoDifference(u16 actorId, ammo_diff_t const& ammo_diff);
+	void SpawnAmmoDifference(xr_object_id actorId, ammo_diff_t const& ammo_diff);
 	// ----------------
 
-	//	virtual		bool				GetTeamItem_ByID		(WeaponDataStruct** pRes, TEAM_WPN_LIST* pWpnList, u16 ItemID);
+	//	virtual		bool				GetTeamItem_ByID		(WeaponDataStruct** pRes, TEAM_WPN_LIST* pWpnList, xr_object_id ItemID);
 	//	virtual		bool				GetTeamItem_ByName		(WeaponDataStruct** pRes,TEAM_WPN_LIST* pWpnList, LPCSTR ItemName);
 
 	virtual void Player_AddBonusMoney(game_PlayerState* ps, s32 MoneyAmount, SPECIAL_KILL_TYPE Reason, u8 Kill = 0);
@@ -115,10 +115,10 @@ public:
 	virtual ~game_sv_mp();
 	virtual void Create(shared_str& options);
 	virtual void OnPlayerConnect(ClientID id_who);
-	virtual void OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID);
-	virtual BOOL OnTouch(u16 eid_who, u16 eid_target, BOOL bForced = FALSE) { return true; };
+	virtual void OnPlayerDisconnect(ClientID id_who, LPSTR Name, xr_object_id GameID);
+	virtual BOOL OnTouch(xr_object_id eid_who, xr_object_id eid_target, BOOL bForced = FALSE) { return true; };
 	// TRUE=allow ownership, FALSE=denied
-	virtual void OnDetach(u16 eid_who, u16 eid_target)
+	virtual void OnDetach(xr_object_id eid_who, xr_object_id eid_target)
 	{
 	};
 
@@ -131,7 +131,7 @@ public:
 	virtual void OnPlayerHitted(NET_Packet P);
 	virtual void OnPlayerEnteredGame(ClientID id_who);
 
-	virtual void OnDestroyObject(u16 eid_who);
+	virtual void OnDestroyObject(xr_object_id eid_who);
 
 	virtual void net_Export_State(NET_Packet& P, ClientID id_to);
 
@@ -169,7 +169,7 @@ public:
 
 	virtual void OnEvent(NET_Packet& tNetPacket, u16 type, u32 time, ClientID sender);
 	virtual void Update();
-	void KillPlayer(ClientID id_who, u16 GameID);
+	void KillPlayer(ClientID id_who, xr_object_id GameID);
 	virtual BOOL CanHaveFriendlyFire() { return TRUE; };
 
 	virtual void ClearPlayerState(game_PlayerState* ps);

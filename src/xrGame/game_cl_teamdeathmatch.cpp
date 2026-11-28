@@ -154,8 +154,9 @@ void game_cl_TeamDeathmatch::TranslateGameMessage(u32 msg, NET_Packet& P)
 
 	case PLAYER_CHANGE_TEAM: //tdm
 		{
-			u16 PlayerID, OldTeam, NewTeam;
-			P.r_u16(PlayerID);
+			xr_object_id PlayerID;
+			u16 OldTeam, NewTeam;
+			P.r_object_id(PlayerID);
 			P.r_u16(OldTeam);
 			P.r_u16(NewTeam);
 
@@ -214,7 +215,7 @@ void game_cl_TeamDeathmatch::GetMapEntities(xr_vector<SZoneMapEntityData>& dst)
 	{
 		if (local_team == it->second->team)
 		{
-			u16 id = it->second->GameID;
+			xr_object_id id = it->second->GameID;
 			CObject* pObject = Level().Objects.net_Find(id);
 			if (!pObject) continue;
 			if (!pObject || !smart_cast<CActor*>(pObject)) continue;
@@ -548,7 +549,7 @@ void game_cl_TeamDeathmatch::OnRender()
 		for (; it != players.end(); ++it)
 		{
 			game_PlayerState* ps = it->second;
-			u16 id = ps->GameID;
+			xr_object_id id = ps->GameID;
 			if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) continue;
 			CObject* pObject = Level().Objects.net_Find(id);
 			if (!pObject) continue;
@@ -672,7 +673,7 @@ void game_cl_TeamDeathmatch::UpdateMapLocations()
 		for (; it != players.end(); ++it)
 		{
 			game_PlayerState* ps = it->second;
-			u16 id = ps->GameID;
+			xr_object_id id = ps->GameID;
 			if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 			{
 				Level().MapManager().RemoveMapLocation(FRIEND_LOCATION, id);

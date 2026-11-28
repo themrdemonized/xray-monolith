@@ -1207,6 +1207,7 @@
     <ClInclude Include="..\HUDTarget.h" />
     <ClInclude Include="..\hud_item_object.h" />
     <ClInclude Include="..\id_generator.h" />
+    <ClInclude Include="..\object_id_slots.h" />
     <ClInclude Include="..\IKFoot.h" />
     <ClInclude Include="..\IKFoot_inl.h" />
     <ClInclude Include="..\IKLimbsController.h" />

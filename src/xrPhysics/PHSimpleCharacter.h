@@ -39,7 +39,7 @@ protected:
 		IC const Fvector& HitPos() const { return cast_fv(m_damege_contact.geom.pos); }
 		void Reinit();
 		dContact m_damege_contact;
-		u16 m_obj_id;
+		xr_object_id m_obj_id;
 		float m_dmc_signum;
 
 		enum { ctStatic, ctObject } m_dmc_type;
@@ -166,7 +166,7 @@ private:
 	virtual float ContactVelocity() const { return m_collision_damage_info.ContactVelocity(); }
 	virtual void HitDir(Fvector& dir) const { return m_collision_damage_info.HitDir(dir); }
 	virtual const Fvector& HitPos() const { return m_collision_damage_info.HitPos(); }
-	virtual u16 DamageInitiatorID() const;
+	virtual xr_object_id DamageInitiatorID() const;
 	virtual CObject* DamageInitiator() const;
 	virtual ALife::EHitType HitType() const { return m_collision_damage_info.m_hit_type; };
 	virtual void SetInitiated();

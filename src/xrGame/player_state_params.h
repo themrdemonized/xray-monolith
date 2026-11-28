@@ -65,7 +65,7 @@ namespace award_system
 		virtual void reset_game();
 
 		virtual void OnPlayerSpawned(game_PlayerState const* ps);
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 	protected:
 		u32 m_raw_kills;

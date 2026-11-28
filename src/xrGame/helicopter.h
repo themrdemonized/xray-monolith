@@ -25,7 +25,7 @@ struct SHeliEnemy
 {
 	EHeliHuntState type;
 	Fvector destEnemyPos;
-	u16 destEnemyID;
+	xr_object_id destEnemyID;
 	float fire_trail_length_curr;
 	float fire_trail_length_des;
 	bool bUseFireTrail;
@@ -183,7 +183,7 @@ public:
 	Fvector2 m_bind_rot;
 	Fvector m_bind_x, m_bind_y;
 	bool m_allow_fire;
-	u16 m_last_launched_rocket;
+	xr_object_id m_last_launched_rocket;
 	u32 m_last_rocket_attack;
 
 	shared_str m_sAmmoType, m_sRocketSection;

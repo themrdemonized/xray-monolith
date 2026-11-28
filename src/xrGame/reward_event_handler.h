@@ -18,8 +18,8 @@ namespace award_system
 		~reward_event_handler()
 		{
 		};
-		virtual bool OnWeapon_Fire(u16 sender, u16 sender_weapon_id) = 0;
-		virtual bool OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position,
+		virtual bool OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id) = 0;
+		virtual bool OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position,
 		                           const Fvector& direction) = 0;
 		virtual bool OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon,
 		                          u16 const bone) = 0;
@@ -28,7 +28,7 @@ namespace award_system
 		virtual bool OnPlayerDropArtefact(game_PlayerState const* ps) = 0;
 		virtual bool OnPlayerBringArtefact(game_PlayerState const* ps) = 0;
 		virtual bool OnPlayerSpawned(game_PlayerState const* ps) = 0;
-		virtual bool OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual bool OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type) = 0;
 		virtual bool OnPlayerChangeTeam(s8 team) = 0;
 		virtual bool OnRoundEnd() = 0;

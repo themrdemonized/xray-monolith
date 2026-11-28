@@ -342,7 +342,7 @@ void IGame_Persistent::OnAssetsChanged()
 #endif
 }
 
-void IGame_Persistent::GrassBendersUpdate(u16 id, u8& data_idx, u32& data_frame, Fvector& position, float init_radius, float init_str, bool CheckDistance)
+void IGame_Persistent::GrassBendersUpdate(xr_object_id id, u8& data_idx, u32& data_frame, Fvector& position, float init_radius, float init_str, bool CheckDistance)
 {
 	// Interactive grass disabled
 	if (ps_ssfx_grass_interactive.y < 1)
@@ -415,7 +415,7 @@ void IGame_Persistent::GrassBendersUpdate(u16 id, u8& data_idx, u32& data_frame,
 	}
 }
 
-void IGame_Persistent::GrassBendersAddExplosion(u16 id, Fvector position, Fvector3 dir, float fade, float speed, float intensity, float radius)
+void IGame_Persistent::GrassBendersAddExplosion(xr_object_id id, Fvector position, Fvector3 dir, float fade, float speed, float intensity, float radius)
 {
 	if (ps_ssfx_grass_interactive.y < 1)
 		return;
@@ -433,7 +433,7 @@ void IGame_Persistent::GrassBendersAddExplosion(u16 id, Fvector position, Fvecto
 	}
 }
 
-void IGame_Persistent::GrassBendersAddShot(u16 id, Fvector position, Fvector3 dir, float fade, float speed, float intensity, float radius)
+void IGame_Persistent::GrassBendersAddShot(xr_object_id id, Fvector position, Fvector3 dir, float fade, float speed, float intensity, float radius)
 {
 	// Is disabled?
 	if (ps_ssfx_grass_interactive.y < 1 || intensity <= 0.0f)
@@ -595,7 +595,7 @@ void IGame_Persistent::GrassBendersRemoveByIndex(u8& idx)
 	}
 }
 
-void IGame_Persistent::GrassBendersRemoveById(u16 id)
+void IGame_Persistent::GrassBendersRemoveById(xr_object_id id)
 {
 	// Search by Object ID ( Used when removing benders CPHMovementControl::DestroyCharacter() )
 	for (int i = 1; i < ps_ssfx_grass_interactive.y + 1; i++)
@@ -610,7 +610,7 @@ void IGame_Persistent::GrassBendersReset(u8 idx)
 	grass_shader_data.str_target[idx] = 0;
 }
 
-void IGame_Persistent::GrassBendersSet(u8 idx, u16 id, Fvector position, Fvector3 dir, float fade, float speed, float intensity, float radius, GrassBenders_Anim anim, bool resetTime)
+void IGame_Persistent::GrassBendersSet(u8 idx, xr_object_id id, Fvector position, Fvector3 dir, float fade, float speed, float intensity, float radius, GrassBenders_Anim anim, bool resetTime)
 {
 	// Set values
 	grass_shader_data.anim[idx] = anim;

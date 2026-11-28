@@ -23,9 +23,9 @@
 
 #include "actor_statistic_defs.h"
 
-using CInfoPortionRegistry = CALifeAbstractRegistry<u16, KNOWN_INFO_VECTOR>;
-using CRelationRegistry = CALifeAbstractRegistry<u16, RELATION_DATA>;
-using CGameNewsRegistry = CALifeAbstractRegistry<u16, GAME_NEWS_VECTOR>;
+using CInfoPortionRegistry = CALifeAbstractRegistry<xr_object_id, KNOWN_INFO_VECTOR>;
+using CRelationRegistry = CALifeAbstractRegistry<xr_object_id, RELATION_DATA>;
+using CGameNewsRegistry = CALifeAbstractRegistry<xr_object_id, GAME_NEWS_VECTOR>;
 using CSpecificCharacterRegistry = CALifeAbstractRegistry<shared_str, int>;
 
 class CALifeRegistryContainer

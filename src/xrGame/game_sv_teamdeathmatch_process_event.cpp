@@ -9,7 +9,7 @@ void game_sv_TeamDeathmatch::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID
 	{
 	case GAME_EVENT_PLAYER_ENTER_TEAM_BASE:
 		{
-			u16 pl_id = P.r_u16();
+			xr_object_id pl_id = P.r_object_id();
 			//warning, in editor green team zone has 1 id, blue team zone has id 2
 			u8 z_t_id = P.r_u8() + 1;
 			OnObjectEnterTeamBase(pl_id, z_t_id);
@@ -17,7 +17,7 @@ void game_sv_TeamDeathmatch::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID
 		break;
 	case GAME_EVENT_PLAYER_LEAVE_TEAM_BASE:
 		{
-			u16 pl_id = P.r_u16();
+			xr_object_id pl_id = P.r_object_id();
 			u8 z_t_id = P.r_u8() + 1;
 			OnObjectLeaveTeamBase(pl_id, z_t_id);
 		}

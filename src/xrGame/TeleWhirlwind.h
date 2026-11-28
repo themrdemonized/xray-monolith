@@ -67,7 +67,7 @@ private:
 	typedef CTelekinesis inherited;
 
 	// ID of the owner object
-	u16 m_iOwnerID;
+	xr_object_id m_iOwnerID;
 
 	// Type of telekinesis: 0 - default (whirlwind), 1 - trampolin
 	u16 m_iTelekinesisType;
@@ -119,7 +119,7 @@ public:
 
 public: // Getters
 
-	u16				GetOwnerID() const { return m_iOwnerID; }
+	xr_object_id				GetOwnerID() const { return m_iOwnerID; }
 	u16				GetTelekinesisType() const { return m_iTelekinesisType; }
 	float			GetKeepRadius() const { return m_fKeepRadius; }
 	float			GetTeleTime() const { return m_fTeleTime; }
@@ -132,7 +132,7 @@ public: // Getters
 public: // Setters
 
 	void SetCenter(const Fvector& center) { m_vCenter.set(center); }
-	void SetOwnerID(u16 owner_id) { m_iOwnerID = owner_id; }
+	void SetOwnerID(xr_object_id owner_id) { m_iOwnerID = owner_id; }
 
 };
 

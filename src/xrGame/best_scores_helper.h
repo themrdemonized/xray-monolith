@@ -13,9 +13,9 @@ namespace award_system
 		best_scores_helper(game_state_accumulator* pstate);
 		virtual ~best_scores_helper();
 
-		virtual bool OnWeapon_Fire(u16 sender, u16 sender_weapon_id) { return false; };
+		virtual bool OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id) { return false; };
 
-		virtual bool OnBullet_Fire(u16 sender, u16 sender_weapon_id, const Fvector& position, const Fvector& direction)
+		virtual bool OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction)
 		{
 			return false;
 		};
@@ -29,7 +29,7 @@ namespace award_system
 		virtual bool OnPlayerDropArtefact(game_PlayerState const* ps) { return false; };
 		virtual bool OnPlayerBringArtefact(game_PlayerState const* ps);
 		virtual bool OnPlayerSpawned(game_PlayerState const* ps);
-		virtual bool OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual bool OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 		virtual bool OnPlayerChangeTeam(s8 team) { return false; };
 		virtual bool OnRoundEnd() { return false; };

@@ -1560,7 +1560,7 @@ void CPHShell::PlaceBindToElFormsRecursive(Fmatrix parent, u16 id, u16 element, 
 		PlaceBindToElFormsRecursive(mXFORM, ibone_data.GetChild(i).GetSelfID(), element, mask);
 }
 
-void CPHShell::BonesBindCalculate(u16 id_from)
+void CPHShell::BonesBindCalculate(xr_object_id id_from)
 {
 	BonesBindCalculateRecursive(Fidentity, 0);
 }

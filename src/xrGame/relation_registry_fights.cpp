@@ -22,7 +22,7 @@ RELATION_REGISTRY::FIGHT_DATA::FIGHT_DATA()
 //////////////////////////////////////////////////////////////////////////
 extern bool IsGameTypeSingle();
 
-void RELATION_REGISTRY::FightRegister(u16 attacker, u16 defender, ALife::ERelationType defender_to_attacker,
+void RELATION_REGISTRY::FightRegister(xr_object_id attacker, xr_object_id defender, ALife::ERelationType defender_to_attacker,
                                       float hit_amount)
 {
 	UpdateFightRegister();
@@ -53,13 +53,13 @@ void RELATION_REGISTRY::FightRegister(u16 attacker, u16 defender, ALife::ERelati
 	}
 }
 
-RELATION_REGISTRY::FIGHT_DATA* RELATION_REGISTRY::FindFight(u16 object_id, bool by_attacker)
+RELATION_REGISTRY::FIGHT_DATA* RELATION_REGISTRY::FindFight(xr_object_id object_id, bool by_attacker)
 {
 	FIGHT_VECTOR& fights = fight_registry();
 	for (FIGHT_VECTOR_IT it = fights.begin(); it != fights.end(); it++)
 	{
 		FIGHT_DATA& fight_data = *it;
-		u16 id_to_find = by_attacker ? fight_data.attacker : fight_data.defender;
+		xr_object_id id_to_find = by_attacker ? fight_data.attacker : fight_data.defender;
 		if (object_id == id_to_find)
 		{
 			return &fight_data;

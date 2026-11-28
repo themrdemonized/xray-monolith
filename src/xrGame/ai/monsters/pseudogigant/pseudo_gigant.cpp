@@ -405,8 +405,8 @@ void CPseudoGigant::on_threaten_execute()
 	SHit HS;
 
 	HS.GenHeader(GE_HIT, pA->ID()); //	u_EventGen	(l_P,GE_HIT, pA->ID());
-	HS.whoID = (ID()); //	l_P.w_u16	(ID());
-	HS.weaponID = (ID()); //	l_P.w_u16	(ID());
+	HS.whoID = (ID()); //	l_P.w_object_id(ID());
+	HS.weaponID = (ID()); //	l_P.w_object_id(ID());
 	HS.dir = (Fvector().set(0.f, 1.f, 0.f)); //	l_P.w_dir	(Fvector().set(0.f,1.f,0.f));
 	HS.power = (hit_value); //	l_P.w_float	(m_kick_damage);
 	HS.boneID = (smart_cast<IKinematics*>(pA->Visual())->LL_GetBoneRoot());

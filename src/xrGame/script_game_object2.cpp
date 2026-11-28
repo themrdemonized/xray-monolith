@@ -67,7 +67,7 @@ void CScriptGameObject::explode(u32 level_time)
 	}
 }
 
-void CScriptGameObject::set_initiator(u16 id)
+void CScriptGameObject::set_initiator(xr_object_id id)
 {
     CExplosive* explosive = smart_cast<CExplosive*>(&object());
     if (!explosive)
@@ -80,7 +80,7 @@ void CScriptGameObject::set_initiator(u16 id)
     explosive->SetInitiator(id);
 }
 
-bool CScriptGameObject::active_zone_contact(u16 id)
+bool CScriptGameObject::active_zone_contact(xr_object_id id)
 {
 	CScriptZone* script_zone = smart_cast<CScriptZone*>(&object());
 	if (!script_zone)

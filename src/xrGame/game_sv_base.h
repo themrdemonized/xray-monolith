@@ -78,7 +78,7 @@ public:
 	void CheckPlayerName(xrClientData* CL);
 public:
 	virtual void OnPlayerConnect(ClientID id_who);
-	virtual void OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID);
+	virtual void OnPlayerDisconnect(ClientID id_who, LPSTR Name, xr_object_id GameID);
 
 	virtual void OnPlayerReady(ClientID id_who)
 	{
@@ -135,18 +135,18 @@ public:
 	game_sv_GameState();
 	virtual ~game_sv_GameState();
 	// Main accessors
-	virtual game_PlayerState* get_eid(u16 id);
-	virtual void* get_client(u16 id); //if exist
+	virtual game_PlayerState* get_eid(xr_object_id id);
+	virtual void* get_client(xr_object_id id); //if exist
 	//virtual		game_PlayerState*	get_it					(u32 it);
 	virtual game_PlayerState* get_id(ClientID id);
 
 	//virtual		LPCSTR				get_name_it				(u32 it);
 	virtual LPCSTR get_name_id(ClientID id);
 	LPCSTR get_player_name_id(ClientID id);
-	virtual u16 get_id_2_eid(ClientID id);
+	virtual xr_object_id get_id_2_eid(ClientID id);
 	//virtual		ClientID			get_it_2_id				(u32 it);*/
 	virtual u32 get_players_count();
-	CSE_Abstract* get_entity_from_eid(u16 id);
+	CSE_Abstract* get_entity_from_eid(xr_object_id id);
 	RPoint getRP(u16 team_idx, u32 rp_idx);
 	u32 getRPcount(u16 team_idx);
 	// Signals
@@ -168,28 +168,28 @@ public:
 	s32 get_option_i(LPCSTR lst, LPCSTR name, s32 def = 0);
 	string64& get_option_s(LPCSTR lst, LPCSTR name, LPCSTR def = 0);
 	virtual u32 get_alive_count(u32 team);
-	virtual xr_vector<u16>* get_children(ClientID id_who);
-	void u_EventGen(NET_Packet& P, u16 type, u16 dest);
+	virtual xr_vector<xr_object_id>* get_children(ClientID id_who);
+	void u_EventGen(NET_Packet& P, u16 type, xr_object_id dest);
 	void u_EventSend(NET_Packet& P, u32 dwFlags = DPNSEND_GUARANTEED);
 
 	// Events
 	virtual BOOL OnPreCreate(CSE_Abstract* E) { return TRUE; };
 
-	virtual void OnCreate(u16 id_who)
+	virtual void OnCreate(xr_object_id id_who)
 	{
 	};
 
-	virtual void OnPostCreate(u16 id_who)
+	virtual void OnPostCreate(xr_object_id id_who)
 	{
 	};
-	virtual BOOL OnTouch(u16 eid_who, u16 eid_target, BOOL bForced = FALSE) = 0; // TRUE=allow ownership, FALSE=denied
-	virtual void OnDetach(u16 eid_who, u16 eid_target) = 0;
-	virtual BOOL OnActivate(u16 eid_who, u16 eid_target) { return TRUE; };
+	virtual BOOL OnTouch(xr_object_id eid_who, xr_object_id eid_target, BOOL bForced = FALSE) = 0; // TRUE=allow ownership, FALSE=denied
+	virtual void OnDetach(xr_object_id eid_who, xr_object_id eid_target) = 0;
+	virtual BOOL OnActivate(xr_object_id eid_who, xr_object_id eid_target) { return TRUE; };
 
-	virtual void OnDestroyObject(u16 eid_who);
+	virtual void OnDestroyObject(xr_object_id eid_who);
 
-	virtual void OnHit(u16 id_hitter, u16 id_hitted, NET_Packet& P); //кто-то получил Hit
-	virtual void OnPlayerHitPlayer(u16 id_hitter, u16 id_hitted, NET_Packet& P)
+	virtual void OnHit(xr_object_id id_hitter, xr_object_id id_hitted, NET_Packet& P); //кто-то получил Hit
+	virtual void OnPlayerHitPlayer(xr_object_id id_hitter, xr_object_id id_hitted, NET_Packet& P)
 	{
 	}; //игрок получил Hit
 
@@ -210,16 +210,16 @@ public:
 	void AddDelayedEvent(NET_Packet& tNetPacket, u16 type, u32 time, ClientID sender);
 	void ProcessDelayedEvent();
 	//this method will delete all events for entity that already not exist (in case when player was kicked)
-	void CleanDelayedEventFor(u16 id_entity_victim);
+	void CleanDelayedEventFor(xr_object_id id_entity_victim);
 	void CleanDelayedEventFor(ClientID const& clientId);
 	void CleanDelayedEvents();
 
 	virtual BOOL isFriendlyFireEnabled() { return FALSE; };
 	virtual BOOL CanHaveFriendlyFire() = 0;
-	virtual void teleport_object(NET_Packet& packet, u16 id);
-	virtual void add_restriction(NET_Packet& packet, u16 id);
-	virtual void remove_restriction(NET_Packet& packet, u16 id);
-	virtual void remove_all_restrictions(NET_Packet& packet, u16 id);
+	virtual void teleport_object(NET_Packet& packet, xr_object_id id);
+	virtual void add_restriction(NET_Packet& packet, xr_object_id id);
+	virtual void remove_restriction(NET_Packet& packet, xr_object_id id);
+	virtual void remove_all_restrictions(NET_Packet& packet, xr_object_id id);
 	virtual bool custom_sls_default() { return false; };
 
 	virtual void sls_default()

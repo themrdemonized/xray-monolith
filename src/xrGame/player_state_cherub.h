@@ -26,13 +26,13 @@ namespace award_system
 		virtual void OnPlayerDropArtefact(game_PlayerState const* ps);
 		virtual void OnPlayerBringArtefact(game_PlayerState const* ps);
 
-		virtual void OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 		virtual void OnPlayerSpawned(game_PlayerState const* ps);
 	protected:
 		u32 m_kill_count;
 		u32 m_art_take_time;
-		u16 m_bearer_id;
+		xr_object_id m_bearer_id;
 		shared_str m_bearer_name;
 	}; //class player_state_cherub
 

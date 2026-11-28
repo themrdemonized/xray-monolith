@@ -332,7 +332,7 @@ void CEntityAlive::Die(CObject* who)
 	{
 		NET_Packet P;
 		u_EventGen(P, GE_ASSIGN_KILLER, ID());
-		P.w_u16(u16(who->ID()));
+		P.w_object_id(xr_object_id(who->ID()));
 		u_EventSend(P);
 	}
 

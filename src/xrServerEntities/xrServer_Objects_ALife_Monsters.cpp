@@ -546,7 +546,7 @@ shared_str CSE_ALifeTraderAbstract::character_profile()
 #ifdef XRGAME_EXPORTS
 
 //для работы с relation system
-u16 CSE_ALifeTraderAbstract::object_id() const
+xr_object_id CSE_ALifeTraderAbstract::object_id() const
 {
 	return base()->ID;
 }
@@ -1030,7 +1030,7 @@ CSE_ALifeCreatureAbstract::CSE_ALifeCreatureAbstract(LPCSTR caSection) : CSE_ALi
 	m_ef_creature_type = pSettings->r_u32(caSection, "ef_creature_type");
 	m_ef_weapon_type = READ_IF_EXISTS(pSettings, r_u32, caSection, "ef_weapon_type", u32(-1));
 	m_ef_detector_type = READ_IF_EXISTS(pSettings, r_u32, caSection, "ef_detector_type", u32(-1));
-	m_killer_id = ALife::_OBJECT_ID(-1);
+	m_killer_id = INVALID_OBJECT_ID;
 	m_game_death_time = 0;
 }
 
@@ -1078,9 +1078,9 @@ void CSE_ALifeCreatureAbstract::STATE_Write(NET_Packet& tNetPacket)
 	tNetPacket.w_u8(s_squad);
 	tNetPacket.w_u8(s_group);
 	tNetPacket.w_float(fHealth);
-	save_data(m_dynamic_out_restrictions, tNetPacket);
-	save_data(m_dynamic_in_restrictions, tNetPacket);
-	tNetPacket.w_u16(get_killer_id());
+	tNetPacket.w_object_ids(m_dynamic_out_restrictions);
+	tNetPacket.w_object_ids(m_dynamic_in_restrictions);
+	tNetPacket.w_object_id(get_killer_id());
 	//R_ASSERT(!(get_health() > 0.0f && get_killer_id() != u16(-1)));
 	tNetPacket.w_u64(m_game_death_time);
 }
@@ -1103,11 +1103,11 @@ void CSE_ALifeCreatureAbstract::STATE_Read(NET_Packet& tNetPacket, u16 size)
 
 	if (m_wVersion > 87)
 	{
-		load_data(m_dynamic_out_restrictions, tNetPacket);
-		load_data(m_dynamic_in_restrictions, tNetPacket);
+		tNetPacket.r_object_ids(m_dynamic_out_restrictions);
+		tNetPacket.r_object_ids(m_dynamic_in_restrictions);
 	}
 	if (m_wVersion > 94)
-		set_killer_id(tNetPacket.r_u16());
+		set_killer_id(tNetPacket.r_object_id());
 
 	o_torso.pitch = o_Angle.x;
 	o_torso.yaw = o_Angle.y;
@@ -1328,7 +1328,7 @@ void CSE_ALifeMonsterAbstract::STATE_Write(NET_Packet& tNetPacket)
 	inherited1::STATE_Write(tNetPacket);
 	tNetPacket.w_stringZ(m_out_space_restrictors);
 	tNetPacket.w_stringZ(m_in_space_restrictors);
-	tNetPacket.w_u16(m_smart_terrain_id);
+	tNetPacket.w_object_id(m_smart_terrain_id);
 	tNetPacket.w(&m_task_reached, sizeof(m_task_reached));
 }
 
@@ -1343,7 +1343,7 @@ void CSE_ALifeMonsterAbstract::STATE_Read(NET_Packet& tNetPacket, u16 size)
 	}
 
 	if (m_wVersion > 111)
-		tNetPacket.r_u16(m_smart_terrain_id);
+		tNetPacket.r_object_id(m_smart_terrain_id);
 
 	if (m_wVersion > 113)
 	{
@@ -1486,7 +1486,7 @@ void CSE_ALifeCreatureActor::STATE_Read(NET_Packet& tNetPacket, u16 size)
 	}
 	if (m_wVersion > 88)
 	{
-		m_holderID = tNetPacket.r_u16();
+		m_holderID = tNetPacket.r_object_id();
 	}
 };
 
@@ -1495,14 +1495,14 @@ void CSE_ALifeCreatureActor::STATE_Write(NET_Packet& tNetPacket)
 	inherited1::STATE_Write(tNetPacket);
 	inherited2::STATE_Write(tNetPacket);
 	inherited3::STATE_Write(tNetPacket);
-	tNetPacket.w_u16(m_holderID);
+	tNetPacket.w_object_id(m_holderID);
 };
 
 void CSE_ALifeCreatureActor::load(NET_Packet& tNetPacket)
 {
 	inherited1::load(tNetPacket);
 	inherited3::load(tNetPacket);
-	m_holderID = tNetPacket.r_u16();
+	m_holderID = tNetPacket.r_object_id();
 }
 
 BOOL CSE_ALifeCreatureActor::Net_Relevant()
@@ -1989,7 +1989,7 @@ void CSE_ALifeMonsterBase::STATE_Read(NET_Packet& tNetPacket, u16 size)
 		inherited2::STATE_Read(tNetPacket, size);
 
 	if (m_wVersion >= 109)
-		tNetPacket.r_u16(m_spec_object_id);
+		tNetPacket.r_object_id(m_spec_object_id);
 }
 
 void CSE_ALifeMonsterBase::STATE_Write(NET_Packet& tNetPacket)
@@ -1997,7 +1997,7 @@ void CSE_ALifeMonsterBase::STATE_Write(NET_Packet& tNetPacket)
 	inherited1::STATE_Write(tNetPacket);
 	inherited2::STATE_Write(tNetPacket);
 
-	tNetPacket.w_u16(m_spec_object_id);
+	tNetPacket.w_object_id(m_spec_object_id);
 }
 
 void CSE_ALifeMonsterBase::UPDATE_Read(NET_Packet& tNetPacket)
@@ -2265,7 +2265,7 @@ void CSE_ALifeOnlineOfflineGroup::STATE_Write(NET_Packet& tNetPacket)
 	MEMBERS::iterator I = m_members.begin();
 	MEMBERS::iterator E = m_members.end();
 	for (; I != E; ++I)
-		save_data((*I).first, tNetPacket);
+		tNetPacket.w_object_id((*I).first);
 #endif
 }
 
@@ -2278,7 +2278,7 @@ void CSE_ALifeOnlineOfflineGroup::STATE_Read(NET_Packet& tNetPacket, u16 size)
 	for (u32 i = 0; i < container_size; ++i)
 	{
 		MEMBERS::value_type pair;
-		load_data(pair.first, tNetPacket);
+		pair.first = tNetPacket.r_object_id();
 		pair.second = 0;
 		m_members.insert(pair);
 	}

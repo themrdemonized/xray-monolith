@@ -169,14 +169,14 @@ void CAI_Trader::OnEvent(NET_Packet& P, u16 type)
 	inherited::OnEvent(P, type);
 	CInventoryOwner::OnEvent(P, type);
 
-	u16 id;
+	xr_object_id id;
 	CObject* Obj;
 
 	switch (type)
 	{
 	case GE_TRADE_BUY:
 	case GE_OWNERSHIP_TAKE:
-		P.r_u16(id);
+		P.r_object_id(id);
 		Obj = Level().Objects.net_Find(id);
 		if (inventory().CanTakeItem(smart_cast<CInventoryItem*>(Obj)))
 		{
@@ -187,14 +187,14 @@ void CAI_Trader::OnEvent(NET_Packet& P, u16 type)
 		{
 			NET_Packet P;
 			u_EventGen(P, GE_OWNERSHIP_REJECT, ID());
-			P.w_u16(u16(Obj->ID()));
+			P.w_object_id(xr_object_id(Obj->ID()));
 			u_EventSend(P);
 		}
 		break;
 	case GE_TRADE_SELL:
 	case GE_OWNERSHIP_REJECT:
 		{
-			P.r_u16(id);
+			P.r_object_id(id);
 			Obj = Level().Objects.net_Find(id);
 			// The item's client spawn may still be deferred by spawn antifreeze.
 			if (!Obj)
@@ -226,7 +226,7 @@ void CAI_Trader::feel_touch_new(CObject* O)
 		Msg("Taking item %s!", *I->object().cName());
 		NET_Packet P;
 		u_EventGen(P, GE_OWNERSHIP_TAKE, ID());
-		P.w_u16(u16(I->object().ID()));
+		P.w_object_id(xr_object_id(I->object().ID()));
 		u_EventSend(P);
 	}
 }
@@ -240,7 +240,7 @@ void CAI_Trader::DropItemSendMessage(CObject* O)
 	// We doesn't have similar weapon - pick up it
 	NET_Packet P;
 	u_EventGen(P, GE_OWNERSHIP_REJECT, ID());
-	P.w_u16(u16(O->ID()));
+	P.w_object_id(xr_object_id(O->ID()));
 	u_EventSend(P);
 }
 

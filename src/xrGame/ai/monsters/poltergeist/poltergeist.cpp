@@ -20,7 +20,7 @@
 #include "ActorEffector.h"
 #include "../../../ActorCondition.h"
 
-void SetActorVisibility(u16 who, float value);
+void SetActorVisibility(xr_object_id who, float value);
 
 CPoltergeist::CPoltergeist()
 {

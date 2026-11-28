@@ -510,7 +510,7 @@ void CActor::net_Import_Physic_proceed()
 
 BOOL CActor::net_Spawn(CSE_Abstract* DC)
 {
-	m_holder_id = ALife::_OBJECT_ID(-1);
+	m_holder_id = INVALID_OBJECT_ID;
 	m_feel_touch_characters = 0;
 	m_snd_noise = 0.0f;
 	m_sndShockEffector = NULL;
@@ -679,7 +679,7 @@ BOOL CActor::net_Spawn(CSE_Abstract* DC)
 	CALLBACK_TYPE callback;
 	callback.bind(this, &CActor::on_requested_spawn);
 	m_holder_id = E->m_holderID;
-	if (E->m_holderID != ALife::_OBJECT_ID(-1))
+	if (E->m_holderID != INVALID_OBJECT_ID)
 		if (!g_dedicated_server)
 			Level().client_spawn_manager().add(E->m_holderID, ID(), callback);
 	//F
@@ -722,7 +722,7 @@ void CActor::net_Destroy()
 {
 	inherited::net_Destroy();
 
-	if (m_holder_id != ALife::_OBJECT_ID(-1))
+	if (m_holder_id != INVALID_OBJECT_ID)
 		if (!g_dedicated_server)
 			Level().client_spawn_manager().remove(m_holder_id, ID());
 
@@ -1783,12 +1783,12 @@ void CActor::net_Save(NET_Packet& P)
 
 	pos					= P.w_tell();
 	m_pPhysics_support->in_NetSave(P);
-	P.w_u16(m_holderID);
+	P.w_object_id(m_holderID);
 	Msg					("m_pPhysics_support->in_NetSave() : %d",P.w_tell() - pos);
 #else
 	inherited::net_Save(P);
 	m_pPhysics_support->in_NetSave(P);
-	P.w_u16(m_holderID);
+	P.w_object_id(m_holderID);
 #endif
 }
 
@@ -1824,8 +1824,8 @@ void CActor::OnHitHealthLoss(float NewHealth)
 		NET_Packet P;
 		u_EventGen(P, GE_GAME_EVENT, ID());
 		P.w_u16(GAME_EVENT_PLAYER_HITTED);
-		P.w_u16(u16(ID() & 0xffff));
-		P.w_u16(u16(m_iLastHitterID & 0xffff));
+		P.w_object_id(xr_object_id(ID()));
+		P.w_object_id(xr_object_id(m_iLastHitterID));
 		P.w_float(m_fLastHealth - fNewHealth);
 		u_EventSend(P);
 	}
@@ -1854,8 +1854,8 @@ void CActor::OnCriticalHitHealthLoss()
 		NET_Packet P;
 		u_EventGen(P, GE_GAME_EVENT, ID());
 		P.w_u16(GAME_EVENT_PLAYER_HITTED);
-		P.w_u16(u16(ID() & 0xffff));
-		P.w_u16(u16(m_iLastHitterID & 0xffff));
+		P.w_object_id(xr_object_id(ID()));
+		P.w_object_id(xr_object_id(m_iLastHitterID));
 		P.w_float(m_fLastHealth);
 		u_EventSend(P);
 	}
@@ -1910,11 +1910,11 @@ void CActor::OnCriticalHitHealthLoss()
 	NET_Packet P;
 	u_EventGen(P, GE_GAME_EVENT, ID());
 	P.w_u16(GAME_EVENT_PLAYER_KILLED);
-	P.w_u16(u16(ID() & 0xffff));
+	P.w_object_id(xr_object_id(ID()));
 	P.w_u8(KT_HIT);
-	P.w_u16((m_iLastHitterID) ? u16(m_iLastHitterID & 0xffff) : 0);
-	P.w_u16((m_iLastHittingWeaponID && m_iLastHitterID != m_iLastHittingWeaponID)
-		        ? u16(m_iLastHittingWeaponID & 0xffff)
+	P.w_object_id((m_iLastHitterID) ? xr_object_id(m_iLastHitterID) : 0);
+	P.w_object_id((m_iLastHittingWeaponID && m_iLastHitterID != m_iLastHittingWeaponID)
+		        ? xr_object_id(m_iLastHittingWeaponID)
 		        : 0);
 	P.w_u8(u8(SpecialHit));
 	u_EventSend(P);
@@ -1951,11 +1951,11 @@ void CActor::OnCriticalWoundHealthLoss()
 	NET_Packet P;
 	u_EventGen(P, GE_GAME_EVENT, ID());
 	P.w_u16(GAME_EVENT_PLAYER_KILLED);
-	P.w_u16(u16(ID() & 0xffff));
+	P.w_object_id(xr_object_id(ID()));
 	P.w_u8(KT_BLEEDING);
-	P.w_u16((m_iLastHitterID) ? u16(m_iLastHitterID & 0xffff) : 0);
-	P.w_u16((m_iLastHittingWeaponID && m_iLastHitterID != m_iLastHittingWeaponID)
-		        ? u16(m_iLastHittingWeaponID & 0xffff)
+	P.w_object_id((m_iLastHitterID) ? xr_object_id(m_iLastHitterID) : 0);
+	P.w_object_id((m_iLastHittingWeaponID && m_iLastHitterID != m_iLastHittingWeaponID)
+		        ? xr_object_id(m_iLastHittingWeaponID)
 		        : 0);
 	P.w_u8(SKT_NONE);
 	u_EventSend(P);
@@ -1969,10 +1969,10 @@ void CActor::OnCriticalRadiationHealthLoss()
 	NET_Packet P;
 	u_EventGen(P, GE_GAME_EVENT, ID());
 	P.w_u16(GAME_EVENT_PLAYER_KILLED);
-	P.w_u16(u16(ID() & 0xffff));
+	P.w_object_id(xr_object_id(ID()));
 	P.w_u8(KT_RADIATION);
-	P.w_u16(0);
-	P.w_u16(0);
+	P.w_object_id(0);
+	P.w_object_id(0);
 	P.w_u8(SKT_NONE);
 	u_EventSend(P);
 };

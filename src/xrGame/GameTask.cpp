@@ -121,7 +121,7 @@ void CGameTask::RemoveMapLocations(bool notify)
 	m_map_object_id = u16(-1);
 }
 
-void CGameTask::ChangeMapLocation(LPCSTR new_map_location, u16 new_map_object_id)
+void CGameTask::ChangeMapLocation(LPCSTR new_map_location, xr_object_id new_map_object_id)
 {
 	RemoveMapLocations(false);
 
