@@ -28,6 +28,7 @@
 #include "UIMessageBoxEx.h"
 #include "UIPropertiesBox.h"
 #include "UIMainIngameWnd.h"
+#include "../instance_record_script.h"
 
  //Alundaio
 
@@ -74,6 +75,24 @@ void CUIActorMenu::OnDragItemOnTrash(CUIDragItem* item, bool b_receive)
 		item->SetCustomDraw(NULL);
 }
 
+// The item under the dragged one: the list's only item, else the one at the drag position
+static PIItem drop_target_item(CUIDragDropListEx* old_owner, CUIDragDropListEx* new_owner)
+{
+	CUICellItem* _citem = (new_owner->ItemsCount() == 1) ? new_owner->GetItemIdx(0) : NULL;
+	if (!_citem && old_owner == new_owner)
+	{
+		CUICellContainer* c = old_owner->GetContainer();
+		Ivector2 c_pos = c->PickCell(old_owner->GetDragItemPosition());
+		if (c->ValidCell(c_pos))
+		{
+			CUICell& ui_cell = c->GetCellAt(c_pos);
+			if (!ui_cell.Empty())
+				_citem = ui_cell.m_item;
+		}
+	}
+	return _citem ? (PIItem)_citem->m_pData : NULL;
+}
+
 bool CUIActorMenu::OnItemDrop(CUICellItem* itm)
 {
 	InfoCurItem(NULL);
@@ -90,6 +109,19 @@ bool CUIActorMenu::OnItemDrop(CUICellItem* itm)
 	{
 		Msg("incorrect action [%d]->[%d]", t_old, t_new);
 		return true;
+	}
+
+	// 10.1: a part item from the backpack dropped on an item in the backpack or on a gun in a slot goes onto the
+	// first free mount that takes it (WEAPON_ENGINE_PLAN.md 10.1). The item is released, so nothing else runs.
+	if (t_old == iActorBag && (t_new == iActorBag || t_new == iActorSlot))
+	{
+		PIItem target = drop_target_item(old_owner, new_owner);
+		if (target && target != CurrentIItem() && instance_record_script::ui_fit_dropped(target, CurrentIItem()))
+		{
+			PlaySnd(eAttachAddon);
+			SetCurrentItem(NULL);
+			return old_owner != new_owner;
+		}
 	}
 
 	if (old_owner == new_owner)

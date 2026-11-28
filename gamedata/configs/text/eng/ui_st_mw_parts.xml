@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="windows-1251"?>
+
+<string_table>
+	<string id="st_mw_detach_part">
+		<text>Detach %s</text>
+	</string>
+	<string id="st_mw_detach_all_parts">
+		<text>Detach all parts</text>
+	</string>
+</string_table>

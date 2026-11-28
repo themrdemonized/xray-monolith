@@ -34,6 +34,16 @@ Get-ChildItem -LiteralPath $from -Recurse -File | ForEach-Object {
 	}
 }
 
+# Files the exes ship in their own gamedata (packed into 00_modded_exes_gamedata.db0 in releases) that the tests use
+foreach ($rel in @('scripts\mw_parts_ui.script', 'configs\text\eng\ui_st_mw_parts.xml', 'configs\text\rus\ui_st_mw_parts.xml')) {
+	$src = Join-Path $repo (Join-Path 'gamedata' $rel)
+	$dest = Join-Path $gamedata $rel
+	if ($PSCmdlet.ShouldProcess($dest, "copy from $src")) {
+		New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+		Copy-Item -LiteralPath $src -Destination $dest -Force
+	}
+}
+
 if ($Exe) {
 	$built = Join-Path $repo '_build\_game\bin_dbg\AnomalyDX11.exe'
 	$dest = Join-Path $Target 'bin\AnomalyDX11.exe'

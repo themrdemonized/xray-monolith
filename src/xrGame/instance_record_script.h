@@ -10,6 +10,7 @@
 class CScriptGameObject;
 class CSE_ALifeInventoryItem;
 class CSE_InstanceRecord;
+class CInventoryItem;
 
 namespace instance_record_script
 {
@@ -82,6 +83,15 @@ namespace instance_record_script
 	// 8.4 (WEAPON_ENGINE_PLAN.md): mounts, and the player's part placements
 	::luabind::object go_get_part_mounts(lua_State* L, CScriptGameObject* self, u16 id);
 	::luabind::object go_find_mount_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section);
+	// 10.1 drag and drop. set_part_drop_callback(func|nil): func(target, item, choice) is asked where a dropped
+	// item goes; choice is find_mount_for's answer ({found, parent, mount}). It returns false to refuse, a table
+	// {parent = id, mount = name} to redirect, anything else to keep the choice. drop_mount_for(item) is the answer,
+	// fit_dropped(item) fits it there (the part id, 0 when it doesn't fit).
+	int lua_set_part_drop_callback(lua_State* L);
+	::luabind::object go_drop_mount_for(lua_State* L, CScriptGameObject* self, CScriptGameObject* item);
+	u16 go_fit_dropped(CScriptGameObject* self, CScriptGameObject* item);
+	// The engine inventory window: true when item was fitted to target (no luabind needed by the caller)
+	bool ui_fit_dropped(CInventoryItem* target, CInventoryItem* item);
 	::luabind::object lua_part_placement_memory(lua_State* L);
 	bool forget_part_placement(LPCSTR mounts, LPCSTR mount, LPCSTR part);
 	void clear_part_placements();

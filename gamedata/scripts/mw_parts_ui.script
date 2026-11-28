@@ -1,0 +1,169 @@
+--[[
+	mw_parts_ui.script (Modded Exes): weapon parts in Anomaly's inventory (WEAPON_ENGINE_PLAN.md 10.1)
+
+	Drag and drop: a part item dropped from the backpack on one of your items (in the backpack or in a slot) goes on
+	the first free mount that takes it, the item's own mounts first, then those on its parts (part_mounts, mount_type;
+	8.4). The player's earlier placement on that mount comes back. Vanilla scopes, silencers and launchers on vanilla
+	guns still attach the vanilla way.
+
+	Context menu: one "Detach" entry per fitted part (nested ones too, such as the battery in a fitted light), and
+	"Detach all parts" when there are several. A part comes off as an item that keeps what is fitted inside it.
+	A part whose section or prop says fixed = true is not listed (scripts can still remove it).
+
+	For mods:
+	  set_part_drop_callback(function(target, item, choice) ... end)   engine global, one callback
+	      choice is {found, parent, mount}; return false to refuse, {parent = id, mount = name} to redirect,
+	      nothing to keep the choice. It is asked for every drop, by this script and by the engine's own inventory.
+	  target:drop_mount_for(item)    where the item would go (the callback asked): {found, parent, mount}
+	  target:fit_dropped(item)       fits it there: the part id, 0 when it doesn't fit
+	  mw_parts_ui.enabled = false    turns this script's drop and menu off (the engine calls stay)
+--]]
+
+enabled = true
+
+local MAX_DETACH = 10
+local snd_attach = sound_object([[interface\inv_attach_addon]])
+local snd_detach = sound_object([[interface\inv_detach_addon]])
+
+local function play(snd)
+	if db.actor then snd:play(db.actor, 0, sound_object.s2d) end
+end
+
+local function refresh()
+	local gui = ui_inventory.GUI
+	if gui then gui:On_Item_Update() end
+end
+
+local function item_of(obj)
+	if type(obj) == "number" then obj = level.object_by_id(obj) end
+	return obj
+end
+
+local function is_true(v)
+	return v == true or v == "true" or v == "1" or v == 1
+end
+
+local function part_name(sec)
+	local s = ini_sys:r_string_ex(sec, "inv_name_short") or ini_sys:r_string_ex(sec, "inv_name") or sec
+	return game.translate_string(s)
+end
+
+-- The parts the menu lists, depth first in record order: {{id, section, under = parent part's section or nil}}
+local function detachable(obj)
+	local out = {}
+	if not (obj and obj.get_parts) then return out end
+	local by_parent, by_id = {}, {}
+	for _, p in pairs(obj:get_parts()) do
+		by_id[p.id] = p
+		by_parent[p.parent] = by_parent[p.parent] or {}
+		table.insert(by_parent[p.parent], p)
+	end
+	for _, list in pairs(by_parent) do
+		table.sort(list, function(a, b) return a.id < b.id end)
+	end
+	local function walk(parent)
+		for _, p in ipairs(by_parent[parent] or {}) do
+			local sec = p.section
+			local fixed = (p.props and is_true(p.props.fixed)) or (sec ~= "" and ini_sys:r_bool_ex(sec, "fixed", false))
+			if sec ~= "" and ini_sys:section_exist(sec) and not fixed then
+				out[#out + 1] = { id = p.id, section = sec, under = parent ~= 0 and by_id[parent] and by_id[parent].section or nil }
+			end
+			walk(p.id) -- what is inside a fixed part can still come out
+		end
+	end
+	walk(0)
+	return out
+end
+
+local function top_level(list)
+	local n = 0
+	for _, e in ipairs(list) do
+		if not e.under then n = n + 1 end
+	end
+	return n
+end
+
+---------------------------------------------------------------------------
+-- Drag and drop
+---------------------------------------------------------------------------
+
+local function on_item_drag_drop(obj_from, obj_to, slot_from, slot_to)
+	if not (enabled and obj_from and obj_to and obj_to.fit_dropped) then return end
+	if slot_from ~= EDDListType.iActorBag then return end
+	if not (slot_to == EDDListType.iActorBag or slot_to == EDDListType.iActorSlot) then return end
+	local p = obj_to:parent()
+	if not (p and p:id() == AC_ID) or obj_from:id() == obj_to:id() then return end
+	if obj_to:fit_dropped(obj_from) ~= 0 then
+		play(snd_attach)
+		refresh()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Context menu (ui_inventory's property list)
+---------------------------------------------------------------------------
+
+local MODES = { inventory = true, loot = true }
+local CONTS = { actor_bag = true, actor_equ = true, npc_bag = true }
+
+local function add_entries(gui)
+	if gui.mw_parts_entries or not gui.properties then return end
+	gui.mw_parts_entries = true
+	-- After the custom entries (11..20), before the vanilla detach entries (21..)
+	for i = 1, MAX_DETACH do
+		gui.properties["mw_detach_" .. i] = { index = 20 + i / 100, name_func = { "MW_Detach_Name", i }, mode = MODES, cont = CONTS,
+			precondition1 = { "MW_Detach_Name", i }, action = { "MW_Detach_Action", i } }
+	end
+	gui.properties["mw_detach_all"] = { index = 20.5, name = "st_mw_detach_all_parts", mode = MODES, cont = CONTS,
+		precondition1 = { "MW_Detach_All_Cond" }, action = { "MW_Detach_All_Action" } }
+end
+
+local function patch()
+	local C = ui_inventory and ui_inventory.UIInventory
+	if not C or C.mw_parts_patched then return end
+	C.mw_parts_patched = true
+
+	local base_init = C.InitProperties
+	function C:InitProperties(obj, bag)
+		if enabled then add_entries(self) end
+		return base_init(self, obj, bag)
+	end
+
+	-- Name and precondition: false hides the entry
+	function C:MW_Detach_Name(obj, bag, temp, i)
+		if not enabled then return false end
+		local e = detachable(item_of(obj))[i]
+		if not e then return false end
+		local s = string.format(game.translate_string("st_mw_detach_part"), part_name(e.section))
+		if e.under then s = s .. " (" .. part_name(e.under) .. ")" end
+		return s
+	end
+
+	function C:MW_Detach_Action(obj, bag, temp, i)
+		obj = item_of(obj)
+		local e = obj and detachable(obj)[i]
+		if e and obj:remove_part(e.id) then
+			self:PlaySND(snd_detach)
+		end
+		self:On_Item_Update()
+	end
+
+	function C:MW_Detach_All_Cond(obj, bag)
+		return enabled and top_level(detachable(item_of(obj))) > 1
+	end
+
+	function C:MW_Detach_All_Action(obj, bag)
+		obj = item_of(obj)
+		local any = false
+		for _, e in ipairs(obj and detachable(obj) or {}) do
+			if not e.under and obj:remove_part(e.id) then any = true end
+		end
+		if any then self:PlaySND(snd_detach) end
+		self:On_Item_Update()
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("ActorMenu_on_item_drag_drop", on_item_drag_drop)
+	patch()
+end

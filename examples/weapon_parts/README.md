@@ -31,3 +31,5 @@ run_string mwx_place.slide("mwx_sight_pso", 0.06)       -- slide a fitted part a
 run_string mwx_place.use_kit("mwx_kit_ak74_dark")    -- paint the gun in your hands with the kit
 run_string mwx_place.roll("mwx_lo_ak74", 3)          -- roll a loadout onto the gun in your hands, as for a master (tier 3)
 ```
+
+With the exes' `mw_parts_ui.script` (shipped in their gamedata) you can also drag a part from the backpack onto the gun, and take parts off from the gun's right-click menu ("Detach ...", "Detach all parts"). No example script is needed for that.

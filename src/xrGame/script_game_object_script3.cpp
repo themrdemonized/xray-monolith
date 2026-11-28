@@ -250,6 +250,8 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("set_part_on", &instance_record_script::go_set_part_on)
 		.def("get_part_mounts", &instance_record_script::go_get_part_mounts, raw<1>())
 		.def("find_mount_for", &instance_record_script::go_find_mount_for, raw<1>())
+		.def("drop_mount_for", &instance_record_script::go_drop_mount_for, raw<1>())
+		.def("fit_dropped", &instance_record_script::go_fit_dropped)
 		.def("set_paintjob", &instance_record_script::go_set_paintjob)
 		.def("get_paintjob", &instance_record_script::go_get_paintjob)
 		.def("set_part_paintjob", &instance_record_script::go_set_part_paintjob)

@@ -52,6 +52,7 @@
 --   run_string mw_ir.paint_show()     W14 a painted AK with painted parts in your backpack, to look at (not in all()).
 --   run_string mw_ir.mounts()         8.4 part_mounts, rail_pos / mount_adjust and the player's placement memory (a fresh gun).
 --   run_string mw_ir.mounts_check()   after a save/load following mounts(): the placement memory survived.
+--   run_string mw_ir.drops()          10.1 drag and drop: drop_mount_for, fit_dropped, the drop callback, mw_parts_ui's detach menu.
 --   run_string mw_ir.all()            every suite that runs on its own, in a row, with a summary at the end.
 --   run_string mw_ir.moves()          after parts(): 4d placement-only moves and place_parts hooks (moves_clear()).
 --   run_string mw_ir.hooks()          after parts(): script hooks on the test parts (bone visibility by view,
@@ -2730,6 +2731,144 @@ function tiers()
 end
 
 ---------------------------------------------------------------------------
+-- drops(): 10.1 drag and drop and the detach menu. Dragging in the inventory can't be done from a script, so this
+-- calls what a drop calls: drop_mount_for and fit_dropped (the shipped mw_parts_ui.script calls them from
+-- Anomaly's ActorMenu_on_item_drag_drop), the part drop callback (refuse, redirect, failing, no answer), then
+-- mw_parts_ui's menu functions on ui_inventory's class (names, nested parts, fixed parts, detach, detach all).
+-- A fresh mw_wpn_mnt_test and the part items it uses are made and released.
+---------------------------------------------------------------------------
+
+local DROP = {}
+
+local function drops_clean()
+	set_part_drop_callback(nil)
+	local gone = {}
+	db.actor:iterate_inventory(function(_, o)
+		local s = o:section()
+		if s == "mw_wpn_mnt_test" and o:id() == DROP.gun or string.sub(s, 1, 10) == "mw_pt_mnt_" or (DROP.bandage and o:id() == DROP.bandage) then
+			gone[#gone + 1] = o:id()
+		end
+	end)
+	for _, id in ipairs(gone) do alife_release_id(id) end
+	forget_test_placements()
+end
+
+local function menu_class()
+	local C = ui_inventory and ui_inventory.UIInventory
+	local ok, f = pcall(function() return C and C.MW_Detach_Name end)
+	return ok and f and C
+end
+
+local function drops_menu(w)
+	local C = menu_class()
+	if not C then
+		say("drops: mw_parts_ui.script's menu functions aren't on ui_inventory.UIInventory (is gamedata\\scripts\\mw_parts_ui.script installed?); the menu was not checked")
+		drops_clean()
+		return finish("drops")
+	end
+	local stub = { PlaySND = function() end, On_Item_Update = function() end }
+	local gid = w:id()
+	local function name(i) return C.MW_Detach_Name(stub, gid, "actor_bag", "MW_Detach_Name", i) end
+	local m = by_mount(w)
+	local scope, cap, side = m.top and m.top.id, m.cap and m.cap.id, m.side and m.side.id
+	local n1, n2, n3, n4 = name(1), name(2), name(3), name(4)
+	check(type(n1) == "string" and type(n2) == "string" and type(n3) == "string" and n4 == false,
+		string.format("three detach entries, no fourth: %s | %s | %s | %s", tostring(n1), tostring(n2), tostring(n3), tostring(n4)))
+	check(type(n2) == "string" and string.find(n2, "(", 1, true) ~= nil and type(n1) == "string" and string.find(n1, "(", 1, true) == nil,
+		"the cap, inside the sight, is listed after it and names it")
+	check(C.MW_Detach_All_Cond(stub, gid, "actor_bag") == true, "'detach all' is offered with two parts on the gun")
+
+	-- A fixed part isn't listed; what is inside it still is
+	w:set_part_prop(side, "fixed", "true")
+	check(name(3) == false, "a part with fixed = true isn't listed: " .. tostring(name(3)))
+	check(C.MW_Detach_All_Cond(stub, gid, "actor_bag") == false, "and 'detach all' counts only what can come off")
+	w:set_part_prop(side, "fixed", nil)
+
+	-- Detach the sight from the menu: it comes off with its cap inside
+	C.MW_Detach_Action(stub, gid, "actor_bag", "MW_Detach_Action", 1)
+	m = by_mount(w)
+	check(not m.top and not m.cap and m.side, "'Detach' on the sight takes it off with its cap, the side part stays")
+	check(name(1) and name(2) == false and C.MW_Detach_All_Cond(stub, gid, "actor_bag") == false, "one entry left, no 'detach all'")
+	-- Put the sight back by dropping it, then 'detach all'
+	await("drops_back", gid, function()
+		local back
+		db.actor:iterate_inventory(function(_, o) if o:section() == "mw_pt_mnt_scope" then back = o end end)
+		DROP.back = back
+		return back ~= nil
+	end, "the detached sight came to the backpack", function()
+		check(#plist(DROP.back) == 1, "the detached sight holds its cap")
+		check(w:fit_dropped(DROP.back) ~= 0 and by_mount(w).top and by_mount(w).cap, "dropped back on the gun, the sight and its cap return")
+		check(C.MW_Detach_All_Cond(stub, gid, "actor_bag") == true, "two parts again: 'detach all' is offered")
+		C.MW_Detach_All_Action(stub, gid, "actor_bag")
+		check(#plist(w) == 0, "'detach all' takes every part off: " .. #plist(w) .. " left")
+		check(name(1) == false, "no entries are left")
+		CreateTimeEvent("mw_ir", "drops_end", 0.5, function()
+			drops_clean()
+			finish("drops")
+			return true
+		end)
+	end, "drops", drops_clean)
+end
+
+function drops()
+	begin()
+	if not check(ini_sys:section_exist("mw_wpn_mnt_test") and set_part_drop_callback ~= nil, "the 8.4 test sections and the drop calls exist") then
+		return finish("drops")
+	end
+	forget_test_placements()
+	DROP = {}
+	local items = { scope = "mw_pt_mnt_scope", side = "mw_pt_mnt_side", cap = "mw_pt_mnt_cap", bandage = "bandage" }
+	local ids = {}
+	for k, s in pairs(items) do ids[k] = alife_create_item(s, db.actor).id end
+	DROP.bandage = ids.bandage
+	DROP.gun = spawn_online("mw_wpn_mnt_test", "drops", function(w)
+		await("drops_items", w:id(), function()
+			for _, id in pairs(ids) do if not level.object_by_id(id) then return false end end
+			return true
+		end, "the part items came online", function()
+			local it = {}
+			for k, id in pairs(ids) do it[k] = level.object_by_id(id) end
+
+			-- Where a drop goes: what find_mount_for says
+			local c = w:drop_mount_for(it.scope)
+			check(c.found and c.parent == 0 and c.mount == "top", "a sight dropped on the gun goes on the rail: " .. tostring(c.mount))
+			check(not w:drop_mount_for(it.bandage).found and w:fit_dropped(it.bandage) == 0 and level.object_by_id(ids.bandage),
+				"a bandage doesn't fit and stays in the backpack")
+			check(not w:drop_mount_for(w).found, "an item dropped on itself doesn't fit")
+
+			-- The callback: its arguments, refuse, redirect, fail, no answer
+			local seen
+			set_part_drop_callback(function(t, i, ch) seen = { t:id(), i:id(), ch.found, ch.mount } return false end)
+			check(not w:drop_mount_for(it.scope).found and w:fit_dropped(it.scope) == 0 and #plist(w) == 0, "the callback refuses: nothing is fitted")
+			check(seen and seen[1] == w:id() and seen[2] == ids.scope and seen[3] == true and seen[4] == "top", "it is given the gun, the item and the engine's choice")
+			set_part_drop_callback(function() return { mount = "side" } end)
+			c = w:drop_mount_for(it.scope)
+			check(c.found and c.parent == 0 and c.mount == "side", "it redirects to another mount: " .. tostring(c.mount))
+			set_part_drop_callback(function(t, i, ch) return { parent = 7, mount = "x" } end)
+			c = w:drop_mount_for(it.bandage)
+			check(c.found and c.parent == 7 and c.mount == "x", "it can place what the engine wouldn't")
+			set_part_drop_callback(function() error("mw_ir drops: a failing callback, on purpose") end)
+			check(w:drop_mount_for(it.scope).mount == "top", "a failing callback keeps the engine's choice (an error line above is expected)")
+			set_part_drop_callback(function() end)
+			check(w:drop_mount_for(it.scope).mount == "top", "no answer keeps the engine's choice")
+			set_part_drop_callback(nil)
+
+			-- Drops: the sight on the rail, the cap on the sight's own mount, the side part on the side
+			local s = w:fit_dropped(it.scope)
+			local m = by_mount(w)
+			check(s ~= 0 and m.top and m.top.id == s and m.top.section == "mw_pt_mnt_scope", "fit_dropped puts the sight on the rail")
+			local cc = w:fit_dropped(it.cap)
+			m = by_mount(w)
+			check(cc ~= 0 and m.cap and m.cap.parent == s, "the cap goes on the sight's mount")
+			check(w:fit_dropped(it.side) ~= 0 and by_mount(w).side, "the side part on the side mount")
+			await("drops_gone", w:id(), function()
+				return not level.object_by_id(ids.scope) and not level.object_by_id(ids.cap) and not level.object_by_id(ids.side)
+			end, "the dropped items are gone from the backpack", function() drops_menu(w) end, "drops", drops_clean)
+		end, "drops", drops_clean)
+	end)
+end
+
+---------------------------------------------------------------------------
 -- all(): every suite that runs on its own, one after the other, on the gun in your hands (first person, idle,
 -- not aiming; keep it like that until the summary). Each suite has up to two minutes. The summary is the last
 -- [mw_ir] line, and each suite's lines are above it as usual.
@@ -2739,7 +2878,7 @@ local ALL = {
 	{ "api" }, { "mods" }, { "placement" },
 	{ "parts" }, { "hooks", after = "hooks_clear" }, { "moves", after = "moves_clear" }, { "parts", run = "parts_clear", sync = true },
 	{ "fits" }, { "upgrade_keep" }, { "roles" }, { "sights" }, { "muzzles" }, { "launchers" }, { "aim" }, { "devices" },
-	{ "value" }, { "loadouts" }, { "tiers" }, { "paint" }, { "mounts" },
+	{ "value" }, { "loadouts" }, { "tiers" }, { "paint" }, { "mounts" }, { "drops" },
 }
 
 function all(from)

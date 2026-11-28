@@ -1389,16 +1389,13 @@ namespace instance_record_script
 
 	// The first free mount that takes part_section: the item's own mounts first, then those on its parts in record
 	// order. {found = true, parent = id, mount = name} or {found = false}
-	::luabind::object go_find_mount_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section)
+	static bool find_free_mount(const CInventoryItem& item, LPCSTR part_section, u16& parent, shared_str& mount)
 	{
-		::luabind::object t = ::luabind::newtable(L);
-		t["found"] = false;
-		CInventoryItem* item = game_item(self);
-		if (!item || !part_section)
-			return t;
-		const CSE_InstanceRecord& r = item->instance_record();
+		if (!part_section)
+			return false;
+		const CSE_InstanceRecord& r = item.instance_record();
 		xr_vector<std::pair<u16, shared_str>> owners;
-		owners.push_back({ u16(0), item->object().cNameSect() });
+		owners.push_back({ u16(0), item.object().cNameSect() });
 		for (const SInstancePart& p : r.parts)
 			owners.push_back({ p.id, p.section });
 		for (const auto& o : owners)
@@ -1413,14 +1410,117 @@ namespace instance_record_script
 					used = used || (p.parent == o.first && p.mount == m.name);
 				if (!used && weapon_parts::mount_accepts(m, part_section))
 				{
-					t["found"] = true;
-					t["parent"] = o.first;
-					t["mount"] = m.name.c_str();
-					return t;
+					parent = o.first;
+					mount = m.name;
+					return true;
 				}
 			}
 		}
+		return false;
+	}
+
+	static ::luabind::object mount_choice(lua_State* L, bool found, u16 parent, const shared_str& mount)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		t["found"] = found;
+		if (found)
+		{
+			t["parent"] = parent;
+			t["mount"] = mount.c_str();
+		}
 		return t;
+	}
+
+	::luabind::object go_find_mount_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section)
+	{
+		CInventoryItem* item = game_item(self);
+		u16 parent = 0;
+		shared_str mount;
+		const bool found = item && find_free_mount(*item, part_section, parent, mount);
+		return mount_choice(L, found, parent, mount);
+	}
+
+	// ---- 10.1 drag and drop -------------------------------------------------
+
+	static LPCSTR const PART_DROP_KEY = "mw_weapon_part_drop";
+	static bool s_part_drop = false;
+
+	int lua_set_part_drop_callback(lua_State* L) { return set_callback(L, s_part_drop, PART_DROP_KEY, "set_part_drop_callback"); }
+
+	// Where item goes when it is dropped on target: the first free mount that takes it (find_mount_for), then the
+	// drop callback, which can refuse (false) or redirect ({parent = id, mount = name}). false: it doesn't fit.
+	static bool drop_choice(CScriptGameObject* target, CScriptGameObject* item, u16& parent, shared_str& mount)
+	{
+		CInventoryItem* t = target ? smart_cast<CInventoryItem*>(&target->object()) : nullptr;
+		CInventoryItem* i = item ? smart_cast<CInventoryItem*>(&item->object()) : nullptr;
+		if (!t || !i || t == i)
+			return false;
+		parent = 0;
+		bool found = find_free_mount(*t, i->object().cNameSect().c_str(), parent, mount);
+		if (!s_part_drop)
+			return found;
+		lua_State* L = ai().script_engine().lua();
+		const int top = lua_gettop(L);
+		lua_getfield(L, LUA_REGISTRYINDEX, PART_DROP_KEY);
+		if (!lua_isfunction(L, -1))
+		{
+			lua_settop(L, top);
+			return found;
+		}
+		::luabind::object(L, target).pushvalue();
+		::luabind::object(L, item).pushvalue();
+		mount_choice(L, found, parent, mount).pushvalue();
+		if (lua_pcall(L, 3, 1, 0))
+		{
+			Msg("! [weapon parts] the part drop callback failed, the engine's choice is kept: %s", lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
+			lua_settop(L, top);
+			return found;
+		}
+		if (lua_isboolean(L, -1) && !lua_toboolean(L, -1))
+			found = false;
+		else if (lua_istable(L, -1))
+		{
+			lua_getfield(L, -1, "mount");
+			const bool redirect = lua_type(L, -1) == LUA_TSTRING;
+			if (redirect)
+				mount = lua_tostring(L, -1);
+			lua_pop(L, 1);
+			if (redirect)
+			{
+				found = true;
+				lua_getfield(L, -1, "parent");
+				parent = lua_isnumber(L, -1) ? u16(lua_tointeger(L, -1)) : u16(0);
+				lua_pop(L, 1);
+			}
+		}
+		lua_settop(L, top);
+		return found;
+	}
+
+	::luabind::object go_drop_mount_for(lua_State* L, CScriptGameObject* self, CScriptGameObject* item)
+	{
+		u16 parent = 0;
+		shared_str mount;
+		const bool found = drop_choice(self, item, parent, mount);
+		return mount_choice(L, found, parent, mount);
+	}
+
+	u16 go_fit_dropped(CScriptGameObject* self, CScriptGameObject* item)
+	{
+		u16 parent = 0;
+		shared_str mount;
+		if (!drop_choice(self, item, parent, mount))
+			return 0;
+		return go_fit_part_item(self, item, parent, mount.c_str());
+	}
+
+	bool ui_fit_dropped(CInventoryItem* target, CInventoryItem* item)
+	{
+		if (!target || !item || target == item)
+			return false;
+		CScriptGameObject* t = target->object().lua_game_object();
+		CScriptGameObject* i = item->object().lua_game_object();
+		return t && i && go_fit_dropped(t, i) != 0;
 	}
 
 	bool go_set_part_on(CScriptGameObject* self, u16 id, bool on)
@@ -1888,6 +1988,7 @@ void weapon_parts_registrator::script_register(lua_State* L)
 	lua_register(L, "register_place_parts", &instance_record_script::lua_register_place_parts);
 	lua_register(L, "set_part_light_toggle_callback", &instance_record_script::lua_set_part_light_toggle_callback);
 	lua_register(L, "set_part_npc_light_rule", &instance_record_script::lua_set_part_npc_light_rule);
+	lua_register(L, "set_part_drop_callback", &instance_record_script::lua_set_part_drop_callback);
 	lua_register(L, "unregister_place_parts", &instance_record_script::lua_unregister_place_parts);
 	::luabind::module(L)[
 		::luabind::def("part_placement_memory", &instance_record_script::lua_part_placement_memory, ::luabind::raw<1>()),
