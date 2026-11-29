@@ -7403,6 +7403,10 @@
     <ClInclude Include="script_monster_enemy_info.h" />
     <ClInclude Include="script_monster_home_info.h" />
     <ClInclude Include="script_monster_movement_info.h" />
+    <ClInclude Include="object_id_slots.h" />
+    <ClInclude Include="..\xrServerEntities\script_object_id_rewriter.h">
+      <Filter>AI\AScript\ScriptStorage</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="damage_manager.cpp">

@@ -505,6 +505,7 @@
     <ClInclude Include="..\xrServerEntities\script_ini_file_inline.h" />
     <ClInclude Include="..\xrServerEntities\script_lua_helper.h" />
     <ClInclude Include="..\xrServerEntities\script_net_packet.h" />
+    <ClInclude Include="..\xrServerEntities\script_object_id_rewriter.h" />
     <ClInclude Include="..\xrServerEntities\script_process.h" />
     <ClInclude Include="..\xrServerEntities\script_process_inline.h" />
     <ClInclude Include="..\xrServerEntities\script_reader.h" />

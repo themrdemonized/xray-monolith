@@ -207,6 +207,16 @@
         number object_count()
         number max_id() // Highest currently registered ALife object ID, or 65535 if the registry is empty;
         number id_limit() // Inclusive server allocator limit, as reported by alife_id_limit()
+        table object_ids(bool keytable, bool withActor) // Both arguments required. false,false returns a dense array of registered IDs in ascending order, excluding actor ID 0; true keytable returns an ID-keyed table, true withActor includes the actor
+        // With -extended_object_ids, recognized numeric object scans (0/1 through 65534/65535, step 1) in loaded .script source are rewritten in memory to for __, id in ipairs(alife():object_ids(false, withActor)) do, using __ as the ignored index
+        // Includes level.object_by_id scans and cache-first forms such as st[id] and st[id].object or level.object_by_id(id); their original lookup/filter bodies are retained, using ALife IDs as the scan domain
+        // Localized calls are recognized too: local get=sim.object followed by get(sim,id), or local get=level.object_by_id followed by get(id)
+        // Recognition follows cache guards, early capacity breaks, simulator initialization inside a loop, factory-backed table members, and inferred lookup wrappers/nil-tolerant helper functions; it does not depend on mod filenames or variable names
+        // Lookup wrappers with external writes/unknown calls and scans that inspect missing IDs or stale cache entries remain excluded
+        // If local alife=alife() shadows the accessor, the generated header uses _G.alife() instead; the original localized body is retained
+        // Loop bodies and line numbers are preserved. Each scan takes a fresh ID snapshot; objects created during the scan are excluded, and released objects still require the original nil checks
+        // Replacement logs show script:line and the original header -> generated header; tabs and line endings are escaped to keep each replacement in one log entry
+        // Unrecognized bodies in these ranges, including map-marker scans, are left unchanged and logged with [extended_object_ids]. Other ranges, precompiled chunks and Lua loadstring/loadfile calls are not rewritten
         void iterate_objects(function(se_obj))
         void iterate_level_objects_of_clsid(number script_clsid, function(se_obj)) -- walks actor's current-level CSE registry filtered by m_script_clsid; functor returns true to stop early; must not release the currently iterated entity
         void force_update() -- forces an immediate alife scheduled update cycle

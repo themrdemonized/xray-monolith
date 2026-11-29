@@ -9,6 +9,8 @@
 #include "pch_script.h"
 #include "script_storage.h"
 #include "script_thread.h"
+#include "script_object_id_rewriter.h"
+#include "../xrCore/net_utils.h"
 #include "../xrCore/mezz_stringbuffer.h"
 #include <stdarg.h>
 #include <unordered_map>
@@ -995,13 +997,35 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 
 	strconcat(sizeof(l_caLuaFileName), l_caLuaFileName, "@", caScriptName);
 
-	bool bufferLoaded = false;
-	if (unlocalPerformed) {
-		bufferLoaded = load_buffer(lua(), scriptContents, scriptLength, l_caLuaFileName, caNameSpaceName);
-	} else {
+	if (!unlocalPerformed)
+	{
 		l_tpFileReader->rewind();
-		bufferLoaded = load_buffer(lua(), static_cast<LPCSTR>(l_tpFileReader->pointer()), (size_t)l_tpFileReader->length(), l_caLuaFileName, caNameSpaceName);
+		scriptContents = static_cast<LPCSTR>(l_tpFileReader->pointer());
+		scriptLength = (size_t)l_tpFileReader->length();
 	}
+
+	// Run after unlocalizers and before namespace wrapping. The source pass
+	// keeps original newlines, and the generated scan executes only at runtime.
+	script_object_ids::Result object_id_rewrite;
+	if (g_extended_object_ids)
+	{
+		object_id_rewrite = script_object_ids::rewrite(std::string_view(scriptContents, scriptLength));
+		for (const auto& diagnostic : object_id_rewrite.diagnostics)
+		{
+			if (diagnostic.reason.empty())
+				Msg("* [extended_object_ids] %s:%u: replaced \"%s\" -> \"%s\"", caScriptName, unsigned(diagnostic.line),
+					script_object_ids::log_header(diagnostic.original).c_str(),
+					script_object_ids::log_header(diagnostic.replacement).c_str());
+			else
+				Msg("! [extended_object_ids] %s:%u: skipped ID scan (%s)", caScriptName, unsigned(diagnostic.line), diagnostic.reason.c_str());
+		}
+		if (!object_id_rewrite.source.empty())
+		{
+			scriptContents = object_id_rewrite.source.data();
+			scriptLength = object_id_rewrite.source.size();
+		}
+	}
+	const bool bufferLoaded = load_buffer(lua(), scriptContents, scriptLength, l_caLuaFileName, caNameSpaceName);
 
 	if (!bufferLoaded)
 	{
