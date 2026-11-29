@@ -181,6 +181,8 @@
         table get_string_table() // Returns all translated strings in [string id] = string text format 
         player_hud* get_player_hud()
 
+        number alife_id_limit() // Inclusive runtime object-ID limit: 65534 normally, 4294967294 with -extended_object_ids. ID 65535 remains invalid in both modes
+
         // MT only
         string active_tutorial_name()
         class class_info(object) // Returns luabind class with information about object's class: name, methods, attributes
@@ -203,6 +205,8 @@
 
     alife() {
         number object_count()
+        number max_id() // Highest currently registered ALife object ID, or 65535 if the registry is empty;
+        number id_limit() // Inclusive server allocator limit, as reported by alife_id_limit()
         void iterate_objects(function(se_obj))
         void iterate_level_objects_of_clsid(number script_clsid, function(se_obj)) -- walks actor's current-level CSE registry filtered by m_script_clsid; functor returns true to stop early; must not release the currently iterated entity
         void force_update() -- forces an immediate alife scheduled update cycle

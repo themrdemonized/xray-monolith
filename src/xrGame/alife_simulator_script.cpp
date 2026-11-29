@@ -608,6 +608,21 @@ ALife::_OBJECT_ID alife_max_id(const CALifeSimulator* self)
 	return objects.empty() ? INVALID_OBJECT_ID : objects.rbegin()->first;
 }
 
+// Inclusive allocation ceiling; distinct from the highest currently used ID.
+ALife::_OBJECT_ID alife_id_limit(const CALifeSimulator* self)
+{
+	VERIFY(self);
+	return self->server().object_id_limit();
+}
+
+// Global scripts can query the configured ceiling before ALife is created.
+ALife::_OBJECT_ID configured_alife_id_limit()
+{
+	const auto* simulator = ai().get_alife();
+	return simulator ? alife_id_limit(simulator) :
+		(g_extended_object_ids ? EXTENDED_OBJECT_ID_MAX : LEGACY_OBJECT_ID_MAX);
+}
+
 u32 alife_object_count(const CALifeSimulator* self)
 {
     return self->objects().objects().size();
@@ -729,8 +744,10 @@ void CALifeSimulator::script_register(lua_State* L)
 		.def("objects_iter", &alife_object_iter)
 		.def("objects_without_actor_iter", &alife_object_without_actor_iter)*/
 		.def("max_id", &alife_max_id)
+		.def("id_limit", &alife_id_limit)
 
 		, def("alife", &alife)
+		, def("alife_id_limit", &configured_alife_id_limit)
 	];
 
 	{

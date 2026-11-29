@@ -164,6 +164,11 @@ public:
 		m_tID_Generator.reset();
 	}
 
+	IC xr_object_id object_id_limit() const
+	{
+		return m_tID_Generator.limit();
+	}
+
 	IC xr_object_id PerformIDgen(xr_object_id ID)
 	{
 		return (m_tID_Generator.tfGetID(ID));
