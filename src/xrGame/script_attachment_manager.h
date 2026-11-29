@@ -116,6 +116,7 @@ private:
 	u32 m_anim_end;
 
 	u16 m_type;
+	u16 m_hud_shaders_type;
 	u8 m_hud_category;
 	// id of the game object whose draw last drew this attachment, u16(-1) for none
 	u16 m_owner_id;
