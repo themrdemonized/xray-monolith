@@ -41,9 +41,21 @@ static ImPlotSpec implot_take_spec(ImPlotItemFlags flags = 0)
 static xr_vector<double> s_implot_x;
 static xr_vector<double> s_implot_y;
 
+// Caps a Lua count at the table's border before the scratch resize, so a huge count cannot allocate
+// past the data. Any border is at or past the first nil, where the read stops anyway.
+static int implot_cap_count(const luabind::object& t, int count)
+{
+	lua_State* L = t.lua_state();
+	t.pushvalue();
+	const int len = (int)lua_objlen(L, -1);
+	lua_pop(L, 1);
+	return count < len ? count : len;
+}
+
 static int implot_read_xy(const luabind::object& xs, const luabind::object& ys, int count)
 {
 	if (!implot_in_plot() || count < 0 || !xs || xs.type() != LUA_TTABLE || !ys || ys.type() != LUA_TTABLE) count = 0;
+	else count = implot_cap_count(ys, implot_cap_count(xs, count));
 	s_implot_x.resize(count);
 	s_implot_y.resize(count);
 	for (int i = 0; i < count; ++i)
@@ -63,6 +75,7 @@ static xr_vector<double> s_implot_y2;
 static int implot_read_y2(const luabind::object& ys2, int count)
 {
 	if (!ys2 || ys2.type() != LUA_TTABLE) count = 0;
+	else count = implot_cap_count(ys2, count);
 	s_implot_y2.resize(count);
 	for (int i = 0; i < count; ++i)
 	{
