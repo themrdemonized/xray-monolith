@@ -325,6 +325,8 @@ void CObjectList::net_Register(CObject* O)
 {
 	R_ASSERT(O);
 	R_ASSERT(valid_object_id_value(O->ID()));
+	const auto lifetime = m_net_id_lifetimes.emplace(O->ID(), O);
+	R_ASSERT2(lifetime.second, "Object ID still has a live client object");
 	if (O->ID() < INVALID_OBJECT_ID)
 		map_NETID[O->ID()] = O;
 	else
@@ -504,6 +506,9 @@ CObject* CObjectList::Create(LPCSTR name)
 void CObjectList::Destroy(CObject* O)
 {
 	if (0 == O) return;
+	const xr_object_id id = O->ID();
+	const auto lifetime = m_net_id_lifetimes.find(id);
+	const bool registered = lifetime != m_net_id_lifetimes.end() && lifetime->second == O;
 	net_Unregister(O);
 
     Objects& crows1 = m_crows[1];
@@ -548,6 +553,8 @@ void CObjectList::Destroy(CObject* O)
 	}
 
 	g_pGamePersistent->ObjectPool.destroy(O);
+	if (registered)
+		m_net_id_lifetimes.erase(id);
 }
 
 void CObjectList::relcase_register(RELCASE_CALLBACK cb, int* ID)

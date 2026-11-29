@@ -24,6 +24,7 @@ class CMapManager
 public:
 	// called from the main thread only
 	void FlushRemovedNotify();
+	bool HasPendingObjectID(xr_object_id id) const;
 
 	CMapManager();
 	~CMapManager();

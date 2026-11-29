@@ -14,6 +14,9 @@
 #include "../xrEngine/IGame_Persistent.h"
 #include "string_table.h"
 #include "object_broker.h"
+#include "client_spawn_manager.h"
+#include "Level_Bullet_Manager.h"
+#include "map_manager.h"
 
 #include "../xrEngine/XR_IOConsole.h"
 #include "ui/UIInventoryUtilities.h"
@@ -901,7 +904,13 @@ if( dbg_net_Draw_Flags.test( dbg_destroy ) )
 #endif
 	R_ASSERT(P);
 	entities.erase(P->ID);
-	m_tID_Generator.vfFreeID(P->ID, Device.TimerAsync());
+	if (game && game->Type() == eGameIDSingle && psNET_direct_connect)
+	{
+		const bool keep_alife_object = ai().get_alife() && P->m_bALifeControl;
+		m_tID_Generator.retire(P->ID, Device.TimerAsync(), Device.dwFrame, keep_alife_object ? P : nullptr);
+	}
+	else
+		m_tID_Generator.vfFreeID(P->ID, Device.TimerAsync());
 
 	if (P->owner && P->owner->owner == P)
 		P->owner->owner = NULL;
@@ -911,6 +920,47 @@ if( dbg_net_Draw_Flags.test( dbg_destroy ) )
 	{
 		F_entity_Destroy(P);
 	}
+}
+
+void xrServer::ReleaseRetiredObjectIDs()
+{
+	if (!m_tID_Generator.retired())
+		return;
+	xrCriticalSectionGuard guard(&DelayedPackestCS);
+	if (!m_aDelayedPackets.empty() || game->HasDelayedEvents())
+		return;
+	m_tID_Generator.release_retired(Device.dwFrame, [this](xr_object_id id)
+	{
+		if (Level().Objects.net_HasLifetime(id) || ID_to_entity(id))
+			return false;
+		if (Level().BulletManager().HasObjectID(id) ||
+			(!g_dedicated_server && Level().MapManager().HasPendingObjectID(id)))
+			return false;
+		if (std::any_of(q_respawn.begin(), q_respawn.end(), [id](const svs_respawn& entry)
+		{
+			return entry.phantom == id;
+		}))
+			return false;
+		if (!g_dedicated_server)
+			Level().client_spawn_manager().forget(id);
+		return true;
+	});
+}
+
+void xrServer::clear_ids()
+{
+	// Quickload reuses this server and its allocator. Invalidate all old-world
+	// work before loading entities with the same numerical IDs into a new world.
+	R_ASSERT2(entities.empty(), "Cannot reset object IDs while server entities remain");
+	if (game && game->Type() == eGameIDSingle && psNET_direct_connect)
+		Level().ClearObjectIDWork();
+	xrCriticalSectionGuard guard(&DelayedPackestCS);
+	m_aDelayedPackets.clear();
+	if (game)
+		game->ClearDelayedEvents();
+	q_respawn.clear();
+	conn_spawned_ids.clear();
+	m_tID_Generator.reset();
 }
 
 //--------------------------------------------------------------------

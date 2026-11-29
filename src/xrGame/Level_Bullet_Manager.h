@@ -250,6 +250,7 @@ public:
 	               bool SendHit, bool AimBullet = false, int iShotNum = 0);
 
 	void CommitEvents(); // @ the start of frame
+	bool HasObjectID(xr_object_id id);
 	void Render();
     void __stdcall net_Relcase(CObject* obj);
 

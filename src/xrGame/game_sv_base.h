@@ -171,6 +171,8 @@ public:
 	virtual xr_vector<xr_object_id>* get_children(ClientID id_who);
 	void u_EventGen(NET_Packet& P, u16 type, xr_object_id dest);
 	void u_EventSend(NET_Packet& P, u32 dwFlags = DPNSEND_GUARANTEED);
+	bool HasDelayedEvents() { return m_event_queue && !m_event_queue->empty(); }
+	void ClearDelayedEvents() { if (m_event_queue) m_event_queue->clear(); }
 
 	// Events
 	virtual BOOL OnPreCreate(CSE_Abstract* E) { return TRUE; };

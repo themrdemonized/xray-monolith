@@ -1236,6 +1236,20 @@ void __stdcall CBulletManager::net_Relcase(CObject* object)
     );
 }
 
+bool CBulletManager::HasObjectID(xr_object_id id)
+{
+	xrCriticalSectionGuard guard(&m_Lock);
+	auto references_id = [id](const SBullet& bullet)
+	{
+		return bullet.parent_id == id || bullet.weapon_id == id || bullet.targetID == id;
+	};
+	return std::any_of(m_Bullets.begin(), m_Bullets.end(), references_id) ||
+		std::any_of(m_Events.begin(), m_Events.end(), [&](const _event& event)
+		{
+			return references_id(event.bullet);
+		});
+}
+
 void CBulletManager::CommitEvents() // @ the start of frame
 {
 	PROF_EVENT("CBulletManager::CommitEvents", PROF_CAT(Physics));

@@ -270,6 +270,8 @@ public:
 	void SortSpawnEventsQueue();
 private:
 	bool closeSignal = false;
+	u32 m_prefetch_batches = 0; // includes work swapped into the worker's private queue
+	u32 m_spawn_epoch = 0; // invalidates worker batches across a quickload
 	int GetSpawnEventPriority(const NET_Event& e) const;
 	bool PostponedSpawnFind(xr_object_id id, const NET_Event& E) const;
 	bool PostponedSpawnFind(xr_object_id id, NET_Packet& P) const;
@@ -280,6 +282,8 @@ public:
 	//-AVO
 	void ProcessGameEvents();
 	void ProcessGameSpawns();
+	void ReleaseRetiredObjectIDs();
+	void ClearObjectIDWork();
 	void ProcessCompressedUpdate(NET_Packet& P, u8 const compression_type);
 	// Input
 	virtual void IR_OnKeyboardPress(int btn);

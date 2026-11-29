@@ -25,6 +25,20 @@ public:
 	GameEvent* CreateSafe(NET_Packet& P, u16 type, u32 time, ClientID clientID);
 	GameEvent* Retreive();
 	void Release();
+	bool empty()
+	{
+		xrCriticalSectionGuard guard(&cs);
+		return ready.empty();
+	}
+	void clear()
+	{
+		xrCriticalSectionGuard guard(&cs);
+		while (!ready.empty())
+		{
+			unused.push_back(ready.front());
+			ready.pop_front();
+		}
+	}
 
 	u32 EraseEvents(event_predicate to_del);
 	void SetIgnoreEventsFor(bool ignore, ClientID clientID);

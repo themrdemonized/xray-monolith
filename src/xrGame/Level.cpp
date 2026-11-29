@@ -116,6 +116,23 @@ struct spawn_and_prefetch_events
     models_set* prefetched_models = nullptr;
     bool* closeSignal = nullptr;
     xrSRWLock* prefetch_lock = nullptr;
+	u32* prefetch_batches = nullptr;
+	u32* spawn_epoch = nullptr;
+
+	void finish_batch(prefetch_event_queue& batch, u32 batch_epoch)
+	{
+		xrSRWLockGuard guard(prefetch_lock);
+		if (!*closeSignal && batch_epoch == *spawn_epoch)
+		{
+			for (auto& event : batch)
+			{
+				spawn_events->insert(event.p);
+				spawn_events_data->emplace(event.id, event);
+			}
+		}
+		R_ASSERT(*prefetch_batches);
+		--*prefetch_batches;
+	}
 };
 
 xr_object_id GetSpawnInfo(NET_Packet& P, xr_object_id& parent_id, shared_str& section)
@@ -288,7 +305,7 @@ CLevel::CLevel() :
     spawn_events_data = xr_new<spawn_events_data_map>();
     prefetch_events = xr_new<prefetch_event_queue>();
     prefetched_models = xr_new<models_set>();
-    auto events = new spawn_and_prefetch_events({ spawn_events, spawn_events_data, prefetch_events, prefetched_models, &closeSignal, &prefetch_lock });
+    auto events = new spawn_and_prefetch_events({ spawn_events, spawn_events_data, prefetch_events, prefetched_models, &closeSignal, &prefetch_lock, &m_prefetch_batches, &m_spawn_epoch });
     createPrefetchThreadSignal();
     if (!prefetch_thread_done)
         prefetch_thread_done = CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -589,6 +606,8 @@ void CLevel::ProcessPrefetchEvents(void* args)
     auto prefetched_models = events->prefetched_models;
     auto closeSignal = events->closeSignal;
     auto prefetch_lock = events->prefetch_lock;
+	auto prefetch_batches = events->prefetch_batches;
+	auto spawn_epoch = events->spawn_epoch;
 
     while (true)
     {
@@ -615,10 +634,13 @@ void CLevel::ProcessPrefetchEvents(void* args)
 
         PROF_EVENT("ProcessPrefetchEvents", PROF_CAT(Streaming))
             prefetch_event_queue saved_prefetch_events;
+		u32 batch_epoch;
         {
             xrSRWLockGuard g(prefetch_lock);
             if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] started, queue size %d", prefetch_events->size());
             saved_prefetch_events.swap(*prefetch_events); // move the events to temp queue, so we can continue processing prefetch_events in the main thread
+			++*prefetch_batches;
+			batch_epoch = *spawn_epoch;
             pausePrefetchThreadSignal();
         }
 
@@ -648,19 +670,7 @@ void CLevel::ProcessPrefetchEvents(void* args)
             }
         }
 
-        if (*closeSignal)
-            continue; // back to the top, which sees the close signal (it stays set) and leaves
-
-        {
-            xrSRWLockGuard g(prefetch_lock);
-            for (auto& E : saved_prefetch_events)
-            {
-                spawn_events->insert(E.p); // reinsert the event to spawn_events queue for further processing
-                spawn_events_data->emplace(E.id, E); // store the prefetch event data for later use in ProcessSpawnEvents
-            }
-
-            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] finished, spawn_events queue size %d", spawn_events->queue.size());
-        }
+		events->finish_batch(saved_prefetch_events, batch_epoch);
     }
 }
 
@@ -1055,6 +1065,56 @@ void CLevel::SkipMusicTrack()
 		m_level_sound_manager->SkipMusicTrack();
 }
 
+void CLevel::ReleaseRetiredObjectIDs()
+{
+	if (!Server || !IsGameTypeSingle() || !psNET_direct_connect || !Server->HasRetiredObjectIDs())
+		return;
+
+	// Called only after ClientReceive/ProcessGameEvents/ProcessSpawnEvents have
+	// returned: their local batches and callbacks must have finished as well.
+	// Follow ClientReceive's lock order (receive queue, then prefetch queue).
+	bool pending;
+	StartProcessQueue();
+	{
+#ifdef SPAWN_ANTIFREEZE
+		xrSRWLockGuard guard(prefetch_lock);
+#endif
+		pending = net_msg_Retreive() != nullptr || (game_events && !game_events->queue.empty());
+#ifdef SPAWN_ANTIFREEZE
+		pending = pending || m_prefetch_batches != 0 || !prefetch_events->empty() ||
+			!spawn_events->queue.empty() || !spawn_events_data->empty();
+#endif
+	}
+	EndProcessQueue();
+	// No worker can publish an old batch after this snapshot: both its shared
+	// queue and private in-flight batches were empty. Avoid nesting queue locks
+	// with bullet-manager locks or destruction of Lua spawn callbacks below.
+	if (!pending)
+		Server->ReleaseRetiredObjectIDs();
+}
+
+void CLevel::ClearObjectIDWork()
+{
+	R_ASSERT2(Objects.net_IDLifetimesEmpty(), "Cannot reset object IDs before client destruction completes");
+	StartProcessQueue();
+	{
+#ifdef SPAWN_ANTIFREEZE
+		xrSRWLockGuard guard(prefetch_lock);
+		// A model prefetch may still be running. Its old batch may finish loading
+		// resources, but must never publish spawn packets into the new world.
+		++m_spawn_epoch;
+		prefetch_events->clear();
+		spawn_events->queue.clear();
+		spawn_events_data->clear();
+#endif
+		if (game_events)
+			game_events->queue.clear();
+		while (net_msg_Retreive())
+			net_msg_Release();
+	}
+	EndProcessQueue();
+}
+
 BOOL mt_ph_commander = FALSE;
 BOOL mt_TaskManager = FALSE;
 #if XRCORE_PROFILER == PROFILER_OPTICK
@@ -1119,6 +1179,8 @@ void CLevel::OnFrame()
 		}
 	}
 #endif
+
+	ReleaseRetiredObjectIDs();
 
 	if (m_bNeed_CrPr)
 		make_NetCorrectionPrediction();

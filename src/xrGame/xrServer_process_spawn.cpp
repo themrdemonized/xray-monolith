@@ -84,7 +84,7 @@ CSE_Abstract* xrServer::Process_spawn(NET_Packet& P, ClientID sender, BOOL bSpaw
 		Phantom->s_flags.set(M_SPAWN_OBJECT_PHANTOM,TRUE);
 
 		// Spawn entity
-		E->ID = PerformIDgen(E->ID);
+		E->ID = PerformIDgen(E->ID, tpExistedEntity);
 		E->ID_Phantom = Phantom->ID;
 		E->owner = CL;
 		entities.emplace(E->ID, E);
@@ -109,7 +109,7 @@ CSE_Abstract* xrServer::Process_spawn(NET_Packet& P, ClientID sender, BOOL bSpaw
 				R_ASSERT(P);
 				E->ID_Parent = P->ID;
 			}
-			E->ID = PerformIDgen(E->ID);
+			E->ID = PerformIDgen(E->ID, tpExistedEntity);
 			E->owner = CL;
 			entities.emplace(E->ID, E);
 		}

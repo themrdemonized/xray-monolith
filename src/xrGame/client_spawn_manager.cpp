@@ -125,6 +125,19 @@ void CClientSpawnManager::clear(ALife::_OBJECT_ID requested_id)
 	}
 }
 
+void CClientSpawnManager::forget(ALife::_OBJECT_ID id)
+{
+	m_registry.erase(id);
+	for (auto it = m_registry.begin(); it != m_registry.end(); )
+	{
+		it->second.erase(id);
+		if (it->second.empty())
+			it = m_registry.erase(it);
+		else
+			++it;
+	}
+}
+
 void CClientSpawnManager::callback(CSpawnCallback& spawn_callback, CObject* object)
 {
 	if (spawn_callback.m_object_callback)

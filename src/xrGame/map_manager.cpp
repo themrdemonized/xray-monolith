@@ -376,6 +376,14 @@ void CMapManager::QueueRemovedNotify(const shared_str& spot_type, xr_object_id i
 	m_removed_spots.push_back(spot);
 }
 
+bool CMapManager::HasPendingObjectID(xr_object_id id) const
+{
+	return std::any_of(m_removed_spots.begin(), m_removed_spots.end(), [id](const SRemovedSpot& spot)
+	{
+		return spot.object_id == id;
+	});
+}
+
 void CMapManager::FlushRemovedNotify()
 {
 	if (m_removed_spots.empty())

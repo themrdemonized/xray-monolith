@@ -12,6 +12,9 @@ private:
 	//. xr_map<u32,CObject*> map_NETID;
 	CObject* map_NETID[0xffff];
 	xr_hash_map<xr_object_id, CObject*> m_extended_net_ids;
+	// net_Unregister can precede relcase callbacks and the object's destructor.
+	// Keep this separate index until deletion has actually completed.
+	xr_hash_map<xr_object_id, CObject*> m_net_id_lifetimes;
 
 private:
 	typedef xr_vector<CObject*> Objects;
@@ -73,6 +76,8 @@ public:
 
 	void net_Register(CObject* O);
 	void net_Unregister(CObject* O);
+	bool net_HasLifetime(xr_object_id id) const { return m_net_id_lifetimes.find(id) != m_net_id_lifetimes.end(); }
+	bool net_IDLifetimesEmpty() const { return m_net_id_lifetimes.empty(); }
 
 	u32 net_Export(NET_Packet* P, u32 _start, u32 _count); // return next start
 	void net_Import(NET_Packet* P);

@@ -92,7 +92,7 @@ void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject* object, bool upd
 		VERIFY(object->children.empty());
 
 		_OBJECT_ID object_id = object->ID;
-		object->ID = server().PerformIDgen(object_id);
+		object->ID = server().PerformIDgen(object_id, object);
 
 #ifdef DEBUG
 	if (psAI_Flags.test(aiALife))

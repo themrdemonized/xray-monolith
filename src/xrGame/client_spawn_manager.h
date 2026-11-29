@@ -49,6 +49,7 @@ public:
 	void add(ALife::_OBJECT_ID requesting_id, ALife::_OBJECT_ID requested_id, CSpawnCallback& callback);
 	void remove(ALife::_OBJECT_ID requesting_id, ALife::_OBJECT_ID requested_id);
 	void clear(ALife::_OBJECT_ID requested_id);
+	void forget(ALife::_OBJECT_ID id); // final destruction: remove requests in both directions
 	void clear();
 	void callback(CObject* object);
 	void callback(CSpawnCallback& spawn_callback, CObject* object);

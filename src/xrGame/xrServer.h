@@ -159,23 +159,28 @@ public:
 	BOOL PerformRP(CSE_Abstract* E);
 	void PerformMigration(CSE_Abstract* E, xrClientData* from, xrClientData* to);
 
-	IC void clear_ids()
-	{
-		m_tID_Generator.reset();
-	}
+	void clear_ids();
 
 	IC xr_object_id object_id_limit() const
 	{
 		return m_tID_Generator.limit();
 	}
 
-	IC xr_object_id PerformIDgen(xr_object_id ID)
+	IC xr_object_id PerformIDgen(xr_object_id ID, CSE_Abstract* existing = nullptr)
 	{
+		if (existing && m_tID_Generator.keep_retired(ID, existing))
+			return ID;
 		return (m_tID_Generator.tfGetID(ID));
 	}
 
+	void ReleaseRetiredObjectIDs();
+	bool HasRetiredObjectIDs() const { return m_tID_Generator.retired() != 0; }
+
 	IC void FreeID(xr_object_id ID, u32 time)
 	{
+		// Only for unpublished temporary entities, e.g. the script spawn helpers.
+		// Published objects must retire their IDs through entity_Destroy.
+		R_ASSERT2(!ID_to_entity(ID), "Cannot immediately free a published object ID");
 		return (m_tID_Generator.vfFreeID(ID, time));
 	}
 
