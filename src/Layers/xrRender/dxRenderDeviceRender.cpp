@@ -256,6 +256,9 @@ void dxRenderDeviceRender::OnDeviceCreate(LPCSTR shName)
 	Device.Statistic->OnDeviceCreate();
 #if defined(USE_DX11)
 	ShaderBus::enable_gpu_lanes();
+	ShaderBus::set_pass_slots(_min(CBackend::mtMaxPixelShaderTextures, CBackend::mtMaxComputeShaderTextures));
+#elif defined(USE_DX10)
+	ShaderBus::set_pass_slots(CBackend::mtMaxPixelShaderTextures);
 #endif
 #if defined(USE_DX10) || defined(USE_DX11)
 	ShaderBus::enable_buffers();

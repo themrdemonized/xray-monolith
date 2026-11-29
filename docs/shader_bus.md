@@ -93,8 +93,8 @@ Texture2D      bus_hist;    // set_texture, $user$bus_hist
 #endif
 ```
 
-A `bus_` texture or buffer bound past the slots of its stage, 16 in the pixel shader, 4 in the
-vertex shader and 16 in the others, binds to nothing and logs one line.
+A `bus_` texture or buffer bound past the slots of its stage, 128 in the pixel and compute
+shaders, 4 in the vertex shader and 16 in the others, binds to nothing and logs one line.
 
 A `bus_` constant declared as an `int` or a `bool`, an array or matrix on DX9, or one larger than
 4096 rows binds to nothing, the engine never writes it, and the log gets one line with the
@@ -200,6 +200,7 @@ Do not test the token against `0`, which is truthy in Lua.
 | `shader_bus.list(true)` | the same, plus a row for every lane a shader declared that nobody registered |
 | `shader_bus.values()` | a table from lane id to an array of four numbers `{ x, y, z, w }` by position, uint bits on a uint lane, the bound value of every lane a script registered or a shader declared, as `get` and `get_uint` give it by the lane's kind, read under one lock. The twelve legacy lanes are not in it |
 | `shader_bus.gpu_lanes()` | `true` on a renderer with readbacks and `cs` passes, DX11 only |
+| `shader_bus.pass_slots()` | the texture slots a pass shader has and the most `inputs` a pass takes, read from the renderer's texture caches, `0` on DX9. An exe before it has no such function |
 | `shader_bus.targets()` | `true` on a renderer with render targets and passes, DX10 and DX11 |
 | `shader_bus.masks()` | `true` when mask tags can reach the mask target, DX10 and DX11 on a device created with MSAA off. See Masks |
 | `shader_bus.version()` | `8` |
@@ -1144,7 +1145,7 @@ shader_bus.register_pass("frost_grow", "My Mod", "grows and melts the frost", {
 | `order` | a whole number, default `0` |
 | `ps` or `cs` | the shader file name without folder or extension, exactly one of them. The file is `shaders\r3\<name>.ps` or `.cs` |
 | `outputs` | required, 1 to 4 ids of the owner's targets that share one size, or one of the single outputs listed below the table |
-| `inputs` | a table from an HLSL texture variable to a texture or render target name, at most 16. A `Texture2D bus_<id>` the shader declares needs no entry |
+| `inputs` | a table from an HLSL texture variable to a texture or render target name, at most `pass_slots()`. A `Texture2D bus_<id>` the shader declares needs no entry |
 | `blend` | `none` (the default), `add` or `alpha`, how a pixel pass combines with what its outputs hold |
 | `rect` | on a pixel pass, `{ x, y, w, h }` in the pass's texture coordinates, 0 to 1 from the top left. The pass shades only that part of its outputs and leaves the rest as it was, default the whole output. A different `rect` is a changed spec and restarts the pass |
 | `group` | required on a `cs` pass, the thread group size `{ x, y }`, each side from `1` to `1024` |
@@ -1170,7 +1171,7 @@ vertex shader, so it takes `p_screen` and samples with `I.tc0`. With `rect` the 
 same quad cut to the rectangle, so `I.tc0` and `SV_Position` read as they would without it, and a pixel
 is shaded when its centre is inside. For exact edges give `x` and `w` in steps of one over the
 output's width, and `y` and `h` in steps of one over its height. The first output is
-`SV_Target0`. Textures bind to `t0` to `t15`. The shader of the pass above is
+`SV_Target0`. Textures bind to `t0` to `t127`. The shader of the pass above is
 `shaders\r3\myfrost.ps`:
 
 ```hlsl
@@ -1198,7 +1199,7 @@ nothing, and with a changed spec it restarts like a new pass.
 
 A pass that cannot run is `failed` in `list()`, with the reason in `reason` and one `!` line in
 the log, and it draws nothing. The reasons are:
-- its shader file is missing, or a texture variable sits past `t15` or a UAV past `u7`
+- its shader file is missing, or a texture variable sits past `t127` or a UAV past `u7`
 - an output is not a live target of the pass's `owner`, or the outputs differ in size
 - it reads its own output, through `inputs` or by declaring `Texture2D bus_<output>`
 - it reads its `pingpong` target, or the scene it writes
@@ -1319,12 +1320,12 @@ below.
 
 ### Limits
 
-- 16 live targets, 32 live passes, 4 outputs and 16 inputs a pass. A released target or pass
-  stops counting.
+- 16 live targets, 32 live passes, 4 outputs a pass and as many inputs as `pass_slots()` gives.
+  A released target or pass stops counting.
 - A target side from `1` to `4096`, a compute group side from `1` to `1024`.
 - 1024 MB over all live targets, a history target counted twice and a target with `mips` by its
   whole chain, about a third more for a screen-shaped target.
-- Texture slots `t0` to `t15` and UAV slots `u0` to `u7`.
+- Texture slots `t0` to `t127` and UAV slots `u0` to `u7`.
 - A target id of at most 27 characters.
 - A pass runs at most 16 times a frame.
 
@@ -1337,7 +1338,8 @@ below.
 | DX9 | `register_target` and `register_pass` return `nil` with one `!` line |
 
 A script can ask before it registers. `gpu_lanes()` is `true` on DX11, `targets()` on DX10 and
-DX11, and `masks()` on DX10 and DX11 under the conditions in Masks.
+DX11, and `masks()` on DX10 and DX11 under the conditions in Masks. `pass_slots()` gives how
+many textures a pass shader can bind, so a script can pick a shader that fits.
 
 ---
 

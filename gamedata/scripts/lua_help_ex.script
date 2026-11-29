@@ -687,6 +687,7 @@
         function last_refusal(string id) -> string reason -- the reason of the last refused call on id, nil when id is not among the last 64 refused
         table values() -- lane id to {x, y, z, w} for every registered or declared lane, uint lanes as unsigned integers, the legacy lanes are not in it
         bool gpu_lanes() -- readbacks and compute passes are available, DX11 only
+        number pass_slots() -- texture slots a pass shader has and the most inputs a pass takes, 0 on DX9
         bool targets() -- render targets and passes are available, DX10 and DX11
         bool masks() -- mask tags can reach the mask target, DX10 and DX11 with MSAA off
     }
