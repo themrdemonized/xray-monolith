@@ -19,6 +19,14 @@ void script_attachment::script_register(lua_State* L)
 			value("CamAttached", (int)eSA_CamAttached)
 		],
 
+		class_<enum_exporter<script_attachment_hud>>("script_attachment_hud")
+		.enum_("script_attachment_hud")
+		[
+			value("Parent", (int)eSAH_Parent),
+			value("Actor", (int)eSAH_Actor),
+			value("Item", (int)eSAH_Item)
+		],
+
 		class_<script_attachment>("ScriptAttachment")
 
 		//Parent
@@ -47,6 +55,7 @@ void script_attachment::script_register(lua_State* L)
 		.def("get_origin", &script_attachment::GetOrigin)
 		.def("set_scale", (void (script_attachment::*)(Fvector)) &script_attachment::SetScale)
 		.def("set_scale", (void (script_attachment::*)(float)) &script_attachment::SetScale)
+        .def("set_scale", (void (script_attachment::*)(float, float, float)) &script_attachment::SetScale)
 		.def("get_scale", &script_attachment::GetScale)
 		.def("get_scale_val", &script_attachment::GetScaleVal)
 		.def("get_transform", &script_attachment::GetTransform)
@@ -96,6 +105,8 @@ void script_attachment::script_register(lua_State* L)
 		//Other
 		.def("set_type", &script_attachment::SetType)
 		.def("get_type", &script_attachment::GetType)
+		.def("set_hud_category", &script_attachment::SetHudCategory)
+		.def("get_hud_category", &script_attachment::GetHudCategory)
 		.def("set_model", &script_attachment::LoadModel)
 		.def("get_model", &script_attachment::GetModelScript)
 		.def("set_name", &script_attachment::SetName)

@@ -9,6 +9,7 @@
 #include "script_monster_hit_info.h"
 #include "script_monster_enemy_info.h"
 #include "script_monster_home_info.h"
+#include "script_monster_movement_info.h"
 #include "ai/monsters/monster_home.h"
 #include "ai/monsters/control_animation_base.h"
 #include "ai/monsters/control_manager_custom.h"
@@ -68,6 +69,32 @@ bool CScriptGameObject::burer_get_force_gravi_attack()
 	return monster->get_force_gravi_attack();
 }
 
+void CScriptGameObject::burer_set_request_gravi_attack(bool request)
+{
+	CBurer* monster = smart_cast<CBurer*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "object is not CBurer to call burer_set_request_gravi_attack");
+		return;
+	}
+
+	monster->set_request_gravi_attack(request);
+}
+
+bool CScriptGameObject::burer_get_request_gravi_attack()
+{
+	CBurer* monster = smart_cast<CBurer*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "object is not CBurer to call burer_get_request_gravi_attack");
+		return false;
+	}
+
+	return monster->get_request_gravi_attack();
+}
+
 //////////////////////////////////////////////////////////////////////////
 // Poltergeist
 
@@ -111,6 +138,44 @@ void CScriptGameObject::force_visibility_state(int state)
 	}
 
 	monster->force_visibility_state(state);
+}
+
+void CScriptGameObject::bloodsucker_set_force_vampire(bool force)
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CAI_Bloodsucker : cannot access class member bloodsucker_set_force_vampire!");
+		return;
+	}
+	monster->set_force_vampire(force);
+}
+
+bool CScriptGameObject::bloodsucker_get_force_vampire()
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster) return false;
+	return monster->get_force_vampire();
+}
+
+void CScriptGameObject::bloodsucker_set_veto_vampire(bool veto)
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CAI_Bloodsucker : cannot access class member bloodsucker_set_veto_vampire!");
+		return;
+	}
+	monster->set_veto_vampire(veto);
+}
+
+bool CScriptGameObject::bloodsucker_get_veto_vampire()
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster) return false;
+	return monster->get_veto_vampire();
 }
 
 int CScriptGameObject::get_visibility_state()
@@ -380,6 +445,30 @@ CScriptMonsterHomeInfo CScriptGameObject::GetMonsterHomeInfo()
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
 		                                "CScriptGameObject : cannot access class member GetMonsterHomeInfo!");
+	}
+	return (ret_val);
+}
+
+CScriptMonsterMovementInfo CScriptGameObject::GetMonsterMovementInfo()
+{
+	CScriptMonsterMovementInfo ret_val;
+
+	CBaseMonster* monster = smart_cast<CBaseMonster *>(&object());
+	if (monster)
+	{
+		CControl_Manager& ctrl = monster->control();
+		CControlPathBuilder& pb = ctrl.path_builder();
+		const int path_capturer = ctrl.is_captured(ControlCom::eControlPath)
+			? int(ctrl.com_type(ctrl.get_capturer(ControlCom::eControlPath)))
+			: -1;
+		ret_val.set(ctrl.movement().velocity_current(), ctrl.movement().velocity_target(),
+		            ctrl.movement().real_velocity(),
+		            pb.path_completed(), pb.actual_all(), path_capturer);
+	}
+	else
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CScriptGameObject : cannot access class member GetMonsterMovementInfo!");
 	}
 	return (ret_val);
 }

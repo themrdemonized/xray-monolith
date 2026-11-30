@@ -293,6 +293,8 @@ public:
 	virtual BOOL get_HUD() = 0;
 	virtual void set_UI3D(BOOL V) = 0;
 	virtual BOOL get_UI3D() = 0;
+	virtual void set_BusTag(u32 tag) = 0;
+	virtual u32 get_BusTag() = 0;
 	virtual void set_CamAttached(BOOL V) = 0;
 	virtual BOOL get_CamAttached() = 0;
 	virtual void set_CustomFOV(float V) = 0;
@@ -300,6 +302,7 @@ public:
 	virtual void set_Invisible(BOOL V) = 0;
 	virtual void flush() = 0;
 	virtual void set_Object(IRenderable* O) = 0;
+	virtual IRenderable* get_Object() = 0;
 	virtual void add_Occluder(Fbox2& bb_screenspace) = 0; // mask screen region as oclluded (-1..1, -1..1)
 	virtual void add_Visual(IRenderVisual* V) = 0; // add visual leaf (no culling performed at all)
 	virtual void add_Geometry(IRenderVisual* V) = 0; // add visual(s) (all culling performed)
@@ -398,6 +401,11 @@ public:
 	virtual u32 memory_usage() = 0;
 	virtual u32 active_phase() = 0; //Swartz: actor shadow
 	virtual void RenderToTarget(RRT target) = 0;
+
+	// GPU timeline scope around a pass drawn from outside the renderer
+	virtual u32 ScopeBegin(LPCWSTR name) { return u32(-1); }
+	virtual void ScopeEnd(u32 scope) {}
+
 	// Constructor/destructor
 	virtual ~IRender_interface();
 protected:
@@ -405,5 +413,15 @@ protected:
 };
 
 //extern ENGINE_API IRender_interface* Render;
+
+// Times a pass drawn from xrGame or xrEngine on the GPU timeline, with a profiler zone of the same name
+struct render_scope
+{
+	u32 scope;
+	render_scope(LPCWSTR name) : scope(::Render->ScopeBegin(name)) {}
+	~render_scope() { ::Render->ScopeEnd(scope); }
+};
+
+#define RENDER_SCOPE(Name) PROF_EVENT(#Name, PROF_CAT(Rendering)); render_scope renderScope##Name(L#Name)
 
 #endif
