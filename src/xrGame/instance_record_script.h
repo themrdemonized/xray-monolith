@@ -24,10 +24,6 @@ namespace instance_record_script
 	::luabind::object go_get_overrides(lua_State* L, CScriptGameObject* self);
 	::luabind::object go_get_overrides_filter(lua_State* L, CScriptGameObject* self, LPCSTR filter);
 	::luabind::object go_record_counters(lua_State* L, CScriptGameObject* self);
-	::luabind::object go_get_parts(lua_State* L, CScriptGameObject* self);
-	u16 go_add_part(CScriptGameObject* self, u16 parent, LPCSTR mount, LPCSTR section);
-	u16 go_add_part_pos(CScriptGameObject* self, u16 parent, LPCSTR mount, LPCSTR section, float pos);
-	u32 go_remove_part(CScriptGameObject* self, u16 id);
 	u32 go_record_size(CScriptGameObject* self);
 	// 3d: stacked modifiers. mode is "flat" (default) or "pct".
 	bool go_add_modifier(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value);
@@ -47,10 +43,6 @@ namespace instance_record_script
 	bool se_is_state_override(CSE_ALifeInventoryItem* self, LPCSTR key);
 	::luabind::object se_get_overrides(lua_State* L, CSE_ALifeInventoryItem* self);
 	::luabind::object se_get_overrides_filter(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR filter);
-	::luabind::object se_get_parts(lua_State* L, CSE_ALifeInventoryItem* self);
-	u16 se_add_part(CSE_ALifeInventoryItem* self, u16 parent, LPCSTR mount, LPCSTR section);
-	u16 se_add_part_pos(CSE_ALifeInventoryItem* self, u16 parent, LPCSTR mount, LPCSTR section, float pos);
-	u32 se_remove_part(CSE_ALifeInventoryItem* self, u16 id);
 	u32 se_record_size(CSE_ALifeInventoryItem* self);
 	bool se_add_modifier(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value);
 	bool se_add_modifier_mode(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode);
@@ -59,4 +51,8 @@ namespace instance_record_script
 	::luabind::object se_get_modifiers(lua_State* L, CSE_ALifeInventoryItem* self);
 	::luabind::object se_get_modifiers_key(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key);
 	::luabind::object se_explain_stat(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key);
+
+	// Global table stat_mods (level_script.cpp): register_source_key(key), source_keys()
+	bool register_source_key(LPCSTR key);
+	::luabind::object source_keys(lua_State* L);
 }

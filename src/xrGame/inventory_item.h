@@ -337,6 +337,13 @@ protected:
 
 public:
 	const CSE_InstanceRecord& instance_record() const { return m_instance; }
+	// Rebuilds the generated section on its next read and, on a weapon, queues a ReloadConfig. For changes the
+	// record does not show, such as a newly registered source key.
+	void instance_config_refresh()
+	{
+		m_instance_section_stale = true;
+		on_instance_config_changed();
+	}
 	// The item's generated section, or its base section when it has none (WEAPON_ENGINE_PLAN.md 5.3)
 	shared_str instance_section() const;
 	bool has_instance_section() const

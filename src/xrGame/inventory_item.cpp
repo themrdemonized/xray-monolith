@@ -12,6 +12,7 @@
 //#include "stdafx.h"
 #include "pch_script.h"
 #include "instance_section.h"
+#include "stat_mods.h"
 #include "ai_space.h"
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
@@ -365,7 +366,9 @@ bool CInventoryItem::set_instance_record(const CSE_InstanceRecord& record, bool 
 		Msg("! [instance record] %s [%u] has a record from a newer build; it is read-only", object().cName().c_str(), object_id());
 		return false;
 	}
-	const bool config_changed = !m_instance.same_config(record);
+	// A registered source key counts as config even as a state value: its sections feed the generated section
+	const bool config_changed = !m_instance.same_config(record) ||
+		!stat_mods::same_sources(object().cNameSect().c_str(), m_instance, record);
 	m_instance = record;
 	if (config_changed)
 	{

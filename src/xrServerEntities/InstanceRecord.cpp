@@ -8,14 +8,6 @@
 
 // Body layout, version 3 (all integers little endian, strings zero terminated):
 //   u16 override count, then (key, value, u8 flags) per override; version 1 has no flags byte
-//   u16 next part id
-//   u8  part count, then per part:
-//       u16 id, u16 parent, string mount, f32 pos,
-//       u8 prop count, then (key, value) per prop,
-//       string section, u8 condition,
-//       u8 upgrade count, then string per upgrade,
-//       u16 blob size, then the bytes,
-//       string paintjob
 //   u8  runtime present (0/1); if 1: u8 fire mode, u8 gl mode, u16 round count, then u8 per round
 //   u16 modifier count, then (source, key, u8 mode, f32 value) per modifier; versions 1 and 2 stop before it
 // Any change to this layout bumps VERSION.
@@ -128,23 +120,14 @@ namespace
 	}
 }
 
-bool SInstancePart::operator==(const SInstancePart& o) const
-{
-	return id == o.id && parent == o.parent && mount == o.mount && pos == o.pos && props == o.props &&
-		section == o.section && condition == o.condition && upgrades == o.upgrades && blob == o.blob &&
-		paintjob == o.paintjob;
-}
-
 bool CSE_InstanceRecord::empty() const
 {
-	return !is_opaque() && overrides.empty() && parts.empty() && !runtime.valid && next_part_id == 1 && modifiers.empty();
+	return !is_opaque() && overrides.empty() && !runtime.valid && modifiers.empty();
 }
 
 void CSE_InstanceRecord::clear()
 {
 	overrides.clear();
-	next_part_id = 1;
-	parts.clear();
 	runtime = SInstanceRuntime();
 	modifiers.clear();
 	m_opaque.clear();
@@ -152,8 +135,7 @@ void CSE_InstanceRecord::clear()
 
 bool CSE_InstanceRecord::operator==(const CSE_InstanceRecord& o) const
 {
-	return overrides == o.overrides && next_part_id == o.next_part_id && parts == o.parts &&
-		runtime == o.runtime && modifiers == o.modifiers && m_opaque == o.m_opaque;
+	return overrides == o.overrides && runtime == o.runtime && modifiers == o.modifiers && m_opaque == o.m_opaque;
 }
 
 void CSE_InstanceRecord::write_body(xr_vector<u8>& out) const
@@ -161,26 +143,6 @@ void CSE_InstanceRecord::write_body(xr_vector<u8>& out) const
 	writer w(out);
 	w.u16_(u16(overrides.size()));
 	w.props(overrides, true);
-	w.u16_(next_part_id);
-	w.u8_(u8(parts.size()));
-	for (const SInstancePart& part : parts)
-	{
-		w.u16_(part.id);
-		w.u16_(part.parent);
-		w.str(part.mount);
-		w.f32_(part.pos);
-		w.u8_(u8(part.props.size()));
-		w.props(part.props);
-		w.str(part.section);
-		w.u8_(part.condition);
-		w.u8_(u8(part.upgrades.size()));
-		for (const shared_str& u : part.upgrades)
-			w.str(u);
-		w.u16_(u16(part.blob.size()));
-		if (!part.blob.empty())
-			w.bytes(part.blob.data(), u32(part.blob.size()));
-		w.str(part.paintjob);
-	}
 	w.u8_(runtime.valid ? 1 : 0);
 	if (runtime.valid)
 	{
@@ -202,13 +164,7 @@ void CSE_InstanceRecord::write_body(xr_vector<u8>& out) const
 
 bool CSE_InstanceRecord::fits() const
 {
-	if (overrides.size() > MAX_OVERRIDES || parts.size() > MAX_PARTS || runtime.rounds.size() > MAX_ROUNDS ||
-		modifiers.size() > MAX_MODIFIERS)
-		return false;
-	for (const SInstancePart& part : parts)
-		if (part.props.size() > MAX_PROPS || part.upgrades.size() > MAX_UPGRADES || part.blob.size() > MAX_BLOB)
-			return false;
-	return true;
+	return overrides.size() <= MAX_OVERRIDES && runtime.rounds.size() <= MAX_ROUNDS && modifiers.size() <= MAX_MODIFIERS;
 }
 
 u32 CSE_InstanceRecord::byte_size() const
@@ -301,38 +257,6 @@ bool CSE_InstanceRecord::read_body(const u8* data, u32 size, u8 version)
 	const u16 override_count = r.u16_();
 	if (override_count > MAX_OVERRIDES) r.fail("too many overrides");
 	r.props(overrides, override_count, version >= 2);
-	next_part_id = r.u16_();
-
-	const u8 part_count = r.u8_();
-	if (part_count > MAX_PARTS) r.fail("too many parts");
-	parts.reserve(part_count);
-	for (u32 i = 0; i < part_count && r.ok; ++i)
-	{
-		SInstancePart part;
-		part.id = r.u16_();
-		part.parent = r.u16_();
-		part.mount = r.str();
-		part.pos = r.f32_();
-		const u8 prop_count = r.u8_();
-		if (prop_count > MAX_PROPS) r.fail("too many props");
-		r.props(part.props, prop_count);
-		part.section = r.str();
-		part.condition = r.u8_();
-		const u8 upgrade_count = r.u8_();
-		if (upgrade_count > MAX_UPGRADES) r.fail("too many upgrades");
-		for (u32 u = 0; u < upgrade_count && r.ok; ++u)
-			part.upgrades.push_back(r.str());
-		const u16 blob_size = r.u16_();
-		if (blob_size > MAX_BLOB) r.fail("blob too large");
-		if (r.ok && blob_size)
-		{
-			part.blob.resize(blob_size);
-			r.bytes(part.blob.data(), blob_size);
-		}
-		part.paintjob = r.str();
-		if (r.ok && (part.id == 0 || part.id >= next_part_id)) r.fail("part id out of range");
-		if (r.ok) parts.push_back(part);
-	}
 
 	if (r.u8_())
 	{
@@ -456,18 +380,7 @@ bool CSE_InstanceRecord::same_config(const CSE_InstanceRecord& o) const
 	}
 	if (a != overrides.size() || b != o.overrides.size())
 		return false;
-	if (modifiers != o.modifiers)
-		return false;
-
-	// Parts feed the section only through their stat_mods (3d); other part edits change no config value
-	auto stat_parts = [](const xr_vector<SInstancePart>& v) {
-		xr_vector<std::pair<u16, shared_str>> out;
-		for (const SInstancePart& p : v)
-			if (p.section.size() && pSettings->section_exist(p.section) && pSettings->line_exist(p.section, "stat_mods"))
-				out.push_back({ p.id, p.section });
-		return out;
-	};
-	return stat_parts(parts) == stat_parts(o.parts);
+	return modifiers == o.modifiers;
 }
 
 bool CSE_InstanceRecord::add_modifier(LPCSTR source, LPCSTR key, float value, u8 mode)
@@ -515,66 +428,6 @@ u32 CSE_InstanceRecord::remove_modifier(LPCSTR source, LPCSTR key)
 	return before - u32(modifiers.size());
 }
 
-SInstancePart* CSE_InstanceRecord::find_part(u16 id)
-{
-	for (SInstancePart& p : parts)
-		if (p.id == id)
-			return &p;
-	return nullptr;
-}
-
-const SInstancePart* CSE_InstanceRecord::find_part(u16 id) const
-{
-	return const_cast<CSE_InstanceRecord*>(this)->find_part(id);
-}
-
-u16 CSE_InstanceRecord::add_part(u16 parent, LPCSTR mount, LPCSTR section, float pos)
-{
-	if (is_opaque() || parts.size() >= MAX_PARTS || next_part_id == u16(-1) || !str_ok(mount) || !_valid(pos))
-		return 0;
-	if (section && xr_strlen(section) > MAX_STRING)
-		return 0;
-	if (parent && !find_part(parent))
-		return 0;
-
-	SInstancePart part;
-	part.id = next_part_id;
-	part.parent = parent;
-	part.mount = mount;
-	part.pos = pos;
-	part.section = norm(section);
-	parts.push_back(part);
-	++next_part_id;
-	if (byte_size() > MAX_BYTES)
-	{
-		parts.pop_back();
-		--next_part_id;
-		return 0;
-	}
-	return part.id;
-}
-
-u32 CSE_InstanceRecord::remove_part(u16 id)
-{
-	if (is_opaque() || !find_part(id))
-		return 0;
-
-	// Collect the part and everything below it
-	xr_vector<u16> doomed;
-	doomed.push_back(id);
-	for (u32 i = 0; i < doomed.size(); ++i)
-		for (const SInstancePart& p : parts)
-			if (p.parent == doomed[i])
-				doomed.push_back(p.id);
-
-	const u32 before = u32(parts.size());
-	parts.erase(std::remove_if(parts.begin(), parts.end(), [&](const SInstancePart& p)
-	{
-		return std::find(doomed.begin(), doomed.end(), p.id) != doomed.end();
-	}), parts.end());
-	return before - u32(parts.size());
-}
-
 // ---------------------------------------------------------------------------------------------
 // Self test (console: instance_record_test)
 
@@ -606,17 +459,8 @@ bool CSE_InstanceRecord::self_test()
 	{
 		full.set_override("rpm", "650");
 		full.set_override("inv_name", "test gun");
-		const u16 sight = full.add_part(0, "scope", "mw_sight_pso1", 0.05f);
-		const u16 mount = full.add_part(0, "top", "mw_rail_mount");
-		const u16 child = full.add_part(mount, "top", "mw_laser_dbal", 0.02f);
-		full.add_part(0, "muzzle", "");   // emptied on purpose
-		SInstancePart* s = full.find_part(sight);
-		s->props.push_back({ "canted", "1" });
-		s->upgrades.push_back("up_sight_zero");
-		s->set_condition(0.5f);
-		for (u8 b : { u8(1), u8(2), u8(3), u8(250) })
-			s->blob.push_back(b);
-		s->paintjob = "pj_desert";
+		full.set_override("battery", "0.75", true);
+		full.add_modifier("mod:test", "hit_power", 0.1f, SInstanceModifier::PCT);
 		full.runtime.valid = true;
 		full.runtime.fire_mode = 2;
 		full.runtime.gl_mode = 0;
@@ -633,7 +477,6 @@ bool CSE_InstanceRecord::self_test()
 		check(b == full, "full record reads back equal");
 		check(P.r_u32() == sentinel, "full record frame is consumed exactly");
 		check(written == full.byte_size(), "byte_size matches the written size");
-		check(child != 0 && b.find_part(child) && b.find_part(child)->parent == mount, "nested part keeps its parent");
 
 		// Byte-identical second write
 		NET_Packet Q;
@@ -655,7 +498,8 @@ bool CSE_InstanceRecord::self_test()
 		CSE_InstanceRecord b;
 		b.read(P);
 		check(b.is_opaque() && P.r_u32() == sentinel, "newer record is kept opaque and its frame consumed");
-		check(!b.set_override("rpm", "1") && !b.add_part(0, "scope", "x"), "newer record refuses edits");
+		check(!b.set_override("rpm", "1") && !b.add_modifier("mod:x", "rpm", 1.f, SInstanceModifier::FLAT),
+			"newer record refuses edits");
 		NET_Packet Q;
 		Q.write_start();
 		b.write(Q);
@@ -678,12 +522,6 @@ bool CSE_InstanceRecord::self_test()
 
 	// 5. Editing rules
 	{
-		CSE_InstanceRecord e = full;
-		const u16 mount = e.parts[1].id;
-		check(e.remove_part(mount) == 2 && e.parts.size() == 2, "removing a part removes its children");
-		const u16 id = e.add_part(0, "grip", "mw_grip");
-		check(id == full.next_part_id, "part ids are never reused");
-		check(e.add_part(999, "x", "y") == 0, "unknown parent is refused");
 		CSE_InstanceRecord c;
 		u32 n = 0;
 		string32 k;
@@ -733,8 +571,6 @@ bool CSE_InstanceRecord::self_test()
 		B.w_u16(1);
 		B.w_stringZ("rpm");
 		B.w_stringZ("650");
-		B.w_u16(1);   // next part id
-		B.w_u8(0);    // parts
 		B.w_u8(0);    // no runtime block
 		P.write_start();
 		P.w_u8(1);
@@ -799,8 +635,6 @@ bool CSE_InstanceRecord::self_test()
 		B.w_stringZ("rpm");
 		B.w_stringZ("650");
 		B.w_u8(SInstanceProp::STATE);
-		B.w_u16(1);   // next part id
-		B.w_u8(0);    // parts
 		B.w_u8(0);    // no runtime block
 		P.write_start();
 		P.w_u8(2);

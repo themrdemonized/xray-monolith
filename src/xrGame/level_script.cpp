@@ -9,6 +9,7 @@
 #include "pch_script.h"
 #include "../xrEngine/LightAnimLibrary.h"
 #include "level.h"
+#include "instance_record_script.h"
 #include "actor.h"
 #include "script_game_object.h"
 #include "patrol_path_storage.h"
@@ -3265,6 +3266,13 @@ void CLevel::script_register(lua_State* L)
 		def("community_relation", &g_get_community_relation),
 		def("set_community_relation", &g_set_community_relation),
 		def("get_general_goodwill_between", &g_get_general_goodwill_between)
+	];
+
+	// Stacked modifier sources registered by scripts (WEAPON_ENGINE_PLAN.md 6.3)
+	module(L, "stat_mods")
+	[
+		def("register_source_key", &instance_record_script::register_source_key),
+		def("source_keys", &instance_record_script::source_keys, raw<1>())
 	];
 	module(L, "game")
 	[

@@ -1,12 +1,22 @@
 ; Test data for mw_ir.mods() and mw_ir.mods_upgrades() (WEAPON_ENGINE_PLAN.md 6.3, change 3d).
 ; Gives two AK-74 upgrades stacked rpm modifiers. Remove this file when you are done testing.
 
-; A test part: record_add_part(0, "mw_sm_mount", "mw_sm_part_a")
-[mw_sm_part_a]
-stat_mods = mw_sm_part_a_mods
+; Sections a registered source key names (mw_ir.sources()): stat_mods.register_source_key("mw_ir_parts")
+[mw_ir_src_grip]
+stat_mods = mw_ir_src_grip_mods
 
-[mw_sm_part_a_mods]
+[mw_ir_src_grip_mods]
 rpm = 0.1, pct
+
+[mw_ir_src_mag]
+stat_mods = mw_ir_src_mag_mods
+
+[mw_ir_src_mag_mods]
+rpm = 10
+
+; Names no stat_mods: adds nothing
+[mw_ir_src_plain]
+inv_name = plain
 
 ![up_sect_firsta_ak74]
 stat_mods = mw_sm_up_firsta

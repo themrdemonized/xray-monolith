@@ -28,6 +28,9 @@ namespace
 	};
 	SLimits g_limits;
 
+	// Keys registered by scripts (register_source_key), in registration order
+	xr_vector<shared_str> g_source_keys;
+
 	// A number filling the whole string, spaces around it allowed
 	bool parse_number(LPCSTR s, float& out)
 	{
@@ -262,7 +265,50 @@ namespace stat_mods
 		return prop && pSettings->section_exist(prop) && pSettings->line_exist(prop, MODS_LINE);
 	}
 
-	void collect(const CSE_InstanceRecord& record, const xr_vector<shared_str>* upgrades, Contributions& out)
+	bool register_source_key(LPCSTR key)
+	{
+		const u32 len = key ? xr_strlen(key) : 0;
+		bool ok = len > 0 && len <= CSE_InstanceRecord::MAX_STRING;
+		for (u32 i = 0; ok && i < len; ++i)
+			ok = !strchr(" \t,;=[]", key[i]);
+		if (!ok)
+		{
+			Msg("! [stat mods] register_source_key: '%s' is not a usable key name", key ? key : "");
+			return false;
+		}
+		const shared_str k = key;
+		if (std::find(g_source_keys.begin(), g_source_keys.end(), k) == g_source_keys.end())
+			g_source_keys.push_back(k);
+		return true;
+	}
+
+	const xr_vector<shared_str>& source_keys()
+	{
+		return g_source_keys;
+	}
+
+	LPCSTR source_key_value(LPCSTR section, const CSE_InstanceRecord& record, const shared_str& key)
+	{
+		if (LPCSTR v = record.get_override(key.c_str()))
+			return v;
+		if (section && pSettings->section_exist(section) && pSettings->line_exist(section, key))
+			return pSettings->r_string(section, key.c_str());
+		return nullptr;
+	}
+
+	bool same_sources(LPCSTR section, const CSE_InstanceRecord& a, const CSE_InstanceRecord& b)
+	{
+		for (const shared_str& key : g_source_keys)
+		{
+			LPCSTR va = source_key_value(section, a, key);
+			LPCSTR vb = source_key_value(section, b, key);
+			if (xr_strcmp(va ? va : "", vb ? vb : ""))
+				return false;
+		}
+		return true;
+	}
+
+	void collect(LPCSTR section, const CSE_InstanceRecord& record, const xr_vector<shared_str>* upgrades, Contributions& out)
 	{
 		out.clear();
 		if (record.is_opaque())
@@ -278,12 +324,30 @@ namespace stat_mods
 					read_mods_section(pSettings->r_string(prop, MODS_LINE), source, out);
 				}
 
-		for (const SInstancePart& part : record.parts)
-			if (part.section.size() && pSettings->section_exist(part.section) && pSettings->line_exist(part.section, MODS_LINE))
+		// Registered source keys: each section the value names adds its stat_mods
+		for (const shared_str& key : g_source_keys)
+		{
+			LPCSTR value = source_key_value(section, record, key);
+			const int n = value ? _GetItemCount(value) : 0;
+			for (int i = 0; i < n; ++i)
 			{
-				xr_sprintf(source, "part:%u", u32(part.id));
-				read_mods_section(pSettings->r_string(part.section, MODS_LINE), source, out);
+				string256 sect;
+				_GetItem(value, i, sect);
+				if (!*sect)
+					continue;
+				if (!pSettings->section_exist(sect))
+				{
+					xr_string text = "names a missing section ";
+					text += sect;
+					log_once(section ? section : "?", key.c_str(), text.c_str());
+					continue;
+				}
+				if (!pSettings->line_exist(sect, MODS_LINE))
+					continue; // a section without stat_mods adds nothing
+				xr_sprintf(source, "%s:%s", key.c_str(), sect);
+				read_mods_section(pSettings->r_string(sect, MODS_LINE), source, out);
 			}
+		}
 
 		for (const SInstanceModifier& m : record.modifiers)
 		{
@@ -301,7 +365,7 @@ namespace stat_mods
 	{
 		out = SExplain();
 		Contributions all;
-		collect(record, upgrades, all);
+		collect(section, record, upgrades, all);
 		const shared_str k = key;
 		combine(section, record, k, all, out);
 		if (!out.modified && out.sources.empty())

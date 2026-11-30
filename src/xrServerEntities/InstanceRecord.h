@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: InstanceRecord.h
-//	Description : Per-item configuration record: parts, overrides and runtime
-//	              state of one weapon (WEAPON_ENGINE_PLAN.md 4.1, change 2a)
+//	Description : Per-item configuration record: overrides, script modifiers
+//	              and runtime state of one item (WEAPON_ENGINE_PLAN.md 4.1, change 2a)
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -13,7 +13,7 @@ struct SInstanceProp
 	enum : u8
 	{
 		// 3c (WEAPON_ENGINE_PLAN.md 6.2): a state value. Stored and saved, but never in the generated section,
-		// so changing it rebuilds nothing. Only overrides use flags; part props always keep 0.
+		// so changing it rebuilds nothing.
 		STATE = 1 << 0,
 	};
 
@@ -26,26 +26,6 @@ struct SInstanceProp
 };
 
 typedef xr_vector<SInstanceProp> InstanceProps;
-
-// One fitted part. Its id is stable for the part's life on this item and never reused.
-struct SInstancePart
-{
-	u16 id = 0;
-	u16 parent = 0;            // 0 = the item itself
-	shared_str mount;          // mount name on the parent: "scope", "top"
-	float pos = 0.f;           // position along the mount in metres; 0 on a point mount
-	InstanceProps props;       // placement and mod state; unknown keys are kept as they are
-	shared_str section;        // empty = mount emptied on purpose (Part_bench's `false`)
-	u8 condition = 255;        // quantised like m_fCondition in UPDATE packets
-	xr_vector<shared_str> upgrades;
-	xr_vector<u8> blob;        // part-owned data: battery charge, reticle mark, light on/off
-	shared_str paintjob;       // empty = none
-
-	float condition_f() const { return float(condition) / 255.f; }
-	void set_condition(float c) { clamp(c, 0.f, 1.f); condition = u8(iFloor(c * 255.f + .5f)); }
-
-	bool operator==(const SInstancePart& o) const;
-};
 
 // State a rebuild or a save must carry over: fire mode, grenade launcher mode, and the ammo
 // type index of each round in the magazine (bugs 7 and 8 in WEAPON_OBJECTS.md)
@@ -62,8 +42,8 @@ struct SInstanceRuntime
 	}
 };
 
-// 3d (WEAPON_ENGINE_PLAN.md 6.3): one script contribution to a numeric config key. Upgrade and part
-// contributions are not stored; they are worked out from the upgrades and the parts list.
+// 3d (WEAPON_ENGINE_PLAN.md 6.3): one script contribution to a numeric config key. Upgrade
+// contributions are not stored; they are worked out from the installed upgrades.
 struct SInstanceModifier
 {
 	enum : u8 { FLAT = 0, PCT = 1 };
@@ -92,11 +72,7 @@ public:
 	enum : u32
 	{
 		MAX_BYTES = 8 * 1024,
-		MAX_PARTS = 64,
-		MAX_PROPS = 32,          // per part
 		MAX_OVERRIDES = 128,
-		MAX_UPGRADES = 32,       // per part
-		MAX_BLOB = 1024,         // per part
 		MAX_ROUNDS = 1024,
 		MAX_STRING = 255,        // per key, value or name
 		MAX_MODIFIERS = 256,
@@ -104,8 +80,6 @@ public:
 	};
 
 	InstanceProps overrides;
-	u16 next_part_id = 1;
-	xr_vector<SInstancePart> parts;
 	SInstanceRuntime runtime;
 	xr_vector<SInstanceModifier> modifiers;   // script modifiers (3d), in the order they were added
 
@@ -130,7 +104,7 @@ public:
 	bool is_state_override(LPCSTR key) const;
 	bool has_config_overrides() const;
 	// True when both records give the same generated section: the same config overrides in the same order, the
-	// same script modifiers, and the same parts that declare stat_mods (3d). State overrides and the rest are ignored.
+	// same script modifiers (3d). State overrides and the runtime block are ignored.
 	bool same_config(const CSE_InstanceRecord& o) const;
 
 	// Script modifiers (3d). mode is SInstanceModifier::FLAT or PCT. Adding again with the same source and key
@@ -138,12 +112,6 @@ public:
 	bool add_modifier(LPCSTR source, LPCSTR key, float value, u8 mode);
 	// Removes the entry for that key, or every entry of the source when key is null; returns the count
 	u32 remove_modifier(LPCSTR source, LPCSTR key = nullptr);
-
-	// Parts
-	SInstancePart* find_part(u16 id);
-	const SInstancePart* find_part(u16 id) const;
-	u16 add_part(u16 parent, LPCSTR mount, LPCSTR section, float pos = 0.f);   // 0 on failure
-	u32 remove_part(u16 id);                                                       // removes its children too; returns the count
 
 	bool operator==(const CSE_InstanceRecord& o) const;
 	bool operator!=(const CSE_InstanceRecord& o) const { return !(*this == o); }

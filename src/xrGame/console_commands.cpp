@@ -2625,14 +2625,11 @@ static CSE_ALifeInventoryItem* server_entity(PIItem item)
 
 static void dump_record(LPCSTR side, const CSE_InstanceRecord& r)
 {
-	Msg("- [instance record] %s: %u bytes, %u overrides, %u parts, next part id %u%s%s", side, r.byte_size(),
-		u32(r.overrides.size()), u32(r.parts.size()), u32(r.next_part_id), r.runtime.valid ? ", runtime state" : "",
+	Msg("- [instance record] %s: %u bytes, %u overrides, %u modifiers%s%s", side, r.byte_size(),
+		u32(r.overrides.size()), u32(r.modifiers.size()), r.runtime.valid ? ", runtime state" : "",
 		r.is_opaque() ? ", from a newer build (read-only)" : "");
 	for (const SInstanceProp& p : r.overrides)
 		Msg("-   override %s = %s", p.key.c_str(), p.value.c_str() ? p.value.c_str() : "");
-	for (const SInstancePart& p : r.parts)
-		Msg("-   part %u on %u/%s at %.3f: %s", u32(p.id), u32(p.parent), p.mount.c_str(), p.pos,
-			p.section.size() ? p.section.c_str() : "(emptied)");
 	if (r.runtime.valid)
 	{
 		string512 rounds = "";

@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: stat_mods.h
-//	Description : Stacked modifiers: upgrades, parts and scripts each nudge a numeric
+//	Description : Stacked modifiers: upgrades, source keys and scripts each nudge a numeric
 //	              config key; the sum is written into the generated section
 //	              (WEAPON_ENGINE_PLAN.md 6.3, change 3d)
 ////////////////////////////////////////////////////////////////////////////
@@ -11,7 +11,7 @@ class CSE_InstanceRecord;
 
 namespace stat_mods
 {
-	// One contribution. source is "upgrade:<upgrade id>", "part:<part id>" or a script tag.
+	// One contribution. source is "upgrade:<upgrade id>", "<source key>:<section>" or a script tag.
 	struct SContribution
 	{
 		shared_str source;
@@ -21,9 +21,20 @@ namespace stat_mods
 	};
 	typedef xr_vector<SContribution> Contributions;
 
-	// Every contribution to an item: upgrades in install order, then parts, then script modifiers.
-	// upgrades may be null (no upgrades known).
-	void collect(const CSE_InstanceRecord& record, const xr_vector<shared_str>* upgrades, Contributions& out);
+	// Every contribution to an item with base section `section`: upgrades in install order, then the
+	// registered source keys in registration order, then script modifiers. upgrades may be null (no upgrades known).
+	void collect(LPCSTR section, const CSE_InstanceRecord& record, const xr_vector<shared_str>* upgrades, Contributions& out);
+
+	// Source keys. A script registers a key name; from then on, an item whose record (an override of either kind)
+	// or base section has that key contributes the stat_mods of every section the value names, one section or a
+	// comma separated list, with the source "<key>:<section>". The registry is not saved: register on every game start.
+	// False when the name is not usable. Registering a key twice is harmless.
+	bool register_source_key(LPCSTR key);
+	const xr_vector<shared_str>& source_keys();
+	// The item's value of a source key: the record first, then the base section; null when neither has it
+	LPCSTR source_key_value(LPCSTR section, const CSE_InstanceRecord& record, const shared_str& key);
+	// True when both records give every registered source key the same value
+	bool same_sources(LPCSTR section, const CSE_InstanceRecord& a, const CSE_InstanceRecord& b);
 
 	// True when the upgrade's property section (the one its `section =` names) declares stat_mods
 	bool upgrade_has_mods(LPCSTR upgrade_id);

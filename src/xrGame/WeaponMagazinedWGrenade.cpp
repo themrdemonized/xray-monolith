@@ -44,18 +44,7 @@ void CWeaponMagazinedWGrenade::Load(LPCSTR section)
 
 	if (m_eGrenadeLauncherStatus == ALife::eAddonPermanent)
 	{
-		// A built-in launcher needs grenade_vel. Guns made for an attachable one only have it on the launcher item,
-		// so a config switched to built-in (an override, 3b) falls back to that instead of a fatal error.
-		if (pSettings->line_exist(section, "grenade_vel"))
-			CRocketLauncher::m_fLaunchSpeed = pSettings->r_float(section, "grenade_vel");
-		else
-		{
-			LPCSTR item = READ_IF_EXISTS(pSettings, r_string, section, "grenade_launcher_name", nullptr);
-			if (item && pSettings->line_exist(item, "grenade_vel"))
-				CRocketLauncher::m_fLaunchSpeed = pSettings->r_float(item, "grenade_vel");
-			Msg("! [%s] built-in grenade launcher without grenade_vel; using %s", section,
-				(item && pSettings->line_exist(item, "grenade_vel")) ? item : "the previous value");
-		}
+		CRocketLauncher::m_fLaunchSpeed = pSettings->r_float(section, "grenade_vel");
 	}
 	LoadLauncherKoeffs();
 

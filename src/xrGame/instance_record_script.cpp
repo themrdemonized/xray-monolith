@@ -164,11 +164,12 @@ namespace
 		return m;
 	}
 
-	// Every contribution, upgrades and parts included: {{source, key, mode, value}, ...}
-	::luabind::object get_modifiers(lua_State* L, const CSE_InstanceRecord& r, const xr_vector<shared_str>& upgrades, LPCSTR key)
+	// Every contribution, upgrades included: {{source, key, mode, value}, ...}
+	::luabind::object get_modifiers(lua_State* L, LPCSTR section, const CSE_InstanceRecord& r, const xr_vector<shared_str>& upgrades,
+	                               LPCSTR key)
 	{
 		stat_mods::Contributions all;
-		stat_mods::collect(r, &upgrades, all);
+		stat_mods::collect(section, r, &upgrades, all);
 		::luabind::object t = ::luabind::newtable(L);
 		int i = 1;
 		for (const stat_mods::SContribution& c : all)
@@ -206,63 +207,6 @@ namespace
 
 	// The upgrades a server item has: the game object's list while it is online
 	xr_vector<shared_str> server_upgrades(CSE_ALifeInventoryItem* se);
-
-	// "scope", "handguard/bottom"; a part sharing its parent and mount with another
-	// (several parts on one rail) is named "<mount>#<id>" (4.1)
-	xr_string part_path(const CSE_InstanceRecord& r, const SInstancePart& part, u32 depth = 0)
-	{
-		bool shared = false;
-		for (const SInstancePart& o : r.parts)
-			if (o.id != part.id && o.parent == part.parent && o.mount == part.mount)
-				shared = true;
-
-		xr_string name = part.mount.size() ? part.mount.c_str() : "?";
-		if (shared)
-		{
-			string16 id;
-			xr_sprintf(id, "#%u", u32(part.id));
-			name += id;
-		}
-
-		const SInstancePart* parent = part.parent ? r.find_part(part.parent) : nullptr;
-		if (!parent || depth > CSE_InstanceRecord::MAX_PARTS)
-			return name;
-		return part_path(r, *parent, depth + 1) + "/" + name;
-	}
-
-	// path -> {path, id, parent, mount, pos, section, condition, paintjob, data_size, upgrades = {...}, props = {...}}
-	::luabind::object get_parts(lua_State* L, const CSE_InstanceRecord& r)
-	{
-		::luabind::object t = ::luabind::newtable(L);
-		for (const SInstancePart& part : r.parts)
-		{
-			::luabind::object p = ::luabind::newtable(L);
-			const xr_string path = part_path(r, part);
-			p["path"] = path.c_str();
-			p["id"] = part.id;
-			p["parent"] = part.parent;
-			p["mount"] = part.mount.size() ? part.mount.c_str() : "";
-			p["pos"] = part.pos;
-			p["section"] = part.section.size() ? part.section.c_str() : "";
-			p["condition"] = part.condition_f();
-			p["paintjob"] = part.paintjob.size() ? part.paintjob.c_str() : "";
-			p["data_size"] = u32(part.blob.size());
-
-			::luabind::object upgrades = ::luabind::newtable(L);
-			int i = 1;
-			for (const shared_str& u : part.upgrades)
-				upgrades[i++] = u.c_str();
-			p["upgrades"] = upgrades;
-
-			::luabind::object props = ::luabind::newtable(L);
-			for (const SInstanceProp& pr : part.props)
-				props[pr.key.c_str()] = pr.value.size() ? pr.value.c_str() : "";
-			p["props"] = props;
-
-			t[path.c_str()] = p;
-		}
-		return t;
-	}
 }
 
 namespace instance_record_script
@@ -331,35 +275,6 @@ namespace instance_record_script
 		return t;
 	}
 
-	::luabind::object go_get_parts(lua_State* L, CScriptGameObject* self)
-	{
-		CInventoryItem* item = game_item(self);
-		return item ? get_parts(L, item->instance_record()) : ::luabind::newtable(L);
-	}
-
-	u16 go_add_part_pos(CScriptGameObject* self, u16 parent, LPCSTR mount, LPCSTR section, float pos)
-	{
-		CInventoryItem* item = game_item(self);
-		u16 id = 0;
-		if (item)
-			edit_game(item, [&](CSE_InstanceRecord& r) { id = r.add_part(parent, mount, section, pos); return id != 0; });
-		return id;
-	}
-
-	u16 go_add_part(CScriptGameObject* self, u16 parent, LPCSTR mount, LPCSTR section)
-	{
-		return go_add_part_pos(self, parent, mount, section, 0.f);
-	}
-
-	u32 go_remove_part(CScriptGameObject* self, u16 id)
-	{
-		CInventoryItem* item = game_item(self);
-		u32 n = 0;
-		if (item)
-			edit_game(item, [&](CSE_InstanceRecord& r) { n = r.remove_part(id); return n != 0; });
-		return n;
-	}
-
 	u32 go_record_size(CScriptGameObject* self)
 	{
 		CInventoryItem* item = game_item(self);
@@ -396,7 +311,7 @@ namespace instance_record_script
 	::luabind::object go_get_modifiers_key(lua_State* L, CScriptGameObject* self, LPCSTR key)
 	{
 		CInventoryItem* item = game_item(self);
-		return item ? get_modifiers(L, item->instance_record(), item->get_upgrades(), key) : ::luabind::newtable(L);
+		return item ? get_modifiers(L, item->object().cNameSect().c_str(), item->instance_record(), item->get_upgrades(), key) : ::luabind::newtable(L);
 	}
 
 	::luabind::object go_get_modifiers(lua_State* L, CScriptGameObject* self)
@@ -450,30 +365,6 @@ namespace instance_record_script
 		return self ? get_overrides(L, server_view(self), filter) : ::luabind::newtable(L);
 	}
 
-	::luabind::object se_get_parts(lua_State* L, CSE_ALifeInventoryItem* self)
-	{
-		return self ? get_parts(L, server_view(self)) : ::luabind::newtable(L);
-	}
-
-	u16 se_add_part_pos(CSE_ALifeInventoryItem* self, u16 parent, LPCSTR mount, LPCSTR section, float pos)
-	{
-		u16 id = 0;
-		edit_server(self, [&](CSE_InstanceRecord& r) { id = r.add_part(parent, mount, section, pos); return id != 0; });
-		return id;
-	}
-
-	u16 se_add_part(CSE_ALifeInventoryItem* self, u16 parent, LPCSTR mount, LPCSTR section)
-	{
-		return se_add_part_pos(self, parent, mount, section, 0.f);
-	}
-
-	u32 se_remove_part(CSE_ALifeInventoryItem* self, u16 id)
-	{
-		u32 n = 0;
-		edit_server(self, [&](CSE_InstanceRecord& r) { n = r.remove_part(id); return n != 0; });
-		return n;
-	}
-
 	u32 se_record_size(CSE_ALifeInventoryItem* self)
 	{
 		return self ? server_view(self).byte_size() : 0;
@@ -504,7 +395,7 @@ namespace instance_record_script
 
 	::luabind::object se_get_modifiers_key(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key)
 	{
-		return self ? get_modifiers(L, server_view(self), server_upgrades(self), key) : ::luabind::newtable(L);
+		return self ? get_modifiers(L, self->base()->s_name.c_str(), server_view(self), server_upgrades(self), key) : ::luabind::newtable(L);
 	}
 
 	::luabind::object se_get_modifiers(lua_State* L, CSE_ALifeInventoryItem* self)
@@ -526,5 +417,43 @@ namespace
 		if (CInventoryItem* item = online_item(se))
 			return item->get_upgrades();
 		return se->m_upgrades;
+	}
+}
+
+namespace instance_record_script
+{
+	bool register_source_key(LPCSTR key)
+	{
+		const u32 before = u32(stat_mods::source_keys().size());
+		if (!stat_mods::register_source_key(key))
+			return false;
+		if (stat_mods::source_keys().size() == before || !g_pGameLevel)
+			return true;
+
+		// Registered late, with items already online: rebuild those that have the key, so their
+		// sections pick up its modifiers now instead of on their next spawn
+		const shared_str k = key;
+		u32 refreshed = 0;
+		for (u32 i = 0, n = Level().Objects.o_count(); i < n; ++i)
+		{
+			CInventoryItem* item = smart_cast<CInventoryItem*>(Level().Objects.o_get_by_iterator(i));
+			if (item && stat_mods::source_key_value(item->object().cNameSect().c_str(), item->instance_record(), k))
+			{
+				item->instance_config_refresh();
+				++refreshed;
+			}
+		}
+		if (refreshed)
+			Msg("* [stat mods] source key '%s' registered late; %u online items rebuild", key, refreshed);
+		return true;
+	}
+
+	::luabind::object source_keys(lua_State* L)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		int i = 1;
+		for (const shared_str& k : stat_mods::source_keys())
+			t[i++] = k.c_str();
+		return t;
 	}
 }
