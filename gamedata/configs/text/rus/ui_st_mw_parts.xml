@@ -7,4 +7,7 @@
 	<string id="st_mw_detach_all_parts">
 		<text>Снять все детали</text>
 	</string>
+	<string id="st_mw_attach_part">
+		<text>Установить на: %s</text>
+	</string>
 </string_table>

@@ -11,6 +11,7 @@
 #include "firedeps.h"
 #include "game_cl_single.h"
 #include "first_bullet_controller.h"
+#include "part_aim.h"
 #include "../Layers/xrRender/xrRender_console.h"
 #include "ActorNightVision.h"
 
@@ -186,6 +187,17 @@ public:
 	Fvector m_part_aim[2][2];          // [aim, alt][pos, rot]
 	bool m_part_aim_set[2][2] = {};
 	Fvector m_part_aim_delta[2];       // [pos, rot]
+	// W8 (WEAPON_ENGINE_PLAN.md 9.2): the aim worked out from the fitted sights and the mount chain, under the
+	// part_aim_pos / rot keys and over the HUD section. Used while the HUD draws the gun's own model (with its parts).
+	const part_aim::SAim& mount_aim() const;
+	mutable part_aim::SAim m_mount_aim;
+	mutable bool m_mount_aim_dirty = true;
+	mutable shared_str m_mount_aim_active; // the active_sight value it was worked out with
+	// W8 aim hides: the sight part looked through (0: none), since when, and whether its aim_hides are applied
+	void update_aim_hides();
+	u16 m_aim_hide_part = 0;
+	u32 m_aim_hide_since = 0;
+	bool m_aim_hide_applied = false;
 	void parts_update();                   // rebuilds the part tree if the parts changed, applies the view
 	CWeaponPartTree* part_tree_rw() { parts_update(); return m_part_tree; }
 	const CWeaponPartTree* part_tree() const { return m_part_tree; }
@@ -210,6 +222,7 @@ protected:
 	bool m_in_place_parts = false;     // 4d: a place_parts hook is running
 	xr_vector<shared_str> m_part_hides;   // 4c: gun bones the drawn parts hide
 	xr_vector<shared_str> m_part_unhides; // 4c: bones parts stopped hiding, shown again on the next visibility update
+	xr_vector<shared_str> m_section_hides; // hide_bones: gun bones the section always hides
 	virtual void on_shell_attachments(bool create);
 public:
 	virtual void render_hud_mode();

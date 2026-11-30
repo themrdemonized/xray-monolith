@@ -74,15 +74,20 @@ namespace instance_record_script
 	bool has_place_parts();
 
 	// 5d (WEAPON_ENGINE_PLAN.md 9.1a). set_part_light_toggle_callback(func|nil): func(gun) runs when the
-	// wpn_light_toggle key is pressed; true means it handled the press. set_part_npc_light_rule(func|nil):
+	// wpn_light_toggle key is pressed; true means it handled the press (else the gun's lights switch).
+	// set_part_laser_toggle_callback(func|nil): the same for wpn_laser_toggle and lasers. set_part_npc_light_rule(func|nil):
 	// func(npc, gun) is asked once a second for an NPC's gun: true or false switches its lights and lasers,
 	// nil leaves the engine rule (lights at night in combat, lasers in combat).
-	bool run_light_toggle(CScriptGameObject* gun);
+	bool run_device_toggle(CScriptGameObject* gun, bool laser); // the light or laser key's callback took the press
 	int run_npc_light_rule(CScriptGameObject* npc, CScriptGameObject* gun); // -1: no answer
+	// kind: "light", "laser", or "all" / nil (both roles of a part with both)
 	bool go_set_part_on(CScriptGameObject* self, u16 id, bool on);
+	bool go_set_part_on_kind(CScriptGameObject* self, u16 id, bool on, LPCSTR kind);
 	// 8.4 (WEAPON_ENGINE_PLAN.md): mounts, and the player's part placements
 	::luabind::object go_get_part_mounts(lua_State* L, CScriptGameObject* self, u16 id);
 	::luabind::object go_find_mount_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section);
+	// Every free mount that takes the part, in find_mount_for's order: {{parent, mount, label, owner}, ...}
+	::luabind::object go_find_mounts_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section);
 	// 10.1 drag and drop. set_part_drop_callback(func|nil): func(target, item, choice) is asked where a dropped
 	// item goes; choice is find_mount_for's answer ({found, parent, mount}). It returns false to refuse, a table
 	// {parent = id, mount = name} to redirect, anything else to keep the choice. drop_mount_for(item) is the answer,
@@ -109,10 +114,15 @@ namespace instance_record_script
 	float go_get_part_condition(CScriptGameObject* self, u16 id);
 	::luabind::object go_get_parts_value(lua_State* L, CScriptGameObject* self);
 	bool go_is_part_on(CScriptGameObject* self, u16 id);
+	bool go_is_part_on_kind(CScriptGameObject* self, u16 id, LPCSTR kind);
 	bool go_is_part_powered(CScriptGameObject* self, u16 id);
 	bool go_toggle_part_lights(CScriptGameObject* self);
+	bool go_toggle_part_lights_kind(CScriptGameObject* self, LPCSTR kind);
 	// 5c: {pos = vector, rot = vector}, the aim offset the HUD moves to (part_aim_* applied); nil without a HUD
 	::luabind::object go_get_hud_aim_offset(lua_State* L, CScriptGameObject* self, bool alt);
+	// W8: the sights the aim is worked out from: {line, base_pos, base_rot, main = {id, bone, secondary, point, lean,
+	// adjust_pos, adjust_rot, aim_pos, aim_rot}, alt}; aim_* from base_* (the HUD measures, else the HUD section). nil: no aim
+	::luabind::object go_get_mount_aim(lua_State* L, CScriptGameObject* self);
 	bool run_place_parts(CScriptGameObject* owner, CSE_InstanceRecord& record, LPCSTR owner_name);
 	::luabind::object go_get_part_transform(lua_State* L, CScriptGameObject* self, u16 id, LPCSTR bone, bool hud);
 	::luabind::object go_get_part_transform_origin(lua_State* L, CScriptGameObject* self, u16 id, bool hud);

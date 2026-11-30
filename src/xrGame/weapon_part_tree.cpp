@@ -201,6 +201,28 @@ bool CWeaponPartTree::set_bone_visible(u16 id, LPCSTR bone, bool visible, EView 
 	return true;
 }
 
+void CWeaponPartTree::set_aim_hidden(u16 id, const xr_vector<shared_str>& bones)
+{
+	if (bones.empty() || !find(id))
+		id = 0;
+	for (auto& it : m_overrides)
+		if (it.first != id && !it.second.aim.empty())
+		{
+			it.second.aim.clear();
+			m_view = -1;
+		}
+	if (!id)
+		return;
+	SOverride& o = m_overrides[id];
+	if (o.aim == bones)
+		return;
+	o.aim = bones;
+	for (const shared_str& b : bones)
+		if (std::find(o.touched.begin(), o.touched.end(), b) == o.touched.end())
+			o.touched.push_back(b);
+	m_view = -1;
+}
+
 void CWeaponPartTree::apply_view(bool hud)
 {
 	const int view = hud ? VIEW_HUD : VIEW_WORLD;
@@ -216,7 +238,8 @@ void CWeaponPartTree::apply_view(bool hud)
 		IKinematics* K = n.att->Kinematics();
 		auto hidden = [&](const shared_str& b) {
 			return std::find(o.hidden[VIEW_BOTH].begin(), o.hidden[VIEW_BOTH].end(), b) != o.hidden[VIEW_BOTH].end()
-				|| std::find(o.hidden[view].begin(), o.hidden[view].end(), b) != o.hidden[view].end();
+				|| std::find(o.hidden[view].begin(), o.hidden[view].end(), b) != o.hidden[view].end()
+				|| (view == VIEW_HUD && std::find(o.aim.begin(), o.aim.end(), b) != o.aim.end());
 		};
 		// Shown first, then hidden, so hiding a parent wins over showing its child
 		for (int pass = 0; pass < 2; ++pass)

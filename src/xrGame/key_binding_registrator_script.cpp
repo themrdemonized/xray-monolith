@@ -124,6 +124,7 @@ void key_binding_registrator::script_register(lua_State* L)
 			value("kSAFEMODE", int(kSAFEMODE)),
 			value("kFREELOOK", int(kFREELOOK)),
 			value("kWPN_LIGHT_TOGGLE", int(kWPN_LIGHT_TOGGLE)),
+			value("kWPN_LASER_TOGGLE", int(kWPN_LASER_TOGGLE)),
 			value("kCAM_AUTOAIM", int(kCAM_AUTOAIM))
 		],
 		class_<key_binding_registrator>("DIK_keys")

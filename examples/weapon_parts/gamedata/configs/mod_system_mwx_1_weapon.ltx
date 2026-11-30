@@ -37,8 +37,15 @@ grenade_launcher_status = 2
 ; Anomaly's own script scopes (item_weapon.script, the `scopes` list and its combo sections) don't know about
 ; parts. A parts mod should make its scope attach check obj:has_part_role("sight") (see 9.1 grandfathering).
 
+; [engine] Gun bones this section always hides, on the world and the HUD model, whatever parts are fitted. Lets
+; variants that differ in one piece share a model: e.g. a 5.45 and a 5.56 section on one model carrying both
+; magazines, each hiding the other's. Each piece must be skinned only to its own bone (children hide with it).
+; hide_bones            = wpn_mag_556
+
 ; [engine] Where parts go: the mount set below
 part_mounts             = mwx_ak74_mounts
+; part_sight_line       = x, y           ; [engine] W8: the point (HUD model space) the HUD section's aim centres on.
+;                                        ; With it, a sight with an aim bone sets the aim from where it sits (9.2).
 
 ; [engine] Rolled once when the gun spawns into an NPC, a trader or a stash; never in the player's backpack, never
 ; for a gun that already has parts. How many parts follows the NPC's rank (tiers, mod_system_mwx_3_loadouts.ltx):
@@ -64,6 +71,9 @@ parts_loadout           = mwx_lo_ak74_unique
 ; loadout rolls, and drag and drop. One line per mount:
 ;   <mount> = <bone | <root> | none> : x, y, z [, h, p, b] : accepts, ... [: length]
 ;   <mount>_hides = bone, ...     gun bones hidden while the mount holds a part (the rear sight under a scope)
+;   <mount>_name = text           what the fit menu calls the mount (a string id works too)
+;   <mount>_blocks = mount, ...   mounts that take nothing while this one holds a part, and the other way round
+;                                 (parts that would collide: a side scope arching over the top rail)
 ; bone: on the gun's model; none = a mount with no place (its parts are data only). The offset is where the mount
 ; (or a rail's start) is in that bone's frame, metres and degrees. accepts: the mount_type values it takes.
 ; length: a rail along the mount's +z; a part slides along it with its rail_pos.

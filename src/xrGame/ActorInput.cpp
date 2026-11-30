@@ -181,11 +181,13 @@ void CActor::IR_OnKeyboardPress(int cmd)
 			break;
 		}
 	case kWPN_LIGHT_TOGGLE:
+	case kWPN_LASER_TOGGLE:
 		{
-			// 5d: a script callback can take the press; else every light and laser part of the gun switches
+			// 5d: a script callback can take the press; else every light (or laser) part of the gun switches
+			const bool laser = cmd == kWPN_LASER_TOGGLE;
 			if (CWeapon* w = smart_cast<CWeapon*>(inventory().ActiveItem()))
-				if (!instance_record_script::run_light_toggle(w->lua_game_object()))
-					CWeaponPartDevices::toggle(*w);
+				if (!instance_record_script::run_device_toggle(w->lua_game_object(), laser))
+					CWeaponPartDevices::toggle(*w, laser ? CWeaponPartDevices::KIND_LASER : CWeaponPartDevices::KIND_LIGHT);
 			break;
 		}
 

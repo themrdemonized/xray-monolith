@@ -11,7 +11,7 @@
 ;   inv_weight, cost         = added to the gun's weight, and cost times the part's condition (W11)
 ;   parts_loadout            = loadouts the part rolls into itself when a loadout rolls it (W11)
 ;   mount_type   = the mount kinds it fits (a mount's accepts lists the kinds it takes, 8.4)
-;   rail_pos     = default metres along a rail mount from its start (the player's tuning and scripts override it)
+;   rail_pos     = default metres along a rail mount from its start; without it, the rail's middle (the player's tuning and scripts override it)
 ;   mount_adjust = default x, y, z [, h, p, b] correction on its mount (its model's origin isn't at the clamp)
 ;   part_mounts  = the part's own mounts, for parts on parts (same format as a gun's, bones of the part's model)
 ; ==================================================================================================================
@@ -41,6 +41,14 @@ inv_grid_y              = 26
 ; named in sight_keys, and part_aim_* (aim offsets, 9.1b). The data comes from sight_section when it is set, else
 ; from the part's own section. The active sight is the state value active_sight when it names a fitted sight, else
 ; the one with the fewest mounts between it and the gun.
+;
+; Aim from the mounts (W8, 9.2): on a gun with part_sight_line, the engine works the aim out from where the sight's
+; aim bone sits on the gun. The sight's mesh needs that bone; these example sights use stand-in models without one,
+; so they lower the aim with part_aim_delta_pos instead. For a real sight model:
+;   aim_bone             = <bone>          the bone on its sight line (default: aim_point, else lens)
+;   aim_adjust           = x, y, z | h, p, b   added to the worked-out aim; z is the eye distance (a dot ~ -0.03)
+;   secondary_aim_adjust = ...            the same for its secondary_aim bone (backup irons, a dot on top)
+; A sight on a canted mount is the alternative aim and rolls the gun upright. Both are part props too.
 ; ==================================================================================================================
 
 ; A vanilla scope item used as a part as it is: its scope data is its own section (inherited), its model its visual
@@ -144,8 +152,10 @@ mount_type              = gp_mount
 
 ; ==================================================================================================================
 ; LIGHT, LASER, BATTERY (5d, 9.1a). The engine makes the light and the laser dot from these keys and switches them
-; with the wpn_light_toggle key (bind wpn_light_toggle kL); scripts can take over with set_part_light_toggle_callback
-; and set_part_npc_light_rule, or with the part prop script_light = 1. NPCs: lights at night in combat, lasers never.
+; with two keys, Weapon Light (wpn_light_toggle) and Weapon Laser (wpn_laser_toggle) in the options' Weapons group; a
+; part with both roles switches each on its own. Scripts can take over with set_part_light_toggle_callback,
+; set_part_laser_toggle_callback and set_part_npc_light_rule, or with the part prop script_light = 1.
+; NPCs: lights at night in combat, lasers never.
 ; needs_power = true: works only while a battery part inside it has charge, and drains it while on. Console
 ; wpn_part_power 0 powers everything.
 ; ==================================================================================================================

@@ -251,7 +251,7 @@ namespace weapon_parts
 			return false; // the gun's own: addon status, and the attachable scope's name and icon place
 		if (!xr_strcmp(k, "scope_koef_section"))
 			return false; // written by the layer
-		return !strncmp(k, "scope_", 6) || !strncmp(k, "s3ds_", 5) || !strncmp(k, "part_aim_", 9) ||
+		return !strncmp(k, "scope_", 6) || !strncmp(k, "s3ds_", 5) || !strncmp(k, "part_aim_", 9) || !strncmp(k, "ms_", 3) ||
 			!xr_strcmp(k, "min_scope_zoom_factor") || !xr_strcmp(k, "zoom_step_count") ||
 			!xr_strcmp(k, "holder_range_modifier") || !xr_strcmp(k, "holder_fov_modifier") || !xr_strcmp(k, "zoom_enabled");
 	}
@@ -519,7 +519,8 @@ namespace weapon_parts
 		{
 			LPCSTR key = it.first.c_str();
 			const u32 len = xr_strlen(key);
-			if (len > 6 && !xr_strcmp(key + len - 6, "_hides"))
+			if ((len > 6 && !xr_strcmp(key + len - 6, "_hides")) || (len > 7 && !xr_strcmp(key + len - 7, "_blocks")) ||
+				(len > 5 && !xr_strcmp(key + len - 5, "_name")))
 				continue;
 			SMount m;
 			m.name = key;
@@ -554,9 +555,59 @@ namespace weapon_parts
 			xr_sprintf(hk, "%s_hides", key);
 			if (pSettings->line_exist(set_section, hk))
 				split_names(pSettings->r_string(set_section, hk), m.hides);
+			xr_sprintf(hk, "%s_name", key);
+			if (pSettings->line_exist(set_section, hk))
+				m.label = pSettings->r_string(set_section, hk);
 			set->mounts.push_back(m);
 		}
+		// <mount>_blocks: mounts that can't hold a part while this one does, and the other way round
+		for (SMount& m : set->mounts)
+		{
+			string256 bk;
+			xr_sprintf(bk, "%s_blocks", m.name.c_str());
+			if (!pSettings->line_exist(set_section, bk))
+				continue;
+			xr_vector<shared_str> names;
+			split_names(pSettings->r_string(set_section, bk), names);
+			for (const shared_str& n : names)
+			{
+				SMount* other = nullptr;
+				for (SMount& o : set->mounts)
+					if (o.name == n)
+						other = &o;
+				if (!other || other == &m)
+				{
+					if (other)
+						Msg("! [weapon parts] [%s] %s: a mount can't block itself", set_section, bk);
+					else
+						Msg("! [weapon parts] [%s] %s: no mount %s in the set", set_section, bk, n.c_str());
+					continue;
+				}
+				if (std::find(m.blocks.begin(), m.blocks.end(), n) == m.blocks.end())
+					m.blocks.push_back(n);
+				if (std::find(other->blocks.begin(), other->blocks.end(), m.name) == other->blocks.end())
+					other->blocks.push_back(m.name);
+			}
+		}
 		return set;
+	}
+
+	u16 mount_blocker(const CSE_InstanceRecord& r, u16 parent, LPCSTR mount, LPCSTR item_section, u16 ignore)
+	{
+		if (!mount || !*mount)
+			return 0;
+		const SInstancePart* owner = parent ? r.find_part(parent) : nullptr;
+		if (parent && !owner)
+			return 0;
+		const SMountSet* set = mount_set(owner ? owner->section.c_str() : item_section);
+		const SMount* m = set ? set->find(mount) : nullptr;
+		if (!m || m->blocks.empty())
+			return 0;
+		for (const SInstancePart& p : r.parts)
+			if (p.parent == parent && p.id != ignore && p.mount.size() &&
+				std::find(m->blocks.begin(), m->blocks.end(), p.mount) != m->blocks.end())
+				return p.id;
+		return 0;
 	}
 
 	const SMountSet* mount_set(LPCSTR owner_section)
@@ -601,7 +652,7 @@ namespace weapon_parts
 	}
 
 	// A part's value for key: its prop, else its section's key, else null
-	static LPCSTR part_value(const SInstancePart& part, LPCSTR key)
+	LPCSTR part_value(const SInstancePart& part, LPCSTR key)
 	{
 		for (const SInstanceProp& p : part.props)
 			if (!xr_strcmp(p.key, key) && p.value.size())
@@ -609,6 +660,16 @@ namespace weapon_parts
 		if (part.section.size() && pSettings->section_exist(part.section) && pSettings->line_exist(part.section, key))
 			return pSettings->r_string(part.section, key);
 		return nullptr;
+	}
+
+	void aim_hides(const SInstancePart& part, xr_vector<shared_str>& out, float& delay)
+	{
+		out.clear();
+		delay = 0.f;
+		if (LPCSTR v = part_value(part, "aim_hides"))
+			split_names(v, out);
+		if (LPCSTR v = part_value(part, "aim_hide_delay"))
+			delay = _max(0.f, (float)atof(v));
 	}
 
 	bool resolve_placement(const CSE_InstanceRecord& r, const SInstancePart& part, LPCSTR item_section, SPlacement& out,
@@ -639,7 +700,9 @@ namespace weapon_parts
 			return false;
 		}
 
-		float rail = 0.f;
+		// Without a rail_pos (prop or section) a part sits in the middle of its rail: a part's origin is its clamp,
+		// and a sight dropped on a receiver rail belongs over the middle of it, not at its rear end
+		float rail = m->length * 0.5f;
 		if (LPCSTR v = part_value(part, PROP_RAIL_POS))
 			parse_number(v, rail);
 		clamp(rail, 0.f, m->length);

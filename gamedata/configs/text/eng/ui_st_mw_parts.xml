@@ -7,4 +7,7 @@
 	<string id="st_mw_detach_all_parts">
 		<text>Detach all parts</text>
 	</string>
+	<string id="st_mw_attach_part">
+		<text>Attach to %s</text>
+	</string>
 </string_table>

@@ -706,6 +706,7 @@ void attachable_hud_item::load(const shared_str& sect_name)
 	if (visual)
 	{
 		m_model_shared = true;
+		m_model_world_file = true;
 		m_visual_name = m_parent_hud_item->object().cNameVisual();
 	}
 	else
@@ -721,6 +722,7 @@ void attachable_hud_item::load(const shared_str& sect_name)
 		::Render->hud_loading = false;
 		R_ASSERT2(visual, make_string("could not create model %s, section %s", visual_name, sect_name.c_str()));
 		m_visual_name = visual_name;
+		m_model_world_file = world_file;
 	}
 	m_model = smart_cast<IKinematics*>(visual);
 

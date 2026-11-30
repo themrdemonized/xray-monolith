@@ -1,25 +1,39 @@
 --[[
 	mw_parts_ui.script (Modded Exes): weapon parts in Anomaly's inventory (WEAPON_ENGINE_PLAN.md 10.1)
 
-	Drag and drop: a part item dropped from the backpack on one of your items (in the backpack or in a slot) goes on
-	the first free mount that takes it, the item's own mounts first, then those on its parts (part_mounts, mount_type;
-	8.4). The player's earlier placement on that mount comes back. Vanilla scopes, silencers and launchers on vanilla
+	Drag and drop: a part item dropped from the backpack on one of your items (in the backpack or in a slot) opens a
+	menu of the free mounts that take it (the item's own first, then those on its parts; part_mounts, mount_type,
+	_blocks; 8.4), and goes on the one picked. With a single free mount it goes there at once (ask_single = true asks
+	anyway). The player's earlier placement on that mount comes back. Vanilla scopes, silencers and launchers on vanilla
 	guns still attach the vanilla way.
 
-	Context menu: one "Detach" entry per fitted part (nested ones too, such as the battery in a fitted light), and
-	"Detach all parts" when there are several. A part comes off as an item that keeps what is fitted inside it.
-	A part whose section or prop says fixed = true is not listed (scripts can still remove it).
+	Context menu:
+	  "Attach to <gun>" for a part in the backpack, one per gun in your weapon slots that has a free mount for it; it
+	  opens the same mount menu.
+	  One "Detach" entry per fitted part (nested ones too, such as the battery in a fitted light), and "Detach all
+	  parts" when there are several. A part comes off as an item that keeps what is fitted inside it. A part whose
+	  section or prop says fixed = true is not listed (scripts can still remove it).
+
+	Mount names in the menu: the mount set's <mount>_name (text or a string id), else the mount's name made readable
+	("pic_top_1" -> "Pic top 1"); a mount on a part adds the part's name.
 
 	For mods:
 	  set_part_drop_callback(function(target, item, choice) ... end)   engine global, one callback
 	      choice is {found, parent, mount}; return false to refuse, {parent = id, mount = name} to redirect,
-	      nothing to keep the choice. It is asked for every drop, by this script and by the engine's own inventory.
+	      nothing to keep the choice. This script asks it before offering a menu (drop and "Attach to"): false
+	      offers nothing; a redirect to a mount that isn't one of the free ones fits there with no menu.
 	  target:drop_mount_for(item)    where the item would go (the callback asked): {found, parent, mount}
-	  target:fit_dropped(item)       fits it there: the part id, 0 when it doesn't fit
+	  target:find_mounts_for(sec)    every free mount that takes a part section: {{parent, mount, label, owner}, ...}
+	  target:fit_dropped(item)       fits it at drop_mount_for's choice: the part id, 0 when it doesn't fit
 	  mw_parts_ui.enabled = false    turns this script's drop and menu off (the engine calls stay)
+	  mw_parts_ui.ask_single = true  shows the mount menu for a single free mount too
 --]]
 
 enabled = true
+ask_single = false
+
+local MAX_ATTACH = 3                  -- "Attach to" entries: guns in the weapon slots
+local WEAPON_SLOTS = { 1, 2, 3 }
 
 local MAX_DETACH = 10
 local snd_attach = sound_object([[interface\inv_attach_addon]])
@@ -75,6 +89,118 @@ local function detachable(obj)
 	return out
 end
 
+-- What the menu calls a free mount (an entry of find_mounts_for)
+local function mount_label(e)
+	local s
+	if e.label and e.label ~= "" then
+		s = game.translate_string(e.label)
+	else
+		s = string.gsub(e.mount, "_", " ")
+		s = string.upper(string.sub(s, 1, 1)) .. string.sub(s, 2)
+	end
+	if e.owner and e.owner ~= "" then
+		s = s .. " (" .. part_name(e.owner) .. ")"
+	end
+	return s
+end
+
+-- Where part (an item) can go on target, as the menu offers it. nil: nowhere (or the drop callback refused).
+-- Else {direct = {parent, mount}} to fit with no menu, or {list = find_mounts_for entries}.
+local function choices(target, part)
+	if not (target and part and target.find_mounts_for) or target:id() == part:id() then return end
+	local choice = target:drop_mount_for(part) -- asks set_part_drop_callback
+	if not (choice and choice.found) then return end
+	local list = target:find_mounts_for(part:section())
+	local listed = false
+	for _, e in ipairs(list) do
+		if e.parent == choice.parent and e.mount == choice.mount then listed = true end
+	end
+	if not listed then
+		return { direct = { parent = choice.parent, mount = choice.mount } } -- the callback redirected it
+	end
+	if #list == 1 and not ask_single then
+		return { direct = { parent = list[1].parent, mount = list[1].mount } }
+	end
+	return { list = list }
+end
+
+-- Fits part on target's mount when both are still the actor's and the mount is still free (or the drop callback
+-- chose it). true: fitted.
+local function fit_at(target_id, part_id, parent, mount)
+	local target, part = level.object_by_id(target_id), level.object_by_id(part_id)
+	if not (target and part and db.actor) then return false end
+	for _, o in ipairs({ target, part }) do
+		local p = o:parent()
+		if not (p and p:id() == AC_ID) then return false end
+	end
+	local ok = false
+	for _, e in ipairs(target:find_mounts_for(part:section())) do
+		if e.parent == parent and e.mount == mount then ok = true end
+	end
+	local choice = target:drop_mount_for(part)
+	if choice and choice.found and choice.parent == parent and choice.mount == mount then ok = true end
+	if not ok then return false end
+	return target:fit_part(part, parent, mount) ~= 0
+end
+
+-- The mount menu, at the cursor. Opened a frame later: the property list hides itself after running an action,
+-- which would close a menu opened from inside it.
+local function show_mounts(target, part, list)
+	local names, actions, params = {}, {}, {}
+	for i, e in ipairs(list) do
+		names[i] = mount_label(e)
+		actions[i] = "MW_Fit_Action"
+		params[i] = { target:id(), part:id(), e.parent, e.mount }
+	end
+	local tid, pid = target:id(), part:id()
+	CreateTimeEvent("mw_parts_ui", "mount_menu", 0, function()
+		local g = ui_inventory.GUI
+		if g and g.item_props and g:IsShown() and level.object_by_id(tid) and level.object_by_id(pid) then
+			g.item_props:Reset(nil, actions, names, params)
+		end
+		return true
+	end)
+end
+
+-- A drop or an "Attach to": fits at once or opens the menu. true when something happened.
+local function offer(target, part)
+	local c = choices(target, part)
+	if not c then return false end
+	if c.direct then
+		if fit_at(target:id(), part:id(), c.direct.parent, c.direct.mount) then
+			play(snd_attach)
+			refresh()
+			return true
+		end
+		return false
+	end
+	show_mounts(target, part, c.list)
+	return true
+end
+
+-- The guns in the actor's weapon slots, in slot order, no repeats
+local function slot_weapons()
+	local out, seen = {}, {}
+	for _, slot in ipairs(WEAPON_SLOTS) do
+		local w = db.actor and db.actor:item_in_slot(slot)
+		if w and not seen[w:id()] and IsWeapon(w) then
+			seen[w:id()] = true
+			out[#out + 1] = w
+		end
+	end
+	return out
+end
+
+-- The guns the part can go on (the drop callback asked), for "Attach to"
+local function attach_targets(part)
+	local out = {}
+	if not (part and ini_sys:r_string_ex(part:section(), "mount_type")) then return out end
+	for _, w in ipairs(slot_weapons()) do
+		if choices(w, part) then out[#out + 1] = w end
+	end
+	return out
+end
+
 local function top_level(list)
 	local n = 0
 	for _, e in ipairs(list) do
@@ -93,10 +219,7 @@ local function on_item_drag_drop(obj_from, obj_to, slot_from, slot_to)
 	if not (slot_to == EDDListType.iActorBag or slot_to == EDDListType.iActorSlot) then return end
 	local p = obj_to:parent()
 	if not (p and p:id() == AC_ID) or obj_from:id() == obj_to:id() then return end
-	if obj_to:fit_dropped(obj_from) ~= 0 then
-		play(snd_attach)
-		refresh()
-	end
+	offer(obj_to, obj_from)
 end
 
 ---------------------------------------------------------------------------
@@ -114,6 +237,11 @@ local function add_entries(gui)
 		gui.properties["mw_detach_" .. i] = { index = 20 + i / 100, name_func = { "MW_Detach_Name", i }, mode = MODES, cont = CONTS,
 			precondition1 = { "MW_Detach_Name", i }, action = { "MW_Detach_Action", i } }
 	end
+	-- Before the detach entries
+	for i = 1, MAX_ATTACH do
+		gui.properties["mw_attach_" .. i] = { index = 19.5 + i / 100, name_func = { "MW_Attach_Name", i }, mode = { inventory = true },
+			cont = { actor_bag = true }, precondition1 = { "MW_Attach_Name", i }, action = { "MW_Attach_Action", i } }
+	end
 	gui.properties["mw_detach_all"] = { index = 20.5, name = "st_mw_detach_all_parts", mode = MODES, cont = CONTS,
 		precondition1 = { "MW_Detach_All_Cond" }, action = { "MW_Detach_All_Action" } }
 end
@@ -127,6 +255,28 @@ local function patch()
 	function C:InitProperties(obj, bag)
 		if enabled then add_entries(self) end
 		return base_init(self, obj, bag)
+	end
+
+	-- "Attach to <gun>": name and precondition (false hides the entry), then the mount menu
+	function C:MW_Attach_Name(obj, bag, temp, i)
+		if not enabled then return false end
+		local w = attach_targets(item_of(obj))[i]
+		if not w then return false end
+		return string.format(game.translate_string("st_mw_attach_part"), part_name(w:section()))
+	end
+
+	function C:MW_Attach_Action(obj, bag, temp, i)
+		obj = item_of(obj)
+		local w = obj and attach_targets(obj)[i]
+		if w then offer(w, obj) end
+	end
+
+	-- A pick in the mount menu
+	function C:MW_Fit_Action(target_id, part_id, parent, mount)
+		if fit_at(target_id, part_id, parent, mount) then
+			self:PlaySND(snd_attach)
+		end
+		self:On_Item_Update()
 	end
 
 	-- Name and precondition: false hides the entry

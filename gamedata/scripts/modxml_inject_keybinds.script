@@ -5,6 +5,9 @@ function on_xml_read()
 	
 	-- Lucy: add ImGui keybind
 	RegisterImGuiKeybindInjector()
+
+	-- Weapon parts (5d): the light and laser parts of the held gun
+	RegisterWeaponDeviceKeybindInjector()
 end
 
 function RegisterUBGLKeybindSeparationInjector()
@@ -105,4 +108,44 @@ function RegisterImGuiKeybindInjector()
 			xml_obj:insertFromXMLString(new_node)
 		end
     end)
+end
+
+function RegisterWeaponDeviceKeybindInjector()
+	RegisterScriptCallback("on_xml_read", function(xml_file_name, xml_obj)
+		if xml_file_name == [[ui\ui_keybinding.xml]] then
+			local group_nodes = xml_obj:query("group[name=kb_grp_weapons]")
+
+			if group_nodes[1] then
+				local group_node = group_nodes[1]
+				xml_obj:insertFromXMLString([[<command id="kb_wpn_light_toggle"		exe="wpn_light_toggle"/>]], group_node, #group_node.kids)
+				xml_obj:insertFromXMLString([[<command id="kb_wpn_laser_toggle"		exe="wpn_laser_toggle"/>]], group_node, #group_node.kids)
+			end
+		end
+
+		if xml_file_name == [[text\eng\ui_st_keybinding.xml]] then
+			xml_obj:insertFromXMLString([[
+			<string id="kb_wpn_light_toggle">
+				<text>Weapon Light</text>
+			</string>
+			]])
+			xml_obj:insertFromXMLString([[
+			<string id="kb_wpn_laser_toggle">
+				<text>Weapon Laser</text>
+			</string>
+			]])
+		end
+
+		if xml_file_name == [[text\rus\ui_st_keybinding.xml]] then
+			xml_obj:insertFromXMLString([[
+			<string id="kb_wpn_light_toggle">
+				<text>Фонарь на оружии</text>
+			</string>
+			]])
+			xml_obj:insertFromXMLString([[
+			<string id="kb_wpn_laser_toggle">
+				<text>Лазер на оружии</text>
+			</string>
+			]])
+		end
+	end)
 end

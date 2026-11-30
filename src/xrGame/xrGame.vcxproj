@@ -1261,6 +1261,7 @@
     <ClInclude Include="weapon_part_devices.h" />
     <ClInclude Include="part_loadout.h" />
     <ClInclude Include="part_paint.h" />
+    <ClInclude Include="part_aim.h" />
     <ClInclude Include="part_items.h" />
     <ClInclude Include="instance_record_script.h" />
     <ClInclude Include="inventory_item_impl.h" />
@@ -3055,6 +3056,7 @@
     <ClCompile Include="weapon_part_devices.cpp" />
     <ClCompile Include="part_loadout.cpp" />
     <ClCompile Include="part_paint.cpp" />
+    <ClCompile Include="part_aim.cpp" />
     <ClCompile Include="part_items.cpp" />
     <ClCompile Include="instance_record_script.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>

@@ -46,3 +46,7 @@ compressor/mod/
 *~
 
 __pycache__/
+
+# local test-gun assets (third-party textures/meshes), not part of the repo
+mw_test/
+mw_test.zip

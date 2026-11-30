@@ -819,6 +819,29 @@ void CWeapon::Load(LPCSTR section)
 	m_bUseEngineAttachments = READ_IF_EXISTS(pSettings, r_bool, section, "use_engine_attachments", true);
 	m_bHandleZoomParameters = READ_IF_EXISTS(pSettings, r_bool, section, "handle_zoom_parameters", true);
 
+	// hide_bones: gun bones this section always hides, on the world and the HUD model, so sections that differ
+	// only in one part (e.g. the magazine) can share a model. A second Load shows the bones it no longer lists.
+	{
+		xr_vector<shared_str> hides;
+		if (pSettings->line_exist(section, "hide_bones"))
+		{
+			LPCSTR v = pSettings->r_string(section, "hide_bones");
+			string256 b;
+			const int n = _GetItemCount(v);
+			for (int i = 0; i < n; ++i)
+			{
+				_GetItem(v, i, b);
+				if (b[0] && std::find(hides.begin(), hides.end(), shared_str(b)) == hides.end())
+					hides.push_back(b);
+			}
+		}
+		for (const shared_str& b : m_section_hides)
+			if (std::find(hides.begin(), hides.end(), b) == hides.end()
+				&& std::find(m_part_unhides.begin(), m_part_unhides.end(), b) == m_part_unhides.end())
+				m_part_unhides.push_back(b);
+		m_section_hides.swap(hides);
+	}
+
 	m_altAimPos = READ_IF_EXISTS(pSettings, r_bool, section, "use_alt_aim_hud", false);
 
 	m_zoom_params.m_bZoomEnabled = !!pSettings->r_bool(section, "zoom_enabled");
@@ -836,6 +859,7 @@ void CWeapon::Load(LPCSTR section)
 			}
 		m_part_aim_delta[0] = READ_IF_EXISTS(pSettings, r_fvector3, section, "part_aim_delta_pos", Fvector().set(0, 0, 0));
 		m_part_aim_delta[1] = READ_IF_EXISTS(pSettings, r_fvector3, section, "part_aim_delta_rot", Fvector().set(0, 0, 0));
+		m_mount_aim_dirty = true; // W8: the sight line or active_sight may have changed
 	}
 	m_modular_attachments = READ_IF_EXISTS(pSettings, r_bool, section, "modular_attachments", false);
 
@@ -1243,6 +1267,7 @@ void CWeapon::parts_rebuild()
 	}
 
 	part_devices_sync(); // 5d: lights go on the freshly built parts
+	m_mount_aim_dirty = true; // W8: the sights moved, came or went
 	paint_apply();       // W14: fresh attachments come with their model's textures
 
 	// 4c: the gun bones the parts hide
@@ -1686,6 +1711,7 @@ void CWeapon::UpdateCL()
 	inherited::UpdateCL();
 	UpdateHUDAddonsVisibility();
 	UpdateWorldMotion();
+	update_aim_hides();
 	parts_update();
 	if (m_part_devices)
 		m_part_devices->update(*this); // 5d
@@ -2277,7 +2303,7 @@ bool CWeapon::SilencerAttachable()
 // so UpdateAddonsVisibility already set its bones.
 void CWeapon::UpdateHUDAddonsVisibility()
 {
-	if (!m_bUseEngineAttachments && m_part_hides.empty() && m_part_unhides.empty())
+	if (!m_bUseEngineAttachments && m_part_hides.empty() && m_part_unhides.empty() && m_section_hides.empty())
 		return;
 
 	//actor only
@@ -2356,6 +2382,8 @@ void CWeapon::ApplyAddonsVisibility(IKinematics* K, bool hud_copy)
 
 	for (const shared_str& b : m_part_hides)
 		set(b, false, true);
+	for (const shared_str& b : m_section_hides)
+		set(b, false, true);
 }
 
 void CWeapon::hud_aim_offset(u8 idx, attachable_hud_item* hi, Fvector& pos, Fvector& rot) const
@@ -2365,6 +2393,15 @@ void CWeapon::hud_aim_offset(u8 idx, attachable_hud_item* hi, Fvector& pos, Fvec
 	if (idx != 1 && idx != 3)
 		return;
 	const int a = idx == 1 ? 0 : 1;
+	// W8: the fitted sight's aim, worked out from the section's normal aim (both slots, as Part_bench did), while
+	// the HUD draws the gun's own model file and so its parts where the world model has them: shared, or a separate
+	// copy of the same file (hud_shared_model 0). A different first-person file keeps its own aim.
+	if (hi->m_model_world_file)
+	{
+		const part_aim::SAim& m = mount_aim();
+		if (m.valid)
+			part_aim::aim_of(m, a ? m.alt : m.main, hi->m_measures.m_hands_offset[0][1], hi->m_measures.m_hands_offset[1][1], pos, rot);
+	}
 	if (m_part_aim_set[a][0])
 		pos = m_part_aim[a][0];
 	if (m_part_aim_set[a][1])
@@ -2373,9 +2410,62 @@ void CWeapon::hud_aim_offset(u8 idx, attachable_hud_item* hi, Fvector& pos, Fvec
 	rot.add(m_part_aim_delta[1]);
 }
 
+void CWeapon::update_aim_hides()
+{
+	if (!m_part_tree)
+		return;
+	// The sight looked through: the main or alternative aim's part while aiming in first person with the mount
+	// aim in use. Its secondary_aim bone is another sight on top of it, so its glass stays.
+	u16 id = 0;
+	const u8 idx = GetHUDmode() ? GetCurrentHudOffsetIdx() : 0;
+	attachable_hud_item* hi = HudItemData();
+	if ((idx == 1 || idx == 3) && hi && hi->m_model_world_file)
+	{
+		const part_aim::SAim& m = mount_aim();
+		const part_aim::SSight& s = idx == 1 ? m.main : m.alt;
+		if (m.valid && s.valid && !s.secondary)
+			id = s.id;
+	}
+	if (id != m_aim_hide_part)
+	{
+		m_aim_hide_part = id;
+		m_aim_hide_since = Device.dwTimeGlobal;
+		m_aim_hide_applied = false;
+		m_part_tree->set_aim_hidden(0, {});
+	}
+	if (!id || m_aim_hide_applied)
+		return;
+	const SInstancePart* p = instance_record().find_part(id);
+	xr_vector<shared_str> bones;
+	float delay = 0.f;
+	if (p)
+		weapon_parts::aim_hides(*p, bones, delay);
+	if (Device.dwTimeGlobal - m_aim_hide_since < u32(delay * 1000.f))
+		return;
+	m_aim_hide_applied = true;
+	m_part_tree->set_aim_hidden(id, bones);
+}
+
+const part_aim::SAim& CWeapon::mount_aim() const
+{
+	// active_sight is a state value: switching between two sights of one section changes no config
+	LPCSTR active = instance_record().get_override("active_sight");
+	if (m_mount_aim_active != shared_str(active))
+		m_mount_aim_dirty = true;
+	if (m_mount_aim_dirty && !m_part_tree_dirty)
+	{
+		m_mount_aim_dirty = false;
+		m_mount_aim_active = active;
+		m_mount_aim = part_aim::SAim();
+		if (m_part_tree)
+			part_aim::resolve(*m_part_tree, instance_record(), config_section().c_str(), cNameVisual().c_str(), m_mount_aim);
+	}
+	return m_mount_aim;
+}
+
 void CWeapon::UpdateAddonsVisibility()
 {
-	if (!m_bUseEngineAttachments && m_part_hides.empty() && m_part_unhides.empty())
+	if (!m_bUseEngineAttachments && m_part_hides.empty() && m_part_unhides.empty() && m_section_hides.empty())
 		return;
 
 	IKinematics* pWeaponVisual = smart_cast<IKinematics*>(Visual());

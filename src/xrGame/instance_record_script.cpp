@@ -957,6 +957,14 @@ namespace instance_record_script
 				section, u32(parent), target.name());
 			return 0;
 		}
+		// 8.4 blocks: a mount the gun says collides with a filled one takes nothing, whoever fits the part
+		if (const u16 by = weapon_parts::mount_blocker(r, parent, mount, target.name(), id))
+		{
+			const SInstancePart* b = r.find_part(by);
+			Msg("! [weapon parts] fit_part: mount %s of %s is blocked by part %u [%s] on %s; nothing fitted", mount,
+				target.name(), u32(by), b ? b->section.c_str() : "?", b ? b->mount.c_str() : "?");
+			return 0;
+		}
 		SInstancePart* part = r.find_part(id);
 		if (from)
 		{
@@ -1240,8 +1248,10 @@ namespace instance_record_script
 
 	// Callbacks as named registry fields, for the reason the place_parts hooks are (above)
 	static LPCSTR const LIGHT_TOGGLE_KEY = "mw_weapon_light_toggle";
+	static LPCSTR const LASER_TOGGLE_KEY = "mw_weapon_laser_toggle";
 	static LPCSTR const NPC_LIGHT_RULE_KEY = "mw_weapon_npc_light_rule";
 	static bool s_light_toggle = false;
+	static bool s_laser_toggle = false;
 	static bool s_npc_light_rule = false;
 
 	static int set_callback(lua_State* L, bool& set, LPCSTR key, LPCSTR name)
@@ -1263,6 +1273,7 @@ namespace instance_record_script
 	}
 
 	int lua_set_part_light_toggle_callback(lua_State* L) { return set_callback(L, s_light_toggle, LIGHT_TOGGLE_KEY, "set_part_light_toggle_callback"); }
+	int lua_set_part_laser_toggle_callback(lua_State* L) { return set_callback(L, s_laser_toggle, LASER_TOGGLE_KEY, "set_part_laser_toggle_callback"); }
 	int lua_set_part_npc_light_rule(lua_State* L) { return set_callback(L, s_npc_light_rule, NPC_LIGHT_RULE_KEY, "set_part_npc_light_rule"); }
 
 	// Calls registry[key](a, b): 1 true, 0 false, -1 nil or an error
@@ -1294,8 +1305,10 @@ namespace instance_record_script
 		return out;
 	}
 
-	bool run_light_toggle(CScriptGameObject* gun)
+	bool run_device_toggle(CScriptGameObject* gun, bool laser)
 	{
+		if (laser)
+			return call_slot(s_laser_toggle, LASER_TOGGLE_KEY, gun, nullptr, "the laser toggle callback") == 1;
 		return call_slot(s_light_toggle, LIGHT_TOGGLE_KEY, gun, nullptr, "the light toggle callback") == 1;
 	}
 
@@ -1382,17 +1395,27 @@ namespace instance_record_script
 				if (p.parent == id && p.mount == m.name)
 					used = p.id;
 			o["used_by"] = used;
+			o["blocks"] = joined(m.blocks, buf);
+			o["label"] = m.label.size() ? m.label.c_str() : "";
+			o["blocked_by"] = weapon_parts::mount_blocker(r, id, m.name.c_str(), item->object().cNameSect().c_str());
 			t[i++] = o;
 		}
 		return t;
 	}
 
-	// The first free mount that takes part_section: the item's own mounts first, then those on its parts in record
-	// order. {found = true, parent = id, mount = name} or {found = false}
-	static bool find_free_mount(const CInventoryItem& item, LPCSTR part_section, u16& parent, shared_str& mount)
+	struct SFreeMount
 	{
+		u16 parent;
+		const weapon_parts::SMount* mount;
+	};
+
+	// Every free mount that takes part_section (not holding a part, not blocked): the item's own mounts first, in
+	// name order, then those on its parts in record order. first_only: stop at the first.
+	static void free_mounts(const CInventoryItem& item, LPCSTR part_section, xr_vector<SFreeMount>& out, bool first_only)
+	{
+		out.clear();
 		if (!part_section)
-			return false;
+			return;
 		const CSE_InstanceRecord& r = item.instance_record();
 		xr_vector<std::pair<u16, shared_str>> owners;
 		owners.push_back({ u16(0), item.object().cNameSect() });
@@ -1408,15 +1431,50 @@ namespace instance_record_script
 				bool used = false;
 				for (const SInstancePart& p : r.parts)
 					used = used || (p.parent == o.first && p.mount == m.name);
-				if (!used && weapon_parts::mount_accepts(m, part_section))
+				if (!used && weapon_parts::mount_accepts(m, part_section) &&
+					!weapon_parts::mount_blocker(r, o.first, m.name.c_str(), item.object().cNameSect().c_str()))
 				{
-					parent = o.first;
-					mount = m.name;
-					return true;
+					out.push_back({ o.first, &m });
+					if (first_only)
+						return;
 				}
 			}
 		}
-		return false;
+	}
+
+	// The first free mount that takes part_section. {found = true, parent = id, mount = name} or {found = false}
+	static bool find_free_mount(const CInventoryItem& item, LPCSTR part_section, u16& parent, shared_str& mount)
+	{
+		xr_vector<SFreeMount> list;
+		free_mounts(item, part_section, list, true);
+		if (list.empty())
+			return false;
+		parent = list[0].parent;
+		mount = list[0].mount->name;
+		return true;
+	}
+
+	// {{parent = id, mount = name, label = <mount>_name or "", owner = section of the part it is on or ""}, ...}
+	::luabind::object go_find_mounts_for(lua_State* L, CScriptGameObject* self, LPCSTR part_section)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		CInventoryItem* item = game_item(self);
+		if (!item)
+			return t;
+		xr_vector<SFreeMount> list;
+		free_mounts(*item, part_section, list, false);
+		int i = 1;
+		for (const SFreeMount& f : list)
+		{
+			::luabind::object o = ::luabind::newtable(L);
+			o["parent"] = f.parent;
+			o["mount"] = f.mount->name.c_str();
+			o["label"] = f.mount->label.size() ? f.mount->label.c_str() : "";
+			const SInstancePart* owner = f.parent ? item->instance_record().find_part(f.parent) : nullptr;
+			o["owner"] = owner ? owner->section.c_str() : "";
+			t[i++] = o;
+		}
+		return t;
 	}
 
 	static ::luabind::object mount_choice(lua_State* L, bool found, u16 parent, const shared_str& mount)
@@ -1523,17 +1581,41 @@ namespace instance_record_script
 		return t && i && go_fit_dropped(t, i) != 0;
 	}
 
-	bool go_set_part_on(CScriptGameObject* self, u16 id, bool on)
+	// "light", "laser", or nil / "" / "all" for both. false: another value (logged)
+	static bool device_kind(LPCSTR s, CWeaponPartDevices::EKind& out, LPCSTR fn)
 	{
-		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
-		return w && CWeaponPartDevices::set_on(*w, id, on);
+		out = CWeaponPartDevices::KIND_ALL;
+		if (!s || !*s || !xr_strcmp(s, "all"))
+			return true;
+		if (!xr_strcmp(s, "light"))
+			out = CWeaponPartDevices::KIND_LIGHT;
+		else if (!xr_strcmp(s, "laser"))
+			out = CWeaponPartDevices::KIND_LASER;
+		else
+		{
+			Msg("! [weapon parts] %s: kind must be \"light\", \"laser\" or \"all\", not \"%s\"", fn, s);
+			return false;
+		}
+		return true;
 	}
 
-	bool go_is_part_on(CScriptGameObject* self, u16 id)
+	bool go_set_part_on_kind(CScriptGameObject* self, u16 id, bool on, LPCSTR kind)
 	{
 		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
-		return w && w->part_devices() && w->part_devices()->is_lit(id);
+		CWeaponPartDevices::EKind k;
+		return w && device_kind(kind, k, "set_part_on") && CWeaponPartDevices::set_on(*w, id, on, k);
 	}
+
+	bool go_set_part_on(CScriptGameObject* self, u16 id, bool on) { return go_set_part_on_kind(self, id, on, nullptr); }
+
+	bool go_is_part_on_kind(CScriptGameObject* self, u16 id, LPCSTR kind)
+	{
+		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
+		CWeaponPartDevices::EKind k;
+		return w && w->part_devices() && device_kind(kind, k, "is_part_on") && w->part_devices()->is_lit(id, k);
+	}
+
+	bool go_is_part_on(CScriptGameObject* self, u16 id) { return go_is_part_on_kind(self, id, nullptr); }
 
 	bool go_is_part_powered(CScriptGameObject* self, u16 id)
 	{
@@ -1541,11 +1623,14 @@ namespace instance_record_script
 		return w && w->part_devices() && w->part_devices()->is_powered(id);
 	}
 
-	bool go_toggle_part_lights(CScriptGameObject* self)
+	bool go_toggle_part_lights_kind(CScriptGameObject* self, LPCSTR kind)
 	{
 		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
-		return w && CWeaponPartDevices::toggle(*w);
+		CWeaponPartDevices::EKind k;
+		return w && device_kind(kind, k, "toggle_part_lights") && CWeaponPartDevices::toggle(*w, k);
 	}
+
+	bool go_toggle_part_lights(CScriptGameObject* self) { return go_toggle_part_lights_kind(self, nullptr); }
 
 	// W11 / W14 (WEAPON_ENGINE_PLAN.md 11, 13) ////////////////////////////////////////////////////////////////
 	// A paintjob value from Lua: nil or "" clears, a string must name a section. false: refused (logged)
@@ -1720,6 +1805,72 @@ namespace instance_record_script
 		::luabind::object t = ::luabind::newtable(L);
 		t["pos"] = pos;
 		t["rot"] = rot;
+		return t;
+	}
+
+	// The normal aim the mount aim is worked out from: the HUD's measures while the gun has a HUD, else its HUD section's
+	static void aim_base(CWeapon* w, Fvector& pos, Fvector& rot)
+	{
+		pos.set(0.f, 0.f, 0.f);
+		rot.set(0.f, 0.f, 0.f);
+		if (attachable_hud_item* h = w->HudItemData())
+		{
+			pos = h->m_measures.m_hands_offset[0][1];
+			rot = h->m_measures.m_hands_offset[1][1];
+			return;
+		}
+		LPCSTR sect = w->config_section().c_str();
+		LPCSTR hud = pSettings->line_exist(sect, "hud") ? pSettings->r_string(sect, "hud") : nullptr;
+		if (!hud || !pSettings->section_exist(hud))
+			return;
+		for (int k = 0; k < 2; ++k)
+		{
+			LPCSTR key = k ? "aim_hud_offset_rot" : "aim_hud_offset_pos";
+			string64 wide;
+			xr_sprintf(wide, "%s_16x9", key);
+			Fvector& v = k ? rot : pos;
+			if (pSettings->line_exist(hud, wide))
+				v = pSettings->r_fvector3(hud, wide);
+			else if (pSettings->line_exist(hud, key))
+				v = pSettings->r_fvector3(hud, key);
+		}
+	}
+
+	static ::luabind::object sight_table(lua_State* L, const part_aim::SAim& a, const part_aim::SSight& s, const Fvector& bp, const Fvector& br)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		Fvector ap, ar;
+		part_aim::aim_of(a, s, bp, br, ap, ar);
+		t["aim_pos"] = ap;
+		t["aim_rot"] = ar;
+		t["id"] = s.id;
+		t["bone"] = s.bone.size() ? s.bone.c_str() : "";
+		t["secondary"] = s.secondary;
+		t["point"] = s.point;
+		t["lean"] = s.lean;
+		t["adjust_pos"] = s.adj_pos;
+		t["adjust_rot"] = s.adj_rot;
+		return t;
+	}
+
+	// W8: {line = vector (x, y, 0), main = {...}, alt = {...}}, nil when the gun has no sight line or no sight to aim through
+	::luabind::object go_get_mount_aim(lua_State* L, CScriptGameObject* self)
+	{
+		CWeapon* w = self ? smart_cast<CWeapon*>(&self->object()) : nullptr;
+		if (!w)
+			return ::luabind::object();
+		w->parts_update();
+		const part_aim::SAim& a = w->mount_aim();
+		if (!a.valid)
+			return ::luabind::object();
+		::luabind::object t = ::luabind::newtable(L);
+		t["line"] = Fvector().set(a.line.x, a.line.y, 0.f);
+		Fvector bp, br;
+		aim_base(w, bp, br);
+		t["base_pos"] = bp;
+		t["base_rot"] = br;
+		t["main"] = sight_table(L, a, a.main, bp, br);
+		t["alt"] = sight_table(L, a, a.alt, bp, br);
 		return t;
 	}
 
@@ -1987,6 +2138,7 @@ void weapon_parts_registrator::script_register(lua_State* L)
 	];
 	lua_register(L, "register_place_parts", &instance_record_script::lua_register_place_parts);
 	lua_register(L, "set_part_light_toggle_callback", &instance_record_script::lua_set_part_light_toggle_callback);
+	lua_register(L, "set_part_laser_toggle_callback", &instance_record_script::lua_set_part_laser_toggle_callback);
 	lua_register(L, "set_part_npc_light_rule", &instance_record_script::lua_set_part_npc_light_rule);
 	lua_register(L, "set_part_drop_callback", &instance_record_script::lua_set_part_drop_callback);
 	lua_register(L, "unregister_place_parts", &instance_record_script::lua_unregister_place_parts);

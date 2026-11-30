@@ -66,6 +66,12 @@ role = laser
 laser_range = 50
 laser_color = 1, 0, 0
 
+; a light and a laser in one body: the two keys switch them separately
+[mw_pt_combo]:bandage
+role = light, laser
+light_range = 15
+laser_range = 50
+
 [mw_pt_cell]:bandage
 role = battery
 part_visual = none
@@ -150,6 +156,10 @@ top = wpn_scope : 0, 0.05, 0 : mw_rail : 0.2
 side = wpn_body : 0.1, 0, 0, 0, 0, 90 : mw_side
 well = none : : mw_mag
 top_hides = magazin
+top_name = Top rail
+; blocks: a part under the gun collides with one on the rail, and the other way round
+under = wpn_body : 0, -0.05, 0.1 : mw_under
+under_blocks = top
 
 ; Test parts, drawn from the test model. The scope has a mount of its own; the side part carries a mount_adjust.
 [mw_pt_mnt_scope]:bandage
@@ -172,6 +182,10 @@ mount_adjust = 0, 0.01, 0
 [mw_pt_mnt_cap]:bandage
 part_visual = mw\wpn_ak74_n_one
 mount_type = mw_cap
+
+[mw_pt_mnt_under]:bandage
+part_visual = mw\wpn_ak74_n_one
+mount_type = mw_under
 
 [mw_pt_mnt_mag]:bandage
 part_visual = mw\wpn_ak74_n_one
@@ -204,3 +218,30 @@ slot_3 = side/mw_pt_mnt_scope
 ; A gun whose loadout follows the NPC's rank
 [mw_wpn_tier_test]:wpn_ak74
 parts_loadout = mw_lo_tiered
+
+; W8 aim from the mount chain (mw_ir.aims()): a gun with a sight line, a straight rail and a mount canted 45 degrees
+[mw_wpn_aim_test]:wpn_ak74
+visual = mw\wpn_ak74_n_one.ogf
+part_mounts = mw_aim_test_set
+part_sight_line = 0, 0.05
+
+[mw_aim_test_set]
+top = wpn_body : 0, 0.1, 0 : mw_aim_rail : 0.2
+cant = wpn_body : 0.05, 0.1, 0, 0, 0, 45 : mw_aim_cant
+
+; Sights drawn from the test model, aiming along its wpn_scope bone
+[mw_pt_aim_sight]:bandage
+part_visual = mw\wpn_ak74_n_one
+mount_type = mw_aim_rail
+role = sight
+aim_bone = wpn_scope
+aim_adjust = 0, 0, -0.03 | 0, 0, 0.1
+
+[mw_pt_aim_cant]:mw_pt_aim_sight
+mount_type = mw_aim_cant
+aim_adjust = 0, 0, -0.02
+
+; Not a sight: no sight role, no aim_bone
+[mw_pt_aim_plain]:bandage
+part_visual = mw\wpn_ak74_n_one
+mount_type = mw_aim_rail

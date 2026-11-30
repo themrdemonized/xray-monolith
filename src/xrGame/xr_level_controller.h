@@ -111,7 +111,8 @@ enum EGameActions
 
 	kCAM_AUTOAIM,
 	kEDITOR,
-	kWPN_LIGHT_TOGGLE, // 5d: the light and laser parts of the active gun
+	kWPN_LIGHT_TOGGLE, // 5d: the light parts of the active gun
+	kWPN_LASER_TOGGLE, // 5d: the laser parts of the active gun
 
 	kLASTACTION,
 	kNOTBINDED,

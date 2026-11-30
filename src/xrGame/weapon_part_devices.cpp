@@ -23,15 +23,53 @@ int g_wpn_part_power = 1;
 
 namespace
 {
-	LPCSTR const PROP_ON = "on";
+	LPCSTR const PROP_ON = "on";             // both roles (older saves, toggle(KIND_ALL))
+	LPCSTR const PROP_LIGHT_ON = "light_on"; // one role each; when set they win over `on`
+	LPCSTR const PROP_LASER_ON = "laser_on";
 	LPCSTR const PROP_SCRIPT_LIGHT = "script_light";
+
+	const SInstanceProp* find_prop(const SInstancePart& p, LPCSTR key)
+	{
+		for (const SInstanceProp& pr : p.props)
+			if (!xr_strcmp(pr.key, key) && pr.value.size())
+				return &pr;
+		return nullptr;
+	}
 
 	bool prop_true(const SInstancePart& p, LPCSTR key)
 	{
-		for (const SInstanceProp& pr : p.props)
-			if (!xr_strcmp(pr.key, key))
-				return pr.value.size() && (pr.value == "1" || !xr_strcmp(pr.value, "true"));
-		return false;
+		const SInstanceProp* pr = find_prop(p, key);
+		return pr && (pr->value == "1" || !xr_strcmp(pr->value, "true"));
+	}
+
+	// One role's switch: its own prop when set, else `on`
+	bool role_on(const SInstancePart& p, LPCSTR role_key)
+	{
+		return find_prop(p, role_key) ? prop_true(p, role_key) : prop_true(p, PROP_ON);
+	}
+
+	// Writes one role's switch. `on` covers both roles, so it is split into the two role props first.
+	void write_role(CSE_InstanceRecord& r, u16 id, LPCSTR role_key, bool on)
+	{
+		const SInstancePart* p = r.find_part(id);
+		if (!p)
+			return;
+		if (prop_true(*p, PROP_ON))
+		{
+			const bool light = role_on(*p, PROP_LIGHT_ON), laser = role_on(*p, PROP_LASER_ON);
+			r.set_part_prop(id, PROP_ON, nullptr);
+			r.set_part_prop(id, PROP_LIGHT_ON, light ? "1" : nullptr);
+			r.set_part_prop(id, PROP_LASER_ON, laser ? "1" : nullptr);
+		}
+		r.set_part_prop(id, role_key, on ? "1" : nullptr); // unset falls back to `on`, which is unset now
+	}
+
+	// Both roles: `on`, with the role props cleared
+	void write_all(CSE_InstanceRecord& r, u16 id, bool on)
+	{
+		r.set_part_prop(id, PROP_LIGHT_ON, nullptr);
+		r.set_part_prop(id, PROP_LASER_ON, nullptr);
+		r.set_part_prop(id, PROP_ON, on ? "1" : nullptr);
 	}
 
 	template <class T>
@@ -62,7 +100,15 @@ bool CWeaponPartDevices::is_device(const SInstancePart& p)
 	return weapon_parts::has_role(p, "light") || weapon_parts::has_role(p, "laser");
 }
 
-bool CWeaponPartDevices::switched_on(const SInstancePart& p) { return prop_true(p, PROP_ON); }
+bool CWeaponPartDevices::switched_on(const SInstancePart& p, EKind kind)
+{
+	const bool light = weapon_parts::has_role(p, "light"), laser = weapon_parts::has_role(p, "laser");
+	if (kind == KIND_LIGHT)
+		return light && role_on(p, PROP_LIGHT_ON);
+	if (kind == KIND_LASER)
+		return laser && role_on(p, PROP_LASER_ON);
+	return (light && role_on(p, PROP_LIGHT_ON)) || (laser && role_on(p, PROP_LASER_ON));
+}
 
 CWeaponPartDevices::SDevice* CWeaponPartDevices::find(u16 id)
 {
@@ -80,10 +126,12 @@ const CWeaponPartDevices::SDevice* CWeaponPartDevices::find(u16 id) const
 	return nullptr;
 }
 
-bool CWeaponPartDevices::is_lit(u16 id) const
+bool CWeaponPartDevices::is_lit(u16 id, EKind kind) const
 {
 	const SDevice* d = find(id);
-	return d && d->lit;
+	if (!d)
+		return false;
+	return kind == KIND_LIGHT ? d->lit : kind == KIND_LASER ? d->laser_lit : (d->lit || d->laser_lit);
 }
 
 bool CWeaponPartDevices::is_powered(u16 id) const
@@ -175,7 +223,7 @@ void CWeaponPartDevices::sync(CWeapon& w)
 					d->dot->set_active(false);
 				}
 			}
-			d->lit = true; // forces the first update to apply the state
+			d->lit = d->laser_lit = true; // forces the first update to apply the state
 		}
 
 		// A freshly built tree has no light on the part: give it ours, unless a script gave it one (4c hook)
@@ -238,7 +286,8 @@ void CWeaponPartDevices::update(CWeapon& w)
 		const SInstancePart* p = r.find_part(d.id);
 		if (!p)
 			continue;
-		const bool wanted = npc_gun ? owner_rule(w, d.laser && !d.light) : switched_on(*p);
+		const bool want_light = d.light && (npc_gun ? owner_rule(w, false) : switched_on(*p, KIND_LIGHT));
+		const bool want_laser = d.laser && (npc_gun ? owner_rule(w, true) : switched_on(*p, KIND_LASER));
 
 		// Power
 		u16 battery = 0;
@@ -248,7 +297,9 @@ void CWeaponPartDevices::update(CWeapon& w)
 			battery = battery_of(r, d.id);
 			d.powered = battery != 0;
 		}
-		const bool lit = wanted && d.powered; // dropped guns too: a light left on stays on
+		const bool light_lit = want_light && d.powered; // dropped guns too: a light left on stays on
+		const bool laser_lit = want_laser && d.powered;
+		const bool lit = light_lit || laser_lit;
 
 		// Drain the battery while lit, in steps of the stored precision (1/255)
 		if (lit && battery)
@@ -271,25 +322,25 @@ void CWeaponPartDevices::update(CWeapon& w)
 		if (d.lamp)
 		{
 			const bool attached = t && t->light_of(d.id) == d.lamp && t->light_attached(d.id);
-			d.lamp->Enable(lit && attached);
-			if (lit && attached)
+			d.lamp->Enable(light_lit && attached);
+			if (light_lit && attached)
 				d.lamp->Update();
 		}
 
 		// Laser: beam surfaces while lit, and the dot where the beam hits
 		if (d.laser)
 		{
-			if (lit != d.lit && t)
+			if (laser_lit != d.laser_lit && t)
 				for (const shared_str& b : d.beam_bones)
 				{
 					// The beam is a long modelled cylinder: by default it shows in first person only, where it reads as a
 					// beam; seen from outside it looks like a red rod. laser_beam_world = true shows it everywhere.
 					t->set_bone_visible(d.id, b.c_str(), false, CWeaponPartTree::VIEW_BOTH);
-					if (lit)
+					if (laser_lit)
 						t->set_bone_visible(d.id, b.c_str(), true, d.beam_world ? CWeaponPartTree::VIEW_BOTH : CWeaponPartTree::VIEW_HUD);
 				}
 			bool dot_on = false;
-			if (lit && d.dot && t)
+			if (laser_lit && d.dot && t)
 			{
 				IKinematics* model = nullptr;
 				const Fmatrix* xform = nullptr;
@@ -321,7 +372,8 @@ void CWeaponPartDevices::update(CWeapon& w)
 			if (d.dot)
 				d.dot->set_active(dot_on);
 		}
-		d.lit = lit;
+		d.lit = light_lit;
+		d.laser_lit = laser_lit;
 	}
 	if (edit)
 	{
@@ -330,33 +382,51 @@ void CWeaponPartDevices::update(CWeapon& w)
 	}
 }
 
-bool CWeaponPartDevices::set_on(CWeapon& w, u16 id, bool on)
+// Writes one part's switch for kind (KIND_ALL: both its roles)
+static void write_switch(CSE_InstanceRecord& r, u16 id, bool on, CWeaponPartDevices::EKind kind)
+{
+	if (kind == CWeaponPartDevices::KIND_ALL)
+		write_all(r, id, on);
+	else
+		write_role(r, id, kind == CWeaponPartDevices::KIND_LIGHT ? PROP_LIGHT_ON : PROP_LASER_ON, on);
+}
+
+static bool has_kind(const SInstancePart& p, CWeaponPartDevices::EKind kind)
+{
+	return kind == CWeaponPartDevices::KIND_ALL || weapon_parts::has_role(p, kind == CWeaponPartDevices::KIND_LIGHT ? "light" : "laser");
+}
+
+bool CWeaponPartDevices::set_on(CWeapon& w, u16 id, bool on, EKind kind)
 {
 	CSE_InstanceRecord r = w.instance_record();
 	const SInstancePart* p = r.find_part(id);
-	if (!p || !is_device(*p))
+	if (!p || !is_device(*p) || !has_kind(*p, kind))
 		return false;
-	if (switched_on(*p) == on)
+	write_switch(r, id, on, kind);
+	if (r == w.instance_record())
 		return true;
-	r.set_part_prop(id, PROP_ON, on ? "1" : nullptr);
 	return w.set_instance_record(r, true);
 }
 
-bool CWeaponPartDevices::toggle(CWeapon& w)
+bool CWeaponPartDevices::toggle(CWeapon& w, EKind kind)
 {
 	CSE_InstanceRecord r = w.instance_record();
 	bool any = false, any_off = false;
 	for (const SInstancePart& p : r.parts)
-		if (is_device(p))
+		if (is_device(p) && has_kind(p, kind))
 		{
 			any = true;
-			any_off = any_off || !switched_on(p);
+			// KIND_ALL: a part counts as off when either of its roles is
+			const bool off = kind == KIND_ALL
+				? (weapon_parts::has_role(p, "light") && !switched_on(p, KIND_LIGHT)) || (weapon_parts::has_role(p, "laser") && !switched_on(p, KIND_LASER))
+				: !switched_on(p, kind);
+			any_off = any_off || off;
 		}
 	if (!any)
 		return false;
 	for (const SInstancePart& p : w.instance_record().parts)
-		if (is_device(p))
-			r.set_part_prop(p.id, PROP_ON, any_off ? "1" : nullptr);
+		if (is_device(p) && has_kind(p, kind))
+			write_switch(r, p.id, any_off, kind);
 	w.set_instance_record(r, true);
 	return any_off;
 }

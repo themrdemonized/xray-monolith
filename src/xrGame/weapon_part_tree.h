@@ -72,6 +72,9 @@ public:
 	bool set_bone_visible(u16 id, LPCSTR bone, bool visible, EView view);
 	// Applies the bone visibility of the current view; cheap when nothing changed
 	void apply_view(bool hud);
+	// W8 aim hides: bones of one part hidden in the HUD view while the player aims through it, on top of the
+	// script hides. id 0 or no bones: none. Cheap when nothing changed.
+	void set_aim_hidden(u16 id, const xr_vector<shared_str>& bones);
 
 	// Hands a light to a part. lua_ref is a registry reference that keeps the script's light alive; the tree
 	// releases it when the light is detached or replaced, the part goes, or the tree is destroyed.
@@ -92,6 +95,7 @@ private:
 	{
 		xr_vector<shared_str> hidden[3]; // by EView
 		xr_vector<shared_str> touched;   // every bone ever named, shown again when no list hides it
+		xr_vector<shared_str> aim;       // hidden in the HUD view while aiming through the part (set_aim_hidden)
 		AttachmentScriptLight* light = nullptr;
 		int light_ref = -2;              // LUA_NOREF
 		shared_str light_bone;

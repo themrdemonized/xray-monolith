@@ -97,12 +97,13 @@ namespace part_loadout
 	}
 
 	// Rolling /////////////////////////////////////////////////////////////////////////////////////////////////
-	static bool mount_taken(const CSE_InstanceRecord& r, u16 parent, LPCSTR mount)
+	// Held by a part, or blocked by one on a mount that collides with it (the owner's <mount>_blocks)
+	static bool mount_taken(const CSE_InstanceRecord& r, u16 parent, LPCSTR mount, LPCSTR item_section)
 	{
 		for (const SInstancePart& p : r.parts)
 			if (p.parent == parent && !xr_strcmp(p.mount, mount))
 				return true;
-		return false;
+		return weapon_parts::mount_blocker(r, parent, mount, item_section) != 0;
 	}
 
 	struct SEntry
@@ -284,7 +285,7 @@ namespace part_loadout
 			xr_vector<SEntry> options, usable;
 			parse_entries(pSettings->r_string(loadout, key), options, true);
 			for (const SEntry& e : options)
-				if (!xr_strcmp(e.a, "none") || (!mount_taken(record, parent, e.a.c_str()) &&
+				if (!xr_strcmp(e.a, "none") || (!mount_taken(record, parent, e.a.c_str(), item_section) &&
 					mount_ok(record, parent, item_section, e.a.c_str(), e.b.c_str())))
 					usable.push_back(e);
 			if (usable.empty())
@@ -310,7 +311,7 @@ namespace part_loadout
 			if (strncmp(it.first.c_str(), "mount_", 6) || !it.second.size())
 				continue;
 			LPCSTR mount = it.first.c_str() + 6;
-			if (!*mount || mount_taken(record, parent, mount))
+			if (!*mount || mount_taken(record, parent, mount, item_section))
 				continue;
 			const shared_str part = pick(it.second.c_str());
 			if (!part.size())

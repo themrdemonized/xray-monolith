@@ -23,6 +23,16 @@ namespace weapon_parts
 
 	bool is_placement_prop(LPCSTR key);
 
+	// A part's value for key: its prop, else its section's key; nullptr when neither has one
+	LPCSTR part_value(const SInstancePart& part, LPCSTR key);
+
+	// Aim hides (W8): bones of a sight's own model hidden in first person while the player aims through it (the
+	// glass, which would cover the picture), aim_hide_delay seconds (default 0) after aiming starts. Read like
+	// part_value. Not while aiming through the part's secondary_aim bone.
+	//   aim_hides      = bone, ...
+	//   aim_hide_delay = seconds
+	void aim_hides(const SInstancePart& part, xr_vector<shared_str>& out, float& delay);
+
 	// Roles (5b, WEAPON_ENGINE_PLAN.md 9.1): tags saying which engine subsystem a part feeds (sight, muzzle,
 	// launcher, ...). A part can have several and several parts can share one. The part's `role` prop replaces
 	// its section's `role` key. Lower case, no blanks or repeats.
@@ -37,9 +47,10 @@ namespace weapon_parts
 	shared_str sight_data_section(const SInstancePart& part);
 	// The data section of the active sight; empty when there is none. A change here changes the item's config.
 	shared_str active_sight_data(const CSE_InstanceRecord& record);
-	// The generated-section layer for a sight: its scope keys (scope_*, s3ds_*, min_scope_zoom_factor,
-	// zoom_step_count, holder_range_modifier, holder_fov_modifier, zoom_enabled, and the names in its
-	// `sight_keys`), then scope_status = 1, so the gun reads them as a built-in scope.
+	// The generated-section layer for a sight: its scope keys (scope_*, s3ds_*, ms_* (Mark Switch's reticle
+	// count and colours), min_scope_zoom_factor, zoom_step_count, holder_range_modifier, holder_fov_modifier,
+	// zoom_enabled, and the names in its `sight_keys`), then scope_status = 1, so the gun reads them as a
+	// built-in scope.
 	void sight_items(LPCSTR data_section, CInifile::DynamicItems& out);
 
 	// Muzzle (5b-3): every muzzle part, the ones nearest the gun first, so the outermost wins a shared key. Data:
@@ -83,6 +94,9 @@ namespace weapon_parts
 	// section is one mount:
 	//   <mount> = <bone | none> : x, y, z [, h, p, b] : accepts, ... [: length]
 	//   <mount>_hides = bone, ...        optional: bones of the owner hidden while the mount holds a part
+	//   <mount>_name = text or string id optional: what menus call the mount (the player picks one when fitting a part)
+	//   <mount>_blocks = mount, ...      optional: mounts of the same set that can't hold a part while this one does
+	//                                    (parts that would collide). Both ways: a line on either mount is enough.
 	// bone: on the owner's model (the gun's, or the part's for a mount on a part); <root> = that model's root bone,
 	// whatever it is called; none = a mount with no place
 	// (a magazine well, a battery compartment: its parts are data only). The offset is the rail's start and frame
@@ -96,6 +110,8 @@ namespace weapon_parts
 		float length = 0.f;
 		xr_vector<shared_str> accepts;
 		xr_vector<shared_str> hides;
+		xr_vector<shared_str> blocks;  // mounts blocked while this one holds a part, and that block it (symmetric)
+		shared_str label;              // <mount>_name; empty: none (menus make one from the mount's name)
 	};
 	struct SMountSet
 	{
@@ -109,11 +125,14 @@ namespace weapon_parts
 	const SMountSet* owner_mount_set(const CSE_InstanceRecord& r, const SInstancePart& part, LPCSTR item_section);
 	// True when one of the part section's mount_type values is in the mount's accepts
 	bool mount_accepts(const SMount& m, LPCSTR part_section);
+	// The part that keeps mount (of the item, parent 0, or of part parent) from taking a part: one on a mount its
+	// _blocks names. 0: none. item_section: the item's, for parent 0. ignore: a part not counted.
+	u16 mount_blocker(const CSE_InstanceRecord& r, u16 parent, LPCSTR mount, LPCSTR item_section, u16 ignore = 0);
 
 	// Mount-relative placement props (8.4): where a part sits on its mount. Each falls back to the part section's
-	// key of the same name, then 0. They are placement props: a change moves the part in place, and they don't stay
-	// with an item taken off (the player's placement memory keeps them).
-	//   rail_pos     = metres along the mount's rail from its start (clamped to the rail's length)
+	// key of the same name, then a default. They are placement props: a change moves the part in place, and they don't
+	// stay with an item taken off (the player's placement memory keeps them).
+	//   rail_pos     = metres along the mount's rail from its start (clamped to the rail's length); default: the middle
 	//   mount_adjust = x, y, z [, h, p, b] in the mount's frame at that point
 	extern LPCSTR const PROP_RAIL_POS;
 	extern LPCSTR const PROP_MOUNT_ADJUST;

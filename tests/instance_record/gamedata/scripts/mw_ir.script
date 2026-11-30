@@ -53,6 +53,7 @@
 --   run_string mw_ir.mounts()         8.4 part_mounts, rail_pos / mount_adjust and the player's placement memory (a fresh gun).
 --   run_string mw_ir.mounts_check()   after a save/load following mounts(): the placement memory survived.
 --   run_string mw_ir.drops()          10.1 drag and drop: drop_mount_for, fit_dropped, the drop callback, mw_parts_ui's detach menu.
+--   run_string mw_ir.aims()           W8 aim from the mount chain: sight points, the aim they give, canted, active_sight (a fresh gun).
 --   run_string mw_ir.all()            every suite that runs on its own, in a row, with a summary at the end.
 --   run_string mw_ir.moves()          after parts(): 4d placement-only moves and place_parts hooks (moves_clear()).
 --   run_string mw_ir.hooks()          after parts(): script hooks on the test parts (bone visibility by view,
@@ -2094,7 +2095,7 @@ function devices()
 	if not w then return end
 	begin()
 	if not check(ini_sys:section_exist("mw_pt_flashlight"), "the device test parts exist") then return finish("devices") end
-	remove_at(w, { "mw_dev_light", "mw_dev_laser" })
+	remove_at(w, { "mw_dev_light", "mw_dev_laser", "mw_dev_combo" })
 	local id = w:id()
 	local power_was = get_console():get_integer("wpn_part_power")
 	get_console():execute("wpn_part_power 1")
@@ -2104,11 +2105,13 @@ function devices()
 	local function cleanup(g)
 		get_console():execute("wpn_part_power " .. tostring(power_was))
 		set_part_light_toggle_callback(nil)
+		set_part_laser_toggle_callback(nil)
 		set_part_npc_light_rule(nil)
-		if g then remove_at(g, { "mw_dev_light", "mw_dev_laser" }) end
+		if g then remove_at(g, { "mw_dev_light", "mw_dev_laser", "mw_dev_combo" }) end
 	end
 
 	check(set_part_light_toggle_callback(function(g) return false end) and set_part_light_toggle_callback(nil), "set_part_light_toggle_callback takes a function and nil")
+	check(set_part_laser_toggle_callback(function(g) return false end) and set_part_laser_toggle_callback(nil), "set_part_laser_toggle_callback takes a function and nil")
 	check(set_part_npc_light_rule(function(npc, g) return nil end) and set_part_npc_light_rule(nil), "set_part_npc_light_rule takes a function and nil")
 	check(w:toggle_part_lights() == true, "the toggle switches both on (they were off)")
 	check(w:get_part_prop(light, "on") == "1" and w:get_part_prop(laser, "on") == "1", "on is stored as a part prop")
@@ -2138,8 +2141,29 @@ function devices()
 							await("devices_g", id, function(g7) return g7:is_part_on(laser) end, "the laser alone is lit", function(g7)
 								check(not g7:is_part_on(light), "a script_light part is left to scripts")
 								check(not g7:set_part_on(light, true), "set_part_on refuses a script_light part")
-								cleanup(g7)
-								finish("devices")
+
+								-- Per role: a light and laser part switches each on its own (wpn_light_toggle, wpn_laser_toggle)
+								local combo = g7:fit_part("mw_pt_combo", 0, "mw_dev_combo")
+								check(combo ~= 0, "a light and laser part fits")
+								check(g7:toggle_part_lights("laser") == true and g7:get_part_prop(combo, "laser_on") == "1"
+									and g7:get_part_prop(combo, "light_on") == nil, "toggle_part_lights(\"laser\") switches lasers only: light_on "
+									.. tostring(g7:get_part_prop(combo, "light_on")) .. ", laser_on " .. tostring(g7:get_part_prop(combo, "laser_on")))
+								check(g7:set_part_on(combo, true, "light") and g7:get_part_prop(combo, "light_on") == "1", "set_part_on(id, on, \"light\") switches one role")
+								check(g7:toggle_part_lights("light") == false and g7:get_part_prop(combo, "light_on") == nil
+									and g7:get_part_prop(combo, "laser_on") == "1", "toggle_part_lights(\"light\") switches lights off and leaves the laser on")
+								check(not g7:set_part_on(laser, true, "light"), "set_part_on refuses a role the part hasn't")
+								check(not g7:set_part_on(combo, true, "torch"), "and a kind that isn't light, laser or all")
+								await("devices_h", id, function(g8) return g8:is_part_on(combo, "laser") end, "the combined part's laser is lit", function(g8)
+									check(not g8:is_part_on(combo, "light") and g8:is_part_on(combo), "its light isn't; is_part_on without a kind means either role")
+									-- An older save's `on` (both roles) is split when one role is switched
+									g8:set_part_prop(combo, "laser_on", nil)
+									g8:set_part_prop(combo, "on", "1")
+									check(g8:set_part_on(combo, false, "laser") and g8:get_part_prop(combo, "on") == nil
+										and g8:get_part_prop(combo, "light_on") == "1" and g8:get_part_prop(combo, "laser_on") == nil,
+										"an `on` prop is split into light_on / laser_on when one role is switched")
+									cleanup(g8)
+									finish("devices")
+								end, "devices", cleanup)
 							end, "devices", cleanup)
 							return true
 						end)
@@ -2513,14 +2537,14 @@ local function mounts_refit()
 
 	-- Another part uses the mount meanwhile: it lands on the default
 	local s2 = w:fit_part("mw_pt_mnt_scope2", 0, "top")
-	check(s2 ~= 0 and vec_is(tree_by_id(w)[s2].pos, 0, 0.05, 0), "another sight on the rail lands on its start: " .. vtxt(tree_by_id(w)[s2].pos))
+	check(s2 ~= 0 and vec_is(tree_by_id(w)[s2].pos, 0, 0.05, 0.1), "another sight on the rail lands in its middle: " .. vtxt(tree_by_id(w)[s2].pos))
 	w:record_remove_part(s2)
 
 	-- The tuned scope comes back where the player had it, its cap still inside and drawn
 	local s3 = w:fit_part(item, 0, "top")
 	local t = tree_by_id(w)
-	check(s3 ~= 0 and w:get_part_prop(s3, "rail_pos") == "0.1", "refitted, the scope gets its remembered rail_pos: " .. tostring(s3 ~= 0 and w:get_part_prop(s3, "rail_pos")))
-	check(t[s3] and vec_is(t[s3].pos, 0, 0.05, 0.1), "and sits 0.1 m along the rail again: " .. vtxt(t[s3] and t[s3].pos))
+	check(s3 ~= 0 and w:get_part_prop(s3, "rail_pos") == "0.15", "refitted, the scope gets its remembered rail_pos: " .. tostring(s3 ~= 0 and w:get_part_prop(s3, "rail_pos")))
+	check(t[s3] and vec_is(t[s3].pos, 0, 0.05, 0.15), "and sits 0.15 m along the rail again: " .. vtxt(t[s3] and t[s3].pos))
 	local cap
 	for _, n in pairs(t) do if n.parent == s3 then cap = n end end
 	check(cap and cap.drawn and cap.from_mount, "its cap came back inside it, placed by the scope's own mount")
@@ -2558,27 +2582,43 @@ function mounts()
 		check(f.found and f.parent == 0 and f.mount == "top", "find_mount_for puts a sight on the rail: " .. tostring(f.mount))
 		check(w:find_mount_for("mw_pt_mnt_mag").mount == "well", "and a magazine in the well")
 		check(not w:find_mount_for("bandage").found, "nothing takes a part without a matching mount_type")
+		local fl = w:find_mounts_for("mw_pt_mnt_scope")
+		check(#fl == 1 and fl[1].mount == "top" and fl[1].parent == 0 and fl[1].label == "Top rail" and fl[1].owner == "",
+			"find_mounts_for lists every free mount, with its _name label: " .. tostring(#fl) .. " " .. tostring(fl[1] and fl[1].label))
+		check(ms.top.label == "Top rail" and ms.side.label == "", "get_part_mounts gives the label too, empty without _name")
+		check(#w:find_mounts_for("bandage") == 0, "and nothing for a part no mount takes")
 
 		-- A part lands on its mount with no script and no placement props
 		local s = w:fit_part("mw_pt_mnt_scope", 0, "top")
 		local t = tree_by_id(w)
 		check(s ~= 0 and t[s] and t[s].drawn and t[s].from_mount and t[s].bone == "wpn_scope", "the sight is drawn on its mount: " .. tostring(t[s] and t[s].reason))
-		check(t[s] and vec_is(t[s].pos, 0, 0.05, 0), "at the rail's start: " .. vtxt(t[s] and t[s].pos))
+		check(t[s] and vec_is(t[s].pos, 0, 0.05, 0.1), "in the middle of the 0.2 m rail: " .. vtxt(t[s] and t[s].pos))
 		check(w:get_part_prop(s, "bone") == nil, "nothing is written into its props")
 		check(t[s] and t[s].hides == "magazin", "the mount's hides apply: " .. tostring(t[s] and t[s].hides))
 		check(not w:find_mount_for("mw_pt_mnt_scope2").found, "the rail is taken now")
 
+		-- Blocks (under_blocks = top): the mount under the gun collides with the rail, both ways
+		local bm = {}
+		for _, m in ipairs(w:get_part_mounts(0)) do bm[m.name] = m end
+		check(bm.under and bm.under.blocks == "top" and bm.top.blocks == "under", "a _blocks line works both ways: "
+			.. tostring(bm.under and bm.under.blocks) .. " / " .. tostring(bm.top and bm.top.blocks))
+		check(bm.under and bm.under.blocked_by == s and bm.top.blocked_by == 0, "the mount under is blocked by the sight on the rail")
+		check(not w:find_mount_for("mw_pt_mnt_under").found and #w:find_mounts_for("mw_pt_mnt_under") == 0,
+			"find_mount_for and find_mounts_for pass a blocked mount over")
+		check(#w:find_mounts_for("mw_pt_mnt_scope2") == 0, "a taken mount isn't listed")
+		check(w:fit_part("mw_pt_mnt_under", 0, "under") == 0, "and fit_part refuses it")
+
 		-- Sliding along the rail is an in-place move, clamped to the rail, and the player's memory follows
 		local b0, m0 = stats(w)
-		check(w:set_part_prop(s, "rail_pos", 0.1), "set_part_prop(rail_pos, 0.1)")
+		check(w:set_part_prop(s, "rail_pos", 0.15), "set_part_prop(rail_pos, 0.15)")
 		t = tree_by_id(w)
 		local b1, m1 = stats(w)
-		check(vec_is(t[s].pos, 0, 0.05, 0.1) and b1 == b0 and m1 == m0 + 1, string.format("it slides 0.1 m in place: %s, builds %d -> %d, moves %d -> %d", vtxt(t[s].pos), b0, b1, m0, m1))
+		check(vec_is(t[s].pos, 0, 0.05, 0.15) and b1 == b0 and m1 == m0 + 1, string.format("it slides to 0.15 m in place: %s, builds %d -> %d, moves %d -> %d", vtxt(t[s].pos), b0, b1, m0, m1))
 		local e = memo_of(MNT_SET, "top", "mw_pt_mnt_scope")
-		check(e and e.rail_pos == "0.1", "the player's memory has it at 0.1: " .. tostring(e and e.rail_pos))
+		check(e and e.rail_pos == "0.15", "the player's memory has it at 0.15: " .. tostring(e and e.rail_pos))
 		w:set_part_prop(s, "rail_pos", 0.5)
 		check(vec_is(tree_by_id(w)[s].pos, 0, 0.05, 0.2), "0.5 m is clamped to the rail's 0.2 m: " .. vtxt(tree_by_id(w)[s].pos))
-		w:set_part_prop(s, "rail_pos", 0.1)
+		w:set_part_prop(s, "rail_pos", 0.15)
 		check(not w:set_part_prop(s, "rail_pos", "far"), "a rail_pos that isn't a number is refused")
 
 		-- A turned mount, with the part section's mount_adjust
@@ -2608,14 +2648,20 @@ function mounts()
 		w:set_part_prop(s, "bone", nil)
 		w:set_part_prop(s, "offset", nil)
 		t = tree_by_id(w)
-		check(t[s].from_mount and vec_is(t[s].pos, 0, 0.05, 0.1), "without them it is back on its mount, still 0.1 m along")
+		check(t[s].from_mount and vec_is(t[s].pos, 0, 0.05, 0.15), "without them it is back on its mount, still 0.15 m along")
 
 		-- Off the gun: the item doesn't keep the tuning, the player does
 		local out = w:remove_part(s) or {}
 		MNT.item = out[1]
 		check(#out == 1, "the sight comes off as an item, its cap inside")
 		e = memo_of(MNT_SET, "top", "mw_pt_mnt_scope")
-		check(e and e.rail_pos == "0.1", "the player still remembers it at 0.1")
+		check(e and e.rail_pos == "0.15", "the player still remembers it at 0.15")
+		-- The other way: with the rail empty the mount under takes a part, and then the rail is blocked
+		local u = w:fit_part("mw_pt_mnt_under", 0, "under")
+		check(u ~= 0, "with the rail empty the mount under takes its part")
+		check(not w:find_mount_for("mw_pt_mnt_scope2").found and w:fit_part("mw_pt_mnt_scope2", 0, "top") == 0,
+			"and the rail is blocked by it")
+		if u ~= 0 then w:record_remove_part(u) end
 		if not MNT.item then fail_out() return finish("mounts") end
 		await("mounts_item", MNT.item, function() return true end, "the removed sight came online", mounts_refit, "mounts",
 			function() fail_out() alife_release_id(MNT.item) end)
@@ -2869,6 +2915,119 @@ function drops()
 end
 
 ---------------------------------------------------------------------------
+-- aims(): W8 aim from the mount chain (WEAPON_ENGINE_PLAN.md 9.2). A fresh mw_wpn_aim_test (part_sight_line, a
+-- straight rail and a rail canted 45 degrees): where get_mount_aim finds each sight's aim bone on the gun, worked out
+-- here from the bind poses; the aim it gives (sideways and height from the sight line, forward and rotation from
+-- aim_adjust, the canted sight rolled by its lean); which sight is the main and which the alternative; active_sight;
+-- a rail_pos slide; an aim_adjust prop; a part that isn't a sight. Not in hands, so the aim is worked out from the
+-- HUD section's aim; with the gun in hands the HUD uses the same numbers (get_hud_aim_offset).
+---------------------------------------------------------------------------
+
+local AIM_MODEL = "mw\\wpn_ak74_n_one"
+
+local function v3(x, y, z) return vector():set(x, y, z) end
+local function vclose(a, b, eps)
+	eps = eps or 0.0005
+	return a and b and math.abs(a.x - b.x) < eps and math.abs(a.y - b.y) < eps and math.abs(a.z - b.z) < eps
+end
+
+local function hud_vec(hud, key)
+	local s = ini_sys:r_string_ex(hud, key .. "_16x9") or ini_sys:r_string_ex(hud, key) or "0, 0, 0"
+	local p = str_explode(s, ",")
+	return v3(tonumber(p[1]) or 0, tonumber(p[2]) or 0, tonumber(p[3]) or 0)
+end
+
+-- The aim a sight gives, as 9.2 has it: -R (p - line - base) + adjust sideways and up, base + adjust forward
+local function expect_aim(line, base_pos, base_rot, p, lean, adj_pos, adj_rot)
+	local c, s = math.cos(lean), math.sin(lean)
+	local vx, vy = p.x - line.x - base_pos.x, p.y - line.y - base_pos.y
+	return v3(-(vx * c - vy * s) + adj_pos.x, -(vx * s + vy * c) + adj_pos.y, base_pos.z + adj_pos.z),
+		v3(base_rot.x + adj_rot.x, base_rot.y + adj_rot.y, base_rot.z + adj_rot.z + lean)
+end
+
+function aims()
+	begin()
+	if not check(ini_sys:section_exist("mw_wpn_aim_test") and ini_sys:section_exist("mw_pt_aim_cant"), "the W8 test sections exist") then
+		return finish("aims")
+	end
+	local body, scope = bone_bind_transform(AIM_MODEL, "wpn_body"), bone_bind_transform(AIM_MODEL, "wpn_scope")
+	if not check(body and scope and vclose(body.hpb, v3(0, 0, 0)), "the test model has wpn_body (unturned) and wpn_scope") then
+		return finish("aims")
+	end
+	forget_test_placements()
+	spawn_online("mw_wpn_aim_test", "aims", function(w)
+		local id = w:id()
+		local function done(g) alife_release_id(id) end
+		check(w:get_mount_aim() == nil, "no sight fitted: no aim from the mounts")
+		local pl = w:fit_part("mw_pt_aim_plain", 0, "top")
+		check(pl ~= 0 and w:get_mount_aim() == nil, "a part that isn't a sight (no sight role, no aim_bone) gives none")
+		w:record_remove_part(pl)
+
+		local s = w:fit_part("mw_pt_aim_sight", 0, "top")
+		await("aims_a", id, function(g) local a = g:get_mount_aim() return a and a.main.id == s end, "the sight on the rail is aimed through", function(g)
+			local a = g:get_mount_aim()
+			local hud = ini_sys:r_string_ex(g:instance_section(), "hud")
+			local bp, br = hud_vec(hud, "aim_hud_offset_pos"), hud_vec(hud, "aim_hud_offset_rot")
+			check(vclose(a.base_pos, bp) and vclose(a.base_rot, br), "worked out from the HUD section's aim: " .. vstr(a.base_pos))
+			check(vclose(a.line, v3(0, 0.05, 0)), "the gun's sight line: " .. vstr(a.line))
+			-- the rail is 0.2 m long and the sight has no rail_pos: it sits in the rail's middle, 0.1 m along
+			local p = v3(body.pos.x + scope.pos.x, body.pos.y + 0.1 + scope.pos.y, body.pos.z + 0.1 + scope.pos.z)
+			check(a.main.bone == "wpn_scope" and not a.main.secondary and vclose(a.main.point, p),
+				"its aim bone sits in the rail's middle on the gun: " .. vstr(a.main.point) .. ", expected " .. vstr(p))
+			check(math.abs(a.main.lean) < 0.0001, "an upright sight has no lean: " .. a.main.lean)
+			local ep, er = expect_aim(a.line, bp, br, p, 0, v3(0, 0, -0.03), v3(0, 0, 0.1))
+			check(vclose(a.main.aim_pos, ep) and vclose(a.main.aim_rot, er),
+				"the aim: base + line - point sideways and up, aim_adjust forward and turned: " .. vstr(a.main.aim_pos) .. " | " .. vstr(a.main.aim_rot))
+			check(a.alt.id == s and not a.alt.secondary and vclose(a.alt.aim_pos, a.main.aim_pos), "one sight: the alternative aim is the same")
+
+			-- Sliding along the rail moves the point forward only: the aim stays
+			g:set_part_prop(s, "rail_pos", 0.2)
+			a = g:get_mount_aim()
+			check(vclose(a.main.point, v3(p.x, p.y, p.z + 0.1)) and vclose(a.main.aim_pos, ep), "slid to the rail's end, 0.1 m forward: the point moves forward, the aim stays")
+			g:set_part_prop(s, "rail_pos", nil)
+
+			-- An aim_adjust prop replaces the section's
+			g:set_part_prop(s, "aim_adjust", "0, 0.01, 0")
+			a = g:get_mount_aim()
+			check(vclose(a.main.adjust_pos, v3(0, 0.01, 0)) and vclose(a.main.aim_pos, v3(ep.x, ep.y + 0.01, bp.z)),
+				"an aim_adjust prop replaces the section's: " .. vstr(a.main.aim_pos))
+			g:set_part_prop(s, "aim_adjust", nil)
+
+			-- The canted sight: the alternative aim, rolled upright
+			local c = g:fit_part("mw_pt_aim_cant", 0, "cant")
+			await("aims_b", id, function(g2) local a2 = g2:get_mount_aim() return a2 and a2.alt.id == c end, "with a canted sight fitted, it is the alternative aim", function(g2)
+				local a2 = g2:get_mount_aim()
+				check(a2.main.id == s, "the upright sight stays the main one")
+				local lean = a2.alt.lean
+				check(math.abs(math.abs(lean) - math.pi / 4) < 0.001, "the canted sight leans 45 degrees: " .. math.deg(lean))
+				local cs, sn = math.cos(lean), math.sin(lean)
+				local q = v3(body.pos.x + 0.05 + scope.pos.x * cs + scope.pos.y * sn, body.pos.y + 0.1 - scope.pos.x * sn + scope.pos.y * cs, body.pos.z + scope.pos.z)
+				check(vclose(a2.alt.point, q), "its aim bone, turned with the mount: " .. vstr(a2.alt.point) .. ", expected " .. vstr(q))
+				local cp, cr = expect_aim(a2.line, bp, br, q, lean, v3(0, 0, -0.02), v3(0, 0, 0))
+				check(vclose(a2.alt.aim_pos, cp) and vclose(a2.alt.aim_rot, cr),
+					"its aim rolls the gun by the lean: " .. vstr(a2.alt.aim_pos) .. " | " .. vstr(a2.alt.aim_rot))
+
+				-- active_sight picks the main sight
+				g2:set_override("active_sight", tostring(c), false)
+				await("aims_c", id, function(g3) local a3 = g3:get_mount_aim() return a3 and a3.main.id == c end, "active_sight makes the canted sight the main one", function(g3)
+					check(g3:get_mount_aim().alt.id == s, "and the upright one the alternative")
+					g3:set_override("active_sight", nil)
+					g3:record_remove_part(s)
+					await("aims_d", id, function(g4) local a4 = g4:get_mount_aim() return a4 and a4.main.id == c and a4.alt.id == c end, "with only the canted sight, it is both aims", function(g4)
+						g4:record_remove_part(c)
+						await("aims_e", id, function(g5) return g5:get_mount_aim() == nil end, "no sights: no aim from the mounts", function(g5)
+							check(true, "the gun's own aim is back")
+							done()
+							finish("aims")
+						end, "aims", done)
+					end, "aims", done)
+				end, "aims", done)
+			end, "aims", done)
+		end, "aims", done)
+	end)
+end
+
+---------------------------------------------------------------------------
 -- all(): every suite that runs on its own, one after the other, on the gun in your hands (first person, idle,
 -- not aiming; keep it like that until the summary). Each suite has up to two minutes. The summary is the last
 -- [mw_ir] line, and each suite's lines are above it as usual.
@@ -2878,7 +3037,7 @@ local ALL = {
 	{ "api" }, { "mods" }, { "placement" },
 	{ "parts" }, { "hooks", after = "hooks_clear" }, { "moves", after = "moves_clear" }, { "parts", run = "parts_clear", sync = true },
 	{ "fits" }, { "upgrade_keep" }, { "roles" }, { "sights" }, { "muzzles" }, { "launchers" }, { "aim" }, { "devices" },
-	{ "value" }, { "loadouts" }, { "tiers" }, { "paint" }, { "mounts" }, { "drops" },
+	{ "value" }, { "loadouts" }, { "tiers" }, { "paint" }, { "mounts" }, { "drops" }, { "aims" },
 }
 
 function all(from)
