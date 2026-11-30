@@ -87,7 +87,7 @@ void CHudItem::Load(LPCSTR section)
 	m_animation_slot = pSettings->r_u32(section, "animation_slot");
 
 	// Every LoadSound appends. All of a weapon's sounds load after this point, so starting from an empty
-	// collection makes a second Load (ReloadConfig, WEAPON_ENGINE_PLAN.md 6) give the same set, not a doubled one
+	// collection makes a second Load give the same set, not a doubled one
 	m_sounds.Clear();
 	m_sounds.LoadSound(section, "snd_bore", "sndBore", true);
 

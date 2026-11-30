@@ -12,7 +12,7 @@
 #include <sstream>
 #include <atomic>
 
-// Dynamic sections (WEAPON_ENGINE_PLAN.md 5.1, change 2e); the functions are at the end of the file
+// Dynamic sections; the functions are at the end of the file
 struct CInifile::DynamicStore
 {
 	xrCriticalSection lock;
@@ -1585,7 +1585,7 @@ BOOL CInifile::section_exist(LPCSTR S) const
 	RootCIt I = std::lower_bound(DATA.begin(), DATA.end(), S, sect_pred);
 	if (I != DATA.end() && xr_strcmp(*(*I).Name, S) == 0)
 		return TRUE;
-	return dynamic_section_exist(S); // 2e: a runtime section (WEAPON_ENGINE_PLAN.md 5.1)
+	return dynamic_section_exist(S); // A runtime section
 }
 
 BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
@@ -1634,7 +1634,7 @@ CInifile::Sect& CInifile::r_section(LPCSTR S) const
 	if (!(I != DATA.end() && xr_strcmp(*(*I).Name, section) == 0))
 	{
 		if (Sect* dynamic = is_dynamic_name(section) ? find_dynamic(section) : nullptr)
-			return *dynamic; // 2e: a runtime section (WEAPON_ENGINE_PLAN.md 5.1)
+			return *dynamic; // A runtime section
 		Debug.fatal(DEBUG_INFO, "Can't open section '%s'. Please attach [*.ini_log] file to your bug report", S);
 	}
     const CInifile::Sect& res = *I;
@@ -2074,7 +2074,7 @@ bool CInifile::remove_section(LPCSTR S)
 }
 
 //--------------------------------------------------------------------------------------------------------
-// Dynamic sections (WEAPON_ENGINE_PLAN.md 5.1, change 2e)
+// Dynamic sections
 //--------------------------------------------------------------------------------------------------------
 bool CInifile::is_dynamic_name(LPCSTR S)
 {

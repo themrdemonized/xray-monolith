@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: instance_record_script.cpp
-//	Description : Script access to an item's instance record (WEAPON_ENGINE_PLAN.md 14, change 2h)
+//	Description : Script access to an item's instance record
 ////////////////////////////////////////////////////////////////////////////
 
 #include "pch_script.h"
@@ -26,7 +26,7 @@ namespace
 		return item;
 	}
 
-	// The game object of a server item, while it has one; edits must go through it (4.3)
+	// The game object of a server item, while it has one; edits must go through it
 	CInventoryItem* online_item(CSE_ALifeInventoryItem* se)
 	{
 		if (!g_pGameLevel || !se)
@@ -64,7 +64,7 @@ namespace
 	}
 
 	// Applies an edit to a copy of the game-side record and sends it on success
-	// defer: a state value edit (3c); the item sends it later unless the config changed too
+	// defer: a state value edit; the item sends it later unless the config changed too
 	template <typename F>
 	bool edit_game(CInventoryItem* item, F&& edit, bool defer = false)
 	{
@@ -105,7 +105,7 @@ namespace
 		return key ? r.get_override(key) : nullptr;
 	}
 
-	// filter: nullptr = both kinds, "config" or "state" (3c)
+	// filter: nullptr = both kinds, "config" or "state"
 	::luabind::object get_overrides(lua_State* L, const CSE_InstanceRecord& r, LPCSTR filter = nullptr)
 	{
 		const bool want_state = filter && !xr_strcmp(filter, "state");
@@ -132,7 +132,7 @@ namespace
 		}
 	}
 
-	// ---- 3d: stacked modifiers --------------------------------------------
+	// ---- Stacked modifiers --------------------------------------------
 
 	// "flat" or "pct"; anything else is refused with a log line
 	bool modifier_mode(LPCSTR mode, u8& out)
@@ -227,7 +227,7 @@ namespace instance_record_script
 		return item ? get_override(item->instance_record(), key) : nullptr;
 	}
 
-	// reload = false stores a state value (3c). Clearing a state value needs no section either, so it is
+	// reload = false stores a state value. Clearing a state value needs no section either, so it is
 	// deferred like setting one.
 	bool go_set_override_reload(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value, bool reload)
 	{

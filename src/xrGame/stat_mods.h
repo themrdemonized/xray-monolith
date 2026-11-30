@@ -2,7 +2,6 @@
 //	Module 		: stat_mods.h
 //	Description : Stacked modifiers: upgrades, source keys and scripts each nudge a numeric
 //	              config key; the sum is written into the generated section
-//	              (WEAPON_ENGINE_PLAN.md 6.3, change 3d)
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once

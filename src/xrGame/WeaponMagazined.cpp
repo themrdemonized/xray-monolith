@@ -151,7 +151,7 @@ void CWeaponMagazined::Load(LPCSTR section)
 	m_sSndShotCurrent = IsSilencerAttached() ? "sndSilencerShot" : "sndShot";
 
 	// Only set below when the section has them; a second Load from a section without them must not keep the
-	// old ones (3a)
+	// old ones
 	m_sSilencerFlameParticles = m_sSilencerSmokeParticles = NULL;
 
 	//звуки и партиклы глушителя, еслит такой есть
@@ -2310,7 +2310,7 @@ void CWeaponMagazined::FireBullet(const Fvector& pos,
 	inherited::FireBullet(pos, shot_dir, fire_disp, cartridge, parent_id, weapon_id, send_hit, GetAmmoElapsed());
 }
 
-// 2d (WEAPON_ENGINE_PLAN.md 4.1): the fire mode joins the runtime block
+// The fire mode joins the runtime block
 void CWeaponMagazined::instance_runtime_capture(SInstanceRuntime& rt) const
 {
 	inherited::instance_runtime_capture(rt);
@@ -2333,7 +2333,7 @@ void CWeaponMagazined::LoadSignature(xr_string& out) const
 	out += buf;
 }
 
-// 3b: the fire mode is kept by value, so it survives a list that changed order or size
+// The fire mode is kept by value, so it survives a list that changed order or size
 void CWeaponMagazined::runtime_snapshot(SWeaponRuntimeSnapshot& s) const
 {
 	inherited::runtime_snapshot(s);

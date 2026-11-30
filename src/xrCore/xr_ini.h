@@ -341,7 +341,7 @@ public:
 	void remove_line(LPCSTR S, LPCSTR L);
 	bool remove_section(LPCSTR S);
 
-	// Dynamic sections (WEAPON_ENGINE_PLAN.md 5.1, change 2e): sections built at runtime for one object, such as
+	// Dynamic sections: sections built at runtime for one object, such as
 	// a weapon's generated section. Readers see them through r_section, section_exist and everything built on
 	// those, after the normal lookup misses, so the loaded sections are untouched and reads of them cost nothing
 	// extra. They are stored apart from DATA (node based, behind a lock), never appear in sections(), and are

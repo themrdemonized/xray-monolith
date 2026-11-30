@@ -163,7 +163,7 @@
 // 127	 CSE_ALifeObjectClimable		added material;
 // 128	 CSE_ALifeObjectClimable		added can_fire in smart covers;
 // 129	 CSE_ALifeInventoryItem		instance record (CSE_InstanceRecord) after the state, inside its size frame
-//									(WEAPON_ENGINE_PLAN.md 4.2); STATE_Write/STATE_Read and the script packets are unchanged
+//; STATE_Write/STATE_Read and the script packets are unchanged
 //------------------------------------------------------------------------------
 #define SPAWN_VERSION	u16(129)
 

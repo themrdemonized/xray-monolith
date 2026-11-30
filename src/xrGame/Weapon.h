@@ -51,7 +51,7 @@ struct SafemodeAnm
 	float power, speed;
 };
 
-// Change 3b (WEAPON_ENGINE_PLAN.md 6): the live state a rebuild carries over. Ammo is kept by section name, not by
+// the live state a rebuild carries over. Ammo is kept by section name, not by
 // index, so it survives a changed ammo list. Rifle and launcher rounds are kept apart whatever mode the gun is in.
 struct SWeaponRuntimeSnapshot
 {
@@ -353,7 +353,7 @@ public:
 	//îáíîâëåíèå âèäèìîñòè äëÿ êîñòî÷åê àääîíîâ
 	void UpdateAddonsVisibility();
 	void UpdateHUDAddonsVisibility();
-	// Runtime block of the instance record (WEAPON_ENGINE_PLAN.md 4.1, change 2d): fire mode, grenade launcher
+	// Runtime block of the instance record: fire mode, grenade launcher
 	// mode and the ammo type of each round. Capture fills it from the live weapon, apply puts it back after
 	// net_Spawn, sync sends it to the server when it no longer describes the weapon.
 	virtual void instance_runtime_capture(SInstanceRuntime& rt) const;
@@ -362,21 +362,21 @@ public:
 	void instance_runtime_sync();
 	u32 m_instance_sync_time = 0;
 
-	// Change 3a/3b (WEAPON_ENGINE_PLAN.md 6): runs Load again on the live weapon from its config section and puts
-	// back the live state, clamped to the new config (runtime_snapshot / runtime_restore). ReloadConfig (3c) builds
+	// runs Load again on the live weapon from its config section and puts
+	// back the live state, clamped to the new config (runtime_snapshot / runtime_restore). ReloadConfig builds
 	// on it.
 	void RerunLoad(SWeaponRestoreReport* report = nullptr);
 	// Console upgrade_fix_test: runs the hit_power_critical and scopes_sect upgrade handlers on this weapon with the
-	// test sections from tests/instance_record (WEAPON_OBJECTS.md bugs 1 and 4), then puts the touched fields back
+	// test sections from tests/instance_record, then puts the touched fields back
 	bool upgrade_fix_self_test();
-	// 3c: ReloadConfig requests. A change to the config overrides queues the weapon once; the queue
+	// ReloadConfig requests. A change to the config overrides queues the weapon once; The queue
 	// (CLevel::OnFrame) runs RerunLoad when the weapon can be rebuilt, so several changes give one rebuild.
 	bool can_reload_config() const;
 	void request_reload_config();
 protected:
 	virtual void on_instance_config_changed() { request_reload_config(); }
 public:
-	// 3b. Snapshot reads the live state. Prepare runs just before Load and puts the gun in the layout Load expects
+	// Snapshot reads the live state. Prepare runs just before Load and puts the gun in the layout Load expects
 	// (rifle mode). Restore runs after Load: it rebuilds the magazines from the snapshot, keeps what the new config
 	// still accepts and unloads the rest into the owner's inventory.
 	virtual void runtime_snapshot(SWeaponRuntimeSnapshot& s) const;

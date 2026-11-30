@@ -1,5 +1,5 @@
--- Tests for phase 2 (WEAPON_ENGINE_PLAN.md 4 and 5): the instance record, its script API (2h)
--- and its survival across save/load, NPCs, going offline and level changes (2i).
+-- Tests for the instance record, its script API
+-- and its survival across save/load, NPCs, going offline and level changes.
 -- Vanilla Anomaly + this engine build. Copy this file into gamedata\scripts (install.ps1 does it).
 --
 --   run_string mw_ir.api()          on the gun in your hands: checks every script function on
@@ -17,7 +17,7 @@
 --   run_string mw_ir.compare("a", "b")  reports any record that changed
 --   run_string mw_ir.cleanup()      clears the marked gun's overrides and modifier
 --
--- Stacked modifiers (3d, WEAPON_ENGINE_PLAN.md 6.3). Needs configs\misc\stat_mods.ltx and
+-- Stacked modifiers. Needs configs\misc\stat_mods.ltx and
 -- configs\mod_system_mw_stat_mods_test.ltx from this folder (install.ps1 copies them).
 --   run_string mw_ir.mods()           on the gun in your hands: script modifiers, the formula, list
 --                                     keys, clamps, the pct floor, missing keys; removes what it added
@@ -36,9 +36,9 @@
 local MARK = "mw_ir_mark"
 -- MARK is also a key no base section has: the generated section must gain it
 local OVR = { rpm = "120", [MARK] = "1" }
--- 3c: a state value; it must survive everything the config values do and never reach the generated section
+-- A state value; it must survive everything the config values do and never reach the generated section
 local STATE_KEY, STATE_VALUE = "mw_ir_charge", "0.75"
--- 3d: a script modifier stacking on the rpm override: 120 x 1.25
+-- A script modifier stacking on the rpm override: 120 x 1.25
 local MOD = { source = "mw_ir:test", key = "rpm", value = 0.25, mode = "pct" }
 local RPM_FINAL = 150
 
@@ -114,7 +114,7 @@ local function find_marked()
 end
 
 ---------------------------------------------------------------------------
--- api(): 2h on the gun in hand, game object and server object side by side
+-- api(): the script API on the gun in hand, game object and server object side by side
 ---------------------------------------------------------------------------
 
 function api()
@@ -166,7 +166,7 @@ function api()
 
 	check(w:clear_override("mw_ir_str"), "clean up")
 
-	-- 3c: state values (reload = false) next to config values
+	-- State values (reload = false) next to config values
 	local function in_section(key)
 		local s = w:instance_section()
 		return s ~= base and ini_sys:line_exist(s, key)
@@ -434,7 +434,7 @@ function compare(a, b)
 end
 
 ---------------------------------------------------------------------------
--- mods(): stacked modifiers (3d, WEAPON_ENGINE_PLAN.md 6.3) on the gun in your hands
+-- mods(): stacked modifiers on the gun in your hands
 ---------------------------------------------------------------------------
 
 local RPM_MIN, RPM_MAX = 30, 3000   -- configs\misc\stat_mods.ltx

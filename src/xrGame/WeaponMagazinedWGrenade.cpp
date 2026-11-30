@@ -1339,7 +1339,7 @@ void CWeaponMagazinedWGrenade::SwapLauncherLayout()
 	iAmmoElapsed = (int)m_magazine.size();
 }
 
-// 3b: rifle and launcher rounds are kept apart whatever mode the gun is in
+// Rifle and launcher rounds are kept apart whatever mode the gun is in
 void CWeaponMagazinedWGrenade::runtime_snapshot(SWeaponRuntimeSnapshot& s) const
 {
 	inherited::runtime_snapshot(s); // reads m_magazine and m_ammoTypes, which hold the grenades in launcher mode
@@ -1411,7 +1411,7 @@ void CWeaponMagazinedWGrenade::runtime_restore(const SWeaponRuntimeSnapshot& s, 
 	UpdateUIScope();
 }
 
-// 2d (WEAPON_ENGINE_PLAN.md 4.1): launcher mode joins the runtime block. In launcher mode the rifle rounds sit
+// Launcher mode joins the runtime block. In launcher mode the rifle rounds sit
 // in m_magazine2, so they are what the record keeps.
 void CWeaponMagazinedWGrenade::instance_runtime_capture(SInstanceRuntime& rt) const
 {

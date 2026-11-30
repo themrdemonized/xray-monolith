@@ -104,10 +104,10 @@ void CInventoryItem::Load(LPCSTR section)
 	ISpatial* self = smart_cast<ISpatial*>(this);
 	if (self) self->spatial.type |= STYPE_VISIBLEFORAI;
 
-	// The base section stays the identity (trade, upgrades, scripts) when Load reads a generated one (5.3)
+	// The base section stays the identity (trade, upgrades, scripts) when Load reads a generated one
 	m_section_id = CInifile::is_dynamic_name(section) ? m_object->cNameSect() : shared_str(section);
 	// config_section() is valid from Load on. A Load from the base section (a rebuild after the overrides were
-	// cleared, 3a) must drop the old generated name.
+	// cleared) must drop the old generated name.
 	m_instance_section = CInifile::is_dynamic_name(section) ? shared_str(section) : shared_str();
 	m_instance_section_stale = false;
 	m_name = CStringTable().translate(pSettings->r_string(section, "inv_name"));
@@ -260,7 +260,7 @@ void CInventoryItem::UpdateCL()
 	{
 		Interpolate();
 	}
-	// 3c: state values reach the server copy at most every 0.5 s
+	// State values reach the server copy at most every 0.5 s
 	if (m_instance_unsent && Device.dwTimeGlobal >= m_instance_flush_time)
 		send_instance_record(false);
 }
@@ -358,7 +358,7 @@ shared_str CInventoryItem::instance_section() const
 	return m_instance_section.size() ? m_instance_section : object().cNameSect();
 }
 
-// WEAPON_ENGINE_PLAN.md 4.3 (change 2c): the whole record goes to the server, which replaces its copy
+// The whole record goes to the server, which replaces its copy
 bool CInventoryItem::set_instance_record(const CSE_InstanceRecord& record, bool defer_send)
 {
 	if (m_instance.is_opaque())
@@ -372,14 +372,14 @@ bool CInventoryItem::set_instance_record(const CSE_InstanceRecord& record, bool 
 	m_instance = record;
 	if (config_changed)
 	{
-		// 2f/3c: rebuilt on the next config read, so several changes in one frame build it once
+		// Rebuilt on the next config read, so several changes in one frame build it once
 		m_instance_section_stale = true;
 		send_instance_record(false);
 		on_instance_config_changed();
 		return true;
 	}
 	if (defer_send)
-		m_instance_unsent = true; // 3c: a state value; UpdateCL, save or net_Destroy sends it
+		m_instance_unsent = true; // A state value; UpdateCL, save or net_Destroy sends it
 	else
 		send_instance_record(false);
 	return true;
@@ -391,7 +391,7 @@ u32 CInventoryItem::s_instance_builds = 0;
 void CInventoryItem::refresh_instance_section() const
 {
 	m_instance_section_stale = false;
-	m_instance_section = instance_section::build(object().cNameSect().c_str(), object_id(), m_instance, &m_upgrades); // 2f
+	m_instance_section = instance_section::build(object().cNameSect().c_str(), object_id(), m_instance, &m_upgrades);
 	++s_instance_builds;
 }
 
@@ -441,8 +441,8 @@ BOOL CInventoryItem::net_Spawn(CSE_Abstract* DC)
 	CSE_ALifeInventoryItem* pSE_InventoryItem = smart_cast<CSE_ALifeInventoryItem*>(e);
 	if (!pSE_InventoryItem) return TRUE;
 
-	m_instance = pSE_InventoryItem->m_instance; // WEAPON_ENGINE_PLAN.md 4.3
-	// 2f: g_sv_Spawn built the generated section before Load; remember it while it exists
+	m_instance = pSE_InventoryItem->m_instance;
+	// g_sv_Spawn built the generated section before Load; remember it while it exists
 	{
 		const shared_str sect = instance_section::name(object().cNameSect().c_str(), object_id());
 		m_instance_section = pSettings->dynamic_section_exist(sect.c_str()) ? sect : shared_str();
@@ -470,10 +470,10 @@ BOOL CInventoryItem::net_Spawn(CSE_Abstract* DC)
 
 void CInventoryItem::net_Destroy()
 {
-	// 3c: a pending state value goes to the server copy, which outlives this object (offline, level change)
+	// A pending state value goes to the server copy, which outlives this object (offline, level change)
 	flush_instance_record(true);
 
-	// 2f: the generated section lives as long as the online object
+	// The generated section lives as long as the online object
 	m_instance_section_stale = false;
 	if (m_instance_section.size())
 	{
@@ -492,7 +492,7 @@ void CInventoryItem::net_Destroy()
 
 void CInventoryItem::save(NET_Packet& packet)
 {
-	flush_instance_record(true); // 3c: the server copy must be current before the game is written
+	flush_instance_record(true); // The server copy must be current before the game is written
 	packet.w_u16(m_ItemCurrPlace.value);
 	packet.w_float(m_fCondition);
 	//--	save_data				(m_upgrades, packet);

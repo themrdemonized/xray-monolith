@@ -392,7 +392,7 @@ BOOL CGameObject::net_Spawn(CSE_Abstract* DC)
 			spatial.type = (spatial.type | STYPE_VISIBLEFORAI) ^ STYPE_VISIBLEFORAI;
 	}
 
-	// 2g (WEAPON_ENGINE_PLAN.md 5.3): an item with a generated section reloads its config from it; the script
+	// An item with a generated section reloads its config from it; the script
 	// binder keeps the base, which is how scripts identify the object
 	shared_str config = cNameSect();
 	if (E->cast_inventory_item())

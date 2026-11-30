@@ -177,7 +177,7 @@ bool CWeapon::install_upgrade_hit(LPCSTR section, bool test)
 	result |= result2;
 
 	shared_str s_sHitPowerCritical;
-	// WEAPON_OBJECTS.md bug 1: the value was read into s_sHitPower, so the parse below saw an empty string and
+	// Fix: the value was read into s_sHitPower, so the parse below saw an empty string and
 	// set every difficulty to 0
 	result2 = process_if_exists_set(section, "hit_power_critical", &CInifile::r_string_wb, s_sHitPowerCritical, test);
 	if (result2 && !test)
@@ -268,7 +268,7 @@ bool CWeapon::install_upgrade_addon(LPCSTR section, bool test)
 				}
 				else if (pSettings->line_exist(section, "scopes_sect"))
 				{
-					// WEAPON_OBJECTS.md bug 4: the list is replaced, as in Load and the modular branch above. It
+					// Fix: the list is replaced, as in Load and the modular branch above. It
 					// used to be appended to, duplicating entries. The fitted scope keeps its entry if the new
 					// list has it, so m_cur_scope doesn't drift to another scope.
 					const shared_str current = m_cur_scope < m_scopes.size() ? m_scopes[m_cur_scope] : shared_str();
@@ -344,7 +344,7 @@ bool CWeapon::install_upgrade_addon(LPCSTR section, bool test)
 	return result;
 }
 
-// WEAPON_OBJECTS.md bugs 1 and 4. Calls the two handlers directly with sections that hold only the keys under test,
+// Checks the hit_power_critical and scopes_sect upgrade fixes. Calls the two handlers directly with sections that hold only the keys under test,
 // so nothing else changes; the touched fields are saved first and put back at the end.
 bool CWeapon::upgrade_fix_self_test()
 {

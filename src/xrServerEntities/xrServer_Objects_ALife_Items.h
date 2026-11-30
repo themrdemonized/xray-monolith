@@ -51,7 +51,7 @@ public:
 	CSE_ALifeObject* m_self;
 	u32 m_last_update_time;
 	xr_vector<shared_str> m_upgrades;
-	// Per-item configuration: overrides, script modifiers, runtime state (WEAPON_ENGINE_PLAN.md 4.1).
+	// Per-item configuration: overrides, script modifiers, runtime state.
 	// Saved in the spawn packet after STATE_Write.
 	CSE_InstanceRecord m_instance;
 

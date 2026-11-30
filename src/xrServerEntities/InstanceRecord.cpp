@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: InstanceRecord.cpp
-//	Description : Per-item configuration record (WEAPON_ENGINE_PLAN.md 4.1, change 2a)
+//	Description : Per-item configuration record
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
@@ -535,7 +535,7 @@ bool CSE_InstanceRecord::self_test()
 		check(c.clear_override("key_0") && !c.get_override("key_0"), "override can be cleared");
 	}
 
-	// 6. State and config overrides (3c)
+	// 6. State and config overrides
 	{
 		CSE_InstanceRecord a;
 		a.set_override("rpm", "600");
@@ -588,7 +588,7 @@ bool CSE_InstanceRecord::self_test()
 		check(Q.B.count > 0 && Q.B.data[0] == VERSION, "and is written back in the current version");
 	}
 
-	// 8. Script modifiers (3d)
+	// 8. Script modifiers
 	{
 		CSE_InstanceRecord a;
 		a.set_override("rpm", "600");

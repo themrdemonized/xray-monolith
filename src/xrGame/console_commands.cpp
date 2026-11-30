@@ -416,7 +416,7 @@ static void full_memory_stats()
 #endif // DEBUG
 }
 
-// Checks the dynamic config sections (WEAPON_ENGINE_PLAN.md 5.1, change 2e) against a loaded weapon section
+// Checks the dynamic config sections against a loaded weapon section
 class CCC_IniDynamicTest : public IConsole_Command
 {
 public:
@@ -474,7 +474,7 @@ public:
 	}
 };
 
-// Round trip and robustness checks for the per-item record (WEAPON_ENGINE_PLAN.md 4.1, 2a)
+// Round trip and robustness checks for the per-item record
 class CCC_InstanceRecordTest : public IConsole_Command
 {
 public:
@@ -2598,7 +2598,7 @@ public:
     }
 };
 
-// Debug access to the instance record (WEAPON_ENGINE_PLAN.md 4.1-4.3, changes 2a-2c) of the actor's active
+// Debug access to the instance record of the actor's active
 // item. instance_record_set edits the game-side copy and sends it to the server (GE_INSTANCE_RECORD);
 // instance_record_dump shows both copies and whether they match.
 #include "alife_object_registry.h"
@@ -2696,7 +2696,7 @@ public:
 	}
 };
 
-// Changes 3a/3b (WEAPON_ENGINE_PLAN.md 6): test commands for RerunLoad on the weapon in hands.
+// test commands for RerunLoad on the weapon in hands.
 static CWeapon* rebuild_test_weapon(LPCSTR cmd)
 {
 	PIItem item = active_item();
@@ -2743,7 +2743,7 @@ static void rebuild_test_state(xr_string& out, const CWeapon* wpn)
 
 // reload_load_test [times]: runs Load again on the same config the given number of times (default 5) and checks
 // that nothing doubled, leaked or changed, and that the rounds, their types, the fire mode and launcher mode came
-// through. Works in launcher mode since 3b.
+// through. Works in launcher mode too.
 class CCC_ReloadLoadTest : public IConsole_Command
 {
 public:
@@ -2802,7 +2802,7 @@ public:
 	}
 };
 
-// rebuild_test: change 3b. Runs Load once from the weapon's current config section (set overrides first, e.g.
+// rebuild_test: Runs Load once from the weapon's current config section (set overrides first, e.g.
 // ammo_mag_size or ammo_class) and prints what was kept, what changed and what went to the inventory.
 class CCC_RebuildTest : public IConsole_Command
 {
@@ -2846,7 +2846,7 @@ public:
 	}
 };
 
-// stat_explain <key> (WEAPON_ENGINE_PLAN.md 6.3, change 3d): the base value of a key on the item in hands, each
+// stat_explain <key>: the base value of a key on the item in hands, each
 // stacked modifier with its source, and the final value. Also checks it against what Load reads.
 #include "stat_mods.h"
 class CCC_StatExplain : public IConsole_Command
@@ -3249,7 +3249,7 @@ void CCC_RegisterCommands()
     // min 3.0 = MIN_SUITABLE_ENEMY_DISTANCE; below that the cover evaluator gets degenerate inputs
     CMD4(CCC_Float, "ai_cover_pistol_max_dist",    &g_ai_cover_pistol_max_dist,    3.f,  50.f);
     CMD4(CCC_Float, "ai_cover_shotgun_max_dist",   &g_ai_cover_shotgun_max_dist,   3.f,  20.f);
-    // 0.0 = use engine default min (3m); max 80m covers any realistic sniper scenario
+    // 0.0 = use engine default min; max 80m covers any realistic sniper scenario
     CMD4(CCC_Float, "ai_cover_sniper_min_dist",    &g_ai_cover_sniper_min_dist,    0.f,  80.f);
     CMD4(CCC_Float, "ai_cover_default_max_dist",   &g_ai_cover_default_max_dist,   3.f,  50.f);
     // 0 = randomize every LookOut init; default 5000ms; max 12000ms (~12s is very cautious)

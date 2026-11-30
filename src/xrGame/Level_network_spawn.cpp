@@ -107,14 +107,14 @@ void CLevel::g_sv_Spawn(CSE_Abstract* E)
 	if (GameID() == eGameIDSingle) psNET_Flags.set(NETFLAG_MINIMIZEUPDATES,TRUE);
 	else psNET_Flags.set(NETFLAG_MINIMIZEUPDATES,FALSE);
 
-	// 2f (WEAPON_ENGINE_PLAN.md 5.2): an item's generated section has to exist before Objects.Create runs Load
+	// An item's generated section has to exist before Objects.Create runs Load
 	shared_str load_section;
 	if (CSE_ALifeInventoryItem* item = E->cast_inventory_item())
 		load_section = instance_section::build(*E->s_name, E->ID, item->m_instance, &item->m_upgrades);
 
 	// Client spawn
 	//	T.Start		();
-	CObject* O = Objects.Create(*E->s_name, load_section.size() ? load_section.c_str() : nullptr); // 2g: Load reads the generated section
+	CObject* O = Objects.Create(*E->s_name, load_section.size() ? load_section.c_str() : nullptr); // Load reads the generated section
 	// Msg				("--spawn--CREATE: %f ms",1000.f*T.GetAsync());
 
 	//	T.Start		();

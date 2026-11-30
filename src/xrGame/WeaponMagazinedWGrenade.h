@@ -31,7 +31,7 @@ public:
 	virtual void runtime_snapshot(SWeaponRuntimeSnapshot& s) const;
 	virtual void runtime_prepare_load();
 	virtual void runtime_restore(const SWeaponRuntimeSnapshot& s, SWeaponRestoreReport& r);
-	// 3b: the list and magazine swap of PerformSwitchGL alone, without the zoom type, scope UI, rocket or sounds
+	// The list and magazine swap of PerformSwitchGL alone, without the zoom type, scope UI, rocket or sounds
 	void SwapLauncherLayout();
 
 

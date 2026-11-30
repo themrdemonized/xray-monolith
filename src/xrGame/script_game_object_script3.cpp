@@ -220,7 +220,7 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		// demonized: list all bones
 		.def("list_bones", SAFE_WRAP(&CScriptGameObject::list_bones))
 
-		// WEAPON_ENGINE_PLAN.md 14 (2h): instance record of an inventory item
+		// instance record of an inventory item
 		.def("instance_section", &instance_record_script::go_instance_section)
 		.def("get_override", &instance_record_script::go_get_override)
 		.def("set_override", &instance_record_script::go_set_override)

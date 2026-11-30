@@ -1,7 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: instance_record_script.h
-//	Description : Script access to an item's instance record, the first slice of the
-//	              W13 script API (WEAPON_ENGINE_PLAN.md 14, change 2h)
+//	Description : Script access to an item's instance record
 //	              Include after pch_script.h (needs luabind).
 ////////////////////////////////////////////////////////////////////////////
 
@@ -13,11 +12,11 @@ class CSE_ALifeInventoryItem;
 namespace instance_record_script
 {
 	// Methods of game_object (an online item). Edits go through the game-side copy, which
-	// sends the record to the server (4.3).
+	// sends the record to the server.
 	LPCSTR go_instance_section(CScriptGameObject* self);
 	LPCSTR go_get_override(CScriptGameObject* self, LPCSTR key);
 	bool go_set_override(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value);
-	// 3c: set_override(key, value, reload); reload = false stores a state value
+	// set_override(key, value, reload); reload = false stores a state value
 	bool go_set_override_reload(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value, bool reload);
 	bool go_clear_override(CScriptGameObject* self, LPCSTR key);
 	bool go_is_state_override(CScriptGameObject* self, LPCSTR key);
@@ -25,7 +24,7 @@ namespace instance_record_script
 	::luabind::object go_get_overrides_filter(lua_State* L, CScriptGameObject* self, LPCSTR filter);
 	::luabind::object go_record_counters(lua_State* L, CScriptGameObject* self);
 	u32 go_record_size(CScriptGameObject* self);
-	// 3d: stacked modifiers. mode is "flat" (default) or "pct".
+	// Stacked modifiers. mode is "flat" (default) or "pct".
 	bool go_add_modifier(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value);
 	bool go_add_modifier_mode(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode);
 	u32 go_remove_modifier(CScriptGameObject* self, LPCSTR source);

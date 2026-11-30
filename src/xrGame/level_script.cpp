@@ -3268,7 +3268,7 @@ void CLevel::script_register(lua_State* L)
 		def("get_general_goodwill_between", &g_get_general_goodwill_between)
 	];
 
-	// Stacked modifier sources registered by scripts (WEAPON_ENGINE_PLAN.md 6.3)
+	// Stacked modifier sources registered by scripts
 	module(L, "stat_mods")
 	[
 		def("register_source_key", &instance_record_script::register_source_key),

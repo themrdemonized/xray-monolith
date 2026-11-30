@@ -611,7 +611,7 @@ void CWeapon::Load(LPCSTR section)
 	inherited::Load(section);
 	CShootingObject::Load(section);
 
-	// Load must be safe to run again on a live weapon (ReloadConfig, WEAPON_ENGINE_PLAN.md 6, change 3a): reset
+	// Load must be safe to run again on a live weapon: reset
 	// everything a later Load appends to or only sets when a key exists
 	m_scopes.clear();
 	bullets_bones.clear();
@@ -844,7 +844,7 @@ void CWeapon::Load(LPCSTR section)
 		{
 			if (!g_dedicated_server)
 			{
-				xr_delete(m_UIScope); // a second Load would leak the first one (3a)
+				xr_delete(m_UIScope); // a second Load would leak the first one
 				m_UIScope = xr_new<CUIWindow>();
 				if (!pWpnScopeXml)
 				{
@@ -1178,7 +1178,7 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 			m_magazine.push_back(m_DefaultCartridge);
 	}
 
-	instance_runtime_apply(m_instance.runtime); // 2d: mixed magazine, fire mode
+	instance_runtime_apply(m_instance.runtime); // Mixed magazine, fire mode
 	::luabind::functor<void> funct;
 	if (ai().script_engine().functor("_G.CWeapon_NetSpawn", funct))
 	{
@@ -1291,7 +1291,7 @@ void CWeapon::net_Import(NET_Packet& P)
 
 void CWeapon::save(NET_Packet& output_packet)
 {
-	instance_runtime_sync(); // 2d: the server copy must be current before the game is written
+	instance_runtime_sync(); // The server copy must be current before the game is written
 	inherited::save(output_packet);
 	save_data(iAmmoElapsed, output_packet);
 	save_data(m_cur_scope, output_packet);
@@ -1492,7 +1492,7 @@ void CWeapon::UpdateCL()
 	if (Device.dwTimeGlobal >= m_instance_sync_time)
 	{
 		m_instance_sync_time = Device.dwTimeGlobal + 500;
-		instance_runtime_sync(); // 2d
+		instance_runtime_sync();
 	}
 	//ïîäñâåòêà îò âûñòðåëà
 	UpdateLight();
@@ -2209,7 +2209,7 @@ void CWeapon::UpdateAddonsVisibility()
 	pWeaponVisual->CalculateBones(TRUE);
 }
 
-// 2d (WEAPON_ENGINE_PLAN.md 4.1): runtime block of the instance record. Only state net_Spawn would not rebuild
+// Runtime block of the instance record. Only state net_Spawn would not rebuild
 // on its own is stored: a magazine of mixed ammo types, a fire mode other than the default, launcher mode.
 void CWeapon::instance_runtime_capture(SInstanceRuntime& rt) const
 {
@@ -2283,7 +2283,7 @@ void CWeapon::instance_runtime_sync()
 	set_instance_record(r);
 }
 
-// Change 3a/3b. Load overwrites iAmmoElapsed with the section's ammo_elapsed, resets the fire mode and rebuilds the
+// Load overwrites iAmmoElapsed with the section's ammo_elapsed, resets the fire mode and rebuilds the
 // ammo lists, and CObject::Load hides the object. Everything the gun had is taken by section name before Load and
 // put back after it, clamped to what the new config accepts.
 void CWeapon::RerunLoad(SWeaponRestoreReport* report)
@@ -2316,7 +2316,7 @@ void CWeapon::RerunLoad(SWeaponRestoreReport* report)
 		*report = r;
 }
 
-// 3c: weapons waiting for a ReloadConfig, by ID, so a weapon destroyed meanwhile is simply dropped
+// Weapons waiting for a ReloadConfig, by ID, so a weapon destroyed meanwhile is simply dropped
 static xr_vector<u16> g_weapon_reload_config_queue;
 
 void CWeapon::request_reload_config()

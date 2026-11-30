@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: instance_section.cpp
-//	Description : Generated config section of one item (WEAPON_ENGINE_PLAN.md 5.2, change 2f)
+//	Description : Generated config section of one item
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
@@ -19,7 +19,7 @@ namespace instance_section
 
 	bool needed(LPCSTR base, const CSE_InstanceRecord& record, const xr_vector<shared_str>* upgrades)
 	{
-		// A record from a newer build can't be read, so the item stays on its base section. State values (3c)
+		// A record from a newer build can't be read, so the item stays on its base section. State values
 		// never reach the section, so a record with only those needs none.
 		if (record.is_opaque())
 			return false;
@@ -42,7 +42,7 @@ namespace instance_section
 			return shared_str();
 		}
 
-		// Layers, later ones winning: the base section, then overrides, then stacked modifiers (3d),
+		// Layers, later ones winning: the base section, then overrides, then stacked modifiers,
 		// which start from the overridden value
 		CInifile::DynamicItems items;
 		items.reserve(record.overrides.size() + mods.size());

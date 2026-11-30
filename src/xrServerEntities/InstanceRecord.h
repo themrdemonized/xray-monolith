@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: InstanceRecord.h
 //	Description : Per-item configuration record: overrides, script modifiers
-//	              and runtime state of one item (WEAPON_ENGINE_PLAN.md 4.1, change 2a)
+//	              and runtime state of one item
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -12,7 +12,7 @@ struct SInstanceProp
 {
 	enum : u8
 	{
-		// 3c (WEAPON_ENGINE_PLAN.md 6.2): a state value. Stored and saved, but never in the generated section,
+		// A state value. Stored and saved, but never in the generated section,
 		// so changing it rebuilds nothing.
 		STATE = 1 << 0,
 	};
@@ -28,7 +28,7 @@ struct SInstanceProp
 typedef xr_vector<SInstanceProp> InstanceProps;
 
 // State a rebuild or a save must carry over: fire mode, grenade launcher mode, and the ammo
-// type index of each round in the magazine (bugs 7 and 8 in WEAPON_OBJECTS.md)
+// type index of each round in the magazine
 struct SInstanceRuntime
 {
 	bool valid = false;        // false = nothing stored; the item keeps its own state
@@ -42,7 +42,7 @@ struct SInstanceRuntime
 	}
 };
 
-// 3d (WEAPON_ENGINE_PLAN.md 6.3): one script contribution to a numeric config key. Upgrade
+// One script contribution to a numeric config key. Upgrade
 // contributions are not stored; they are worked out from the installed upgrades.
 struct SInstanceModifier
 {
@@ -64,8 +64,8 @@ class CSE_InstanceRecord
 public:
 	// Format version this build writes. Records with a higher version are kept as raw bytes and
 	// written back unchanged, so a save made by a newer build survives a round trip here.
-	// 1: first format. 2: a flags byte per override (3c); a version 1 record reads every override as config.
-	// 3: script modifiers (3d); older records have none.
+	// 1: first format. 2: a flags byte per override; a version 1 record reads every override as config.
+	// 3: script modifiers; older records have none.
 	enum : u8 { VERSION = 3 };
 
 	// Hard caps, so a record can never push a spawn packet near its 16 KB limit
@@ -81,7 +81,7 @@ public:
 
 	InstanceProps overrides;
 	SInstanceRuntime runtime;
-	xr_vector<SInstanceModifier> modifiers;   // script modifiers (3d), in the order they were added
+	xr_vector<SInstanceModifier> modifiers;   // script modifiers, in the order they were added
 
 	bool empty() const;
 	void clear();
@@ -97,17 +97,17 @@ public:
 	// Size write() would produce
 	u32 byte_size() const;
 
-	// Overrides. One namespace: setting a key with the other kind moves it (3c).
+	// Overrides. One namespace: setting a key with the other kind moves it.
 	LPCSTR get_override(LPCSTR key) const;
 	bool set_override(LPCSTR key, LPCSTR value, bool state = false);   // false when a cap or the opaque state forbids it
 	bool clear_override(LPCSTR key);
 	bool is_state_override(LPCSTR key) const;
 	bool has_config_overrides() const;
 	// True when both records give the same generated section: the same config overrides in the same order, the
-	// same script modifiers (3d). State overrides and the runtime block are ignored.
+	// same script modifiers. State overrides and the runtime block are ignored.
 	bool same_config(const CSE_InstanceRecord& o) const;
 
-	// Script modifiers (3d). mode is SInstanceModifier::FLAT or PCT. Adding again with the same source and key
+	// Script modifiers. mode is SInstanceModifier::FLAT or PCT. Adding again with the same source and key
 	// replaces the entry. false when a cap, an invalid value or the opaque state forbids it.
 	bool add_modifier(LPCSTR source, LPCSTR key, float value, u8 mode);
 	// Removes the entry for that key, or every entry of the source when key is null; returns the count
