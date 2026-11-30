@@ -1,5 +1,8 @@
 -- Patches for _g.script
 
+-- _g.script already runs as the global table, point _g at it so a lookup of _g never loads it again
+_G._g = _G
+
 _G.MODDED_EXES_VERSION = get_modded_exes_version()
 
 -- Cache device
