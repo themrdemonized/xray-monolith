@@ -767,6 +767,11 @@ _G.alife_clone_weapon = function(se_obj, section, parent_id)
 end
 
 -- Patch _G functions to recognize new weapon classes
+local ssrs_classes = {
+	[clsid.wpn_ssrs] 				= true,
+	[clsid.wpn_ssrs_s] 				= true,
+}
+
 IsWeapon = _G.IsWeapon
 _G.IsWeapon = function(o, c)
 	if IsWeapon(o, c) then
@@ -776,11 +781,7 @@ _G.IsWeapon = function(o, c)
 	if not (c) then
 		c = o and o:clsid()
 	end
-	local weapon_classes = {
-		[clsid.wpn_ssrs] 				= true,
-		[clsid.wpn_ssrs_s] 				= true,
-	}
-	return c and weapon_classes[c] or false
+	return c and ssrs_classes[c] or false
 end
 
 IsLauncher = _G.IsLauncher
@@ -792,11 +793,7 @@ _G.IsLauncher = function(o, c)
 	if not (c) then
 		c = o and o:clsid()
 	end
-	local launcher = {
-		[clsid.wpn_ssrs] 				= true,
-		[clsid.wpn_ssrs_s] 				= true,
-	}
-	return c and launcher[c] or false
+	return c and ssrs_classes[c] or false
 end
 
 -- VodoXleb: get_object_squad fix
