@@ -45,14 +45,111 @@ IC void MouseRayFromPoint(Fvector& direction, int x, int y, Fmatrix& m_CamMat)
 
 extern int ps_r4_hdr10_on;
 
+#ifdef USE_DX11
+// Inverse of HDR10_ToDisplay_* in hdr10.h. Returns a size x size (0 - source size) RGBA8 texture or NULL
+static ID3DTexture2D* HDR10ToSDR(ID3DResource* pSrcTexture, u32 size)
+{
+	D3D_TEXTURE2D_DESC desc;
+	static_cast<ID3DTexture2D*>(pSrcTexture)->GetDesc(&desc);
+	const u32 src_w = desc.Width, src_h = desc.Height;
+	const u32 w = size ? size : src_w, h = size ? size : src_h;
+
+	ID3DTexture2D* pStaging = NULL;
+	D3D_MAPPED_TEXTURE2D MappedData;
+	desc.Usage = D3D_USAGE_STAGING;
+	desc.BindFlags = 0;
+	desc.CPUAccessFlags = D3D_CPU_ACCESS_READ;
+	desc.MiscFlags = 0;
+	HRESULT hr = HW.pDevice->CreateTexture2D(&desc, NULL, &pStaging);
+	if (SUCCEEDED(hr))
+	{
+		HW.pContext->CopyResource(pStaging, pSrcTexture);
+		hr = HW.pContext->Map(pStaging, 0, D3D_MAP_READ, 0, &MappedData);
+	}
+	if (FAILED(hr))
+	{
+		Msg("! HDR10 screenshot: can't read the back buffer, hr=0x%08x", hr);
+		_RELEASE(pStaging);
+		return NULL;
+	}
+
+	// SDR white is the UI brightness, highlights roll off above the knee
+	const float white_nits = ps_r4_hdr10_ui_nits, knee = 0.8f;
+	const float t_peak = (_max(ps_r4_hdr10_whitepoint_nits / white_nits, 1.f) - knee) / (1.f - knee);
+
+	// ST2084 PQ code -> linear (1 = SDR white); sqrt(linear) -> 8-bit 2.2 gamma, sqrt keeps precision in the darks
+	float lin[1024];
+	u8 gamma[1024];
+	for (u32 i = 0; i < 1024; i++)
+	{
+		float p = powf(i / 1023.f, 32.f / 2523.f);
+		float n = _max(p - 3424.f / 4096.f, 0.f) / (2413.f / 128.f - 2392.f / 128.f * p);
+		lin[i] = powf(n, 16384.f / 2610.f) * 10000.f / white_nits;
+		gamma[i] = u8(powf(i / 1023.f, 2.f / 2.2f) * 255.f + .5f);
+	}
+
+	// Resized output averages a fixed 4x4 grid of source pixels, so the cost doesn't depend on resolution
+	const u32 taps = size ? 4 : 1, taps2 = taps * taps;
+	xr_vector<u32> pixels(w * h);
+	for (u32 y = 0; y < h; y++)
+		for (u32 x = 0; x < w; x++)
+		{
+			u32 r = taps2 / 2, g = r, b = r;
+			for (u32 i = 0; i < taps2; i++)
+			{
+				const u32 sx = (2 * (x * taps + i % taps) + 1) * src_w / (2 * w * taps);
+				const u32 sy = (2 * (y * taps + i / taps) + 1) * src_h / (2 * h * taps);
+				const u32 p = ((const u32*)((const u8*)MappedData.pData + sy * MappedData.RowPitch))[sx];
+				r += p & 1023;
+				g += (p >> 10) & 1023;
+				b += (p >> 20) & 1023;
+			}
+			const float R = lin[r / taps2], G = lin[g / taps2], B = lin[b / taps2];
+
+			// Rec.2020 -> Rec.709
+			const float c[3] = {
+				1.66049100f * R - 0.58764114f * G - 0.07284986f * B,
+				-0.12455047f * R + 1.13289990f * G - 0.00834942f * B,
+				-0.01815076f * R - 0.10057890f * G + 1.11872966f * B
+			};
+			u32 out = 0xff000000;
+			for (u32 i = 0; i < 3; i++)
+			{
+				// Extended Reinhard above the knee, peak maps to 1
+				float v = _max(c[i], 0.f);
+				const float t = (v - knee) / (1.f - knee);
+				if (t > 0.f) v = _min(knee + (1.f - knee) * t * (1.f + t / (t_peak * t_peak)) / (1.f + t), 1.f);
+				out |= u32(gamma[u32(_sqrt(v) * 1023.f + .5f)]) << (8 * i);
+			}
+			pixels[y * w + x] = out;
+		}
+
+	HW.pContext->Unmap(pStaging, 0);
+	_RELEASE(pStaging);
+
+	desc.Width = w;
+	desc.Height = h;
+	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	desc.Usage = D3D_USAGE_DEFAULT;
+	desc.BindFlags = D3D_BIND_SHADER_RESOURCE;
+	desc.CPUAccessFlags = 0;
+	D3D_SUBRESOURCE_DATA data = {pixels.data(), w * 4, 0};
+	ID3DTexture2D* pResult = NULL;
+	hr = HW.pDevice->CreateTexture2D(&desc, &data, &pResult);
+	if (FAILED(hr)) Msg("! HDR10 screenshot: can't create the SDR texture, hr=0x%08x", hr);
+	return pResult;
+}
+#endif	//	USE_DX11
+
 #if defined(USE_DX10) || defined(USE_DX11)
 void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* memory_writer)
 {
+#ifndef USE_DX11
 	// demonized: Disable screenshots if HDR is enabled
 	if (ps_r4_hdr10_on) {
 		return;
 	}
-#ifdef USE_DX11
+#else
 	PIX_EVENT(screenshot);
 #endif
 
@@ -60,6 +157,19 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 	HW.pBaseRT->GetResource(&pSrcTexture);
 
 	VERIFY(pSrcTexture);
+
+#ifdef USE_DX11
+	// D3DX can't handle the HDR10 back buffer: use an SDR copy, other modes are not supported
+	if (HW.m_ChainDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM)
+	{
+		ID3DTexture2D* pSDRTexture = NULL;
+		if (mode == SM_FOR_GAMESAVE || mode == SM_NORMAL)
+			pSDRTexture = HDR10ToSDR(pSrcTexture, mode == SM_FOR_GAMESAVE ? GAMESAVE_SIZE : 0);
+		_RELEASE(pSrcTexture);
+		if (!pSDRTexture) return;
+		pSrcTexture = pSDRTexture;
+	}
+#endif
 
 	// Save
 	switch (mode)
@@ -572,10 +682,12 @@ void DoAsyncScreenshot()
 #if defined(USE_DX10) || defined(USE_DX11)
 void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encoding)
 {
+#ifndef USE_DX11
 	// demonized: Disable screenshots if HDR is enabled
 	if (ps_r4_hdr10_on) {
 		return;
 	}
+#endif
 	if (!Device.b_is_Ready) return;
 
 	string_path fname;
@@ -596,6 +708,16 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 
 	VERIFY(pSrcTexture);
 
+	ID3DTexture2D* pSDRTexture = NULL;
+#ifdef USE_DX11
+	if (HW.m_ChainDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM)
+	{
+		pSDRTexture = HDR10ToSDR(pSrcTexture, 0);
+		_RELEASE(pSrcTexture);
+		if (!pSDRTexture) return;
+		pSrcTexture = pSDRTexture;
+	}
+#endif
 
 	DXGI_FORMAT dx_encoding;
 	clamp(encoding, eDXE_A8R8G8B8, eDXE_DXT5);
@@ -673,6 +795,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 
 	// cleanup
 	_RELEASE(pSrcSmallTexture);
+	_RELEASE(pSDRTexture);
 }
 #else //DX
 // Antglobes: Export Screenshot Func + variable resolution & encoding
