@@ -2068,7 +2068,7 @@ void CWeapon::UpdateHUDAddonsVisibility()
 	ApplyAddonsVisibility(HudItemData()->m_model, true);
 }
 
-// One rule for the scope, silencer and launcher bones (WEAPON_ENGINE_PLAN.md 7.3, 1d), applied
+// One rule for the scope, silencer and launcher bones, applied
 // to each model instance the weapon has. hud_copy is a separate first-person model: it keeps
 // the old first-person behaviour, asserting on a missing bone and, with modular attachments,
 // hiding wpn_scope because the scope is drawn as its own HUD item. The world model never
@@ -2139,7 +2139,7 @@ void CWeapon::UpdateAddonsVisibility()
 	pWeaponVisual->CalculateBones(TRUE);
 }
 
-// 1g (WEAPON_ENGINE_PLAN.md 7.5): a short motion on the world model when the gun fires outside
+// 1g: a short motion on the world model when the gun fires outside
 // the first-person view, e.g. the bolt cycling in an NPC's hands. Plays only on a visible gun
 // within wpn_world_shot_motion_dist metres (0 turns it off), and only if the model has the
 // motion named by world_shot_motion (default "shoot"; empty turns it off for that gun).

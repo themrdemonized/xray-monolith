@@ -102,7 +102,7 @@ void __fastcall sorted_L1(mapSorted_Node* N)
 	sorted_render(N, calcLOD(N->key, N->val.pVisual->vis.sphere.R));
 }
 
-// HUD buckets: the held gun is always drawn at full detail (WEAPON_ENGINE_PLAN.md 7.5, 1e). Its
+// HUD buckets: the held gun is always drawn at full detail. Its
 // model is also the world model (1b), whose distance LODs must not reach first person.
 void __fastcall sorted_L1_hud(mapSorted_Node* N)
 {

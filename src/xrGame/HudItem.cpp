@@ -1259,7 +1259,7 @@ bool CHudItem::HudSharesWorldVisual() const
 	return m_attachable && m_attachable->m_model_shared;
 }
 
-// Serves both callback lists when the HUD view draws the world model (WEAPON_ENGINE_PLAN.md 7.3).
+// Serves both callback lists when the HUD view draws the world model.
 // A kinematics has one callback slot, so the world list (CGameObject) and the HUD list (CHudItem)
 // can't each install their own.
 static void VisualCallbackShared(IKinematics* tpKinematics)
