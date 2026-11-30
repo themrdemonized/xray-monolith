@@ -284,7 +284,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 		break;
 	case GE_INSTANCE_RECORD:
 		{
-			// WEAPON_ENGINE_PLAN.md 4.3: the game side sends the whole record after each change
+			// The game side sends the whole record after each change
 			CSE_ALifeInventoryItem* iitem = smart_cast<CSE_ALifeInventoryItem*>(receiver);
 			if (iitem)
 				iitem->m_instance.read(P);

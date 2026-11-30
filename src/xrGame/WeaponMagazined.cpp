@@ -700,7 +700,7 @@ void CWeaponMagazined::UpdateCL()
 BOOL mt_UpdateWeaponSounds = TRUE;
 void CWeaponMagazined::UpdateSoundsPositionsImpl()
 {
-	PROF_EVENT();
+	PROF_EVENT(PROF_CAT(Audio));
 	auto& P = get_LastFP();
 	m_sounds.UpdateAllSoundsPositions(P);
 }
@@ -925,7 +925,8 @@ void CWeaponMagazined::OnShot()
 	//дым из ствола
 	ForceUpdateFireParticles();
 
-	StartSmokeParticles(get_LastFP(), vel);
+	// A script fitted suppressor smokes from its own tip
+	StartSmokeParticles(IsSilencerBoneHidden() && SilencerAttachable() && IsSilencerAttached() ? get_LastFPSilencer() : get_LastFP(), vel);
 
 #ifdef EXTENDED_WEAPON_CALLBACKS
 	CGameObject* object = smart_cast<CGameObject*>(H_Parent());
@@ -2322,7 +2323,7 @@ void CWeaponMagazined::FireBullet(const Fvector& pos,
 	inherited::FireBullet(pos, shot_dir, fire_disp, cartridge, parent_id, weapon_id, send_hit, GetAmmoElapsed());
 }
 
-// 2d (WEAPON_ENGINE_PLAN.md 4.1): the fire mode joins the runtime block
+// 2d: the fire mode joins the runtime block
 void CWeaponMagazined::instance_runtime_capture(SInstanceRuntime& rt) const
 {
 	inherited::instance_runtime_capture(rt);

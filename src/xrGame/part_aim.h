@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: part_aim.h
-//	Description : Aim from the mount chain (WEAPON_ENGINE_PLAN.md 9.2, W8): where the eye goes when aiming
+//	Description : Aim from the mount chain: where the eye goes when aiming
 //	              through a fitted sight, worked out from where the sight sits on the gun. A port of Part_bench's
 //	              mw_aim.script.
 ////////////////////////////////////////////////////////////////////////////

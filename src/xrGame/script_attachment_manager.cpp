@@ -57,7 +57,7 @@ CCF_Attachment_Skeleton::CCF_Attachment_Skeleton(script_attachment* O) : CCF_Ske
 {
 	IRenderVisual* pVisual = O->Visual();
 	IKinematics* K = PKinematics(pVisual);
-	VERIFY3(K, "Can't create skeleton without Kinematics.", *O->cNameVisual());
+	VERIFY3(K, "Can't create skeleton without Kinematics.", O->GetModelScript());
 	bv_box.set(pVisual->getVisData().box);
 	bv_box.getsphere(bv_sphere.P, bv_sphere.R);
 	vis_mask = 0;
@@ -262,6 +262,7 @@ script_attachment::script_attachment(LPCSTR name, LPCSTR model_name): ISpatial(g
 	m_type = eSA_World;
 	m_last_upd_frame = 0;
 	m_current_motion = "idle";
+	m_current_motion_def = nullptr;
 	m_model_name = "";
 	m_userdata = nullptr;
     m_bInstanceMultirender = false;
@@ -655,7 +656,7 @@ void script_attachment::ForceUpdateXFORM(bool recursive)
 	}
 	else if (m_toplevel_parent && m_toplevel_parent->Visual() && m_toplevel_parent->Visual()->dcast_PKinematics())
 	{
-		// An engine-owned weapon part (WEAPON_ENGINE_PLAN.md 8.2, 4c): not in the object's attachment
+		// An engine-owned weapon part: not in the object's attachment
 		// list, but hangs from m_parent_bone of the object's world model
 		renderable.xform.mul_43(m_toplevel_parent->XFORM(), BoneTransform(m_toplevel_parent->Visual()->dcast_PKinematics()));
 		renderable.xform.mulB_43(m_offset);
@@ -1357,6 +1358,7 @@ u32 script_attachment::PlayMotion(LPCSTR name, bool mixin, float speed)
 		m_bStopAtEndAnimIsRunning = false;
 
 	m_current_motion = name;
+	m_current_motion_def = k->LL_GetMotionDef(M2);
     xr_delete(m_motion_end_cb);
 
 	k->UpdateTracks();

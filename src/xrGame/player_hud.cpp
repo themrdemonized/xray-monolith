@@ -17,7 +17,7 @@ extern int g_nearwall;
 
 int ps_hud_ik_compensation = 0;
 // 1: a weapon whose world model is animated and matches its item_visual (or has none) is drawn
-// in first person from that same model instance (WEAPON_ENGINE_PLAN.md 7.3). 0: always load
+// in first person from that same model instance. 0: always load
 // item_visual as a second model. Applies to HUD data created after the change.
 int ps_hud_shared_model = 1;
 
@@ -714,7 +714,7 @@ void attachable_hud_item::load(const shared_str& sect_name)
 		LPCSTR visual_name = pSettings->r_string(sect_name, "item_visual");
 		// A separate first-person file keeps the HUD shaders (SSS raindrops). A file that is
 		// also the owner's world model loads plain: the model pool keys on the file name only,
-		// so a HUD-flagged load would give the world copies HUD shaders too (WEAPON_MODELS.md 6)
+		// so a HUD-flagged load would give the world copies HUD shaders too
 		const bool world_file = m_parent_hud_item->has_object() &&
 			normalized_visual_name(visual_name) == normalized_visual_name(m_parent_hud_item->object().cNameVisual().c_str());
 		::Render->hud_loading = !world_file;

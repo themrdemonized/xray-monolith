@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: PartPlacementMemory.h
 //	Description : The player's part placements: where they last had a part on a
-//	              mount, per mount set (WEAPON_ENGINE_PLAN.md 8.4)
+//	              mount, per mount set
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once

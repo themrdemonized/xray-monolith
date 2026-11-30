@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: InstanceRecord.h
 //	Description : Per-item configuration record: parts, overrides and runtime
-//	              state of one weapon (WEAPON_ENGINE_PLAN.md 4.1, change 2a)
+//	              state of one weapon
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -12,7 +12,7 @@ struct SInstanceProp
 {
 	enum : u8
 	{
-		// 3c (WEAPON_ENGINE_PLAN.md 6.2): a state value. Stored and saved, but never in the generated section,
+		// 3c: a state value. Stored and saved, but never in the generated section,
 		// so changing it rebuilds nothing. Only overrides use flags; part props always keep 0.
 		STATE = 1 << 0,
 	};
@@ -48,7 +48,7 @@ struct SInstancePart
 };
 
 // State a rebuild or a save must carry over: fire mode, grenade launcher mode, and the ammo
-// type index of each round in the magazine (bugs 7 and 8 in WEAPON_OBJECTS.md)
+// type index of each round in the magazine
 struct SInstanceRuntime
 {
 	bool valid = false;        // false = nothing stored; the item keeps its own state
@@ -62,7 +62,7 @@ struct SInstanceRuntime
 	}
 };
 
-// 3d (WEAPON_ENGINE_PLAN.md 6.3): one script contribution to a numeric config key. Upgrade and part
+// 3d: one script contribution to a numeric config key. Upgrade and part
 // contributions are not stored; they are worked out from the upgrades and the parts list.
 struct SInstanceModifier
 {

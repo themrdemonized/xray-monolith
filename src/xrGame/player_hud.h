@@ -303,7 +303,7 @@ struct attachable_hud_item
 	CHudItem* m_parent_hud_item;
 	shared_str m_sect_name;
 	IKinematics* m_model;
-	// m_model is the owner's world visual, not ours: never delete it (WEAPON_ENGINE_PLAN.md 7.3)
+	// m_model is the owner's world visual, not ours: never delete it
 	bool m_model_shared = false;
 	// m_model is the owner's world model file: shared, or a separate copy of the same file (hud_shared_model 0).
 	// Things worked out on the world model (W8 mount aim) hold for it.

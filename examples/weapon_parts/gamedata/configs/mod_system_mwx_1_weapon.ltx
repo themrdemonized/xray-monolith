@@ -1,5 +1,5 @@
 ; ==================================================================================================================
-; Example modular weapon for the Modded Exes engine (WEAPON_ENGINE_PLAN.md). All example sections start with mwx_.
+; Example modular weapon for the Modded Exes engine. All example sections start with mwx_.
 ;
 ; What the engine reads from a gun section, and what is only data for scripts, is marked on each key:
 ;   [engine]  read by the engine
@@ -26,7 +26,7 @@ orientation             = 0, 0, 0
 fire_point              = 0, 0.0, 0.656
 fire_point2             = 0, 0.161, 0.583
 
-; [engine] Vanilla addon statuses. A role part takes its subsystem over on this gun (WEAPON_ENGINE_PLAN.md 9.1) and
+; [engine] Vanilla addon statuses. A role part takes its subsystem over on this gun and
 ; writes status 1 (built in) into the gun's generated section, so these only matter while no part has the role.
 ;   0 = no vanilla addon of that kind can be attached. A parts-only gun uses 0 for scope and silencer.
 ;   The launcher is the exception: a launcher part works only on a gun whose base status is 1 or 2, because that
@@ -52,13 +52,13 @@ part_mounts             = mwx_ak74_mounts
 ; the same gun section serves every rank. Several loadouts roll in turn. Console wpn_part_loadouts 0 turns rolling off.
 parts_loadout           = mwx_lo_ak74
 
-; [engine] Ignored on purpose: paintjobs are the player's, so no config key paints a gun (WEAPON_ENGINE_PLAN.md
-; 13.7). Paint comes from set_paintjob (a bench or kit script) or a loadout with paintjob_chance.
+; [engine] Ignored on purpose: paintjobs are the player's, so no config key paints a gun.
+; Paint comes from set_paintjob (a bench or kit script) or a loadout with paintjob_chance.
 ; paintjob              = mwx_pj_ak74_dark
 
 [mwx_ak74_hud]:wpn_ak74_hud
 item_visual             = mw\wpn_ak74_n_one.ogf
-; The model's motion file uses its own names; the second field names the gun's motion (WEAPON_ENGINE_PLAN.md 7.3)
+; The model's motion file uses its own names; the second field names the gun's motion
 anm_reload              = ak_74_reload1, reload
 anm_shots               = ak_74_shoot, shoot
 
@@ -67,7 +67,7 @@ anm_shots               = ak_74_shoot, shoot
 parts_loadout           = mwx_lo_ak74_unique
 
 ; ------------------------------------------------------------------------------------------------------------------
-; [engine] Mounts (WEAPON_ENGINE_PLAN.md 8.4). Fitted parts land on their mount with no script: from fit_part,
+; [engine] Mounts. Fitted parts land on their mount with no script: from fit_part,
 ; loadout rolls, and drag and drop. One line per mount:
 ;   <mount> = <bone | <root> | none> : x, y, z [, h, p, b] : accepts, ... [: length]
 ;   <mount>_hides = bone, ...     gun bones hidden while the mount holds a part (the rear sight under a scope)

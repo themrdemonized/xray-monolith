@@ -52,7 +52,7 @@ struct SafemodeAnm
 	float power, speed;
 };
 
-// Change 3b (WEAPON_ENGINE_PLAN.md 6): the live state a rebuild carries over. Ammo is kept by section name, not by
+// Change 3b: the live state a rebuild carries over. Ammo is kept by section name, not by
 // index, so it survives a changed ammo list. Rifle and launcher rounds are kept apart whatever mode the gun is in.
 class CWeaponPartTree;
 class CWeaponPartDevices;
@@ -163,12 +163,12 @@ public:
 
 	virtual void renderable_Render();
 
-	// 4b (WEAPON_ENGINE_PLAN.md 8.2): parts drawn from the record's placement, in both views
+	// 4b: parts drawn from the record's placement, in both views
 	virtual void RenderAttachments();
 	virtual void render_hud_parts(IKinematics* model, const Fmatrix& xform);
 	virtual void on_instance_parts_changed() { m_part_tree_dirty = true; m_role_parts_dirty = true; }
 
-	// 5b (WEAPON_ENGINE_PLAN.md 9.1): the subsystems fitted parts take over, by role. A subsystem with role parts
+	// 5b: the subsystems fitted parts take over, by role. A subsystem with role parts
 	// is the parts'; the others stay vanilla (grandfathering).
 	enum EPartSubsystem { PART_SIGHT = 0, PART_MUZZLE, PART_LAUNCHER, PART_SUBSYSTEMS };
 	static LPCSTR part_subsystem_role(EPartSubsystem s);
@@ -187,7 +187,7 @@ public:
 	Fvector m_part_aim[2][2];          // [aim, alt][pos, rot]
 	bool m_part_aim_set[2][2] = {};
 	Fvector m_part_aim_delta[2];       // [pos, rot]
-	// W8 (WEAPON_ENGINE_PLAN.md 9.2): the aim worked out from the fitted sights and the mount chain, under the
+	// W8: the aim worked out from the fitted sights and the mount chain, under the
 	// part_aim_pos / rot keys and over the HUD section. Used while the HUD draws the gun's own model (with its parts).
 	const part_aim::SAim& mount_aim() const;
 	mutable part_aim::SAim m_mount_aim;
@@ -208,7 +208,7 @@ public:
 	CWeaponPartTree* part_tree_rw_nobuild() { return m_part_tree; }
 	CWeaponPartDevices* part_devices() { return m_part_devices; }
 	void part_devices_sync();
-	// W14 (WEAPON_ENGINE_PLAN.md 13): the gun's visual, its own HUD model and every drawn part
+	// W14: the gun's visual, its own HUD model and every drawn part
 	virtual void paint_apply();
 	const char* part_paintjob(u16 id) const; // the paintjob a part is drawn with, nullptr for none
 protected:
@@ -248,6 +248,7 @@ public:
 	void set_mFirePoint(Fvector &fire_point);
 	void set_mFirePoint2(Fvector &fire_point);
 	void set_mShellPoint(Fvector &fire_point);
+	void set_mFirePointSilencer(Fvector &fire_point);
 	Fmatrix get_mOffset() { return m_Offset; };
 	Fmatrix get_mStrapOffset() { return m_StrapOffset; };
 
@@ -419,11 +420,11 @@ public:
 	//îáíîâëåíèå âèäèìîñòè äëÿ êîñòî÷åê àääîíîâ
 	void UpdateAddonsVisibility();
 	void UpdateHUDAddonsVisibility();
-	// One rule for the addon bones, applied to each model instance (WEAPON_ENGINE_PLAN.md 7.3, 1d)
+	// One rule for the addon bones, applied to each model instance
 	void ApplyAddonsVisibility(IKinematics* K, bool hud_copy);
 
 	// Short motion on the world model when an NPC (or anyone not using the first-person view) shoots
-	// (WEAPON_ENGINE_PLAN.md 7.5, 1g)
+	//
 	void PlayWorldShotMotion();
 	void UpdateWorldMotion();
 	void StopWorldMotion();
@@ -431,7 +432,7 @@ public:
 	u32 m_world_motion_end = 0; // Device.dwTimeGlobal when the motion ends, 0 when none plays
 	bool m_world_motion_root = false; // the motion pinned the root bone
 
-	// Runtime block of the instance record (WEAPON_ENGINE_PLAN.md 4.1, change 2d): fire mode, grenade launcher
+	// Runtime block of the instance record: fire mode, grenade launcher
 	// mode and the ammo type of each round. Capture fills it from the live weapon, apply puts it back after
 	// net_Spawn, sync sends it to the server when it no longer describes the weapon.
 	virtual void instance_runtime_capture(SInstanceRuntime& rt) const;
@@ -440,12 +441,12 @@ public:
 	void instance_runtime_sync();
 	u32 m_instance_sync_time = 0;
 
-	// Change 3a/3b (WEAPON_ENGINE_PLAN.md 6): runs Load again on the live weapon from its config section and puts
+	// Change 3a/3b: runs Load again on the live weapon from its config section and puts
 	// back the live state, clamped to the new config (runtime_snapshot / runtime_restore). ReloadConfig (3c) builds
 	// on it.
 	void RerunLoad(SWeaponRestoreReport* report = nullptr);
 	// Console upgrade_fix_test: runs the hit_power_critical and scopes_sect upgrade handlers on this weapon with the
-	// test sections from tests/instance_record (WEAPON_OBJECTS.md bugs 1 and 4), then puts the touched fields back
+	// test sections from tests/instance_record, then puts the touched fields back
 	bool upgrade_fix_self_test();
 	// 3c: ReloadConfig requests. A change to the config overrides queues the weapon once; the queue
 	// (CLevel::OnFrame) runs RerunLoad when the weapon can be rebuilt, so several changes give one rebuild.
@@ -560,6 +561,10 @@ protected:
 	shared_str m_sScopeName;
 	shared_str m_sSilencerName;
 	shared_str m_sGrenadeLauncherName;
+	// Set only while _G.CWeapon_NetSpawn runs, lets SetSilencerName rename an attached suppressor
+	bool m_bNetSpawnHook = false;
+	// Keeps the baked wpn_silencer bone hidden while a suppressor is attached
+	bool m_bSilencerBoneHidden = false;
 
 	//ñìåùåíèå èêîíîâ àïãðåéäîâ â èíâåíòàðå
 	int m_iScopeX, m_iScopeY;
@@ -733,6 +738,9 @@ public:
 	int GetAmmoCount_byIndex_Script(u8 i) const { return i < m_ammoTypes.size() ? GetAmmoCount_forType(m_ammoTypes[i]) : 0; }
 	LPCSTR GetGrenadeLauncherNameScript() const { return *GetGrenadeLauncherName(); }
 	LPCSTR GetSilencerNameScript() const { return *GetSilencerName(); }
+	bool SetSilencerName(LPCSTR section);
+	void SetSilencerBoneHidden(bool hidden);
+	bool IsSilencerBoneHidden() const { return m_bSilencerBoneHidden; }
 	LPCSTR GetScopeNameScript() const { return *GetScopeName(); }
 	float GetFireDispersionScript() const { return fireDispersionBase; }
 	float RPMScript() const { return fOneShotTime; }

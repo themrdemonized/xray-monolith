@@ -142,7 +142,7 @@ CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& pos
 	dynamic_object->spawn_supplies();
 	dynamic_object->on_spawn();
 
-	// Parts loadout (WEAPON_ENGINE_PLAN.md 11): an item spawned straight into an NPC, a trader or a stash rolls
+	// Parts loadout: an item spawned straight into an NPC, a trader or a stash rolls
 	// its parts_loadout once. The actor's items, loose items and items with a record already are left alone.
 	if (g_wpn_part_loadouts && parent_id != ALife::_OBJECT_ID(-1) && pSettings->line_exist(section, "parts_loadout"))
 		if (CSE_ALifeInventoryItem* inv = smart_cast<CSE_ALifeInventoryItem*>(abstract))

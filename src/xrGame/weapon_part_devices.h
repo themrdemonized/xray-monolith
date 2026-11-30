@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: weapon_part_devices.h
 //	Description : Lights, lasers and batteries on weapon parts, run by the engine
-//	              from section data (WEAPON_ENGINE_PLAN.md 9.1a, change 5d)
+//	              from section data
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once

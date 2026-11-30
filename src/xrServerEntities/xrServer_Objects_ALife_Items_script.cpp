@@ -52,7 +52,7 @@ static C def_inventory_item(C&& c)
 		.def("has_upgrade", &CSE_ALifeInventoryItem::has_upgrade)
 		.def("add_upgrade", &CSE_ALifeInventoryItem::add_upgrade)
 		.property("condition", &get_condition_script, &set_condition_script)
-		// WEAPON_ENGINE_PLAN.md 14 (2h): the instance record; edits go through the game object while there is one
+		// The instance record; edits go through the game object while there is one
 		.def("get_override", &instance_record_script::se_get_override)
 		.def("set_override", &instance_record_script::se_set_override)
 		.def("set_override", &instance_record_script::se_set_override_reload)

@@ -87,7 +87,7 @@ void CHudItem::Load(LPCSTR section)
 	m_animation_slot = pSettings->r_u32(section, "animation_slot");
 
 	// Every LoadSound appends. All of a weapon's sounds load after this point, so starting from an empty
-	// collection makes a second Load (ReloadConfig, WEAPON_ENGINE_PLAN.md 6) give the same set, not a doubled one
+	// collection makes a second Load (ReloadConfig) give the same set, not a doubled one
 	m_sounds.Clear();
 	m_sounds.LoadSound(section, "snd_bore", "sndBore", true);
 
@@ -1262,7 +1262,7 @@ bool CHudItem::HudSharesWorldVisual() const
 	return m_attachable && m_attachable->m_model_shared;
 }
 
-// Serves both callback lists when the HUD view draws the world model (WEAPON_ENGINE_PLAN.md 7.3).
+// Serves both callback lists when the HUD view draws the world model.
 // A kinematics has one callback slot, so the world list (CGameObject) and the HUD list (CHudItem)
 // can't each install their own.
 static void VisualCallbackShared(IKinematics* tpKinematics)

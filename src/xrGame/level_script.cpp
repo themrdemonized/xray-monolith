@@ -1773,7 +1773,7 @@ bool AllowHudMotion()
 bool MotionExists(LPCSTR model_path, LPCSTR motion_name)
 {
 	// No HUD flag: the model pool keys on the file name only, so a HUD-flagged probe would
-	// give every later world copy of this model the HUD shaders (WEAPON_MODELS.md 6)
+	// give every later world copy of this model the HUD shaders
 	IRenderVisual* vis = ::Render->model_Create(model_path);
 	if (!vis) return false;
 	IKinematicsAnimated* ka = smart_cast<IKinematicsAnimated*>(vis);

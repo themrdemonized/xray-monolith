@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: weapon_part_tree.h
 //	Description : The parts of one weapon, drawn by the engine from the placement
-//	              the script resolver stores in the record (WEAPON_ENGINE_PLAN.md 8.2, change 4b)
+//	              the script resolver stores in the record
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -64,7 +64,7 @@ public:
 	u32 builds() const { return m_builds; }
 	u32 moves() const { return m_moves; }
 
-	// ---- script hooks (4c, WEAPON_ENGINE_PLAN.md 8.2). Kept per part id across rebuilds, dropped with the tree
+	// ---- script hooks. Kept per part id across rebuilds, dropped with the tree
 	// and when the part leaves the record. Not saved: scripts set them again after a load.
 	enum EView { VIEW_BOTH = 0, VIEW_HUD = 1, VIEW_WORLD = 2 };
 

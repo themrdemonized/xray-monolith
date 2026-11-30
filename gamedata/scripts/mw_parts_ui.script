@@ -1,5 +1,5 @@
 --[[
-	mw_parts_ui.script (Modded Exes): weapon parts in Anomaly's inventory (WEAPON_ENGINE_PLAN.md 10.1)
+	mw_parts_ui.script (Modded Exes): weapon parts in Anomaly's inventory
 
 	Drag and drop: a part item dropped from the backpack on one of your items (in the backpack or in a slot) opens a
 	menu of the free mounts that take it (the item's own first, then those on its parts; part_mounts, mount_type,

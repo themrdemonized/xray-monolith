@@ -1431,7 +1431,7 @@ void CWeaponMagazinedWGrenade::runtime_restore(const SWeaponRuntimeSnapshot& s, 
 	UpdateUIScope();
 }
 
-// 2d (WEAPON_ENGINE_PLAN.md 4.1): launcher mode joins the runtime block. In launcher mode the rifle rounds sit
+// 2d: launcher mode joins the runtime block. In launcher mode the rifle rounds sit
 // in m_magazine2, so they are what the record keeps.
 void CWeaponMagazinedWGrenade::instance_runtime_capture(SInstanceRuntime& rt) const
 {

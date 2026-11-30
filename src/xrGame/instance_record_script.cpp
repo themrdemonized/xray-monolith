@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: instance_record_script.cpp
-//	Description : Script access to an item's instance record (WEAPON_ENGINE_PLAN.md 14, change 2h)
+//	Description : Script access to an item's instance record
 ////////////////////////////////////////////////////////////////////////////
 
 #include "pch_script.h"
@@ -563,7 +563,7 @@ namespace instance_record_script
 		return item ? item->instance_record().get_part_prop(id, key) : nullptr;
 	}
 
-	// 8.4: the player's part placements (WEAPON_ENGINE_PLAN.md 8.4) ////////////////////////////////////////////
+	// 8.4: the player's part placements ////////////////////////////////////////////
 	// Whose memory an edit uses: the actor holding the item; nobody's for an NPC or another creature; the player's
 	// (single player) for an item on the ground or in a box, which only the player edits
 	static CPartPlacementMemory* placement_memory(u16 owner)
@@ -1632,7 +1632,7 @@ namespace instance_record_script
 
 	bool go_toggle_part_lights(CScriptGameObject* self) { return go_toggle_part_lights_kind(self, nullptr); }
 
-	// W11 / W14 (WEAPON_ENGINE_PLAN.md 11, 13) ////////////////////////////////////////////////////////////////
+	// W11 / W14 ////////////////////////////////////////////////////////////////
 	// A paintjob value from Lua: nil or "" clears, a string must name a section. false: refused (logged)
 	bool paint_value(const ::luabind::object& v, shared_str& out)
 	{

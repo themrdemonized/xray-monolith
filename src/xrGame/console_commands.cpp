@@ -419,7 +419,7 @@ static void full_memory_stats()
 #endif // DEBUG
 }
 
-// Checks the dynamic config sections (WEAPON_ENGINE_PLAN.md 5.1, change 2e) against a loaded weapon section
+// Checks the dynamic config sections against a loaded weapon section
 class CCC_IniDynamicTest : public IConsole_Command
 {
 public:
@@ -477,7 +477,7 @@ public:
 	}
 };
 
-// Round trip and robustness checks for the per-item record (WEAPON_ENGINE_PLAN.md 4.1, 2a)
+// Round trip and robustness checks for the per-item record
 class CCC_InstanceRecordTest : public IConsole_Command
 {
 public:
@@ -2601,7 +2601,7 @@ public:
     }
 };
 
-// Debug access to the instance record (WEAPON_ENGINE_PLAN.md 4.1-4.3, changes 2a-2c) of the actor's active
+// Debug access to the instance record (changes 2a-2c) of the actor's active
 // item. instance_record_set edits the game-side copy and sends it to the server (GE_INSTANCE_RECORD);
 // instance_record_dump shows both copies and whether they match.
 #include "alife_object_registry.h"
@@ -2702,7 +2702,7 @@ public:
 	}
 };
 
-// Changes 3a/3b (WEAPON_ENGINE_PLAN.md 6): test commands for RerunLoad on the weapon in hands.
+// Changes 3a/3b: test commands for RerunLoad on the weapon in hands.
 static CWeapon* rebuild_test_weapon(LPCSTR cmd)
 {
 	PIItem item = active_item();
@@ -2852,7 +2852,7 @@ public:
 	}
 };
 
-// stat_explain <key> (WEAPON_ENGINE_PLAN.md 6.3, change 3d): the base value of a key on the item in hands, each
+// stat_explain <key>: the base value of a key on the item in hands, each
 // stacked modifier with its source, and the final value. Also checks it against what Load reads.
 #include "stat_mods.h"
 class CCC_StatExplain : public IConsole_Command

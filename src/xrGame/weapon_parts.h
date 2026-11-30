@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: weapon_parts.h
 //	Description : Part placement data written by the script resolver, and model
-//	              bind poses for it (WEAPON_ENGINE_PLAN.md 8.1, change 4a)
+//	              bind poses for it
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -33,14 +33,14 @@ namespace weapon_parts
 	//   aim_hide_delay = seconds
 	void aim_hides(const SInstancePart& part, xr_vector<shared_str>& out, float& delay);
 
-	// Roles (5b, WEAPON_ENGINE_PLAN.md 9.1): tags saying which engine subsystem a part feeds (sight, muzzle,
+	// Roles: tags saying which engine subsystem a part feeds (sight, muzzle,
 	// launcher, ...). A part can have several and several parts can share one. The part's `role` prop replaces
 	// its section's `role` key. Lower case, no blanks or repeats.
 	extern LPCSTR const PROP_ROLE;
 	void part_roles(const SInstancePart& part, xr_vector<shared_str>& out);
 	bool has_role(const SInstancePart& part, LPCSTR role);
 
-	// Sight (5b-2, WEAPON_ENGINE_PLAN.md 9.1). The active sight: the state value active_sight when it names a
+	// Sight. The active sight: the state value active_sight when it names a
 	// fitted sight, else the sight with the fewest mounts between it and the item, then record order. 0: none.
 	u16 active_sight(const CSE_InstanceRecord& record);
 	// Where a sight's scope data is: its section's `sight_section`, else its section. Empty when neither exists.

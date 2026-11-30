@@ -112,7 +112,7 @@ bool CUIActorMenu::OnItemDrop(CUICellItem* itm)
 	}
 
 	// 10.1: a part item from the backpack dropped on an item in the backpack or on a gun in a slot goes onto the
-	// first free mount that takes it (WEAPON_ENGINE_PLAN.md 10.1). The item is released, so nothing else runs.
+	// first free mount that takes it. The item is released, so nothing else runs.
 	if (t_old == iActorBag && (t_new == iActorBag || t_new == iActorSlot))
 	{
 		PIItem target = drop_target_item(old_owner, new_owner);

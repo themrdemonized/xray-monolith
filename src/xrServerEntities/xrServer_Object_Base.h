@@ -166,7 +166,7 @@ public:
 	virtual CSE_ALifeGroupAbstract* cast_group_abstract() { return 0; };
 	virtual CSE_ALifeSchedulable* cast_schedulable() { return 0; };
 	virtual CSE_ALifeInventoryItem* cast_inventory_item() { return 0; };
-	// WEAPON_ENGINE_PLAN.md 8.4: the player's part placements; only the actor has them
+	// The player's part placements; only the actor has them
 	virtual class CPartPlacementMemory* part_placement_memory() { return 0; }
 	virtual CSE_ALifeTraderAbstract* cast_trader_abstract() { return 0; };
 

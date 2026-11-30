@@ -83,7 +83,7 @@ public:
 
 	void SetPosition(LPCSTR alias, const Fvector& pos);
 	void StopAllSounds();
-	// Stops and frees every sound, so the collection can be loaded again (WEAPON_ENGINE_PLAN.md 6, change 3a)
+	// Stops and frees every sound, so the collection can be loaded again
 	void Clear();
 };
 

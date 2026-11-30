@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: instance_section.h
 //	Description : Generated config section of one item: its base section plus
-//	              its instance record (WEAPON_ENGINE_PLAN.md 5.2, change 2f)
+//	              its instance record
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once

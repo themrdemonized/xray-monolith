@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: weapon_part_devices.cpp
-//	Description : Lights, lasers and batteries on weapon parts (WEAPON_ENGINE_PLAN.md 9.1a, change 5d)
+//	Description : Lights, lasers and batteries on weapon parts
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"

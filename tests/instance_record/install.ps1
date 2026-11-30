@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Installs the instance record tests (phase 2, WEAPON_ENGINE_PLAN.md 4 and 5) into an Anomaly install.
+Installs the instance record tests into an Anomaly install.
 
 .DESCRIPTION
 Copies tests\instance_record\gamedata into <Target>\gamedata. With -Exe, also copies the

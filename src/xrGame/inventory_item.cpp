@@ -361,7 +361,7 @@ shared_str CInventoryItem::instance_section() const
 	return m_instance_section.size() ? m_instance_section : object().cNameSect();
 }
 
-// WEAPON_ENGINE_PLAN.md 4.3 (change 2c): the whole record goes to the server, which replaces its copy
+// the whole record goes to the server, which replaces its copy
 bool CInventoryItem::set_instance_record(const CSE_InstanceRecord& record, bool defer_send)
 {
 	if (m_instance.is_opaque())
@@ -416,7 +416,7 @@ void CInventoryItem::refresh_instance_section() const
 	++s_instance_builds;
 }
 
-// W11 (WEAPON_ENGINE_PLAN.md 11): what the fitted parts add. A part section's inv_weight counts as it is; its
+// W11: what the fitted parts add. A part section's inv_weight counts as it is; its
 // cost scales with the part's condition.
 void CInventoryItem::refresh_parts_value() const
 {
@@ -434,7 +434,7 @@ void CInventoryItem::refresh_parts_value() const
 	m_parts_cost = u32(iFloor(c + .5f));
 }
 
-// W14 (WEAPON_ENGINE_PLAN.md 13)
+// W14
 // Only the record: paintjobs are the player's (applied at a bench, with a kit, or by a loadout that asks for one),
 // so there is no config default that would paint every NPC's gun of a section.
 shared_str CInventoryItem::own_paintjob() const
@@ -500,7 +500,7 @@ BOOL CInventoryItem::net_Spawn(CSE_Abstract* DC)
 	CSE_ALifeInventoryItem* pSE_InventoryItem = smart_cast<CSE_ALifeInventoryItem*>(e);
 	if (!pSE_InventoryItem) return TRUE;
 
-	m_instance = pSE_InventoryItem->m_instance; // WEAPON_ENGINE_PLAN.md 4.3
+	m_instance = pSE_InventoryItem->m_instance;
 	// 2f: g_sv_Spawn built the generated section before Load; remember it while it exists
 	{
 		const shared_str sect = instance_section::name(object().cNameSect().c_str(), object_id());

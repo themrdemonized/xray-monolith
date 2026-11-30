@@ -1,7 +1,7 @@
 -- Example script for the mwx_ example parts (configs\mod_system_mwx_*.ltx).
 --
 -- Placement needs no script: the gun's part_mounts put every fitted part on its mount, at the part's rail_pos and
--- mount_adjust, and the player's own tuning comes back when a part is refitted (WEAPON_ENGINE_PLAN.md 8.4). This
+-- mount_adjust, and the player's own tuning comes back when a part is refitted. This
 -- file only shows the calls a bench or fitting script uses:
 --
 --   run_string mwx_place.give()                          a fully built mwx_ak74 and a paint kit in your backpack

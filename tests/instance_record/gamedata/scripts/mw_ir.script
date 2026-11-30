@@ -1,4 +1,4 @@
--- Tests for phase 2 (WEAPON_ENGINE_PLAN.md 4 and 5): the instance record, its script API (2h)
+-- Tests for phase 2: the instance record, its script API (2h)
 -- and its survival across save/load, NPCs, going offline and level changes (2i).
 -- Vanilla Anomaly + this engine build. Copy this file into gamedata\scripts (install.ps1 does it).
 --
@@ -17,7 +17,7 @@
 --   run_string mw_ir.compare("a", "b")  reports any record that changed
 --   run_string mw_ir.cleanup()      clears the marked gun's overrides, parts and modifier
 --
--- Stacked modifiers (3d, WEAPON_ENGINE_PLAN.md 6.3). Needs configs\misc\stat_mods.ltx and
+-- Stacked modifiers. Needs configs\misc\stat_mods.ltx and
 -- configs\mod_system_mw_stat_mods_test.ltx from this folder (install.ps1 copies them).
 --   run_string mw_ir.mods()           on the gun in your hands: script and part modifiers, the formula, list
 --                                     keys, clamps, the pct floor, missing keys; removes what it added
@@ -29,13 +29,13 @@
 -- prepare() also gives the marked gun a script modifier, rpm +25% over its rpm = 120 override, so
 -- verify() expects rpm = 150 in the generated section.
 --
--- Part placement and bind poses (4a, WEAPON_ENGINE_PLAN.md 8.1):
+-- Part placement and bind poses:
 --   run_string mw_ir.placement()      on the gun in your hands: placement props (bone, offset, hides),
 --                                     model_bones / bone_bind_transform, and the bind poses compared bone
 --                                     by bone with Part_bench's OGF parser (mw_ir_ogf.script) on the AK test model
 -- prepare() also places the marked gun's scope (PLACEMENT), and verify() checks the placement.
 --
--- Engine-drawn parts (4b, WEAPON_ENGINE_PLAN.md 8.2):
+-- Engine-drawn parts:
 --   run_string mw_ir.fits()           5a fit and remove with test items (a light holding batteries); runs in steps.
 --   run_string mw_ir.offline()        5a fit and remove on offline server entities (made on another level).
 --   run_string mw_ir.upgrade_keep()   5a a mechanic upgrade keeps the rounds and parts (a fresh AK in your inventory).
@@ -549,7 +549,7 @@ function compare(a, b)
 end
 
 ---------------------------------------------------------------------------
--- mods(): stacked modifiers (3d, WEAPON_ENGINE_PLAN.md 6.3) on the gun in your hands
+-- mods(): stacked modifiers on the gun in your hands
 ---------------------------------------------------------------------------
 
 local RPM_MIN, RPM_MAX = 30, 3000   -- configs\misc\stat_mods.ltx
@@ -750,7 +750,7 @@ function mods_outfit_clear()
 end
 
 ---------------------------------------------------------------------------
--- placement(): part placement props and bind poses (4a, WEAPON_ENGINE_PLAN.md 8.1)
+-- placement(): part placement props and bind poses
 ---------------------------------------------------------------------------
 
 -- The Part_bench test gun, a loose mesh the Lua OGF parser can read
@@ -852,7 +852,7 @@ function placement()
 end
 
 ---------------------------------------------------------------------------
--- parts(): engine-drawn part tree (4b, WEAPON_ENGINE_PLAN.md 8.2)
+-- parts(): engine-drawn part tree
 ---------------------------------------------------------------------------
 
 local PT = "mw_pt_"   -- mount prefix of the test parts
@@ -1047,7 +1047,7 @@ function parts_diag()
 end
 
 ---------------------------------------------------------------------------
--- hooks(): the 4c script hooks (WEAPON_ENGINE_PLAN.md 8.2) on the test parts left by parts()
+-- hooks(): the 4c script hooks on the test parts left by parts()
 --   set_part_bone_visible, get_part_transform, attach_part_light / detach_part_light
 ---------------------------------------------------------------------------
 
@@ -1168,7 +1168,7 @@ function hooks_clear()
 end
 
 ---------------------------------------------------------------------------
--- moves(): 4d (WEAPON_ENGINE_PLAN.md 8.1, 8.3) on the test parts left by parts():
+-- moves(): 4d on the test parts left by parts():
 --   the placement-only short path, and register_place_parts hooks
 ---------------------------------------------------------------------------
 
@@ -1341,7 +1341,7 @@ function nudge(h)
 end
 
 ---------------------------------------------------------------------------
--- fits(): 5a fit and remove (WEAPON_ENGINE_PLAN.md 10.1) with the test items in
+-- fits(): 5a fit and remove with the test items in
 -- configs\mod_system_mw_parts_test.ltx: a light (mw_pt_light) that holds batteries (mw_pt_battery, data only).
 -- Runs in steps, because spawned items take a moment to come online. Needs a gun in your hands.
 ---------------------------------------------------------------------------
@@ -1498,7 +1498,7 @@ function fits()
 end
 
 ---------------------------------------------------------------------------
--- offline(): 5a fit and remove on server entities that are offline (WEAPON_ENGINE_PLAN.md 10.1). Creates a gun
+-- offline(): 5a fit and remove on server entities that are offline. Creates a gun
 -- and the test items on another level, where they stay offline, works on them and releases them. All in one go.
 ---------------------------------------------------------------------------
 
@@ -1608,7 +1608,7 @@ function upgrade_keep()
 end
 
 ---------------------------------------------------------------------------
--- roles(): 5b-1 part roles (WEAPON_ENGINE_PLAN.md 9.1) on the gun in your hands, with the role test parts in
+-- roles(): 5b-1 part roles on the gun in your hands, with the role test parts in
 -- configs/mod_system_mw_parts_test.ltx. Checks role lists, the active sight rule and its script override, the
 -- role prop, and that a vanilla scope can't be attached while sight parts are fitted. Leaves the gun as it was.
 ---------------------------------------------------------------------------
@@ -1764,7 +1764,7 @@ function roles()
 end
 
 ---------------------------------------------------------------------------
--- sights(): 5b-2 sight parts (WEAPON_ENGINE_PLAN.md 9.1) on the gun in your hands, with mw_pt_sight_4x and
+-- sights(): 5b-2 sight parts on the gun in your hands, with mw_pt_sight_4x and
 -- mw_pt_sight_ref (sight_section = wpn_addon_scope) from configs/mod_system_mw_parts_test.ltx. The active
 -- sight's scope keys go into the gun's generated section with scope_status = 1, the gun reloads its config
 -- and reads them as a built-in scope; a script's active_sight switches sights; without sights the gun is as
@@ -2176,7 +2176,7 @@ function devices()
 end
 
 ---------------------------------------------------------------------------
--- value(): W11 (WEAPON_ENGINE_PLAN.md 11). On a fresh wpn_ak74 in your backpack: parts add their inv_weight to the
+-- value(): W11. On a fresh wpn_ak74 in your backpack: parts add their inv_weight to the
 -- gun's weight and their cost times condition to its cost, nested ones too, and the actor's load follows. The AK is
 -- released afterwards.
 ---------------------------------------------------------------------------
@@ -2340,7 +2340,7 @@ function loadouts()
 end
 
 ---------------------------------------------------------------------------
--- paint(): W14 paintjobs (WEAPON_ENGINE_PLAN.md 13). On a fresh wpn_ak74 with two parts drawn from the AK test model
+-- paint(): W14 paintjobs. On a fresh wpn_ak74 with two parts drawn from the AK test model
 -- (meshes\mw\wpn_ak74_n_one.ogf, whose textures the test paintjobs name): the gun's paintjob (its default on the gun,
 -- its list on the parts), a part's own, a missing texture, clearing, a part leaving as an item and coming back, and a
 -- paintjob from the config. Everything is released afterwards. Look at the gun before it goes if you like: run
@@ -2915,7 +2915,7 @@ function drops()
 end
 
 ---------------------------------------------------------------------------
--- aims(): W8 aim from the mount chain (WEAPON_ENGINE_PLAN.md 9.2). A fresh mw_wpn_aim_test (part_sight_line, a
+-- aims(): W8 aim from the mount chain. A fresh mw_wpn_aim_test (part_sight_line, a
 -- straight rail and a rail canted 45 degrees): where get_mount_aim finds each sight's aim bone on the gun, worked out
 -- here from the bind poses; the aim it gives (sideways and height from the sight line, forward and rotation from
 -- aim_adjust, the canted sight rolled by its lean); which sight is the main and which the alternative; active_sight;

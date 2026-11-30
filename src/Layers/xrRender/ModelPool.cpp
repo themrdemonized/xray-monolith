@@ -234,6 +234,7 @@ dxRender_Visual* CModelPool::Instance_Find(LPCSTR N)
 
 dxRender_Visual* CModelPool::Create(const char* name, IReader* data, bool assert)
 {
+	PROF_EVENT("CModelPool::Create", PROF_CAT(Streaming));
 #ifdef _EDITOR
 	if (!name||!name[0])	return 0;
 #endif
@@ -320,7 +321,7 @@ void CModelPool::DeleteInternal(dxRender_Visual* & V, BOOL bDiscard)
 		if (it != Registry.end())
 		{
 			// Registry entry found - move it to pool and reset changed shader/texture if necessary
-			xr_vector<IRenderVisual*>* hidden = V->get_children_invisible(); // paintjobs (WEAPON_ENGINE_PLAN.md 13) touch these too
+			xr_vector<IRenderVisual*>* hidden = V->get_children_invisible(); // paintjobs touch these too
 			if (hidden)
 				for (auto* child : *hidden)
 					child->ResetShaderTexture();

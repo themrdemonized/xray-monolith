@@ -371,7 +371,7 @@ void Manager::test_all_upgrades( CInventoryItem& item )
 
 			if (res == result_ok)
 			{
-				// 5a (WEAPON_ENGINE_PLAN.md 10.1): a weapon keeps its rounds, addons and parts through an upgrade.
+				// 5a: a weapon keeps its rounds, addons and parts through an upgrade.
 				// The upgrade is applied, then the weapon rebuilds with the clamped restore of 3b, which gives back
 				// only what the new config no longer takes. Other items keep the old order.
 				CWeapon* weapon = smart_cast<CWeapon*>(&item);

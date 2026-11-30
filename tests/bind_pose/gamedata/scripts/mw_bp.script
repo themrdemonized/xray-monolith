@@ -1,4 +1,4 @@
--- Test for engine change 1a: bind-pose fallback (WEAPON_ENGINE_PLAN.md 7.2).
+-- Test for engine change 1a: bind-pose fallback.
 -- Vanilla Anomaly + this engine build + tests\bind_pose (install.ps1).
 --
 --   run_string mw_bp.give()       spawn the test gun in your inventory
@@ -6,7 +6,7 @@
 --   run_string mw_bp.watch()      log the bolt and magazine offsets every 0.1 s for 8 s, for the same
 --                                 gun check() picks: start it, then reload or shoot (yours, or an NPC's)
 --
--- Change 1g (WEAPON_ENGINE_PLAN.md 7.5): an NPC's shots play the gun's "shoot" motion on its world
+-- Change 1g: an NPC's shots play the gun's "shoot" motion on its world
 -- model (wpn_world_shot_motion_dist, default 50 m; 0 turns it off). npc_give() the test gun to an
 -- NPC, get them into a fight, aim at them and watch(): the bolt offset should move on each shot.
 --   run_string mw_bp.check()      measure the bolt and magazine on the gun under the crosshair,
@@ -16,7 +16,7 @@
 -- With the fix on, check() should report both bones at their rest offsets.
 -- With it off, the world model's bolt and magazine collapse onto wpn_body.
 --
--- Change 1b (WEAPON_ENGINE_PLAN.md 7.3): hud_shared_model 1 (default) draws the first-person
+-- Change 1b: hud_shared_model 1 (default) draws the first-person
 -- gun from the world model instance instead of a second copy. It applies to guns spawned
 -- after the change, so give() a new gun after toggling it. With 1:
 --   - in third person (F1) the actor's gun plays the same bolt and magazine motions as in first person
@@ -25,7 +25,7 @@
 
 local SECTION = "mw_bp_ak74"
 
--- Rest offsets from wpn_body in the model's bind data (WEAPON_MODELS.md 11)
+-- Rest offsets from wpn_body in the model's bind data
 local REST = {
 	{ bone = "zatvor", name = "bolt", dist = 0.185 },
 	{ bone = "magazin", name = "magazine", dist = 0.142 },

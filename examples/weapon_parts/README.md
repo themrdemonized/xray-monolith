@@ -1,6 +1,6 @@
 # Weapon parts: example content
 
-Example configs for the engine-side weapon parts work (WEAPON_ENGINE_PLAN.md). Copy `gamedata` into the game's `gamedata` folder.
+Example configs for the engine-side weapon parts work. Copy `gamedata` into the game's `gamedata` folder.
 
 | File | What it shows |
 |---|---|

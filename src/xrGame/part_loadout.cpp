@@ -1,6 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: part_loadout.cpp
-//	Description : Rolling the parts of a newly spawned item (WEAPON_ENGINE_PLAN.md 11, change 6a; tiers 11.2)
+//	Description : Rolling the parts of a newly spawned item
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"

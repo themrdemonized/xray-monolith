@@ -629,7 +629,7 @@ void CWeapon::Load(LPCSTR section)
 	inherited::Load(section);
 	CShootingObject::Load(section);
 
-	// Load must be safe to run again on a live weapon (ReloadConfig, WEAPON_ENGINE_PLAN.md 6, change 3a): reset
+	// Load must be safe to run again on a live weapon (ReloadConfig): reset
 	// everything a later Load appends to or only sets when a key exists
 	m_scopes.clear();
 	bullets_bones.clear();
@@ -1033,6 +1033,10 @@ void CWeapon::set_mShellPoint(Fvector &fire_point) {
 	vLoadedShellPoint = fire_point;
 }
 
+void CWeapon::set_mFirePointSilencer(Fvector &fire_point) {
+	vLoadedFirePointSilencer = fire_point;
+}
+
 // Private_Pirate:
 // Control weapon inertia on mouse movement
 // Getters
@@ -1101,6 +1105,34 @@ void CWeapon::SetInertionMinAngleAim(float angle) {
 	HudItemData()->m_measures.m_inertion_params.m_min_angle_aim = angle;
 }
 // Private_pirate end
+
+// An attached suppressor is renamed only from the net spawn hook, where InitAddons follows
+bool CWeapon::SetSilencerName(LPCSTR section)
+{
+	if (m_eSilencerStatus != ALife::eAddonAttachable || !section || !pSettings->section_exist(section))
+		return false;
+	// Detach spawns this section, so it must share the class of the current suppressor
+	if (!pSettings->line_exist(section, "class") || !pSettings->line_exist(m_sSilencerName.c_str(), "class")
+		|| pSettings->r_clsid(section, "class") != pSettings->r_clsid(m_sSilencerName.c_str(), "class"))
+		return false;
+	if (IsSilencerAttached() && !m_bNetSpawnHook)
+		return false;
+
+	m_sSilencerName = section;
+	CWeaponMagazined* wm = smart_cast<CWeaponMagazined*>(this);
+	if (wm)
+		wm->LoadSilencerKoeffs();
+	return true;
+}
+
+void CWeapon::SetSilencerBoneHidden(bool hidden)
+{
+	if (m_bSilencerBoneHidden == hidden)
+		return;
+
+	m_bSilencerBoneHidden = hidden;
+	UpdateAddonsVisibility();
+}
 
 void CWeapon::LoadFireParams(LPCSTR section)
 {
@@ -1207,6 +1239,13 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 	}
 
 	instance_runtime_apply(m_instance.runtime); // 2d: mixed magazine, fire mode
+	::luabind::functor<void> funct;
+	if (ai().script_engine().functor("_G.CWeapon_NetSpawn", funct))
+	{
+		m_bNetSpawnHook = true;
+		funct(this->lua_game_object());
+		m_bNetSpawnHook = false;
+	}
 
 	UpdateAddonsVisibility();
 	InitAddons();
@@ -1294,7 +1333,7 @@ const char* CWeapon::part_paintjob(u16 id) const
 	return p->paintjob.size() ? p->paintjob.c_str() : nullptr; // the record only, as for the gun (13.7)
 }
 
-// W14 (WEAPON_ENGINE_PLAN.md 13.4): the gun's paintjob on its visual and its own HUD model; each part with its own
+// W14: the gun's paintjob on its visual and its own HUD model; each part with its own
 // paintjob, else the textures the gun's paintjob lists (not its default, which is the gun's only)
 void CWeapon::paint_apply()
 {
@@ -2314,7 +2353,7 @@ void CWeapon::UpdateHUDAddonsVisibility()
 	ApplyAddonsVisibility(HudItemData()->m_model, true);
 }
 
-// One rule for the scope, silencer and launcher bones (WEAPON_ENGINE_PLAN.md 7.3, 1d), applied
+// One rule for the scope, silencer and launcher bones, applied
 // to each model instance the weapon has. hud_copy is a separate first-person model: it keeps
 // the old first-person behaviour, asserting on a missing bone and, with modular attachments,
 // hiding wpn_scope because the scope is drawn as its own HUD item. The world model never
@@ -2368,7 +2407,7 @@ void CWeapon::ApplyAddonsVisibility(IKinematics* K, bool hud_copy)
 		else
 			addon(wpn_scope, ScopeAttachable(), IsScopeAttached(), m_eScopeStatus);
 
-		addon(wpn_silencer, SilencerAttachable(), IsSilencerAttached(), m_eSilencerStatus);
+		addon(wpn_silencer, SilencerAttachable(), IsSilencerAttached() && !m_bSilencerBoneHidden, m_eSilencerStatus);
 		addon(wpn_grenade_launcher, GrenadeLauncherAttachable(), IsGrenadeLauncherAttached(), m_eGrenadeLauncherStatus);
 	}
 
@@ -2483,7 +2522,7 @@ void CWeapon::UpdateAddonsVisibility()
 	m_part_unhides.clear();
 }
 
-// 1g (WEAPON_ENGINE_PLAN.md 7.5): a short motion on the world model when the gun fires outside
+// 1g: a short motion on the world model when the gun fires outside
 // the first-person view, e.g. the bolt cycling in an NPC's hands. Plays only on a visible gun
 // within wpn_world_shot_motion_dist metres (0 turns it off), and only if the model has the
 // motion named by world_shot_motion (default "shoot"; empty turns it off for that gun).
@@ -2588,7 +2627,7 @@ void CWeapon::StopWorldMotion()
 	K->CalculateBones_Invalidate();
 }
 
-// 2d (WEAPON_ENGINE_PLAN.md 4.1): runtime block of the instance record. Only state net_Spawn would not rebuild
+// 2d: runtime block of the instance record. Only state net_Spawn would not rebuild
 // on its own is stored: a magazine of mixed ammo types, a fire mode other than the default, launcher mode.
 void CWeapon::instance_runtime_capture(SInstanceRuntime& rt) const
 {
