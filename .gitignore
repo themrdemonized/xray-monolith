@@ -46,3 +46,6 @@ compressor/mod/
 *~
 
 __pycache__/
+
+# local test installers, kept out of the repo
+tests/bind_pose/install.ps1

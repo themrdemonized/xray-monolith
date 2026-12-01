@@ -1,5 +1,5 @@
 -- Test for engine change 1a: bind-pose fallback.
--- Vanilla Anomaly + this engine build + tests\bind_pose (install.ps1).
+-- Vanilla Anomaly + this engine build + tests\bind_pose\gamedata copied into the game.
 --
 --   run_string mw_bp.give()       spawn the test gun in your inventory
 --   run_string mw_bp.npc_give()   give it to the NPC under the crosshair and ask them to hold it
@@ -45,7 +45,7 @@ end
 
 function give()
 	if not ini_sys:section_exist(SECTION) then
-		say(SECTION .. " is not loaded; run tests\\bind_pose\\install.ps1 and restart")
+		say(SECTION .. " is not loaded; copy tests\\bind_pose\\gamedata into the game and restart")
 		return
 	end
 	alife_create_item(SECTION, db.actor)
