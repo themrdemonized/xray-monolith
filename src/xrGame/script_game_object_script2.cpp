@@ -115,6 +115,11 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("psy_factor", SAFE_WRAP(&CScriptGameObject::GetPsyFactor))
 		.def("set_psy_factor", SAFE_WRAP(&CScriptGameObject::SetPsyFactor))
 
+        // Added by Ncenka - allow to change PDA brightness
+        .def("SetPdaBrightness", SAFE_WRAP(&CScriptGameObject::SetPdaBrightness))
+        .def("GetPdaBrightness", SAFE_WRAP(&CScriptGameObject::GetPdaBrightness))
+        .def("ResetPdaBrightness", SAFE_WRAP(&CScriptGameObject::ResetPdaBrightness))
+
 		// Added by Ncenka - allow turn on/off devices
 		.def("is_device_enabled", SAFE_WRAP(&CScriptGameObject::IsDeviceEnabled))
 		.def("set_device_enabled", SAFE_WRAP(&CScriptGameObject::SetDeviceEnabled))
@@ -245,6 +250,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		// burer
 		.def("burer_set_force_gravi_attack", &CScriptGameObject::burer_set_force_gravi_attack)
 		.def("burer_get_force_gravi_attack", &CScriptGameObject::burer_get_force_gravi_attack)
+		.def("burer_set_request_gravi_attack", &CScriptGameObject::burer_set_request_gravi_attack)
+		.def("burer_get_request_gravi_attack", &CScriptGameObject::burer_get_request_gravi_attack)
 
 		// poltergeist
 		.def("poltergeist_set_actor_ignore", &CScriptGameObject::poltergeist_set_actor_ignore)
@@ -252,6 +259,10 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 
 		// bloodsucker
 		.def("force_visibility_state", SAFE_WRAP(&CScriptGameObject::force_visibility_state))
+		.def("bloodsucker_set_force_vampire", SAFE_WRAP(&CScriptGameObject::bloodsucker_set_force_vampire))
+		.def("bloodsucker_get_force_vampire", SAFE_WRAP(&CScriptGameObject::bloodsucker_get_force_vampire))
+		.def("bloodsucker_set_veto_vampire", SAFE_WRAP(&CScriptGameObject::bloodsucker_set_veto_vampire))
+		.def("bloodsucker_get_veto_vampire", SAFE_WRAP(&CScriptGameObject::bloodsucker_get_veto_vampire))
 		.def("get_visibility_state", SAFE_WRAP(&CScriptGameObject::get_visibility_state))
 		.def("force_stand_sleep_animation", SAFE_WRAP(&CScriptGameObject::force_stand_sleep_animation))
 		.def("release_stand_sleep_animation", SAFE_WRAP(&CScriptGameObject::release_stand_sleep_animation))

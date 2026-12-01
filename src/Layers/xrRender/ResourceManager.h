@@ -87,6 +87,7 @@ private:
 	xr_vector<Shader*> v_shaders;
 
 	xr_vector<ref_texture> m_necessary;
+	xr_vector<ref_shader> m_pinned_shaders;
 	// misc
 	xrCriticalSection creationGuard;
 
@@ -145,7 +146,9 @@ public:
 #endif	//	USE_DX10
 
 #ifdef USE_DX11
-	CRT*							_CreateRT			(LPCSTR Name, u32 w, u32 h,	D3DFORMAT f, u32 SampleCount = 1, bool useUAV=false );
+	CRT*							_CreateRT			(LPCSTR Name, u32 w, u32 h,	D3DFORMAT f, u32 SampleCount = 1, bool useUAV=false, bool mips=false );
+#elif defined(USE_DX10)
+	CRT* _CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool mips = false);
 #else
 	CRT* _CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1);
 #endif
@@ -236,6 +239,8 @@ public:
 	void Evict();
 	void StoreNecessaryTextures();
 	void DestroyNecessaryTextures();
+	void PinShader(const ref_shader& S);
+	void ReleasePinnedShaders();
 	void Dump(bool bBrief);
 
 private:
