@@ -2359,6 +2359,7 @@ void weapon_reload_config_queue_update()
 			Msg("* [reload config] %s [%u] rebuilt from [%s]%s%s%s%s", w->cName().c_str(), w->ID(),
 				w->config_section().c_str(), r.unloaded.size() ? "; unloaded " : "", r.unloaded.c_str(),
 				r.addons_removed.size() ? "; removed " : "", r.addons_removed.c_str());
+			w->instance_rebuilt_notify();
 		}
 	}
 }

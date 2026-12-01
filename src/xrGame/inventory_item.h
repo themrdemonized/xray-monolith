@@ -331,9 +331,20 @@ protected:
 	// Sends the record to the server copy. direct writes it straight into the server entity when the
 	// simulator holds it (save, net_Destroy); otherwise it goes as a GE_INSTANCE_RECORD event.
 	void send_instance_record(bool direct);
-	// After a change to the config overrides. Weapons queue a ReloadConfig; other items read the new section
-	// on their next spawn.
+	// After a change to the config overrides. Weapons queue a ReloadConfig; outfits and helmets queue
+	// instance_rebuild(); other items read the new section on their next spawn.
 	virtual void on_instance_config_changed() {}
+	// Queues instance_rebuild() for the next frame, so several changes in one frame rebuild once
+	void queue_instance_rebuild();
+
+public:
+	// Rereads the config from the generated section on a live item. Runs from the queue, not directly.
+	virtual void instance_rebuild() {}
+	// After a live rebuild (weapon, outfit, helmet): calls _G.CInventoryItem_OnInstanceRebuild(obj), which raises
+	// the on_item_instance_rebuild script callback
+	void instance_rebuilt_notify();
+
+protected:
 
 public:
 	const CSE_InstanceRecord& instance_record() const { return m_instance; }

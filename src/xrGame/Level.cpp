@@ -1014,6 +1014,9 @@ void CLevel::OnFrame()
 	// Weapons whose config overrides changed rebuild once they are idle or hidden
 	extern void weapon_reload_config_queue_update();
 	weapon_reload_config_queue_update();
+	// Outfits and helmets whose config overrides changed
+	extern void item_rebuild_queue_update();
+	item_rebuild_queue_update();
 
 #ifdef DEBUG_MEMORY_MANAGER
     debug_memory_guard __guard__;

@@ -24,6 +24,17 @@ _G.CGameObject_NetDestroy = function(obj)
 	SendScriptCallback("game_object_on_net_destroy", obj)
 end
 
+-- An item re-read its config live after its instance record changed (weapon, outfit, helmet).
+-- The engine's own inventory window updates itself; Anomaly's script inventory refreshes here.
+AddScriptCallback("on_item_instance_rebuild")
+_G.CInventoryItem_OnInstanceRebuild = function(obj)
+	local ui = ui_inventory and ui_inventory.GUI
+	if ui and ui:IsShown() then
+		ui:UpdateInfo(true)
+	end
+	SendScriptCallback("on_item_instance_rebuild", obj)
+end
+
 -- Game objects registry
 gameobjects_registry = {}
 _G.gameobjects_registry = gameobjects_registry -- backwards compatibility

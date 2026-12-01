@@ -63,9 +63,17 @@ the save gains one byte per item.
 | Item | After a config change |
 |---|---|
 | Weapons | Rebuilt in place: `Load` runs again on the live weapon as soon as it is idle (not shooting, reloading, switching or aiming). The magazine, the ammo type of each round, fire mode and grenade launcher mode are kept; rounds that no longer fit go back to the owner's inventory. Several changes in one frame cause one rebuild. |
+| Outfits and helmets | Rebuilt in place on the next frame: `Load` runs again from the generated section and the installed upgrades are replayed, as on spawn. Condition is kept. On the actor's worn outfit the actor follows: skin (`actor_visual`), carry weight, belt width, and the helmet and backpack slots. Artefacts past the new belt width, and a helmet or backpack the outfit no longer allows, go to the backpack, as when you put on such an outfit. Several changes in one frame cause one rebuild. |
 | Other items | The generated section updates immediately, so scripts and code that read the section at runtime see the new value at once. Values the item read in `Load` change on its next spawn (save and load, level change, going offline and back). |
 
 State values never rebuild anything, except for a registered [source key](#source-keys).
+
+After each live rebuild of a weapon, outfit or helmet, the script callback `on_item_instance_rebuild`
+fires with the item (`RegisterScriptCallback("on_item_instance_rebuild", fn)`, needs
+`callbacks_gameobject.script` from this build). Use it to wait for new values instead of a timer.
+The inventory window updates too: the engine's own and Anomaly's script inventory
+(`ui_inventory`), including protection values, belt slots and moved items. An item tooltip
+already on screen may keep the old numbers until you hover the item again.
 
 **Online and offline items.** Both the game object (`game_object`) and the server object
 (`cse_alife_inventory_item`) have the API. While the item is online, an edit through the
@@ -353,7 +361,7 @@ A mod that adds a new source tag on every event fills the 64-per-source and 256-
 limits.
 
 **Write state values freely, config sparingly.** A state value write is cheap. A config write
-rebuilds the section, and on a weapon schedules a reload. Several config writes in one frame
+rebuilds the section, and on a weapon, outfit or helmet schedules a reload. Several config writes in one frame
 cost one rebuild, but don't change config every frame.
 
 **Read final values from the generated section, not from the record.** `get_override` returns

@@ -14,6 +14,8 @@
 #include "instance_section.h"
 #include "stat_mods.h"
 #include "ai_space.h"
+#include "script_engine.h"
+#include "script_game_object.h"
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
 #include "inventory_item.h"
@@ -383,6 +385,44 @@ bool CInventoryItem::set_instance_record(const CSE_InstanceRecord& record, bool 
 	else
 		send_instance_record(false);
 	return true;
+}
+
+void CInventoryItem::instance_rebuilt_notify()
+{
+	::luabind::functor<void> funct;
+	if (ai().script_engine().functor("_G.CInventoryItem_OnInstanceRebuild", funct))
+		funct(object().lua_game_object());
+}
+
+// Items waiting for instance_rebuild(), by ID, so an item destroyed meanwhile is simply dropped
+static xr_vector<u16> g_item_rebuild_queue;
+
+void CInventoryItem::queue_instance_rebuild()
+{
+	const u16 id = object_id();
+	if (std::find(g_item_rebuild_queue.begin(), g_item_rebuild_queue.end(), id) == g_item_rebuild_queue.end())
+		g_item_rebuild_queue.push_back(id);
+}
+
+void item_rebuild_queue_update()
+{
+	if (g_item_rebuild_queue.empty())
+		return;
+	if (!g_pGameLevel)
+	{
+		g_item_rebuild_queue.clear();
+		return;
+	}
+	// A rebuild can queue another item (a helmet moved off an outfit does not, but stay safe): take the list first
+	xr_vector<u16> ids;
+	ids.swap(g_item_rebuild_queue);
+	for (u16 id : ids)
+	{
+		CObject* O = Level().Objects.net_Find(id);
+		CInventoryItem* item = O && !O->getDestroy() ? smart_cast<CInventoryItem*>(O) : nullptr;
+		if (item)
+			item->instance_rebuild();
+	}
 }
 
 u32 CInventoryItem::s_instance_sends = 0;
