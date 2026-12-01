@@ -142,8 +142,8 @@ No new script functions.
 
 ## Testing
 
-`tests/bind_pose` holds a test gun (`mw_bp_ak74`: vanilla AK-74 stats with Part_bench's animated
-`wpn_ak74_n_one.ogf` as its only model) and a script. Install it with `install.ps1`, then:
+`tests/bind_pose` holds a test gun (`mw_bp_ak74`: vanilla AK-74 stats with animated
+`wpn_ak74_n_one.ogf` as its only model) and a script.
 
 | Command | Does |
 |---|---|
