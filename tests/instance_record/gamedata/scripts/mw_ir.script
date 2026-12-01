@@ -1,6 +1,6 @@
 -- Tests for the instance record, its script API
 -- and its survival across save/load, NPCs, going offline and level changes.
--- Vanilla Anomaly + this engine build. Copy this file into gamedata\scripts (install.ps1 does it).
+-- Vanilla Anomaly + this engine build. Copy tests\instance_record\gamedata into the game.
 --
 --   run_string mw_ir.api()          on the gun in your hands: checks every script function on
 --                                   both the game object and the server object, then removes
@@ -18,7 +18,7 @@
 --   run_string mw_ir.cleanup()      clears the marked gun's overrides and modifier
 --
 -- Stacked modifiers. Needs configs\misc\stat_mods.ltx and
--- configs\mod_system_mw_stat_mods_test.ltx from this folder (install.ps1 copies them).
+-- configs\mod_system_mw_stat_mods_test.ltx from this folder.
 --   run_string mw_ir.mods()           on the gun in your hands: script modifiers, the formula, list
 --                                     keys, clamps, the pct floor, missing keys; removes what it added
 --   run_string mw_ir.sources()        on the gun in your hands: a script-registered source key (one section,
