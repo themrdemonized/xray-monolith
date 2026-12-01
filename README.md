@@ -138,6 +138,10 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
   * Float4 shader constants with an id that replace the shared `shader_param_N` slots. A script registers a lane by name and writes it through a token, any shader reads it by declaring `bus_<id>`, and the twelve legacy commands keep working while the log shows which scripts still write them.
   * For more information see docs/shader_bus.md guide, the Lua module and console commands are listed in `lua_help_ex.script`.
 
+* One weapon model for first and third person
+  * A weapon whose world model is animated draws its first-person view from that same model instance, so both views share pose, bone visibility and shaders. Bones that no motion drives keep their bind pose instead of collapsing, the scope, silencer and launcher bones follow one rule on every model, and a gun fired outside first person plays a short motion on its world model.
+  * For more information see docs/shared_weapon_model.md guide.
+
 * Possibility to unlocalize Lua variables in scripts before loading, making them global to the script namespace
   * For unlocalizing a variable in the script, please refer to documentation in test file in `gamedata/configs/unlocalizers` folder
 
