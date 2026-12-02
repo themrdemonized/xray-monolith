@@ -145,16 +145,33 @@ bool CWeapon::install_upgrade_disp(LPCSTR section, bool test)
 
 bool CWeapon::install_upgrade_hud(LPCSTR section, bool test)
 {
-	if (!HudItemData())
+	if (!g_player_hud)
 		return false;
+
+	// Without a loaded HUD model the values are kept until on_hud_item_data_loaded
+	attachable_hud_item* hud_item = HudItemDataIfActor();
+	float& tendto_speed = hud_item ? hud_item->m_measures.m_inertion_params.m_tendto_speed : m_pending_hud_upgrades.inertion_tendto_speed;
+	float& tendto_speed_aim = hud_item ? hud_item->m_measures.m_inertion_params.m_tendto_speed_aim : m_pending_hud_upgrades.inertion_tendto_speed_aim;
 
 	bool result = false;
 	//	Inertion additions
-	result |= process_if_exists(section, "inertion_tendto_speed", &CInifile::r_float, HudItemData()->m_measures.m_inertion_params.m_tendto_speed,
-	                            test);
-	result |= process_if_exists(section, "inertion_tendto_aim_speed", &CInifile::r_float,
-		HudItemData()->m_measures.m_inertion_params.m_tendto_speed_aim, test);
+	result |= process_if_exists(section, "inertion_tendto_speed", &CInifile::r_float, tendto_speed, test);
+	result |= process_if_exists(section, "inertion_tendto_aim_speed", &CInifile::r_float, tendto_speed_aim, test);
 	return result;
+}
+
+void CWeapon::on_hud_item_data_loaded()
+{
+	hud_item_measures& measures = m_attachable->m_measures;
+	measures.m_inertion_params.m_tendto_speed += m_pending_hud_upgrades.inertion_tendto_speed;
+	measures.m_inertion_params.m_tendto_speed_aim += m_pending_hud_upgrades.inertion_tendto_speed_aim;
+	if (m_pending_hud_upgrades.has_fire_point)
+		measures.m_fire_point_offset = m_pending_hud_upgrades.fire_point_offset;
+	if (m_pending_hud_upgrades.has_fire_point2)
+		measures.m_fire_point2_offset = m_pending_hud_upgrades.fire_point2_offset;
+	if (m_pending_hud_upgrades.has_fire_point_silencer)
+		measures.m_fire_point_silencer = m_pending_hud_upgrades.fire_point_silencer;
+	m_pending_hud_upgrades.reset();
 }
 
 bool CWeapon::install_upgrade_hit(LPCSTR section, bool test)

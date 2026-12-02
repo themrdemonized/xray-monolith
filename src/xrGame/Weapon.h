@@ -1289,6 +1289,33 @@ private:
 protected:
 	virtual bool install_upgrade_impl(LPCSTR section, bool test);
 
+	// HUD upgrade values installed before the HUD model is loaded, applied in on_hud_item_data_loaded
+	struct pending_hud_upgrades
+	{
+		float inertion_tendto_speed;
+		float inertion_tendto_speed_aim;
+		Fvector fire_point_offset;
+		Fvector fire_point2_offset;
+		Fvector fire_point_silencer;
+		bool has_fire_point;
+		bool has_fire_point2;
+		bool has_fire_point_silencer;
+
+		pending_hud_upgrades() { reset(); }
+		void reset()
+		{
+			inertion_tendto_speed = 0.f;
+			inertion_tendto_speed_aim = 0.f;
+			fire_point_offset.set(0.f, 0.f, 0.f);
+			fire_point2_offset.set(0.f, 0.f, 0.f);
+			fire_point_silencer.set(0.f, 0.f, 0.f);
+			has_fire_point = has_fire_point2 = has_fire_point_silencer = false;
+		}
+	} m_pending_hud_upgrades;
+
+public:
+	virtual void on_hud_item_data_loaded();
+
 private:
 	float m_hit_probability[egdCount];
 

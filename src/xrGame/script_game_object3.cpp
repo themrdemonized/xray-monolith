@@ -2658,8 +2658,12 @@ void CScriptGameObject::SetBoneVisible(LPCSTR bone_name, bool bVisibility, bool 
 	IKinematics* k = nullptr;
 
 	CHudItem* itm = smart_cast<CHudItem*>(&object());
-	if (bHud && itm && itm->HudItemData())
-		k = itm->HudItemData()->m_model;
+	if (bHud && itm)
+	{
+		// No world model fallback: HUD state must not land on the world model
+		attachable_hud_item* hud_item = itm->HudItemDataIfActor();
+		k = hud_item ? hud_item->m_model : nullptr;
+	}
 	else
 		k = object().Visual()->dcast_PKinematics();
 
@@ -2681,8 +2685,11 @@ bool CScriptGameObject::IsBoneVisible(LPCSTR bone_name, bool bHud)
 	IKinematics* k = nullptr;
 
 	CHudItem* itm = smart_cast<CHudItem*>(&object());
-	if (bHud && itm && itm->HudItemData())
-		k = itm->HudItemData()->m_model;
+	if (bHud && itm)
+	{
+		attachable_hud_item* hud_item = itm->HudItemDataIfActor();
+		k = hud_item ? hud_item->m_model : nullptr;
+	}
 	else
 		k = object().Visual()->dcast_PKinematics();
 
