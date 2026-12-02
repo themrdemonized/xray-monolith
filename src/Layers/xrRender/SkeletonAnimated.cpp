@@ -148,6 +148,14 @@ void CKinematicsAnimated::LL_IterateBlends(IterateBlendsCallback& callback)
 		if (I->blend_state() != CBlend::eFREE_SLOT) callback(*I);
 }
 
+bool CKinematicsAnimated::LL_IsBlendInPool(const CBlend* blend) const
+{
+	for (const CBlend& candidate : blend_pool)
+		if (&candidate == blend)
+			return true;
+	return false;
+}
+
 /*
 LPCSTR CKinematicsAnimated::LL_MotionDefName_dbg	(LPVOID ptr)
 {
@@ -198,8 +206,53 @@ u16 CKinematicsAnimated::LL_PartID(LPCSTR B)
 }
 
 // cycles
+void CKinematicsAnimated::BuildCycleIndex()
+{
+	m_cycle_index.reset();
+	if (m_Motions.size() < 2)
+		return;
+
+	u32 count = 0;
+	for (SMotionsSlot& slot : m_Motions)
+		count += slot.motions.cycle()->size();
+
+	auto index = std::make_shared<xr_vector<SCycleIndexEntry>>();
+	index->reserve(count);
+	// same slot order as the ID_Cycle_Safe scan; stable sort + unique keep that scan's winner per name
+	for (int k = int(m_Motions.size()) - 1; k >= 0; --k)
+		for (const auto& it : *m_Motions[k].motions.cycle())
+			index->push_back({ it.first, MotionID(u16(k), it.second) });
+
+	std::stable_sort(index->begin(), index->end(), [](const SCycleIndexEntry& a, const SCycleIndexEntry& b)
+	{
+		return xr_strcmp(a.name, b.name) < 0;
+	});
+	index->erase(std::unique(index->begin(), index->end(), [](const SCycleIndexEntry& a, const SCycleIndexEntry& b)
+	{
+		return xr_strcmp(a.name, b.name) == 0;
+	}), index->end());
+	index->shrink_to_fit();
+
+	m_cycle_index = std::move(index);
+}
+
+MotionID CKinematicsAnimated::FindCycle(LPCSTR N) const
+{
+	const xr_vector<SCycleIndexEntry>& index = *m_cycle_index;
+	auto I = std::lower_bound(index.begin(), index.end(), N, [](const SCycleIndexEntry& e, LPCSTR name)
+	{
+		return xr_strcmp(e.name.c_str(), name) < 0;
+	});
+	if (I != index.end() && xr_strcmp(I->name.c_str(), N) == 0)
+		return I->motion_ID;
+	return MotionID();
+}
+
 MotionID CKinematicsAnimated::ID_Cycle_Safe(LPCSTR N)
 {
+	if (m_cycle_index)
+		return FindCycle(N);
+
 	MotionID motion_ID;
 	for (int k = int(m_Motions.size()) - 1; k >= 0; --k)
 	{
@@ -223,6 +276,9 @@ MotionID CKinematicsAnimated::ID_Cycle(shared_str N)
 
 MotionID CKinematicsAnimated::ID_Cycle_Safe(shared_str N)
 {
+	if (m_cycle_index)
+		return FindCycle(N.c_str());
+
 	MotionID motion_ID;
 	for (int k = int(m_Motions.size()) - 1; k >= 0; --k)
 	{
@@ -707,6 +763,7 @@ void CKinematicsAnimated::Copy(dxRender_Visual* P)
 
 	CKinematicsAnimated* pFrom = (CKinematicsAnimated*)P;
 	PCOPY(m_Motions);
+	PCOPY(m_cycle_index);
 	PCOPY(m_Partition);
 
 	IBlend_Startup();
@@ -922,6 +979,7 @@ void CKinematicsAnimated::Load(const char* N, IReader* data, u32 dwFlags)
 		}
 	}
 
+	BuildCycleIndex();
 
 	// Init blend pool
 	IBlend_Startup();

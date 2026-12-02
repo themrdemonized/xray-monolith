@@ -119,6 +119,7 @@ void export_classes	(lua_State *L)
 	CScriptMonsterHitInfo::script_register(L);
 	CScriptMonsterEnemyInfo::script_register(L);
 	CScriptMonsterHomeInfo::script_register(L);
+	CScriptMonsterMovementInfo::script_register(L);
 	CScriptMovementAction::script_register(L);
 	CScriptObjectAction::script_register(L);
 	CScriptParticles::script_register(L);
@@ -271,6 +272,7 @@ void export_classes	(lua_State *L)
 	player_hud::script_register(L);
 	script_attachment::script_register(L);
 	ScriptImGui::script_register(L);
+	ScriptImPlot::script_register(L);
 	ScriptLight::script_register(L);
 	CScriptWallmarksManager::script_register(L);
 	CUIActorMenu::script_register(L);

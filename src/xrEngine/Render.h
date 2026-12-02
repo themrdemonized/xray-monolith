@@ -226,6 +226,9 @@ public:
 	void set_CustomFOV(float value) { val_fCustomFOV = value; }
 	float get_CustomFOV() const { return val_fCustomFOV; }
 	bool i_mask[fl_max]{};//deffered,forward,wmarks,normal,shmap,val_invisible,val_hud,val_cam_attached
+	u32 val_busTag = 0;
+	void set_BusTag(u32 tag) { val_busTag = tag; }
+	u32 get_BusTag() { return val_busTag; }
 
 	virtual void add_Static(IRenderVisual* pVisual, CFrustum& frustum, u32 planes) = 0;
 	virtual void add_Dynamic(IRenderVisual* piVisual, Fmatrix* xform) = 0;
@@ -234,7 +237,7 @@ public:
 	virtual void set_Object(IRenderable* O = nullptr) = 0;
 	IRenderable* get_Object() { return val_pObject; }
 
-	virtual void set_HUD(bool V = false) { i_mask[fl_hud]=V; }
+	virtual void set_HUD(bool V = false) { i_mask[fl_hud]=V; val_busTag = 0; }
 	virtual bool get_HUD() { return i_mask[fl_hud]; }
 
 	// Anomaly
@@ -463,6 +466,11 @@ public:
 	virtual u32 memory_usage() { return 0; }
 	virtual u32 active_phase() = 0; //Swartz: actor shadow
 	virtual void RenderToTarget(RRT target) = 0;
+
+	// GPU timeline scope around a pass drawn from outside the renderer
+	virtual u32 ScopeBegin(LPCWSTR name) { return u32(-1); }
+	virtual void ScopeEnd(u32 scope) {}
+
 	// Constructor/destructor
 	virtual ~IRender_interface();
 protected:
@@ -470,5 +478,15 @@ protected:
 };
 
 //extern ENGINE_API IRender_interface* Render;
+
+// Times a pass drawn from xrGame or xrEngine on the GPU timeline, with a profiler zone of the same name
+struct render_scope
+{
+	u32 scope;
+	render_scope(LPCWSTR name) : scope(::Render->ScopeBegin(name)) {}
+	~render_scope() { ::Render->ScopeEnd(scope); }
+};
+
+#define RENDER_SCOPE(Name) PROF_EVENT(#Name, PROF_CAT(Rendering)); render_scope renderScope##Name(L#Name)
 
 #endif

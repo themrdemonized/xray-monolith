@@ -8,6 +8,8 @@
 
 #include		"../../Include/xrRender/KinematicsAnimated.h"
 
+#include		<memory>
+
 //*** Bone Instance *******************************************************************************
 #pragma pack(push,8)
 class CBlendInstance // Bone Instance Blend List (per-bone data)
@@ -86,6 +88,17 @@ private:
 	DEFINE_VECTOR(SMotionsSlot, MotionsSlotVec, MotionsSlotVecIt);
 	MotionsSlotVec m_Motions;
 
+	struct SCycleIndexEntry
+	{
+		shared_str name;
+		MotionID motion_ID;
+	};
+
+	// all slots' cycles sorted by name, the winning slot per name only; built in Load, shared with copies
+	std::shared_ptr<const xr_vector<SCycleIndexEntry>> m_cycle_index;
+	void BuildCycleIndex();
+	MotionID FindCycle(LPCSTR N) const;
+
 	CPartition* m_Partition;
 
 	IBlendDestroyCallback* m_blend_destroy_callback;
@@ -117,6 +130,7 @@ public:
 	u32 LL_PartBlendsCount(u32 bone_part_id);
 	CBlend* LL_PartBlend(u32 bone_part_id, u32 n);
 	void LL_IterateBlends(IterateBlendsCallback& callback);
+	bool LL_IsBlendInPool(const CBlend* blend) const override;
 
 	void SetUpdateTracksCalback(IUpdateTracksCallback* callback);
 	IUpdateTracksCallback* GetUpdateTracksCalback() { return m_update_tracks_callback; }

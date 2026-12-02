@@ -12,6 +12,7 @@
 #include "weapon.h"
 #include "script_attachment_manager.h"
 #include "../xrEngine/CameraBase.h"
+#include "../xrEngine/shader_bus.h"
 
 extern int g_nearwall;
 
@@ -83,6 +84,11 @@ void player_hud_motion_container::load(IKinematicsAnimated* model, const shared_
 
 				_GetItem(anm.c_str(), 2, str_item);
 				pm->m_anim_speed = atof(str_item);
+				if (item_count >= 4)
+				{
+					_GetItem(anm.c_str(), 3, str_item);
+					pm->m_anim_end = atof(str_item);
+				}
 				break;
 			}
 
@@ -666,7 +672,8 @@ u32 attachable_hud_item::anim_play(const shared_str& anm_name_b, BOOL bMixIn, co
 	player_hud_motion* anm = find_motion(anm_name_b);
 	rnd_idx = (u8)Random.randI(anm->m_animations.size());
 	const motion_descr& M = anm->m_animations[rnd_idx];
-	speed *= anm->m_anim_speed;
+	if (speed == 1.f)
+		speed = anm->m_anim_speed != 0.f ? anm->m_anim_speed : 1.f;
 
 	u32 ret = 0;
 	if (m_attach_place_idx != SCOPE_ATTACH_IDX) {
@@ -1331,20 +1338,26 @@ void player_hud::render_hud(IDSGraphManager* DM)
 
 	if (!b_r0 && !b_r1) return;
 
+	DM->set_BusTag(ShaderBus::hud_arms);
 	DM->add_Dynamic(m_model->dcast_RenderVisual(), &m_transform);
+	DM->set_BusTag(ShaderBus::hud_arms2);
 	DM->add_Dynamic(m_model_2->dcast_RenderVisual(), &m_transform_2);
 
+	DM->set_BusTag(ShaderBus::hud_item0);
 	if (m_attached_items[0])
 		m_attached_items[0]->render(DM);
 
+	DM->set_BusTag(ShaderBus::hud_item1);
 	if (m_attached_items[1])
 		m_attached_items[1]->render(DM);
 
+	DM->set_BusTag(ShaderBus::hud_scope);
 	if (m_attached_items[SCOPE_ATTACH_IDX])
 		m_attached_items[SCOPE_ATTACH_IDX]->render(DM);
 
 	if (script_anim_item_model)
 	{
+		DM->set_BusTag(ShaderBus::hud_prop);
 		DM->add_Dynamic(script_anim_item_model->dcast_RenderVisual(), &m_item_pos);
 	}
 
@@ -1354,7 +1367,10 @@ void player_hud::render_hud(IDSGraphManager* DM)
 			script_attachment* att = pair.second;
 
 			if (att->GetType() == eSA_HUD)
-            att->renderable_Render(DM);
+			{
+				DM->set_BusTag(att->GetParentBone() < 21 ? ShaderBus::hud_arms2 : ShaderBus::hud_arms);
+				att->renderable_Render(DM);
+			}
 	}
 }
 

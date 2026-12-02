@@ -33,6 +33,7 @@
 #	include "script_monster_hit_info.h"
 #	include "script_monster_enemy_info.h"
 #	include "script_monster_home_info.h"
+#	include "script_monster_movement_info.h"
 #	include "script_sound_info.h"
 #	include "script_sound.h"
 #	include "script_particles.h"
@@ -161,4 +162,5 @@
 #	include "script_attachment_manager.h"
 #	include "player_hud.h"
 #	include "script_imgui.h"
+#	include "script_implot.h"
 #endif

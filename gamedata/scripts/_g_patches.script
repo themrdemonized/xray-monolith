@@ -1,5 +1,8 @@
 -- Patches for _g.script
 
+-- _g.script already runs as the global table, point _g at it so a lookup of _g never loads it again
+_G._g = _G
+
 _G.MODDED_EXES_VERSION = get_modded_exes_version()
 
 -- Cache device
@@ -764,6 +767,11 @@ _G.alife_clone_weapon = function(se_obj, section, parent_id)
 end
 
 -- Patch _G functions to recognize new weapon classes
+local ssrs_classes = {
+	[clsid.wpn_ssrs] 				= true,
+	[clsid.wpn_ssrs_s] 				= true,
+}
+
 IsWeapon = _G.IsWeapon
 _G.IsWeapon = function(o, c)
 	if IsWeapon(o, c) then
@@ -773,11 +781,7 @@ _G.IsWeapon = function(o, c)
 	if not (c) then
 		c = o and o:clsid()
 	end
-	local weapon_classes = {
-		[clsid.wpn_ssrs] 				= true,
-		[clsid.wpn_ssrs_s] 				= true,
-	}
-	return c and weapon_classes[c] or false
+	return c and ssrs_classes[c] or false
 end
 
 IsLauncher = _G.IsLauncher
@@ -789,11 +793,7 @@ _G.IsLauncher = function(o, c)
 	if not (c) then
 		c = o and o:clsid()
 	end
-	local launcher = {
-		[clsid.wpn_ssrs] 				= true,
-		[clsid.wpn_ssrs_s] 				= true,
-	}
-	return c and launcher[c] or false
+	return c and ssrs_classes[c] or false
 end
 
 -- VodoXleb: get_object_squad fix

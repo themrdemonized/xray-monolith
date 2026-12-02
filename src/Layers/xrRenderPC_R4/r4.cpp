@@ -12,6 +12,7 @@
 #include "../xrRender/dxUIShader.h"
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidManager.h"
+#include "../xrRenderDX10/dx10GpuTimeline.h"
 #include "../xrRender/ShaderResourceTraits.h"
 
 #include "../../xrCore/profiler.h"
@@ -554,6 +555,7 @@ void CRender::destroy()
 	HWOCC.occq_destroy();
 	xr_delete(Models);
 	xr_delete(Target);
+	gpu_timeline::destroy();
 	PSLibrary.OnDestroy();
 	Device.seqFrame.Remove(this);
 	Device.ModelDefferClear = nullptr;
@@ -598,7 +600,7 @@ void CRender::reset_end()
 
 void CRender::OnFrame()
 {
-	PROF_EVENT("CRender::OnFrame()");
+	PROF_EVENT("CRender::OnFrame()", PROF_CAT(Rendering));
 	
 	Models->DeleteQueue();
 
@@ -898,6 +900,11 @@ CRender::~CRender()
 
 #include "../../xrEngine/GameFont.h"
 
+#if XRCORE_PROFILER == PROFILER_OPTICK
+// Render counters at the last profiler tag, copied again after the stats screen zeroes them
+CRender::_stats g_prof_stats_tagged = {};
+#endif
+
 void CRender::Statistics(CGameFont* _F)
 {
 	CGameFont& F = *_F;
@@ -940,6 +947,9 @@ void CRender::Statistics(CGameFont* _F)
 	stats.ic_culled = 0;
 #ifdef DEBUG
 	HOM.stats	();
+#endif
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	g_prof_stats_tagged = stats;
 #endif
 }
 
@@ -1029,6 +1039,20 @@ static HRESULT create_shader(
 		{
 			//	Let constant table parse it's data
 			sps_result->constants.parse(pReflection, RC_dest_pixel);
+			// a freshly parsed table is in string order while get() searches by pointer, so scan it
+			const R_constant* b = nullptr;
+			const R_constant* s = nullptr;
+			for (const ref_constant& c : sps_result->constants.table)
+				if (!xr_strcmp(c->name, "s_base"))
+					b = c._get();
+				else if (!xr_strcmp(c->name, "smp_base"))
+					s = c._get();
+			sps_result->bus_base = b && s && b->type == RC_dx10texture && s->type == RC_sampler;
+			if (sps_result->bus_base)
+			{
+				sps_result->bus_base_t = u8(b->samp.index);
+				sps_result->bus_base_s = u8(s->samp.index);
+			}
 
 			_RELEASE(pReflection);
 		}
@@ -1079,6 +1103,10 @@ static HRESULT create_shader(
 
 			//	Let constant table parse it's data
 			svs_result->constants.parse(pReflection, RC_dest_vertex);
+			D3D11_SIGNATURE_PARAMETER_DESC d;
+			svs_result->bus_uv_first = SUCCEEDED(pReflection->GetOutputParameterDesc(0, &d)) &&
+				0 == xr_strcmp(d.SemanticName, "TEXCOORD") && d.SemanticIndex == 0 && d.Register == 0 &&
+				(d.Mask & 3) == 3 && !(d.ReadWriteMask & 3);
 
 			_RELEASE(pReflection);
 		}
