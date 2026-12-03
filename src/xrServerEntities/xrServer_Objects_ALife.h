@@ -166,6 +166,7 @@ public:
 #ifdef XRGAME_EXPORTS
 	virtual void spawn_supplies(LPCSTR);
 	virtual void spawn_supplies();
+	void spawn_supplies(CInifile& ini);
 	CALifeSimulator& alife() const;
 	virtual Fvector draw_level_position() const;
 	virtual bool keep_saved_data_anyway() const;
