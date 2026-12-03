@@ -35,6 +35,8 @@ struct SSpecificCharacterData : CSharedResource
 	shared_str m_sBioText;
 	//строка содержащая предметы, которые нужно проспавнить 
 	xr_string m_sSupplySpawn;
+	//m_sSupplySpawn parsed on first use (CSpecificCharacter::SupplyIni)
+	CInifile* m_pSupplyIni;
 	//имя секции конфигурации настроек NPC для персонажа
 	xr_string m_sNpcConfigSect;
 	//имя секции конфигурации звука для NPC персонажа
@@ -132,6 +134,11 @@ public:
 
 	virtual void Load(shared_str id);
 
+	//shared data of the item at index, loaded on first use and cached in the item
+	static const SSpecificCharacterData& DataByIndex(int index);
+	//loads the shared data of all items, so no later random choice has to
+	static void PreloadAll();
+
 protected:
 	const SSpecificCharacterData* data() const
 	{
@@ -167,6 +174,7 @@ public:
 
 #ifdef  XRGAME_EXPORTS
 	LPCSTR SupplySpawn() const;
+	CInifile& SupplyIni();
 	LPCSTR NpcConfigSect() const;
 	LPCSTR sound_voice_prefix() const;
 	float panic_threshold() const;

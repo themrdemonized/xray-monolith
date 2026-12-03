@@ -298,6 +298,7 @@ void ScriptImGui::script_register(::lua_State* L)
 		def("GetMouseDragDelta", &ImGui_GetMouseDragDelta),
 		def("ResetMouseDragDelta", &ImGui::ResetMouseDragDelta),
 		def("SetNextFrameWantCaptureMouse", &ImGui::SetNextFrameWantCaptureMouse),
+		def("SetMouseCursor", &ImGui::SetMouseCursor),
 
 		def("PushFont", &ImGui_PushFont),
 		def("PopFont", &ImGui::PopFont),
