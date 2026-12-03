@@ -1429,6 +1429,8 @@
         function SetDynamicZoom(bool enabled)
         function GetZoomPostprocess()
         function SetZoomPostprocess(string section)
+        function GetScopeAliveDetector()
+        function SetScopeAliveDetector(string section)
 
         // Current shot particle effects and muzzle light
         function SetFlameParticles(string effect)
