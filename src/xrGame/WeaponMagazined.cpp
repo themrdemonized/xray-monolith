@@ -2239,11 +2239,15 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
+            // Without a loaded HUD model the value is kept until on_hud_item_data_loaded
+            attachable_hud_item* hud_item = HudItemDataIfActor();
+            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point_offset : m_pending_hud_upgrades.fire_point_offset;
+            m_pending_hud_upgrades.has_fire_point |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                HudItemData()->m_measures.m_fire_point_offset[i] = std::atof(sItem);
+                target[i] = std::atof(sItem);
             }
         }
         else
@@ -2259,11 +2263,14 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
+            attachable_hud_item* hud_item = HudItemDataIfActor();
+            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point2_offset : m_pending_hud_upgrades.fire_point2_offset;
+            m_pending_hud_upgrades.has_fire_point2 |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                HudItemData()->m_measures.m_fire_point2_offset[i] = std::atof(sItem);
+                target[i] = std::atof(sItem);
             }
         }
         else
@@ -2279,11 +2286,14 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
+            attachable_hud_item* hud_item = HudItemDataIfActor();
+            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point_silencer : m_pending_hud_upgrades.fire_point_silencer;
+            m_pending_hud_upgrades.has_fire_point_silencer |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                HudItemData()->m_measures.m_fire_point_silencer[i] = std::atof(sItem);
+                target[i] = std::atof(sItem);
             }
         }
         else
