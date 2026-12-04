@@ -281,6 +281,15 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 	R_ASSERT(M_SPAWN==dummy16);
 	tNetPacket.r_stringZ(s_name);
 
+    // Lucy: callback to replace a section before spawning the object
+    ::luabind::functor<LPCSTR> funct;
+    if (ai().script_engine().functor("callbacks_gameobject.alife_spawn_section", funct))
+    {
+        xr_string new_sect = funct(s_name.c_str());
+        if (!new_sect.empty())
+            s_name = new_sect.c_str();
+    }
+
 	string256 temp;
 	tNetPacket.r_stringZ(temp);
 	set_name_replace(temp);
@@ -293,15 +302,6 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 	tNetPacket.r_u16(ID);
 	tNetPacket.r_u16(ID_Parent);
 	tNetPacket.r_u16(ID_Phantom);
-
-    // Lucy: callback to replace a section before spawning the object
-    ::luabind::functor<LPCSTR> funct;
-    if (ai().script_engine().functor("callbacks_gameobject.alife_spawn_section", funct))
-    {
-        xr_string new_sect = funct(s_name.c_str()); 
-        if (!new_sect.empty())
-            s_name = new_sect.c_str();
-    }
 
 	tNetPacket.r_u16(s_flags.flags);
 
