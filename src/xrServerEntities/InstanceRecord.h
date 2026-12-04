@@ -1,0 +1,128 @@
+////////////////////////////////////////////////////////////////////////////
+//	Module 		: InstanceRecord.h
+//	Description : Per-item configuration record: overrides, script modifiers
+//	              and runtime state of one item
+////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+class NET_Packet;
+
+struct SInstanceProp
+{
+	enum : u8
+	{
+		// A state value. Stored and saved, but never in the generated section,
+		// so changing it rebuilds nothing.
+		STATE = 1 << 0,
+	};
+
+	shared_str key;
+	shared_str value;
+	u8 flags = 0;
+
+	bool is_state_value() const { return (flags & STATE) != 0; }
+	bool operator==(const SInstanceProp& o) const { return key == o.key && value == o.value && flags == o.flags; }
+};
+
+typedef xr_vector<SInstanceProp> InstanceProps;
+
+// State a rebuild or a save must carry over: fire mode, grenade launcher mode, and the ammo
+// type index of each round in the magazine
+struct SInstanceRuntime
+{
+	bool valid = false;        // false = nothing stored; the item keeps its own state
+	u8 fire_mode = 0;
+	u8 gl_mode = 0;
+	xr_vector<u8> rounds;      // ammo type index per round, first fired first
+
+	bool operator==(const SInstanceRuntime& o) const
+	{
+		return valid == o.valid && fire_mode == o.fire_mode && gl_mode == o.gl_mode && rounds == o.rounds;
+	}
+};
+
+// One script contribution to a numeric config key. Upgrade
+// contributions are not stored; they are worked out from the installed upgrades.
+struct SInstanceModifier
+{
+	enum : u8 { FLAT = 0, PCT = 1 };
+
+	shared_str source;         // the caller's tag, such as "my_mod:overheat"
+	shared_str key;
+	u8 mode = FLAT;
+	float value = 0.f;
+
+	bool operator==(const SInstanceModifier& o) const
+	{
+		return source == o.source && key == o.key && mode == o.mode && value == o.value;
+	}
+};
+
+class CSE_InstanceRecord
+{
+public:
+	// Format version this build writes. Records with a higher version are kept as raw bytes and
+	// written back unchanged, so a save made by a newer build survives a round trip here.
+	// 1: first format. 2: a flags byte per override; a version 1 record reads every override as config.
+	// 3: script modifiers; older records have none.
+	enum : u8 { VERSION = 3 };
+
+	// Hard caps, so a record can never push a spawn packet near its 16 KB limit
+	enum : u32
+	{
+		MAX_BYTES = 8 * 1024,
+		MAX_OVERRIDES = 128,
+		MAX_ROUNDS = 1024,
+		MAX_STRING = 255,        // per key, value or name
+		MAX_MODIFIERS = 256,
+		MAX_MODIFIERS_PER_SOURCE = 64,
+	};
+
+	InstanceProps overrides;
+	SInstanceRuntime runtime;
+	xr_vector<SInstanceModifier> modifiers;   // script modifiers, in the order they were added
+
+	bool empty() const;
+	void clear();
+
+	// True when this record came from a newer format; the engine must not edit it
+	bool is_opaque() const { return !m_opaque.empty(); }
+
+	// Packet form: u8 version (0 = empty record, nothing follows), then u16 body size and the body.
+	// read() always consumes the whole frame. A damaged body leaves an empty record and logs it.
+	void write(NET_Packet& P) const;
+	void read(NET_Packet& P);
+
+	// Size write() would produce
+	u32 byte_size() const;
+
+	// Overrides. One namespace: setting a key with the other kind moves it.
+	LPCSTR get_override(LPCSTR key) const;
+	bool set_override(LPCSTR key, LPCSTR value, bool state = false);   // false when a cap or the opaque state forbids it
+	bool clear_override(LPCSTR key);
+	bool is_state_override(LPCSTR key) const;
+	bool has_config_overrides() const;
+	// True when both records give the same generated section: the same config overrides in the same order, the
+	// same script modifiers. State overrides and the runtime block are ignored.
+	bool same_config(const CSE_InstanceRecord& o) const;
+
+	// Script modifiers. mode is SInstanceModifier::FLAT or PCT. Adding again with the same source and key
+	// replaces the entry. false when a cap, an invalid value or the opaque state forbids it.
+	bool add_modifier(LPCSTR source, LPCSTR key, float value, u8 mode);
+	// Removes the entry for that key, or every entry of the source when key is null; returns the count
+	u32 remove_modifier(LPCSTR source, LPCSTR key = nullptr);
+
+	bool operator==(const CSE_InstanceRecord& o) const;
+	bool operator!=(const CSE_InstanceRecord& o) const { return !(*this == o); }
+
+	// Round trip and robustness checks; writes a line per check to the log. True when all pass.
+	static bool self_test();
+
+private:
+	xr_vector<u8> m_opaque;    // version byte, size and body of a record from a newer format
+
+	void write_body(xr_vector<u8>& out) const;
+	bool read_body(const u8* data, u32 size, u8 version);
+	bool fits() const;
+};

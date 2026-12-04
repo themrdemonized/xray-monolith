@@ -76,8 +76,11 @@ public:
 	void ReloadBonesProtection();
 	void AddBonesProtection(LPCSTR bones_section);
 
+	virtual void instance_rebuild();
+
 protected:
 	virtual bool install_upgrade_impl(LPCSTR section, bool test);
+	virtual void on_instance_config_changed() { queue_instance_rebuild(); }
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

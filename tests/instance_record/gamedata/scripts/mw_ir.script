@@ -1,0 +1,694 @@
+-- Tests for the instance record, its script API
+-- and its survival across save/load, NPCs, going offline and level changes.
+-- Vanilla Anomaly + this engine build. Copy tests\instance_record\gamedata into the game.
+--
+--   run_string mw_ir.api()          on the gun in your hands: checks every script function on
+--                                   both the game object and the server object, then removes
+--                                   what it added. Needs nothing else.
+--   run_string mw_ir.prepare()      marks the gun in your hands: rpm = 120, a mark override, a state value,
+--                                   a new key the base section lacks and a script modifier
+--   run_string mw_ir.verify()       finds the marked gun wherever it is (hands, backpack, an NPC,
+--                                   online or offline) and checks its whole record
+--   run_string mw_ir.npc_give()     gives the marked gun to the NPC under the crosshair
+--   run_string mw_ir.offline_edit() while the marked gun is offline, sets an override through the
+--                                   server object; verify() then expects it on the game side too
+--   run_string mw_ir.snapshot("a")  writes every non-empty record in the game to
+--                                   appdata\mw_ir_a.txt; snapshot("b") after a save/load, then
+--   run_string mw_ir.compare("a", "b")  reports any record that changed
+--   run_string mw_ir.cleanup()      clears the marked gun's overrides and modifier
+--
+-- Stacked modifiers. Needs configs\misc\stat_mods.ltx and
+-- configs\mod_system_mw_stat_mods_test.ltx from this folder.
+--   run_string mw_ir.mods()           on the gun in your hands: script modifiers, the formula, list
+--                                     keys, clamps, the pct floor, missing keys; removes what it added
+--   run_string mw_ir.sources()        on the gun in your hands: a script-registered source key (one section,
+--                                     a list, missing sections, clearing); removes what it added
+--   run_string mw_ir.mods_spawn()     puts two wpn_ak74 into your backpack for mods_upgrades()
+--   run_string mw_ir.mods_upgrades()  installs two test upgrades on them in opposite orders and checks
+--                                     both give base rpm x 1.05; run it again after a save/load
+--   run_string mw_ir.mods_outfit()    adds a modifier to your outfit's burn_protection; run it
+--                                     again after a save/load to check it survived
+-- prepare() also gives the marked gun a script modifier, rpm +25% over its rpm = 120 override, so
+-- verify() expects rpm = 150 in the generated section.
+--
+-- Every result goes to the log as "[mw_ir] PASS ..." or "[mw_ir] FAIL ...".
+
+local MARK = "mw_ir_mark"
+-- MARK is also a key no base section has: the generated section must gain it
+local OVR = { rpm = "120", [MARK] = "1" }
+-- A state value; it must survive everything the config values do and never reach the generated section
+local STATE_KEY, STATE_VALUE = "mw_ir_charge", "0.75"
+-- A script modifier stacking on the rpm override: 120 x 1.25
+local MOD = { source = "mw_ir:test", key = "rpm", value = 0.25, mode = "pct" }
+local RPM_FINAL = 150
+
+local fails, passes = 0, 0
+
+local function say(text)
+	printf("[mw_ir] %s", text)
+	if actor_menu and actor_menu.set_msg then
+		actor_menu.set_msg(1, "mw_ir: " .. text, 6)
+	end
+end
+
+local function check(ok, what)
+	if ok then
+		passes = passes + 1
+		printf("[mw_ir] PASS %s", what)
+	else
+		fails = fails + 1
+		printf("[mw_ir] FAIL %s", what)
+	end
+	return ok
+end
+
+local function begin()
+	fails, passes = 0, 0
+end
+
+local function finish(name)
+	say(string.format("%s: %d passed, %d failed", name, passes, fails))
+end
+
+local function gun()
+	local w = db.actor and db.actor:active_item()
+	if not (w and IsWeapon(w)) then
+		say("take a gun in your hands first")
+		return
+	end
+	return w
+end
+
+local function count(t)
+	local n = 0
+	for _ in pairs(t) do n = n + 1 end
+	return n
+end
+
+local function near(a, b)
+	return math.abs(a - b) < 0.001
+end
+
+-- Every inventory item in the server registry, online or not, with a record API
+local function each_item(fn)
+	local sim = alife()
+	for id = 1, 65534 do
+		local se = sim:object(id)
+		if se then
+			local ok, size = pcall(function() return se:record_size() end)
+			if ok and size then
+				fn(se, id, size)
+			end
+		end
+	end
+end
+
+local function find_marked()
+	local found
+	each_item(function(se, id, size)
+		if size > 1 and se:get_override(MARK) then
+			found = found or se
+		end
+	end)
+	return found
+end
+
+---------------------------------------------------------------------------
+-- api(): the script API on the gun in hand, game object and server object side by side
+---------------------------------------------------------------------------
+
+function api()
+	local w = gun()
+	if not w then return end
+	begin()
+	local se = alife_object(w:id())
+	check(se ~= nil, "server object exists")
+	if not se then return finish("api") end
+
+	local base = w:section()
+	check(w:instance_section() ~= nil, "instance_section() returns a name: " .. tostring(w:instance_section()))
+	check(not string.find(base, "_i%d+$"), "section() is the base: " .. base)
+
+	-- Overrides: number, string and boolean values
+	check(w:set_override("mw_ir_num", 42) == true, "set_override with a number")
+	check(w:get_override("mw_ir_num") == "42", "number stored as \"42\": " .. tostring(w:get_override("mw_ir_num")))
+	check(w:set_override("mw_ir_flt", 0.25) == true, "set_override with a fraction")
+	check(w:get_override("mw_ir_flt") == "0.25", "fraction stored as \"0.25\": " .. tostring(w:get_override("mw_ir_flt")))
+	check(w:set_override("mw_ir_str", "abc") == true, "set_override with a string")
+	check(w:set_override("mw_ir_bool", true) == true, "set_override with a boolean")
+	check(w:get_override("mw_ir_bool") == "true", "boolean stored as \"true\"")
+	check(w:set_override("mw_ir_bad", {}) == false, "set_override with a table is refused")
+	check(w:get_override("mw_ir_bad") == nil, "refused value not stored")
+	check(w:get_override("mw_ir_missing") == nil, "missing key reads nil")
+
+	-- The server copy follows each game-side edit (event, 4.3)
+	check(se:get_override("mw_ir_str") == "abc", "server object sees the game-side edit")
+
+	local all = w:get_overrides()
+	check(all.mw_ir_num == "42" and all.mw_ir_str == "abc", "get_overrides() returns them")
+
+	-- Clearing: by nil, by the one-argument form, and with clear_override
+	check(w:set_override("mw_ir_num", nil) == true and w:get_override("mw_ir_num") == nil, "set_override(key, nil) clears")
+	check(w:set_override("mw_ir_flt") == true and w:get_override("mw_ir_flt") == nil, "set_override(key) clears")
+	check(w:clear_override("mw_ir_bool") == true and w:get_override("mw_ir_bool") == nil, "clear_override clears")
+	check(w:clear_override("mw_ir_bool") == false, "clearing a missing key returns false")
+
+	-- Server-side edit of an online item goes through the game object
+	check(se:set_override("mw_ir_se", "x") == true, "server-side set_override on an online item")
+	check(w:get_override("mw_ir_se") == "x", "game object sees the server-side edit")
+	check(se:clear_override("mw_ir_se") == true and w:get_override("mw_ir_se") == nil, "server-side clear_override")
+
+	-- record_size follows the record
+	local size0 = w:record_size()
+	check(w:set_override("mw_ir_size", "0123456789") and w:record_size() > size0,
+		"record_size grows: " .. size0 .. " -> " .. w:record_size())
+	check(w:clear_override("mw_ir_size") and w:record_size() == size0, "and shrinks back")
+
+	check(w:clear_override("mw_ir_str"), "clean up")
+
+	-- State values (reload = false) next to config values
+	local function in_section(key)
+		local s = w:instance_section()
+		return s ~= base and ini_sys:line_exist(s, key)
+	end
+	-- The clean-up above changed config; let its rebuild happen before counting
+	w:instance_section()
+	local c0 = w:record_counters()
+	check(w:set_override("mw_ir_api_charge", 0.5, false) == true, "set_override(key, value, false) stores a state value")
+	check(w:is_state_override("mw_ir_api_charge") and not se:is_state_override("mw_ir_missing"), "is_state_override")
+	check(w:get_override("mw_ir_api_charge") == "0.5", "get_override reads a state value")
+	check(not in_section("mw_ir_api_charge"), "a state value is not in the generated section")
+	check(w:get_overrides("state").mw_ir_api_charge == "0.5" and w:get_overrides("config").mw_ir_api_charge == nil,
+		"get_overrides filters by kind")
+	check(w:get_overrides().mw_ir_api_charge == "0.5", "get_overrides() without a filter lists both kinds")
+
+	local c1 = w:record_counters()
+	for i = 1, 1000 do
+		w:set_override("mw_ir_api_charge", i / 1000, false)
+	end
+	w:instance_section()
+	local c2 = w:record_counters()
+	check(c2.sends - c1.sends <= 1, "1000 state writes in a frame send at most one record: " .. (c2.sends - c1.sends))
+	check(c2.builds == c1.builds, "and build no section: " .. (c2.builds - c1.builds))
+	check(c1.builds == c0.builds, "setting the first state value built no section either")
+
+	-- Moving a key between kinds adds it to and removes it from the section
+	check(w:set_override("mw_ir_api_charge", "0.75") and not w:is_state_override("mw_ir_api_charge"), "set as config moves the key")
+	check(in_section("mw_ir_api_charge"), "moved to config: now in the generated section")
+	check(w:set_override("mw_ir_api_charge", "0.75", false) and w:is_state_override("mw_ir_api_charge"), "set as state moves it back")
+	check(not in_section("mw_ir_api_charge"), "moved to state: gone from the section")
+
+	-- Several config writes in a frame build the section once
+	local c3 = w:record_counters()
+	w:set_override("mw_ir_c1", "1")
+	w:set_override("mw_ir_c2", "2")
+	w:set_override("mw_ir_c3", "3")
+	local inst = w:instance_section()
+	w:instance_section()
+	local c4 = w:record_counters()
+	check(c4.builds - c3.builds == 1, "three config writes build the section once: " .. (c4.builds - c3.builds))
+	check(c4.sends - c3.sends == 3, "and send each change at once: " .. (c4.sends - c3.sends))
+	check(ini_sys:r_string_ex(inst, "mw_ir_c2") == "2", "the section has all three")
+
+	-- Clearing: a state value builds nothing, a config value rebuilds the section
+	local c5 = w:record_counters()
+	check(w:clear_override("mw_ir_api_charge") and w:get_override("mw_ir_api_charge") == nil, "clear a state value")
+	w:instance_section()
+	check(w:record_counters().builds == c5.builds, "clearing a state value builds no section")
+	for _, k in ipairs({ "mw_ir_c1", "mw_ir_c2", "mw_ir_c3" }) do w:clear_override(k) end
+	w:instance_section()
+	check(w:record_counters().builds == c5.builds + 1, "clearing config values rebuilds it once")
+
+	-- The server copy catches up with a state value after the flush (save, going offline, or 0.5 s)
+	check(se:set_override("mw_ir_se_state", "x", false) and w:is_state_override("mw_ir_se_state"),
+		"server-side set_override(key, value, false) on an online item")
+	check(se:clear_override("mw_ir_se_state"), "server-side clear of a state value")
+	finish("api")
+	say("api: a ReloadConfig of the gun follows in the log ([reload config]) once it is idle")
+end
+
+---------------------------------------------------------------------------
+-- prepare() / verify(): the marked gun across save/load, NPCs, offline, level changes
+---------------------------------------------------------------------------
+
+function prepare()
+	local w = gun()
+	if not w then return end
+	begin()
+	-- Start clean
+	for k in pairs(w:get_overrides()) do w:clear_override(k) end
+	w:remove_modifier(MOD.source)
+
+	for k, v in pairs(OVR) do
+		check(w:set_override(k, v), "set " .. k .. " = " .. v)
+	end
+	check(w:set_override(STATE_KEY, STATE_VALUE, false), "set state value " .. STATE_KEY .. " = " .. STATE_VALUE)
+	check(w:add_modifier(MOD.source, MOD.key, MOD.value, MOD.mode), "add modifier " .. MOD.key .. " +25% from " .. MOD.source)
+	finish("prepare")
+	say(string.format("marked %s [%d]. Its rpm override applies after a save/load. Run verify() any time.", w:section(), w:id()))
+end
+
+local function has_mod(mods, source, key, mode, value)
+	for _, m in ipairs(mods) do
+		if m.source == source and m.key == key and m.mode == mode and near(m.value, value) then
+			return true
+		end
+	end
+	return false
+end
+
+local function verify_record(get_override, where, is_state, get_modifiers)
+	check(has_mod(get_modifiers(), MOD.source, MOD.key, MOD.mode, MOD.value),
+		where .. ": modifier " .. MOD.source .. " " .. MOD.key .. " " .. MOD.mode .. " " .. MOD.value)
+	for k, v in pairs(OVR) do
+		check(get_override(k) == v, where .. ": override " .. k .. " = " .. tostring(get_override(k)))
+	end
+	check(get_override(STATE_KEY) == STATE_VALUE and is_state(STATE_KEY) and not is_state(MARK),
+		where .. ": state value " .. STATE_KEY .. " = " .. tostring(get_override(STATE_KEY)) .. ", kept as state")
+end
+
+function verify()
+	begin()
+	local se = find_marked()
+	if not check(se ~= nil, "marked gun found (run prepare() first)") then
+		return finish("verify")
+	end
+	local id = se.id
+	local owner = se.parent_id ~= 65535 and alife_object(se.parent_id)
+	local obj = level.object_by_id(id)
+	say(string.format("marked gun [%d] %s, %s, held by %s", id, se:section_name(),
+		obj and "online" or "offline", owner and owner:name() or "nobody"))
+
+	check(not string.find(se:section_name(), "_i%d+$"), "server section is the base: " .. se:section_name())
+	verify_record(function(k) return se:get_override(k) end, "server",
+		function(k) return se:is_state_override(k) end, function() return se:get_modifiers() end)
+
+	local offline = se:get_override("mw_ir_offline")
+	if obj then
+		check(obj:section() == se:section_name(), "section() is the base: " .. obj:section())
+		local inst = obj:instance_section()
+		check(inst == se:section_name() .. "_i" .. id, "instance_section() is the generated section: " .. inst)
+		check(near(ini_sys:r_float_ex(inst, "rpm"), RPM_FINAL),
+			"generated section reads rpm = " .. RPM_FINAL .. " (override 120, modifier +25%): " .. tostring(ini_sys:r_string_ex(inst, "rpm")))
+		check(ini_sys:r_float_ex(se:section_name(), "rpm") ~= RPM_FINAL, "base section keeps its own rpm")
+		check(ini_sys:r_string_ex(inst, MARK) == OVR[MARK] and not ini_sys:line_exist(se:section_name(), MARK),
+			"a new key is in the generated section only: " .. MARK .. " = " .. tostring(ini_sys:r_string_ex(inst, MARK)))
+		local e = obj:explain_stat("rpm")
+		check(e.base == "120" and near(tonumber(e.final) or 0, RPM_FINAL) and e.modified,
+			"explain_stat: base " .. tostring(e.base) .. ", final " .. tostring(e.final))
+		verify_record(function(k) return obj:get_override(k) end, "game",
+			function(k) return obj:is_state_override(k) end, function() return obj:get_modifiers() end)
+		check(not ini_sys:line_exist(inst, STATE_KEY), "the state value is not in the generated section")
+		if offline then
+			check(obj:get_override("mw_ir_offline") == offline, "offline edit reached the game side")
+		end
+	else
+		say("the gun is offline: only the server copy was checked")
+	end
+	finish("verify")
+end
+
+function npc_give()
+	local npc = level.get_target_obj and level.get_target_obj()
+	if not (npc and IsStalker(npc) and npc:alive()) then
+		say("aim at a living NPC first")
+		return
+	end
+	local w = gun()
+	if not w then return end
+	if not w:get_override(MARK) then
+		say("the gun in your hands is not marked; run prepare() first")
+		return
+	end
+	db.actor:transfer_item(w, npc)
+	say(string.format("gave the marked gun to %s. Walk away until they go offline (or change level), then verify()", npc:character_name()))
+end
+
+function offline_edit()
+	begin()
+	local se = find_marked()
+	if not check(se ~= nil, "marked gun found") then return finish("offline_edit") end
+	if level.object_by_id(se.id) then
+		say("the marked gun is online; move away from it first")
+		return
+	end
+	local stamp = tostring(math.floor(time_global() / 1000))
+	check(se:set_override("mw_ir_offline", stamp), "server-side set_override while offline")
+	check(se:get_override("mw_ir_offline") == stamp, "server copy holds it")
+	finish("offline_edit")
+	say("go back to the gun (or let it come online) and run verify()")
+end
+
+function cleanup()
+	local se = find_marked()
+	if not se then
+		say("no marked gun")
+		return
+	end
+	for k in pairs(se:get_overrides()) do se:clear_override(k) end
+	se:remove_modifier(MOD.source)
+	say(string.format("cleared gun [%d]; record is %d bytes", se.id, se:record_size()))
+end
+
+---------------------------------------------------------------------------
+-- snapshot() / compare(): every record in the game, before and after a save/load
+---------------------------------------------------------------------------
+
+local function path_of(name)
+	return getFS():update_path("$app_data_root$", "") .. "mw_ir_" .. name .. ".txt"
+end
+
+local function sorted_keys(t)
+	local keys = {}
+	for k in pairs(t) do keys[#keys + 1] = k end
+	table.sort(keys)
+	return keys
+end
+
+local function describe(se, size)
+	local out = { string.format("%d %s size=%d", se.id, se:section_name(), size) }
+	local ovr = se:get_overrides()
+	for _, k in ipairs(sorted_keys(ovr)) do
+		out[#out + 1] = string.format(" o %s=%s", k, ovr[k])
+	end
+	for _, m in ipairs(se:get_modifiers()) do
+		out[#out + 1] = string.format(" m %s %s %s %.6g", m.source, m.key, m.mode, m.value)
+	end
+	return table.concat(out, "\n")
+end
+
+function snapshot(name)
+	name = name or "a"
+	local lines, n = {}, 0
+	each_item(function(se, id, size)
+		if size > 1 then
+			lines[#lines + 1] = describe(se, size)
+			n = n + 1
+		end
+	end)
+	local f = io.open(path_of(name), "w")
+	if not f then
+		say("cannot write " .. path_of(name))
+		return
+	end
+	f:write(table.concat(lines, "\n"), "\n")
+	f:close()
+	say(string.format("%d non-empty records written to %s", n, path_of(name)))
+end
+
+local function read_snapshot(name)
+	local f = io.open(path_of(name), "r")
+	if not f then return end
+	local recs, cur = {}, nil
+	for line in f:lines() do
+		local id = line:match("^(%d+) ")
+		if id then
+			cur = id
+			recs[cur] = line
+		elseif cur then
+			recs[cur] = recs[cur] .. "\n" .. line
+		end
+	end
+	f:close()
+	return recs
+end
+
+function compare(a, b)
+	a, b = a or "a", b or "b"
+	begin()
+	local ra, rb = read_snapshot(a), read_snapshot(b)
+	if not (ra and rb) then
+		say("snapshot " .. (ra and b or a) .. " is missing")
+		return
+	end
+	for id, text in pairs(ra) do
+		if rb[id] ~= text then
+			check(false, "record " .. id .. " changed:\n" .. text .. "\n  became\n" .. tostring(rb[id]))
+		end
+	end
+	for id in pairs(rb) do
+		if not ra[id] then check(false, "record " .. id .. " is new:\n" .. rb[id]) end
+	end
+	check(fails == 0, string.format("%d records in %s, %d in %s", count(ra), a, count(rb), b))
+	finish("compare")
+end
+
+---------------------------------------------------------------------------
+-- mods(): stacked modifiers on the gun in your hands
+---------------------------------------------------------------------------
+
+local RPM_MIN, RPM_MAX = 30, 3000   -- configs\misc\stat_mods.ltx
+local SM = "mw_sm_test:"
+local SM_SOURCES = { "a", "b", "c", "clamp", "floor", "list", "miss", "def", "se" }
+
+local function approx(a, b)
+	return a ~= nil and b ~= nil and math.abs(a - b) <= math.max(0.001, math.abs(b) * 1e-5)
+end
+
+local function nums(s)
+	local t = {}
+	for x in string.gmatch(s or "", "[^,%s]+") do t[#t + 1] = tonumber(x) end
+	return t
+end
+
+local function sources_of(mods, prefix)
+	local t = {}
+	for _, m in ipairs(mods) do
+		if string.sub(m.source, 1, #prefix) == prefix then t[#t + 1] = m end
+	end
+	return t
+end
+
+function mods()
+	local w = gun()
+	if not w then return end
+	begin()
+	local se = alife_object(w:id())
+	local function sect_val(key)
+		local s = w:instance_section()
+		return ini_sys:line_exist(s, key) and ini_sys:r_string_ex(s, key) or nil
+	end
+	for _, s in ipairs(SM_SOURCES) do w:remove_modifier(SM .. s) end
+
+	local e0 = w:explain_stat("rpm")
+	local base = tonumber(e0.base)
+	if not check(base ~= nil, "explain_stat gives a numeric base rpm: " .. tostring(e0.base)) then
+		return finish("mods")
+	end
+	local function expect(e, flat, pct)
+		local p = math.max(e0.pct + pct, -0.9)
+		local v = (base + e0.flat + flat) * (1 + p)
+		return math.min(math.max(v, RPM_MIN), RPM_MAX)
+	end
+
+	-- Two percentages add: +10% and -5% make +5%, in either order
+	check(w:add_modifier(SM .. "b", "rpm", -0.05, "pct") and w:add_modifier(SM .. "a", "rpm", 0.1, "pct"), "add two pct modifiers")
+	local e = w:explain_stat("rpm")
+	check(approx(e.pct - e0.pct, 0.05) and approx(tonumber(e.final), expect(e0, 0, 0.05)),
+		"pct modifiers add: " .. base .. " -> " .. tostring(e.final))
+	check(approx(tonumber(sect_val("rpm")), tonumber(e.final)), "the generated section holds the final value: " .. tostring(sect_val("rpm")))
+	check(#sources_of(w:get_modifiers("rpm"), SM) == 2 and #sources_of(e.sources, SM) == 2, "get_modifiers and explain_stat list both")
+
+	-- A flat and a pct: (base + flat) x (1 + pct)
+	check(w:add_modifier(SM .. "c", "rpm", 50), "add a flat modifier (mode defaults to flat)")
+	e = w:explain_stat("rpm")
+	check(approx(tonumber(e.final), expect(e0, 50, 0.05)), "(base + 50) x 1.05 = " .. tostring(e.final))
+	check(w:add_modifier(SM .. "c", "rpm", 20, "flat") and #sources_of(w:get_modifiers("rpm"), SM .. "c") == 1 and
+		approx(tonumber(w:explain_stat("rpm").final), expect(e0, 20, 0.05)), "adding again with the same source and key replaces it")
+	check(not w:add_modifier(SM .. "x", "rpm", 1, "bogus"), "a bad mode is refused")
+
+	-- Several changes in a frame build the section once
+	w:instance_section()
+	local c0 = w:record_counters()
+	w:remove_modifier(SM .. "a")
+	w:remove_modifier(SM .. "b")
+	w:remove_modifier(SM .. "c", "rpm")
+	check(approx(tonumber(sect_val("rpm")), expect(e0, 0, 0)), "removing every source restores the value: " .. tostring(sect_val("rpm")))
+	check(w:record_counters().builds - c0.builds == 1, "three removals build the section once")
+
+	-- Clamp and pct floor
+	check(w:add_modifier(SM .. "clamp", "rpm", 100000), "add a huge flat modifier")
+	e = w:explain_stat("rpm")
+	check(e.clamped and approx(tonumber(e.final), RPM_MAX), "clamped to the limits table: " .. tostring(e.final))
+	w:remove_modifier(SM .. "clamp")
+	check(w:add_modifier(SM .. "floor", "rpm", -5, "pct"), "add a -500% modifier")
+	e = w:explain_stat("rpm")
+	check(approx(e.pct_used, -0.9) and approx(tonumber(e.final), expect(e0, 0, -5)), "the pct floor holds it at -90%: " .. tostring(e.final))
+	w:remove_modifier(SM .. "floor")
+
+	-- A list key changes every element
+	local hp = sect_val("hit_power")
+	local hp0 = nums(hp)
+	if #hp0 > 1 then
+		check(w:add_modifier(SM .. "list", "hit_power", 0.1, "pct"), "add a pct modifier to the list key hit_power")
+		local hp1 = nums(sect_val("hit_power"))
+		local ok = #hp1 == #hp0
+		for i = 1, #hp0 do ok = ok and approx(hp1[i], hp0[i] * 1.1) end
+		check(ok, "every element changes: " .. tostring(hp) .. " -> " .. tostring(sect_val("hit_power")))
+		w:remove_modifier(SM .. "list")
+		check(sect_val("hit_power") == hp or approx(nums(sect_val("hit_power"))[1], hp0[1]), "and comes back")
+	else
+		say("hit_power is not a list on this gun; list check skipped")
+	end
+
+	-- Missing keys: skipped without a default, the limits default with one
+	check(w:add_modifier(SM .. "miss", "mw_sm_nokey", 1), "add a modifier to a key the section lacks")
+	e = w:explain_stat("mw_sm_nokey")
+	check(not e.modified and e.error ~= nil and sect_val("mw_sm_nokey") == nil, "it is skipped: " .. tostring(e.error))
+	check(w:add_modifier(SM .. "def", "mw_sm_default", 2), "add a modifier to a key with a limits default")
+	e = w:explain_stat("mw_sm_default")
+	check(e.base_is_default and sect_val("mw_sm_default") == "7", "default 5 + 2 = " .. tostring(sect_val("mw_sm_default")))
+	w:remove_modifier(SM .. "miss")
+	w:remove_modifier(SM .. "def")
+
+	-- Through the server object
+	if se then
+		check(se:add_modifier(SM .. "se", "rpm", 0.2, "pct") and #sources_of(w:get_modifiers("rpm"), SM .. "se") == 1,
+			"server-side add_modifier on an online item reaches the game object")
+		check(#sources_of(se:get_modifiers(), SM .. "se") == 1 and approx(tonumber(se:explain_stat("rpm").final), expect(e0, 0, 0.2)),
+			"server object lists and explains it")
+		check(se:remove_modifier(SM .. "se") == 1, "server-side remove_modifier")
+	end
+
+	check(#sources_of(w:get_modifiers(), SM) == 0 and approx(tonumber(sect_val("rpm") or e0.final), tonumber(e0.final)), "clean up")
+	finish("mods")
+	say("mods: a ReloadConfig of the gun follows in the log ([reload config]) once it is idle")
+end
+
+---------------------------------------------------------------------------
+-- sources(): a script-registered source key (stat_mods.register_source_key) on the gun in your hands
+---------------------------------------------------------------------------
+
+local SRC_KEY = "mw_ir_parts"
+
+function sources()
+	local w = gun()
+	if not w then return end
+	begin()
+	local function sect_val(key)
+		local s = w:instance_section()
+		return ini_sys:line_exist(s, key) and ini_sys:r_string_ex(s, key) or nil
+	end
+	local function from_key(key)
+		return sources_of(w:get_modifiers(key), SRC_KEY .. ":")
+	end
+
+	check(stat_mods.register_source_key(SRC_KEY), "register_source_key(\"" .. SRC_KEY .. "\")")
+	check(stat_mods.register_source_key(SRC_KEY), "registering it again is harmless")
+	check(not stat_mods.register_source_key("bad key") and not stat_mods.register_source_key(""), "an unusable name is refused")
+	local listed = false
+	for _, k in ipairs(stat_mods.source_keys()) do listed = listed or k == SRC_KEY end
+	check(listed, "source_keys() lists it")
+
+	w:clear_override(SRC_KEY)
+	local e0 = w:explain_stat("rpm")
+	local base = tonumber(e0.base)
+	if not check(base ~= nil, "numeric base rpm: " .. tostring(e0.base)) then return finish("sources") end
+	local function expect(flat, pct)
+		local v = (base + e0.flat + flat) * (1 + math.max(e0.pct + pct, -0.9))
+		return math.min(math.max(v, RPM_MIN), RPM_MAX)
+	end
+
+	-- One section, as a state value: it still rebuilds the section
+	w:instance_section()
+	local c0 = w:record_counters()
+	check(w:set_override(SRC_KEY, "mw_ir_src_grip", false), "set " .. SRC_KEY .. " = mw_ir_src_grip as a state value")
+	check(#from_key("rpm") == 1 and from_key("rpm")[1].source == SRC_KEY .. ":mw_ir_src_grip", "the section contributes as " .. SRC_KEY .. ":mw_ir_src_grip")
+	check(approx(tonumber(sect_val("rpm")), expect(0, 0.1)), "grip rpm +10%: " .. tostring(sect_val("rpm")))
+	check(w:record_counters().builds == c0.builds + 1, "the state value rebuilt the section once")
+	check(not ini_sys:line_exist(w:instance_section(), SRC_KEY), "the key itself stays out of the section")
+
+	-- A list
+	check(w:set_override(SRC_KEY, "mw_ir_src_grip, mw_ir_src_mag", false), "set a list of two sections")
+	check(#from_key("rpm") == 2, "both contribute")
+	check(approx(tonumber(sect_val("rpm")), expect(10, 0.1)), "(base + 10) x 1.1 = " .. tostring(sect_val("rpm")))
+	local e = w:explain_stat("rpm")
+	check(#sources_of(e.sources, SRC_KEY .. ":") == 2, "explain_stat lists both")
+
+	-- Missing sections and sections without stat_mods add nothing
+	check(w:set_override(SRC_KEY, "mw_ir_src_grip, mw_ir_src_missing, mw_ir_src_plain", false), "a list with a missing and a plain section")
+	check(#from_key("rpm") == 1 and approx(tonumber(sect_val("rpm")), expect(0, 0.1)), "only the grip contributes: " .. tostring(sect_val("rpm")))
+
+	-- The server object sees the same
+	local se = alife_object(w:id())
+	if se then
+		check(#sources_of(se:get_modifiers("rpm"), SRC_KEY .. ":") == 1, "server object lists the contribution")
+	end
+
+	-- Clearing the key restores the value
+	check(w:clear_override(SRC_KEY), "clear " .. SRC_KEY)
+	check(#from_key("rpm") == 0 and approx(tonumber(sect_val("rpm") or e0.final), tonumber(e0.final)), "the value is back: " .. tostring(sect_val("rpm") or e0.final))
+	finish("sources")
+end
+
+-- Two AK-74s with the test upgrades installed in opposite orders (mod_system_mw_stat_mods_test.ltx)
+local UPGRADES = { "up_firsta_ak74", "up_secona_ak74" }
+
+local function upgrade_guns()
+	local guns = {}
+	db.actor:iterate_inventory(function(_, item)
+		if item:section() == "wpn_ak74" then guns[#guns + 1] = item end
+	end)
+	table.sort(guns, function(a, b) return a:id() < b:id() end)
+	return guns
+end
+
+function mods_spawn()
+	for _ = 1, 2 do alife_create_item("wpn_ak74", db.actor) end
+	say("two wpn_ak74 put in your backpack; run mods_upgrades()")
+end
+
+function mods_upgrades()
+	begin()
+	local guns = upgrade_guns()
+	if not check(#guns >= 2, "two wpn_ak74 in your inventory (mods_spawn())") then return finish("mods_upgrades") end
+	local finals = {}
+	for i = 1, 2 do
+		local w = guns[#guns - 2 + i]
+		local order = i == 1 and { UPGRADES[1], UPGRADES[2] } or { UPGRADES[2], UPGRADES[1] }
+		local fresh = not w:has_upgrade(UPGRADES[1]) and not w:has_upgrade(UPGRADES[2])
+		for _, u in ipairs(order) do
+			if not w:has_upgrade(u) then
+				-- Anomaly refuses upgrades away from a mechanic unless forced, as ui_workshop does
+				inventory_upgrades.force_upgrade = true
+				local ok = w:install_upgrade(u)
+				inventory_upgrades.force_upgrade = false
+				check(ok, string.format("[%d] install %s", w:id(), u))
+			end
+		end
+		local e = w:explain_stat("rpm")
+		local ups = sources_of(e.sources, "upgrade:")
+		check(#ups == 2, string.format("[%d] %d upgrade contributions", w:id(), #ups))
+		local expected = tonumber(e.base) * 1.05
+		check(approx(tonumber(e.final), expected), string.format("[%d] rpm %s x 1.05 = %s (%s)", w:id(), e.base, tostring(e.final),
+			fresh and "installed now" or "after a reload"))
+		local inst = w:instance_section()
+		check(approx(ini_sys:r_float_ex(inst, "rpm"), expected), string.format("[%d] [%s] holds it", w:id(), inst))
+		finals[i] = e.final
+	end
+	check(finals[1] == finals[2], "both install orders give the same rpm: " .. tostring(finals[1]) .. ", " .. tostring(finals[2]))
+	finish("mods_upgrades")
+end
+
+-- A modifier on the worn outfit; the second run (after a save/load) checks it survived
+function mods_outfit()
+	begin()
+	local o = db.actor:item_in_slot(7)
+	if not check(o ~= nil, "wearing an outfit") then return finish("mods_outfit") end
+	local had = has_mod(o:get_modifiers("burn_protection"), "mw_ir:outfit", "burn_protection", "pct", 0.1)
+	if not had then
+		check(o:add_modifier("mw_ir:outfit", "burn_protection", 0.1, "pct"), "add burn_protection +10% to " .. o:section())
+	end
+	local e = o:explain_stat("burn_protection")
+	local inst = o:instance_section()
+	check(e.modified and approx(ini_sys:r_float_ex(inst, "burn_protection"), tonumber(e.final)),
+		string.format("[%s] burn_protection %s -> %s%s", inst, tostring(e.base), tostring(e.final), e.clamped and " (clamped)" or ""))
+	finish("mods_outfit")
+	say(had and "the outfit modifier survived; run_string mw_ir.mods_outfit_clear() removes it"
+		or "save, load and run mods_outfit() again")
+end
+
+function mods_outfit_clear()
+	local o = db.actor:item_in_slot(7)
+	say(o and string.format("removed %d", o:remove_modifier("mw_ir:outfit")) or "no outfit")
+end

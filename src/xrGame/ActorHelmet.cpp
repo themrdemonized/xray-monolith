@@ -9,6 +9,7 @@
 #include "Inventory.h"
 #include "Torch.h"
 #include "BoneProtections.h"
+#include "UIGameCustom.h"
 #include "../Include/xrRender/Kinematics.h"
 //#include "CustomOutfit.h"
 
@@ -75,6 +76,31 @@ void CHelmet::ReloadBonesProtection()
 
 	if (parent && parent->Visual() && m_BonesProtectionSect.size())
 		m_boneProtection->reload(m_BonesProtectionSect, smart_cast<IKinematics*>(parent->Visual()));
+}
+
+// Load from the generated section again, then replay the upgrades as net_Spawn does. Condition is not a config
+// value and stays.
+void CHelmet::instance_rebuild()
+{
+	const shared_str section = config_section(); // Load reassigns the member config_section() returns
+	const bool visible = getVisible();           // CObject::Load hides the object
+
+	m_fireWoundParam1 = std::nullopt; // Load sets them only when the section has them
+	m_fireWoundParam2 = std::nullopt;
+	Load(section.c_str());
+	setVisible(visible);
+	ReloadBonesProtection(); // before the upgrades: bones_koeff_protection_add adds to it
+	{
+		const Upgrades_type upgrades = m_upgrades;
+		net_Spawn_install_upgrades(upgrades);
+	}
+
+	if (m_pInventory)
+		m_pInventory->CalcTotalWeight();
+	if (CurrentGameUI())
+		CurrentGameUI()->UpdateActorMenu();
+	Msg("* [instance rebuild] %s [%u] from [%s]", cName().c_str(), ID(), section.c_str());
+	instance_rebuilt_notify();
 }
 
 BOOL CHelmet::net_Spawn(CSE_Abstract* DC)

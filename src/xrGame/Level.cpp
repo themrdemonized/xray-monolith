@@ -1010,6 +1010,15 @@ void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
 
+	// Free dynamic config sections replaced or removed last frame; no config read is in progress here
+	pSettings->dynamic_sections_collect();
+	// Weapons whose config overrides changed rebuild once they are idle or hidden
+	extern void weapon_reload_config_queue_update();
+	weapon_reload_config_queue_update();
+	// Outfits and helmets whose config overrides changed
+	extern void item_rebuild_queue_update();
+	item_rebuild_queue_update();
+
 #ifdef DEBUG_MEMORY_MANAGER
     debug_memory_guard __guard__;
 #endif

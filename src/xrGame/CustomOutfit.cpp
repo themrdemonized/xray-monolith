@@ -13,6 +13,7 @@
 #include "game_cl_base.h"
 #include "Level.h"
 #include "BoneProtections.h"
+#include "UIGameCustom.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "player_hud.h"
 #include "ActorHelmet.h"
@@ -122,6 +123,79 @@ void CCustomOutfit::Load(LPCSTR section)
 
 	// Added by Axel, to enable optional condition use on any item
 	m_flags.set(FUsingCondition, READ_IF_EXISTS(pSettings, r_bool, section, "use_condition", TRUE));
+}
+
+// Load from the generated section again, then replay the upgrades as net_Spawn does. Condition is not a config
+// value and stays. On the actor's worn outfit, also refreshes what the actor takes from it.
+void CCustomOutfit::instance_rebuild()
+{
+	const shared_str section = config_section(); // Load reassigns the member config_section() returns
+	const bool visible = getVisible();           // CObject::Load hides the object
+	const shared_str old_visual = m_ActorVisual;
+
+	m_fireWoundParam1 = std::nullopt; // Load sets them only when the section has them
+	m_fireWoundParam2 = std::nullopt;
+	Load(section.c_str());
+	setVisible(visible);
+
+	CActor* actor = smart_cast<CActor*>(H_Parent());
+	const bool worn = actor && m_pInventory && m_pInventory->ItemFromSlot(OUTFIT_SLOT) == this;
+
+	// The skin first: bone protection is set up on the actor's model
+	if (worn && m_ActorVisual != old_visual)
+	{
+		if (m_ActorVisual.size())
+			ApplySkinModel(actor, true, false);
+		else if (actor->GetDefaultVisualOutfit().size())
+			actor->ChangeVisual(actor->GetDefaultVisualOutfit());
+	}
+	ReloadBonesProtection(); // before the upgrades: bones_koeff_protection_add adds to it
+	{
+		const Upgrades_type upgrades = m_upgrades;
+		net_Spawn_install_upgrades(upgrades);
+	}
+
+	string512 moved = "";
+	if (worn)
+	{
+		// What equipping an outfit with these values would refuse goes to the backpack
+		auto to_ruck = [&](PIItem item)
+		{
+			if (!m_pInventory->Ruck(item, false))
+				return;
+			if (CurrentGameUI())
+				CurrentGameUI()->OnInventoryAction(item, GE_OWNERSHIP_TAKE);
+			xr_strcat(moved, moved[0] ? ", " : "; moved to the backpack: ");
+			xr_strcat(moved, item->object().cName().c_str());
+		};
+		PIItem helmet = m_pInventory->ItemFromSlot(HELMET_SLOT);
+		if (helmet && !bIsHelmetAvaliable)
+			to_ruck(helmet);
+		PIItem backpack = m_pInventory->ItemFromSlot(BACKPACK_SLOT);
+		if (backpack && !bIsBackpackAvaliable)
+			to_ruck(backpack);
+		// Artefacts past the new belt width, last first
+		const u32 width = m_pInventory->BeltWidth();
+		while (m_pInventory->m_belt.size() > width)
+		{
+			const u32 before = m_pInventory->m_belt.size();
+			to_ruck(m_pInventory->m_belt.back());
+			if (m_pInventory->m_belt.size() == before)
+				break; // the backpack refused it; leave the rest
+		}
+	}
+
+	if (m_pInventory)
+		m_pInventory->CalcTotalWeight();
+	if (CurrentGameUI())
+	{
+		// The belt cell count and the helmet and backpack covers follow the new values
+		if (worn)
+			CurrentGameUI()->OnInventoryAction(this, GE_OWNERSHIP_TAKE);
+		CurrentGameUI()->UpdateActorMenu();
+	}
+	Msg("* [instance rebuild] %s [%u] from [%s]%s", cName().c_str(), ID(), section.c_str(), moved);
+	instance_rebuilt_notify();
 }
 
 void CCustomOutfit::ReloadBonesProtection()

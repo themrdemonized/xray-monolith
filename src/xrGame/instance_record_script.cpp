@@ -1,0 +1,459 @@
+////////////////////////////////////////////////////////////////////////////
+//	Module 		: instance_record_script.cpp
+//	Description : Script access to an item's instance record
+////////////////////////////////////////////////////////////////////////////
+
+#include "pch_script.h"
+#include "instance_record_script.h"
+#include "../xrServerEntities/InstanceRecord.h"
+#include "../xrServerEntities/xrServer_Objects_ALife_Items.h"
+#include "script_game_object.h"
+#include "inventory_item.h"
+#include "GameObject.h"
+#include "Level.h"
+#include "ai_space.h"
+#include "script_engine.h"
+#include "stat_mods.h"
+
+namespace
+{
+
+	CInventoryItem* game_item(CScriptGameObject* self)
+	{
+		CInventoryItem* item = self ? smart_cast<CInventoryItem*>(&self->object()) : nullptr;
+		if (!item)
+			Msg("! [instance record] %s is not an inventory item", self ? self->object().cName().c_str() : "nil");
+		return item;
+	}
+
+	// The game object of a server item, while it has one; edits must go through it
+	CInventoryItem* online_item(CSE_ALifeInventoryItem* se)
+	{
+		if (!g_pGameLevel || !se)
+			return nullptr;
+		CObject* O = Level().Objects.net_Find(se->base()->ID);
+		return O ? smart_cast<CInventoryItem*>(O) : nullptr;
+	}
+
+	// Override value from a script value: strings, numbers and booleans; nil means clear
+	enum EValue { eInvalid, eClear, eSet };
+	EValue script_value(const ::luabind::object& v, xr_string& out)
+	{
+		if (!v.is_valid())
+			return eClear;
+		switch (v.type())
+		{
+		case LUA_TNIL: return eClear;
+		case LUA_TSTRING: out = ::luabind::object_cast<LPCSTR>(v); return eSet;
+		case LUA_TBOOLEAN: out = ::luabind::object_cast<bool>(v) ? "true" : "false"; return eSet;
+		case LUA_TNUMBER:
+			{
+				const double d = ::luabind::object_cast<double>(v);
+				string64 buf;
+				if (d == floor(d) && _abs(d) < 1e15)
+					xr_sprintf(buf, "%.0f", d);
+				else
+					xr_sprintf(buf, "%.9g", d);
+				out = buf;
+				return eSet;
+			}
+		default:
+			Msg("! [instance record] an override value must be a string, number, boolean or nil");
+			return eInvalid;
+		}
+	}
+
+	// Applies an edit to a copy of the game-side record and sends it on success
+	// defer: a state value edit; the item sends it later unless the config changed too
+	template <typename F>
+	bool edit_game(CInventoryItem* item, F&& edit, bool defer = false)
+	{
+		CSE_InstanceRecord record = item->instance_record();
+		if (!edit(record))
+			return false;
+		return item->set_instance_record(record, defer);
+	}
+
+	// Server-side edit: through the game object while there is one, else on the server copy
+	template <typename F>
+	bool edit_server(CSE_ALifeInventoryItem* se, F&& edit, bool defer = false)
+	{
+		if (!se)
+			return false;
+		if (CInventoryItem* item = online_item(se))
+			return edit_game(item, edit, defer);
+		if (se->m_instance.is_opaque())
+		{
+			Msg("! [instance record] [%u] has a record from a newer build; it is read-only", se->base()->ID);
+			return false;
+		}
+		return edit(se->m_instance);
+	}
+
+	// Reads: the game-side copy is the current one while the item is online
+	const CSE_InstanceRecord& server_view(CSE_ALifeInventoryItem* se)
+	{
+		if (CInventoryItem* item = online_item(se))
+			return item->instance_record();
+		return se->m_instance;
+	}
+
+	// nullptr reaches Lua as nil (lua_pushstring). Never return an empty luabind::object:
+	// copying one on the way out dereferences a missing reference.
+	LPCSTR get_override(const CSE_InstanceRecord& r, LPCSTR key)
+	{
+		return key ? r.get_override(key) : nullptr;
+	}
+
+	// filter: nullptr = both kinds, "config" or "state"
+	::luabind::object get_overrides(lua_State* L, const CSE_InstanceRecord& r, LPCSTR filter = nullptr)
+	{
+		const bool want_state = filter && !xr_strcmp(filter, "state");
+		const bool want_config = filter && !xr_strcmp(filter, "config");
+		if (filter && !want_state && !want_config)
+			Msg("! [instance record] get_overrides filter must be \"config\" or \"state\", not \"%s\"", filter);
+		::luabind::object t = ::luabind::newtable(L);
+		for (const SInstanceProp& p : r.overrides)
+			if ((!want_state && !want_config) || want_state == p.is_state_value())
+				t[p.key.c_str()] = p.value.c_str();
+		return t;
+	}
+
+	bool set_override(CSE_InstanceRecord& r, LPCSTR key, const ::luabind::object& value, bool state = false)
+	{
+		if (!key || !*key)
+			return false;
+		xr_string s;
+		switch (script_value(value, s))
+		{
+		case eClear: return r.clear_override(key);
+		case eSet: return r.set_override(key, s.c_str(), state);
+		default: return false;
+		}
+	}
+
+	// ---- Stacked modifiers --------------------------------------------
+
+	// "flat" or "pct"; anything else is refused with a log line
+	bool modifier_mode(LPCSTR mode, u8& out)
+	{
+		if (!mode || !xr_strcmp(mode, "flat"))
+			out = SInstanceModifier::FLAT;
+		else if (!xr_strcmp(mode, "pct"))
+			out = SInstanceModifier::PCT;
+		else
+		{
+			Msg("! [stat mods] modifier mode must be \"flat\" or \"pct\", not \"%s\"", mode);
+			return false;
+		}
+		return true;
+	}
+
+	LPCSTR mode_name(u8 mode)
+	{
+		return mode == SInstanceModifier::PCT ? "pct" : "flat";
+	}
+
+	::luabind::object contribution(lua_State* L, const stat_mods::SContribution& c)
+	{
+		::luabind::object m = ::luabind::newtable(L);
+		m["source"] = c.source.c_str();
+		m["key"] = c.key.c_str();
+		m["mode"] = mode_name(c.mode);
+		m["value"] = c.value;
+		return m;
+	}
+
+	// Every contribution, upgrades included: {{source, key, mode, value}, ...}
+	::luabind::object get_modifiers(lua_State* L, LPCSTR section, const CSE_InstanceRecord& r, const xr_vector<shared_str>& upgrades,
+	                               LPCSTR key)
+	{
+		stat_mods::Contributions all;
+		stat_mods::collect(section, r, &upgrades, all);
+		::luabind::object t = ::luabind::newtable(L);
+		int i = 1;
+		for (const stat_mods::SContribution& c : all)
+			if (!key || !xr_strcmp(c.key, key))
+				t[i++] = contribution(L, c);
+		return t;
+	}
+
+	// {base, flat, pct, pct_used, clamped, final, modified, error, sources = {...}}
+	::luabind::object explain_stat(lua_State* L, LPCSTR section, const CSE_InstanceRecord& r, const xr_vector<shared_str>& upgrades,
+	                               LPCSTR key)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		if (!key || !*key)
+			return t;
+		stat_mods::SExplain e;
+		stat_mods::explain(section, r, &upgrades, key, e);
+		t["base"] = e.base.c_str();
+		t["base_is_default"] = e.base_is_default;
+		t["flat"] = e.flat;
+		t["pct"] = e.pct;
+		t["pct_used"] = e.pct_used;
+		t["clamped"] = e.clamped;
+		t["final"] = e.final_value.c_str();
+		t["modified"] = e.modified;
+		if (!e.error.empty())
+			t["error"] = e.error.c_str();
+		::luabind::object sources = ::luabind::newtable(L);
+		int i = 1;
+		for (const stat_mods::SContribution& c : e.sources)
+			sources[i++] = contribution(L, c);
+		t["sources"] = sources;
+		return t;
+	}
+
+	// The upgrades a server item has: the game object's list while it is online
+	xr_vector<shared_str> server_upgrades(CSE_ALifeInventoryItem* se);
+}
+
+namespace instance_record_script
+{
+	// ---- game object ----------------------------------------------------
+
+	LPCSTR go_instance_section(CScriptGameObject* self)
+	{
+		CInventoryItem* item = self ? smart_cast<CInventoryItem*>(&self->object()) : nullptr;
+		if (item)
+			return item->config_section().c_str();
+		return self ? self->object().cNameSect().c_str() : "";
+	}
+
+	LPCSTR go_get_override(CScriptGameObject* self, LPCSTR key)
+	{
+		CInventoryItem* item = game_item(self);
+		return item ? get_override(item->instance_record(), key) : nullptr;
+	}
+
+	// reload = false stores a state value. Clearing a state value needs no section either, so it is
+	// deferred like setting one.
+	bool go_set_override_reload(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value, bool reload)
+	{
+		CInventoryItem* item = game_item(self);
+		const bool defer = !reload || (item && key && item->instance_record().is_state_override(key));
+		return item && edit_game(item, [&](CSE_InstanceRecord& r) { return set_override(r, key, value, !reload); }, defer);
+	}
+
+	bool go_set_override(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value)
+	{
+		return go_set_override_reload(self, key, value, true);
+	}
+
+	bool go_clear_override(CScriptGameObject* self, LPCSTR key)
+	{
+		CInventoryItem* item = game_item(self);
+		const bool defer = item && key && item->instance_record().is_state_override(key);
+		return item && key && edit_game(item, [&](CSE_InstanceRecord& r) { return r.clear_override(key); }, defer);
+	}
+
+	bool go_is_state_override(CScriptGameObject* self, LPCSTR key)
+	{
+		CInventoryItem* item = game_item(self);
+		return item && key && item->instance_record().is_state_override(key);
+	}
+
+	::luabind::object go_get_overrides(lua_State* L, CScriptGameObject* self)
+	{
+		CInventoryItem* item = game_item(self);
+		return item ? get_overrides(L, item->instance_record()) : ::luabind::newtable(L);
+	}
+
+	::luabind::object go_get_overrides_filter(lua_State* L, CScriptGameObject* self, LPCSTR filter)
+	{
+		CInventoryItem* item = game_item(self);
+		return item ? get_overrides(L, item->instance_record(), filter) : ::luabind::newtable(L);
+	}
+
+	// Test counters, for every item: records sent to the server copy and sections built at runtime
+	::luabind::object go_record_counters(lua_State* L, CScriptGameObject* self)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		t["sends"] = CInventoryItem::s_instance_sends;
+		t["builds"] = CInventoryItem::s_instance_builds;
+		return t;
+	}
+
+	u32 go_record_size(CScriptGameObject* self)
+	{
+		CInventoryItem* item = game_item(self);
+		return item ? item->instance_record().byte_size() : 0;
+	}
+
+	bool go_add_modifier_mode(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode)
+	{
+		CInventoryItem* item = game_item(self);
+		u8 m;
+		return item && modifier_mode(mode, m) &&
+			edit_game(item, [&](CSE_InstanceRecord& r) { return r.add_modifier(source, key, value, m); });
+	}
+
+	bool go_add_modifier(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value)
+	{
+		return go_add_modifier_mode(self, source, key, value, nullptr);
+	}
+
+	u32 go_remove_modifier_key(CScriptGameObject* self, LPCSTR source, LPCSTR key)
+	{
+		CInventoryItem* item = game_item(self);
+		u32 n = 0;
+		if (item)
+			edit_game(item, [&](CSE_InstanceRecord& r) { n = r.remove_modifier(source, key); return n != 0; });
+		return n;
+	}
+
+	u32 go_remove_modifier(CScriptGameObject* self, LPCSTR source)
+	{
+		return go_remove_modifier_key(self, source, nullptr);
+	}
+
+	::luabind::object go_get_modifiers_key(lua_State* L, CScriptGameObject* self, LPCSTR key)
+	{
+		CInventoryItem* item = game_item(self);
+		return item ? get_modifiers(L, item->object().cNameSect().c_str(), item->instance_record(), item->get_upgrades(), key) : ::luabind::newtable(L);
+	}
+
+	::luabind::object go_get_modifiers(lua_State* L, CScriptGameObject* self)
+	{
+		return go_get_modifiers_key(L, self, nullptr);
+	}
+
+	::luabind::object go_explain_stat(lua_State* L, CScriptGameObject* self, LPCSTR key)
+	{
+		CInventoryItem* item = game_item(self);
+		return item ? explain_stat(L, item->object().cNameSect().c_str(), item->instance_record(), item->get_upgrades(), key)
+		            : ::luabind::newtable(L);
+	}
+
+	// ---- server item ----------------------------------------------------
+
+	LPCSTR se_get_override(CSE_ALifeInventoryItem* self, LPCSTR key)
+	{
+		return self ? get_override(server_view(self), key) : nullptr;
+	}
+
+	bool se_set_override_reload(CSE_ALifeInventoryItem* self, LPCSTR key, const ::luabind::object& value, bool reload)
+	{
+		const bool defer = !reload || (self && key && server_view(self).is_state_override(key));
+		return edit_server(self, [&](CSE_InstanceRecord& r) { return set_override(r, key, value, !reload); }, defer);
+	}
+
+	bool se_set_override(CSE_ALifeInventoryItem* self, LPCSTR key, const ::luabind::object& value)
+	{
+		return se_set_override_reload(self, key, value, true);
+	}
+
+	bool se_clear_override(CSE_ALifeInventoryItem* self, LPCSTR key)
+	{
+		const bool defer = self && key && server_view(self).is_state_override(key);
+		return key && edit_server(self, [&](CSE_InstanceRecord& r) { return r.clear_override(key); }, defer);
+	}
+
+	bool se_is_state_override(CSE_ALifeInventoryItem* self, LPCSTR key)
+	{
+		return self && key && server_view(self).is_state_override(key);
+	}
+
+	::luabind::object se_get_overrides(lua_State* L, CSE_ALifeInventoryItem* self)
+	{
+		return self ? get_overrides(L, server_view(self)) : ::luabind::newtable(L);
+	}
+
+	::luabind::object se_get_overrides_filter(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR filter)
+	{
+		return self ? get_overrides(L, server_view(self), filter) : ::luabind::newtable(L);
+	}
+
+	u32 se_record_size(CSE_ALifeInventoryItem* self)
+	{
+		return self ? server_view(self).byte_size() : 0;
+	}
+
+	bool se_add_modifier_mode(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode)
+	{
+		u8 m;
+		return modifier_mode(mode, m) && edit_server(self, [&](CSE_InstanceRecord& r) { return r.add_modifier(source, key, value, m); });
+	}
+
+	bool se_add_modifier(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value)
+	{
+		return se_add_modifier_mode(self, source, key, value, nullptr);
+	}
+
+	u32 se_remove_modifier_key(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key)
+	{
+		u32 n = 0;
+		edit_server(self, [&](CSE_InstanceRecord& r) { n = r.remove_modifier(source, key); return n != 0; });
+		return n;
+	}
+
+	u32 se_remove_modifier(CSE_ALifeInventoryItem* self, LPCSTR source)
+	{
+		return se_remove_modifier_key(self, source, nullptr);
+	}
+
+	::luabind::object se_get_modifiers_key(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key)
+	{
+		return self ? get_modifiers(L, self->base()->s_name.c_str(), server_view(self), server_upgrades(self), key) : ::luabind::newtable(L);
+	}
+
+	::luabind::object se_get_modifiers(lua_State* L, CSE_ALifeInventoryItem* self)
+	{
+		return se_get_modifiers_key(L, self, nullptr);
+	}
+
+	::luabind::object se_explain_stat(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key)
+	{
+		return self ? explain_stat(L, self->base()->s_name.c_str(), server_view(self), server_upgrades(self), key)
+		            : ::luabind::newtable(L);
+	}
+}
+
+namespace
+{
+	xr_vector<shared_str> server_upgrades(CSE_ALifeInventoryItem* se)
+	{
+		if (CInventoryItem* item = online_item(se))
+			return item->get_upgrades();
+		return se->m_upgrades;
+	}
+}
+
+namespace instance_record_script
+{
+	bool register_source_key(LPCSTR key)
+	{
+		const u32 before = u32(stat_mods::source_keys().size());
+		if (!stat_mods::register_source_key(key))
+			return false;
+		if (stat_mods::source_keys().size() == before || !g_pGameLevel)
+			return true;
+
+		// Registered late, with items already online: rebuild those that have the key, so their
+		// sections pick up its modifiers now instead of on their next spawn
+		const shared_str k = key;
+		u32 refreshed = 0;
+		for (u32 i = 0, n = Level().Objects.o_count(); i < n; ++i)
+		{
+			CInventoryItem* item = smart_cast<CInventoryItem*>(Level().Objects.o_get_by_iterator(i));
+			if (item && stat_mods::source_key_value(item->object().cNameSect().c_str(), item->instance_record(), k))
+			{
+				item->instance_config_refresh();
+				++refreshed;
+			}
+		}
+		if (refreshed)
+			Msg("* [stat mods] source key '%s' registered late; %u online items rebuild", key, refreshed);
+		return true;
+	}
+
+	::luabind::object source_keys(lua_State* L)
+	{
+		::luabind::object t = ::luabind::newtable(L);
+		int i = 1;
+		for (const shared_str& k : stat_mods::source_keys())
+			t[i++] = k.c_str();
+		return t;
+	}
+}
