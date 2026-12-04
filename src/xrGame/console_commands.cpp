@@ -176,7 +176,7 @@ extern BOOL g_freelook_while_reloading;
 extern BOOL useSeparateUBGLKeybind;
 extern int ps_hud_ik_compensation;
 extern float ps_hud_ik_tolerance;
-extern float ps_hud_ik_tolerance_threshold;
+extern float ps_hud_ik_tolerance_offset;
 extern int g_nearwall;
 extern int g_nearwall_trace;
 extern BOOL drawPickupItemNames;
@@ -2589,7 +2589,7 @@ void CCC_RegisterCommands()
 	CMD3(CCC_Mask, "hud_draw", &psHUD_Flags, HUD_DRAW);
 	CMD4(CCC_Integer, "hud_ik_compensation", &ps_hud_ik_compensation, 0, 1);
 	CMD4(CCC_Float, "hud_ik_tolerance", &ps_hud_ik_tolerance, 0.f, 10.f);
-	CMD4(CCC_Float, "hud_ik_tolerance_threshold", &ps_hud_ik_tolerance_threshold, 0.f, 1.f);
+	CMD4(CCC_Float, "hud_ik_tolerance_offset", &ps_hud_ik_tolerance_offset, 0.f, 1.f);
 
 	// hud
 	psHUD_Flags.set(HUD_CROSSHAIR, true);

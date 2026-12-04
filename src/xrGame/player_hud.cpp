@@ -17,7 +17,7 @@ extern int g_nearwall;
 
 int ps_hud_ik_compensation = 0;
 float ps_hud_ik_tolerance = .2f;
-float ps_hud_ik_tolerance_threshold = .02f;
+float ps_hud_ik_tolerance_offset = .01f;
 
 player_hud* g_player_hud = NULL;
 Fvector _ancor_pos;
@@ -1200,9 +1200,9 @@ void player_hud::solve_hand_ik(int arm)
 		if (distance < EPS_S)
 			return;
 		direction.div(distance);
-		if (ps_hud_ik_tolerance > 0.f && distance + ps_hud_ik_tolerance_threshold > upper + lower)
+		if (ps_hud_ik_tolerance > 0.f && distance + ps_hud_ik_tolerance_offset > upper + lower)
 		{
-			const float reach = _max(upper + lower - ps_hud_ik_tolerance_threshold, _abs(upper - lower) + EPS_S);
+			const float reach = _max(upper + lower - ps_hud_ik_tolerance_offset, _abs(upper - lower) + EPS_S);
 			const float shift = _min(distance - reach, ps_hud_ik_tolerance);
 			shoulder.mad(direction, shift);
 			if (animation_pole_valid)
