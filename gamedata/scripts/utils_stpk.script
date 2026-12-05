@@ -1770,7 +1770,8 @@ end
 -- cse_alife_custom_zone_properties
 function parse_cse_alife_custom_zone_properties_packet(ret,stpk)
 	ret.max_power = stpk:r_float()
-	ret.owner_id = stpk:r_s32()
+	local owner_id = stpk:r_u32()
+	ret.owner_id = owner_id == 4294967295 and -1 or owner_id
 	ret.enabled_time = stpk:r_s32()
 	ret.disabled_time = stpk:r_s32()
 	ret.start_time_shift = stpk:r_s32()
@@ -1778,7 +1779,7 @@ end
 
 function fill_cse_alife_custom_zone_properties_packet(ret,stpk)
 	stpk:w_float(ret.max_power)
-	stpk:w_s32(ret.owner_id)
+	stpk:w_u32(ret.owner_id == -1 and 4294967295 or ret.owner_id)
 	stpk:w_s32(ret.enabled_time)
 	stpk:w_s32(ret.disabled_time)
 	stpk:w_s32(ret.start_time_shift)
