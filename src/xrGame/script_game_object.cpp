@@ -713,7 +713,10 @@ void CScriptGameObject::set_bone_visible(u16 bone_id, bool bVisibility, bool bRe
 		CCharacterPhysicsSupport* phys = holder->character_physics_support();
 
 		if (phys)
-			phys->RecreateSkeleton();
+		{
+			// Rebuilding the physics shell resets its ragdoll pose and can make the model jump
+			// phys->RecreateSkeleton();
+		}
 		else if (holder->m_pPhysicsShell && holder->m_pPhysicsShell->isActive())
 		{
 			// CPhysicObject needs spawn data to recreate its shell; preserve it here.
