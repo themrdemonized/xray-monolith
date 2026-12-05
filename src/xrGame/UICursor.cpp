@@ -7,6 +7,8 @@
 
 #define C_DEFAULT	D3DCOLOR_XRGB(0xff,0xff,0xff)
 
+extern float g_ui_cursor_scale;
+
 CUICursor::CUICursor()
 	: m_static(NULL), m_b_use_win_cursor(false), m_tex_sized(false)
 {
@@ -93,6 +95,10 @@ void CUICursor::OnRender()
 		}
 	}
 
+	Fvector2 sz;
+	sz.set(40.0f * g_ui_cursor_scale, 40.0f * g_ui_cursor_scale);
+	sz.x *= UI().get_current_kx();
+	m_static->SetWndSize(sz);
 	m_static->SetWndPos(vPos);
 	m_static->Update();
 	m_static->Draw();
