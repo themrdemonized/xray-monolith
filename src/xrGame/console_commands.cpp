@@ -124,6 +124,7 @@ extern float g_smart_cover_animation_speed_factor;
 extern BOOL g_ai_use_old_vision;
 float g_aim_predict_time = 0.40f;
 float g_head_bob_factor = 1.00f;
+float g_ui_cursor_scale = 1.00f;
 float streff;
 
 extern BOOL g_ai_die_in_anomaly; //Alundaio
@@ -3169,6 +3170,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Float, "ai_aim_predict_time", &g_aim_predict_time, 0.f, 10.f);
 
 	CMD4(CCC_Float, "head_bob_factor", &g_head_bob_factor, 0.f, 2.f);
+	CMD4(CCC_Float, "ui_cursor_scale", &g_ui_cursor_scale, 0.1f, 3.f);
 
 	CMD3(CCC_Mask, "weapon_sway", &psDeviceFlags2, rsAimSway);
 
