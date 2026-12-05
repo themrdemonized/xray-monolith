@@ -2693,18 +2693,12 @@ void CActor::UpdateArtefactsOnBeltAndOutfit()
 	PROF_EVENT(PROF_CAT(GameLogic));
 	static float update_time = 0;
 
-	float f_update_time = 0;
-
+	update_time += conditions().fdelta_time();
 	if (update_time < ARTEFACTS_UPDATE_TIME)
-	{
-		update_time += conditions().fdelta_time();
 		return;
-	}
-	else
-	{
-		f_update_time = update_time;
-		update_time = 0.0f;
-	}
+
+	const float f_update_time = update_time;
+	update_time = 0.0f;
 
 	for (TIItemContainer::iterator it = inventory().m_belt.begin();
 	     inventory().m_belt.end() != it; ++it)

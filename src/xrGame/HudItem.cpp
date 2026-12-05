@@ -963,9 +963,18 @@ attachable_hud_item* CHudItem::HudItemData()
 		m_attachable = xr_new<attachable_hud_item>(g_player_hud);
 		m_attachable->m_parent_hud_item = this;
 		m_attachable->load(hud_sect);
+		on_hud_item_data_loaded();
 	}
 
 	return m_attachable;
+}
+
+attachable_hud_item* CHudItem::HudItemDataIfActor()
+{
+	if (!m_attachable && !ParentIsActor())
+		return nullptr;
+
+	return HudItemData();
 }
 
 bool CHudItem::IsAttachedToHUD()

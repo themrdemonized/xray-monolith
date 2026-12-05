@@ -98,8 +98,14 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("set_chimera_attack_params", SAFE_WRAP(&CScriptGameObject::set_chimera_attack_params))
 		.def("set_burer_gravi_params", SAFE_WRAP(&CScriptGameObject::set_burer_gravi_params))
 		.def("set_burer_tele_params", SAFE_WRAP(&CScriptGameObject::set_burer_tele_params))
+		.def("set_burer_shield_params", SAFE_WRAP(&CScriptGameObject::set_burer_shield_params))
 		.def("set_controller_tube_params", SAFE_WRAP(&CScriptGameObject::set_controller_tube_params))
 		.def("set_controller_stamina_hit", SAFE_WRAP(&CScriptGameObject::set_controller_stamina_hit))
+		.def("set_snork_roar_enabled", SAFE_WRAP(&CScriptGameObject::set_snork_roar_enabled))
+		.def("get_snork_roar_enabled", SAFE_WRAP(&CScriptGameObject::get_snork_roar_enabled))
+		.def("try_controller_tube", SAFE_WRAP(&CScriptGameObject::try_controller_tube))
+		.def("controller_set_veto_tube", SAFE_WRAP(&CScriptGameObject::controller_set_veto_tube))
+		.def("controller_get_veto_tube", SAFE_WRAP(&CScriptGameObject::controller_get_veto_tube))
 		.def("set_poltergeist_detection_params", SAFE_WRAP(&CScriptGameObject::set_poltergeist_detection_params))
 		.def("set_poltergeist_height_params", SAFE_WRAP(&CScriptGameObject::set_poltergeist_height_params))
 		.def("set_monster_attack_on_move_params", SAFE_WRAP(&CScriptGameObject::set_monster_attack_on_move_params))
@@ -133,6 +139,10 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("vision_enabled", SAFE_WRAP(&CScriptGameObject::vision_enabled))
 		.def("set_sound_threshold", SAFE_WRAP(&CScriptGameObject::set_sound_threshold))
 		.def("restore_sound_threshold", SAFE_WRAP(&CScriptGameObject::restore_sound_threshold))
+		.def("set_sound_threshold_floor", SAFE_WRAP(&CScriptGameObject::set_sound_threshold_floor))
+		.def("set_sound_factor", SAFE_WRAP(&CScriptGameObject::set_sound_factor))
+		.def("restore_hearing", SAFE_WRAP(&CScriptGameObject::restore_hearing))
+		.def("get_sound_threshold", SAFE_WRAP(&CScriptGameObject::get_sound_threshold))
 
 		// sight manager
 		.def("set_sight",

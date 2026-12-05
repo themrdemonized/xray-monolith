@@ -69,6 +69,32 @@ bool CScriptGameObject::burer_get_force_gravi_attack()
 	return monster->get_force_gravi_attack();
 }
 
+void CScriptGameObject::burer_set_request_gravi_attack(bool request)
+{
+	CBurer* monster = smart_cast<CBurer*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "object is not CBurer to call burer_set_request_gravi_attack");
+		return;
+	}
+
+	monster->set_request_gravi_attack(request);
+}
+
+bool CScriptGameObject::burer_get_request_gravi_attack()
+{
+	CBurer* monster = smart_cast<CBurer*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "object is not CBurer to call burer_get_request_gravi_attack");
+		return false;
+	}
+
+	return monster->get_request_gravi_attack();
+}
+
 //////////////////////////////////////////////////////////////////////////
 // Poltergeist
 
@@ -112,6 +138,44 @@ void CScriptGameObject::force_visibility_state(int state)
 	}
 
 	monster->force_visibility_state(state);
+}
+
+void CScriptGameObject::bloodsucker_set_force_vampire(bool force)
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CAI_Bloodsucker : cannot access class member bloodsucker_set_force_vampire!");
+		return;
+	}
+	monster->set_force_vampire(force);
+}
+
+bool CScriptGameObject::bloodsucker_get_force_vampire()
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster) return false;
+	return monster->get_force_vampire();
+}
+
+void CScriptGameObject::bloodsucker_set_veto_vampire(bool veto)
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CAI_Bloodsucker : cannot access class member bloodsucker_set_veto_vampire!");
+		return;
+	}
+	monster->set_veto_vampire(veto);
+}
+
+bool CScriptGameObject::bloodsucker_get_veto_vampire()
+{
+	CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object());
+	if (!monster) return false;
+	return monster->get_veto_vampire();
 }
 
 int CScriptGameObject::get_visibility_state()
@@ -488,4 +552,16 @@ void CScriptGameObject::set_monster_melee_strike(LPCSTR anim_left, LPCSTR anim_r
 	// the engine fires when the enemy sits beyond (180 - arc/2) degrees off the front, so a wider arc = a lower threshold.
 	float arc = (rear_arc_deg > 0.f) ? rear_arc_deg : 120.f;
 	monster->set_melee_face_eps((180.f - arc * 0.5f) * 0.0174532925f);
+}
+
+void CScriptGameObject::set_max_hear_dist(float value)
+{
+	CBaseMonster* monster = smart_cast<CBaseMonster *>(&object());
+	if (monster) monster->set_max_hear_dist(value);
+}
+
+void CScriptGameObject::restore_max_hear_dist()
+{
+	CBaseMonster* monster = smart_cast<CBaseMonster *>(&object());
+	if (monster) monster->restore_max_hear_dist();
 }

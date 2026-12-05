@@ -26,12 +26,12 @@ public:
 	u32 m_uGameType;
 private:
 	void i_decompress_fr(OggVorbis_File* ovf, char* dest, u32 size);
-	bool LoadWave(LPCSTR name);
+	bool LoadWave(LPCSTR name, bool prefetch);
 public:
 	CSoundRender_Source();
 	~CSoundRender_Source();
 
-	void load(LPCSTR name);
+	bool load(LPCSTR name, bool prefetch = false);
 	void unload();
 	void decompress(u32 line, OggVorbis_File* ovf);
 

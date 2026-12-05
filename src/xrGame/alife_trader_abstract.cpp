@@ -47,18 +47,7 @@ void CSE_ALifeTraderAbstract::spawn_supplies()
 
 		if (xr_strlen(dynamic_object->m_ini_string))
 		{
-#pragma warning(push)
-#pragma warning(disable:4238)
-			CInifile ini(
-				&IReader(
-					(void*)(*dynamic_object->m_ini_string),
-					xr_strlen(dynamic_object->m_ini_string)
-				),
-				FS.get_path("$game_config$")->m_Path
-			);
-#pragma warning(pop)
-
-			if (ini.section_exist("dont_spawn_character_supplies"))
+			if (dynamic_object->spawn_ini().section_exist("dont_spawn_character_supplies"))
 				specific_character_supply = false;
 		}
 
@@ -66,7 +55,8 @@ void CSE_ALifeTraderAbstract::spawn_supplies()
 		{
 			CSpecificCharacter selected_char;
 			selected_char.Load(m_SpecificCharacter);
-			dynamic_object->spawn_supplies(selected_char.SupplySpawn());
+			if (xr_strlen(selected_char.SupplySpawn()))
+				dynamic_object->spawn_supplies(selected_char.SupplyIni());
 		}
 	}
 }

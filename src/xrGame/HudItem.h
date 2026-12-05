@@ -219,6 +219,10 @@ public:
 	IC void RenderHud(BOOL B) { m_huditem_flags.set(fl_renderhud, B); }
 	IC BOOL RenderHud() { return m_huditem_flags.test(fl_renderhud); }
 	attachable_hud_item* HudItemData();
+	// Like HudItemData, but returns nullptr instead of loading the HUD model when the actor doesn't hold the item
+	attachable_hud_item* HudItemDataIfActor();
+	// Called by HudItemData right after the HUD model is loaded
+	virtual void on_hud_item_data_loaded() {}
 	bool IsAttachedToHUD();
 	virtual bool ParentIsActor();
 	virtual float GetNearWallRange();

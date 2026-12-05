@@ -90,6 +90,8 @@ private:
 	xr_vector<ref_shader> m_pinned_shaders;
 	// misc
 	xrCriticalSection creationGuard;
+	// serializes whole shader creation (blender/Lua compile, D3DCompile, global render state); creationGuard only guards the containers
+	xrCriticalSection compileGuard;
 
 public:
 	CTextureDescrMngr m_textures_description;
