@@ -17,6 +17,8 @@
 extern int g_nearwall;
 
 int ps_hud_ik_compensation = 0;
+float ps_hud_ik_tolerance = .2f;
+float ps_hud_ik_tolerance_offset = .01f;
 
 player_hud* g_player_hud = NULL;
 int g_blend_move_anims_override = -1;
@@ -636,7 +638,7 @@ void attachable_hud_item::load(const shared_str& sect_name)
 	::Render->hud_loading = true;
 	IKinematicsAnimated* visual = ::Render->model_Create(visual_name)->dcast_PKinematicsAnimated();
 	::Render->hud_loading = false;
-	R_ASSERT2(visual, make_string("could not create model %s, section %s", visual_name, sect_name.c_str()));
+	R_ASSERT2(visual, make_string("item visual %s has no motions, section %s", visual_name, sect_name.c_str()));
 	m_model = smart_cast<IKinematics*>(visual);
 
 	m_attach_place_idx = pSettings->r_u16(sect_name, "attach_place_idx");
@@ -1367,10 +1369,19 @@ void player_hud::solve_hand_ik(int arm)
 
 		Fvector direction, pole, normal;
 		direction.sub(target.c, shoulder);
-		const float distance = direction.magnitude();
+		float distance = direction.magnitude();
 		if (distance < EPS_S)
 			return;
 		direction.div(distance);
+		if (ps_hud_ik_tolerance > 0.f && distance + ps_hud_ik_tolerance_offset > upper + lower)
+		{
+			const float reach = _max(upper + lower - ps_hud_ik_tolerance_offset, _abs(upper - lower) + EPS_S);
+			const float shift = _min(distance - reach, ps_hud_ik_tolerance);
+			shoulder.mad(direction, shift);
+			if (animation_pole_valid)
+				animation_pole.mad(direction, shift);
+			distance -= shift;
+		}
 		// Use the animated pole directly. Degenerate poses retain the previous bend plane.
 		pole = state.pole;
 		if (animation_pole_valid)
@@ -2674,8 +2685,8 @@ void player_hud::set_hand_pose(u8 hand, LPCSTR sect, LPCSTR anm, float accrue, f
 	{
 	case 0:
 	{
-		if (falloff) set_current_blend_falloff(4, falloff);
 		CBlend* B = m_model->PlayCycle(4, M.mid, mixin);
+		if (falloff) set_current_blend_falloff(4, falloff);
 		if (accrue)
 			B->blendAccrue = accrue;
 		override_hand_pose[1] = true;
@@ -2683,8 +2694,8 @@ void player_hud::set_hand_pose(u8 hand, LPCSTR sect, LPCSTR anm, float accrue, f
 	break;
 	case 1:
 	{
-		if (falloff) set_current_blend_falloff(3, falloff);
 		CBlend* B = m_model_2->PlayCycle(3, M.mid, mixin);
+		if (falloff) set_current_blend_falloff(3, falloff);
 		if (accrue)
 			B->blendAccrue = accrue;
 		override_hand_pose[0] = true;
@@ -2692,14 +2703,14 @@ void player_hud::set_hand_pose(u8 hand, LPCSTR sect, LPCSTR anm, float accrue, f
 	break;
 	case 2:
 	{
-		if (falloff) set_current_blend_falloff(4, falloff);
 		CBlend* B = m_model->PlayCycle(4, M.mid, mixin);
+		if (falloff) set_current_blend_falloff(4, falloff);
 		if (accrue)
 			B->blendAccrue = accrue;
 		override_hand_pose[1] = true;
 
-		if (falloff) set_current_blend_falloff(3, falloff);
 		B = m_model_2->PlayCycle(3, M.mid, mixin);
+		if (falloff) set_current_blend_falloff(3, falloff);
 		if (accrue)
 			B->blendAccrue = accrue;
 		override_hand_pose[0] = true;
@@ -3168,8 +3179,6 @@ void player_hud::re_sync_hand(bool left, float accrue, float falloff)
 {
 	IKinematicsAnimated* target = left ? m_model_2 : m_model;
 
-	if (falloff) set_current_blend_falloff(left ? 3 : 4, falloff);
-
 	// PlayCycle may update tracks and retire source blends; snapshot before creating any.
 	struct SourceBlend
 	{
@@ -3195,6 +3204,8 @@ void player_hud::re_sync_hand(bool left, float accrue, float falloff)
 		if (accrue)
 			blend->blendAccrue = accrue;
 	}
+
+	if (falloff) set_current_blend_falloff(left ? 3 : 4, falloff);
 }
 
 //set cycle time (0...1) part: 0 = root; 1 = left hand; 2 = right hand

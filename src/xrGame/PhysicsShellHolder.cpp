@@ -103,9 +103,13 @@ BOOL CPhysicsShellHolder::net_Spawn(CSE_Abstract* DC)
 	st_enable_state = (u8)stNotDefitnite;
 	b_sheduled = true;
 	BOOL ret = inherited::net_Spawn(DC); //load
-	//create_physic_shell			();
+    ini_shell_scale = READ_IF_EXISTS(pSettings, r_float, cNameSect_str(), "shell_scale", 0.f);
+
 	if (PPhysicsShell() && PPhysicsShell()->isFullActive())
 	{
+        if (ini_shell_scale != 0.f)
+            m_pPhysicsShell->SetScale(ini_shell_scale);
+
 		PPhysicsShell()->GetGlobalTransformDynamic(&XFORM());
 		PPhysicsShell()->mXFORM = XFORM();
 		switch (EEnableState(st_enable_state))
@@ -177,6 +181,7 @@ void CPhysicsShellHolder::init()
 {
 	m_pPhysicsShell = NULL;
 	b_sheduled = false;
+    ini_shell_scale = 0.f;
 
 #if 1
 	m_ignore_collision_flag = 0;
@@ -256,6 +261,7 @@ void CPhysicsShellHolder::activate_physic_shell()
 	l_p2.c.add(l_fw);
 
 	m_pPhysicsShell->Activate(l_p1, 0, l_p2);
+
 	if (H_Parent() && H_Parent()->Visual())
 	{
 		smart_cast<IKinematics*>(H_Parent()->Visual())->CalculateBones_Invalidate();
@@ -263,6 +269,10 @@ void CPhysicsShellHolder::activate_physic_shell()
 	}
 	smart_cast<IKinematics*>(Visual())->CalculateBones_Invalidate();
 	smart_cast<IKinematics*>(Visual())->CalculateBones(TRUE);
+
+    if (ini_shell_scale != 0.f)
+        m_pPhysicsShell->SetScale(ini_shell_scale);
+
 	if (!IsGameTypeSingle())
 	{
 		if (!smart_cast<CCustomRocket*>(this) && !smart_cast<CGrenade*>(this)) PPhysicsShell()->SetIgnoreDynamic();
@@ -306,6 +316,9 @@ void CPhysicsShellHolder::setup_physic_shell()
 	m_pPhysicsShell->Activate(XFORM(), 0, XFORM());
 	smart_cast<IKinematics*>(Visual())->CalculateBones_Invalidate();
 	smart_cast<IKinematics*>(Visual())->CalculateBones(TRUE);
+
+    if (ini_shell_scale != 0.f)
+        m_pPhysicsShell->SetScale(ini_shell_scale);
 
 	ApplySpawnIniToPhysicShell(spawn_ini(), PPhysicsShell(), false);
 	correct_spawn_pos();
