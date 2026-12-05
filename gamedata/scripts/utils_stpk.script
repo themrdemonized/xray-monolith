@@ -308,6 +308,13 @@ function set_object_data(t,sobj)
 	return m_classes[class] and m_classes[class](t,sobj) or nil
 end 
 
+-- Spawn headers keep their original u16 ID prefix so the version can be read
+-- before selecting the STATE payload format. Version 129 adds full IDs after it.
+local function spawn_prefix_id(id, version)
+	assert(id <= 65535 or version >= 129, "Extended object ID in a legacy spawn header")
+	return id <= 65535 and id or 65535
+end
+
 function get_abstract_data(stpk)
 	-- if (stpk:r_eof()) then 
 		-- return
@@ -332,6 +339,12 @@ function get_abstract_data(stpk)
     t.phantom_id = stpk:r_u16()
     t.s_flags = stpk:r_u16()
     t.version = stpk:r_u16()
+    stpk:use_extended_object_ids(t.version >= 129)
+    if t.version >= 129 then
+        t.object_id = stpk:r_u32()
+        t.parent_id = stpk:r_u32()
+        t.phantom_id = stpk:r_u32()
+    end
     t.cse_abstract__unk1_h16 = stpk:r_u16()
     t.script_version = stpk:r_u16()
     t.unused = stpk:r_u16()
@@ -347,6 +360,7 @@ function get_abstract_data(stpk)
 end
 
 function set_abstract_data(t,stpk)
+    stpk:use_extended_object_ids(t.version >= 129)
     stpk:w_begin(t.dummy16)
     stpk:w_stringZ(t.section_name)
     stpk:w_stringZ(t.name)
@@ -355,12 +369,17 @@ function set_abstract_data(t,stpk)
     stpk:w_vec3(t.position)
     stpk:w_vec3(t.direction)
     stpk:w_u16(t.respawn_time)
-    stpk:w_u16(t.object_id)
-    stpk:w_u16(t.parent_id)
-    stpk:w_u16(t.phantom_id)
+    stpk:w_u16(spawn_prefix_id(t.object_id, t.version))
+    stpk:w_u16(spawn_prefix_id(t.parent_id, t.version))
+    stpk:w_u16(spawn_prefix_id(t.phantom_id, t.version))
     stpk:w_u16(t.s_flags)
     stpk:w_u16(t.version)
-    stpk:w_u16(t.cse_abstract__unk1_h16)
+    if t.version >= 129 then
+        stpk:w_u32(t.object_id)
+        stpk:w_u32(t.parent_id)
+        stpk:w_u32(t.phantom_id)
+    end
+    stpk:w_u16(t.cse_abstract__unk1_h16 or t.cse_abstract__unk3_u16)
     stpk:w_u16(t.script_version)
     stpk:w_u16(t.unused)
     if t.unused > 0 and t.extra ~= nil then
@@ -1085,6 +1104,7 @@ end
 
 -- cse_abstract_properties
 function parse_cse_abstract_properties_packet(ret,stpk)
+    local t = ret
     t.dummy16 = stpk:r_u16()
     t.section_name = stpk:r_stringZ()
     t.name = stpk:r_stringZ()
@@ -1098,6 +1118,12 @@ function parse_cse_abstract_properties_packet(ret,stpk)
     t.phantom_id = stpk:r_u16()
     t.s_flags = stpk:r_u16()
     t.version = stpk:r_u16()
+    stpk:use_extended_object_ids(t.version >= 129)
+    if t.version >= 129 then
+        t.object_id = stpk:r_u32()
+        t.parent_id = stpk:r_u32()
+        t.phantom_id = stpk:r_u32()
+    end
     t.cse_abstract__unk1_h16 = stpk:r_u16()
     t.script_version = stpk:r_u16()
     t.unused = stpk:r_u16()
@@ -1113,6 +1139,7 @@ function parse_cse_abstract_properties_packet(ret,stpk)
 end
 
 function fill_cse_abstract_properties_packet(ret,stpk)
+	stpk:use_extended_object_ids(ret.version >= 129)
 	stpk:w_u16(ret.dummy16)
 	stpk:w_stringZ(ret.section_name)
 	stpk:w_stringZ(ret.name)
@@ -1121,12 +1148,18 @@ function fill_cse_abstract_properties_packet(ret,stpk)
 	stpk:w_vec3(ret.position)
 	stpk:w_vec3(ret.direction)
 	stpk:w_u16(ret.respawn_time)
-	stpk:w_u16(ret.object_id)
-	stpk:w_u16(ret.parent_id)
-	stpk:w_u16(ret.phantom_id)
+	stpk:w_u16(spawn_prefix_id(ret.object_id, ret.version))
+	stpk:w_u16(spawn_prefix_id(ret.parent_id, ret.version))
+	stpk:w_u16(spawn_prefix_id(ret.phantom_id, ret.version))
 	stpk:w_u16(ret.s_flags)
 	stpk:w_u16(ret.version)
-	stpk:w_u16(ret.cse_abstract__unk3_u16)
+	if ret.version >= 129 then
+		stpk:w_u32(ret.object_id)
+		stpk:w_u32(ret.parent_id)
+		stpk:w_u32(ret.phantom_id)
+	end
+	-- Keep accepting the old fill helper's field spelling for existing callers.
+	stpk:w_u16(ret.cse_abstract__unk1_h16 or ret.cse_abstract__unk3_u16)
 	stpk:w_u16(ret.script_version)
 	stpk:w_u16(ret.unused)
 	if (ret.unused > 0 and ret.extra ~= nil) then
