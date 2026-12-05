@@ -14,6 +14,9 @@ This work is licensed under a Creative Commons Attribution-NonCommercial-ShareAl
 
 local stpk = net_packet()
 local uppk = net_packet()
+local extended_ids = alife_id_limit() > 65534
+stpk:use_extended_object_ids(extended_ids)
+uppk:use_extended_object_ids(extended_ids)
 
 -- only use if you don't know the object class, otherwise call get_* directly to avoid needless overhead
 function get_object_data(sobj)
@@ -554,7 +557,7 @@ function get_item_pda_data(sobj)
 	utils_stpk.parse_cse_alife_object_properties_packet(t,stpk)
 	utils_stpk.parse_cse_visual_properties_packet(t,stpk)
 	utils_stpk.parse_cse_alife_item_properties_packet(t,stpk)
-	t.original_owner = stpk:r_u16()
+	t.original_owner = stpk:r_object_id()
 	t.specific_character = stpk:r_stringZ()
 	t.info_portion = stpk:r_stringZ()
 	return t
@@ -566,7 +569,7 @@ function set_item_pda_data(t,sobj)
 		utils_stpk.fill_cse_alife_object_properties_packet(t,stpk)
 		utils_stpk.fill_cse_visual_properties_packet(t,stpk)
 		utils_stpk.fill_cse_alife_item_properties_packet(t,stpk)
-		stpk:w_u16(t.original_owner)
+		stpk:w_object_id(t.original_owner)
 		stpk:w_stringZ(t.specific_character)
 		stpk:w_stringZ(t.info_portion)
 		local size = stpk:w_tell()
@@ -1227,14 +1230,14 @@ end
 function parse_cse_ph_skeleton_properties_packet(ret,stpk)
 	ret.skeleton_name = stpk:r_stringZ()
 	ret.skeleton_flags = stpk:r_u8()
-	ret.source_id = stpk:r_u16()
+	ret.source_id = stpk:r_object_id()
 	return ret
 end
 
 function fill_cse_ph_skeleton_properties_packet(ret,stpk)
 	stpk:w_stringZ(ret.skeleton_name)
 	stpk:w_u8(ret.skeleton_flags)
-	stpk:w_u16(ret.source_id)
+	stpk:w_object_id(ret.source_id)
 end
 
 --[[
@@ -1444,9 +1447,9 @@ function parse_cse_alife_creature_abstract_properties_packet(ret,stpk)
 	ret.g_squad = stpk:r_u8()
 	ret.g_group = stpk:r_u8()
 	ret.health = stpk:r_float()
-	ret.dynamic_out_restrictions = read_chunk(stpk, stpk:r_s32(), "u16")
-	ret.dynamic_in_restrictions = read_chunk(stpk, stpk:r_s32(), "u16")
-	ret.killer_id = stpk:r_u16()
+	ret.dynamic_out_restrictions = read_chunk(stpk, stpk:r_s32(), "object_id")
+	ret.dynamic_in_restrictions = read_chunk(stpk, stpk:r_s32(), "object_id")
+	ret.killer_id = stpk:r_object_id()
 	ret.game_death_time = read_chunk(stpk, 8, "u8")
 	return ret
 end
@@ -1458,12 +1461,12 @@ function fill_cse_alife_creature_abstract_properties_packet(ret,stpk)
 	stpk:w_float(ret.health)
 
 	stpk:w_s32(#ret.dynamic_out_restrictions)
-	write_chunk(stpk, ret.dynamic_out_restrictions, "u16")
+	write_chunk(stpk, ret.dynamic_out_restrictions, "object_id")
 
 	stpk:w_s32(#ret.dynamic_in_restrictions)
-	write_chunk(stpk, ret.dynamic_in_restrictions, "u16")
+	write_chunk(stpk, ret.dynamic_in_restrictions, "object_id")
 
-	stpk:w_u16(ret.killer_id)
+	stpk:w_object_id(ret.killer_id)
 	write_chunk(stpk, ret.game_death_time, "u8")
 end
 
@@ -1471,7 +1474,7 @@ end
 function parse_cse_alife_monster_abstract_properties_packet(ret,stpk)
 	ret.base_out_restrictors = stpk:r_stringZ()
 	ret.base_in_restrictors = stpk:r_stringZ()
-	ret.smart_terrain_id = stpk:r_u16()
+	ret.smart_terrain_id = stpk:r_object_id()
 	ret.smart_terrain_task_active = stpk:r_u8()
 	return ret
 end
@@ -1479,7 +1482,7 @@ end
 function fill_cse_alife_monster_abstract_properties_packet(ret,stpk)
 	stpk:w_stringZ(ret.base_out_restrictors)
 	stpk:w_stringZ(ret.base_in_restrictors)
-	stpk:w_u16(ret.smart_terrain_id)
+	stpk:w_object_id(ret.smart_terrain_id)
 	stpk:w_u8(ret.smart_terrain_task_active)
 end
 
@@ -1553,7 +1556,7 @@ function parse_cse_alife_creature_actor_properties_packet(ret,stpk,upd)
 		ret.upd_actor_weapon = stpk:r_u8()
 		ret.upd_num_items = stpk:r_u16()
 	else
-		ret.holder_id = stpk:r_u16()
+		ret.holder_id = stpk:r_object_id()
 	end
 	return ret
 end
@@ -1569,7 +1572,7 @@ function fill_cse_alife_creature_actor_properties_packet(ret,stpk,upd)
 		stpk:w_u8(ret.upd_actor_weapon)
 		stpk:w_u16(ret.upd_num_items)
 	else
-		stpk:w_u16(ret.holder_id)
+		stpk:w_object_id(ret.holder_id)
 	end
 end
 
@@ -1591,12 +1594,12 @@ end
 
 -- cse_alife_monster_base_properties
 function parse_cse_alife_monster_base_properties_packet(ret,stpk)
-	ret.spec_object_id = stpk:r_u16()
+	ret.spec_object_id = stpk:r_object_id()
 	return ret
 end
 
 function fill_cse_alife_monster_base_properties_packet(ret,stpk)
-	stpk:w_u16(ret.spec_object_id)
+	stpk:w_object_id(ret.spec_object_id)
 end
 
 -- se_monster_properties
@@ -1821,7 +1824,7 @@ end
 -- cse_alife_online_offline_group_properties
 function parse_cse_alife_online_offline_group_properties_packet(ret,stpk)
 	ret.members_count = stpk:r_s32()
-	ret.members = read_chunk(stpk, ret.members_count, "u16")
+	ret.members = read_chunk(stpk, ret.members_count, "object_id")
 	if data_left(stpk) then
 		-- sim_squad_scripted:
 		ret.current_target_id = stpk:r_stringZ()
@@ -1834,7 +1837,7 @@ end
 
 function fill_cse_alife_online_offline_group_properties_packet(ret,stpk)
 	stpk:w_s32(ret.members_count)
-	write_chunk(stpk, ret.members, "u16")
+	write_chunk(stpk, ret.members, "object_id")
 
 	--if ret.current_target_id ~= nil then
 		stpk:w_stringZ(ret.current_target_id or "nil")
@@ -1990,6 +1993,8 @@ function read_chunk(stpk, length, c_type)
 			tab[i] = stpk:r_stringZ()
 		elseif c_type == "bool" then
 			tab[i] = stpk:r_bool()
+		elseif c_type == "object_id" then
+			tab[i] = stpk:r_object_id()
 		end
 	end
 	return tab
@@ -2013,6 +2018,8 @@ function write_chunk(stpk, tab, c_type)
 			stpk:w_stringZ(v)
 		elseif c_type == "bool" then
 			stpk:w_bool(v)
+		elseif c_type == "object_id" then
+			stpk:w_object_id(v)
 		end
 	end
 end
