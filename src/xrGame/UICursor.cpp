@@ -8,7 +8,7 @@
 #define C_DEFAULT	D3DCOLOR_XRGB(0xff,0xff,0xff)
 
 CUICursor::CUICursor()
-	: m_static(NULL), m_b_use_win_cursor(false)
+	: m_static(NULL), m_b_use_win_cursor(false), m_tex_sized(false)
 {
 	bVisible = false;
 	vPrevPos.set(0.0f, 0.0f);
@@ -45,6 +45,7 @@ void CUICursor::InitInternal()
 
 	m_static->SetWndSize(sz);
 	m_static->SetStretchTexture(true);
+	m_tex_sized = false;
 
 	u32 screen_size_x = GetSystemMetrics(SM_CXSCREEN);
 	u32 screen_size_y = GetSystemMetrics(SM_CYSCREEN);
@@ -80,6 +81,17 @@ void CUICursor::OnRender()
 	u32 curFrame = Device.dwFrame;
 	if (curFrame == last_render_frame)
 		return;
+
+	if (!m_tex_sized)
+	{
+		// sample the same 40/64 share of any texture size: larger textures only get sharper
+		Fvector2 ts;
+		if (UIRender->GetTextureResolution("ui\\ui_ani_cursor", ts))
+		{
+			m_static->SetTextureRect(Frect().set(0.0f, 0.0f, ts.x * 40.0f / 64.0f, ts.y * 40.0f / 64.0f));
+			m_tex_sized = true;
+		}
+	}
 
 	m_static->SetWndPos(vPos);
 	m_static->Update();
