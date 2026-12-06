@@ -359,8 +359,8 @@ namespace hash_fixed_vertex_manager
 {
 	IC u32 to_u32(shared_str const& string)
 	{
-		const str_value* get = string._get();
-		return (*(u32 const*)&get);
+		const str_value* value = string._get();
+		return value ? value->dwCRC : 0;
 	}
 } // namespace hash_fixed_vertex_manager
 
