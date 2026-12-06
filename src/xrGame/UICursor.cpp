@@ -86,11 +86,12 @@ void CUICursor::OnRender()
 
 	if (!m_tex_sized)
 	{
-		// sample the same 40/64 share of any texture size: larger textures only get sharper
+		// 64x64: legacy cursor support samples 40x40 top-left. other sizes use full texture.
 		Fvector2 ts;
 		if (UIRender->GetTextureResolution("ui\\ui_ani_cursor", ts))
 		{
-			m_static->SetTextureRect(Frect().set(0.0f, 0.0f, ts.x * 40.0f / 64.0f, ts.y * 40.0f / 64.0f));
+			const float k = (ts.x == 64.0f && ts.y == 64.0f) ? 40.0f / 64.0f : 1.0f;
+            m_static->SetTextureRect(Frect().set(0.0f, 0.0f, ts.x * k, ts.y * k));
 			m_tex_sized = true;
 		}
 	}
