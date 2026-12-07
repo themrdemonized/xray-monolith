@@ -199,7 +199,8 @@ section fully describes:
 * space restrictors and level changers (transitions, see the example below);
 * anomalies (`zone_*` sections), with a `box` or `sphere`;
 * items on the ground: weapons, ammo, consumables, artefacts;
-* smart terrains: `section = smart_terrain` with `custom_data_cfg = scripts\...\<smart>.ltx`;
+* smart terrains: `section = smart_terrain` with `custom_data = [smart_terrain]\ncfg = scripts\...\<smart>.ltx`
+  (not `custom_data_cfg`, which writes `[logic]`: a smart reads `cfg` from `[smart_terrain]` and disables itself without it);
 * inventory boxes and props whose section has a `visual` line (give a model its own section to
   place it).
 
