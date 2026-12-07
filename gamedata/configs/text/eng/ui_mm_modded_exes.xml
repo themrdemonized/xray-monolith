@@ -908,6 +908,18 @@
 	<string id="ui_mm_modded_exes_gameplay_stalkers_npc_dont_drop_weapons_on_death">
 		<text>NPCs dont drop weapons on death (npc_dont_drop_weapons_on_death)</text>
 	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet">
+		<text>Stalkers put their feet on the ground when sitting (ik_plant_feet)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet_desc">
+		<text>When a stalker sits on a seat that is higher than the sitting animation expects (crates, high benches), leg IK lowers the feet onto the floor instead of leaving them hanging in the air.\n \nThe knees bend, the pelvis stays on the seat.</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet_max">
+		<text>Max foot lowering distance, m (ik_plant_feet_max)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet_max_desc">
+		<text>How far a foot may be lowered to reach the floor, in meters. Feet hanging higher than this stay as animated.</text>
+	</string>
 
 	<string id="ui_mm_modded_exes_gameplay_stalkers_g_npcs_look_at_actor">
 		<text>Stalkers look at player when upclose (g_npcs_look_at_actor)</text>

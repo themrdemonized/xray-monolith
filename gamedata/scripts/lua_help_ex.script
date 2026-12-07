@@ -30,6 +30,9 @@
 
         hud_ik_compensation [0; 1] // Anchor enabled arm IK shoulders to the camera and idle HUD offset. Default: 0
 
+        ik_plant_feet [0; 1] // Seated foot planting: stalkers flagged with game_object:ik_plant_feet(true) get their feet lowered onto the ground by leg IK when the seat is higher than the animation expects. Default: 1
+        ik_plant_feet_max [0; 0.5] // Max distance in meters a foot may be lowered by ik_plant_feet. Default: 0.15
+
         npc_dont_drop_weapons_on_death [0; 1] // flag to disable NPCs dropping weapons on death
 
         r4_atlas [0; 1] // DX11 3D inventory icon atlas. Default: 0 (direct rendering). Disabling stops atlas rendering immediately; vid_restart applies allocation/freeing of atlas resources
@@ -1274,6 +1277,7 @@
         string rank_name() // Returns rank id string from CharacterInfo: "novice", "experienced", "veteran", "master", "expert". More reliable than rank() since raw integer thresholds vary per modpack.
         string get_current_smart_cover_name() // Returns cName() of the smart cover the NPC is currently occupying, or "" if none.
         string get_current_loophole_id() // Returns the loophole id within the current smart cover, or "" if none.
+        void ik_plant_feet(bool) // Seated foot planting. While true (and ik_plant_feet console command is 1), each frame the leg IK casts rays down from the animated toe and heel and lowers the foot goal onto static geometry if it hangs up to ik_plant_feet_max above it; the knee bends, the pelvis stays. Blends in/out over ~0.5 s. Intended for script animations without foot step marks (sitting). Not serialized; vanilla animpoint sit states set it automatically (xr_animpoint_patches.script).
 
         // Space Restrictors
         function force_set_restrictor_type(number)
