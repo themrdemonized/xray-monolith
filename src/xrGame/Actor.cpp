@@ -219,6 +219,7 @@ CActor::CActor() : CEntityAlive(), current_ik_cam_shift(0)
 	//Alundaio: Needed for car
 #ifdef ENABLE_CAR
 	m_vehicle_anims = xr_new<SActorVehicleAnims>();
+	steer_Vehicle_pose_reset();
 #endif
 	//-Alundaio
 	m_entity_condition = NULL;
@@ -1530,6 +1531,7 @@ bool CActor::attach_Vehicle(CHolderCustom *object, bool bForce)
 				IKinematicsAnimated *V = smart_cast<IKinematicsAnimated *>(Visual());
 				R_ASSERT(V);
 				V->PlayCycle(anims.idles[0], FALSE);
+				steer_Vehicle_pose_reset();
 				CStepManager::on_animation_start(MotionID(), 0);
 			}
 
@@ -1600,6 +1602,7 @@ void CActor::detach_Vehicle(bool bForce)
 		m_holder->detach_Actor();
 		m_holder = NULL;
 		m_holderID = u16(-1);
+		steer_Vehicle_pose_reset();
 
 		SetCallbacks();
 		IKinematicsAnimated *V = smart_cast<IKinematicsAnimated *>(Visual());
@@ -1704,6 +1707,7 @@ bool CActor::use_HolderEx(CHolderCustom* object, bool bForce)
 					SVehicleAnimCollection& anims = m_vehicle_anims->m_vehicles_type_collections[anim_type];
 					IKinematicsAnimated* V = smart_cast<IKinematicsAnimated*>(Visual()); R_ASSERT(V);
 					V->PlayCycle(anims.idles[0], FALSE);
+					steer_Vehicle_pose_reset();
 					CStepManager::on_animation_start(MotionID(), 0);
 				}
 

@@ -9,7 +9,6 @@
 #include "entity_alive.h"
 #include "PHDestroyableNotificate.h"
 #include "actor.h"
-#include "CarPush.h"
 
 CMincer::CMincer(void)
 {
@@ -82,16 +81,9 @@ bool CMincer::feel_touch_contact(CObject* O)
 	return inherited::feel_touch_contact(O) && smart_cast<CPhysicsShellHolder *>(O);
 }
 
-void CMincer::AffectPullDead(CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
-{
-	// loose objects are pulled by the telekinesis; only cars it cannot take are dragged here
-	// (a car is pulled from when its nose is in, not only once its middle is)
-	vehicle_anomaly_pull(GO, this, throw_in_dir, RelativePower(_max(dist - 2.f, 0.f), Radius()));
-}
-
 void CMincer::AffectThrow(SZoneObjectInfo* O, CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
 {
-	inherited::AffectThrow(O, GO, throw_in_dir, dist); // cars with the overhaul: one throw event there (CBaseGraviZone)
+	inherited::AffectThrow(O, GO, throw_in_dir, dist);
 }
 
 bool CMincer::BlowoutState()

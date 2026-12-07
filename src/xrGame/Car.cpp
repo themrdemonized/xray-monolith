@@ -31,6 +31,7 @@
 //#include "PHActivationShape.h"
 #include "CharacterPhysicsSupport.h"
 #include "CustomZone.h"
+#include "VehicleAnomaly.h"
 #include "car_memory.h"
 #include "../xrphysics/IPHWorld.h"
 BONE_P_MAP CCar::bone_map = BONE_P_MAP();
@@ -598,6 +599,9 @@ void CCar::UpdateCL()
 	ASCUpdate();
 	if (m_vho.enabled)
 		HandlingUpdateCL();
+	// VHO (S11): the driver's steering pose follows the front wheels' achieved angle, once a frame (not the keys)
+	if (HandlingActive())
+		if (CActor* driver = OwnerActor()) driver->steer_Vehicle_pose(m_vho.s.steer_vis);
 	if (Owner()) return;
 	//	UpdateEx			(g_fov);
 	VisualUpdate(90);
@@ -760,11 +764,33 @@ void CCar::PHHit(SHit& H)
 {
 	if (!m_pPhysicsShell) return;
 	if (m_bone_steer == H.bone()) return;
-	// handling overhaul: anomalies and ordinary creatures cannot shove the car
-	float push = HandlingPushScale(H.who, H.type() == ALife::eHitTypeExplosion);
+	// An anomaly's hit: the zone is the hit's weapon (who is the zone's owner when it has one). While the vehicle
+	// anomaly events own this car's anomaly momentum the zone already sent it without an impulse (CCustomZone::
+	// CreateHit), and nothing else of it may move the car; otherwise it moves the car as stock. Explosions (minefields)
+	// are explosions.
+	const bool explosion = H.type() == ALife::eHitTypeExplosion;
+	CObject* weapon = H.weaponID != u16(-1) ? Level().Objects.net_Find(H.weaponID) : nullptr;
+	const bool zone_hit = !explosion && (smart_cast<CCustomZone*>(weapon) || smart_cast<CCustomZone*>(H.who));
+	float push;
+	if (zone_hit)
+	{
+		if (vehicle_anomaly::owns(this))
+		{
+			// audit: an impulse that still reached the car (should never print)
+			if (H.phys_impulse() > 0.f && m_vho.log_on && m_vho.p.debug_trace > 0.f && m_vho.log_notes.size() < 8000)
+			{
+				string256 l;
+				xr_sprintf(l, "# anomaly_leak step=%u zone=%s impulse=%.0f\n", m_vho.s.step_count,
+				           weapon ? *weapon->cNameSect() : "?", H.phys_impulse());
+				m_vho.log_notes += l;
+			}
+			return;
+		}
+		push = 1.f;
+	}
+	else
+		push = HandlingPushScale(H.who, explosion); // creatures; explosions and other cars push fully
 	if (push <= 0.f) return;
-	// an anomaly's shove moves a light car further and a heavy one less (the zone sizes it to the mass)
-	if (push < 1.f && smart_cast<CCustomZone*>(H.who)) push *= HandlingMassScale();
 	float phys_impulse = H.phys_impulse() * push;
 	if (CPHUpdateObject::IsActive())
 	{
@@ -826,6 +852,7 @@ void CCar::detach_Actor()
 		// left parked: out of gear, hand brake latched (so its lamp shows when the driver is back)
 		m_vho.s.neutral = true;
 		m_vho.s.clutch_held = m_vho.s.sprint = false;
+		m_vho.s.hand_tap = 0;
 		if (m_vho.p.handbrake_double_tap > 0.f) m_vho.s.hand_latched = true;
 	}
 	processing_deactivate();
@@ -1096,7 +1123,7 @@ void CCar::CreateSkeleton(CSE_Abstract* po)
 	*/
 	Fvector cog_saved;
 	u16 cog_bone = HandlingCogFix(cog_saved); // handling overhaul: a model's misplaced centre of mass
-	m_pPhysicsShell = P_build_Shell(this, false, &bone_map);
+	m_pPhysicsShell = HandlingBuildShell();
 	HandlingCogRestore(cog_bone, cog_saved);
 	//-Alundaio
 	m_pPhysicsShell->SetPrefereExactIntegration();
@@ -2106,7 +2133,20 @@ void CCar::PhDataUpdate(float step)
 		}
 	}
 
-	m_steer_angle = m_steering_wheels.begin()->GetSteerAngle() * 0.1f + m_steer_angle * 0.9f;
+	float steer_bone = m_steering_wheels.begin()->GetSteerAngle();
+	if (HandlingActive())
+	{
+		// VHO (S11): the visuals follow the steering the front joints have actually reached (steer_vis), never the keys.
+		// steer_wheel_ratio > 0: the cockpit steering wheel turns by that centre-line angle times the ratio, in the bone's own
+		// convention (that of the first steering joint, GetSteerAngle); 0 keeps the stock 1:1 with the first joint
+		if (m_vho.p.steer_wheel_ratio > 0.f)
+		{
+			const SWheelSteer& first = *m_steering_wheels.begin();
+			const float dir = first.pos_right * (first.pwheel ? first.pwheel->vho_steer_dir : 1.f);
+			steer_bone = m_vho.s.steer_vis_rad * m_vho.p.steer_wheel_ratio * dir;
+		}
+	}
+	m_steer_angle = steer_bone * 0.1f + m_steer_angle * 0.9f;
 	VERIFY(_valid(m_steer_angle));
 }
 

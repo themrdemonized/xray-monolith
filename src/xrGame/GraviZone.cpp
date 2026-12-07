@@ -10,6 +10,7 @@
 #include "Level.h"
 #include "CharacterPhysicsSupport.h"
 #include "CarPush.h"
+#include "VehicleAnomaly.h"
 
 CBaseGraviZone::CBaseGraviZone(void)
 {
@@ -30,6 +31,7 @@ void CBaseGraviZone::Load(LPCSTR section)
 	m_fBlowoutRadiusPercent = pSettings->r_float(section, "blowout_radius_percent"); //0.3f;
 
 	m_fTeleHeight = pSettings->r_float(section, "tele_height"); //1.5f;
+	Telekinesis().set_anomaly_source(true); // its lifting skips cars the vehicle anomaly events own
 	m_dwTimeToTele = pSettings->r_u32(section, "time_to_tele"); //7000;
 	m_dwTelePause = pSettings->r_u32(section, "tele_pause"); //1000
 
@@ -199,11 +201,9 @@ void CBaseGraviZone::AffectPullAlife(CEntityAlive* EA, const Fvector& throw_in_d
 
 void CBaseGraviZone::AffectPullDead(CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
 {
-	// cars with the overhaul: one pull toward the centre as they get into the field, a stronger one at the core
-	if (vehicle_anomaly_pull(GO, this, throw_in_dir, RelativePower(dist, Radius()))) return;
-	float push = vehicle_push_scale(GO, this);
-	if (push <= 0.f) return;
-	GO->PPhysicsShell()->applyImpulse(throw_in_dir, push * dist * m_fThrowInImpulse * GO->GetMass() / 100.f);
+	// a car whose anomaly momentum the vehicle anomaly events own: only its registered events move it
+	if (vehicle_anomaly::owns(GO)) return;
+	GO->PPhysicsShell()->applyImpulse(throw_in_dir, dist * m_fThrowInImpulse * GO->GetMass() / 100.f);
 }
 
 void CBaseGraviZone::AffectThrow(SZoneObjectInfo* O, CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
@@ -212,8 +212,6 @@ void CBaseGraviZone::AffectThrow(SZoneObjectInfo* O, CPhysicsShellHolder* GO, co
 
 	float power = Power(dist, Radius()); //Power(GO->Position().distance_to(zone_center));
 	float impulse = m_fHitImpulseScale * power * GO->GetMass();
-	// cars with the overhaul: one throw out of the burst (event); the hit keeps only its damage
-	if (power > 0.01f && vehicle_anomaly_throw(GO, this, throw_in_dir, RelativePower(dist, Radius()))) impulse = 0.f;
 
 	if (power > 0.01f)
 	{

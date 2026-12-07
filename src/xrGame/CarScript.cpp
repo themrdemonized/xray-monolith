@@ -3,12 +3,44 @@
 #include "Car.h"
 #include "CarWeapon.h"
 #include "script_game_object.h"
+#include "CustomZone.h"
+#include "VehicleAnomaly.h"
 
 using namespace luabind;
+
+LPCSTR vho_engine_stage();
+
+// vehicle_anomaly.fire(zone, car, kind, severity): a registered event of kind ("pull", "core", "push", "throw") for a car
+// inside the zone, at severity 0..1 (below 0: from the car's distance); once per visit like the zone's own. True when
+// it fired.
+static bool vehicle_anomaly_fire(CScriptGameObject* zone, CScriptGameObject* car, LPCSTR kind, float severity)
+{
+	CCustomZone* z = zone ? smart_cast<CCustomZone*>(&zone->object()) : nullptr;
+	const u8 bit = vehicle_anomaly::kind_bit(kind);
+	return z && car && bit && z->VhoFire(&car->object(), bit, severity);
+}
 
 #pragma optimize("s",on)
 void CCar::script_register(lua_State* L)
 {
+	module(L)[def("CCar__VHOEngineStage", &vho_engine_stage)];
+
+	// Vehicle anomaly events (VehicleAnomaly.h), for scripts that register anomaly behaviour (Vehicle Handling
+	// Overhaul's vho_anomalies.script). Emptied and inactive at every script engine start.
+	vehicle_anomaly::reset();
+	module(L, "vehicle_anomaly")
+	[
+		def("clear", &vehicle_anomaly::clear),
+		def("add", &vehicle_anomaly::add),
+		def("set", &vehicle_anomaly::set),
+		def("remove", &vehicle_anomaly::remove),
+		def("set_active", &vehicle_anomaly::set_active),
+		def("is_active", &vehicle_anomaly::is_active),
+		def("set_global", &vehicle_anomaly::set_global),
+		def("count", &vehicle_anomaly::count),
+		def("fire", &vehicle_anomaly_fire)
+	];
+
 	module(L)
 	[
 #ifdef CAR_NEW

@@ -12,8 +12,10 @@
 #include "../xrEngine/gamemtllib.h"
 #include "CustomZone.h"
 #include "CarPush.h"
+#include "VehicleAnomaly.h"
 #include "level.h"
 #include "../3rd party/ode/include/ode/mass.h"
+#include "../xrPhysics/Geometry.h"
 #include "ai/stalker/ai_stalker.h"
 #include "CharacterPhysicsSupport.h"
 #include "PHMovementControl.h"
@@ -93,6 +95,28 @@ IC float smoothstep01(float x)
 }
 }
 
+LPCSTR vho_engine_stage()
+{
+	static const bool reported = [] {
+		string_path exe = "?";
+		GetModuleFileNameA(nullptr, exe, sizeof(exe));
+		WIN32_FILE_ATTRIBUTE_DATA file = {};
+		SYSTEMTIME stamp = {};
+		u64 size = 0;
+		if (GetFileAttributesExA(exe, GetFileExInfoStandard, &file))
+		{
+			FileTimeToSystemTime(&file.ftLastWriteTime, &stamp);
+			size = (u64(file.nFileSizeHigh) << 32) | file.nFileSizeLow;
+		}
+		Msg("[VHO] engine_stage=S12 wheel_mass_api=yes; exe %s, %llu bytes, written "
+			"%04u-%02u-%02u %02u:%02u:%02u UTC; CarHandling.cpp compiled %s %s",
+			exe, size, stamp.wYear, stamp.wMonth, stamp.wDay, stamp.wHour, stamp.wMinute, stamp.wSecond, __DATE__, __TIME__);
+		return true;
+	}();
+	return "S12"; // S12: progressive combined slip (slide_combine), clutch limited-slip differential
+	              // (S11: Phase 2 steering: steer_wheel_ratio, handbrake_counter_boost, achieved-angle visuals)
+}
+
 CCar::SHandlingParams::SHandlingParams()
 {
 #define VHO_DEFAULT(name, def) name = def;
@@ -111,6 +135,7 @@ void CCar::HandlingResetState()
 	S.shift_timer = S.auto_timer = S.pending_damage = S.script_steer = 0.f;
 	S.brake_hold = S.stall_timer = 0.f;
 	S.ground_w = S.shift_throttle = S.hand_slide = S.steer_open = S.clutch_engage = 0.f;
+	S.steer_vis = S.steer_vis_rad = S.steer_vis_full = 0.f;
 	S.crank_timer = S.flip_timer = S.flip_sign = S.water_depth = S.water_check = 0.f;
 	S.crank_ok = S.seized = S.start_blocked = false;
 	S.wheel_dist = 0.f;
@@ -291,7 +316,8 @@ void CCar::HandlingInit()
 	}
 
 	u32 n = _max(u32(m_wheels_map.size()), u32(1));
-	S.sprung_corner_mass = _max(m_pPhysicsShell->getMass() - wheel_mass, 1.f) / n;
+	if (S.sprung_corner_mass <= 0.f)
+		S.sprung_corner_mass = _max(m_pPhysicsShell->getMass() - wheel_mass, 1.f) / n;
 
 	HandlingResetState();
 
@@ -418,6 +444,18 @@ void CCar::SetHandlingEnabled(bool val)
 		m_vho.enabled = true;
 		if (!was)
 		{
+			static bool reported_missing_wheel_hook = false;
+			if (!reported_missing_wheel_hook)
+			{
+				::luabind::functor<void> spawn, wheel_mass;
+				auto& engine = ai().script_engine();
+				if (engine.functor("_G.CCar__OnSpawn", spawn) && !engine.functor("_G.CCar__WheelMass", wheel_mass))
+				{
+					reported_missing_wheel_hook = true;
+					Msg("! [VHO] engine_stage=%s script_stage=unmarked data_stage=unverified wheel_mass_api=yes; "
+						"CCar__WheelMass was not registered; preserving original wheel bodies", vho_engine_stage());
+				}
+			}
 			// taking over from the stock drive, which reverses with the back key: start in 1st (afterwards reverse is
 			// a gear like the others and stays selected through any re-apply of the parameters)
 			if (m_current_transmission_num == 0 && m_gear_ratious.size() > 1) m_current_transmission_num = 1;
@@ -842,6 +880,351 @@ void CCar::HandlingSetWheelInertia(SWheel& w, float extra)
 	w.vho_inertia = extra;
 }
 
+namespace
+{
+CPhysicsElement* wheel_body(CPhysicsJoint* joint)
+{
+	return joint && joint->eType == CPhysicsJoint::hinge2 ? joint->PSecond_element() : nullptr;
+}
+
+struct SActiveWheelMass
+{
+	float wheel_mass = 0.f;
+	float shell_mass = 0.f;
+	u16 wheels = 0;
+
+	float sprung() const { return shell_mass - wheel_mass; }
+	float share() const { return shell_mass > 0.f ? wheel_mass / shell_mass : 0.f; }
+	float corner() const { return wheels ? sprung() / wheels : 0.f; }
+};
+
+SActiveWheelMass active_wheel_mass(CPhysicsShell& shell)
+{
+	SActiveWheelMass mass;
+	mass.shell_mass = shell.getMass();
+	xr_vector<CPhysicsElement*> seen;
+	for (u16 i = 0; i < shell.get_JointsNumber(); ++i)
+	{
+		auto* body = wheel_body(shell.get_JointByStoreOrder(i));
+		if (!body || body->PhysicsShell() != &shell || std::find(seen.begin(), seen.end(), body) != seen.end()) continue;
+		seen.push_back(body);
+		mass.wheel_mass += body->getMass();
+		++mass.wheels;
+	}
+	return mass;
+}
+
+struct SShellMass
+{
+	float mass;
+	Fvector cog; // model space, in the same bind pose for both measurements
+};
+
+SShellMass measure_shell_mass(CPhysicsShell& shell)
+{
+	SShellMass result{shell.getMass(), {0.f, 0.f, 0.f}};
+	for (u16 i = 0; i < shell.get_ElementsNumber(); ++i)
+	{
+		auto& element = *shell.get_ElementByStoreOrder(i);
+		Fvector center;
+		element.XFORM().transform_tiny(center, element.local_mass_Center());
+		result.cog.mad(center, element.getMass());
+	}
+	if (result.mass > 0.f) result.cog.div(result.mass);
+	return result;
+}
+
+Fvector measure_shell_inertia(CPhysicsShell& shell, const Fvector& cog)
+{
+	Fvector inertia{0.f, 0.f, 0.f};
+	for (u16 i = 0; i < shell.get_ElementsNumber(); ++i)
+	{
+		auto& element = *shell.get_ElementByStoreOrder(i);
+		const Fmatrix& pose = element.XFORM();
+		const dMass& mass = *element.getMassTensor();
+		Fvector offset;
+		pose.transform_tiny(offset, element.local_mass_Center());
+		offset.sub(cog);
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			const float v[] = {pose.i[axis], pose.j[axis], pose.k[axis]};
+			float moment = mass.mass * _max(0.f, offset.square_magnitude() - offset[axis] * offset[axis]);
+			for (int row = 0; row < 3; ++row)
+				for (int col = 0; col < 3; ++col)
+					moment += v[row] * mass.I[row * 4 + col] * v[col];
+			inertia[axis] += moment;
+		}
+	}
+	return inertia;
+}
+}
+
+namespace
+{
+CPhysicsShell* assemble_car_shell(IPhysicsShellHolder& holder, BONE_P_MAP& bones)
+{
+	CPhysicsShell* shell = P_create_Shell();
+#ifdef DEBUG
+	shell->dbg_obj = &holder;
+#endif
+	shell->build_FromKinematics(holder.ObjectKinematics(), &bones);
+	return shell;
+}
+
+// Bone data is shared between copies of the model. Let the stock builder consume the temporary
+// masses, including the mass tensors it keeps for any breakable shapes.
+struct SWheelMassModelEdit
+{
+	struct SBone
+	{
+		CBoneData* bone;
+		float mass;
+		Fvector center;
+	};
+	xr_vector<SBone> saved;
+
+	void set(CBoneData& bone, float mass, const Fvector& center)
+	{
+		saved.push_back({&bone, bone.mass, bone.center_of_mass});
+		bone.mass = mass;
+		bone.center_of_mass = center;
+	}
+
+	~SWheelMassModelEdit()
+	{
+		for (const SBone& old : saved)
+		{
+			old.bone->mass = old.mass;
+			old.bone->center_of_mass = old.center;
+		}
+	}
+};
+}
+
+CPhysicsShell* CCar::HandlingBuildShell()
+{
+	m_vho.s.sprung_corner_mass = 0.f;
+	::luabind::functor<::luabind::object> config;
+	if (!ai().script_engine().functor("_G.CCar__WheelMass", config))
+		return P_build_Shell(this, false, &bone_map);
+	const ::luabind::object options = config(*cNameSect());
+	if (!options || options.type() != LUA_TTABLE)
+		return P_build_Shell(this, false, &bone_map);
+
+	const auto script_stage = ::luabind::object_cast_nothrow<LPCSTR>(options["script_stage"]).value_or("unmarked");
+	const auto data_stage = ::luabind::object_cast_nothrow<LPCSTR>(options["data_stage"]).value_or("unmarked");
+	const LPCSTR engine_stage = vho_engine_stage();
+	if (xr_strcmp(script_stage, engine_stage) || xr_strcmp(data_stage, engine_stage))
+	{
+		static bool reported = false;
+		if (!reported)
+		{
+			reported = true;
+			Msg("! [VHO] engine_stage=%s script_stage=%s data_stage=%s wheel_mass_api=yes; preserving original wheel bodies",
+				engine_stage, script_stage, data_stage);
+		}
+		return P_build_Shell(this, false, &bone_map);
+	}
+
+	const float share = ::luabind::object_cast_nothrow<float>(options["share"]).value_or(0.f);
+	if (share == 0.f) return P_build_Shell(this, false, &bone_map);
+	if (!(share > 0.f && share < 1.f))
+	{
+		Msg("! [VHO] %s (%s): invalid wheel_mass_share %.6g", *cName(), *cNameSect(), share);
+		return P_build_Shell(this, false, &bone_map);
+	}
+
+	// Measure the actual shell after the existing CoG correction, before any bodies or joints are active.
+	IPhysicsShellHolder& holder = *this;
+	const bool log = ::luabind::object_cast_nothrow<bool>(options["log"]).value_or(false);
+	CPhysicsShell* shell = HandlingNormalizeWheelMass(assemble_car_shell(holder, bone_map), share,
+		::luabind::object_cast_nothrow<float>(options["frequency"]).value_or(0.f), log);
+	shell->set_PhysicsRefObject(this);
+	shell->mXFORM.set(holder.ObjectXFORM());
+	shell->Activate(false);
+	shell->SetAirResistance();
+	if (log && m_vho.s.sprung_corner_mass > 0.f)
+	{
+		const auto active = active_wheel_mass(*shell);
+		Msg("[VHO] %s (%s): S10 active shell %.3f kg, %u physical wheels %.3f kg, share %.5f (target %.5f), sprung %.3f kg",
+			*cName(), *cNameSect(), active.shell_mass, unsigned(active.wheels), active.wheel_mass, active.share(), share, active.sprung());
+	}
+	return shell;
+}
+
+CPhysicsShell* CCar::HandlingNormalizeWheelMass(CPhysicsShell* original, float share, float frequency, bool log)
+{
+	auto skip = [&](LPCSTR reason) {
+		Msg("! [VHO] %s (%s): wheel_mass_share %.6g skipped: %s", *cName(), *cNameSect(), share, reason);
+		return original;
+	};
+	IKinematics& model = *original->PKinematics();
+	CPhysicsElement* chassis = original->get_Element(model.LL_GetBoneRoot());
+	if (!chassis || !chassis->has_geoms())
+		return skip("no main chassis body");
+
+	u16 chassis_bone = BI_NONE;
+	float chassis_bone_mass = 0.f;
+	for (u16 i = 0; i < chassis->numberOfGeoms(); ++i)
+	{
+		const u16 id = chassis->geometry(i)->bone_id();
+		if (id == BI_NONE) continue;
+		const float mass = model.LL_GetData(id).mass;
+		if (mass <= chassis_bone_mass) continue;
+		chassis_bone = id;
+		chassis_bone_mass = mass;
+	}
+	if (chassis_bone == BI_NONE) return skip("no suitable mass on the main chassis");
+
+	struct SWheelMass
+	{
+		CPhysicsElement* body;
+		CPhysicsJoint* joint;
+		float before, after;
+		bool steers;
+	};
+	xr_vector<SWheelMass> wheels;
+	float wheel_mass = 0.f;
+	for (u16 i = 0; i < original->get_JointsNumber(); ++i)
+	{
+		CPhysicsJoint* joint = original->get_JointByStoreOrder(i);
+		// IsWheelJoint() needs a live ODE joint.
+		if (joint->eType != CPhysicsJoint::hinge2) continue;
+		CPhysicsElement* wheel = joint->PSecond_element();
+		if (!wheel || wheel == chassis || !wheel->has_geoms() || !(wheel->getMass() > 0.f))
+			return skip("unsupported wheel body");
+		if (std::any_of(wheels.begin(), wheels.end(), [wheel](const SWheelMass& w) { return w.body == wheel; }))
+			continue;
+		for (u16 i = 0; i < wheel->numberOfGeoms(); ++i)
+			if (wheel->geometry(i)->bone_id() == BI_NONE)
+				return skip("missing wheel shape bone");
+		const bool steers = std::any_of(m_steering_wheels.begin(), m_steering_wheels.end(),
+			[joint](const SWheelSteer& w) { return w.pwheel->bone_id == joint->BoneID(); });
+		wheels.push_back({wheel, joint, wheel->getMass(), 0.f, steers});
+		wheel_mass += wheel->getMass();
+	}
+
+	const SShellMass before = measure_shell_mass(*original);
+	const float target_wheel_mass = before.mass * share;
+	const float new_chassis_bone_mass = chassis_bone_mass + wheel_mass - target_wheel_mass;
+	if (wheels.empty() || !(new_chassis_bone_mass > EPS && target_wheel_mass > EPS) || !_valid(before.cog))
+		return skip("invalid shell mass, CoG or wheel count");
+
+	const float each = target_wheel_mass / wheels.size();
+	xr_vector<Fmatrix> bind;
+	model.LL_GetBindTransform(bind);
+	CBoneData& counterweight = model.LL_GetData(chassis_bone);
+	Fmatrix chassis_inv;
+	chassis_inv.invert(bind[chassis_bone]);
+	Fvector shift{0.f, 0.f, 0.f};
+	float z_all = 0.f, z_steer = 0.f;
+	size_t n_steer = 0;
+	for (const SWheelMass& w : wheels)
+	{
+		Fvector center;
+		w.body->XFORM().transform_tiny(center, w.body->local_mass_Center());
+		chassis_inv.transform_tiny(center);
+		center.sub(counterweight.center_of_mass);
+		shift.mad(center, (w.before - each) / new_chassis_bone_mass);
+		const float z = w.body->XFORM().c.z;
+		z_all += z;
+		if (w.steers) { z_steer += z; ++n_steer; }
+	}
+	if (!_valid(shift))
+		return skip("invalid chassis CoG compensation");
+
+	const float mid = z_all / wheels.size();
+	const float sign = n_steer && z_steer / n_steer < mid ? -1.f : 1.f;
+	float front = 0.f, rear = 0.f;
+	size_t n_front = 0, n_rear = 0;
+	for (const SWheelMass& w : wheels)
+	{
+		const float z = w.body->XFORM().c.z;
+		if ((z - mid) * sign >= 0.f) { front += z; ++n_front; }
+		else { rear += z; ++n_rear; }
+	}
+	if (!n_front || !n_rear)
+		return skip("no front/rear axle separation");
+	front /= n_front;
+	rear /= n_rear;
+	auto front_share = [front, rear](const Fvector& cog) { return (cog.z - rear) / (front - rear); };
+
+	BONE_P_MAP adjusted_bones;
+	for (const auto& entry : bone_map)
+		adjusted_bones.emplace(entry.first, physicsBone());
+	CPhysicsShell* adjusted;
+	{
+		SWheelMassModelEdit edit;
+		edit.set(counterweight, new_chassis_bone_mass, Fvector().add(counterweight.center_of_mass, shift));
+		for (const SWheelMass& w : wheels)
+		{
+			const float scale = each / w.before;
+			for (u16 i = 0; i < w.body->numberOfGeoms(); ++i)
+			{
+				CBoneData& bone = model.LL_GetData(w.body->geometry(i)->bone_id());
+				edit.set(bone, bone.mass * scale, bone.center_of_mass);
+			}
+		}
+		adjusted = assemble_car_shell(*this, adjusted_bones);
+	}
+
+	float wheel_mass_after = 0.f;
+	for (SWheelMass& w : wheels)
+	{
+		CPhysicsJoint* joint = adjusted->get_Joint(w.joint->BoneID());
+		if (joint && joint->eType == CPhysicsJoint::hinge2 && joint->PSecond_element())
+			w.after = joint->PSecond_element()->getMass();
+		if (!(_abs(w.after - each) <= each * 1e-5f))
+		{
+			xr_delete(adjusted);
+			return skip("rebuilt wheel mass outside tolerance");
+		}
+		wheel_mass_after += w.after;
+	}
+	const SShellMass after = measure_shell_mass(*adjusted);
+	if (!(_abs(after.mass - before.mass) <= before.mass * 1e-5f &&
+		after.cog.distance_to_sqr(before.cog) <= 1e-8f &&
+		_abs(front_share(after.cog) - front_share(before.cog)) <= 1e-5f &&
+		_abs(wheel_mass_after / after.mass - share) <= 1e-5f))
+	{
+		xr_delete(adjusted);
+		return skip("shell mass, physical CoG, front share or wheel share outside tolerance");
+	}
+
+	const float sprung_before = before.mass - wheel_mass, sprung_after = after.mass - wheel_mass_after;
+	m_vho.s.sprung_corner_mass = _max(sprung_after, 1.f) / wheels.size();
+	if (log)
+	{
+		auto report = [&](LPCSTR stage, CPhysicsShell& shell, const SShellMass& s, float wheel, float sprung) {
+			const Fvector inertia = measure_shell_inertia(shell, s.cog);
+			Msg("[VHO] %s (%s): S10 %s: shell %.3f kg, CoG model (%.5f %.5f %.5f) m, front share %.5f, "
+				"wheels %.3f kg (share %.5f), sprung %.3f kg, roll/pitch/yaw inertia %.3f/%.3f/%.3f kg*m^2",
+				*cName(), *cNameSect(), stage, s.mass, s.cog.x, s.cog.y, s.cog.z, front_share(s.cog),
+				wheel, wheel / s.mass, sprung, inertia.z, inertia.x, inertia.y);
+		};
+		report("before", *original, before, wheel_mass, sprung_before);
+		report("after", *adjusted, after, wheel_mass_after, sprung_after);
+		const float corner_before = _max(sprung_before, 1.f) / wheels.size(), corner_after = m_vho.s.sprung_corner_mass;
+		for (const SWheelMass& w : wheels)
+		{
+			float spring, damping;
+			w.joint->GetJointSDfactors(spring, damping);
+			const u16 id = w.joint->BoneID();
+			const bool frequency_owned = frequency > 0.f && !fis_zero(spring) && !fis_zero(damping) &&
+				m_wheels_map.find(id) != m_wheels_map.end();
+			const float rate = spring * HINGE2_SPRING;
+			const float hz_before = frequency_owned ? frequency : _sqrt(_max(rate, 0.f) / corner_before) / (2.f * PI);
+			const float hz_after = frequency_owned ? frequency : _sqrt(_max(rate, 0.f) / corner_after) / (2.f * PI);
+			Msg("[VHO] %s (%s): S10 wheel %s %.3f -> %.3f kg, %s suspension, nominal %.3f -> %.3f Hz",
+				*cName(), *cNameSect(), model.LL_BoneName_dbg(id), w.before, w.after,
+				frequency_owned ? "VHO frequency-owned" : "model-rate-owned", hz_before, hz_after);
+		}
+	}
+	xr_delete(original);
+	bone_map.swap(adjusted_bones);
+	return adjusted;
+}
+
 // Some models put their centre of mass far from the vehicle's: the LAZ's 3.8 m under the ground, the GAZ-66's,
 // ZIL-130's, KAvZ's and ZAZ-968's below it too. The stock springs are stiff enough to hide that; on real springs such a
 // body swings under its wheels like a pendulum, pitches nose up under braking, and its roll inertia is many times a
@@ -1189,17 +1572,17 @@ bool CCar::SetHandlingParam(LPCSTR name, float value)
 	// A script sets dozens of values in a row; apply them together on the next frame. The ones read live every
 	// step need no apply at all (weather_grip changes every few seconds).
 	static const LPCSTR live[] = { "weather_grip", "throttle_calm", "clutch_pedal", "slide_grip", "slide_speed", "tyre_knee", "bush_drag",
-		"slide_keep", "steer_counter_rate", "steer_counter_slip", "steer_reversal_rate", "idle_creep", "anomaly_pull_dv", "anomaly_core_dv", "anomaly_core_lift",
-		"anomaly_push_dv", "anomaly_push_offset", "anomaly_mass_ref", "anomaly_mass_exp", "anomaly_resp_min", "anomaly_resp_max", "steer_env_g", "steer_env_slip", "park_hold_speed", "flip_speed", "spawn_lift", "bump_ramp", "drivetrain_inertia", "inertia_cap",
+		"slide_keep", "steer_counter_rate", "steer_counter_slip", "steer_reversal_rate", "idle_creep",
+		"steer_env_g", "steer_env_slip", "park_hold_speed", "flip_speed", "spawn_lift", "bump_ramp", "drivetrain_inertia", "inertia_cap",
 		"slip_rpm", "tc_stall_rpm", "tc_multiply", "auto_up_reserve", "hill_shift", "handbrake_rise", "park_release", "calm_hill", "brake_calm", "brake_build", "brake_bite",
 		"stall_time", "idle_hold", "clutch_assist", "temp_warmup", "contact_max_vel",
 		"body_friction", "wheel_climb", "ground_face", "tyre_load_sens", "roll_front", "steer_slip", "steer_slip_rate", "run_over_mass", "ram_mass", "ram_damage", "ram_player_damage", "shock_recharge",
-		"anomaly_kick", "anomaly_fire_damage",
+		"anomaly_fire_damage",
 		"anomaly_push_damage", "see_through", "dodge", "dodge_see", "dodge_hear", "dodge_time",
 		"temp_thermostat", "temp_derate", "temp_damage", "temp_seize", "temp_restart", "debug_trace",
 		"reverse_corner_g", "yaw_assist", "yaw_limit", "yaw_assist_max",
 		"yaw_assist_fade", "crash_rebound", "anomaly_shock_damage", "anomaly_acid_damage", "anomaly_hit_cap",
-		"anomaly_burn_rate", "steer_speed_half" };
+		"anomaly_burn_rate", "steer_speed_half", "steer_wheel_ratio", "handbrake_counter_boost", "slide_combine" };
 	for (LPCSTR l : live)
 		if (!xr_strcmp(l, name)) return true;
 	if (m_vho.enabled && m_pPhysicsShell) m_vho.s.apply_pending = true;
@@ -1265,11 +1648,10 @@ bool CCar::HandlingInput(int cmd, bool pressed)
 		break;
 	case kBACK: bkp = pressed;
 		break;
+	// the driver's steering pose follows the wheels' achieved angle (CCar::UpdateCL), not the keys
 	case kL_STRAFE: lsp = pressed;
-		if (OwnerActor()) OwnerActor()->steer_Vehicle(pressed ? -1 : (rsp ? 1 : 0));
 		break;
 	case kR_STRAFE: rsp = pressed;
-		if (OwnerActor()) OwnerActor()->steer_Vehicle(pressed ? 1 : (lsp ? -1 : 0));
 		break;
 	case kJUMP: brp = pressed;
 		if (pressed) HandlingHandBrakeTap();
@@ -1297,13 +1679,12 @@ void CCar::HandlingHandBrakeTap()
 		S.hand_latched = false;
 		S.hand_tap = 0;
 	}
-	else if (S.hand_tap && now - S.hand_tap < u32(m_vho.p.handbrake_double_tap * 1000.f) && S.ground_speed < 2.f)
-	{
-		S.hand_latched = true;
-		S.hand_tap = 0;
-	}
 	else
+	{
+		if (S.hand_tap && now - S.hand_tap < u32(m_vho.p.handbrake_double_tap * 1000.f) && S.ground_speed < 2.f)
+			S.hand_latched = true;
 		S.hand_tap = now;
+	}
 }
 
 void CCar::HandlingShiftRequest(int dir)
@@ -2284,10 +2665,13 @@ void CCar::HandlingPhUpdate(float step)
 	float health = GetfHealth();
 	bool engine_ok = b_engine_on && health > P.disable_health;
 	if (!engine_ok) throttle_in = 0.f;
-	// park_release: a latched parking brake lets go when the driver pulls away (throttle in gear, clutch out);
-	// left on, it braked every wheel and the car crawled
-	if (S.hand_latched && P.park_release > 0.f && throttle_in > 0.f && !S.neutral && !S.clutch_held)
+	// Give the driver's double-tap latch a second before park_release can release it under throttle.
+	if (S.hand_latched && P.park_release > 0.f && throttle_in > 0.f && !S.neutral && !S.clutch_held &&
+		(!S.hand_tap || Device.dwTimeGlobal - S.hand_tap >= 1000u))
+	{
 		S.hand_latched = false;
+		S.hand_tap = 0;
+	}
 	S.throttle = approach(S.throttle, throttle_in, P.throttle_rise, P.throttle_fall, step);
 	S.brake = approach(S.brake, brake_in, P.brake_rise, 8.f, step);
 	S.dbg_thr_in = throttle_in;
@@ -2750,11 +3134,21 @@ void CCar::HandlingPhUpdate(float step)
 				Fvector rel, turn;
 				rel.sub(w.element->XFORM().c, m->element->XFORM().c);
 				turn.crossproduct(w_body, rel);
-				SWheel& spinning = _abs(w.vho_rim) > _abs(m->vho_rim) ? w : *m;
-				// a self-locking differential adds its lock to what the spinning side holds, as a share of the torque coming in,
-				// which is twice one wheel's share, so the gripping wheel can break loose too
-				float min_k = clampr(hold_k(hold(spinning), _max(spinning.vho_drive, 0.f)) + 2.f * P.diff_axle_bias, 0.04f, 1.f);
-				if (&spinning != &w) k *= pass(_abs(w.vho_rim - m->vho_rim - turn.dotproduct(fwd)), min_k);
+				// the side running away is the one faster in the gear's direction beyond the bend (S12; the raw rim speeds
+				// picked the outer wheel of a tight bend even while the inner one spun)
+				float ahead = w.vho_rim - m->vho_rim - turn.dotproduct(fwd);
+				SWheel& spinning = ahead * dir > 0.f ? w : *m;
+				float excess = _abs(ahead);
+				// A self-locking (clutch) differential, diff_axle_bias = its lock S: while one side turns faster than the
+				// other (beyond the bend), its clutches take up to S of the torque coming in from the faster side and give
+				// it to the slower one: shares 1 - S and 1 + S (S12; before, the faster wheel kept its whole share and
+				// ran away, and the lock only spared the gripping wheel the open differential's cut). Engaged smoothly
+				// over the first 1 m/s of rim speed difference. Where the faster wheel runs away (an open differential's
+				// cut, below), the slower one gets what the faster side holds plus the lock, 2 S of one share, as before.
+				float lock = clampr(P.diff_axle_bias, 0.f, 0.6f) * smoothstep01(excess);
+				float min_k = clampr(hold_k(hold(spinning), _max(spinning.vho_drive, 0.f)), 0.04f, 1.f);
+				if (&spinning != &w) k *= _min(1.f + lock, pass(excess, min_k) + 2.f * lock);
+				else k *= 1.f - lock;
 			}
 			// quick to cut, slower to come back, so a wheel that bites again does not make the revs flutter
 			w.vho_diff_k = approach(w.vho_diff_k, k, 4.f, 12.f, step);
@@ -2912,6 +3306,7 @@ void CCar::HandlingSteer(float step)
 	// forward: backwards the steering wheels trail and there is no such catch. Turning in, and a plain change of direction
 	// with the rear gripping, stay slowed: counting every key against the yaw made a front-drive car's quick right-left
 	// at 108 km/h slide 33 deg instead of 12 on the bench.
+	bool counter = false; // the key points toward the side the rear slides to
 	if (!centring && P.steer_counter_rate > rate && m_pPhysicsShell && S.ground_speed > P.steer_low_speed)
 	{
 		Fvector fwd = HandlingDir(S.ax_fwd), right = HandlingDir(S.ax_right), up = HandlingDir(S.ax_up), av;
@@ -2926,6 +3321,7 @@ void CCar::HandlingSteer(float step)
 		float side = target > 0.f ? 1.f : -1.f;
 		if (along > 1.f && side * across_rear > 0.f)
 		{
+			counter = true;
 			float slip = atan2f(_abs(across_rear), along);
 			if (P.steer_counter_slip > 0.f)
 			{
@@ -2937,6 +3333,14 @@ void CCar::HandlingSteer(float step)
 		}
 	}
 	rate *= 1.f + (P.handbrake_steer_rate - 1.f) * S.hand_slide; // quicker hands during and after a hand-brake turn
+	// handbrake_counter_boost (S11): while the hand brake is held on a moving car (a hand-brake turn, not parking), a
+	// reversal or a countersteer reaches the wheels up to this many times faster, as hands working a hand-brake turn
+	// do. Turn-in and centring keep their rates. Nothing in park hold (the same key held down to a stop), with the
+	// latched parking brake or the standing hold brake, or at parking speed. It grows with the lever (hand_slide) and
+	// is capped at 2x; it changes only how fast the command moves, never how far: steer_env_g's angle below still holds
+	if (!centring && P.handbrake_counter_boost > 1.f && brp && !S.park_hold && !S.hand_latched && !S.hold_brake &&
+		S.ground_speed > P.steer_low_speed && (counter || target * S.steer < 0.f))
+		rate *= 1.f + (_min(P.handbrake_counter_boost, 2.f) - 1.f) * S.hand_slide;
 	S.steer = approach(S.steer, target, rate, rate, step);
 
 	float k = 1.f;
@@ -3039,10 +3443,19 @@ void CCar::HandlingSteer(float step)
 	float delta_ref = _abs(s) * lim_ref;
 	float R = (L_ref > 0.3f && delta_ref > EPS_L) ? L_ref / tanf(delta_ref) : 0.f;
 
+	// the visuals' authority (steer_vis): what the front steering joints have actually reached, summed right positive
+	float vis_sum = 0.f, cmd_sum = 0.f;
+	u32 vis_n = 0;
 	for (SWheelSteer& sw : m_steering_wheels)
 	{
 		SWheel& w = *sw.pwheel;
 		if (!w.joint) continue;
+		const bool front = (w.pos.z - S.axle_mid_z) * S.front_sign > S.front_u - 0.3f;
+		if (front)
+		{
+			vis_sum -= w.joint->GetAxisAngle(0) * w.vho_steer_dir;
+			++vis_n;
+		}
 		// stock convention (pos_right = -1): a right turn is a negative joint angle
 		float lim_right = max_angle > 0.f ? max_angle : _abs(sw.lo_limit);
 		float lim_left = max_angle > 0.f ? max_angle : _abs(sw.hi_limit);
@@ -3062,11 +3475,19 @@ void CCar::HandlingSteer(float step)
 		float target_angle = -side * yaw * w.vho_steer_dir;
 		clamp(target_angle, -lim_right, lim_left);
 		w.vho_dbg_steer = target_angle;
+		if (front) cmd_sum += _abs(target_angle);
 		float err = target_angle - w.joint->GetAxisAngle(0);
 		float vel = err * 12.f;
 		clamp(vel, -P.steer_servo_speed, P.steer_servo_speed);
 		w.ApplySteerAxisVel(vel);
 	}
+	// steer_vis: the achieved front angle as a share of full lock, for the cockpit steering wheel and the driver's hands. The
+	// full-lock scale is learnt from the command (the front targets over |s|) whenever it is past a quarter of lock, so
+	// wheels held back by debris or still on their way show short of what the key asks, never a clean full lock
+	if (_abs(s) > 0.25f && cmd_sum > EPS_L) S.steer_vis_full = cmd_sum / _abs(s);
+	if (S.steer_vis_full <= EPS_L) S.steer_vis_full = float(vis_n) * lim_ref; // until the first real turn
+	S.steer_vis = S.steer_vis_full > EPS_L ? clampr(vis_sum / S.steer_vis_full, -1.f, 1.f) : 0.f;
+	S.steer_vis_rad = S.steer_vis * lim_ref;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3210,6 +3631,19 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 				float w_dir = smoothstep01(slip_m / v_ref / P.slide_peak);
 				r_long = 1.f - w_dir * (1.f - _max(along / slip_m, keep));
 				r_lat = 1.f - w_dir * (1.f - _max(across / slip_m, keep));
+				// slide_combine (S12): the side grip a tyre keeps while it spins or locks follows its own slip along the
+				// road progressively, 1 / sqrt(1 + (slide_combine x slip)^2), the weighting of combined-slip tyre models,
+				// instead of reaching slide_keep at slide_peak: with 3, 94 % at 12 % wheelspin, 84 % at 20, 74 % at 30, 55 %
+				// at 50, slide_keep from about 65 % (all before slide_grip). Before, a driven tyre fell from full side grip
+				// to slide_keep x slide_grip (38 %) within the first 12 % of wheelspin, which on a rear-drive car with power
+				// is the snap from hooked up to spinning. The grip along the road keeps the direction rule above, so a tyre
+				// sliding sideways (cornering at the limit, braking in a turn) is as before and the budget stays finite.
+				// 0 = the S7-S11 rule for both.
+				if (P.slide_combine > 0.f)
+				{
+					float kx = P.slide_combine * along / v_ref;
+					r_lat = _max(1.f / _sqrt(1.f + kx * kx), keep);
+				}
 			}
 			// mu 0 would delete the mu2 row (4.1); tip_margin (an assist, 0 in the data) caps side grip where it is set
 			sp.mu = _max(mu_peak * f_slide * r_long, 0.01f);
@@ -3356,7 +3790,6 @@ void CCar::HandlingUpdateCL()
 	SHandlingState& S = m_vho.s;
 	if (S.apply_pending && m_pPhysicsShell) HandlingApply();
 	HandlingSightUpdate();
-	HandlingAnomalyRearm();
 	HandlingLogUpdate();
 	if (m_vho.dump_count) HandlingTraceWrite();
 	// sprint (full throttle) follows the key as it is held: its press can be taken by another handler on the way
@@ -3656,12 +4089,13 @@ float CCar::HandlingMassScale()
 	return m > 0.f ? _min(1250.f / m, 1.5f) : 1.f;
 }
 
-// 0 = the push is ignored, 1 = full push. pusher NULL means telekinesis or another source without an owner.
+// 0 = the push is ignored, 1 = full push. pusher NULL means a creature's telekinesis or another shove without a known
+// source. Anomalies are not asked here: their momentum is the vehicle anomaly events' or stock (VehicleAnomaly.h).
 float CCar::HandlingPushScale(CObject* pusher, bool explosion)
 {
 	if (!m_vho.enabled || explosion) return 1.f;
 	const SHandlingParams& P = m_vho.p;
-	if (!pusher || smart_cast<CCustomZone*>(pusher)) return P.anomaly_push;
+	if (!pusher) return P.creature_push;
 	if (smart_cast<CCar*>(pusher)) return 1.f;
 	if (m_vho.heavy_species.empty()) return P.creature_push;
 	// also asked from the contact callback every physics step, so the species match is kept per section (as
@@ -3705,72 +4139,51 @@ bool vehicle_blocks_push(CPhysicsShellHolder* obj, CObject* pusher)
 	return car->HandlingPushScale(pusher, false) < 1.f;
 }
 
-// ---- anomalies (S9.2): events, not forces
-// An anomaly changes a car's momentum once and normal physics takes over; it never keeps pushing while the car stays in
-// it (a force every frame kept adding energy to a car that could not get out). Kinds, each once per visit:
-//   pull  - a gravitational anomaly's field reached (rel_power from 0.15): toward the centre, anomaly_pull_dv x (0.5 + 0.5
-//           rel_power), mostly level;
-//   core  - its core reached (rel_power from 0.75): toward the centre, anomaly_core_dv, anomaly_core_lift of it upward;
-//   push  - a springboard firing: away from its centre, anomaly_push_dv x rel_power, mostly level, applied a little off
-//           the centre of mass, toward the anomaly and a bounded step sideways to the push (anomaly_push_offset of half
-//           the wheelbase each, the sideways step at most 0.5 m), so the heading moves without any steering;
-//   throw - a gravitational anomaly bursting: out of it, anomaly_kick x rel_power, a quarter of it upward.
-// Each is a velocity change in m/s for a reference car (anomaly_mass_ref kg), times HandlingAnomalyResponse for this one;
-// the car's speed plays no part. A visit ends once the car is anomaly radius + 3 m from the centre (HandlingAnomalyRearm).
-float CCar::HandlingAnomalyResponse()
-{
-	const SHandlingParams& P = m_vho.p;
-	float m = P.real_mass > 0.f ? P.real_mass : (m_pPhysicsShell ? m_pPhysicsShell->getMass() : 0.f);
-	if (m <= 0.f || P.anomaly_mass_ref <= 0.f) return 1.f;
-	return clampr(powf(P.anomaly_mass_ref / m, clampr(P.anomaly_mass_exp, 0.f, 2.f)), P.anomaly_resp_min, _max(P.anomaly_resp_max, P.anomaly_resp_min));
-}
-
-// true when anomalies move this car by events: the overhaul is on, and its anomaly share is below a full push (MCM heavy
-// cars off makes it 1: the car is moved like any object, by the stock rules)
-bool CCar::HandlingAnomalyActive(CObject* zone)
-{
-	if (!m_vho.enabled || !m_pPhysicsShell || !m_pPhysicsShell->isActive()) return false;
-	float k = HandlingPushScale(zone, false);
-	return k > 0.f && k < 1.f;
-}
-
-void CCar::HandlingAnomalyEvent(CObject* zone, u8 kind, const Fvector& centre, float radius, const Fvector& dir_in, float severity)
+// ---- vehicle anomaly events (S9.3; VehicleAnomaly.h)
+// The zone decides that an event fires (its membership and the registered rule); the car turns it into an impulse:
+//   pull  - toward the centre, r.pull_dv x (0.5 + 0.5 severity), r.pull_up of it upward;
+//   core  - toward the centre, r.core_dv, r.core_up upward;
+//   push  - away from the centre, r.push_dv x severity, r.push_up upward, applied off the centre of mass: a toward the
+//           anomaly and a sideways to the push (a = r.push_offset x half the wheelbase, the sideways step at most
+//           0.5 m), so r x J has a vertical part and the heading moves through the physics, not by steering;
+//   throw - away from the centre, r.throw_dv x severity, r.throw_up upward.
+// Each velocity change is for a car of r.mass_reference kg, x clamp((mass_reference / mass) ^ mass_exponent,
+// response_min, response_max) with mass = real_mass (the real vehicle's), else the physics mass, x the global scale.
+// The impulse is that velocity change x the physics mass, so the car's velocity changes by exactly it: the mass
+// scaling is applied once. Added to the car's motion; its speed plays no part.
+void CCar::HandlingAnomalyEvent(CCustomZone* zone, const vehicle_anomaly::SRule& r, u8 kind, const Fvector& centre,
+                                float severity)
 {
 	SHandling& H = m_vho;
 	const SHandlingParams& P = H.p;
 	SHandlingState& S = H.s;
 	if (!zone || !m_pPhysicsShell) return;
-	SHandling::SAnomalyMem* mem = nullptr;
-	for (SHandling::SAnomalyMem& a : H.anomaly_mem)
-		if (a.zone == zone->ID()) mem = &a;
-	if (!mem)
-	{
-		SHandling::SAnomalyMem a;
-		a.zone = zone->ID();
-		a.centre = centre;
-		a.radius = _max(radius, 1.f);
-		a.done = 0;
-		H.anomaly_mem.push_back(a);
-		mem = &H.anomaly_mem.back();
-	}
-	if (mem->done & kind) return;
-	mem->done |= kind;
 
-	float dv = 0.f, up = 0.f;
+	float dv = 0.f, up = 0.f, sign = 1.f; // sign: +1 toward the centre, -1 away from it
 	LPCSTR name = "?";
 	switch (kind)
 	{
-	case ANOMALY_PULL: dv = P.anomaly_pull_dv * (0.5f + 0.5f * severity); up = 0.f; name = "pull"; break;
-	case ANOMALY_CORE: dv = P.anomaly_core_dv; up = clampr(P.anomaly_core_lift, 0.f, 1.f); name = "core"; break;
-	case ANOMALY_PUSH: dv = P.anomaly_push_dv * severity; up = 0.15f; name = "push"; break;
-	case ANOMALY_THROW: dv = P.anomaly_kick * severity; up = 0.25f; name = "throw"; break;
+	case vehicle_anomaly::kPull: dv = r.pull_dv * (0.5f + 0.5f * severity); up = r.pull_up; name = "pull"; break;
+	case vehicle_anomaly::kCore: dv = r.core_dv; up = r.core_up; name = "core"; break;
+	case vehicle_anomaly::kPush: dv = r.push_dv * severity; up = r.push_up; sign = -1.f; name = "push"; break;
+	case vehicle_anomaly::kThrow: dv = r.throw_dv * severity; up = r.throw_up; sign = -1.f; name = "throw"; break;
+	default: return;
 	}
-	float resp = HandlingAnomalyResponse();
-	dv *= resp;
-	if (dv <= 0.f) return;
-	// level direction (toward the centre for pull and core, given; away from it for push and throw), then the upward share
-	Fvector d;
-	d.set(dir_in.x, 0.f, dir_in.z);
+	float m_ref = P.real_mass > 0.f ? P.real_mass : m_pPhysicsShell->getMass();
+	float resp = 1.f;
+	if (m_ref > 0.f && r.mass_reference > 0.f)
+		resp = clampr(powf(r.mass_reference / m_ref, clampr(r.mass_exponent, 0.f, 2.f)), r.mass_response_min,
+		              _max(r.mass_response_max, r.mass_response_min));
+	dv = _max(dv, 0.f) * resp * vehicle_anomaly::scale();
+	up = clampr(up, 0.f, 1.f);
+
+	Fvector com, d;
+	com = Position();
+	HandlingMassCentre(com);
+	// level direction toward (or away from) the centre, then the upward share
+	d.sub(centre, com);
+	d.y = 0.f;
+	d.mul(sign);
 	if (d.square_magnitude() < 1e-4f)
 	{
 		Fvector f = HandlingDir(S.ax_right); // straight above or below the centre: sideways to the car
@@ -3781,28 +4194,22 @@ void CCar::HandlingAnomalyEvent(CObject* zone, u8 kind, const Fvector& centre, f
 	d.y += up;
 	d.normalize_safe();
 	float mass = m_pPhysicsShell->getMass();
-	float J = dv * mass; // the whole car's velocity changes by dv
-	Fvector com, at;
-	HandlingMassCentre(com);
-	at = com;
+	float J = dv * mass;
+	Fvector at = com;
 	float arm_rad = 0.f, arm_tan = 0.f;
-	if (kind == ANOMALY_PUSH && S.chassis && P.anomaly_push_offset > 0.f && S.wheelbase > 0.5f)
+	if (kind == vehicle_anomaly::kPush && S.chassis && r.push_offset > 0.f && S.wheelbase > 0.5f)
 	{
-		// The push stays radial (outward). An offset along that same line gives r x J = 0, so the point also moves a
-		// bounded step sideways to it (tangent = horizontal perpendicular to the radial): the solver then turns the car a
-		// little by itself. No steering, no yaw rate set, once per visit.
-		//   radial:  a toward the anomaly, a = anomaly_push_offset x half the wheelbase;
-		//   tangent: a as well, at most 0.5 m. Its sign puts the point at the car's near end (the end nearer the
-		//            anomaly, which is knocked away); with the anomaly almost dead ahead or behind, at the side the
-		//            anomaly lies on (left or right of the car's axis); exactly on the axis, +tangent. No randomness.
-		Fvector fwd = HandlingDir(S.ax_fwd), rt = HandlingDir(S.ax_right), to, rad, tng, up;
+		// radial: a toward the anomaly; tangent: a as well, at most 0.5 m, on the car's near end (the end nearer the
+		// anomaly, knocked away); with the anomaly almost dead ahead or behind, on the side it lies on; exactly on the
+		// axis, +tangent. No randomness.
+		Fvector fwd = HandlingDir(S.ax_fwd), rt = HandlingDir(S.ax_right), to, rad, tng, vert;
 		to.sub(centre, com);
 		rad.set(d.x, 0.f, d.z);
 		rad.normalize_safe();
-		up.set(0.f, 1.f, 0.f);
-		tng.crossproduct(up, rad);
+		vert.set(0.f, 1.f, 0.f);
+		tng.crossproduct(vert, rad);
 		tng.normalize_safe();
-		const float a = 0.5f * S.wheelbase * clampr(P.anomaly_push_offset, 0.f, 1.f);
+		const float a = 0.5f * S.wheelbase * clampr(r.push_offset, 0.f, 1.f);
 		Fvector near_end = fwd;
 		if (to.dotproduct(fwd) < 0.f) near_end.invert();
 		float tn = near_end.dotproduct(tng), sgn = 1.f;
@@ -3818,89 +4225,30 @@ void CCar::HandlingAnomalyEvent(CObject* zone, u8 kind, const Fvector& centre, f
 		at.mad(rad, arm_rad);
 		at.mad(tng, arm_tan);
 		// the chassis carries nearly all the mass; the wheels follow through their joints
-		S.chassis->applyImpulseVsGF(at, d, J);
+		if (J > 0.f) S.chassis->applyImpulseVsGF(at, d, J);
 	}
-	else
+	else if (J > 0.f)
 		m_pPhysicsShell->applyImpulse(d, J);
-	if (!m_pPhysicsShell->isEnabled()) m_pPhysicsShell->Enable();
-	// one line in the drive log per event, only while it records
+	if (J > 0.f && !m_pPhysicsShell->isEnabled()) m_pPhysicsShell->Enable();
+
+	// one line in the drive log per event (also a zero-strength one: the event was spent), only while it records
 	if (H.log_on && P.debug_trace > 0.f && H.log_notes.size() < 8000)
 	{
 		// arm: the application point's offset from the centre of mass, radial (negative = toward the anomaly) and
-		// tangential, in m; yaw_impulse: the vertical component of (at - com) x (J d), N m s, non-zero when the push turns
-		// the car (0 for impulses at the centre of mass)
-		Fvector r, Jd, mom;
-		r.sub(at, com);
+		// tangential, in m; yaw_impulse: the vertical component of (at - com) x (J d), N m s
+		Fvector rr, Jd, mom;
+		rr.sub(at, com);
 		Jd.mul(d, J);
-		mom.crossproduct(r, Jd);
+		mom.crossproduct(rr, Jd);
 		string512 l;
-		xr_sprintf(l, "# anomaly step=%u zone=%s id=%u kind=%s mass=%.0f resp=%.2f severity=%.2f dv=%.2f impulse=%.0f "
-		              "dir=%.2f;%.2f;%.2f at=%.2f;%.2f;%.2f centre=%.2f;%.2f;%.2f arm=%.2f;%.2f yaw_impulse=%.0f\n",
-		    S.step_count, *zone->cNameSect(), zone->ID(), name, mass, resp, severity, dv, J, d.x, d.y, d.z, at.x, at.y, at.z,
-		    centre.x, centre.y, centre.z, arm_rad, arm_tan, mom.y);
+		xr_sprintf(l, "# anomaly step=%u zone=%s id=%u kind=%s profile=%s vehicle=%s mass=%.0f resp=%.2f scale=%.2f "
+		              "severity=%.2f dv=%.2f impulse=%.0f dir=%.2f;%.2f;%.2f at=%.2f;%.2f;%.2f centre=%.2f;%.2f;%.2f "
+		              "arm=%.2f;%.2f yaw_impulse=%.0f\n",
+		    S.step_count, *zone->cNameSect(), zone->ID(), name, r.profile.size() ? *r.profile : "-", *cNameSect(), mass,
+		    resp, vehicle_anomaly::scale(), severity, dv, J, d.x, d.y, d.z, at.x, at.y, at.z, centre.x, centre.y,
+		    centre.z, arm_rad, arm_tan, mom.y);
 		H.log_notes += l;
 	}
-}
-
-// a visit ends once the car's centre of mass is the anomaly's radius + 3 m from its centre: the next approach can act again
-void CCar::HandlingAnomalyRearm()
-{
-	SHandling& H = m_vho;
-	if (H.anomaly_mem.empty()) return;
-	Fvector com = Position();
-	HandlingMassCentre(com);
-	for (u32 i = 0; i < H.anomaly_mem.size();)
-	{
-		const SHandling::SAnomalyMem& a = H.anomaly_mem[i];
-		if (com.distance_to(a.centre) > a.radius + 3.f)
-		{
-			H.anomaly_mem[i] = H.anomaly_mem.back();
-			H.anomaly_mem.pop_back();
-		}
-		else
-			++i;
-	}
-}
-
-static CCar* vehicle_anomaly_car(CPhysicsShellHolder* obj, CObject* zone)
-{
-	CCar* car = smart_cast<CCar*>(obj);
-	return car && zone && car->HandlingAnomalyActive(zone) ? car : nullptr;
-}
-
-bool vehicle_anomaly_pull(CPhysicsShellHolder* obj, CObject* zone, const Fvector& dir, float rel_power)
-{
-	CCar* car = vehicle_anomaly_car(obj, zone);
-	if (!car) return false;
-	Fvector c = zone->Position();
-	float r = zone->Radius();
-	if (rel_power >= 0.15f) car->HandlingAnomalyEvent(zone, CCar::ANOMALY_PULL, c, r, dir, clampr(rel_power, 0.f, 1.f));
-	if (rel_power >= 0.75f) car->HandlingAnomalyEvent(zone, CCar::ANOMALY_CORE, c, r, dir, 1.f);
-	return true;
-}
-
-bool vehicle_anomaly_push(CPhysicsShellHolder* obj, CObject* zone, const Fvector& centre, float rel_power)
-{
-	CCar* car = vehicle_anomaly_car(obj, zone);
-	if (!car) return false;
-	if (rel_power > 0.f)
-	{
-		Fvector com = obj->Position(), away;
-		car->HandlingMassCentre(com);
-		away.sub(com, centre);
-		car->HandlingAnomalyEvent(zone, CCar::ANOMALY_PUSH, centre, zone->Radius(), away, clampr(rel_power, 0.f, 1.f));
-	}
-	return true;
-}
-
-bool vehicle_anomaly_throw(CPhysicsShellHolder* obj, CObject* zone, const Fvector& dir, float rel_power)
-{
-	CCar* car = vehicle_anomaly_car(obj, zone);
-	if (!car) return false;
-	if (rel_power > 0.f)
-		car->HandlingAnomalyEvent(zone, CCar::ANOMALY_THROW, zone->Position(), zone->Radius(), Fvector().set(dir).invert(),
-		                          clampr(rel_power, 0.f, 1.f));
-	return true;
 }
 
 void CCar::HandlingMassCentre(Fvector& c) const
@@ -4112,6 +4460,7 @@ void CCar::SetTestKeys(int mask)
 	S.test_on = true;
 	S.test_keys = u32(mask);
 	S.hand_latched = S.hold_brake = S.park_hold = false; // a spawned car stands with its parking brake on
+	S.hand_tap = 0;
 	if (m_pPhysicsShell) m_pPhysicsShell->Enable();
 }
 
@@ -4520,6 +4869,12 @@ void CCar::HandlingTraceWrite()
 	{
 	// identity: format, build, parameter list
 	trace_cat(l, "# vho_trace_schema=%u", VHO_TRACE_SCHEMA); line();
+	trace_cat(l, "# vho_runtime: engine_stage=%s wheel_mass_api=yes", vho_engine_stage()); line();
+	// what the acceleration columns are (S11): checked against the derivative of the logged world velocity, a_lat agrees
+	// to 0.2 % (median); it differs from v_long x yaw_rate whenever the slip angle changes (a slide building or recovering)
+	trace_cat(l, "# columns a_long,a_lat,a_vert: acceleration of the whole vehicle's centre of mass, m/s^2, from its momentum "
+		"change per step, along the car's forward, right and up axes (true lateral acceleration = dv_lat/dt + v_long x "
+		"yaw_rate; not v_long x yaw_rate alone); valid bit 2"); line();
 	{
 		string_path exe = "?";
 		GetModuleFileNameA(NULL, exe, sizeof(exe));
@@ -4562,12 +4917,15 @@ void CCar::HandlingTraceWrite()
 			pos = e + 1;
 		}
 	}
+	const auto active_mass = active_wheel_mass(*m_pPhysicsShell);
 	trace_cat(l, "# mass: physics %.1f kg, real_mass %.1f, mass_k %.4f, sprung corner %.1f kg, wheelbase %.3f m, "
 	          "track %.3f m, model cog %.3f m, chassis inertia x%.3f + %.0f/%.0f/%.0f kg m2 (pitch/yaw/roll), now "
-	          "%.0f/%.0f/%.0f", m_pPhysicsShell->getMass(), P.real_mass, S.mass_k,
-	          S.sprung_corner_mass, S.wheelbase, S.track, S.cog_h, S.chassis_inertia_k, S.inertia_add.x, S.inertia_add.y,
+	          "%.0f/%.0f/%.0f", active_mass.shell_mass, P.real_mass, S.mass_k,
+	          active_mass.corner(), S.wheelbase, S.track, S.cog_h, S.chassis_inertia_k, S.inertia_add.x, S.inertia_add.y,
 	          S.inertia_add.z, HandlingInertiaAbout(S.ax_right), HandlingInertiaAbout(S.ax_up),
 	          HandlingInertiaAbout(S.ax_fwd)); line();
+	trace_cat(l, "# active shell mass: %u physical wheels %.3f kg (share %.5f), sprung %.3f kg",
+	          unsigned(active_mass.wheels), active_mass.wheel_mass, active_mass.share(), active_mass.sprung()); line();
 	trace_cat(l, "# engine: peak torque %.2f N m at %.0f rpm, peak power %.0f W at %.0f rpm, idle %.0f rpm, max %.0f rpm; "
 	          "reference radius %.4f m; axle_friction %.5f; gravity %.3f", m_a, m_torque_rpm / RPM_TO_RAD, m_max_power,
 	          m_power_rpm / RPM_TO_RAD, m_min_rpm / RPM_TO_RAD, m_max_rpm / RPM_TO_RAD, m_ref_radius, m_axle_friction,
@@ -4615,9 +4973,22 @@ void CCar::HandlingTraceWrite()
 		for (auto& it : m_wheels_map)
 		{
 			SWheel& w = it.second;
+			CPhysicsJoint* joint = m_pPhysicsShell->get_Joint(w.bone_id);
+			CPhysicsElement* body = wheel_body(joint);
+			const bool attached = body && body->PhysicsShell() == m_pPhysicsShell;
 			trace_cat(l, "# wheel %u %s: radius %.3f m, mass %.1f kg, pos %.2f %.2f %.2f, rear %d, stock spring/damping %.3f/%.3f",
-			          i, K ? K->LL_BoneName_dbg(w.bone_id) : "?", w.radius, w.element ? w.element->getMass() : 0.f, w.pos.x,
+			          i, K ? K->LL_BoneName_dbg(w.bone_id) : "?", w.radius, attached ? body->getMass() : 0.f, w.pos.x,
 			          w.pos.y, w.pos.z, HandlingIsRear(w) ? 1 : 0, w.stock_spring, w.stock_damping);
+			if (attached)
+			{
+				float spring, damping;
+				joint->GetJointSDfactors(spring, damping);
+				const auto& mass = *body->getMassTensor();
+				trace_cat(l, ", active inertia xyz %.4f/%.4f/%.4f kg*m^2, active spring %.1f N/m, active damper %.1f N*s/m",
+				          mass.I[0], mass.I[5], mass.I[10], spring * HINGE2_SPRING, damping * HINGE2_DAMPING);
+			}
+			else
+				trace_cat(l, ", detached from active shell");
 			for (const SWheelDrive& d : H.drive)
 				if (d.pwheel == &w)
 					trace_cat(l, ", driven (pos_fvd %.0f, gear_factor %.3f, diff group %d, mate %s)", d.pos_fvd, d.gear_factor,

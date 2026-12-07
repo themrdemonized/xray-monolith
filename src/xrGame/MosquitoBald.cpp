@@ -3,7 +3,6 @@
 #include "ParticlesObject.h"
 #include "level.h"
 #include "physicsshellholder.h"
-#include "CarPush.h"
 #include "../xrengine/xr_collide_form.h"
 
 CMosquitoBald::CMosquitoBald(void)
@@ -71,9 +70,6 @@ void CMosquitoBald::Affect(SZoneObjectInfo* O)
 	float dist = pGameObject->Position().distance_to(P) - pGameObject->Radius();
 	float power = Power(dist > 0.f ? dist : 0.f, Radius());
 	float impulse = m_fHitImpulseScale * power * pGameObject->GetMass();
-	// cars with the overhaul: one shove away from the centre (event); the hit keeps only its damage
-	if (power > 0.01f && vehicle_anomaly_push(pGameObject, this, P, RelativePower(dist > 0.f ? dist : 0.f, Radius())))
-		impulse = 0.f;
 
 	if (power > 0.01f)
 	{
@@ -120,7 +116,6 @@ void CMosquitoBald::UpdateSecondaryHit()
 				return;
 
 			float impulse = m_fHitImpulseScale * power * pGameObject->GetMass();
-			if (vehicle_anomaly_push(pGameObject, this, P, RelativePower(dist > 0.f ? dist : 0.f, Radius()))) impulse = 0.f;
 			position_in_bone_space.set(0.f, 0.f, 0.f);
 			CreateHit(pGameObject->ID(), ID(), hit_dir, power, 0, position_in_bone_space, impulse, m_eHitTypeBlowout);
 		}

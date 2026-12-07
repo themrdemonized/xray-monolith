@@ -42,6 +42,8 @@ struct dSurfaceParameters;
 class CScriptEntityAction;
 class car_memory;
 class CEntityAlive;
+class CCustomZone;
+namespace vehicle_anomaly { struct SRule; }
 
 // Vehicle Handling Overhaul parameters: name, default. Units match the LTX keys (rpm, degrees, m/s, Hz).
 // See docs/vehicles/03-vehicle-handling-overhaul.md. A value of 0 for the engine/gear overrides keeps the model value.
@@ -79,10 +81,8 @@ class CEntityAlive;
 	X(snd_pitch_idle, 0.6f) X(snd_pitch_max, 1.6f) X(snd_volume_idle, 0.75f) X(snd_volume_load, 1.f) \
 	X(run_over_damage, 0.006f) X(run_over_impulse, 40.f) X(run_over_speed, 3.f) \
 	X(ram_mass, 150.f) X(ram_damage, 0.005f) X(ram_player_damage, 0.008f) \
-	X(shock_recharge, 15.f) X(anomaly_pull_dv, 0.f) X(anomaly_core_dv, 0.f) X(anomaly_core_lift, 0.f) X(anomaly_push_dv, 0.f) \
-	X(anomaly_push_offset, 0.f) X(anomaly_mass_ref, 1250.f) X(anomaly_mass_exp, 0.6f) X(anomaly_resp_min, 0.25f) X(anomaly_resp_max, 1.6f) \
-	X(anomaly_kick, 8.f) X(anomaly_fire_damage, 0.8f) X(anomaly_push_damage, 0.15f) \
-	X(anomaly_push, 0.2f) X(creature_push, 0.f) X(heavy_push, 1.f) X(real_mass, 0.f) X(easy_enter, 0.f) X(camera_raise, 0.f) \
+	X(shock_recharge, 15.f) X(anomaly_fire_damage, 0.8f) X(anomaly_push_damage, 0.15f) \
+	X(creature_push, 0.f) X(heavy_push, 1.f) X(real_mass, 0.f) X(easy_enter, 0.f) X(camera_raise, 0.f) \
 	X(brake_g, 0.f) X(brake_front, 0.f) X(handbrake_lock, 0.f) X(slide_peak, 0.f) X(slide_full, 0.f) \
 	X(cornering_load, 0.f) X(steer_slip, 0.f) X(steer_slip_rate, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) X(brake_calm, 1.f) \
 	X(brake_build, 0.f) X(brake_bite, 0.3f) X(stall_time, 0.4f) X(idle_hold, 0.f) X(clutch_assist, 0.f) X(temp_warmup, 1.f) \
@@ -92,6 +92,7 @@ class CEntityAlive;
 	X(rain_lift, 0.15f) X(steer_speed_half, 0.f) X(tyre_knee, 0.f) X(bush_drag, 0.f) X(slide_keep, 0.f) X(steer_counter_rate, 0.f) \
 	X(inertia_repair, 0.f) X(model_air_drag, 1.f) X(front_weight, 0.f) X(handling_wheelbase, 0.f) X(handling_track, 0.f) \
 	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
+	X(steer_wheel_ratio, 0.f) X(handbrake_counter_boost, 1.f) X(slide_combine, 0.f) \
 	X(debug_trace, 0.f)
 
 class CCar :
@@ -890,6 +891,10 @@ private:
 		float ground_w, shift_throttle; // filtered inputs of the automatic gearbox
 		float hand_slide; // 0..1 rear grip loss from the hand brake, fades out after release
 		float steer_open; // radians a held key has added to the limit on the wheels (steer_slip_rate)
+		// achieved steering, for the visuals (cockpit steering wheel, driver's hands): what the front steering joints have
+		// actually reached, not the key or the command. steer_vis is -1..1 of full lock (right positive), steer_vis_rad
+		// the matching centre-line angle; steer_vis_full is the summed front joint angle at full lock it is scaled by
+		float steer_vis, steer_vis_rad, steer_vis_full;
 		Fvector prev_vel; // chassis velocity last step, for crash detection
 		float crash_dv, crash_cooldown, last_crash_speed;
 		// crash_rebound: the way the car was going into what it hit, the hardest single-step loss, and for how long
@@ -992,16 +997,6 @@ private:
 		// creature section -> index in heavy_species, -1 = an ordinary creature. By section, not object id: the game
 		// reuses ids, and there are only as many entries as creature types the car has met
 		xr_map<shared_str, int> pusher_cache;
-		// anomalies that have given this car an impulse since it last came within reach of them: one event of each kind
-		// per visit (HandlingAnomalyEvent); an entry goes once the car is well outside the anomaly again
-		struct SAnomalyMem
-		{
-			u16 zone;
-			Fvector centre;
-			float radius;
-			u8 done; // ANOMALY_* bits
-		};
-		xr_vector<SAnomalyMem> anomaly_mem;
 		xr_string log_notes; // anomaly events for the drive log, written with its next rows (only while it records)
 		// wheels the overhaul drives: the model's driving wheels, plus the rest with all_wheel_drive, minus the
 		// front axle with rear_drive_only
@@ -1113,6 +1108,8 @@ private:
 	float HandlingWheelLoad(SWheel& w, float standing);
 	void HandlingSpawnLift();
 	void HandlingSetWheelInertia(SWheel& w, float extra);
+	CPhysicsShell* HandlingBuildShell();
+	CPhysicsShell* HandlingNormalizeWheelMass(CPhysicsShell* original, float share, float frequency, bool log);
 	u16 HandlingCogFix(Fvector& saved);
 	void HandlingCogRestore(u16 bone, const Fvector& saved);
 	float HandlingInertiaAbout(const Fvector& axis) const;
@@ -1140,11 +1137,10 @@ private:
 public:
 	float HandlingPushScale(CObject* pusher, bool explosion);
 	float HandlingMassScale(); // 1250 kg / mass, at most 1.5: shoves that move anything alike, as a fixed impulse
-	enum { ANOMALY_PULL = 1, ANOMALY_CORE = 2, ANOMALY_PUSH = 4, ANOMALY_THROW = 8 };
-	float HandlingAnomalyResponse(); // anomaly velocity change against a reference car: (mass_ref / mass)^exp, clamped
-	bool HandlingAnomalyActive(CObject* zone); // anomalies move this car through HandlingAnomalyEvent, not their own hits
-	void HandlingAnomalyEvent(CObject* zone, u8 kind, const Fvector& centre, float radius, const Fvector& dir, float severity);
-	void HandlingAnomalyRearm();
+	// one registered vehicle anomaly event (VehicleAnomaly.h): the velocity change of r's kind at relative power
+	// severity, sized by the car's mass, as an impulse at its centre of mass (a push off it), and its drive-log line
+	void HandlingAnomalyEvent(CCustomZone* zone, const vehicle_anomaly::SRule& r, u8 kind, const Fvector& centre,
+	                          float severity);
 	const SHandlingParams& HandlingParams() const { return m_vho.p; }
 	void SetGear(int gear); // 1..N forward gears; holds a manual choice against the automatic box for a while
 	void ShiftGear(int dir); // +1 up, -1 down
