@@ -604,6 +604,13 @@ void CRender::OnFrame()
 	
 	Models->DeleteQueue();
 
+	if (details_reload_pending)
+	{
+		details_reload_pending = false;
+		if (b_loaded)
+			details_reload(Details);
+	}
+
 	//Lights Delete queue
 	for (light* L : v_all_lights_dque)
 		xr_delete(L);
