@@ -702,6 +702,14 @@ void CHudItem::render_item_3d_ui()
 	}
 }
 
+bool CHudItem::HasHudMotionReached(u32 state, float fraction) const
+{
+	if (!m_bStopAtEndAnimIsRunning || m_startedMotionState != state)
+		return false;
+
+	return m_fCurrentMotionTime >= _max(m_fCurrentMotionEnd, 0.f) * fraction;
+}
+
 extern float g_end_modif;
 
 u32 CHudItem::PlayHUDMotion(shared_str M, BOOL bMixIn, CHudItem* W, u32 state, float speed, float end, bool bMixIn2)

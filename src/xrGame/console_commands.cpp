@@ -2896,6 +2896,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "g_nearwall_trace", &g_nearwall_trace, 0, 1);
 
 	CMD4(CCC_Integer, "g_auto_reload", &g_auto_reload, 0, 1);
+	extern float shotgun_reload_interrupt_threshold;
+	CMD4(CCC_Float, "shotgun_reload_interrupt_threshold", &shotgun_reload_interrupt_threshold, 0.f, 1.f);
 	CMD3(CCC_Mask, "g_crosshair_show_always", &psCrosshair_Flags, CROSSHAIR_SHOW_ALWAYS);
 	CMD3(CCC_Mask, "g_crosshair_independent", &psCrosshair_Flags, CROSSHAIR_INDEPENDENT);
 	

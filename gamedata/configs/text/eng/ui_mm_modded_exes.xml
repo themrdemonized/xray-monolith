@@ -871,6 +871,12 @@
 		<text>Weapons</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_weapons_shotgun_reload_interrupt_threshold">
+		<text>Shotgun reload interruption threshold</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_weapons_shotgun_reload_interrupt_threshold_desc">
+		<text>Fraction of the shell insertion animation that must elapse before firing interrupts the reload and keeps the shell. 0 credits the shell as soon as insertion starts, 1 requires the full animation.</text>
+	</string>
 	<string id="ui_mm_modded_exes_gameplay_weapons_g_auto_reload">
 		<text>Automatically reload weapon when ammo is depleted (g_auto_reload)</text>
 	</string>

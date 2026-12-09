@@ -8,6 +8,8 @@
 #include "actor.h"
 #include "script_game_object.h"
 
+float shotgun_reload_interrupt_threshold = 0.f;
+
 CWeaponShotgun::CWeaponShotgun()
 {
 	m_eSoundClose = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
@@ -62,7 +64,11 @@ bool CWeaponShotgun::Action(u16 cmd, u32 flags)
 		{
 			if (m_sub_state == eSubstateReloadBegin || m_sub_state == eSubstateReloadInProcess)
 			{
+				const bool creditCartridge = m_sub_state == eSubstateReloadInProcess &&
+					HasHudMotionReached(eReload, shotgun_reload_interrupt_threshold);
 				m_sub_state = eSubstateReloadEnd;
+				if (creditCartridge)
+					AddCartridge(1);
 				SwitchState(eReload);
 			}
 			else if (m_sub_state == eSubstateReloadInProcessEmptyEnd)

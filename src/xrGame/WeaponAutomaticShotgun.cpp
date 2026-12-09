@@ -10,6 +10,8 @@
 
 #include "HudItem.h"
 
+extern float shotgun_reload_interrupt_threshold;
+
 CWeaponAutomaticShotgun::CWeaponAutomaticShotgun()
 {
 	m_eSoundClose = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
@@ -58,7 +60,11 @@ bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
 			ClickInterruptFlag = true;
 			if (m_sub_state == eSubstateReloadBegin || m_sub_state == eSubstateReloadInProcess)
 			{
+				const bool creditCartridge = m_sub_state == eSubstateReloadInProcess &&
+					HasHudMotionReached(eReload, shotgun_reload_interrupt_threshold);
 				m_sub_state = eSubstateReloadEnd;
+				if (creditCartridge)
+					AddCartridge(1);
 				SwitchState(eReload);
 			}
 		}
