@@ -1432,15 +1432,18 @@ void CLevel::OnRender()
 		ScriptDebugRender();
 	}
 
-	for (u32 I = 0; I < Level().Objects.o_count(); I++)
+	if (psDeviceFlags2.test(rsDBGDrawPHShapes | rsDBGDrawPHBones))
 	{
-		CObject* _O = Level().Objects.o_get_by_iterator(I);
-		CGameObject* obj = smart_cast<CGameObject*>(_O);
-		if (obj) obj->DBGDrawPhysicsShell();
-	}
+		for (u32 I = 0; I < Level().Objects.o_count(); I++)
+		{
+			CObject* _O = Level().Objects.o_get_by_iterator(I);
+			CGameObject* obj = smart_cast<CGameObject*>(_O);
+			if (obj) obj->DBGDrawPhysicsShell();
+		}
 
-	for (auto& pair : m_script_attachments)
-		pair.second->DBGDrawPhysicsShell();
+		for (auto& pair : m_script_attachments)
+			pair.second->DBGDrawPhysicsShell();
+	}
 
 #ifdef DEBUG
     draw_wnds_rects();
