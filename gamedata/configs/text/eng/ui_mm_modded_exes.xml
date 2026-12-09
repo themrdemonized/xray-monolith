@@ -19,6 +19,13 @@
 		<text>Saves current weather conditions so they will be exactly recreated on load</text>
 	</string>
 
+	<string id="ui_mm_video_hud_cursor_size">
+		<text>Cursor Size</text>
+	</string>
+	<string id="ui_mm_video_hud_cursor_size_desc">
+		<text>Set the scale of the mouse cursor in menus.</text>
+	</string>
+
 	<string id="ui_mm_lst_ON">
 		<text>ON</text>
 	</string>
