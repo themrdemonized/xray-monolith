@@ -3156,6 +3156,10 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "npc_dont_drop_weapons_on_death", &npc_dont_drop_weapons_on_death, 0, 1); // Verdatim
 
 	CMD4(CCC_Integer, "telekinetic_objects_include_corpses", &g_telekinetic_objects_include_corpses, 0, 1); // Tosox
+	extern int ik_plant_feet;
+	extern float ik_plant_feet_max;
+	CMD4(CCC_Integer, "ik_plant_feet", &ik_plant_feet, 0, 1); // rybucus
+	CMD4(CCC_Float, "ik_plant_feet_max", &ik_plant_feet_max, 0.f, 0.5f); // rybucus
 	CMD4(CCC_Integer, "npc_relaxed_idle_mode", &g_npc_relaxed_idle_mode, 0, 2);
 
 	CMD4(CCC_Integer, "allow_weapon_control_inertion_factor", &g_allow_weapon_control_inertion_factor, 0, 1); // momopate

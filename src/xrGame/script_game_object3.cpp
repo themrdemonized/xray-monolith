@@ -61,6 +61,7 @@
 #include "holder_custom.h"
 #include "actor.h"
 #include "CharacterPhysicsSupport.h"
+#include "IKLimbsController.h"
 #include "player_hud.h"
 #include "eatable_item.h"
 #include "script_callback_ex.h"
@@ -1239,6 +1240,17 @@ void CScriptGameObject::add_animation(LPCSTR animation, bool hand_usage, Fvector
 	}
 
 	stalker->animation().add_script_animation(animation, hand_usage, position, rotation, local_animation);
+}
+
+// rybucus: Enable or disable seated foot planting IK for a stalker
+void CScriptGameObject::ik_plant_feet(bool value)
+{
+	CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(&object());
+	if (!stalker || !stalker->character_physics_support())
+		return;
+	CIKLimbsController* ik = stalker->character_physics_support()->ik_controller();
+	if (ik)
+		ik->SetPlantFeet(value);
 }
 
 void CScriptGameObject::clear_animations()

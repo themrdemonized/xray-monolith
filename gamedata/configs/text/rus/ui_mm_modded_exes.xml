@@ -907,6 +907,18 @@
 	<string id="ui_mm_modded_exes_gameplay_stalkers_npc_dont_drop_weapons_on_death">
 		<text>Сталкеры не роняют оружие при смерти (npc_dont_drop_weapons_on_death)</text>
 	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet">
+		<text>Сталкеры ставят ноги на пол сидя (ik_plant_feet)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet_desc">
+		<text>Если сталкер сидит на сиденье выше, чем рассчитана анимация (ящики, высокие скамейки), IK ног опускает ступни на пол, а не оставляет их висеть в воздухе.\n \nКолени сгибаются, таз остаётся на сиденье.</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet_max">
+		<text>Макс. опускание ступни, м (ik_plant_feet_max)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_stalkers_ik_plant_feet_max_desc">
+		<text>На сколько метров ступню можно опустить до пола. Если ступня висит выше, она остаётся как в анимации.</text>
+	</string>
 
 	<string id="ui_mm_modded_exes_gameplay_stalkers_g_npcs_look_at_actor">
 		<text>Сталкеры смотрят на игрока вблизи (g_npcs_look_at_actor)</text>

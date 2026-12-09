@@ -14,6 +14,7 @@
 #include "../../xrphysics/MathUtils.h"
 #include "../../xrphysics/matrix_utils.h"
 #include "../pose_extrapolation.h"
+#include "../Level.h"
 #ifdef DEBUG
 #include "../PHDebug.h"
 #endif
@@ -197,6 +198,47 @@ void CIKLimb::SetGoal(SCalculateData& cd)
 	}
 #endif
 	SetNewGoal(cld, cd);
+}
+
+// rybucus: Seated foot planting. Script animations without foot step marks (sitting) never collide feet with the ground,
+// so a seat that is higher than the one the animation was authored for leaves the feet hanging. When enabled, lower the
+// IK foot goal onto the static geometry below the animated toe and heel, the limb solver then bends the knee. Pelvis is untouched.
+static const float plant_probe_up = 0.1f;
+
+static bool ground_gap(const Fvector& point, float max_drop, CGameObject* ignore, float& gap)
+{
+	collide::rq_result R;
+	const Fvector start = Fvector().set(point.x, point.y + plant_probe_up, point.z);
+	const Fvector down = Fvector().set(0.f, -1.f, 0.f);
+	if (!g_pGameLevel->ObjectSpace.RayPick(start, down, plant_probe_up + max_drop, collide::rqtStatic, R, ignore))
+		return false;
+	gap = R.range - plant_probe_up;
+	return true;
+}
+
+void CIKLimb::PlantToGround(SCalculateData& cd, CGameObject* ignore, float max_drop, float weight)
+{
+	const Fmatrix ref_world = cd.state.goal.get();
+	Fmatrix foot_obj;
+	cd.goal(foot_obj);
+	const Fmatrix foot_world = Fmatrix().mul_43(*cd.m_obj, foot_obj);
+
+	Fvector toe, heel;
+	m_foot.ToePosition(toe);
+	m_foot.HeelPosition(heel);
+	ref_world.transform_tiny(toe);
+	foot_world.transform_tiny(heel);
+
+	float toe_gap, heel_gap;
+	if (!ground_gap(toe, max_drop, ignore, toe_gap) || !ground_gap(heel, max_drop, ignore, heel_gap))
+		return;
+	const float gap = _min(toe_gap, heel_gap);
+	if (gap <= 0.f)
+		return;
+
+	Fmatrix planted = ref_world;
+	planted.c.y -= gap * weight;
+	cd.state.goal.set(planted, cd.state.goal.collide_state());
 }
 
 void CIKLimb::SolveBones(SCalculateData& cd)

@@ -15,6 +15,17 @@ PAGE = filter_false(page {
 
 	list_bool { id = "npc_dont_drop_weapons_on_death", def = "0"},
 
+	line {},
+	list_bool { id = "ik_plant_feet", def = "1" },
+	track {
+		id = "ik_plant_feet_max",
+		def = 0.15,
+		min = 0.0,
+		max = 0.5,
+		step = 0.01,
+		cmd = "ik_plant_feet_max",
+	},
+
 	track {
 		id = "ai_vision_speed_boost",
 		def = 1.0,
