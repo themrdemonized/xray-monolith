@@ -1469,6 +1469,10 @@ bool bus_slot_fits(u32 slot)
 		return slot < CBackend::mtMaxPixelShaderTextures;
 	if (slot < CTexture::rstGeometry)
 		return slot - CTexture::rstVertex < CBackend::mtMaxVertexShaderTextures;
+#ifdef USE_DX11
+	if (slot >= CTexture::rstCompute)
+		return slot - CTexture::rstCompute < CBackend::mtMaxComputeShaderTextures;
+#endif
 	return (slot - CTexture::rstGeometry) % 256 < CBackend::mtMaxGeometryShaderTextures;
 }
 #endif
