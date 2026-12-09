@@ -50,6 +50,7 @@ public:
 
 
 	CPhysicsShell* m_pPhysicsShell;
+    float ini_shell_scale;
 
 
 	CPhysicsShellHolder();
