@@ -1,0 +1,653 @@
+////////////////////////////////////////////////////////////////////////////
+//	Module 		: InstanceRecord.cpp
+//	Description : Per-item configuration record
+////////////////////////////////////////////////////////////////////////////
+
+#include "stdafx.h"
+#include "InstanceRecord.h"
+
+// Body layout, version 3 (all integers little endian, strings zero terminated):
+//   u16 override count, then (key, value, u8 flags) per override; version 1 has no flags byte
+//   u8  runtime present (0/1); if 1: u8 fire mode, u8 gl mode, u16 round count, then u8 per round
+//   u16 modifier count, then (source, key, u8 mode, f32 value) per modifier; versions 1 and 2 stop before it
+// Any change to this layout bumps VERSION.
+
+namespace
+{
+	struct writer
+	{
+		xr_vector<u8>& out;
+		explicit writer(xr_vector<u8>& o) : out(o) {}
+
+		void bytes(const void* p, u32 n)
+		{
+			const u8* b = static_cast<const u8*>(p);
+			out.insert(out.end(), b, b + n);
+		}
+		void u8_(u8 v) { out.push_back(v); }
+		void u16_(u16 v) { bytes(&v, sizeof(v)); }
+		void f32_(float v) { bytes(&v, sizeof(v)); }
+		void str(const shared_str& s)
+		{
+			const char* c = s.c_str() ? s.c_str() : "";
+			bytes(c, xr_strlen(c) + 1);
+		}
+		void props(const InstanceProps& v, bool with_flags = false)
+		{
+			for (const SInstanceProp& p : v)
+			{
+				str(p.key);
+				str(p.value);
+				if (with_flags)
+					u8_(p.flags);
+			}
+		}
+	};
+
+	// Bounded reader: every read checks the remaining size; the first failure sticks
+	struct reader
+	{
+		const u8* p;
+		const u8* end;
+		bool ok = true;
+		LPCSTR error = nullptr;
+
+		reader(const u8* data, u32 size) : p(data), end(data + size) {}
+
+		bool fail(LPCSTR why)
+		{
+			if (ok)
+			{
+				ok = false;
+				error = why;
+			}
+			return false;
+		}
+		bool bytes(void* dst, u32 n)
+		{
+			if (!ok) return false;
+			if (u32(end - p) < n) return fail("body ends early");
+			CopyMemory(dst, p, n);
+			p += n;
+			return true;
+		}
+		u8 u8_() { u8 v = 0; bytes(&v, sizeof(v)); return v; }
+		u16 u16_() { u16 v = 0; bytes(&v, sizeof(v)); return v; }
+		float f32_()
+		{
+			float v = 0.f;
+			bytes(&v, sizeof(v));
+			if (ok && !_valid(v)) fail("invalid number");
+			return ok ? v : 0.f;
+		}
+		shared_str str()
+		{
+			if (!ok) return shared_str();
+			const u8* z = p;
+			while (z < end && *z) ++z;
+			if (z == end) { fail("unterminated string"); return shared_str(); }
+			if (u32(z - p) > CSE_InstanceRecord::MAX_STRING) { fail("string too long"); return shared_str(); }
+			// Empty strings read back as null, the form an unset shared_str has, so a round trip compares equal
+			shared_str s = (z == p) ? shared_str() : shared_str(reinterpret_cast<LPCSTR>(p));
+			p = z + 1;
+			return s;
+		}
+		void props(InstanceProps& v, u32 count, bool with_flags = false)
+		{
+			v.clear();
+			v.reserve(count);
+			for (u32 i = 0; i < count && ok; ++i)
+			{
+				SInstanceProp prop;
+				prop.key = str();
+				prop.value = str();
+				if (with_flags)
+					prop.flags = u8_();
+				if (ok) v.push_back(prop);
+			}
+		}
+	};
+
+	// One representation for "empty": the null shared_str
+	shared_str norm(LPCSTR s)
+	{
+		return (s && *s) ? shared_str(s) : shared_str();
+	}
+
+	bool str_ok(LPCSTR s)
+	{
+		return s && *s && xr_strlen(s) <= CSE_InstanceRecord::MAX_STRING;
+	}
+}
+
+bool CSE_InstanceRecord::empty() const
+{
+	return !is_opaque() && overrides.empty() && !runtime.valid && modifiers.empty();
+}
+
+void CSE_InstanceRecord::clear()
+{
+	overrides.clear();
+	runtime = SInstanceRuntime();
+	modifiers.clear();
+	m_opaque.clear();
+}
+
+bool CSE_InstanceRecord::operator==(const CSE_InstanceRecord& o) const
+{
+	return overrides == o.overrides && runtime == o.runtime && modifiers == o.modifiers && m_opaque == o.m_opaque;
+}
+
+void CSE_InstanceRecord::write_body(xr_vector<u8>& out) const
+{
+	writer w(out);
+	w.u16_(u16(overrides.size()));
+	w.props(overrides, true);
+	w.u8_(runtime.valid ? 1 : 0);
+	if (runtime.valid)
+	{
+		w.u8_(runtime.fire_mode);
+		w.u8_(runtime.gl_mode);
+		w.u16_(u16(runtime.rounds.size()));
+		if (!runtime.rounds.empty())
+			w.bytes(runtime.rounds.data(), u32(runtime.rounds.size()));
+	}
+	w.u16_(u16(modifiers.size()));
+	for (const SInstanceModifier& m : modifiers)
+	{
+		w.str(m.source);
+		w.str(m.key);
+		w.u8_(m.mode);
+		w.f32_(m.value);
+	}
+}
+
+bool CSE_InstanceRecord::fits() const
+{
+	return overrides.size() <= MAX_OVERRIDES && runtime.rounds.size() <= MAX_ROUNDS && modifiers.size() <= MAX_MODIFIERS;
+}
+
+u32 CSE_InstanceRecord::byte_size() const
+{
+	if (is_opaque())
+		return u32(m_opaque.size());
+	if (empty())
+		return 1;
+	xr_vector<u8> body;
+	write_body(body);
+	return 1 + 2 + u32(body.size());
+}
+
+void CSE_InstanceRecord::write(NET_Packet& P) const
+{
+	if (is_opaque())
+	{
+		P.w(m_opaque.data(), u32(m_opaque.size()));
+		return;
+	}
+	if (empty())
+	{
+		P.w_u8(0);
+		return;
+	}
+
+	xr_vector<u8> body;
+	if (fits())
+		write_body(body);
+	if (body.empty() || body.size() > MAX_BYTES)
+	{
+		// The editing functions enforce the caps; this only triggers if code filled the vectors directly
+		Msg("! [instance record] record exceeds its limits (%u bytes), saved empty", u32(body.size()));
+		P.w_u8(0);
+		return;
+	}
+	P.w_u8(VERSION);
+	P.w_u16(u16(body.size()));
+	P.w(body.data(), u32(body.size()));
+}
+
+void CSE_InstanceRecord::read(NET_Packet& P)
+{
+	clear();
+	if (P.r_elapsed() < 1)
+		return;
+
+	const u8 version = P.r_u8();
+	if (version == 0)
+		return;
+
+	if (P.r_elapsed() < 2)
+	{
+		Msg("! [instance record] version %u without a size, ignored", version);
+		P.r_advance(P.r_elapsed());
+		return;
+	}
+	const u16 size = P.r_u16();
+	if (P.r_elapsed() < size)
+	{
+		Msg("! [instance record] body of %u bytes but only %u left, ignored", size, P.r_elapsed());
+		P.r_advance(P.r_elapsed());
+		return;
+	}
+
+	xr_vector<u8> body(size);
+	if (size)
+		P.r(body.data(), size);
+
+	if (version > VERSION)
+	{
+		// From a newer build: keep it exactly as it is so it survives a save here
+		writer w(m_opaque);
+		w.u8_(version);
+		w.u16_(size);
+		if (size)
+			w.bytes(body.data(), size);
+		Msg("* [instance record] version %u is newer than %u; kept unchanged and read-only", version, u32(VERSION));
+		return;
+	}
+
+	if (!read_body(body.data(), size, version))
+		clear();
+}
+
+bool CSE_InstanceRecord::read_body(const u8* data, u32 size, u8 version)
+{
+	reader r(data, size);
+
+	const u16 override_count = r.u16_();
+	if (override_count > MAX_OVERRIDES) r.fail("too many overrides");
+	r.props(overrides, override_count, version >= 2);
+
+	if (r.u8_())
+	{
+		runtime.valid = true;
+		runtime.fire_mode = r.u8_();
+		runtime.gl_mode = r.u8_();
+		const u16 round_count = r.u16_();
+		if (round_count > MAX_ROUNDS) r.fail("too many rounds");
+		if (r.ok && round_count)
+		{
+			runtime.rounds.resize(round_count);
+			r.bytes(runtime.rounds.data(), round_count);
+		}
+	}
+
+	if (version >= 3)
+	{
+		const u16 modifier_count = r.u16_();
+		if (modifier_count > MAX_MODIFIERS) r.fail("too many modifiers");
+		modifiers.reserve(modifier_count);
+		for (u32 i = 0; i < modifier_count && r.ok; ++i)
+		{
+			SInstanceModifier m;
+			m.source = r.str();
+			m.key = r.str();
+			m.mode = r.u8_();
+			m.value = r.f32_();
+			if (r.ok && (m.mode > SInstanceModifier::PCT || !m.source.size() || !m.key.size())) r.fail("bad modifier");
+			if (r.ok) modifiers.push_back(m);
+		}
+	}
+
+	if (r.ok && r.p != r.end)
+		r.fail("unexpected bytes after the body");
+
+	if (!r.ok)
+		Msg("! [instance record] damaged record (%s), ignored", r.error);
+	return r.ok;
+}
+
+LPCSTR CSE_InstanceRecord::get_override(LPCSTR key) const
+{
+	for (const SInstanceProp& p : overrides)
+		if (!xr_strcmp(p.key, key))
+			return p.value.c_str();
+	return nullptr;
+}
+
+bool CSE_InstanceRecord::set_override(LPCSTR key, LPCSTR value, bool state)
+{
+	if (is_opaque() || !str_ok(key) || !value || xr_strlen(value) > MAX_STRING)
+		return false;
+	const u8 flags = state ? u8(SInstanceProp::STATE) : u8(0);
+	for (SInstanceProp& p : overrides)
+		if (!xr_strcmp(p.key, key))
+		{
+			p.value = norm(value);
+			p.flags = flags; // setting with the other kind moves the key
+			return true;
+		}
+	if (overrides.size() >= MAX_OVERRIDES)
+		return false;
+	SInstanceProp p;
+	p.key = key;
+	p.value = norm(value);
+	p.flags = flags;
+	overrides.push_back(p);
+	if (byte_size() > MAX_BYTES)
+	{
+		overrides.pop_back();
+		return false;
+	}
+	return true;
+}
+
+bool CSE_InstanceRecord::clear_override(LPCSTR key)
+{
+	if (is_opaque())
+		return false;
+	for (auto it = overrides.begin(); it != overrides.end(); ++it)
+		if (!xr_strcmp(it->key, key))
+		{
+			overrides.erase(it);
+			return true;
+		}
+	return false;
+}
+
+bool CSE_InstanceRecord::is_state_override(LPCSTR key) const
+{
+	for (const SInstanceProp& p : overrides)
+		if (!xr_strcmp(p.key, key))
+			return p.is_state_value();
+	return false;
+}
+
+bool CSE_InstanceRecord::has_config_overrides() const
+{
+	for (const SInstanceProp& p : overrides)
+		if (!p.is_state_value())
+			return true;
+	return false;
+}
+
+bool CSE_InstanceRecord::same_config(const CSE_InstanceRecord& o) const
+{
+	if (is_opaque() != o.is_opaque())
+		return false;
+	auto next = [](const InstanceProps& v, u32 i) {
+		while (i < v.size() && v[i].is_state_value())
+			++i;
+		return i;
+	};
+	u32 a = next(overrides, 0), b = next(o.overrides, 0);
+	while (a < overrides.size() && b < o.overrides.size())
+	{
+		if (overrides[a].key != o.overrides[b].key || overrides[a].value != o.overrides[b].value)
+			return false;
+		a = next(overrides, a + 1);
+		b = next(o.overrides, b + 1);
+	}
+	if (a != overrides.size() || b != o.overrides.size())
+		return false;
+	return modifiers == o.modifiers;
+}
+
+bool CSE_InstanceRecord::add_modifier(LPCSTR source, LPCSTR key, float value, u8 mode)
+{
+	if (is_opaque() || !str_ok(source) || !str_ok(key) || !_valid(value) || mode > SInstanceModifier::PCT)
+		return false;
+	u32 from_source = 0;
+	for (SInstanceModifier& m : modifiers)
+	{
+		if (xr_strcmp(m.source, source))
+			continue;
+		if (!xr_strcmp(m.key, key))
+		{
+			m.mode = mode;
+			m.value = value;
+			return true;
+		}
+		++from_source;
+	}
+	if (modifiers.size() >= MAX_MODIFIERS || from_source >= MAX_MODIFIERS_PER_SOURCE)
+		return false;
+	SInstanceModifier m;
+	m.source = source;
+	m.key = key;
+	m.mode = mode;
+	m.value = value;
+	modifiers.push_back(m);
+	if (byte_size() > MAX_BYTES)
+	{
+		modifiers.pop_back();
+		return false;
+	}
+	return true;
+}
+
+u32 CSE_InstanceRecord::remove_modifier(LPCSTR source, LPCSTR key)
+{
+	if (is_opaque() || !source)
+		return 0;
+	const u32 before = u32(modifiers.size());
+	modifiers.erase(std::remove_if(modifiers.begin(), modifiers.end(), [&](const SInstanceModifier& m)
+	{
+		return !xr_strcmp(m.source, source) && (!key || !xr_strcmp(m.key, key));
+	}), modifiers.end());
+	return before - u32(modifiers.size());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Self test (console: instance_record_test)
+
+bool CSE_InstanceRecord::self_test()
+{
+	u32 failed = 0;
+	auto check = [&](bool ok, LPCSTR what)
+	{
+		Msg("%s [instance record test] %s", ok ? "-" : "!", what);
+		if (!ok) ++failed;
+	};
+	const u32 sentinel = 0xC0FFEE11;
+	NET_Packet P;
+
+	// 1. Empty record: one byte, reads back empty
+	{
+		CSE_InstanceRecord a, b;
+		P.write_start();
+		a.write(P);
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		b.set_override("x", "1");
+		b.read(P);
+		check(P.B.count == 5 && b.empty() && P.r_u32() == sentinel, "empty record is one byte and reads back empty");
+	}
+
+	// 2. Full record round trip
+	CSE_InstanceRecord full;
+	{
+		full.set_override("rpm", "650");
+		full.set_override("inv_name", "test gun");
+		full.set_override("battery", "0.75", true);
+		full.add_modifier("mod:test", "hit_power", 0.1f, SInstanceModifier::PCT);
+		full.runtime.valid = true;
+		full.runtime.fire_mode = 2;
+		full.runtime.gl_mode = 0;
+		for (u8 b : { u8(0), u8(0), u8(1), u8(1), u8(0) })
+			full.runtime.rounds.push_back(b);
+
+		CSE_InstanceRecord b;
+		P.write_start();
+		full.write(P);
+		const u32 written = P.B.count;
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		b.read(P);
+		check(b == full, "full record reads back equal");
+		check(P.r_u32() == sentinel, "full record frame is consumed exactly");
+		check(written == full.byte_size(), "byte_size matches the written size");
+
+		// Byte-identical second write
+		NET_Packet Q;
+		Q.write_start();
+		b.write(Q);
+		check(Q.B.count == written && !memcmp(Q.B.data, P.B.data, written), "second write is byte identical");
+	}
+
+	// 3. Record from a newer format: kept unchanged, read-only
+	{
+		const u8 body[] = { 7, 7, 7 };
+		P.write_start();
+		P.w_u8(VERSION + 1);
+		P.w_u16(sizeof(body));
+		P.w(body, sizeof(body));
+		const u32 written = P.B.count;
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		CSE_InstanceRecord b;
+		b.read(P);
+		check(b.is_opaque() && P.r_u32() == sentinel, "newer record is kept opaque and its frame consumed");
+		check(!b.set_override("rpm", "1") && !b.add_modifier("mod:x", "rpm", 1.f, SInstanceModifier::FLAT),
+			"newer record refuses edits");
+		NET_Packet Q;
+		Q.write_start();
+		b.write(Q);
+		check(Q.B.count == written && !memcmp(Q.B.data, P.B.data, written), "newer record writes back unchanged");
+	}
+
+	// 4. Damaged body: ignored, frame still consumed
+	{
+		P.write_start();
+		P.w_u8(VERSION);
+		P.w_u16(3);
+		P.w_u16(500);   // claims 500 overrides
+		P.w_u8(0);
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		CSE_InstanceRecord b;
+		b.read(P);
+		check(b.empty() && P.r_u32() == sentinel, "damaged record is ignored and its frame consumed");
+	}
+
+	// 5. Editing rules
+	{
+		CSE_InstanceRecord c;
+		u32 n = 0;
+		string32 k;
+		while (n < MAX_OVERRIDES + 5)
+		{
+			xr_sprintf(k, "key_%u", n);
+			if (!c.set_override(k, "v")) break;
+			++n;
+		}
+		check(n == MAX_OVERRIDES, "override cap is enforced");
+		check(c.clear_override("key_0") && !c.get_override("key_0"), "override can be cleared");
+	}
+
+	// 6. State and config overrides
+	{
+		CSE_InstanceRecord a;
+		a.set_override("rpm", "600");
+		a.set_override("charge", "0.5", true);
+		CSE_InstanceRecord b;
+		P.write_start();
+		a.write(P);
+		P.r_pos = 0;
+		b.read(P);
+		check(b == a && b.is_state_override("charge") && !b.is_state_override("rpm"), "state flag survives a round trip");
+
+		CSE_InstanceRecord c = a;
+		c.set_override("charge", "0.4", true);
+		check(c.same_config(a) && c != a, "changing a state value keeps the config");
+		c.clear_override("charge");
+		check(c.same_config(a), "clearing a state value keeps the config");
+		c.set_override("charge", "0.4");
+		check(!c.same_config(a) && !c.is_state_override("charge"), "setting a state key as config moves it");
+		c.set_override("charge", "0.4", true);
+		check(c.same_config(a) && c.is_state_override("charge"), "and back");
+		c.set_override("rpm", "601");
+		check(!c.same_config(a), "changing a config value changes the config");
+
+		CSE_InstanceRecord s;
+		s.set_override("charge", "1", true);
+		check(!s.has_config_overrides() && a.has_config_overrides(), "has_config_overrides ignores state keys");
+	}
+
+	// 7. A version 1 record (no flags byte) reads every override as config
+	{
+		NET_Packet B;
+		B.write_start();
+		B.w_u16(1);
+		B.w_stringZ("rpm");
+		B.w_stringZ("650");
+		B.w_u8(0);    // no runtime block
+		P.write_start();
+		P.w_u8(1);
+		P.w_u16(u16(B.B.count));
+		P.w(B.B.data, B.B.count);
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		CSE_InstanceRecord b;
+		b.read(P);
+		check(!b.is_opaque() && b.get_override("rpm") && !xr_strcmp(b.get_override("rpm"), "650") &&
+			!b.is_state_override("rpm") && P.r_u32() == sentinel, "version 1 record reads with config overrides");
+		NET_Packet Q;
+		Q.write_start();
+		b.write(Q);
+		check(Q.B.count > 0 && Q.B.data[0] == VERSION, "and is written back in the current version");
+	}
+
+	// 8. Script modifiers
+	{
+		CSE_InstanceRecord a;
+		a.set_override("rpm", "600");
+		check(a.add_modifier("mod:a", "rpm", 0.1f, SInstanceModifier::PCT) && a.add_modifier("mod:a", "hit_power", 2.f, SInstanceModifier::FLAT) &&
+			a.add_modifier("mod:b", "rpm", -0.05f, SInstanceModifier::PCT), "modifiers are added");
+		CSE_InstanceRecord b;
+		P.write_start();
+		a.write(P);
+		const u32 written = P.B.count;
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		b.read(P);
+		check(b == a && b.modifiers.size() == 3 && P.r_u32() == sentinel && written == a.byte_size(), "modifiers survive a round trip");
+
+		CSE_InstanceRecord c = a;
+		check(c.add_modifier("mod:a", "rpm", 0.2f, SInstanceModifier::PCT) && c.modifiers.size() == 3 && c.modifiers[0].value == 0.2f,
+			"adding with the same source and key replaces the entry");
+		check(!c.same_config(a), "changing a modifier changes the config");
+		check(c.remove_modifier("mod:a", "hit_power") == 1 && c.modifiers.size() == 2, "remove_modifier(source, key) removes one entry");
+		check(c.remove_modifier("mod:a") == 1 && c.remove_modifier("mod:a") == 0 && c.modifiers.size() == 1, "remove_modifier(source) removes the rest");
+		check(!c.add_modifier("mod:x", "rpm", 1.f, 2) && !c.add_modifier("", "rpm", 1.f, 0), "bad mode or empty source is refused");
+
+		CSE_InstanceRecord d;
+		u32 n = 0;
+		string32 k;
+		while (n < MAX_MODIFIERS_PER_SOURCE + 5)
+		{
+			xr_sprintf(k, "key_%u", n);
+			if (!d.add_modifier("one", k, 1.f, 0)) break;
+			++n;
+		}
+		check(n == MAX_MODIFIERS_PER_SOURCE && d.add_modifier("two", "key_0", 1.f, 0), "per-source modifier cap is enforced");
+
+		CSE_InstanceRecord e = a;
+		e.set_override("charge", "1", true);
+		check(e.same_config(a), "a state value next to modifiers keeps the config");
+	}
+
+	// 9. A version 2 record (no modifier block) reads with no modifiers
+	{
+		NET_Packet B;
+		B.write_start();
+		B.w_u16(1);
+		B.w_stringZ("rpm");
+		B.w_stringZ("650");
+		B.w_u8(SInstanceProp::STATE);
+		B.w_u8(0);    // no runtime block
+		P.write_start();
+		P.w_u8(2);
+		P.w_u16(u16(B.B.count));
+		P.w(B.B.data, B.B.count);
+		P.w_u32(sentinel);
+		P.r_pos = 0;
+		CSE_InstanceRecord b;
+		b.read(P);
+		check(!b.is_opaque() && b.is_state_override("rpm") && b.modifiers.empty() && P.r_u32() == sentinel,
+			"version 2 record reads with its state flag and no modifiers");
+	}
+
+	Msg("%s [instance record test] %s", failed ? "!" : "-", failed ? "FAILED" : "all checks passed");
+	return failed == 0;
+}

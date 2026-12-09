@@ -1,0 +1,39 @@
+; Test data for mw_ir.mods() and mw_ir.mods_upgrades().
+; Gives two AK-74 upgrades stacked rpm modifiers. Remove this file when you are done testing.
+
+; Sections a registered source key names (mw_ir.sources()): stat_mods.register_source_key("mw_ir_parts")
+[mw_ir_src_grip]
+stat_mods = mw_ir_src_grip_mods
+
+[mw_ir_src_grip_mods]
+rpm = 0.1, pct
+
+[mw_ir_src_mag]
+stat_mods = mw_ir_src_mag_mods
+
+[mw_ir_src_mag_mods]
+rpm = 10
+
+; Names no stat_mods: adds nothing
+[mw_ir_src_plain]
+inv_name = plain
+
+![up_sect_firsta_ak74]
+stat_mods = mw_sm_up_firsta
+
+![up_sect_secona_ak74]
+stat_mods = mw_sm_up_secona
+
+[mw_sm_up_firsta]
+rpm = 0.1, pct
+
+[mw_sm_up_secona]
+rpm = -0.05, pct
+
+; Test data for upgrade_fix_test. Only the keys under test.
+[mw_up_test_crit]
+hit_power_critical = 1.5, 1.4, 1.3, 1.2
+
+[mw_up_test_scopes]
+scope_status = 2
+scopes_sect = mw_up_test_scope_a, mw_up_test_scope_b

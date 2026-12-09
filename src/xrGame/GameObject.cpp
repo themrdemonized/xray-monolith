@@ -38,6 +38,7 @@
 #include "CharacterPhysicsSupport.h"
 #include "debug_renderer.h"
 #include "../xrPhysics/PHElement.h"
+#include "instance_section.h"
 #include "../xrEngine/shader_bus.h"
 
 extern MagicBox3 MagicMinBox(int iQuantity, const Fvector* akPoint);
@@ -493,7 +494,16 @@ BOOL CGameObject::net_Spawn(CSE_Abstract* DC)
 			spatial.type = (spatial.type | STYPE_VISIBLEFORAI) ^ STYPE_VISIBLEFORAI;
 	}
 
-	reload(*cNameSect());
+	// An item with a generated section reloads its config from it; the script
+	// binder keeps the base, which is how scripts identify the object
+	shared_str config = cNameSect();
+	if (E->cast_inventory_item())
+	{
+		const shared_str generated = instance_section::name(*cNameSect(), ID());
+		if (pSettings->dynamic_section_exist(*generated))
+			config = generated;
+	}
+	reload(*config);
 	if (!g_dedicated_server)
 		CScriptBinder::reload(*cNameSect());
 

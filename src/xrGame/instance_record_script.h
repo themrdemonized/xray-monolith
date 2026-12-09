@@ -1,0 +1,57 @@
+////////////////////////////////////////////////////////////////////////////
+//	Module 		: instance_record_script.h
+//	Description : Script access to an item's instance record
+//	              Include after pch_script.h (needs luabind).
+////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+class CScriptGameObject;
+class CSE_ALifeInventoryItem;
+
+namespace instance_record_script
+{
+	// Methods of game_object (an online item). Edits go through the game-side copy, which
+	// sends the record to the server.
+	LPCSTR go_instance_section(CScriptGameObject* self);
+	LPCSTR go_get_override(CScriptGameObject* self, LPCSTR key);
+	bool go_set_override(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value);
+	// set_override(key, value, reload); reload = false stores a state value
+	bool go_set_override_reload(CScriptGameObject* self, LPCSTR key, const ::luabind::object& value, bool reload);
+	bool go_clear_override(CScriptGameObject* self, LPCSTR key);
+	bool go_is_state_override(CScriptGameObject* self, LPCSTR key);
+	::luabind::object go_get_overrides(lua_State* L, CScriptGameObject* self);
+	::luabind::object go_get_overrides_filter(lua_State* L, CScriptGameObject* self, LPCSTR filter);
+	::luabind::object go_record_counters(lua_State* L, CScriptGameObject* self);
+	u32 go_record_size(CScriptGameObject* self);
+	// Stacked modifiers. mode is "flat" (default) or "pct".
+	bool go_add_modifier(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value);
+	bool go_add_modifier_mode(CScriptGameObject* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode);
+	u32 go_remove_modifier(CScriptGameObject* self, LPCSTR source);
+	u32 go_remove_modifier_key(CScriptGameObject* self, LPCSTR source, LPCSTR key);
+	::luabind::object go_get_modifiers(lua_State* L, CScriptGameObject* self);
+	::luabind::object go_get_modifiers_key(lua_State* L, CScriptGameObject* self, LPCSTR key);
+	::luabind::object go_explain_stat(lua_State* L, CScriptGameObject* self, LPCSTR key);
+
+	// Methods of cse_alife_inventory_item. While the item has a game object, edits are
+	// forwarded to it; otherwise they change the server copy, which the next spawn reads.
+	LPCSTR se_get_override(CSE_ALifeInventoryItem* self, LPCSTR key);
+	bool se_set_override(CSE_ALifeInventoryItem* self, LPCSTR key, const ::luabind::object& value);
+	bool se_set_override_reload(CSE_ALifeInventoryItem* self, LPCSTR key, const ::luabind::object& value, bool reload);
+	bool se_clear_override(CSE_ALifeInventoryItem* self, LPCSTR key);
+	bool se_is_state_override(CSE_ALifeInventoryItem* self, LPCSTR key);
+	::luabind::object se_get_overrides(lua_State* L, CSE_ALifeInventoryItem* self);
+	::luabind::object se_get_overrides_filter(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR filter);
+	u32 se_record_size(CSE_ALifeInventoryItem* self);
+	bool se_add_modifier(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value);
+	bool se_add_modifier_mode(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key, float value, LPCSTR mode);
+	u32 se_remove_modifier(CSE_ALifeInventoryItem* self, LPCSTR source);
+	u32 se_remove_modifier_key(CSE_ALifeInventoryItem* self, LPCSTR source, LPCSTR key);
+	::luabind::object se_get_modifiers(lua_State* L, CSE_ALifeInventoryItem* self);
+	::luabind::object se_get_modifiers_key(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key);
+	::luabind::object se_explain_stat(lua_State* L, CSE_ALifeInventoryItem* self, LPCSTR key);
+
+	// Global table stat_mods (level_script.cpp): register_source_key(key), source_keys()
+	bool register_source_key(LPCSTR key);
+	::luabind::object source_keys(lua_State* L);
+}
