@@ -870,6 +870,12 @@
 		<text>ќружие</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_weapons_shotgun_reload_interrupt_threshold">
+		<text>ѕорог отмены перезар€дки дробовика</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_weapons_shotgun_reload_interrupt_threshold_desc">
+		<text>ƒол€ анимации вставки патрона, котора€ должна пройти, чтобы при отмене перезар€дки выстрелом патрон засчиталс€. ѕри 0 патрон засчитываетс€ сразу после начала вставки, при 1 требуетс€ вс€ анимаци€.</text>
+	</string>
 	<string id="ui_mm_modded_exes_gameplay_weapons_g_auto_reload">
 		<text>јвтоматически перезар€жать пустое оружие при попытке выстрелить (g_auto_reload)</text>
 	</string>

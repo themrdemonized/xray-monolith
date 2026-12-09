@@ -6,6 +6,7 @@ options_builder.import_into(this)
 PAGE = page {
 	{ id = "weapons" },
 	list_bool { id = "g_auto_reload", def = "0" },
+	track { id = "shotgun_reload_interrupt_threshold", def = 0, min = 0, max = 1, step = 0.05, cmd = "shotgun_reload_interrupt_threshold" },
 	list_bool { id = "g_decouple_horz_recoil", def = "0" },
 	list_bool { id = "scale_hud_motion_marks_by_speed", def = "0" },
 	-- list_bool { id = "g_fire_reloads_ubgl" },
