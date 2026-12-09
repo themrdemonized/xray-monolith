@@ -352,6 +352,19 @@ float ps_r2_img_gamma = 1.0f; // r2-only
 float ps_r2_img_saturation = 1.0f; // r2-only
 Fvector ps_r2_img_cg = {.0f, .0f, .0f}; // r2-only
 
+float ps_r4_atlas_resolution = 0.6666667f; // r4-only
+// Atlas allocation settings take effect on vid_restart.
+int ps_r4_atlas = 0;
+int ps_r4_atlas_width = 2048;
+int ps_r4_atlas_height = 2048;
+u32 ps_r4_atlas_msaa = 2; // Token index; sample count is 1 << index.
+xr_token ui_3d_icons_msaa_token[] = {
+	{"st_opt_off", 0},
+	{"2x", 1},
+	{"4x", 2},
+	{0, 0}
+};
+
 Fvector4 ps_pp_bloom_thresh = { .7, .8f, .9f, .0f };
 Fvector4 ps_pp_bloom_weight = { .33f, .33f, .33f, .0f };
 
@@ -382,7 +395,12 @@ Fvector4 ps_s3ds_param_2 = { 0, 0, 0, 0 };
 Fvector4 ps_s3ds_param_3 = { 0, 0, 0, 0 };
 Fvector4 ps_s3ds_param_4 = { 0, 0, 0, 0 };
 
+// Reflex Sights
+Fvector4 ps_reflex_param = { 0, 0, 0, 0 };
+
 float hud_fov_aim_factor = 0;
+
+int interpolation_based_scope_zoom = 0;
 
 // Screen Space Shaders Stuff
 Fvector4 ps_ssfx_floravariation = { 0.025, 0.1, 0.025, 0.05 }; // Grass Int, Grass Freq, Foliage Int, Foliage Freq ( 0.025, 0.1, 0.03, 0.05 )
@@ -516,6 +534,7 @@ float ps_r2_gloss_min = 0.0f;
 
 int opt_static = 2;
 int opt_dynamic = 2;
+int ps_r__gpu_timeline = 0;
 
 #ifndef _EDITOR
 #include	"../../xrEngine/xr_ioconsole.h"
@@ -1076,11 +1095,7 @@ static const struct
 	{"shader_param_5", &ps_dev_param_5},
 	{"shader_param_6", &ps_dev_param_6},
 	{"shader_param_7", &ps_dev_param_7},
-	{"shader_param_8", &ps_dev_param_8},
-	{"s3ds_param_1", &ps_s3ds_param_1},
-	{"s3ds_param_2", &ps_s3ds_param_2},
-	{"s3ds_param_3", &ps_s3ds_param_3},
-	{"s3ds_param_4", &ps_s3ds_param_4}
+	{"shader_param_8", &ps_dev_param_8}
 };
 
 class CCC_BusList : public IConsole_Command
@@ -1254,6 +1269,42 @@ public:
 	virtual void Info(TInfo& I) { xr_strcpy(I, "lane id"); }
 };
 
+#ifdef USE_DX11
+#include "../xrRenderDX10/dx10GpuTimeline.h"
+
+class CCC_GpuTimeline : public IConsole_Command
+{
+public:
+	CCC_GpuTimeline(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; };
+
+	virtual void Execute(LPCSTR args)
+	{
+		if (!xr_strcmp(args, "freeze"))
+			gpu_timeline::toggle_freeze();
+		else if (!xr_strcmp(args, "log"))
+			gpu_timeline::request_log();
+		else if (!*args || !xr_strcmp(args, "overview") || !xr_strcmp(args, "cpu") || !xr_strcmp(args, "gpu"))
+			gpu_timeline::open(args);
+		else
+			Msg("~ usage: gpu_timeline [overview|cpu|gpu|freeze|log]");
+	}
+
+	virtual void Info(TInfo& I)
+	{
+		xr_strcpy(I, "opens the performance window, on a tab when named, freeze toggles the hold, log writes scope times since the last log and the frame stats");
+	}
+};
+
+// The window turns recording on, so the cvar never goes to the saved config
+class CCC_GpuTimelineRecord : public CCC_Integer
+{
+public:
+	CCC_GpuTimelineRecord(LPCSTR N, int* V) : CCC_Integer(N, V, 0, 1) {}
+
+	virtual void Save(IWriter* F) { ; }
+};
+#endif
+
 class CCC_Vector4Legacy : public CCC_Vector4
 {
 public:
@@ -1306,6 +1357,10 @@ void xrRender_initconsole()
 	CMD4(CCC_Float,		"r__wallmark_shift_v",	&ps_r__WallmarkSHIFT_V,		0.0f,	1.f		);
 	CMD1(CCC_ModelPoolStat,"stat_models"		);
 #endif // DEBUG
+#ifdef USE_DX11
+	CMD2(CCC_GpuTimelineRecord, "r__gpu_timeline", &ps_r__gpu_timeline);
+	CMD1(CCC_GpuTimeline, "gpu_timeline");
+#endif
 	CMD4(CCC_Float, "r__wallmark_ttl", &ps_r__WallmarkTTL, 1.0f, 10.f*60.f);
 
 	CMD4(CCC_Integer, "r__supersample", &ps_r__Supersample, 1, 8);
@@ -1531,6 +1586,12 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer,	"r2_gi_photons",		&ps_r2_GI_photons,			8,		256		);
 	CMD4(CCC_Float,		"r2_gi_refl",			&ps_r2_GI_refl,				EPS_L,	0.99f	);
 	
+	CMD4(CCC_Integer, "r4_atlas", &ps_r4_atlas, 0, 1);
+	CMD4(CCC_Float, "r4_atlas_resolution", &ps_r4_atlas_resolution, 0.1f, 1.0f);
+	CMD4(CCC_Integer, "r4_atlas_width", &ps_r4_atlas_width, 256, 8192);
+	CMD4(CCC_Integer, "r4_atlas_height", &ps_r4_atlas_height, 256, 8192);
+	CMD3(CCC_Token, "r4_atlas_msaa", &ps_r4_atlas_msaa, ui_3d_icons_msaa_token);
+
 	//Shader param stuff
 	Fvector4 tw2_min = { -100.f, -100.f, -100.f, -100.f };
 	Fvector4 tw2_max = { 100.f, 100.f, 100.f, 100.f };
@@ -1543,23 +1604,28 @@ void xrRender_initconsole()
 	CMD4(CCC_Vector4Legacy, "shader_param_7", &ps_dev_param_7, tw2_min, tw2_max);
 	CMD4(CCC_Vector4Legacy, "shader_param_8", &ps_dev_param_8, tw2_min, tw2_max);
 
-	CMD1(CCC_BusList, "bus_list");
-	CMD1(CCC_BusGet, "bus_get");
-	CMD1(CCC_BusForce, "bus_force");
-	CMD1(CCC_BusRelease, "bus_release");
-
 	// Mark Switch
 	CMD4(CCC_Integer, "markswitch_current", &ps_markswitch_current, 0, 32);
 	CMD4(CCC_Integer, "markswitch_count", &ps_markswitch_count, 0, 32);
 	CMD4(CCC_Vector4, "markswitch_color", &ps_markswitch_color, Fvector4().set(0.0, 0.0, 0.0, 0.0), Fvector4().set(1.0, 1.0, 1.0, 1.0));
 
 	// Shader 3D Scopes
-	CMD4(CCC_Vector4Legacy, "s3ds_param_1", &ps_s3ds_param_1, tw2_min, tw2_max);
-	CMD4(CCC_Vector4Legacy, "s3ds_param_2", &ps_s3ds_param_2, tw2_min, tw2_max);
-	CMD4(CCC_Vector4Legacy, "s3ds_param_3", &ps_s3ds_param_3, tw2_min, tw2_max);
-	CMD4(CCC_Vector4Legacy, "s3ds_param_4", &ps_s3ds_param_4, tw2_min, tw2_max);
+    CMD4(CCC_Vector4, "s3ds_param_1", &ps_s3ds_param_1, tw2_min, tw2_max);
+    CMD4(CCC_Vector4, "s3ds_param_2", &ps_s3ds_param_2, tw2_min, tw2_max);
+    CMD4(CCC_Vector4, "s3ds_param_3", &ps_s3ds_param_3, tw2_min, tw2_max);
+    CMD4(CCC_Vector4, "s3ds_param_4", &ps_s3ds_param_4, tw2_min, tw2_max);
+	
+	CMD1(CCC_BusList, "bus_list");
+	CMD1(CCC_BusGet, "bus_get");
+	CMD1(CCC_BusForce, "bus_force");
+	CMD1(CCC_BusRelease, "bus_release");
+
+	// Reflex Sights
+	CMD4(CCC_Vector4, "reflex_param", &ps_reflex_param, Fvector4().set(0.0, 0.0, 0.0, 0.0), Fvector4().set(1000.0, 1000.0, 1000.0, 1000.0));
 
 	CMD4(CCC_Float, "hud_fov_aim_factor", &hud_fov_aim_factor, 0.0f, 1.0f);
+
+	CMD4(CCC_Integer, "interpolation_based_scope_zoom", &interpolation_based_scope_zoom, 0, 1);
 	
 	// Screen Space Shaders
 	CMD4(CCC_Vector4, "ssfx_floravariation", &ps_ssfx_floravariation, Fvector4().set(0, 0, 0, 0), Fvector4().set(10, 1, 10, 1));

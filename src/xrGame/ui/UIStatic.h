@@ -59,6 +59,19 @@ public:
 		m_UIStaticItem.SetHeadingPivot(p, offset, fixedLT);
 	}
 
+	void SetOnlyHeadingPivot(const Fvector2& p)
+	{
+		m_UIStaticItem.vHeadingPivot = p;
+	}
+
+	void SetOnlyHeadingOffset(const Fvector2& offset)
+	{
+		m_UIStaticItem.vHeadingOffset = offset;
+	}
+
+	Fvector2 GetOnlyHeadingPivot() const { return m_UIStaticItem.vHeadingPivot; }
+	Fvector2 GetOnlyHeadingOffset() const { return m_UIStaticItem.vHeadingOffset; }
+
 	void ResetHeadingPivot() { m_UIStaticItem.ResetHeadingPivot(); }
 
 	float SetLineTo(float x1, float y1, float x2, float y2, float thickness);
@@ -180,6 +193,14 @@ public:
 	}
 
 	virtual void ColorAnimationSetTextColor(u32 color, bool only_alpha);
+
+    // antglobes
+    float GetTextWidth(bool per_line = false) { return TextItemControl().GetTextWidth(per_line); }
+    float GetTextHeight(bool per_line = false) { return TextItemControl().GetTextHeight(per_line); }
+    Fvector2 GetTextSize(bool per_line_width = false, bool per_line_height = false)
+    {
+        return TextItemControl().GetTextSize(per_line_width, per_line_height);
+    };
 
 	CUILines& TextItemControl() { return m_lines; }
 

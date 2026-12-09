@@ -51,14 +51,15 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
+    m_last_enemy = nullptr;
+    m_hit_redirect_max = -1.f;
+    m_hit_redirect_falloff = 60.f;
 }
 
 void CEnemyManager::set_visible_enemy_bias(float actor_bias, float npc_bias)
 {
 	m_visible_enemy_bias_actor = actor_bias;
 	m_visible_enemy_bias_npc = npc_bias;
-	m_hit_redirect_max = -1.f;
-	m_hit_redirect_falloff = 60.f;
 }
 
 void CEnemyManager::set_hit_redirect(float max, float falloff)
@@ -470,7 +471,7 @@ void CEnemyManager::try_change_enemy()
 
 void CEnemyManager::update()
 {
-	START_PROFILE("Memory Manager/enemies::update")
+	START_PROFILE("Memory Manager/enemies::update", PROF_CAT(AI))
 		if (!m_ready_to_save)
 		{
 			//		Msg						("%6d %s DEcreased enemy counter for player (%d -> %d)",Device.dwTimeGlobal,*m_object->cName(),Level().autosave_manager().not_ready_count(),Level().autosave_manager().not_ready_count()-1);

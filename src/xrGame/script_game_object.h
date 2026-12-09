@@ -101,6 +101,7 @@ class CScriptSoundInfo;
 class CScriptMonsterHitInfo;
 class CScriptMonsterEnemyInfo;
 class CScriptMonsterHomeInfo;
+class CScriptMonsterMovementInfo;
 class CScriptBinderObject;
 class CCoverPoint;
 class CScriptIniFile;
@@ -233,6 +234,7 @@ public:
 	_DECLARE_FUNCTION11(SetDeviceEnabled, void, bool);
 
 	// CEntity
+	xrTime GameDeathTime();
 	_DECLARE_FUNCTION10(DeathTime, u32);
 	_DECLARE_FUNCTION10(MaxHealth, float);
 	_DECLARE_FUNCTION10(Accuracy, float);
@@ -298,6 +300,7 @@ public:
 	void SetActorDirection(float dir, float pitch);
 	void SetActorDirection(float dir, float pitch, float roll);
 	void SetActorDirection(const Fvector& dir);
+	Fvector GetActorDirection();
 	void SetNpcPosition(Fvector pos);
 	void DisableHitMarks(bool disable);
 	bool DisableHitMarks() const;
@@ -567,12 +570,14 @@ public:
 	Fvector memory_position(const CScriptGameObject& lua_game_object);
 	CScriptGameObject* best_weapon();
 	void explode(u32 level_time);
+	void set_initiator(u16 id);
 	CScriptGameObject* GetEnemy() const;
 	CScriptGameObject* GetCorpse() const;
 	CScriptSoundInfo GetSoundInfo();
 	CScriptMonsterHitInfo GetMonsterHitInfo();
 	CScriptMonsterEnemyInfo GetMonsterEnemyInfo();
 	CScriptMonsterHomeInfo GetMonsterHomeInfo();
+	CScriptMonsterMovementInfo GetMonsterMovementInfo();
 	void bind_object(CScriptBinderObject* object);
 	CScriptGameObject* GetCurrentOutfit() const;
 	float GetCurrentOutfitProtection(int hit_type);
@@ -863,6 +868,8 @@ public:
 	                             float max_distance);
 	void set_bloodsucker_vis_timing(float min_delay_ms);
 	void set_monster_turn_factor(float factor);
+	void set_monster_dest(const Fvector& position);
+	void clear_monster_dest();
 	bool can_kill_enemy();
 	bool can_kill_member();
 	bool fire_make_sense();
@@ -870,6 +877,11 @@ public:
 
 	int get_monster_state();
 	bool is_monster_jumping();
+	u32 get_monster_jump_flags();
+	bool get_burer_shield_active();
+	int get_chimera_attack_phase();
+	bool get_poltergeist_hidden();
+	int get_poltergeist_subtype();
 	int get_monster_rank();
 	bool ability_invisibility();
 	bool ability_can_drag();
@@ -1107,6 +1119,7 @@ public:
 	bool HasUpgrade(LPCSTR upgrade);
 	void IterateInstalledUpgrades(const ::luabind::functor<bool>& functor);
 	bool WeaponInGrenadeMode();
+	float GetLaunchSpeed();
 
 	//Car
 	CScriptGameObject* GetAttachedVehicle();
@@ -1117,6 +1130,9 @@ public:
 	u32 PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float speed = 0.f, float end = 0.f);
 	void SwitchState(u32 state);
 	u32 GetState();
+	::luabind::object GetCurrentMotion();
+	bool IsPending();
+	void SetPending(bool pending = false);
 	Fvector hud_fire_point();
 	Fvector hud_fire_point2();
 	Fvector hud_fire_point_silencer();
@@ -1153,10 +1169,12 @@ public:
 	void set_bone_visible(LPCSTR bone_name, bool bVisibility, bool bRecursive, bool bHud) { set_bone_visible(bone_id(bone_name, bHud), bVisibility, bRecursive, bHud); }
 	void set_bone_visible(LPCSTR bone_name, bool bVisibility, bool bRecursive) { set_bone_visible(bone_id(bone_name), bVisibility, bRecursive, false); }
 
-	Fmatrix bone_transform(u16 bone_id, bool bHud);
-	Fmatrix bone_transform(u16 bone_id) { return bone_transform(bone_id, false); }
-	Fmatrix bone_transform(LPCSTR bone_name, bool bHud) { return bone_transform(bone_id(bone_name, bHud), bHud); }
-	Fmatrix bone_transform(LPCSTR bone_name) { return bone_transform(bone_id(bone_name), false); }
+	Fmatrix bone_transform(u16 bone_id, bool bHud, bool bPrev);
+	Fmatrix bone_transform(u16 bone_id, bool bHud) { return bone_transform(bone_id, bHud, false); }
+	Fmatrix bone_transform(u16 bone_id) { return bone_transform(bone_id, false, false); }
+	Fmatrix bone_transform(LPCSTR bone_name, bool bHud, bool bPrev) { return bone_transform(bone_id(bone_name, bHud), bHud, bPrev); }
+	Fmatrix bone_transform(LPCSTR bone_name, bool bHud) { return bone_transform(bone_id(bone_name, bHud), bHud, false); }
+	Fmatrix bone_transform(LPCSTR bone_name) { return bone_transform(bone_id(bone_name), false, false); }
 
 	Fvector bone_position(u16 bone_id, bool bHud);
 	Fvector bone_position(u16 bone_id) { return bone_position(bone_id, false); }
@@ -1284,6 +1302,7 @@ public:
 	// demonized: get and set scope UI
 	::luabind::object get_scope_ui();
 	void set_scope_ui(LPCSTR scope_texture);
+	void reset_scope_ui();
 #endif
 	//-Alundaio
 

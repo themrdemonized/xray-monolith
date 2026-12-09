@@ -91,7 +91,7 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 
 # List of patches
 
-* Moved solution to Visual Studio 2022, In case you have problems, make sure you installed the latest Visual C++ Redistributables. You can find them here: https://www.techpowerup.com/download/visual-c-redistributable-runtime-package-all-in-one/
+* Moved solution to Visual Studio 2026 (v145), In case you have problems, make sure you installed the latest Visual C++ Redistributables. You can find them here: https://www.techpowerup.com/download/visual-c-redistributable-runtime-package-all-in-one/
 
 * DLTX by MerelyMezz with edits and bugfixes by demonized, differences compare to original:
   * Attempting to override sections no longer crash the game, but prints the message into the log. All sections that triggers that error will be printed
@@ -219,26 +219,162 @@ How to compile exes:
 1. Fork this xray-monolith repo, the main branch is `all-in-one-vs2022-wpo`
 2. Download the fork onto your pc
 3. Open Git Bash or terminal in the downloaded folder and run `git submodule update --init --recursive` to pull git submodules
-4. Compile the engine-vs2022.sln solution with VS2022
-5. For batch builds of all configurations use `batch_build.bat`
-6. For successful compilation, **the latest build tools with MFC and ATL libraries is required**
+4. Compile the `src/engine-vs2026.sln` solution with Visual Studio 2026
+5. For batch builds of all release configurations use `src/batch_build.bat`
+6. Install the **Desktop development with C++ workload, MSVC v145 build tools, MFC and ATL libraries for v145, and a Windows 10/11 SDK**
 
-### Working with Hot Reload feature using VS2022 for quick feedback flow (by lulnope):
+### Working with Hot Reload feature using VS2026 for quick feedback flow (by lulnope):
 1. Follow the "How to compile exes" guide above
-2. Start VS2022 solution as admin
+2. Start VS2026 solution as admin
 3. Select VerifiedDX11 Solution Configuration **note that this configuration compiles .exes in an extremely unoptimized state. To launch the game you might need as much as 20gb of free RAM and the game will run at about 50% of the performance of .exes built using release configurations. The upsides are a working Hot Reload feature and much easier debugging as no symbols are optimized-away and no methods are inlined so the code executes the exact way it reads**
-4. VS2022 -> top menu bar -> Build -> Rebuild Solution
+4. VS2026 -> top menu bar -> Build -> Rebuild Solution
 5. Upon successful build you will see a log output with a path like so: `\xray-monolith\_build\_game\bin_dbg`
 6. Copy the newly built .exe file AND the .pdb file into your Anomaly/bin folder
 7. Start the game using the newly built .exe file, it does not matter if it's vanilla Anomaly, GAMMA or a different modpack as long as you use the newly built .exes
-8. Once the game started ATL+TAB to VS2022 and navigate to Debug -> Attack to process... (CTRL+ALT+P)
-9. Attach to AnomalyDX11.exe **this operation requires VS2022 to be launched using admin permissions, you will be prompted to relaunch the VS2022 as admin if you haven't**
-10. Introduce some minor change to the code, save the edited file and execute Hot Reload (VS2022 -> top menu bar -> Debug -> Apply Code Changes (ALT+F10)) **the option to Hot Reload the code will become available only once you've successfully attached a debugger  to a running process and VS2022 switched to debug view**
+8. Once the game started ATL+TAB to VS2026 and navigate to Debug -> Attack to process... (CTRL+ALT+P)
+9. Attach to AnomalyDX11.exe **this operation requires VS2026 to be launched using admin permissions, you will be prompted to relaunch the VS2026 as admin if you haven't**
+10. Introduce some minor change to the code, save the edited file and execute Hot Reload (VS2026 -> top menu bar -> Debug -> Apply Code Changes (ALT+F10)) **the option to Hot Reload the code will become available only once you've successfully attached a debugger  to a running process and VS2026 switched to debug view**
 11. If everything worked correctly you should see a loading bar indicating recompilation & reload process, once finished you should immediately be able to observe difference in the execution of the code
 12. Happy modding! Makes sure to read Hot Reload documentation: https://learn.microsoft.com/en-us/visualstudio/debugger/supported-code-changes-cpp?view=vs-2022
 13. A short video demonstration of the entire process: https://youtu.be/MmZwyM2QO38
 
 ## Changelog
+**2026.11.27**
+* Main and MT:
+  * Moved solution to Visual Studio 2026, code changes to support new MSBuild
+  * Fix https://github.com/themrdemonized/xray-monolith/issues/883
+  * Guaranteed order of spawn: Actor, Parent objects, child objects. Destruction order is the opposite
+  * asuparabekon: Fix A-Life switch scan time budget units (https://github.com/themrdemonized/xray-monolith/pull/895)
+  * antglobes: Text wnd dimensions (https://github.com/themrdemonized/xray-monolith/pull/891)
+  * damiansirbu: feat(monsters): monster read and trace surface (https://github.com/themrdemonized/xray-monolith/pull/798)
+  * erepb: NPC use last known enemy position instead of live (https://github.com/themrdemonized/xray-monolith/pull/783)
+  * GhenTuong: Export launcher get\_launch\_speed(). Add script attachment helpers. (https://github.com/themrdemonized/xray-monolith/pull/894)
+  * TheLostInPlace:
+    * weapon: let scripts set the silencer section (https://github.com/themrdemonized/xray-monolith/pull/723)
+    * profiling: optick fixes and in-game profiler (pr/non-mt) (https://github.com/themrdemonized/xray-monolith/pull/778)
+  * vacwave:
+    * Fix HDR10: make fonts, inventory grid and device screens follow UI brightness (https://github.com/themrdemonized/xray-monolith/pull/882)
+    * Faster XML loading (https://github.com/themrdemonized/xray-monolith/pull/889)
+    * Fix crashes from NPC team changes, anomalies during loading, script glows, sounds and physics contacts (https://github.com/themrdemonized/xray-monolith/pull/890)
+    * Faster LuaJIT GC userdata walk (https://github.com/themrdemonized/xray-monolith/pull/892)
+    * Fix 3DSS stutter: don't fire CActor\_OnChangedSlot for NPCs (https://github.com/themrdemonized/xray-monolith/pull/893)
+
+* MT:
+  * asuparabekon: Fix wallmarks writing past the vertex buffer lock (https://github.com/themrdemonized/xray-monolith/pull/896)
+  * jgorset: Fix three races around the spawn prefetch thread (https://github.com/themrdemonized/xray-monolith/pull/879)
+  * TheLostInPlace: profiling: optick fixes and in-game profiler (mt) (https://github.com/themrdemonized/xray-monolith/pull/779)
+  * vacwave:
+    * Fix duplicate rain/lightning in MT (https://github.com/themrdemonized/xray-monolith/pull/887)
+    * Remove bump map name wait on texture loads (MT) (https://github.com/themrdemonized/xray-monolith/pull/888)
+
+**2026.11.22**
+* Main and MT:
+  * erepb: fix(spawn_overlays): keep a rebuilt level's base objects and paths when its pack brings none of them (https://github.com/themrdemonized/xray-monolith/pull/873)
+
+**2026.11.21**
+* Main and MT:
+  * Fix missing defaults for Modded Exes options 
+  * Stevo88494: Fix stale stash ids
+  * `snd_music_next` console command to skip current music track for the next one, fix https://github.com/themrdemonized/xray-monolith/issues/708
+  * Fix https://github.com/themrdemonized/xray-monolith/issues/825
+CustomZone spatial is transparent to NPC vision, previously it lead to NPCs not see through anomalies even disabled ones
+  * Lua cache `device()` on script engine start and return cached object preventing repeated userdata creation in engine 
+  * Remove bolts from Spawn Antifreeze ignore list
+  * damoldavskiy:
+    * Scripted Weapon Attachments, vol. 1 (https://github.com/themrdemonized/xray-monolith/pull/714)
+    * Scripted Weapon Attachments, vol. 2 (3D icons) (https://github.com/themrdemonized/xray-monolith/pull/719)
+    * Scripted Weapon Attachments, vol. 3 (Inverse Kinematics) (https://github.com/themrdemonized/xray-monolith/pull/724)
+    * Scripted Weapon Attachments, vol. 4 (hand poses, motion marks) (https://github.com/themrdemonized/xray-monolith/pull/740)
+    * Scripted Weapon Attachments, vol. 5 (UI/Lua helpers) (https://github.com/themrdemonized/xray-monolith/pull/741)
+    * Scripted Weapon Attachments, vol. 6 (https://github.com/themrdemonized/xray-monolith/pull/817)
+    * Sync animation state with actual animation, motion marks changes under a flag (https://github.com/themrdemonized/xray-monolith/pull/864)
+    * Rocket launcher and anim end fix (https://github.com/themrdemonized/xray-monolith/pull/865)
+  * damiansirbu:
+    * feat(monster): per-object movement destination override (set\_monster\_dest) (https://github.com/themrdemonized/xray-monolith/pull/748)
+    * feat(monster): extend the combat decision callback to every species state manager (https://github.com/themrdemonized/xray-monolith/pull/752)
+    * fix(level): log a level call removed after a fault (https://github.com/themrdemonized/xray-monolith/pull/839)
+    * fix(sound): guard the sound\_object getters against a missing emitter (https://github.com/themrdemonized/xray-monolith/pull/838)
+    * fix(sound): guard ref\_sound::set\_position against a missing emitter (https://github.com/themrdemonized/xray-monolith/pull/834)
+    * feat(monster): get\_monster\_movement\_info read for slow/stuck diagnosis (https://github.com/themrdemonized/xray-monolith/pull/797)
+  * DissidentEast:
+    * Guard CALifeMonsterBrain::process\_task against nil smart terrain task (https://github.com/themrdemonized/xray-monolith/pull/815)
+    * Port squad teleport fixes from ixray-1.6-stcop (https://github.com/themrdemonized/xray-monolith/pull/813)
+    * warnings: fix C4002 and C4129 in level\_script.cpp (https://github.com/themrdemonized/xray-monolith/pull/849)
+    * Fix smart cover loophole buffer allocation size on x64 (https://github.com/themrdemonized/xray-monolith/pull/871)
+  * erepb:
+    * fix(ui): fixed scrollbar captures the mouse itself, not its thumb button (https://github.com/themrdemonized/xray-monolith/pull/746)
+    * fix(pda): skip rankings rows whose NPC id now belongs to a non-stalker (https://github.com/themrdemonized/xray-monolith/pull/764)
+    * fix(ui): draw main menu modal dialogs outside the shniaga pp pass (https://github.com/themrdemonized/xray-monolith/pull/762)
+    * fix: allow warfare NPC to take Xenotech and Olivar jobs (https://github.com/themrdemonized/xray-monolith/pull/816)
+    * fix(alife): keep online squad members' level and game vertex in sync with their position (https://github.com/themrdemonized/xray-monolith/pull/820)
+    * fix: trader and stash ignore drop events for items spawn antifreeze has not spawned yet (https://github.com/themrdemonized/xray-monolith/pull/821)
+    * fix escort tasks crashes (https://github.com/themrdemonized/xray-monolith/pull/824)
+    * feat: expose alife objects\_per\_update getter to lua (https://github.com/themrdemonized/xray-monolith/pull/842)
+    * resolve new-game start locations by level name and position (https://github.com/themrdemonized/xray-monolith/pull/770)
+    * support vanila level replacement (https://github.com/themrdemonized/xray-monolith/pull/774)
+    * fix(console): run\_string no longer truncates long Lua chunks (https://github.com/themrdemonized/xray-monolith/pull/835)
+  * jgorset: Show destination artwork from the first zone-transition loading frame (https://github.com/themrdemonized/xray-monolith/pull/739)
+  * lulnope:
+    * add GetDeviceRemovedReason logging to dx10Texture.cpp (https://github.com/themrdemonized/xray-monolith/pull/742)
+    * Fix phantoms not dying when shot during the "birth" state animation (https://github.com/themrdemonized/xray-monolith/pull/771)
+    * Fix missing sounds if user alt-tabs away while the game is loading (https://github.com/themrdemonized/xray-monolith/pull/759)
+    * fix floating artefacts attempt#2 (https://github.com/themrdemonized/xray-monolith/pull/760)
+    * fix npcs see through dynamic objects (https://github.com/themrdemonized/xray-monolith/pull/818)
+  * MarkAlexey: Crashes between transition fix (https://github.com/themrdemonized/xray-monolith/pull/808)
+  * nltp-ashes: 
+    * feature(grenade-throw-force): add callback for actor grenade throw force (https://github.com/themrdemonized/xray-monolith/pull/782)
+    * Feature/actor visible memory (https://github.com/themrdemonized/xray-monolith/pull/785)
+    * feature(generic-binocs-target): make binocs target ui standalone (https://github.com/themrdemonized/xray-monolith/pull/787)
+  * rburketaylor: Fix for inventory movement when disassembling (https://github.com/themrdemonized/xray-monolith/pull/745)
+  * shitame0451:
+    * Fix line wrapping for multibyte loading screen tips (https://github.com/themrdemonized/xray-monolith/pull/843)
+    * Expose a Lua setter for NPC display names (https://github.com/themrdemonized/xray-monolith/pull/870)
+  * TheLostInPlace:
+    * luabind: object\_cast\_nothrow checks the type in release builds (https://github.com/themrdemonized/xray-monolith/pull/784)
+    * spawn fix: npc bolts no longer drop at their feet with spawn\_antifreeze on (https://github.com/themrdemonized/xray-monolith/pull/823)
+    * physics fix: shells frozen by script no longer collide with each other (https://github.com/themrdemonized/xray-monolith/pull/811)
+    * texture ltx: takes priority over the thm (https://github.com/themrdemonized/xray-monolith/pull/847)
+    * Add lock\_to\_camera option for script hand motions (https://github.com/themrdemonized/xray-monolith/pull/766)
+    * Fix 21:9 UI layouts loading in windowed mode (https://github.com/themrdemonized/xray-monolith/pull/862)
+  * themrdemonized: Revert "Fix smart\_cover npc double weapon reloads" (https://github.com/themrdemonized/xray-monolith/pull/826)
+  * Um-Yeah-No:
+    * Load env modifiers from .ltx, add reload command (https://github.com/themrdemonized/xray-monolith/pull/757)
+    * Fix rain wetness depending on frame rate, add level.set\_rain\_wetness (https://github.com/themrdemonized/xray-monolith/pull/765)
+  * vacwave:
+    * Allow scripts to set CamAttached projection FOV (https://github.com/themrdemonized/xray-monolith/pull/758)
+    * Fix net\_Export assert when a save runs while an NPC is spawning (https://github.com/themrdemonized/xray-monolith/pull/763)
+    * Fix smart\_cover npc double weapon reloads (https://github.com/themrdemonized/xray-monolith/pull/822)
+    * Fix smart\_cover npc double weapon reloads #2 (https://github.com/themrdemonized/xray-monolith/pull/827)
+
+* MT:
+  * Improvements from https://github.com/themrdemonized/xray-monolith/pull/786
+  * `CHitMemoryManager::update` `m_hits` null guard crash fix
+  * Possible fix to https://github.com/themrdemonized/xray-monolith/issues/854
+    * IK safety improvements
+    * Validates blend ownership/state, motion slot/index, timing, weights, and foot-contact intervals before evaluation.
+    * On failure, skips IK for that update, preserves the animated pose, and clears cached IK history.
+    * cvar `print_ik_warnings` to enable Logs for NPC identity, visual, animation, motion ID, and timing—at most once every five seconds per NPC.
+  * DissidentEast:
+    * remove unused 24KB terrain registry from CALifeGraphRegistry (https://github.com/themrdemonized/xray-monolith/pull/772)
+    * Fix uninitialized HRESULT in CHW::CreateDevice (https://github.com/themrdemonized/xray-monolith/pull/789)
+    * Fix format string mismatches in sscanf calls (https://github.com/themrdemonized/xray-monolith/pull/792)
+    * Fix control flow warnings in xrGame (https://github.com/themrdemonized/xray-monolith/pull/795)
+    * Remove register keyword (C5033) (https://github.com/themrdemonized/xray-monolith/pull/803)
+    * Fix 64-bit pointer truncation in OpenSSL helpers (https://github.com/themrdemonized/xray-monolith/pull/796)
+  * dsesclei: MT: Faster animation/model loading (https://github.com/themrdemonized/xray-monolith/pull/777)
+  * lulnope: fix npcs seeing through dynamic objects (MT) (https://github.com/themrdemonized/xray-monolith/pull/828)
+  * noisethanks:
+    * Dedupe repeated frames when loading .seq textures (https://github.com/themrdemonized/xray-monolith/pull/793)
+    * Make FS\_file\_list safe when its list pointer is NULL (https://github.com/themrdemonized/xray-monolith/pull/802)
+    * ui: release keyboard capture when the capturing window is detached (https://github.com/themrdemonized/xray-monolith/pull/814)
+    * Fix/locator m files (https://github.com/themrdemonized/xray-monolith/pull/781)
+  * TheLostInPlace: render fix: texture eviction no longer unloads weather env cubes and color maps (mt) (https://github.com/themrdemonized/xray-monolith/pull/840)
+  * vacwave:
+    * MT Allow scripts to set CamAttached projection FOV (https://github.com/themrdemonized/xray-monolith/pull/773)
+    * Fix smart\_cover npc aiming (MT) (https://github.com/themrdemonized/xray-monolith/pull/830)
+    * (MT) Fix double free of $level$ path during parallel level load (https://github.com/themrdemonized/xray-monolith/pull/845)
+    * Fix NPC root motion breaking when far away or out of view (MT) (https://github.com/themrdemonized/xray-monolith/pull/868)
+
 **2026.10.11**
 * Main and MT:
   * DLTX: `reload system ini` call will invalidate whole cache
@@ -2448,3 +2584,4 @@ override = true
 
 * Exported distance_to_xz_sqr() function of Fvector
 * Redesigned duplicate section error, it will additionally print what file adds the section in the first place in addition to the file that has the duplicate
+
