@@ -744,8 +744,21 @@ void CScriptGameObject::set_bone_visible(u16 bone_id, bool bVisibility, bool bRe
 			if (!smart_cast<IPhysicShellCreator*>(holder))
 				return;
 
+			// A script may still hold the old shell's physics_shell handle (get, show a bone, freeze).
+			cphysics_shell_scripted* lua_handle =
+				smart_cast<cphysics_shell_scripted*>(holder->m_pPhysicsShell->get_scripted().release());
 			holder->deactivate_physics_shell();
 			holder->activate_physic_shell();
+			if (lua_handle)
+			{
+				if (CPhysicsShell* shell = holder->m_pPhysicsShell)
+				{
+					lua_handle->rebind(shell);
+					shell->get_scripted().set(lua_handle);
+				}
+				else
+					xr_delete(lua_handle);
+			}
 		}
 	}
 }
