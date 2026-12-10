@@ -84,8 +84,9 @@ private:
 public: //	Public class members (must be encapsulated furthur)
 	struct
 	{
-		u32 bLoaded : 1;
-		u32 bLoading : 1;
+		// Loader threads write these, so they live outside the shared bitfield word
+		std::atomic<bool> bLoaded;
+		std::atomic<bool> bLoading;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
 		u32 MemoryUsage : 27;

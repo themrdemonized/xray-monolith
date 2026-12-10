@@ -208,6 +208,7 @@ void CTexture::apply_load(u32 dwStage)
             {
                 if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
                 self->Load();
+                self->dwReference.fetch_sub(1, std::memory_order_acq_rel);
             });
         }
         // Bind nothing (or whatever is already there, e.g. mid-flight from an
@@ -520,14 +521,20 @@ void CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
 
-	if (flags.bLoaded || flags.bLoading) return;
-	flags.bLoading = true;
-	flags.bLoaded = false;
+	if (flags.bLoaded) return;
+	bool idle = false;
+	if (!flags.bLoading.compare_exchange_strong(idle, true)) return;
+	// Another thread may have finished between the two checks
+	if (flags.bLoaded)
+	{
+		flags.bLoading = false;
+		return;
+	}
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -535,15 +542,15 @@ void CTexture::Load()
 	flags.MemoryUsage = 0;
 	if (0 == stricmp(*cName, "$null"))
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 	if (0 != strstr(*cName, "$user$"))
 	{
 		flags.bUser = true;
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -760,8 +767,8 @@ void CTexture::Load()
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
 	}
 	PostLoad();
-	flags.bLoading = false;
 	flags.bLoaded = true;
+	flags.bLoading = false;
 }
 
 void CTexture::Unload()
@@ -782,7 +789,7 @@ void CTexture::Unload()
 
 	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
 
-	flags.bLoaded = FALSE;
+	flags.bLoaded = false;
 	flags.bLoadedAsStaging = FALSE;
 	if (!seqDATA.empty())
 	{

@@ -219,14 +219,20 @@ void CTexture::Preload()
 void CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
-	if (flags.bLoaded || flags.bLoading) return;
-	flags.bLoading = true;
-	flags.bLoaded = false;
+	if (flags.bLoaded) return;
+	bool idle = false;
+	if (!flags.bLoading.compare_exchange_strong(idle, true)) return;
+	// Another thread may have finished between the two checks
+	if (flags.bLoaded)
+	{
+		flags.bLoading = false;
+		return;
+	}
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -234,15 +240,15 @@ void CTexture::Load()
 	flags.MemoryUsage = 0;
 	if (0==_stricmp(*cName,"$null"))
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 	if (0!=strstr(*cName,"$user$"))	
 	{
 		flags.bUser	= true;
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -409,8 +415,8 @@ void CTexture::Load()
 		//#endif
 	}
 	PostLoad();
-	flags.bLoading = false;
 	flags.bLoaded = true;
+	flags.bLoading = false;
 }
 
 void CTexture::Unload()
@@ -431,7 +437,7 @@ void CTexture::Unload()
 
 	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
 
-	flags.bLoaded = FALSE;
+	flags.bLoaded = false;
 	if (!seqDATA.empty())
 	{
 		for (u32 I = 0; I < seqDATA.size(); I++)
