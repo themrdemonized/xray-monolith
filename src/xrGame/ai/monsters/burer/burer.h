@@ -170,9 +170,16 @@ public:
 	// Fired from the gravi state when a gravi blast launches; relays the burer_on_gravi callback.
 	void on_gravi_fired();
 
+	// Gravi REQUEST (unlike force): fire gravi on a script premise but the SAFE way - it keeps the real
+	// range/facing/see feasibility (only the cooldown is bypassed) and is selected BELOW the shield, so
+	// a hurt burer still shields first. Consumed when the gravi is selected. Default false = vanilla.
+	void set_request_gravi_attack(bool request) { m_request_gravi_attack = request; }
+	bool get_request_gravi_attack() const { return m_request_gravi_attack; }
+
 
 private:
 	bool m_force_gravi_attack;
+	bool m_request_gravi_attack;
 
 	void xr_stdcall StaminaHit();
 

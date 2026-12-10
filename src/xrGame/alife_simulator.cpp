@@ -16,6 +16,7 @@
 #include "object_factory.h"
 #include "alife_object_registry.h"
 #include "../xrEngine/xr_ioconsole.h"
+#include "specific_character.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
@@ -75,6 +76,9 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 	functor();
 
 	load(p.m_game_or_spawn, !xr_strcmp(p.m_new_or_load, "load") ? false : true, !xr_strcmp(p.m_new_or_load, "new"));
+
+	// load all specific characters (and run their script hooks) here, not on the first random NPC spawn in game
+	CSpecificCharacter::PreloadAll();
 }
 
 CALifeSimulator::~CALifeSimulator()
