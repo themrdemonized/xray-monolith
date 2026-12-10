@@ -71,7 +71,7 @@ public:
 	CUILogsWnd();
 	virtual ~CUILogsWnd();
 
-	void Init();
+	void Init(LPCSTR xml_name);
 
 	virtual void Show(bool status);
 	virtual void Update();
