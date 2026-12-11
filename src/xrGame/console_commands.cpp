@@ -1164,6 +1164,7 @@ public:
 		if (!CSavedGameWrapper::saved_game_exist(saved_game))
 		{
 			Msg("! Cannot find saved game %s", saved_game);
+			CSavedGameWrapper::unattended_exit_if_missing(saved_game, "the 'load' console command");
 			return;
 		}
 
@@ -1246,6 +1247,7 @@ public:
 		if (!CSavedGameWrapper::saved_game_exist(g_last_saved_game))
 		{
 			Msg("! Cannot find saved game %s", g_last_saved_game);
+			CSavedGameWrapper::unattended_exit_if_missing(g_last_saved_game, "the 'load_last_save' console command");
 			return;
 		}
 

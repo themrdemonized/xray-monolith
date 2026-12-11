@@ -83,6 +83,7 @@ public:
 		UNATTENDED_EXIT_FATAL_ERROR = 101,   // R_ASSERT, VERIFY, FATAL, Lua errors, CRT error handlers, out of memory
 		UNATTENDED_EXIT_CHECK_OR_EXIT = 102, // CHECK_OR_EXIT: a file that can't be opened, a shader that doesn't compile
 		UNATTENDED_EXIT_GRAPHICS_INIT = 103, // the graphics device could not be created
+		UNATTENDED_EXIT_SAVE_NOT_FOUND = 104, // the save to load doesn't exist (-start, "load", "load_last_save")
 		// An unhandled SEH exception exits with its own code, e.g. 0xC0000005 for an access violation.
 	};
 

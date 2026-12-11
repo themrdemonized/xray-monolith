@@ -33,6 +33,18 @@ bool CSavedGameWrapper::saved_game_exist(LPCSTR saved_game_name)
 	return (!!FS.exist(saved_game_full_name(saved_game_name, file_name)));
 }
 
+void CSavedGameWrapper::unattended_exit_if_missing(LPCSTR saved_game_name, LPCSTR requested_by)
+{
+	if (!xrDebug::unattended() || saved_game_exist(saved_game_name))
+		return;
+
+	string_path file_name;
+	saved_game_full_name(saved_game_name, file_name);
+	xrDebug::unattended_exit("save_not_found",
+		make_string("Cannot find saved game '%s' (%s), requested by %s", saved_game_name, file_name, requested_by).c_str(),
+		xrDebug::UNATTENDED_EXIT_SAVE_NOT_FOUND);
+}
+
 bool CSavedGameWrapper::valid_saved_game(IReader& stream)
 {
 	if (stream.length() < 8)

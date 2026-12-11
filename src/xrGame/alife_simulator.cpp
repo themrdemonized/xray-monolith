@@ -17,6 +17,7 @@
 #include "alife_object_registry.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "specific_character.h"
+#include "saved_game_wrapper.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
@@ -46,6 +47,12 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 	CALifeInteractionManager(server, alife_section),
 	CALifeSimulatorBase(server, alife_section)
 {
+	// Unattended runs stop on a missing save here, before the scripts restart, with their own exit code.
+	// (Otherwise CALifeUpdateManager::load stops on R_ASSERT3 "Cannot find the specified saved game".)
+	if (!xr_strcmp(g_pGamePersistent->m_game_params.m_new_or_load, "load"))
+		CSavedGameWrapper::unattended_exit_if_missing(g_pGamePersistent->m_game_params.m_game_or_spawn,
+			"'start server(...)' (-start or the start console command)");
+
 	restart_all();
 
 	ai().set_alife(this);
