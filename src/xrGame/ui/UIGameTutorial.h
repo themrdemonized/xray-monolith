@@ -15,12 +15,12 @@ protected:
 	xr_deque<CUISequenceItem*> m_sequencer_items;
 
 	bool GrabInput();
+	IInputReceiver* ForwardTarget();
 	CUISequenceItem* GetNextItem();
 	shared_str m_start_lua_function;
 	shared_str m_stop_lua_function;
 
 public:
-	IInputReceiver* m_pStoredInputReceiver;
 	CUISequencer();
 	void Start(LPCSTR tutor_name);
 	void Stop();

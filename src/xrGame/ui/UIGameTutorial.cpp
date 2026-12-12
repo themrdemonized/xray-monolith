@@ -178,7 +178,6 @@ void CUISequencer::Start(LPCSTR tutor_name)
 	CUISequenceItem* pCurrItem = GetNextItem();
 	R_ASSERT3(pCurrItem, "no item(s) to start", tutor_name);
 	pCurrItem->Start();
-	m_pStoredInputReceiver = pInput->CurrentIR();
 	IR_Capture();
 
 
@@ -249,7 +248,6 @@ void CUISequencer::Destroy()
 	delete_data(m_UIWindow);
 	IR_Release();
 	m_flags.set(etsActive, FALSE);
-	m_pStoredInputReceiver = NULL;
 
 	if (!m_on_destroy_event.empty())
 		m_on_destroy_event();
@@ -353,57 +351,74 @@ bool CUISequencer::GrabInput()
 		return false;
 }
 
+// Returns where input the sequencer does not grab should go: the receiver directly below it in the
+// input stack, looked up on every call. Caching it at Start() left a dangling pointer whenever that
+// receiver was freed while the sequencer was still active (e.g. demo_record stopped from the console).
+IInputReceiver* CUISequencer::ForwardTarget()
+{
+	if (GrabInput())
+		return nullptr;
+
+	IInputReceiver* ir = pInput->ReceiverBelow(this);
+
+	// start_tutorial() keeps the tutorial it replaced in g_tutorial2 until the next frame: skip it
+	if (g_tutorial2 && ir == g_tutorial2)
+		ir = pInput->ReceiverBelow(ir);
+
+	return ir;
+}
+
 void CUISequencer::IR_OnMousePress(int btn)
 {
 	if (m_sequencer_items.size())
 		m_sequencer_items.front()->OnMousePress(btn);
 
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnMousePress(btn);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnMousePress(btn);
 }
 
 void CUISequencer::IR_OnMouseRelease(int btn)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnMouseRelease(btn);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnMouseRelease(btn);
 }
 
 void CUISequencer::IR_OnMouseHold(int btn)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnMouseHold(btn);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnMouseHold(btn);
 }
 
 void CUISequencer::IR_OnMouseMove(int x, int y)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnMouseMove(x, y);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnMouseMove(x, y);
 }
 
 void CUISequencer::IR_OnMouseStop(int x, int y)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnMouseStop(x, y);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnMouseStop(x, y);
 }
 
 void CUISequencer::IR_OnKeyboardRelease(int dik)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnKeyboardRelease(dik);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnKeyboardRelease(dik);
 }
 
 
 void CUISequencer::IR_OnKeyboardHold(int dik)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnKeyboardHold(dik);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnKeyboardHold(dik);
 }
 
 
 void CUISequencer::IR_OnMouseWheel(int direction)
 {
-	if (!GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnMouseWheel(direction);
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnMouseWheel(direction);
 }
 
 void CUISequencer::IR_OnKeyboardPress(int dik)
@@ -437,8 +452,11 @@ void CUISequencer::IR_OnKeyboardPress(int dik)
 		return;
 	}
 
-	if (b && !GrabInput() && m_pStoredInputReceiver)
-		m_pStoredInputReceiver->IR_OnKeyboardPress(dik);
+	if (!b)
+		return;
+
+	if (IInputReceiver* ir = ForwardTarget())
+		ir->IR_OnKeyboardPress(dik);
 }
 
 void CUISequencer::IR_OnActivate()
