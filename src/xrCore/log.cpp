@@ -165,10 +165,20 @@ void xrLogger::PauseLogging()
 
 void xrLogger::UnpauseLogging()
 {
-    if (bImmediateMode)
-        InternalPrintAllRecords();
-    else
-	    SetEvent(hLogThread);
+	// Immediate mode runs in the crash filter, so a drain held elsewhere hands off to the log thread
+	if (bImmediateMode && logFlushGuard.TryEnter())
+	{
+		__try
+		{
+			InternalPrintAllRecords();
+		}
+		__finally
+		{
+			logFlushGuard.Leave();
+		}
+	}
+	else
+		SetEvent(hLogThread);
 }
 
 void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
@@ -199,19 +209,24 @@ void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
 
 	// Lock regions that call out use __finally because xrCore builds without C++ unwinding,
 	// so a guard would stay owned after an exception caught higher up
+	bool queued = false;
 	logDataGuard.Enter();
 	__try
 	{
 		if (bIsAlive)
 		{
 			logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
-			UnpauseLogging();
+			queued = true;
 		}
 	}
 	__finally
 	{
 		logDataGuard.Leave();
 	}
+
+	// Immediate mode drains here under logFlushGuard, which must not nest inside logDataGuard
+	if (queued)
+		UnpauseLogging();
 }
 
 void xrLogger::OpenLogFile()
@@ -321,14 +336,23 @@ void xrLogger::InternalCloseLog()
 	SimpleMessage("[xrLogger] InternalCloseLog called, terminating thread");
 	bIsAlive = false;
 
-	InternalPrintAllRecords();
-	InternalFlushLog();
+	// Hold the drain lock so the log thread cannot write while the file closes
+	logFlushGuard.Enter();
+	__try
+	{
+		InternalPrintAllRecords();
+		InternalFlushLog();
 
-	IWriter* tempCopy = (IWriter*)logFile;
-	logFile = nullptr;
+		IWriter* tempCopy = (IWriter*)logFile;
+		logFile = nullptr;
 
-	if (tempCopy != nullptr)
-		FS.w_close(tempCopy);
+		if (tempCopy != nullptr)
+			FS.w_close(tempCopy);
+	}
+	__finally
+	{
+		logFlushGuard.Leave();
+	}
 
 	UnpauseLogging();
 }
@@ -450,14 +474,23 @@ void xrLogger::InternalPrintRecord()
 
 void xrLogger::InternalPrintAllRecords()
 {
-	while (true)
+	// One drain at a time, a second one would pop the record the first just checked
+	logFlushGuard.Enter();
+	__try
 	{
+		while (true)
 		{
-			xrCriticalSectionGuard g(&logDataGuard);
-			if (logData->empty())
-				break;
+			{
+				xrCriticalSectionGuard g(&logDataGuard);
+				if (logData->empty())
+					break;
+			}
+			InternalPrintRecord();
 		}
-		InternalPrintRecord();
+	}
+	__finally
+	{
+		logFlushGuard.Leave();
 	}
 }
 
@@ -474,11 +507,9 @@ void xrLogger::LogThreadEntry()
 
 	while (true)
 	{
+		// The event stays open for the process, late FlushLog and CloseLog calls still signal it
 		if (!bIsAlive)
-		{
-			CloseHandle(hLogThread);
 			return;
-		}
 		
 		WaitForSingleObject(hLogThread, INFINITE);
 		{
