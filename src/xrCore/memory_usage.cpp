@@ -56,28 +56,33 @@ size_t xrMemory::mem_usage(bool assert)
 	__try
 	{
 		PROF_EVENT("mem_usage", PROF_CAT(Debug));
-		_HEAPINFO hinfo = {};
-		int status;
-		while ((status = _heapwalk(&hinfo)) == _HEAPOK)
+		// The walk runs without HeapLock and other threads allocate meanwhile, so a failed or faulting walk starts over
+		const int max_walks = 3;
+		int status = _HEAPOK;
+		for (int walk = 0; walk < max_walks; ++walk)
 		{
-			if (hinfo._useflag == _USEDENTRY)
-				bytesUsed += hinfo._size;
+			_HEAPINFO hinfo = {};
+			bytesUsed = 0;
+			__try
+			{
+				while ((status = _heapwalk(&hinfo)) == _HEAPOK)
+				{
+					if (hinfo._useflag == _USEDENTRY)
+						bytesUsed += hinfo._size;
+				}
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER)
+			{
+				status = _HEAPBADNODE;
+			}
+			if (status == _HEAPEND || status == _HEAPEMPTY)
+				break;
 		}
-		switch (status)
+		if (status != _HEAPEND && status != _HEAPEMPTY)
 		{
-		case _HEAPEMPTY:
-			break;
-		case _HEAPEND:
-			break;
-		case _HEAPBADPTR:
-			if (assert) FATAL("bad pointer to heap");
-			break;
-		case _HEAPBADBEGIN:
-			if (assert) FATAL("bad start of heap");
-			break;
-		case _HEAPBADNODE:
-			if (assert) FATAL("bad node in heap");
-			break;
+			if (assert)
+				Msg("! [x-ray]: heap walk failed %d times, last status %d, process heap stats unavailable", max_walks, status);
+			bytesUsed = 0;
 		}
 	}
 	__finally

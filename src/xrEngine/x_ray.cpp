@@ -1561,7 +1561,10 @@ void CApplication::LoadEnd()
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
 		if (Core.isDebug())
 		{
-			Msg("* phase cmem: %lld K", Memory.mem_usage() / 1024);
+			if (size_t cmem = Memory.mem_usage())
+				Msg("* phase cmem: %lld K", cmem / 1024);
+			else
+				Msg("* phase cmem: unavailable");
 			Console->Execute("stat_memory");
 		}
 		g_appLoaded = TRUE;

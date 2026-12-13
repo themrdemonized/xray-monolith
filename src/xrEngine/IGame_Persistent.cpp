@@ -265,7 +265,13 @@ void IGame_Persistent::Prefetch()
 
 	Msg("* [prefetch] time:   %d ms", iFloor(p_time));
 	if (Core.isDebug())
-		Msg("* [prefetch] memory: %lldKb", (Memory.mem_usage() - mem_0) / 1024);
+	{
+		const size_t mem_1 = Memory.mem_usage();
+		if (mem_0 && mem_1)
+			Msg("* [prefetch] memory: %lldKb", (mem_1 - mem_0) / 1024);
+		else
+			Msg("* [prefetch] memory: unavailable");
+	}
 }
 #endif
 

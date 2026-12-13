@@ -411,7 +411,10 @@ static void full_memory_stats(bool assert = true)
 	Msg("* [ D3D ]: textures[%d K]", (m_base + m_lmaps) / 1024);
 
 #ifndef SEVERAL_ALLOCATORS
-	Msg("* [x-ray]: process heap[%u K]", _process_heap / 1024);
+	if (_process_heap)
+		Msg("* [x-ray]: process heap[%u K]", _process_heap / 1024);
+	else
+		Msg("* [x-ray]: process heap[unavailable]");
 #else // SEVERAL_ALLOCATORS
 	Msg("* [x-ray]: process heap[%u K], game lua[%d K], render[%d K]", _process_heap / 1024, _game_lua / 1024, _render / 1024);
 #endif // SEVERAL_ALLOCATORS
