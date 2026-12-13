@@ -97,11 +97,6 @@
       <TargetMachine>MachineX64</TargetMachine>
       <AdditionalDependencies>lj_vm.obj;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
-    <!-- Code generation is handled via a CustomBuild on vm_x86.dasc below for incremental builds. -->
-    <PreBuildEvent>
-      <Message>Ensuring LuaJIT generated files exist</Message>
-      <Command>"$(ProjectDir)gen_luajit_artifacts.bat" "$(Platform)"</Command>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ProfiledDX11|x64'">
     <ClCompile>
@@ -196,12 +191,12 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <CustomBuild Include="vm_x86.dasc">
-      <Message>Generating LuaJIT VM object and headers</Message>
-      <Command>"$(ProjectDir)gen_luajit_artifacts.bat" "$(Platform)"</Command>
-      <Outputs>lj_vm.obj;lj_bcdef.h;lj_ffdef.h;lj_libdef.h;lj_recdef.h;jit\vmdef.lua;lj_folddef.h;host\minilua.exe;host\buildvm.exe;host\buildvm_arch.h</Outputs>
-      <AdditionalInputs>host\minilua.c;host\buildvm.c;host\buildvm_peobj.c;host\buildvm_lib.c;host\buildvm_asm.c;..\dynasm\dynasm.lua;lj_opt_fold.c;lib_base.c;lib_math.c;lib_bit.c;lib_string.c;lib_table.c;lib_io.c;lib_os.c;lib_package.c;lib_debug.c;lib_jit.c;lib_ffi.c</AdditionalInputs>
-    </CustomBuild>
+    <None Include="vm_x86.dasc" />
+  </ItemGroup>
+  <!-- Files gen_luajit_artifacts.bat writes on every run and the files it reads -->
+  <ItemGroup>
+    <LuaJITGenOutput Include="lj_vm.obj;lj_bcdef.h;lj_ffdef.h;lj_libdef.h;lj_recdef.h;lj_folddef.h;jit\vmdef.lua;host\buildvm_arch.h" />
+    <LuaJITGenInput Include="gen_luajit_artifacts.bat;vm_x86.dasc;lj_opt_fold.c;lib_*.c;*.h;host\*.c;host\*.h;..\dynasm\*.lua;..\dynasm\*.h" Exclude="@(LuaJITGenOutput)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Core LuaJIT sources -->
@@ -287,6 +282,11 @@
       LuaJITClean;
     </CleanDependsOn>
   </PropertyGroup>
+  <!-- Runs the generator only when an output is missing or older than an input -->
+  <Target Name="LuaJITGenerate" BeforeTargets="ClCompile" Inputs="@(LuaJITGenInput)" Outputs="@(LuaJITGenOutput)">
+    <Message Text="Generating LuaJIT VM object and headers" Importance="high" />
+    <Exec Command="&quot;$(ProjectDir)gen_luajit_artifacts.bat&quot; &quot;$(Platform)&quot;" />
+  </Target>
   <Target Name="LuaJITClean">
     <Message Text="LuaJIT: Cleaning generated files" Importance="high" />
     <ItemGroup>
