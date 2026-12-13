@@ -270,7 +270,9 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
 
 void printLuaStack()
 {
-	ai().script_engine().print_stack();
+	// Skips the Lua stack when no script engine exists, ai() would build one inside the crash filter
+	if (g_ai_space && g_ai_space->get_script_engine())
+		g_ai_space->get_script_engine()->print_stack();
 }
 
 int CScriptEngine::lua_pcall_failed(lua_State* L)
