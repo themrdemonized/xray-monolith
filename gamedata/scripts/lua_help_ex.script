@@ -731,6 +731,10 @@
         bool masks() -- mask tags can reach the mask target, DX10 and DX11 with MSAA off
     }
 
+    weather {
+        bool thunderbolt(string collection, vector point, float height, float flash, float glow, float duration, bool sound) // a storm thunderbolt in any weather, see docs/weather_thunderbolt.md
+    }
+
     level {
         bool is_demo_record()
         float get_music_volume()
