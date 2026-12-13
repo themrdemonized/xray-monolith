@@ -1042,6 +1042,7 @@ void CCharacterPhysicsSupport::AddActiveWeaponCollision()
 	active_weapon_item->UpdateXForm();
 
 	CPhysicsShell* weapon_shell = P_build_Shell(&active_weapon_item->object(), true, (BONE_P_MAP*)(0), true);
+	active_weapon_item->object().scale_physic_shell(weapon_shell);
 
 	VERIFY(m_pPhysicsShell);
 	CPhysicsElement* weapon_attach_bone = m_pPhysicsShell->get_PhysicsParrentElement((u16)br);

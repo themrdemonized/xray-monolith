@@ -56,6 +56,8 @@ void CPhysicItem::OnH_B_Independent(bool just_before_destroy)
 {
 	inherited::OnH_B_Independent(just_before_destroy);
 
+	remove_shell_scale_callback();
+
 	if (m_ready_to_destroy)
 		return;
 
@@ -74,6 +76,16 @@ void CPhysicItem::OnH_B_Chield()
 	setEnabled(FALSE);
 
 	inherited::deactivate_physics_shell();
+
+	add_shell_scale_callback();
+}
+
+void CPhysicItem::OnChangeVisual()
+{
+	inherited::OnChangeVisual();
+
+	if (H_Parent())
+		add_shell_scale_callback();
 }
 
 BOOL CPhysicItem::net_Spawn(CSE_Abstract* DC)
@@ -208,4 +220,61 @@ void CPhysicItem::create_physic_shell()
 {
 	///create_box_physic_shell();
 	inherited::create_physic_shell();
+}
+
+// Held items have no shell, so scale the root bone and let its children follow
+void CPhysicItem::ShellScaleBoneCallback(CBoneInstance* B)
+{
+	CPhysicItem* item = static_cast<CPhysicItem*>(B->callback_param());
+	IKinematics* K = item->Visual()->dcast_PKinematics();
+
+	// A hidden root keeps its last rotation, scaling it again would compound
+	if (!K->LL_GetBoneVisible(K->LL_GetBoneRoot()))
+		return;
+
+	const float scale = item->ini_shell_scale;
+	B->mTransform.mulB_43(Fmatrix().scale(scale, scale, scale));
+}
+
+CBoneInstance* CPhysicItem::shell_scale_root_bone()
+{
+	if (!has_shell_scale())
+		return nullptr;
+
+	IKinematics* K = smart_cast<IKinematics*>(Visual());
+	return K ? &K->LL_GetBoneInstance(K->LL_GetBoneRoot()) : nullptr;
+}
+
+// Model space point moved to where the scaled visual draws it
+// The visual grows from the shell root element on the ground and the root bone when held
+Fvector CPhysicItem::shell_scale_point(const Fvector& point) const
+{
+	if (!has_shell_scale())
+		return point;
+
+	IKinematics* K = Visual()->dcast_PKinematics();
+	const u16 pivot = m_pPhysicsShell && m_pPhysicsShell->isActive()
+		? m_pPhysicsShell->get_ElementByStoreOrder(0)->m_SelfID
+		: K->LL_GetBoneRoot();
+	return Fvector().lerp(K->LL_GetTransform(pivot).c, point, ini_shell_scale);
+}
+
+void CPhysicItem::add_shell_scale_callback()
+{
+	CBoneInstance* B = shell_scale_root_bone();
+	if (!B || B->callback())
+		return;
+
+	B->set_callback(bctCustom, ShellScaleBoneCallback, this);
+
+	IKinematics* K = Visual()->dcast_PKinematics();
+	K->CalculateBones_Invalidate();
+	K->CalculateBones(TRUE);
+}
+
+void CPhysicItem::remove_shell_scale_callback()
+{
+	CBoneInstance* B = shell_scale_root_bone();
+	if (B && B->callback() == ShellScaleBoneCallback)
+		B->reset_callback();
 }

@@ -270,8 +270,7 @@ void CPhysicsShellHolder::activate_physic_shell()
 	smart_cast<IKinematics*>(Visual())->CalculateBones_Invalidate();
 	smart_cast<IKinematics*>(Visual())->CalculateBones(TRUE);
 
-    if (ini_shell_scale != 0.f)
-        m_pPhysicsShell->SetScale(ini_shell_scale);
+    scale_physic_shell(m_pPhysicsShell);
 
 	if (!IsGameTypeSingle())
 	{
@@ -317,8 +316,7 @@ void CPhysicsShellHolder::setup_physic_shell()
 	smart_cast<IKinematics*>(Visual())->CalculateBones_Invalidate();
 	smart_cast<IKinematics*>(Visual())->CalculateBones(TRUE);
 
-    if (ini_shell_scale != 0.f)
-        m_pPhysicsShell->SetScale(ini_shell_scale);
+    scale_physic_shell(m_pPhysicsShell);
 
 	ApplySpawnIniToPhysicShell(spawn_ini(), PPhysicsShell(), false);
 	correct_spawn_pos();
@@ -330,6 +328,32 @@ void CPhysicsShellHolder::setup_physic_shell()
 		{
 			pair.second->OnParentCreatePhysicsShell();
 		}
+	}
+}
+
+// Scale a freshly activated shell about each element frame so the geoms land on the scaled visual
+void CPhysicsShellHolder::scale_physic_shell(CPhysicsShell* shell) const
+{
+	if (!has_shell_scale())
+		return;
+
+	const u16 count = shell->get_ElementsNumber();
+	Fmatrix* frames = (Fmatrix*)_alloca(count * sizeof(Fmatrix));
+	for (u16 i = 0; i < count; ++i)
+		shell->get_ElementByStoreOrder(i)->GetGlobalTransformDynamic(&frames[i]);
+
+	shell->SetScale(ini_shell_scale);
+
+	for (u16 i = 0; i < count; ++i)
+		shell->get_ElementByStoreOrder(i)->SetTransform(frames[i], mh_unspecified);
+
+	// Recreate joints at the restored frames so their anchors match the moved bodies
+	const u16 joints = shell->get_JointsNumber();
+	for (u16 i = 0; i < joints; ++i)
+	{
+		CPhysicsJoint* joint = shell->get_JointByStoreOrder(i);
+		joint->Deactivate();
+		joint->Activate();
 	}
 }
 
