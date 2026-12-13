@@ -80,6 +80,8 @@ extern void unregister_reshade();
 extern void GetMonitorResolution(u32& horizontal, u32& vertical);
 extern void GetMonitorPosition(int& x, int& y);
 
+extern void stop_mem_stats_async();
+
 //ImGui
 #pragma comment(lib, "imgui.lib")
 
@@ -673,6 +675,7 @@ void Startup()
 	//Memory.mem_usage();
 
 	Device.Run();
+	stop_mem_stats_async();
 
 	// Discord
 	clearDiscordPresence();

@@ -384,6 +384,15 @@ extern		u32 game_lua_memory_usage();
 typedef void (*full_memory_stats_callback_type)(bool);
 extern XRCORE_API full_memory_stats_callback_type g_full_memory_stats_callback;
 static xr_atomic_bool g_mem_stats_async_in_progress = false;
+static xr_atomic_bool g_mem_stats_async_quit = false;
+
+// Blocks new stats threads and waits up to 2 s for a running one
+void stop_mem_stats_async()
+{
+	g_mem_stats_async_quit.store(true, std::memory_order_release);
+	for (int i = 0; i < 200 && g_mem_stats_async_in_progress.load(std::memory_order_acquire); ++i)
+		Sleep(10);
+}
 
 static void full_memory_stats(bool assert = true)
 {
@@ -468,9 +477,12 @@ static void mem_stats_async_thread(void*)
     try
     {
         PROF_EVENT("mem_stats_async_thread", PROF_CAT(Debug));
-        Msg("* [x-ray]: stat_memory_async thread begin");
-        full_memory_stats(false);
-        Msg("* [x-ray]: stat_memory_async thread end");
+        if (!g_mem_stats_async_quit.load(std::memory_order_acquire))
+        {
+            Msg("* [x-ray]: stat_memory_async thread begin");
+            full_memory_stats(false);
+            Msg("* [x-ray]: stat_memory_async thread end");
+        }
     }
     catch (...)
     {
@@ -490,6 +502,9 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
+		if (g_mem_stats_async_quit.load(std::memory_order_acquire))
+			return;
+
 		if (g_mem_stats_async_in_progress.exchange(true, std::memory_order_acq_rel))
 		{
 			Msg("* [x-ray]: stat_memory_async is already running");
