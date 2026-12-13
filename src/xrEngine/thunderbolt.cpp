@@ -130,6 +130,14 @@ CEffect_Thunderbolt::CEffect_Thunderbolt()
 	flash_fog_color.set(0.f, 0.f, 0.f);
 	flash_sun_dir.set(0.f, -1.f, 0.f);
 	flash_applied = false;
+	flash_power = 1.f;
+	glow_power = 1.f;
+	script_point.set(0.f, 0.f, 0.f);
+	script_height = 0.f;
+	script_flash = 0.f;
+	script_glow = 0.f;
+	script_duration = 0.f;
+	script_sound = false;
 
 	// geom
 	//hGeom_model.create (D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1, RCache.Vertex.Buffer(), RCache.Index.Buffer());
@@ -208,6 +216,8 @@ void CEffect_Thunderbolt::Bolt(shared_str id, float period, float lt)
 {
 	VERIFY(id.size());
 	state = stWorking;
+	flash_power = 1.f;
+	glow_power = 1.f;
 	life_time = lt + Random.randF(-lt * 0.5f, lt * 0.5f);
 	current_time = 0.f;
 
@@ -263,6 +273,93 @@ void CEffect_Thunderbolt::Bolt(shared_str id, float period, float lt)
 	current_direction.invert(); // for env-sun
 }
 
+void CEffect_Thunderbolt::ScriptBolt()
+{
+	CEnvironment& environment = g_pGamePersistent->Environment();
+	shared_str id = AppendDef(environment, environment.m_thunderbolt_collections_config,
+	                          environment.m_thunderbolts_config, script_collection.c_str());
+	script_collection = 0;
+
+	current = environment.thunderbolt_collection(collection, id)->GetRandomDesc();
+	VERIFY(current);
+	state = stWorking;
+	life_time = script_duration;
+	current_time = 0.f;
+	flash_power = script_flash;
+	glow_power = script_glow;
+
+	Fmatrix XF, S;
+	Fvector top, dev;
+	dev.x = Random.randF(-environment.p_tilt, environment.p_tilt);
+	dev.y = Random.randF(0, PI_MUL_2);
+	dev.z = Random.randF(-environment.p_tilt, environment.p_tilt);
+	XF.setXYZi(dev);
+
+	Fvector light_dir = {0.f, -1.f, 0.f};
+	XF.transform_dir(light_dir);
+	lightning_size = script_height;
+	// so the tilted bolt ends on the point
+	top.mad(script_point, light_dir, -lightning_size);
+
+	lightning_center.mad(top, light_dir, lightning_size * 0.5f);
+
+	S.scale(lightning_size, lightning_size, lightning_size);
+	XF.translate_over(top);
+	current_xform.mul_43(XF, S);
+
+	// keep flash above horizon
+	current_direction.sub(top, Device.vCameraPosition);
+	current_direction.y = _max(current_direction.y, current_direction.magnitude() * 0.1f);
+	current_direction.normalize();
+	current_direction.invert(); // for env-sun
+
+	if (script_sound)
+	{
+		float dist = Device.vCameraPosition.distance_to(script_point);
+		float clap_volume_mult = g_pGamePersistent
+			? g_pGamePersistent->OnThunderboltSound(current->snd._handle() ? current->snd._handle()->file_name() : "", dist)
+			: 1.0f;
+		if (clap_volume_mult > EPS_S)
+			current->snd.play_no_feedback(0, 0, dist / 300.f, &script_point, (clap_volume_mult < 1.0f) ? &clap_volume_mult : 0, 0,
+			                              &Fvector2().set(dist / 2, dist * 2.f));
+	}
+}
+
+bool CEffect_Thunderbolt::RequestBolt(CEnvironment& environment, LPCSTR sect, const Fvector& point, float height,
+                                      float flash, float glow, float duration, bool sound)
+{
+	if (script_collection.size() || !_valid(point) || !_valid(height) || !_valid(flash) || !_valid(glow) ||
+		!_valid(duration) || height <= 0.f || duration <= 0.f)
+		return false;
+
+	if (Device.vCameraPosition.distance_to(point) > FAR_DIST * .95f)
+		return false;
+
+	// a missing section asserts on load
+	CInifile* collections = environment.m_thunderbolt_collections_config;
+	int count = (sect && sect[0] && collections->section_exist(sect)) ? collections->line_count(sect) : 0;
+	bool valid = count > 0;
+	for (int i = 0; valid && i < count; i++)
+	{
+		LPCSTR N, V;
+		valid = collections->r_line(sect, i, &N, &V) && environment.m_thunderbolts_config->section_exist(N);
+	}
+	if (!valid)
+	{
+		Msg("! [weather.thunderbolt] [%s] is not a valid thunderbolt collection", sect ? sect : "");
+		return false;
+	}
+
+	script_collection = sect;
+	script_point.set(point);
+	script_height = height;
+	script_flash = clampr(flash, 0.f, 1.f);
+	script_glow = clampr(glow, 0.f, 1.f);
+	script_duration = duration;
+	script_sound = sound;
+	return true;
+}
+
 void CEffect_Thunderbolt::OnFrame(shared_str id, float period, float duration)
 {
 
@@ -288,6 +385,7 @@ void CEffect_Thunderbolt::OnFrame(shared_str id, float period, float duration)
 	{
 		if (state == stIdle && !!(id.size())) Bolt(id, period, duration);
 	}
+	if (state == stIdle && script_collection.size()) ScriptBolt();
 	if (state == stWorking)
 	{
 		if (current_time > life_time) state = stIdle;
@@ -310,15 +408,18 @@ void CEffect_Thunderbolt::OnFrame(shared_str id, float period, float duration)
 		base_sun_dir = environment.CurrentEnv->sun_dir;
 
 		Fvector& sky_color = environment.CurrentEnv->sky_color;
-		sky_color.mad(fClr, environment.p_sky_color);
+		sky_color.mad(fClr, environment.p_sky_color * flash_power);
 		clamp(sky_color.x, 0.f, 1.f);
 		clamp(sky_color.y, 0.f, 1.f);
 		clamp(sky_color.z, 0.f, 1.f);
 
-		environment.CurrentEnv->sun_color.mad(fClr, environment.p_sun_color);
-		environment.CurrentEnv->fog_color.mad(fClr, environment.p_fog_color);
+		if (flash_power >= 1.f)
+		{
+			environment.CurrentEnv->sun_color.mad(fClr, environment.p_sun_color);
+			environment.CurrentEnv->fog_color.mad(fClr, environment.p_fog_color);
+		}
 
-		if (::Render->get_generation() == IRender_interface::GENERATION_R2)
+		if (flash_power >= 1.f && ::Render->get_generation() == IRender_interface::GENERATION_R2)
 		{
 			R_ASSERT(_valid(current_direction));
 			g_pGamePersistent->Environment().CurrentEnv->sun_dir = current_direction;
