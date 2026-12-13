@@ -197,13 +197,21 @@ void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
 		msgToLog = c + "[" + timeInHMSMMM() + "] " + t;
 	}
 
-	xrCriticalSectionGuard guard(&logDataGuard);
-	if (bIsAlive)
+	// Lock regions that call out use __finally because xrCore builds without C++ unwinding,
+	// so a guard would stay owned after an exception caught higher up
+	logDataGuard.Enter();
+	__try
 	{
-		logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
-		UnpauseLogging();
+		if (bIsAlive)
+		{
+			logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
+			UnpauseLogging();
+		}
 	}
-	
+	__finally
+	{
+		logDataGuard.Leave();
+	}
 }
 
 void xrLogger::OpenLogFile()
@@ -244,12 +252,19 @@ void xrLogger::InitLog()
 
 void xrLogger::InternalFlushLog()
 {
-	xrCriticalSectionGuard g(logFlushGuard);
-	PROF_EVENT("Log Flush", PROF_CAT(IO))
-	if (logFile != nullptr)
+	logFlushGuard.Enter();
+	__try
 	{
-		IWriter* mutableWritter = (IWriter*)logFile;
-		mutableWritter->flush();
+		PROF_EVENT("Log Flush", PROF_CAT(IO))
+		if (logFile != nullptr)
+		{
+			IWriter* mutableWritter = (IWriter*)logFile;
+			mutableWritter->flush();
+		}
+	}
+	__finally
+	{
+		logFlushGuard.Leave();
 	}
 }
 
@@ -277,14 +292,28 @@ void xrLogger::AddLogCallback(LogCallback logCb)
 	if (logCb == nullptr)
 		return;
 
-	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
-	theLogger->logCallbackList.push_back(logCb);
+	theLogger->logCallbackGuard.Enter();
+	__try
+	{
+		theLogger->logCallbackList.push_back(logCb);
+	}
+	__finally
+	{
+		theLogger->logCallbackGuard.Leave();
+	}
 }
 
 void xrLogger::RemoveLogCallback(LogCallback logCb)
 {
-	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
-	theLogger->logCallbackList.remove(logCb);
+	theLogger->logCallbackGuard.Enter();
+	__try
+	{
+		theLogger->logCallbackList.remove(logCb);
+	}
+	__finally
+	{
+		theLogger->logCallbackGuard.Leave();
+	}
 }
 
 void xrLogger::InternalCloseLog()
@@ -399,10 +428,17 @@ void xrLogger::InternalPrintRecord()
 			tempLogData.push(finalLine);
 		}
 
-		xrCriticalSectionGuard guard(&logCallbackGuard);
-		for (const LogCallback& FnCallback : logCallbackList)
+		logCallbackGuard.Enter();
+		__try
 		{
-			FnCallback(finalLine);
+			for (const LogCallback& FnCallback : logCallbackList)
+			{
+				FnCallback(finalLine);
+			}
+		}
+		__finally
+		{
+			logCallbackGuard.Leave();
 		}
 	}
 }
