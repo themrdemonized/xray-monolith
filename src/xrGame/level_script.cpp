@@ -1621,6 +1621,15 @@ void boost_weather_reset()
 	environment()->env_boost.sun_color = 0.f;
 }
 
+bool weather_thunderbolt(LPCSTR collection, const Fvector& point, float height, float flash, float glow, float duration,
+                         bool sound)
+{
+	CEnvironment* env = environment();
+	if (!g_pGameLevel || !env->eff_Thunderbolt || !env->CurrentEnv)
+		return false;
+	return env->eff_Thunderbolt->RequestBolt(*env, collection, point, height, flash, glow, duration, sound);
+}
+
 void sun_time(int hour, int minute)
 {
 	float real_sun_alt, real_sun_long;
@@ -3528,7 +3537,8 @@ void CLevel::script_register(lua_State* L)
 		def("reload", reload_weather),
 		def("boost_value", boost_weather_value),
 		def("boost_reset", boost_weather_reset),
-		def("sun_time", sun_time)
+		def("sun_time", sun_time),
+		def("thunderbolt", weather_thunderbolt)
 	];
 
 	module(L, "hud_adjust")
