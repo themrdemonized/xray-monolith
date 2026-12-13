@@ -134,38 +134,47 @@ public:
 	static void InvalidateCache(LPCSTR path = nullptr);
 	static void CInifile::GetCacheStats(u64& files_cached, u64& total_bytes, u64& section_count)
 	{
-        xrCriticalSectionGuard g(CacheCS);
 		total_bytes = 0;
 		section_count = 0;
-		files_cached = CachedData.size();
-        xr_unordered_flat_set<shared_str> strings;
 
-		for (const auto& file_pair : CachedData)
+		// __finally releases the lock on an exception, the engine builds without C++ unwinding
+		CacheCS.Enter();
+		__try
 		{
-			// Size of the file path string
-			total_bytes += file_pair.first.capacity();
+			files_cached = CachedData.size();
+			xr_unordered_flat_set<shared_str> strings;
 
-			// Inner map overhead
-			for (const auto& sect_pair : file_pair.second)
+			for (const auto& file_pair : CachedData)
 			{
-				section_count++;
-				// Each section name
-				// Plus the overhead of the xr_vector structure
-                strings.insert(sect_pair.Name);
-				total_bytes += sizeof(sect_pair.Name) + sizeof(sect_pair.Data);
+				// Size of the file path string
+				total_bytes += file_pair.first.capacity();
 
-                // Items
-                for (const auto& d : sect_pair.Data)
-                {
-                    strings.insert(d.first);
-                    strings.insert(d.second);
-                    strings.insert(d.filename);
-                    total_bytes += sizeof(d.depth) + sizeof(d.insertionIndex) + sizeof(d.first) + sizeof(d.second) + sizeof(d.filename);
-                }
+				// Inner map overhead
+				for (const auto& sect_pair : file_pair.second)
+				{
+					section_count++;
+					// Each section name
+					// Plus the overhead of the xr_vector structure
+					strings.insert(sect_pair.Name);
+					total_bytes += sizeof(sect_pair.Name) + sizeof(sect_pair.Data);
+
+					// Items
+					for (const auto& d : sect_pair.Data)
+					{
+						strings.insert(d.first);
+						strings.insert(d.second);
+						strings.insert(d.filename);
+						total_bytes += sizeof(d.depth) + sizeof(d.insertionIndex) + sizeof(d.first) + sizeof(d.second) + sizeof(d.filename);
+					}
+				}
 			}
+			for (const auto& s : strings)
+				total_bytes += s.size();
 		}
-        for (const auto& s : strings)
-            total_bytes += s.size();
+		__finally
+		{
+			CacheCS.Leave();
+		}
 	}
 
 private:

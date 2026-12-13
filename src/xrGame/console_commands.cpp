@@ -465,11 +465,13 @@ static void mem_stats_async_thread(void*)
     try
     {
         PROF_EVENT("mem_stats_async_thread", PROF_CAT(Debug));
+        Msg("* [x-ray]: stat_memory_async thread begin");
         full_memory_stats(false);
+        Msg("* [x-ray]: stat_memory_async thread end");
     }
     catch (...)
     {
-        // do nothing
+        Msg("! [x-ray]: stat_memory_async thread %lu failed", GetCurrentThreadId());
     }
 	g_mem_stats_async_in_progress.store(false, std::memory_order_release);
 }
