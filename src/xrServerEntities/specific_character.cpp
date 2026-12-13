@@ -14,6 +14,7 @@ SSpecificCharacterData::SSpecificCharacterData()
 	m_sBioText = NULL;
 	m_sVisual.clear();
 	m_sSupplySpawn.clear();
+	m_pSupplyIni = NULL;
 	m_sNpcConfigSect.clear();
 
 
@@ -43,6 +44,7 @@ SSpecificCharacterData::SSpecificCharacterData()
 
 SSpecificCharacterData::~SSpecificCharacterData()
 {
+	xr_delete(m_pSupplyIni);
 }
 
 #endif
@@ -74,6 +76,25 @@ void CSpecificCharacter::Load(shared_str id)
 	inherited_shared::load_shared(m_OwnId, NULL);
 }
 
+const SSpecificCharacterData& CSpecificCharacter::DataByIndex(int index)
+{
+	const ITEM_DATA* item = id_to_index::GetByIndex(index);
+	//the shared data is freed together with the items (clean_game_globals)
+	if (!item->_shared_data)
+	{
+		CSpecificCharacter loader;
+		loader.Load(item->id);
+		item->_shared_data = loader.data();
+	}
+	return *static_cast<const SSpecificCharacterData*>(item->_shared_data);
+}
+
+void CSpecificCharacter::PreloadAll()
+{
+	for (int i = 0; i <= GetMaxIndex(); ++i)
+		DataByIndex(i);
+}
+
 
 void CSpecificCharacter::load_shared(LPCSTR)
 {
@@ -88,7 +109,7 @@ void CSpecificCharacter::load_shared(LPCSTR)
 	pXML->SetLocalRoot(pXML->GetRoot());
 
 
-	XML_NODE* item_node = pXML->NavigateToNode(id_to_index::tag_name, item_data.pos_in_file);
+	XML_NODE* item_node = item_data._node;
 	R_ASSERT3(item_node, "specific_character id=", *item_data.id);
 
 	pXML->SetLocalRoot(item_node);
@@ -368,6 +389,22 @@ const CHARACTER_COMMUNITY& CSpecificCharacter::Community() const
 LPCSTR CSpecificCharacter::SupplySpawn() const
 {
 	return data()->m_sSupplySpawn.c_str();
+}
+
+CInifile& CSpecificCharacter::SupplyIni()
+{
+	if (!data()->m_pSupplyIni)
+#pragma warning(push)
+#pragma warning(disable:4238)
+		data()->m_pSupplyIni = xr_new<CInifile>(
+			&IReader(
+				(void*)SupplySpawn(),
+				xr_strlen(SupplySpawn())
+			),
+			FS.get_path("$game_config$")->m_Path
+		);
+#pragma warning(pop)
+	return (*data()->m_pSupplyIni);
 }
 
 LPCSTR CSpecificCharacter::NpcConfigSect() const

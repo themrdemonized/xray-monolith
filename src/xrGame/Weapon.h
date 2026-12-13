@@ -146,6 +146,7 @@ public:
 	void set_mFirePoint(Fvector &fire_point);
 	void set_mFirePoint2(Fvector &fire_point);
 	void set_mShellPoint(Fvector &fire_point);
+	void set_mFirePointSilencer(Fvector &fire_point);
 	Fmatrix get_mOffset() { return m_Offset; };
 	Fmatrix get_mStrapOffset() { return m_StrapOffset; };
 
@@ -402,6 +403,10 @@ protected:
 	shared_str m_sScopeName;
 	shared_str m_sSilencerName;
 	shared_str m_sGrenadeLauncherName;
+	// Set only while _G.CWeapon_NetSpawn runs, lets SetSilencerName rename an attached suppressor
+	bool m_bNetSpawnHook = false;
+	// Keeps the baked wpn_silencer bone hidden while a suppressor is attached
+	bool m_bSilencerBoneHidden = false;
 
 	//ñìåùåíèå èêîíîâ àïãðåéäîâ â èíâåíòàðå
 	int m_iScopeX, m_iScopeY;
@@ -547,6 +552,13 @@ public:
 		}
 	}
 
+	IC LPCSTR GetScopeAliveDetector() const
+	{
+		return *m_zoom_params.m_sUseBinocularVision;
+	}
+
+	void SetScopeAliveDetector(LPCSTR s);
+
 	void SetFlameParticles(LPCSTR s)
 	{
 		m_sFlameParticlesCurrent = s;
@@ -575,6 +587,9 @@ public:
 	int GetAmmoCount_byIndex_Script(u8 i) const { return i < m_ammoTypes.size() ? GetAmmoCount_forType(m_ammoTypes[i]) : 0; }
 	LPCSTR GetGrenadeLauncherNameScript() const { return *GetGrenadeLauncherName(); }
 	LPCSTR GetSilencerNameScript() const { return *GetSilencerName(); }
+	bool SetSilencerName(LPCSTR section);
+	void SetSilencerBoneHidden(bool hidden);
+	bool IsSilencerBoneHidden() const { return m_bSilencerBoneHidden; }
 	LPCSTR GetScopeNameScript() const { return *GetScopeName(); }
 	float GetFireDispersionScript() const { return fireDispersionBase; }
 	float RPMScript() const { return fOneShotTime; }
@@ -1280,6 +1295,33 @@ private:
 	bool install_upgrade_addon(LPCSTR section, bool test);
 protected:
 	virtual bool install_upgrade_impl(LPCSTR section, bool test);
+
+	// HUD upgrade values installed before the HUD model is loaded, applied in on_hud_item_data_loaded
+	struct pending_hud_upgrades
+	{
+		float inertion_tendto_speed;
+		float inertion_tendto_speed_aim;
+		Fvector fire_point_offset;
+		Fvector fire_point2_offset;
+		Fvector fire_point_silencer;
+		bool has_fire_point;
+		bool has_fire_point2;
+		bool has_fire_point_silencer;
+
+		pending_hud_upgrades() { reset(); }
+		void reset()
+		{
+			inertion_tendto_speed = 0.f;
+			inertion_tendto_speed_aim = 0.f;
+			fire_point_offset.set(0.f, 0.f, 0.f);
+			fire_point2_offset.set(0.f, 0.f, 0.f);
+			fire_point_silencer.set(0.f, 0.f, 0.f);
+			has_fire_point = has_fire_point2 = has_fire_point_silencer = false;
+		}
+	} m_pending_hud_upgrades;
+
+public:
+	virtual void on_hud_item_data_loaded();
 
 private:
 	float m_hit_probability[egdCount];

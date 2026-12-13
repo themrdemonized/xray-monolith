@@ -9,6 +9,11 @@
 #include "d3dx10tex.h"
 #endif	//	USE_DX10
 
+#ifdef USE_DX11
+#include <wincodec.h>
+#pragma comment(lib, "windowscodecs.lib")
+#endif	//	USE_DX11
+
 #define	GAMESAVE_SIZE	128
 
 extern u32 ps_r_screenshot_token;
@@ -45,18 +50,215 @@ IC void MouseRayFromPoint(Fvector& direction, int x, int y, Fmatrix& m_CamMat)
 
 extern int ps_r4_hdr10_on;
 
+#ifdef USE_DX11
+// Inverse of HDR10_ToDisplay_* in hdr10.h. Returns a size x size (0 - source size) RGBA8 texture or NULL
+static ID3DTexture2D* HDR10ToSDR(ID3DResource* pSrcTexture, u32 size)
+{
+	D3D_TEXTURE2D_DESC desc;
+	static_cast<ID3DTexture2D*>(pSrcTexture)->GetDesc(&desc);
+	const u32 src_w = desc.Width, src_h = desc.Height;
+	const u32 w = size ? size : src_w, h = size ? size : src_h;
+
+	ID3DTexture2D* pStaging = NULL;
+	D3D_MAPPED_TEXTURE2D MappedData;
+	desc.Usage = D3D_USAGE_STAGING;
+	desc.BindFlags = 0;
+	desc.CPUAccessFlags = D3D_CPU_ACCESS_READ;
+	desc.MiscFlags = 0;
+	HRESULT hr = HW.pDevice->CreateTexture2D(&desc, NULL, &pStaging);
+	if (SUCCEEDED(hr))
+	{
+		HW.pContext->CopyResource(pStaging, pSrcTexture);
+		hr = HW.pContext->Map(pStaging, 0, D3D_MAP_READ, 0, &MappedData);
+	}
+	if (FAILED(hr))
+	{
+		Msg("! HDR10 screenshot: can't read the back buffer, hr=0x%08x", hr);
+		_RELEASE(pStaging);
+		return NULL;
+	}
+
+	// SDR white is the UI brightness, highlights roll off above the knee
+	const float white_nits = ps_r4_hdr10_ui_nits, knee = 0.8f;
+	const float t_peak = (_max(ps_r4_hdr10_whitepoint_nits / white_nits, 1.f) - knee) / (1.f - knee);
+
+	// ST2084 PQ code -> linear (1 = SDR white); sqrt(linear) -> 8-bit 2.2 gamma, sqrt keeps precision in the darks
+	float lin[1024];
+	u8 gamma[1024];
+	for (u32 i = 0; i < 1024; i++)
+	{
+		float p = powf(i / 1023.f, 32.f / 2523.f);
+		float n = _max(p - 3424.f / 4096.f, 0.f) / (2413.f / 128.f - 2392.f / 128.f * p);
+		lin[i] = powf(n, 16384.f / 2610.f) * 10000.f / white_nits;
+		gamma[i] = u8(powf(i / 1023.f, 2.f / 2.2f) * 255.f + .5f);
+	}
+
+	// Resized output averages a fixed 4x4 grid of source pixels, so the cost doesn't depend on resolution
+	const u32 taps = size ? 4 : 1, taps2 = taps * taps;
+	xr_vector<u32> pixels(w * h);
+	for (u32 y = 0; y < h; y++)
+		for (u32 x = 0; x < w; x++)
+		{
+			u32 r = taps2 / 2, g = r, b = r;
+			for (u32 i = 0; i < taps2; i++)
+			{
+				const u32 sx = (2 * (x * taps + i % taps) + 1) * src_w / (2 * w * taps);
+				const u32 sy = (2 * (y * taps + i / taps) + 1) * src_h / (2 * h * taps);
+				const u32 p = ((const u32*)((const u8*)MappedData.pData + sy * MappedData.RowPitch))[sx];
+				r += p & 1023;
+				g += (p >> 10) & 1023;
+				b += (p >> 20) & 1023;
+			}
+			const float R = lin[r / taps2], G = lin[g / taps2], B = lin[b / taps2];
+
+			// Rec.2020 -> Rec.709
+			const float c[3] = {
+				1.66049100f * R - 0.58764114f * G - 0.07284986f * B,
+				-0.12455047f * R + 1.13289990f * G - 0.00834942f * B,
+				-0.01815076f * R - 0.10057890f * G + 1.11872966f * B
+			};
+			u32 out = 0xff000000;
+			for (u32 i = 0; i < 3; i++)
+			{
+				// Extended Reinhard above the knee, peak maps to 1
+				float v = _max(c[i], 0.f);
+				const float t = (v - knee) / (1.f - knee);
+				if (t > 0.f) v = _min(knee + (1.f - knee) * t * (1.f + t / (t_peak * t_peak)) / (1.f + t), 1.f);
+				out |= u32(gamma[u32(_sqrt(v) * 1023.f + .5f)]) << (8 * i);
+			}
+			pixels[y * w + x] = out;
+		}
+
+	HW.pContext->Unmap(pStaging, 0);
+	_RELEASE(pStaging);
+
+	desc.Width = w;
+	desc.Height = h;
+	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	desc.Usage = D3D_USAGE_DEFAULT;
+	desc.BindFlags = D3D_BIND_SHADER_RESOURCE;
+	desc.CPUAccessFlags = 0;
+	D3D_SUBRESOURCE_DATA data = {pixels.data(), w * 4, 0};
+	ID3DTexture2D* pResult = NULL;
+	hr = HW.pDevice->CreateTexture2D(&desc, &data, &pResult);
+	if (FAILED(hr)) Msg("! HDR10 screenshot: can't create the SDR texture, hr=0x%08x", hr);
+	return pResult;
+}
+
+// Saves raw PQ codes as 16-bit RGB, D3DX can't save 16-bit PNG
+static void HDR10SavePNG(ID3DResource* pSrcTexture)
+{
+	ID3DBlob* pPixels = NULL;
+	IStream* pStream = NULL;
+	IWICImagingFactory* pFactory = NULL;
+	IWICBitmapEncoder* pEncoder = NULL;
+	IWICBitmapFrameEncode* pFrame = NULL;
+	WICPixelFormatGUID format = GUID_WICPixelFormat48bppRGB;
+	HRESULT hr;
+
+	if (SUCCEEDED(hr = D3DX11SaveTextureToMemory(HW.pContext, pSrcTexture, D3DX11_IFF_DDS, &pPixels, 0)) &&
+		SUCCEEDED(hr = CreateStreamOnHGlobal(NULL, TRUE, &pStream)) &&
+		SUCCEEDED(hr = CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pFactory))) &&
+		SUCCEEDED(hr = pFactory->CreateEncoder(GUID_ContainerFormatPng, NULL, &pEncoder)) &&
+		SUCCEEDED(hr = pEncoder->Initialize(pStream, WICBitmapEncoderNoCache)) &&
+		SUCCEEDED(hr = pEncoder->CreateNewFrame(&pFrame, NULL)) &&
+		SUCCEEDED(hr = pFrame->Initialize(NULL)) &&
+		SUCCEEDED(hr = pFrame->SetPixelFormat(&format)))
+	{
+		// DDS: height and width are in the header, pixels are tightly packed at the end
+		const u32* dds = (const u32*)pPixels->GetBufferPointer();
+		const u32 w = dds[4], h = dds[3];
+		const u32* src = dds + pPixels->GetBufferSize() / 4 - w * h;
+
+		hr = pFrame->SetSize(w, h);
+		xr_vector<u16> row(w * 3);
+		for (u32 y = 0; y < h && SUCCEEDED(hr); y++, src += w)
+		{
+			for (u32 x = 0; x < w * 3; x++)
+			{
+				const u32 v = (src[x / 3] >> (10 * (x % 3))) & 1023;
+				row[x] = u16((v << 6) | (v >> 4));
+			}
+			hr = pFrame->WritePixels(1, w * 6, w * 6, (BYTE*)row.data());
+		}
+	}
+
+	HGLOBAL mem;
+	STATSTG stat;
+	const u8* png = NULL;
+	if (SUCCEEDED(hr) && SUCCEEDED(hr = pFrame->Commit()) && SUCCEEDED(hr = pEncoder->Commit()) &&
+		SUCCEEDED(hr = pStream->Stat(&stat, STATFLAG_NONAME)) && SUCCEEDED(hr = GetHGlobalFromStream(pStream, &mem)))
+		png = (const u8*)GlobalLock(mem);
+
+	if (png)
+	{
+		string64 t_stemp;
+		string_path buf;
+		xr_sprintf(buf, sizeof(buf), "ss_%s_%s_(%s).png", Core.UserName, timestamp(t_stemp),
+			(g_pGameLevel) ? g_pGameLevel->name().c_str() : "mainmenu");
+		IWriter* fs = FS.w_open("$screenshots$", buf);
+		R_ASSERT(fs);
+
+		// Length, type, BT.2020 primaries, PQ, RGB, full range, CRC (constant, crc32() is CRC-32C on SSE4.2)
+		static const u8 cICP[] = {0, 0, 0, 4, 'c', 'I', 'C', 'P', 9, 16, 0, 1, 0x4d, 0x23, 0x23, 0xfe};
+
+		// Insert cICP after IHDR and keep only the critical chunks (WIC adds sRGB and gAMA)
+		fs->w(png, 8);
+		for (u32 pos = 8, size; pos < stat.cbSize.LowPart; pos += size)
+		{
+			size = _byteswap_ulong(*(const u32*)(png + pos)) + 12;
+			if (!(png[pos + 4] & 0x20)) fs->w(png + pos, size);
+			if (pos == 8) fs->w(cICP, sizeof(cICP));
+		}
+		FS.w_close(fs);
+		GlobalUnlock(mem);
+	}
+	else
+		Msg("! HDR10 screenshot: can't encode PNG, hr=0x%08x", hr);
+
+	_RELEASE(pFrame);
+	_RELEASE(pEncoder);
+	_RELEASE(pFactory);
+	_RELEASE(pStream);
+	_RELEASE(pPixels);
+}
+#endif	//	USE_DX11
+
 #if defined(USE_DX10) || defined(USE_DX11)
 void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* memory_writer)
 {
+#ifndef USE_DX11
 	// demonized: Disable screenshots if HDR is enabled
 	if (ps_r4_hdr10_on) {
 		return;
 	}
+#else
+	PIX_EVENT(screenshot);
+#endif
 
 	ID3DResource* pSrcTexture;
 	HW.pBaseRT->GetResource(&pSrcTexture);
 
 	VERIFY(pSrcTexture);
+
+#ifdef USE_DX11
+	// D3DX can't handle the HDR10 back buffer: save HDR PNG, previews use an SDR copy, other modes are not supported
+	if (HW.m_ChainDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM)
+	{
+		if (mode == SM_NORMAL)
+		{
+			HDR10SavePNG(pSrcTexture);
+			_RELEASE(pSrcTexture);
+			return;
+		}
+
+		ID3DTexture2D* pSDRTexture = NULL;
+		if (mode == SM_FOR_GAMESAVE) pSDRTexture = HDR10ToSDR(pSrcTexture, GAMESAVE_SIZE);
+		_RELEASE(pSrcTexture);
+		if (!pSDRTexture) return;
+		pSrcTexture = pSDRTexture;
+	}
+#endif
 
 	// Save
 	switch (mode)
@@ -569,10 +771,12 @@ void DoAsyncScreenshot()
 #if defined(USE_DX10) || defined(USE_DX11)
 void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encoding)
 {
+#ifndef USE_DX11
 	// demonized: Disable screenshots if HDR is enabled
 	if (ps_r4_hdr10_on) {
 		return;
 	}
+#endif
 	if (!Device.b_is_Ready) return;
 
 	string_path fname;
@@ -593,6 +797,16 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 
 	VERIFY(pSrcTexture);
 
+	ID3DTexture2D* pSDRTexture = NULL;
+#ifdef USE_DX11
+	if (HW.m_ChainDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM)
+	{
+		pSDRTexture = HDR10ToSDR(pSrcTexture, 0);
+		_RELEASE(pSrcTexture);
+		if (!pSDRTexture) return;
+		pSrcTexture = pSDRTexture;
+	}
+#endif
 
 	DXGI_FORMAT dx_encoding;
 	clamp(encoding, eDXE_A8R8G8B8, eDXE_DXT5);
@@ -670,6 +884,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 
 	// cleanup
 	_RELEASE(pSrcSmallTexture);
+	_RELEASE(pSDRTexture);
 }
 #else //DX
 // Antglobes: Export Screenshot Func + variable resolution & encoding

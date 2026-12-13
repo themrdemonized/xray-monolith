@@ -9,8 +9,7 @@
 #include <direct.h>
 #include <fcntl.h>
 #include <sys\stat.h>
-#define _SILENCE_EXPERIMENTAL_FILESYSTEM_DEPRECATION_WARNING
-#include <experimental\filesystem>
+#include <filesystem>
 #pragma warning(default:4995)
 
 #include "FS_internal.h"
@@ -35,7 +34,7 @@ CLocatorAPI* xr_FS = NULL;
 # define FSLTX "fsgame.ltx"
 #endif
 
-std::experimental::filesystem::path fsRoot;
+std::filesystem::path fsRoot;
 
 struct _open_file
 {
@@ -265,6 +264,7 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 	string_path path;
 	string_path folder;
 	u32 vfs_id = vfs;
+	const bool init = !m_Flags.is(flReady);
 	while (temp[0] && temp[1])
 	{
 		_splitpath(temp, path, folder, 0, 0);
@@ -281,6 +281,9 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 
 			R_ASSERT(I.second);
 		}
+		// during FS init every registered folder already has its parents (later, file_rename and unloads can break that)
+		else if (init && xr_strcmp(path, temp_file_name))
+			break;
 		xr_strcpy(temp, sizeof(temp), path);
 		if (xr_strlen(temp)) temp[xr_strlen(temp) - 1] = 0;
 		vfs_id = 0xffffffff;
@@ -596,25 +599,53 @@ bool ignore_path(const char* _path)
 		return true;
 }
 
+// the conversion _findfirst does
+static __time64_t filetime_to_time_t(const FILETIME& ft)
+{
+	if (!ft.dwLowDateTime && !ft.dwHighDateTime)
+		return -1;
+	SYSTEMTIME utc, local;
+	if (!FileTimeToSystemTime(&ft, &utc) || !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local))
+		return -1;
+	tm t = {};
+	t.tm_year = local.wYear - 1900;
+	t.tm_mon = local.wMonth - 1;
+	t.tm_mday = local.wDay;
+	t.tm_hour = local.wHour;
+	t.tm_min = local.wMinute;
+	t.tm_sec = local.wSecond;
+	t.tm_isdst = -1;
+	return _mktime64(&t);
+}
+
 bool CLocatorAPI::Recurse(const char* path)
 {
+	const size_t archives = m_archives.size();
 	string_path scanPath;
 	xr_strcpy(scanPath, sizeof(scanPath), path);
-	xr_strcat(scanPath, ".xrignore");
-	struct stat buffer;
-	if (!stat(scanPath, &buffer))
-		return true;
-	xr_strcpy(scanPath, sizeof(scanPath), path);
 	xr_strcat(scanPath, "*.*");
+	// FindExInfoBasic (no short names) + large fetch list faster than _findfirst, mostly through a virtual file system
 	_finddata_t findData;
-	intptr_t handle = _findfirst(scanPath, &findData);
-	if (handle == -1)
+	WIN32_FIND_DATAA fd;
+	HANDLE handle = FindFirstFileExA(scanPath, FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+	if (handle == INVALID_HANDLE_VALUE)
 		return false;
 	rec_files.reserve(256);
 	size_t oldSize = rec_files.size();
-	intptr_t done = handle;
-	while (done != -1)
+	bool xrignore = false;
+	BOOL more = TRUE;
+	while (more)
 	{
+		// a folder with .xrignore is skipped whole
+		if (0 == _stricmp(fd.cFileName, ".xrignore"))
+		{
+			xrignore = true;
+			break;
+		}
+		findData.attrib = (fd.dwFileAttributes == FILE_ATTRIBUTE_NORMAL) ? 0 : fd.dwFileAttributes;
+		findData.size = fd.nFileSizeLow;
+		findData.time_write = filetime_to_time_t(fd.ftLastWriteTime);
+		xr_strcpy(findData.name, sizeof(findData.name), fd.cFileName);
 		string1024 fullPath;
 		bool ignore = false;
 		if (m_Flags.test(flNeedCheck))
@@ -629,9 +660,14 @@ bool CLocatorAPI::Recurse(const char* path)
 		}
 		if (!ignore)
 			rec_files.push_back(findData);
-		done = _findnext(handle, &findData);
+		more = FindNextFileA(handle, &fd);
 	}
-	_findclose(handle);
+	FindClose(handle);
+	if (xrignore)
+	{
+		rec_files.erase(rec_files.begin() + oldSize, rec_files.end());
+		return true;
+	}
 	size_t newSize = rec_files.size();
 	if (newSize > oldSize)
 	{
@@ -643,7 +679,26 @@ bool CLocatorAPI::Recurse(const char* path)
 	// insert self
 	if (path && path[0] != 0)
 		Register(path, 0xffffffff, 0, 0, 0, 0, 0);
+	if (!bNoRecurse && !m_Flags.is(flReady))
+		m_init_scanned[path] = archives;
 	return true;
+}
+
+// true if an archive with index >= first_archive registered a file or folder under path (loose files then need a rescan to win again)
+bool CLocatorAPI::archives_touch(LPCSTR path, size_t first_archive)
+{
+	if (first_archive >= m_archives.size())
+		return false;
+	string_path prefix;
+	xr_strcpy(prefix, sizeof(prefix), path);
+	xr_strlwr(prefix);
+	const size_t len = xr_strlen(prefix);
+	file desc;
+	desc.name = prefix;
+	for (files_it it = m_files.lower_bound(desc); it != m_files.end() && 0 == strncmp(it->name, prefix, len); ++it)
+		if (it->vfs != 0xffffffff && it->vfs >= first_archive)
+			return true;
+	return false;
 }
 
 bool file_handle_internal(LPCSTR file_name, u32& size, int& file_handle);
@@ -666,7 +721,6 @@ void* FileDownload(LPCSTR file_name, const int& file_handle, u32& file_size);
 
 static void searchForFsltx(const char* fs_name, string_path& fsltxPath)
 {
-	//#TODO: Update code, when std::filesystem is out (not much work, standards don't change dramatically)
 	const char* realFsltxName = nullptr;
 	if (fs_name)
 	{
@@ -678,18 +732,18 @@ static void searchForFsltx(const char* fs_name, string_path& fsltxPath)
 	}
 
 	//try in working dir
-	if (std::experimental::filesystem::exists(realFsltxName))
+	if (std::filesystem::exists(realFsltxName))
 	{
 		xr_strcpy(fsltxPath, realFsltxName);
 		return;
 	}
 
-	auto tryPathFunc = [realFsltxName](std::experimental::filesystem::path possibleLocationFsltx,
+	auto tryPathFunc = [realFsltxName](std::filesystem::path possibleLocationFsltx,
 	                                   string_path& fsltxPath) -> bool
 	{
 		possibleLocationFsltx.append(realFsltxName);
 
-		if (std::experimental::filesystem::exists(possibleLocationFsltx))
+		if (std::filesystem::exists(possibleLocationFsltx))
 		{
 			xr_strcpy(fsltxPath, possibleLocationFsltx.generic_string().c_str());
 			return true;
@@ -704,7 +758,7 @@ static void searchForFsltx(const char* fs_name, string_path& fsltxPath)
 	if (tryPathFunc(Core.ApplicationPath, fsltxPath)) return;
 
 	//parent directory again
-	std::experimental::filesystem::path test_path;
+	std::filesystem::path test_path;
 	test_path.assign(Core.ApplicationPath);
 	test_path.append("../");
 
@@ -720,7 +774,7 @@ IReader* CLocatorAPI::setup_fs_ltx(LPCSTR fs_name)
 	              make_string("Cannot find fsltx file: \"%s\"\nCheck your working directory", fs_name));
 	xr_strlwr(fs_path);
 	fsRoot = fs_path;
-	fsRoot = std::experimental::filesystem::absolute(fsRoot);
+	fsRoot = std::filesystem::absolute(fsRoot);
 	fsRoot = fsRoot.parent_path();
 
 	Msg("using fs-ltx %s", fs_path);
@@ -829,7 +883,10 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 
 			FS_Path* P = new FS_Path((p_it != pathes.end()) ? p_it->second->m_Path : root, lp_add, lp_def, lp_capt, fl);
 			bNoRecurse = !(fl & FS_Path::flRecurse);
-			Recurse(P->m_Path);
+			// a folder already scanned recursively is not scanned again, unless an archive registered since its scan began has entries under it
+			auto scanned = m_init_scanned.find(P->m_Path);
+			if (scanned == m_init_scanned.end() || archives_touch(P->m_Path, scanned->second))
+				Recurse(P->m_Path);
 			auto I = pathes.insert(std::make_pair(xr_strdup(id), P));
 #ifndef DEBUG
 			m_Flags.set(flCacheFiles, FALSE);
@@ -840,6 +897,7 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 		r_close(pFSltx);
 		R_ASSERT(path_exist("$app_data_root$"));
 	};
+	m_init_scanned.clear();
 
 
 	Msg("File System Ready...");

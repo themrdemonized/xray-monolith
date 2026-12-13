@@ -32,6 +32,14 @@ enum script_attachment_type
 	eSA_undefined
 };
 
+enum script_attachment_hud
+{
+	eSAH_Parent = 0,
+	eSAH_Actor,
+	eSAH_Item,
+	eSAH_undefined
+};
+
 struct script_attachment_bone_cb
 {
 	u16 m_bone_id, m_attachment_bone_id;
@@ -89,6 +97,7 @@ private:
 
 	shared_str m_model_name;
 	shared_str m_current_motion;
+	CMotionDef* m_current_motion_def;
 	u16 m_parent_bone;
     bool m_bVisible;
     Fmatrix m_previous_matrix;
@@ -107,6 +116,10 @@ private:
 	u32 m_anim_end;
 
 	u16 m_type;
+	u16 m_hud_shaders_type;
+	u8 m_hud_category;
+	// id of the game object whose draw last drew this attachment, u16(-1) for none
+	u16 m_owner_id;
 	script_attachment* m_parent_attachment;
 	CGameObject* m_parent_object;
 	CGameObject* m_toplevel_parent;
@@ -164,6 +177,8 @@ public:
 	bool spatial_GetVisible();
 	virtual IRenderable* dcast_Renderable() { return this; }
 	virtual ICollidable* dcast_Collidable() { return this; }
+	virtual IRenderable* renderable_Root();
+	virtual u16 renderable_ObjectID() { return m_owner_id; }
 
 	virtual void renderable_Render();
 	void RenderUI();
@@ -292,12 +307,16 @@ public:
 
 	void SetType(u16 type);
 	u16 GetType() { return m_type; }
+	void SetHudCategory(u16 category) { m_hud_category = u8(category < eSAH_undefined ? category : eSAH_Parent); }
+	u16 GetHudCategory() { return m_hud_category; }
 
 	u32 PlayMotionCB(LPCSTR name, bool mixin, float speed, const ::luabind::functor<void>& motion_end_cb);
 	u32 PlayMotionCB(LPCSTR name, bool mixin, float speed, LPCSTR motion_end_cb);
 	u32 PlayMotion(LPCSTR name, bool mixin = true, float speed = 1.f);
 	u32 motion_length(const MotionID& M, const CMotionDef*& md, float speed);
-	
+	LPCSTR CurrentMotion() { return m_current_motion.size() ? m_current_motion.c_str() : nullptr; }
+	const CMotionDef* CurrentMotionDef() { return m_current_motion_def; }
+
 	void AddToParentShell(CGameObject* obj);
 	void RemoveFromParentShell(CGameObject* obj);
 	void OnParentCreatePhysicsShell();
@@ -356,6 +375,7 @@ public:
     const Fmatrix& XFORM_prev() { return m_previous_matrix; }
 	IRenderVisual* Visual() const;
 	IKinematics* Kinematics() const;
+    CPhysicsShell* PPhysicsShell() { return m_physics_shell; }
 	Fmatrix GetOffset() const { return m_offset; }
 	Fvector Position() const;
 	Fvector Center() const;

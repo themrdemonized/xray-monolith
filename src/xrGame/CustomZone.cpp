@@ -18,6 +18,7 @@
 #include "breakableobject.h"
 #include "GamePersistent.h"
 #include "../../script_game_object.h"
+#include "../xrEngine/shader_bus.h"
 
 #define WIND_RADIUS (4*Radius())	//расстояние до актера, когда появляется ветер 
 #define FASTMODE_DISTANCE (100.f)	//distance to camera from sphere, when zone switches to fast update sequence
@@ -555,7 +556,8 @@ void CCustomZone::UpdateWorkload(u32 dt)
 	default: NODEFAULT;
 	}
 
-	if (Level().CurrentEntity())
+	// the control entity is set only when the actor spawns
+	if (Level().CurrentEntity() && Level().CurrentControlEntity())
 	{
 		Fvector P = Level().CurrentControlEntity()->Position();
 		P.y -= 0.9f;
@@ -581,6 +583,9 @@ void CCustomZone::UpdateWorkload(u32 dt)
 void CCustomZone::UpdateCL()
 {
 	inherited::UpdateCL();
+	// the zone's mask bits follow it onto its idle particles
+	if (m_pIdleParticles)
+		ShaderBus::copy_mask(this, m_pIdleParticles);
 	if (m_zone_flags.test(eFastMode))
 		UpdateWorkload(Device.dwTimeDelta);
 }
@@ -644,7 +649,9 @@ void CCustomZone::shedule_Update(u32 dt)
 		inherited::shedule_Update(dt);
 
 		// check "fast-mode" border
-		float act_distance = Level().CurrentControlEntity()->Position().distance_to(P) - s.R;
+		// no control entity before the actor spawns: treat as far away
+		CObject* control_entity = Level().CurrentControlEntity();
+		float act_distance = control_entity ? control_entity->Position().distance_to(P) - s.R : flt_max;
 		if (act_distance > FASTMODE_DISTANCE && !m_zone_flags.test(eAlwaysFastmode))
 			o_switch_2_slow();
 		else
@@ -804,6 +811,7 @@ void CCustomZone::PlayIdleParticles(bool bIdleLight)
 		if (!m_pIdleParticles)
 		{
 			m_pIdleParticles = CParticlesObject::Create(m_sIdleParticles.c_str(),FALSE);
+			ShaderBus::copy_mask(this, m_pIdleParticles);
 			m_pIdleParticles->UpdateParent(XFORM(), zero_vel);
 
 			m_pIdleParticles->UpdateParent(XFORM(), zero_vel);
@@ -879,6 +887,7 @@ void CCustomZone::PlayBlowoutParticles()
 
 	CParticlesObject* pParticles;
 	pParticles = CParticlesObject::Create(*m_sBlowoutParticles,TRUE);
+	ShaderBus::copy_mask(this, pParticles);
 	pParticles->UpdateParent(XFORM(), zero_vel);
 	pParticles->Play(false);
 
@@ -955,6 +964,7 @@ void CCustomZone::PlayEntranceParticles(CGameObject* pObject)
 		if (play_bone != BI_NONE)
 		{
 			CParticlesObject* pParticles = CParticlesObject::Create(particle_str, TRUE);
+			ShaderBus::copy_mask(this, pParticles);
 			Fmatrix xform;
 			Fvector dir;
 			if (fis_zero(vel.magnitude()))
@@ -1022,6 +1032,7 @@ void CCustomZone::PlayBoltEntranceParticles()
 					PXF.c = sP1;
 
 					pParticles = CParticlesObject::Create(m_sBoltEntranceParticles.c_str(), TRUE);
+					ShaderBus::copy_mask(this, pParticles);
 					pParticles->UpdateParent(PXF, vel);
 					pParticles->Play(false);
 				}
@@ -1042,6 +1053,7 @@ void CCustomZone::PlayBulletParticles(Fvector& pos)
 
 	CParticlesObject* pParticles;
 	pParticles = CParticlesObject::Create(*m_sEntranceParticlesSmall,TRUE);
+	ShaderBus::copy_mask(this, pParticles);
 
 	Fmatrix M;
 	M = XFORM();
@@ -1494,6 +1506,7 @@ void CCustomZone::PlayAccumParticles()
 	{
 		CParticlesObject* pParticles;
 		pParticles = CParticlesObject::Create(*m_sAccumParticles,TRUE);
+		ShaderBus::copy_mask(this, pParticles);
 		pParticles->UpdateParent(XFORM(), zero_vel);
 		pParticles->Play(false);
 	}
@@ -1509,6 +1522,7 @@ void CCustomZone::PlayAwakingParticles()
 	{
 		CParticlesObject* pParticles;
 		pParticles = CParticlesObject::Create(*m_sAwakingParticles,TRUE);
+		ShaderBus::copy_mask(this, pParticles);
 		pParticles->UpdateParent(XFORM(), zero_vel);
 		pParticles->Play(false);
 	}
