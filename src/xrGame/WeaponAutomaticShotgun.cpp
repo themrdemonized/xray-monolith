@@ -20,6 +20,22 @@ CWeaponAutomaticShotgun::~CWeaponAutomaticShotgun()
 {
 }
 
+BOOL CWeaponAutomaticShotgun::net_Spawn(CSE_Abstract* DC)
+{
+	BOOL bResult = inherited::net_Spawn(DC);
+	CSE_ALifeItemWeaponShotGun* SG = smart_cast<CSE_ALifeItemWeaponShotGun*>(DC);
+	if (!SG || SG->m_AmmoIDs.size() != m_magazine.size())
+		return bResult;
+
+	for (u32 i = 0; i < m_magazine.size(); ++i)
+	{
+		u8 id = SG->m_AmmoIDs[i];
+		if (id == m_magazine[i].m_LocalAmmoType || id >= m_ammoTypes.size() || !m_ammoTypes[id].c_str()) continue;
+		m_magazine[i].Load(m_ammoTypes[id].c_str(), id, m_APk);
+	}
+	return bResult;
+}
+
 void CWeaponAutomaticShotgun::Load(LPCSTR section)
 {
 	inherited::Load(section);
