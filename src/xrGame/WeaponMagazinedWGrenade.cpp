@@ -583,6 +583,9 @@ void CWeaponMagazinedWGrenade::OnH_B_Independent(bool just_before_destroy)
 
 bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
 
 	if (pGrenadeLauncher &&
@@ -596,6 +599,9 @@ bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) &&
 		!xr_strcmp(*m_sGrenadeLauncherName, item_section_name))
