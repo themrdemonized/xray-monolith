@@ -388,7 +388,7 @@ void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText)
 		parse_word(ch, F, curr_word_len, next_word);
 		if (curr_len > 0.0f && curr_len + curr_word_len > fTargetWidth)
 		{
-			F->OutNext("%s", buff); // the tip is text, not a format: "60%," or "% s" crashed vsprintf_s
+			F->OutNext("%s", buff)
 			curr_len = 0.0f;
 			buff[0] = 0;
 		}
@@ -401,7 +401,7 @@ void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText)
 		if (0 == *next_word) //end of text
 		{
 			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			F->OutNext("%s", buff); // the tip is text, not a format: "60%," or "% s" crashed vsprintf_s
+			F->OutNext("%s", buff)
 			break;
 		}
 	}
