@@ -20,6 +20,7 @@
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
 
 #include "../xrRender/ShaderResourceTraits.h"
+#include "../../xrEngine/shader_bus.h"
 
 #ifdef USE_DX11
 SHS* CResourceManager::_CreateHS(LPCSTR Name)
@@ -91,6 +92,18 @@ SState* CResourceManager::_CreateState(SimulatorStates& state_code)
 	v_states.back()->state			= state_code.record();
 #endif	//	USE_DX10
 	v_states.back()->state_code = state_code;
+	const bool blend = state_code.get_RS(D3DRS_ALPHABLENDENABLE, FALSE) != FALSE;
+	const u32 dst = state_code.get_RS(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+	v_states.back()->bus_additive = blend && dst == D3DBLEND_ONE;
+	const u32 src = state_code.get_RS(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	if (v_states.back()->bus_additive && src == D3DBLEND_ONE)
+		v_states.back()->bus_add_source = SState::bus_add_one;
+	else if (v_states.back()->bus_additive && src == D3DBLEND_SRCALPHA)
+		v_states.back()->bus_add_source = SState::bus_add_alpha;
+	v_states.back()->bus_alpha_blend = blend && dst == D3DBLEND_INVSRCALPHA;
+	v_states.back()->bus_zwrite = state_code.get_RS(D3DRS_ZENABLE, TRUE) != FALSE
+		&& state_code.get_RS(D3DRS_ZFUNC, D3DCMP_LESSEQUAL) != D3DCMP_ALWAYS
+		&& state_code.get_RS(D3DRS_ZWRITEENABLE, TRUE) != FALSE;
 	return v_states.back();
 }
 
@@ -100,6 +113,18 @@ void CResourceManager::_DeleteState(const SState* state)
 	xrCriticalSectionGuard guard(creationGuard);
 	if (reclaim(v_states, state)) return;
 	Msg("! ERROR: Failed to find compiled stateblock");
+}
+
+bool bus_slot_fits(u32 slot);
+
+// counts the engine bus textures a pass samples, so their targets live while the pass does
+static void bus_count_pass_textures(const SPass* P, bool live)
+{
+	if (!P->constants._get())
+		return;
+	for (const ref_constant& C : P->constants->table)
+		if (C->type == RC_dx10texture && 0 == strncmp(C->name.c_str(), "bus_engine_", 11) && bus_slot_fits(C->samp.index))
+			ShaderBus::count_pass_texture(C->name.c_str(), live);
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -114,6 +139,8 @@ SPass* CResourceManager::_CreatePass(const SPass& proto)
 	P->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	P->state = proto.state;
 	P->ps = proto.ps;
+	// _aref in the pixel shader title marks a pass that clips at def_aref
+	P->bus_aref = proto.ps._get() && strstr(proto.ps->cName.c_str(), "_aref");
 	P->vs = proto.vs;
 	P->gs = proto.gs;
 #ifdef USE_DX11
@@ -127,6 +154,7 @@ SPass* CResourceManager::_CreatePass(const SPass& proto)
 	P->M						=	proto.M;
 #endif
 	P->C = proto.C;
+	bus_count_pass_textures(P, true);
 
 	v_passes.push_back(P);
 	return v_passes.back();
@@ -136,7 +164,11 @@ void CResourceManager::_DeletePass(const SPass* P)
 {
 	if (0 == (P->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
 	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(v_passes, P)) return;
+	if (reclaim(v_passes, P))
+	{
+		bus_count_pass_textures(P, false);
+		return;
+	}
 	Msg("! ERROR: Failed to find compiled pass");
 }
 
@@ -144,7 +176,8 @@ void CResourceManager::_DeletePass(const SPass* P)
 SVS* CResourceManager::_CreateVS(LPCSTR _name)
 {
 	PROF_EVENT("CResourceManager::_CreateVS", PROF_CAT(Streaming));
-	xrCriticalSectionGuard guard(creationGuard);
+	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
+	xrCriticalSectionGuard compile_guard(compileGuard);
 	xr_string res_name = _name;
 
 	const int m_skinning = Engine.External.GetSkinningMode();
@@ -156,19 +189,28 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 
 	LPCSTR name = res_name.c_str();
 	LPSTR N = LPSTR(name);
-	map_VS::iterator I = m_vs.find(N);
-	if (I != m_vs.end()) return I->second;
-	else
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		map_VS::iterator I = m_vs.find(N);
+		if (I != m_vs.end()) return I->second;
+	}
+	// registered once compiled; compileGuard keeps another creator of this name out meanwhile
+	auto register_vs = [this](SVS* vs)
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		vs->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+		m_vs.insert(mk_pair(*vs->cName, vs));
+		return vs;
+	};
 	{
 		SVS* _vs = xr_new<SVS>();
 		_vs->skinning = m_skinning;
-		_vs->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		m_vs.insert(mk_pair(_vs->set_name(name), _vs));
+		_vs->set_name(name);
 		//_vs->vs				= NULL;
 		//_vs->signature		= NULL;
 		if (0 == stricmp(_name, "null"))
 		{
-			return _vs;
+			return register_vs(_vs);
 		}
 
 		string_path shName;
@@ -229,7 +271,7 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 			make_string("Shader compilation failed, check your log file for additional information.")
 		);
 
-		return _vs;
+		return register_vs(_vs);
 	}
 }
 
@@ -263,7 +305,8 @@ void CResourceManager::_DeleteVS(const SVS* vs)
 SPS* CResourceManager::_CreatePS(LPCSTR _name)
 {
 	PROF_EVENT("CResourceManager::_CreatePS", PROF_CAT(Streaming));
-	xrCriticalSectionGuard guard(creationGuard);
+	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
+	xrCriticalSectionGuard compile_guard(compileGuard);
 	string_path name;
 	xr_strcpy(name, _name);
 	if (0 == ::Render->m_MSAASample) xr_strcat(name, "_0");
@@ -275,17 +318,26 @@ SPS* CResourceManager::_CreatePS(LPCSTR _name)
 	if (6 == ::Render->m_MSAASample) xr_strcat(name, "_6");
 	if (7 == ::Render->m_MSAASample) xr_strcat(name, "_7");
 	LPSTR N = LPSTR(name);
-	map_PS::iterator I = m_ps.find(N);
-	if (I != m_ps.end()) return I->second;
-	else
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		map_PS::iterator I = m_ps.find(N);
+		if (I != m_ps.end()) return I->second;
+	}
+	// registered once compiled; compileGuard keeps another creator of this name out meanwhile
+	auto register_ps = [this](SPS* ps)
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		ps->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+		m_ps.insert(mk_pair(*ps->cName, ps));
+		return ps;
+	};
 	{
 		SPS* _ps = xr_new<SPS>();
-		_ps->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		m_ps.insert(mk_pair(_ps->set_name(name), _ps));
+		_ps->set_name(name);
 		if (0 == stricmp(_name, "null"))
 		{
 			_ps->ps = NULL;
-			return _ps;
+			return register_ps(_ps);
 		}
 
 		string_path shName;
@@ -360,7 +412,7 @@ SPS* CResourceManager::_CreatePS(LPCSTR _name)
 			make_string("Shader compilation failed, check your log file for additional information.")
 		);
 
-		return _ps;
+		return register_ps(_ps);
 	}
 }
 
@@ -381,19 +433,29 @@ void CResourceManager::_DeletePS(const SPS* ps)
 //--------------------------------------------------------------------------------------------------------------
 SGS* CResourceManager::_CreateGS(LPCSTR name)
 {
-	xrCriticalSectionGuard guard(creationGuard);
+	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
+	xrCriticalSectionGuard compile_guard(compileGuard);
 	LPSTR N = LPSTR(name);
-	map_GS::iterator I = m_gs.find(N);
-	if (I != m_gs.end()) return I->second;
-	else
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		map_GS::iterator I = m_gs.find(N);
+		if (I != m_gs.end()) return I->second;
+	}
+	// registered once compiled; compileGuard keeps another creator of this name out meanwhile
+	auto register_gs = [this](SGS* gs)
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		gs->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+		m_gs.insert(mk_pair(*gs->cName, gs));
+		return gs;
+	};
 	{
 		SGS* _gs = xr_new<SGS>();
-		_gs->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		m_gs.insert(mk_pair(_gs->set_name(name), _gs));
+		_gs->set_name(name);
 		if (0 == stricmp(name, "null"))
 		{
 			_gs->gs = NULL;
-			return _gs;
+			return register_gs(_gs);
 		}
 
 		// Open file
@@ -434,7 +496,7 @@ SGS* CResourceManager::_CreateGS(LPCSTR name)
 			make_string("Shader compilation failed, check your log file for additional information.")
 		);
 
-		return _gs;
+		return register_gs(_gs);
 	}
 }
 
@@ -522,9 +584,9 @@ void CResourceManager::_DeleteConstantTable(const R_constant_table* C)
 
 //--------------------------------------------------------------------------------------------------------------
 #ifdef USE_DX11
-CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)
+CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV, bool mips)
 #else
-CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
+CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool mips)
 #endif
 {
 	R_ASSERT(Name && Name[0] && w && h);
@@ -540,9 +602,9 @@ CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 Sam
 		RT->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_rtargets.insert(mk_pair(RT->set_name(Name), RT));
 #ifdef USE_DX11
-		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, useUAV);
+		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, useUAV, mips);
 #else
-		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount);
+		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, mips);
 #endif
 		return RT;
 	}

@@ -276,6 +276,17 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 	constants.flush();
 	HW.pContext->Dispatch(ThreadGroupCountX,ThreadGroupCountY,ThreadGroupCountZ);
 }
+
+IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
+{
+	stat.calls++;
+
+	SRVSManager.Apply();
+	StateManager.Apply();
+	//	State manager may alter constants
+	constants.flush();
+	HW.pContext->DispatchIndirect(args, offset);
+}
 #endif
 
 #ifdef USE_DX11

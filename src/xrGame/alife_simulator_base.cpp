@@ -186,6 +186,9 @@ CSE_Abstract* CALifeSimulatorBase::create(CSE_ALifeGroupAbstract* tpALifeGroupAb
 
 void CALifeSimulatorBase::create(CSE_ALifeDynamicObject*& i, CSE_ALifeDynamicObject* j, const _SPAWN_ID& tSpawnID)
 {
+	if (spawns().added_spawn(tSpawnID) && !server().free_id_count())
+		Msg("! [spawn_overlays] added spawn %d needs an object id and none are free, the alife object limit was reached", tSpawnID);
+
 	CSE_Abstract* tpSE_Abstract = F_entity_Create(*j->s_name);
 	R_ASSERT3(tpSE_Abstract, "Cannot find item with section", *j->s_name);
 	i = smart_cast<CSE_ALifeDynamicObject*>(tpSE_Abstract);

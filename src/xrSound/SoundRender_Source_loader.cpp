@@ -61,7 +61,7 @@ void CSoundRender_Source::decompress(u32 line, OggVorbis_File* ovf)
 	i_decompress_fr(ovf, dest, left);
 }
 
-bool CSoundRender_Source::LoadWave(LPCSTR pName)
+bool CSoundRender_Source::LoadWave(LPCSTR pName, bool prefetch)
 {
 	PROF_EVENT("Sound: Load ogg", PROF_CAT(Streaming));
 	pname = pName;
@@ -70,11 +70,25 @@ bool CSoundRender_Source::LoadWave(LPCSTR pName)
 	OggVorbis_File ovf;
 	ov_callbacks ovc = {ov_read_func, ov_seek_func, ov_close_func, ov_tell_func};
 	IReader* wave = FS.r_open(pname.c_str());
+	if (prefetch && !(wave && wave->length()))
+	{
+		Msg("! Can't open wave file: %s", pname.c_str());
+		if (wave)
+			FS.r_close(wave);
+		return false;
+	}
 	R_ASSERT3(wave&&wave->length(), "Can't open wave file:", pname.c_str());
 	ov_open_callbacks(wave, &ovf,NULL, 0, ovc);
 
 	vorbis_info* ovi = ov_info(&ovf, -1);
 	// verify
+	if (prefetch && !ovi)
+	{
+		Msg("! Invalid source info: %s", pname.c_str());
+		ov_clear(&ovf);
+		FS.r_close(wave);
+		return false;
+	}
 	R_ASSERT3(ovi, "Invalid source info:", pname.c_str());
 	//R_ASSERT3(ovi->rate == 44100, "Invalid source rate:", pname.c_str());
 
@@ -151,6 +165,13 @@ bool CSoundRender_Source::LoadWave(LPCSTR pName)
 			Log("! Missing ogg-comment, file: ", pname.c_str());
 		}
 	}
+	if (prefetch && !((m_fMaxAIDist >= 0.1f) && (m_fMaxDist >= 0.1f)))
+	{
+		Msg("! Invalid max distance: %s", pname.c_str());
+		ov_clear(&ovf);
+		FS.r_close(wave);
+		return false;
+	}
 	R_ASSERT3((m_fMaxAIDist >= 0.1f) && (m_fMaxDist >= 0.1f), "Invalid max distance.", pname.c_str());
 
 	ov_clear(&ovf);
@@ -159,7 +180,7 @@ bool CSoundRender_Source::LoadWave(LPCSTR pName)
 	return true;
 }
 
-void CSoundRender_Source::load(LPCSTR name)
+bool CSoundRender_Source::load(LPCSTR name, bool prefetch)
 {
 	string_path fn, N;
 	xr_strcpy(N, name);
@@ -179,8 +200,10 @@ void CSoundRender_Source::load(LPCSTR name)
 		}
     }
 
-	if (LoadWave(fn))
-		SoundRender->cache.cat_create(CAT, dwBytesTotal);
+	if (!LoadWave(fn, prefetch))
+		return false;
+	SoundRender->cache.cat_create(CAT, dwBytesTotal);
+	return true;
 }
 
 void CSoundRender_Source::unload()

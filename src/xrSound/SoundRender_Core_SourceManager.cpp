@@ -59,7 +59,11 @@ void CSoundRender_Core::i_create_all_sources()
 		}
 
 		CSoundRender_Source* S = new CSoundRender_Source();
-		S->load(id);
+		if (!S->load(id, true))
+		{
+			delete S;
+			return;
+		}
 
 		lock.Enter();
 		s_sources.insert({ id, S });

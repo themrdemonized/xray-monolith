@@ -1387,6 +1387,28 @@ function game_object_on_net_destroy_ui_debug_launcher(obj)
 	end
 end
 
+-- Fix db.OnlineStalkers by removing add_stalker and del_stalker in favor of game_object spawn callbacks
+function db.add_stalker(...) end
+function db.del_stalker(...) end
+
+function game_object_on_net_spawn_add_stalker(obj)
+	if IsStalker(obj) then
+		db.OnlineStalkers[#db.OnlineStalkers+1] = obj:id()
+	end
+end
+
+function game_object_on_net_destroy_del_stalker(obj)
+	if IsStalker(obj) then
+		local id = obj:id()
+		for i, iddb in ipairs(db.OnlineStalkers) do
+			if iddb == id then
+				table.remove(db.OnlineStalkers, i)
+				break
+			end
+		end
+	end
+end
+
 -- Actually persistent weather
 -- Storing last weather file, current weather file and interpolation between them from engine
 -- On load first force apply previous weather, then apply new weather but not forced, then apply interpolation
@@ -1701,6 +1723,10 @@ function on_game_start()
 
 	-- Reduce anomaly radius for entities, doesn't change pathfinding
 	RegisterScriptCallback("anomaly_on_before_activate", anomaly_on_before_activate_pathfinding)
+
+	--db.OnlineStalkers fix
+	RegisterScriptCallback("game_object_on_net_spawn", game_object_on_net_spawn_add_stalker)
+	RegisterScriptCallback("game_object_on_net_destroy", game_object_on_net_destroy_del_stalker)
 	
 	-- Toggle anomaly evading for entities, postpone to loading screen dismissed to ignore initial alife switch 
 	do
