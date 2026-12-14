@@ -80,6 +80,10 @@ public:
 	u32 used() const { return m_used; }
 	u32 retired() const { return u32(m_retired.size()); }
 	u64 capacity() const { return u64(m_limit) + 1 - (m_limit >= INVALID_OBJECT_ID ? 1 : 0); }
+	u32 free_count() const
+	{
+			return u32(capacity() - used());
+	}
 
 	// Retired IDs remain allocated until the client has drained old work and
 	// destroyed its object. They are unavailable even to explicit reservations.
