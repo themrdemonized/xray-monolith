@@ -918,6 +918,11 @@ static bool bus_gpu_lanes()
 	return ShaderBus::gpu_lanes_enabled();
 }
 
+static u32 bus_pass_slots()
+{
+	return ShaderBus::pass_slots();
+}
+
 static bool bus_targets()
 {
 	return ShaderBus::enable_targets();
@@ -1117,6 +1122,7 @@ void shader_bus_registrator::script_register(lua_State* L)
 		def("set_mask_hidden", &bus_set_mask_hidden),
 		def("set_mask_forward", &bus_set_mask_forward),
 		def("gpu_lanes", &bus_gpu_lanes),
+		def("pass_slots", &bus_pass_slots),
 		def("targets", &bus_targets),
 		def("masks", &bus_masks),
 		def("version", &bus_version)
