@@ -388,21 +388,26 @@ void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText)
 		parse_word(ch, F, curr_word_len, next_word);
 		if (curr_len > 0.0f && curr_len + curr_word_len > fTargetWidth)
 		{
-			F->OutNext("%s", buff)
+			// the line is full: print it, the word starts the next one
+			F->OutNext("%s", buff);
+			curr_len = 0.0f;
+			buff[0] = 0;
+			continue;
+		}
+		// a word longer than the line buffer is split across lines
+		const size_t used = xr_strlen(buff);
+		const size_t word = size_t(next_word - ch);
+		const size_t count = _min(word, sizeof(buff) - 1 - used);
+		strncpy_s(buff + used, sizeof(buff) - used, ch, count);
+		ch += count;
+		curr_len += curr_word_len;
+		if (count < word)
+		{
+			F->OutNext("%s", buff);
 			curr_len = 0.0f;
 			buff[0] = 0;
 		}
-		else
-		{
-			curr_len += curr_word_len;
-			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			ch = next_word;
-		}
-		if (0 == *next_word) //end of text
-		{
-			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			F->OutNext("%s", buff)
-			break;
-		}
 	}
+	if (buff[0])
+		F->OutNext("%s", buff);
 }
