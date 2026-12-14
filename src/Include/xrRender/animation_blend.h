@@ -33,11 +33,6 @@ public:
 	MotionID motionID;
 	u16 bone_or_part; // startup parameters
 	u8 channel;
-
-    // Blend ID for additive animations, plus SkipFirstFrame boolean
-    u16 Add_ID;
-    BOOL SkipFirstFrame;
-
 private:
 	ECurvature blend;
 public:

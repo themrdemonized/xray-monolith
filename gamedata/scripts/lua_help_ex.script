@@ -226,10 +226,6 @@
         table get_hand_motion_marks(string animation)
         void set_hand_motion_marks(string animation, table marks)
 
-        u16 get_hand_motion_flags(LPCSTR name)
-        BOOL get_hand_motion_flags(LPCSTR name, u16 fl, BOOL Override)
-        // Override determines whether the flag is replaced or bitor'ed by fl
-
         // part = 0 item and both arms, 1 left arm/hand, 2 right arm/hand.
         // time is normalized (0..1); a nonzero set_time overrides it with seconds.
         void set_part_cycle_time(number part, number time, number set_time)
@@ -1447,51 +1443,6 @@
 		get_legs_shaders(), set_legs_shader(id, shader, texture), reset_legs_shader(id)
 		actor only, same as get_shaders, set_shader and reset_shader but for the first person legs model
 		does nothing when the legs are not shown
-
-        // Additive animations by verdatim
-        // additive animations start
-
-        function play_hud_motion_add(LPCSTR M, bool bMixIn, u32 state, float speed, float end, u16 mode)
-        // same as play_hud_motion but acts as an additive animation, returns a table with various information about blend IDs that can be passed to
-        // clear_specific_blends to stop playing the animation started by calling this
-
-        // the table contains this information
-        {
-            table["anim_time"] = returns.anim_time;
-
-            m_model(left arm) blend IDs from int 0 to int N, variable amount
-            table["m_model_ID_" .. 0-N] = returns.m_model_blend_id[i]
-
-            m_model_2(right arm) blend IDs from int 0 to int N, variable amount
-            table["m_model_2_ID_" .. 0-N] = returns.m_model_2_blend_id[i]
-
-            item blend IDs from int 0 to int N, variable amount
-            table["item_model_ID_" .. 0-N] = returns.Item_BlendID[i]
-
-            // mode defines which anim gets added, 0 and 1 is both, 2 is item only, and 3 is hands only
-            table["mode"] = mode;
-        }
-        // tl;dr 99% of the time these values should not be changed and the only use of this table is to give it to clear_specific_blends() to clear the additive anim, the 1% of the time is to change
-        // the "mode" to either clear only the items additive animation or clear only the hands additive animation after starting an additive animation containing both
-
-        function clear_add_blends()
-        // clears all additive animations
-
-        function load_motion(const shared_str& sect_name, const shared_str& alias, const shared_str& hand_anim, const shared_str& item_anim)
-        // arguments are the hud section name of the weapon (like [wpn_pm_hud]), an alias, like "anm_reload_extra", hand anim name and item anim name (gotten from omf)
-        // NOTE: any value in a hud section with a key that has the prefix "anm_" ALREADY gets loaded. this function exists for creating dynamic motions with hand anims and item anims 
-        // definable in script. something like mix and matching different hand anims and items anims without having to separately define it in the ltx.
-
-        function clear_specific_add_blends(::luabind::object table)
-        // takes a table as an argument. give the table received from play_hud_motion_add to clear that specific animation (assuming the animation does not end by itself)
-
-        function get_motion_flags(const shared_str &anm_name_b)
-        // returns motion flags (StopAtEnd, NoMix, SkipFirstFrame and the like) as a u16
-
-        function set_motion_flags(const shared_str &anm_name_b, u16 fl, BOOL Override)
-        // sets motion flags, Override determines whether the motion flags is replaced by fl or bitor'ed by fl.
-        
-        // additive animations end
     }
 
     class CActorCondition : CEntityCondition {

@@ -79,19 +79,6 @@ public:
 	virtual void OnStateSwitch(u32 S, u32 oldState) = 0;
 };
 
-// additive animations struct to hold blend IDs
-struct anim_play_returns
-{
-    u32 anim_time_hands;
-    u32 anim_time_item;
-    // y'know considering how some people decide that adding new partitions to the hands is an okay thing to do im just going to make this a vector
-    // *just* in case.
-    IntVec m_model_blend_id;
-    IntVec m_model_2_blend_id;
-    IntVec Item_BlendID;
-    u16 mode = 0;
-};
-
 class CHudItem : public CHUDState
 {
 protected:
@@ -215,13 +202,6 @@ public:
 	u32 PlayHUDMotion(shared_str M, BOOL bMixIn, CHudItem* W, u32 state, float speed = 1.f, float end = 0.f, bool bMixIn2 = true);
 	bool PlayHUDMotion_noCB(const shared_str& M, BOOL bMixIn, float speed = 1.f, bool bMixIn2 = true);
 	void StopCurrentAnimWithoutCallback();
-    // additive animations
-    ::luabind::object PlayHUDMotion_Additive(shared_str M, BOOL bMixIn, CHudItem *W, u32 state, float speed, float end, bool bMixIn2, u16 mode = 1);
-    void ClearAddBlends();
-    BOOL load_one_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim);
-    void StopHUDMotion_Additive(anim_play_returns *returns = nullptr);
-    u16 get_motion_flag(shared_str M);
-    BOOL set_motion_flag(shared_str M, u16 fl, BOOL Override);
 
 	IC void RenderHud(BOOL B) { m_huditem_flags.set(fl_renderhud, B); }
 	IC BOOL RenderHud() { return m_huditem_flags.test(fl_renderhud); }
