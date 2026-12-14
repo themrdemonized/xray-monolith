@@ -8,6 +8,7 @@
 /.github/workflows/*
 !/.github/workflows/*.yml
 !/.github/workflows/*.yaml
+!.coderabbit.yaml
 
 # exclude binaries and temporary files
 _build/
