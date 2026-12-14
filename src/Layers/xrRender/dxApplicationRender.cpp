@@ -238,6 +238,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	owner.pFontSystem->SetAligment(CGameFont::alCenter);
 	back_size.set(_w / 2, 622.0f * k.y);
 	owner.pFontSystem->OutSet(back_size.x, back_size.y);
+	// OutNext takes a printf format: pass text as "%s", a tip with '%' crashed vsprintf_s
 	owner.pFontSystem->OutNext("%s", owner.ls_header);
 	owner.pFontSystem->OutNext("");
 	owner.pFontSystem->OutNext("%s", owner.ls_tip_number);
@@ -383,6 +384,7 @@ void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText)
 	float curr_len = 0.0f;
 	string512 buff;
 	buff[0] = 0;
+	// lines go out as OutNext("%s", buff): the tip is text, not a format
 	while (*ch)
 	{
 		parse_word(ch, F, curr_word_len, next_word);
