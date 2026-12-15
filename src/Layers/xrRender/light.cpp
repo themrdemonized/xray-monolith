@@ -30,10 +30,11 @@ light::light(void) : ISpatial(g_SpatialSpace)
 	m_volumetric_distance = 1;
 
 	frame_render = 0;
+    m_parent = nullptr;
 	virtual_size = 0.1f;
 	omnipart_num = 0;
 	sss_id = -1;
-	sss_refresh = 0;
+	sss_refresh = false;
 
 
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
@@ -50,6 +51,7 @@ light::light(void) : ISpatial(g_SpatialSpace)
 
 light::~light()
 {
+    m_parent = nullptr;
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	for (int f = 0; f < 6; f++) xr_delete(omnipart[f]);
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
@@ -388,6 +390,7 @@ void light::export_(light_Package& package)
 					L->set_hud_mode(get_hud_mode());
 					L->omnipart_num = f;
 					L->omipart_parent = omnipart[0];
+                    L->m_parent = this;
 					L->flags.bActive = true;
 
 					// Holger - do we need to export msaa stuff as well ?

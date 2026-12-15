@@ -34,10 +34,11 @@ public:
 
 	vis_data hom;
 	u32 frame_render;
+    light* m_parent;
 
 	int omnipart_num;
-	int sss_id;
-	int sss_refresh;
+	s8 sss_id;
+	bool sss_refresh;
 	s8 sss_priority;
 	bool sss_is_playerlight;
     fastdelegate::FastDelegate1<light*, void> sss_on_light_destroy;

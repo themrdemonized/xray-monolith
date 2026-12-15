@@ -131,3 +131,16 @@ public:
 	CBlender_ssfx_fog_scattering();
 	virtual ~CBlender_ssfx_fog_scattering();
 };
+
+class CBlender_ssfx_terrain : public IBlender
+{
+public:
+    virtual LPCSTR getComment() { return "ssfx_terrain_build"; }
+    virtual BOOL canBeDetailed() { return FALSE; }
+    virtual BOOL canBeLMAPped() { return FALSE; }
+
+    virtual void Compile(CBlender_Compile& C);
+
+    CBlender_ssfx_terrain();
+    virtual ~CBlender_ssfx_terrain();
+};

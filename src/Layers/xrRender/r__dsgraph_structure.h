@@ -59,9 +59,11 @@ public:
 	R_dsgraph::mapScopeHUD_T mapScopeCamAttached;
 	R_dsgraph::mapScopeHUD_T mapScopeHUDSorted;
 	R_dsgraph::mapScopeHUD_T mapScopeCamAttachedSorted;
+    R_dsgraph::mapScopeHUD_T mapScopeHUDFix;
 #endif
 	R_dsgraph::mapLandscape_T mapLandscape;
-	//R_dsgraph::HUDMask_T HUDMask; // SSS 23: Deprecated
+    R_dsgraph::HUDMask_T HUDMask; // SSS 24
+    R_dsgraph::mapSorted_T afterUpscaling;
 	//R_dsgraph::HUDMask_T HUDMaskCamAttached;
 	R_dsgraph::mapWater_T mapWater;
 
@@ -207,7 +209,8 @@ public:
 		mapHUDDistort.destroy();
 		mapCamAttachedSorted.destroy();
 		mapLandscape.destroy();
-		//HUDMask.destroy(); // SSS 23: Deprecated
+        HUDMask.destroy(); // SSS 24
+        afterUpscaling.destroy();
 		//HUDMaskCamAttached.destroy();
 		mapCustomFOV.destroy();
 		mapCustomFOVDistort.destroy();
@@ -256,6 +259,9 @@ public:
 	void r_dsgraph_render_landscape(u32 pass, bool _clear);
 	void r_dsgraph_render_water_ssr();
 	void r_dsgraph_render_water();
+    void r_dsgraph_render_3DSSFix(int phase);
+    void r_dsgraph_render_hudfull();
+    void r_dsgraph_render_afterupscaling();
 
 
 public:

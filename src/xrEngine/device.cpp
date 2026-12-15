@@ -393,6 +393,14 @@ void mt_FreezeThread(void *ptr) {
 
 void CRenderDevice::on_idle()
 {
+    slGetNewFrameToken(Device.PCL_currentFrame);
+
+    if (Device.slDoPCL)
+    {
+        slPCLSetMarker(sl::PCLMarker::ePCLatencyPing, *Device.PCL_currentFrame);
+        Device.slDoPCL = false;
+    }
+
 	FreezeTimer.Start();
 
 	if (!b_is_Ready)
@@ -527,6 +535,8 @@ void CRenderDevice::on_idle()
 	mt_csEnter.Leave();
 	STOP_PROFILE;
 
+    if (SL_FAILED(res, slReflexSleep(*Device.PCL_currentFrame))) {}
+
 	if (record)
 		frame_record.cap[0] = CPU::QPC();
 #ifdef ECO_RENDER // ECO_RENDER START
@@ -557,6 +567,8 @@ void CRenderDevice::on_idle()
 		frame_record.cap[1] = CPU::QPC();
 
 #ifndef DEDICATED_SERVER
+    slPCLSetMarker(sl::PCLMarker::eRenderSubmitStart, *Device.PCL_currentFrame);
+
 	Statistic->RenderTOTAL_Real.FrameStart();
 	Statistic->RenderTOTAL_Real.Begin();
 
@@ -578,6 +590,8 @@ void CRenderDevice::on_idle()
 	Statistic->RenderTOTAL_Real.End();
 	Statistic->RenderTOTAL_Real.FrameEnd();
 	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
+
+    slPCLSetMarker(sl::PCLMarker::eRenderSubmitEnd, *Device.PCL_currentFrame);
 #endif // #ifndef DEDICATED_SERVER
 	Device.isRendering = false;
 
@@ -653,6 +667,16 @@ void CRenderDevice::message_loop()
 		if (PeekMessage(&msg, NULL, 0U, 0U, PM_REMOVE))
 		{
 			TranslateMessage(&msg);
+
+            sl::ReflexState state{};
+            if (SL_SUCCEEDED(res, slReflexGetState(state)))
+            {
+                if (state.statsWindowMessage == msg.message && Device.PCL_currentFrame)
+                {
+                    Device.slDoPCL = true;
+                }
+            }
+
 			DispatchMessage(&msg);
 			continue;
 		}
