@@ -32,7 +32,7 @@ enum script_attachment_type
 	eSA_undefined
 };
 
-enum script_attachment_hud
+enum script_attachment_hud_category
 {
 	eSAH_Parent = 0,
 	eSAH_Actor,
