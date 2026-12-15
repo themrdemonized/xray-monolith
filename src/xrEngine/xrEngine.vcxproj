@@ -1218,6 +1218,14 @@
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyRuntimeLibraries" AfterTargets="Build">
+    <ItemGroup>
+      <RuntimeLibrary Include="$(MSBuildProjectDirectory)\..\lib\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RuntimeLibrary)"
+          DestinationFiles="@(RuntimeLibrary->'$(TargetDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
   <ProjectExtensions>
