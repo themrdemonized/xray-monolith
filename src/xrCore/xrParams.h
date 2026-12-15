@@ -101,6 +101,8 @@ enum class ECoreParams : u8
     volumetric1,
     volumetric2,
     volumetric4,
+
+	r4_texture_budget,
 };
 
 namespace xrParams {

@@ -166,6 +166,9 @@ void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 
 ID3DBaseTexture* CTexture::surface_get()
 {
+#ifdef USE_DX11
+	directAccess.store(true, std::memory_order_relaxed);
+#endif
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
 	{
@@ -523,6 +526,9 @@ void CTexture::Load()
 
 	if (flags.bLoaded || flags.bLoading) return;
 	flags.bLoading = true;
+#ifdef USE_DX11
+	regularDDS.store(false, std::memory_order_relaxed);
+#endif
 	flags.bLoaded = false;
 	desc_cache = 0;
 	if (pSurface)
@@ -743,6 +749,9 @@ void CTexture::Load()
 		u32 mem = 0;
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
 		pSurface = ::RImplementation.texture_load(*cName, mem, true);
+#ifdef USE_DX11
+		regularDDS.store(pSurface != nullptr, std::memory_order_release);
+#endif
 
 		if (GetUsage() == D3D_USAGE_STAGING)
 		{

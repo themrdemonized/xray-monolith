@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "TextureBudget.h"
 #include "../../xrEngine/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xrEngine/customhud.h"
@@ -117,8 +118,15 @@ void CRender::Render()
 		return;
 	}
 
-	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
-		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+	if (ps_r__tex_evict_enabled)
+	{
+		// Check on scan boundaries only. Never write back to the console setting.
+		const bool normal = Device.dwFrame % u32(ps_r__tex_evict_interval) == 0;
+		const bool extra = !normal && Device.dwFrame % 60 == 0 && ps_r__tex_evict_interval > 60 &&
+			TextureBudget::Enabled() && TextureBudget::FastScan();
+		if (normal || extra)
+			dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+	}
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 

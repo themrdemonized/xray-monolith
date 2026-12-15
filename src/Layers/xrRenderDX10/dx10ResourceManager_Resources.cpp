@@ -700,7 +700,13 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
+	if (I != m_textures.end())
+	{
+#ifdef USE_DX11
+		I->second->cold = false;
+#endif
+		return I->second;
+	}
 	else
 	{
 		CTexture* T = xr_new<CTexture>();
@@ -748,7 +754,11 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 
 	xrCriticalSectionGuard guard(creationGuard);
 	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : 0;
+	if (I == m_textures.end()) return nullptr;
+#ifdef USE_DX11
+	I->second->cold = false;
+#endif
+	return I->second;
 }
 
 #ifdef DEBUG
