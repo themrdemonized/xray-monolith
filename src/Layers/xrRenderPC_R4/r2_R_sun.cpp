@@ -1128,6 +1128,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 {
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 
+    float smapsize = float(RImplementation.o.smapsize);
+
+    if (RImplementation.o.ssfx_core)
+        smapsize = Target->rt_sun_smap_depth[cascade_ind]->dwWidth;
+
 	// calculate view-frustum bounds in world space
 	Fmatrix ex_project, ex_full, ex_full_inverse;
 	{
@@ -1239,7 +1244,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 		/**/
 
 		// build viewport xform
-		float view_dim = float(RImplementation.o.smapsize);
+        float view_dim = smapsize;
 		Fmatrix m_viewport = {
 			view_dim / 2.f, 0.0f, 0.0f, 0.0f,
 			0.0f, -view_dim / 2.f, 0.0f, 0.0f,
@@ -1345,7 +1350,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 		m_sun_cascades[cascade_ind].xform = cull_xform;
 
-		s32 limit = RImplementation.o.smapsize - 1;
+		s32 limit = smapsize - 1;
 		fuckingsun->X.D.minX = 0;
 		fuckingsun->X.D.maxX = limit;
 		fuckingsun->X.D.minY = 0;
@@ -1366,41 +1371,62 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 		//		fuckingsun->svis.begin					();
 	}
 
-	// Fill the database
-	r_dsgraph_render_subspace(cull_sector, &cull_frustum, cull_xform, cull_COP, TRUE);
+    bool RenderSMAP = true;
 
-	// Finalize & Cleanup
-	fuckingsun->X.D.combine = cull_xform; //*((Fmatrix*)&m_LightViewProj);
+    if (RImplementation.o.ssfx_core)
+    {
+        if (Device.dwFrame <= m_sun_frame[cascade_ind])
+            RenderSMAP = false;
+        else
+        {
+            m_sun_frame[cascade_ind] = Device.dwFrame + ps_ssfx_sun_delay[cascade_ind];
+            m_sun_savematrix[cascade_ind] = cull_xform;
+        }
+        fuckingsun->X.D.combine = m_sun_savematrix[cascade_ind];
+    }
 
-	// Render shadow-map
-	//. !!! We should clip based on shrinked frustum (again)
-	{
-		bool bNormal = mapNormalPasses[0][0].size() || mapMatrixPasses[0][0].size();
-		bool bSpecial = mapNormalPasses[1][0].size() || mapMatrixPasses[1][0].size() || mapSorted.size();
-		if (bNormal || bSpecial)
-		{
-			PIX_EVENT(SE_SUN_SMAP);
-			Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
-			RCache.set_xform_world(Fidentity);
-			RCache.set_xform_view(Fidentity);
-			RCache.set_xform_project(fuckingsun->X.D.combine);
-			r_dsgraph_render_graph(0);
-			if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
-			{
-				PIX_EVENT(SE_SUN_SMAP_GRASS);
-				Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-				Details->Render();
-			}
-			fuckingsun->X.D.transluent = FALSE;
-			if (bSpecial)
-			{
-				fuckingsun->X.D.transluent = TRUE;
-				Target->phase_smap_direct_tsh(fuckingsun, SE_SUN_FAR);
-				r_dsgraph_render_graph(1); // normal level, secondary priority
-				r_dsgraph_render_sorted(); // strict-sorted geoms
-			}
-		}
-	}
+    if (RenderSMAP)
+    {
+        // Fill the database
+        r_dsgraph_render_subspace(cull_sector, &cull_frustum, cull_xform, cull_COP, TRUE);
+
+        // Finalize & Cleanup
+        fuckingsun->X.D.combine = cull_xform; //*((Fmatrix*)&m_LightViewProj);
+
+        // Render shadow-map
+        //. !!! We should clip based on shrinked frustum (again)
+        {
+            bool bNormal = mapNormalPasses[0][0].size() || mapMatrixPasses[0][0].size();
+            bool bSpecial = mapNormalPasses[1][0].size() || mapMatrixPasses[1][0].size() || mapSorted.size();
+            if (bNormal || bSpecial)
+            {
+                PIX_EVENT(SE_SUN_SMAP);
+#if defined(USE_DX11)
+                Target->phase_smap_direct(fuckingsun, RImplementation.o.ssfx_core ? cascade_ind : SE_SUN_FAR);
+#else
+                Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
+#endif
+                RCache.set_xform_world(Fidentity);
+                RCache.set_xform_view(Fidentity);
+                RCache.set_xform_project(fuckingsun->X.D.combine);
+                r_dsgraph_render_graph(0);
+                if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
+                {
+                    PIX_EVENT(SE_SUN_SMAP_GRASS);
+                    Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+                    Details->Render();
+                }
+                fuckingsun->X.D.transluent = FALSE;
+                if (bSpecial)
+                {
+                    fuckingsun->X.D.transluent = TRUE;
+                    Target->phase_smap_direct_tsh(fuckingsun, SE_SUN_FAR);
+                    r_dsgraph_render_graph(1); // normal level, secondary priority
+                    r_dsgraph_render_sorted(); // strict-sorted geoms
+                }
+            }
+        }
+    }
 
 	// End SMAP-render
 	{

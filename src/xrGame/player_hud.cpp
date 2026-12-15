@@ -928,6 +928,19 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 	m_model_2 = smart_cast<IKinematicsAnimated*>(::Render->model_Create(pSettings->line_exist(player_hud_sect, "visual_2") ? pSettings->r_string(player_hud_sect, "visual_2") : model_name.c_str()));
 	bool b_reload = (m_attached_items[0] != nullptr || m_attached_items[1] != nullptr);
 	force_hands_bone_parts = false;
+    if (m_model)
+    {
+        IRenderVisual* pVisual = m_model->dcast_RenderVisual();
+        if (pVisual)
+            pVisual->setashand();
+    }
+    if (m_model_2)
+    {
+        IRenderVisual* pVisual = m_model_2->dcast_RenderVisual();
+        if (pVisual)
+            pVisual->setashand();
+    }
+
 	::Render->hud_loading = false;
 	setup_hands(player_hud_sect, b_reload);
 	notify_hands_changed(prev_sect);
