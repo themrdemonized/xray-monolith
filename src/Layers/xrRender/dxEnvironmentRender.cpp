@@ -163,7 +163,7 @@ void dxEnvDescriptorMixerRender::lerp(IEnvDescriptorRender* inA, IEnvDescriptorR
 			for (const auto& slot : sky_r_textures)
 				if (slot.second && slot.second->cName == desc->skyName && slot.second->flags.bLoaded)
 					return slot.second;
-			return DEV->AcquireSky(desc->skyName.c_str());
+			return DEV->AcquireTextureForSurface(desc->skyName.c_str());
 		};
 		ref_texture a = resolve(pA);
 		ref_texture b = pA->skyName.size() && pA->skyName == pB->skyName ? a : resolve(pB);

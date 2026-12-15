@@ -128,7 +128,7 @@ public:
 	// Low level resource creation
 	CTexture* _CreateTexture(LPCSTR Name);
 #ifdef USE_DX11
-	ref_texture AcquireSky(LPCSTR name);
+	ref_texture AcquireTextureForSurface(LPCSTR name);
 #endif
 	CTexture* _FindTexture(LPCSTR Name);
 	void _DeleteTexture(const CTexture* T);

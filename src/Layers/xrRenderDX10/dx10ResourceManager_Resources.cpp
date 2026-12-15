@@ -692,19 +692,18 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR name)
 }
 
 #ifdef USE_DX11
-ref_texture CResourceManager::AcquireSky(LPCSTR name)
+ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name)
 {
-	ref_texture sky;
-	CreateTextureImpl(name, &sky);
-	if (sky && Device.b_is_Ready && !sky->flags.bLoaded)
+	ref_texture texture;
+	CreateTextureImpl(name, &texture);
+	if (texture && Device.b_is_Ready && !texture->flags.bLoaded && !texture->flags.bLoading)
 	{
-		// OnFrame needs a surface this frame. Wait outside creationGuard and
-		// keep a reference until the worker has finished with the cube.
+		// Join outside creationGuard. surface_get() also waits for an existing load.
 		xr_task_group batch;
-		batch.run([sky]() { sky->Load(); });
+		batch.run([texture]() { texture->Load(); });
 		batch.wait();
 	}
-	return sky;
+	return texture;
 }
 #endif
 
