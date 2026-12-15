@@ -499,9 +499,6 @@ void CUISequencer::IR_OnActivate()
 // the next one down while the sequencer stays on top: replay the held keys it never got the press of.
 void CUISequencer::IR_OnReleasedBelow(IInputReceiver* p)
 {
-	if (pInput->CurrentIR() != this)
-		return; // IR_OnActivate replays them once the sequencer is back on top
-
 	if (m_flags.test(etsStarted) && p == g_tutorial2)
 		return; // it was already skipped: the forward target does not change
 
@@ -512,6 +509,10 @@ void CUISequencer::IR_OnReleasedBelow(IInputReceiver* p)
 
 		if (m_sequencer_items.size() && !m_sequencer_items.front()->AllowKey(i))
 			continue;
+
+		// Checked before each forward: a replayed press can move input elsewhere, e.g. a key hook starting a tutorial
+		if (pInput->CurrentIR() != this)
+			return; // if the sequencer gets the top back, IR_OnActivate replays them
 
 		if (IInputReceiver* ir = ForwardTarget())
 			ir->IR_OnKeyboardPress(i);
