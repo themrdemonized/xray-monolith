@@ -84,6 +84,7 @@
         use_separate_ubgl_keybind // Use separate keybind for switching to UBGL, or use vanilla system
         aimmode_remember // When switching to UBGL the weapon will remember what mode you switched from and will put you back in that mode
         freelook_while_reloading // // Allows freelook during reload animations
+        g_shotgun_finish_shell_on_cancel [0; 1] // Finish inserting the current shell before cancelling a shotgun reload with the fire key. Default: 0; applies immediately
         
         viewport_near [0.0, 1.0] // Adjust the camera near value
 
