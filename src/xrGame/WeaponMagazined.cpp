@@ -148,7 +148,7 @@ void CWeaponMagazined::Load(LPCSTR section)
 	if (WeaponSoundExist(section, "snd_holster_actor"))
 		m_sounds.LoadSound(section, "snd_holster_actor", "sndHideActor", true, m_eSoundHide);
 
-	m_sSndShotCurrent = IsSilencerAttached() ? "sndSilencerShot" : "sndShot";
+	m_sSndShotCurrent = (m_bUseEngineAttachments && IsSilencerAttached()) ? "sndSilencerShot" : "sndShot";
 
 	//звуки и партиклы глушителя, еслит такой есть
 	if (m_eSilencerStatus == ALife::eAddonAttachable || m_eSilencerStatus == ALife::eAddonPermanent ||
@@ -1287,6 +1287,9 @@ bool CWeaponMagazined::PlayAnimCrouchIdleMoving()
 
 bool CWeaponMagazined::CanAttach(PIItem pIItem)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	CScope* pScope = smart_cast<CScope*>(pIItem);
 	CSilencer* pSilencer = smart_cast<CSilencer*>(pIItem);
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
@@ -1325,6 +1328,9 @@ bool CWeaponMagazined::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazined::CanDetach(const char* item_section_name)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	if (m_eScopeStatus == ALife::eAddonAttachable &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope)
 		&& (!m_modular_attachments || m_scopes[m_cur_scope] == item_section_name)) /* &&
@@ -2239,15 +2245,11 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
-            // Without a loaded HUD model the value is kept until on_hud_item_data_loaded
-            attachable_hud_item* hud_item = HudItemDataIfActor();
-            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point_offset : m_pending_hud_upgrades.fire_point_offset;
-            m_pending_hud_upgrades.has_fire_point |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                target[i] = std::atof(sItem);
+                HudItemData()->m_measures.m_fire_point_offset[i] = std::atof(sItem);
             }
         }
         else
@@ -2263,14 +2265,11 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
-            attachable_hud_item* hud_item = HudItemDataIfActor();
-            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point2_offset : m_pending_hud_upgrades.fire_point2_offset;
-            m_pending_hud_upgrades.has_fire_point2 |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                target[i] = std::atof(sItem);
+                HudItemData()->m_measures.m_fire_point2_offset[i] = std::atof(sItem);
             }
         }
         else
@@ -2286,14 +2285,11 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
-            attachable_hud_item* hud_item = HudItemDataIfActor();
-            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point_silencer : m_pending_hud_upgrades.fire_point_silencer;
-            m_pending_hud_upgrades.has_fire_point_silencer |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                target[i] = std::atof(sItem);
+                HudItemData()->m_measures.m_fire_point_silencer[i] = std::atof(sItem);
             }
         }
         else

@@ -199,10 +199,12 @@ void CBackend::Invalidate()
 	for (u32 hs_it = 0; hs_it < mtMaxHullShaderTextures;) textures_hs[hs_it++] = 0;
 	for (u32 ds_it = 0; ds_it < mtMaxDomainShaderTextures;) textures_ds[ds_it++] = 0;
 	for (u32 cs_it = 0; cs_it < mtMaxComputeShaderTextures;) textures_cs[cs_it++] = 0;
+	textures_cs_used = 0;
 #endif
 #endif	//	USE_DX10
 
 	for (u32 ps_it = 0; ps_it < mtMaxPixelShaderTextures;) textures_ps[ps_it++] = 0;
+	textures_ps_used = 0;
 	for (u32 vs_it = 0; vs_it < mtMaxVertexShaderTextures;) textures_vs[vs_it++] = 0;
 #ifdef _EDITOR
 	for (u32 m_it =0; m_it< 8;)		matrices	[m_it++]	= 0;
@@ -434,7 +436,8 @@ void CBackend::set_Textures(STextureList* _T)
 
 
 	// clear remaining stages (PS)
-	for (++_last_ps; _last_ps < mtMaxPixelShaderTextures; _last_ps++)
+	const u32 ps_used = u32(_last_ps + 1);
+	for (++_last_ps; _last_ps < int(textures_ps_used); _last_ps++)
 	{
 		if (!textures_ps[_last_ps])
 			continue;
@@ -449,6 +452,7 @@ void CBackend::set_Textures(STextureList* _T)
 		CHK_DX(HW.pDevice->SetTexture(_last_ps,NULL));
 #endif	//	USE_DX10
 	}
+	textures_ps_used = ps_used;
 	// clear remaining stages (VS)
 	for (++_last_vs; _last_vs < mtMaxVertexShaderTextures; _last_vs++)
 	{
@@ -503,7 +507,8 @@ void CBackend::set_Textures(STextureList* _T)
 		ID3DShaderResourceView* pRes = 0;
 		SRVSManager.SetDSResource(_last_ds, pRes);
 	}
-	for (++_last_cs; _last_cs < mtMaxComputeShaderTextures; _last_cs++)
+	const u32 cs_used = u32(_last_cs + 1);
+	for (++_last_cs; _last_cs < int(textures_cs_used); _last_cs++)
 	{
 		if (!textures_cs[_last_cs])
 			continue;
@@ -514,6 +519,7 @@ void CBackend::set_Textures(STextureList* _T)
 		ID3DShaderResourceView* pRes = 0;
 		SRVSManager.SetCSResource(_last_cs, pRes);
 	}
+	textures_cs_used = cs_used;
 #endif
 #endif	//	USE_DX10
 }
