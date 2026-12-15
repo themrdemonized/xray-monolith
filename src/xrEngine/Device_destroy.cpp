@@ -6,8 +6,10 @@
 #include "xr_IOConsole.h"
 #include "MonitorList.h"
 
+#if defined(STATIC_RENDERER_R4)
 #include "../Layers/xrRenderPC_R4/NGXWrapper.h"
 #include "../Layers/xrRenderPC_R4/FSR3Wrapper.h"
+#endif
 
 void CRenderDevice::_Destroy(BOOL bKeepTextures)
 {
@@ -29,7 +31,11 @@ void CRenderDevice::Destroy(void)
 {
 	if (!b_is_Ready) return;
 
+#if defined(STATIC_RENDERER_R4)
     g_SLWrapper.SL_Shutdown();
+    PCL_currentFrame = nullptr;
+    slDoPCL = false;
+#endif
 
 	Log("Destroying Direct3D...");
 
@@ -133,8 +139,10 @@ void CRenderDevice::Reset(bool precache)
 	m_imgui.OnDeviceResetEnd();
 	use_reshade = init_reshade();
 
+#if defined(STATIC_RENDERER_R4)
     g_SLWrapper.Update_DLSSOptions();
     g_FSR3Wrapper.InitFSR3();
+#endif
 }
 
 bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)

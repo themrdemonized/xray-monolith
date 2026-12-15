@@ -332,15 +332,28 @@ void mt_FreezeThread(void *ptr) {
 	}
 }
 
+void CRenderDevice::SetStreamlineMarker(sl::PCLMarker marker)
+{
+#if defined(STATIC_RENDERER_R4)
+	if (PCL_currentFrame)
+		slPCLSetMarker(marker, *PCL_currentFrame);
+#else
+	(void)marker;
+#endif
+}
+
 void CRenderDevice::on_idle()
 {
-    slGetNewFrameToken(Device.PCL_currentFrame);
+#if defined(STATIC_RENDERER_R4)
+    if (slGetNewFrameToken(PCL_currentFrame) != sl::Result::eOk)
+        PCL_currentFrame = nullptr;
 
     if (Device.slDoPCL)
     {
-        slPCLSetMarker(sl::PCLMarker::ePCLatencyPing, *Device.PCL_currentFrame);
+        SetStreamlineMarker(sl::PCLMarker::ePCLatencyPing);
         Device.slDoPCL = false;
     }
+#endif
 
 	FreezeTimer.Start();
 
@@ -526,7 +539,10 @@ void CRenderDevice::on_idle()
 	Device.LuaGCDone = false;
 	Device.LuaGCCount = 0;
 
-    if (SL_FAILED(res, slReflexSleep(*Device.PCL_currentFrame))) {}
+#if defined(STATIC_RENDERER_R4)
+    if (PCL_currentFrame)
+        slReflexSleep(*PCL_currentFrame);
+#endif
 
 	secondary_tasks.run(&XRay::Engine::GameThread);
 	
@@ -560,7 +576,7 @@ void CRenderDevice::on_idle()
 		frame_record.cap[1] = CPU::QPC();
 
 #ifndef DEDICATED_SERVER
-    slPCLSetMarker(sl::PCLMarker::eRenderSubmitStart, *Device.PCL_currentFrame);
+    SetStreamlineMarker(sl::PCLMarker::eRenderSubmitStart);
 
 	Statistic->RenderTOTAL_Real.FrameStart();
 	Statistic->RenderTOTAL_Real.Begin();
@@ -584,8 +600,8 @@ void CRenderDevice::on_idle()
 	Statistic->RenderTOTAL_Real.FrameEnd();
 	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
 
-    slPCLSetMarker(sl::PCLMarker::eRenderSubmitEnd, *Device.PCL_currentFrame);
-#endif 
+    SetStreamlineMarker(sl::PCLMarker::eRenderSubmitEnd);
+#endif
 	Device.isRendering = false;
 
 	if (record)
@@ -648,14 +664,17 @@ void CRenderDevice::message_loop()
 		{
 			TranslateMessage(&msg);
 
-            sl::ReflexState state{};
-            if (SL_SUCCEEDED(res, slReflexGetState(state)))
+#if defined(STATIC_RENDERER_R4)
+            if (Device.PCL_currentFrame)
             {
-                if (state.statsWindowMessage == msg.message && Device.PCL_currentFrame)
+                sl::ReflexState state{};
+                if (SL_SUCCEEDED(res, slReflexGetState(state)))
                 {
-                    Device.slDoPCL = true;
+                    if (state.statsWindowMessage == msg.message)
+                        Device.slDoPCL = true;
                 }
             }
+#endif
 
 			DispatchMessage(&msg);
 			continue;
