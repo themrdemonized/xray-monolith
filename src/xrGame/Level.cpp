@@ -1009,7 +1009,7 @@ extern std::atomic<u32> g_prof_binder_updates;
 void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
-    slPCLSetMarker(sl::PCLMarker::eSimulationStart, *Device.PCL_currentFrame);
+    Device.SetStreamlineMarker(sl::PCLMarker::eSimulationStart);
 
 #ifdef DEBUG_MEMORY_MANAGER
     debug_memory_guard __guard__;
@@ -1232,7 +1232,7 @@ void CLevel::OnFrame()
 	for (auto& glow : g_pGamePersistent->ScriptGlows)
 		glow->Update();
 
-    slPCLSetMarker(sl::PCLMarker::eSimulationEnd, *Device.PCL_currentFrame);
+    Device.SetStreamlineMarker(sl::PCLMarker::eSimulationEnd);
 }
 
 int psLUA_GCSTEP = 300;
