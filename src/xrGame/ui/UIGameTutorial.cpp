@@ -361,8 +361,9 @@ IInputReceiver* CUISequencer::ForwardTarget()
 
 	IInputReceiver* ir = pInput->ReceiverBelow(this);
 
-	// start_tutorial() keeps the tutorial it replaced in g_tutorial2 until the next frame: skip it
-	if (g_tutorial2 && ir == g_tutorial2)
+	// start_tutorial() keeps the tutorial it replaced in g_tutorial2 until the next frame: skip it,
+	// but only once Start() is done. Keys replayed by IR_Capture() still go through it, as they always did.
+	if (IsActive() && g_tutorial2 && ir == g_tutorial2)
 		ir = pInput->ReceiverBelow(ir);
 
 	return ir;
