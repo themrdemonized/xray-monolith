@@ -114,7 +114,13 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	ZeroMemory(&desc, sizeof(desc));
 	desc.Width = dwWidth;
 	desc.Height = dwHeight;
-	desc.MipLevels = 1;
+	desc.MipLevels = SampleCount == -1 ? 0 : 1;
+	if (SampleCount == -1)
+	{
+		SampleCount = 1;
+		desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+	}
+
 	desc.ArraySize = 1;
 	desc.Format = dx10FMT;
 	desc.SampleDesc.Count = SampleCount;

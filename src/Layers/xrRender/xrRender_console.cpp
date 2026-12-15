@@ -6,6 +6,11 @@
 
 #include "../../build_config_defines.h"
 
+#if defined(USE_DX11)
+    #include "NGXWrapper.h"
+    #include "FSR3Wrapper.h"
+#endif
+
 u32 ps_Preset = 2;
 xr_token qpreset_token [ ] = {
 	{"Minimum", 0},
@@ -108,6 +113,46 @@ xr_token screenshot_mode_token [ ] = {
 	{ "png", 1 },
 	{ "tga", 2 },
 	{ 0, 0 }
+};
+
+u32 ps_r_dlsspreset_token = 0;
+xr_token dlsspreset_token[] = {
+    { "default", 0 },
+    { "preset_f", 6 },
+    { "preset_j", 10 },
+    { "preset_k", 11 },
+    { "preset_l", 12 },
+    { "preset_m", 13 },
+    { 0, 0 }
+};
+
+
+u32 ps_r_upscaler_token = 0;
+xr_token upscaler_token[] = {
+    { "off", 0 },
+    { "fsr", 1 },
+    { "dlss", 2 },
+    { 0, 0 }
+};
+
+u32 ps_r_nvreflex_token = 0;
+xr_token nvreflex_token[] = {
+    { "off", 0 },
+    { "on", 1 },
+    { "on+boost", 2 },
+    { 0, 0 }
+};
+
+
+u32 ps_r_upscaler_qual_token = 0;
+xr_token upscaler_qual_token[] = {
+    { "dlaa/nativeaa", 0 },		// 1.0
+    //{ "Ultra Quality", 1 },	// 0.77
+    { "quality", 2 },			// 0.666
+    { "balanced", 3 },			// 0.58
+    { "performance", 4 },		// 0.5
+    { "ultra performance", 5 }, // 0.33
+    { 0, 0 }
 };
 
 //	“Off”
@@ -412,6 +457,24 @@ float hud_fov_aim_factor = 0;
 int interpolation_based_scope_zoom = 0;
 
 // Screen Space Shaders Stuff
+int trees_branches_cullmode = 0;
+int trees_trunk_alphamask = 0;
+Fvector4 ps_ssfx_flowmap_setup = { 0, 0, 0, 0 }; // Scale and UV ( internal setup )
+Fvector4 ps_ssfx_ice = { 0.1f, 0.35f, 0.4f, 2.5f }; // Transparency, Reflection, Refraction, Texture Scale
+Fvector4 ps_ssfx_ice_color_close = { 0.6f, 0.9f, 1.0f, 1.0f };
+Fvector3 ps_ssfx_ice_color_far = { 1, 1, 1 };
+
+int ps_ssfx_reflex = 1;
+Fvector3 ps_ssfx_sun_delay = { 0, 1, 2 };
+Fvector3 ps_ssfx_sun_resolution = { 1536, 2048, 2560 }; // 1024 1536 2048 2560 3072 4096
+float ps_ssfx_upscaler_sharp = 0.5;
+int ps_ssfx_upscaler = 0;
+int ps_ssfx_upscaler_automipmap = 1;
+
+Fvector4 ps_ssfx_dev_1 = { 0,0,0,0 };
+Fvector4 ps_ssfx_dev_2 = { 0,0,0,0 };
+Fvector4 ps_ssfx_dev_3 = { 0,0,0,0 };
+
 Fvector4 ps_ssfx_floravariation = { 0.025, 0.1, 0.025, 0.05 }; // Grass Int, Grass Freq, Foliage Int, Foliage Freq ( 0.025, 0.1, 0.03, 0.05 )
 Fvector4 ps_ssfx_motionblur = { 6, 0, 0, 0 }; // Samples, Intensity, Only HUD, -
 Fvector4 ps_ssfx_taa = { 1, 0.5f, 0.6f, 0 }; // Enable, Jitter, Sharpness, -
@@ -431,7 +494,7 @@ Fvector4 ps_ssfx_bloom_1 = { 3.5f, 3.0f, 0.0f, 0.6f }; // Threshold, Exposure, -
 Fvector4 ps_ssfx_bloom_2 = { 3.0f, 1.5f, 1.5f, 1.0f }; // Blur Radius, Vibrance, Lens, Dirt
 
 Fvector4 ps_ssfx_sss_quality = { 12.0f, 4.0f, 1.0f, 1.0f }; // Dir Samples, Omni Samples, Dir Enable, Omni Enable
-Fvector4 ps_ssfx_sss = { 1.0f, 1.0f, 1.0f, 0.0f }; // Dir Len, Omni Len, Grass shadows, -
+Fvector4 ps_ssfx_sss = { 1.0f, 1.0f, 1.0f, 1.0f }; // Dir Len, Omni Len, Grass shadows, FadeDist Mul
 
 float ps_ssfx_hud_hemi = 0.15f; // HUD Hemi Offset
 
@@ -443,20 +506,20 @@ int ps_ssfx_ao_quality = 4; // AO Samples
 Fvector4 ps_ssfx_ao = { 1.0f, 5.0f, 1.0f, 2.5f }; // Res, AO int, Blur, Radius
 Fvector4 ps_ssfx_ao_setup1 = { 150.0, 1.0, 1.0, 0.0 }; // Distance, HUD, Flora, Max OCC
 
-Fvector4 ps_ssfx_water = { 1.0f, 0.8f, 1.0f, 0.0f }; // Res, Blur, Blur Perlin, -
+Fvector4 ps_ssfx_water = { 1.0f, 0.8f, 1.0f, 1.0f }; // Res, Blur, Blur Perlin, Water Scale
 Fvector3 ps_ssfx_water_quality = { 1.0, 2.0, 0.0 }; // SSR Quality, Parallax Quality, -
-Fvector4 ps_ssfx_water_setup1 = { 0.6f, 3.0f, 0.3f, 0.05f }; // Distortion, Turbidity, Softborder, Parallax Height
+Fvector4 ps_ssfx_water_setup1 = { 0.6f, 3.0f, 1.0f, 0.05f }; // Distortion, Turbidity, Flow Speed, Parallax Height
 Fvector4 ps_ssfx_water_setup2 = { 0.8f, 6.0f, 0.3f, 0.5f }; // Reflection, Specular, Caustics, Ripples
 
 int ps_ssfx_ssr_quality = 0; // Quality
 Fvector4 ps_ssfx_ssr = { 1.0f, 0.2f, 0.0f, 0.0f }; // Res, Blur, Temp, Noise
 Fvector4 ps_ssfx_ssr_2 = { 0.0f, 1.3f, 1.0f, 0.015f }; // Quality, Fade, Int, Wpn Int
 
-Fvector4 ps_ssfx_terrain_quality = { 8, 0, 0, 0 };
-Fvector4 ps_ssfx_terrain_offset = { 0, 0, 0, 0 };
+Fvector4 ps_ssfx_terrain_quality = { 8, 0, 0, 0 }; // HQ Distance
+Fvector4 ps_ssfx_terrain_offset = { 0, 0, 0, 0 }; // Parallax Offset ( Layer1, Layer2, Layer3, Layer4 )
 
 Fvector3 ps_ssfx_shadows = { 256, 1536, 0.0f }; // LOD min res, LOD max res, -
-Fvector4 ps_ssfx_volumetric = { 1.0f, 1.0f, 3.0f, 1.0f }; // Force Volumetric, Vol Intensity, Vol Quality, -
+Fvector4 ps_ssfx_volumetric = { 1.0f, 1.0f, 3.0f, 0.07f }; // Force Volumetric, Vol Intensity, Vol Quality, Vol Max
 
 Fvector3 ps_ssfx_shadow_bias = { 0.4f, 0.03f, 0.0f };
 
@@ -917,6 +980,257 @@ public :
 	}
 };
 
+#if defined(USE_DX11)
+
+class CCC_Upscaling_Mode : public CCC_Token
+{
+public:
+    CCC_Upscaling_Mode(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T)
+    {
+    };
+
+    void vid_restart_condition(bool condition)
+    {
+        //if (condition && ps_ssfx_upscaler_multiplier < 1.0f)
+        if (condition && ps_r_upscaler_qual_token > 0)
+        {
+            if (HW.pDevice)
+                Console->Execute("vid_restart");
+        }
+    }
+
+    virtual void Execute(LPCSTR args)
+    {
+        CCC_Token::Execute(args);
+
+        if (!HW.pDevice)
+        {
+            ps_ssfx_upscaler = *value;
+            return;
+        }
+
+        switch (*value)
+        {
+        case Device.Upscalers::NONE:
+        {
+            bool oldvalue = ps_ssfx_upscaler;
+            ps_ssfx_upscaler = Device.Upscalers::NONE;
+
+            vid_restart_condition(oldvalue > 0);
+            break;
+        }
+        case Device.Upscalers::FSR:
+        {
+            if (!g_FSR3Wrapper.IsAvailable())
+            {
+                Msg("! AMD FSR isn't available in your system.");
+
+                if (ps_r3_msaa)
+                    Msg("! Disable MSAA if you want to use upscaling.");
+
+                return;
+            }
+
+            bool oldvalue = ps_ssfx_upscaler;
+            ps_ssfx_upscaler = Device.Upscalers::FSR;
+
+            vid_restart_condition(oldvalue == 0);
+            break;
+        }
+        case Device.Upscalers::DLSS:
+        {
+            if (!g_SLWrapper.SL_DLSS_Available())
+            {
+                Msg("! NVIDIA DLSS isn't available in your system.");
+
+                if (ps_r3_msaa)
+                    Msg("! Disable MSAA if you want to use upscaling.");
+
+                return;
+            }
+
+            bool oldvalue = ps_ssfx_upscaler;
+            ps_ssfx_upscaler = Device.Upscalers::DLSS;
+
+            vid_restart_condition(oldvalue == 0);
+            break;
+        }
+        }
+    }
+
+    virtual void Status(TStatus& S)
+    {
+        CCC_Token::Status(S);
+    }
+};
+
+
+class CCC_Upscaler_Qual : public CCC_Token
+{
+public:
+    void apply()
+    {
+        if (HW.pDevice)
+            Console->Execute("vid_restart");
+    }
+
+    CCC_Upscaler_Qual(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T)
+    {
+    };
+
+
+    void Message()
+    {
+        if (ps_ssfx_upscaler == Device.Upscalers::NONE)
+            Msg("- UPSCALING Disabled. Enable any upscaling tech to apply the multiplicator.", Device.Target_Width, Device.Target_Height);
+        else
+        {
+            switch (ps_ssfx_upscaler)
+            {
+            case Device.Upscalers::FSR:
+                Msg("- Current UPSCALING : [ FSR ] at [ %i%% ] resolution. [ %ix%i ] -> [ %ix%i ]\n# 1.0  : DLAA/NativeAA\n# 0.66 : Quality\n# 0.58 : Balanced\n# 0.5  : Performance\n# 0.33 : Ultra Performance", int(Device.Current_RenderScale * 100), Device.Real_Width, Device.Real_Height, Device.Target_Width, Device.Target_Height);
+                break;
+            case Device.Upscalers::DLSS:
+                Msg("- Current UPSCALING : [ DLSS ] at [ %i%% ] resolution. [ %ix%i ] -> [ %ix%i ]\n# 1.0  : DLAA/NativeAA\n# 0.66 : Quality\n# 0.58 : Balanced\n# 0.5  : Performance\n# 0.33 : Ultra Performance", int(Device.Current_RenderScale * 100), Device.Real_Width, Device.Real_Height, Device.Target_Width, Device.Target_Height);
+                break;
+            }
+        }
+    }
+
+    virtual void Execute(LPCSTR args)
+    {
+        u32 v = 0;
+
+        xr_token* tok = tokens;
+        while (tok->name)
+        {
+            if (stricmp(tok->name, args) == 0)
+            {
+                v = tok->id;
+                break;
+            }
+            tok++;
+        }
+
+        if (v == ps_r_upscaler_qual_token || ps_ssfx_upscaler == Device.Upscalers::NONE)
+        {
+            Message();
+            return;
+        }
+        CCC_Token::Execute(args);
+        apply();
+    }
+
+    virtual void Status(TStatus& S)
+    {
+        CCC_Token::Status(S);
+        Message();
+    }
+};
+
+
+class CCC_DlssPreset_Mode : public CCC_Token
+{
+public:
+    void apply()
+    {
+        ps_r_dlsspreset_token = *value;
+
+        g_SLWrapper.Update_DLSSOptions();
+    }
+
+    CCC_DlssPreset_Mode(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T)
+    {
+    };
+
+    void Message()
+    {
+
+    }
+
+    virtual void Execute(LPCSTR args)
+    {
+        CCC_Token::Execute(args);
+        apply();
+    }
+
+    virtual void Status(TStatus& S)
+    {
+        CCC_Token::Status(S);
+        Message();
+    }
+};
+
+
+class CCC_NvReflex : public CCC_Token
+{
+public:
+    void apply()
+    {
+        ps_ssfx_reflex = *value;
+
+        if (!HW.pDevice)
+            return;
+
+        if (!g_SLWrapper.SL_Reflex_Available())
+        {
+            Msg("! NV Streamline : Reflex isn't available.");
+            return;
+        }
+
+        LPCSTR optionstr = "OFF";
+        sl::ReflexOptions reflexOptions = {};
+
+        switch (*value)
+        {
+        case 0:
+            reflexOptions.mode = sl::eOff;
+            break;
+        case 1:
+            reflexOptions.mode = sl::eLowLatency;
+            optionstr = "ON";
+            break;
+        case 2:
+            reflexOptions.mode = sl::eLowLatencyWithBoost;
+            optionstr = "ON+BOOST";
+            break;
+        }
+
+        reflexOptions.frameLimitUs = 0; // See docs for ReflexOptions
+        if (SL_FAILED(res, slReflexSetOptions(reflexOptions)))
+        {
+            Msg("! NV Streamline : Unable to set the Reflex option [ %s ]", sl::getResultAsStr(res));
+        }
+        else
+        {
+            Msg("- NV Streamline : Reflex set to [ %s ].", optionstr);
+        }
+
+    }
+
+    CCC_NvReflex(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T)
+    {
+    };
+
+    void Message()
+    {
+
+    }
+
+    virtual void Execute(LPCSTR args)
+    {
+        CCC_Token::Execute(args);
+        apply();
+    }
+
+    virtual void Status(TStatus& S)
+    {
+        CCC_Token::Status(S);
+        Message();
+    }
+};
+
+#endif
 
 #if RENDER!=R_R1
 #include "r__pixel_calculator.h"
@@ -1389,7 +1703,7 @@ void xrRender_initconsole()
 
 	Fvector tw_min, tw_max;
 
-	CMD4(CCC_Float, "r__geometry_lod", &ps_r__LOD, 0.1f, 1.5f);
+	CMD4(CCC_Float, "r__geometry_lod", &ps_r__LOD, 0.1f, 2.5f);
 	//.	CMD4(CCC_Float,		"r__geometry_lod_pow",	&ps_r__LOD_Power,			0,		2		);
 
 	//.	CMD4(CCC_Float,		"r__detail_density",	&ps_r__Detail_density,		.05f,	0.99f	);
@@ -1659,7 +1973,32 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "interpolation_based_scope_zoom", &interpolation_based_scope_zoom, 0, 1);
 
 	// Screen Space Shaders
-	CMD4(CCC_Vector4, "ssfx_floravariation", &ps_ssfx_floravariation, Fvector4().set(0, 0, 0, 0), Fvector4().set(10, 1, 10, 1));
+    CMD4(CCC_Integer, "trees_branches_cullmode_none", &trees_branches_cullmode, 0, 1);
+    CMD4(CCC_Integer, "trees_trunk_alphamask", &trees_trunk_alphamask, 0, 1);
+    CMD4(CCC_Vector4, "ssfx_flowmap_setup", &ps_ssfx_flowmap_setup, Fvector4().set(-1, -1, -1, -1), Fvector4().set(1, 1, 1, 1));
+    CMD4(CCC_Vector4, "ssfx_ice", &ps_ssfx_ice, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 1, 1, 10));
+    CMD4(CCC_Vector4, "ssfx_ice_color_close", &ps_ssfx_ice_color_close, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 1, 1, 2));
+    CMD4(CCC_Vector3, "ssfx_ice_color_far", &ps_ssfx_ice_color_far, Fvector3().set(0, 0, 0), Fvector3().set(1, 1, 1));
+
+    CMD4(CCC_Vector3, "ssfx_cascades_resolution", &ps_ssfx_sun_resolution, Fvector3().set(0, 0, 0), Fvector3().set(4096, 4096, 4096));
+    CMD4(CCC_Vector3, "ssfx_cascades_delay", &ps_ssfx_sun_delay, Fvector3().set(0, 0, 0), Fvector3().set(5, 5, 5));
+
+    CMD4(CCC_Vector4, "ssfx_dev_1", &ps_ssfx_dev_1, Fvector4().set(-1000, -1000, -1000, -1000), Fvector4().set(1000, 1000, 1000, 1000));
+    CMD4(CCC_Vector4, "ssfx_dev_2", &ps_ssfx_dev_2, Fvector4().set(-1000, -1000, -1000, -1000), Fvector4().set(1000, 1000, 1000, 1000));
+    CMD4(CCC_Vector4, "ssfx_dev_3", &ps_ssfx_dev_3, Fvector4().set(-1000, -1000, -1000, -1000), Fvector4().set(1000, 1000, 1000, 1000));
+
+#if defined(USE_DX11)
+
+    CMD3(CCC_NvReflex, "ssfx_reflex", &ps_r_nvreflex_token, nvreflex_token);
+
+    CMD3(CCC_DlssPreset_Mode, "ssfx_dlss_preset", &ps_r_dlsspreset_token, dlsspreset_token);
+    CMD3(CCC_Upscaler_Qual, "ssfx_upscaler_resolution", &ps_r_upscaler_qual_token, upscaler_qual_token);
+    CMD3(CCC_Upscaling_Mode, "ssfx_upscaler", &ps_r_upscaler_token, upscaler_token);
+    CMD4(CCC_Float, "ssfx_upscaler_sharp", &ps_ssfx_upscaler_sharp, 0.0f, 2.0f);
+    CMD4(CCC_Integer, "ssfx_upscaler_automipmap", &ps_ssfx_upscaler_automipmap, 0, 1);
+#endif
+
+    CMD4(CCC_Vector4, "ssfx_floravariation", &ps_ssfx_floravariation, Fvector4().set(0, 0, 0, 0), Fvector4().set(10, 1, 10, 1));
 	CMD4(CCC_Vector4, "ssfx_taa", &ps_ssfx_taa, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 1, 2, 1));
 	CMD4(CCC_Vector4, "ssfx_motionblur", &ps_ssfx_motionblur, Fvector4().set(1, 0, 0, 0), Fvector4().set(16, 2, 1, 100));
 	CMD4(CCC_Float, "ssfx_fog_scattering", &ps_ssfx_fog_scattering, 0, 1);
@@ -1677,7 +2016,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Vector4, "ssfx_bloom_1", &ps_ssfx_bloom_1, Fvector4().set(1, 1, 0, 0), Fvector4().set(10, 100, 100, 10));
 	CMD4(CCC_Vector4, "ssfx_bloom_2", &ps_ssfx_bloom_2, Fvector4().set(1, 0, 0, 0), Fvector4().set(5, 10, 10, 10));
 	CMD4(CCC_Vector4, "ssfx_sss_quality", &ps_ssfx_sss_quality, Fvector4().set(1, 1, 0, 0), Fvector4().set(24, 12, 1, 1));
-	CMD4(CCC_Vector4, "ssfx_sss", &ps_ssfx_sss, Fvector4().set(0, 0, 0, 0), Fvector4().set(3, 3, 1, 1));
+	CMD4(CCC_Vector4, "ssfx_sss", &ps_ssfx_sss, Fvector4().set(0, 0, 0, 0), Fvector4().set(3, 3, 1, 2));
 
 	CMD4(CCC_Float, "ssfx_hud_hemi", &ps_ssfx_hud_hemi, 0.0f, 1.0f);
 
@@ -1689,9 +2028,9 @@ void xrRender_initconsole()
 	CMD4(CCC_Vector4, "ssfx_ao", &ps_ssfx_ao, Fvector4().set(0, 0, 0, 0), Fvector4().set(8, 10, 1, 10));
 	CMD4(CCC_Vector4, "ssfx_ao_setup1", &ps_ssfx_ao_setup1, Fvector4().set(0, 0, 0, 0), Fvector4().set(300, 1, 1, 1));
 
-	CMD4(CCC_Vector4, "ssfx_water", &ps_ssfx_water, Fvector4().set(1, 0, 0, 0), Fvector4().set(8, 1, 1, 0));
+	CMD4(CCC_Vector4, "ssfx_water", &ps_ssfx_water, Fvector4().set(1, 0, 0, 0.1), Fvector4().set(8, 1, 1, 5));
 	CMD4(CCC_Vector3, "ssfx_water_quality", &ps_ssfx_water_quality, Fvector3().set(0, 0, 0), Fvector3().set(4, 3, 0));
-	CMD4(CCC_Vector4, "ssfx_water_setup1", &ps_ssfx_water_setup1, Fvector4().set(0, 0, 0, 0), Fvector4().set(2, 10, 1, 0.1));
+	CMD4(CCC_Vector4, "ssfx_water_setup1", &ps_ssfx_water_setup1, Fvector4().set(0, 0, 0, 0), Fvector4().set(2, 10, 3, 0.1));
 	CMD4(CCC_Vector4, "ssfx_water_setup2", &ps_ssfx_water_setup2, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 10, 1, 1));
 
 	CMD4(CCC_Integer, "ssfx_ssr_quality", &ps_ssfx_ssr_quality, 0, 5);
@@ -1702,7 +2041,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Vector4, "ssfx_terrain_offset", &ps_ssfx_terrain_offset, Fvector4().set(-1, -1, -1, -1), Fvector4().set(1, 1, 1, 1));
 
 	CMD4(CCC_Vector3, "ssfx_shadows", &ps_ssfx_shadows, Fvector3().set(128, 1536, 0), Fvector3().set(1536, 4096, 0));
-	CMD4(CCC_Vector4, "ssfx_volumetric", &ps_ssfx_volumetric, Fvector4().set(0, 0, 1.0, 1.0), Fvector4().set(1.0, 5.0, 5.0, 16.0));
+	CMD4(CCC_Vector4, "ssfx_volumetric", &ps_ssfx_volumetric, Fvector4().set(0, 0, 1.0, 0), Fvector4().set(1.0, 5.0, 5.0, 1.0));
 
 	CMD4(CCC_Vector3, "ssfx_shadow_bias", &ps_ssfx_shadow_bias, Fvector3().set(0, 0, 0), Fvector3().set(1.0, 1.0, 1.0));
 
@@ -1729,7 +2068,7 @@ void xrRender_initconsole()
 
 	CMD4(CCC_Vector4, "ssfx_blood_decals", &ps_ssfx_blood_decals, Fvector4().set(0, 0, 0, 0), Fvector4().set(5, 5, 0, 0));
 
-	CMD4(CCC_Vector4, "ssfx_rain_drops_setup", &ps_ssfx_rain_drops_setup, Fvector4().set(1000, 10, 0, 0), Fvector4().set(5000, 30, 0, 0));
+	CMD4(CCC_Vector4, "ssfx_rain_drops_setup", &ps_ssfx_rain_drops_setup, Fvector4().set(1000, 10, 0, 0), Fvector4().set(5000, 50, 0, 0));
 	CMD4(CCC_Vector4, "ssfx_rain_1", &ps_ssfx_rain_1, Fvector4().set(0, 0, 0, 0), Fvector4().set(10, 5, 5, 2));
 	CMD4(CCC_Vector4, "ssfx_rain_2", &ps_ssfx_rain_2, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 10, 10, 10));
 	CMD4(CCC_Vector4, "ssfx_rain_3", &ps_ssfx_rain_3, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 10, 10, 10));

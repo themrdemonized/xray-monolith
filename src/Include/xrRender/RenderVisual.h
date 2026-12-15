@@ -26,6 +26,7 @@ public:
 	virtual u32 getType() = 0;
 
 	Flags16 flags;
+    bool ishand = false;
 
 	virtual u32 _BCL getID() { return 1; }
 	virtual shared_str _BCL getDebugName() { return nullptr; }
@@ -62,6 +63,20 @@ public:
 	virtual IKinematics* _BCL dcast_PKinematics() { return 0; }
 	virtual IKinematicsAnimated* dcast_PKinematicsAnimated() { return 0; }
 	virtual IParticleCustom* dcast_ParticleCustom() { return 0; }
+    virtual void setashand() {
+        ishand = true;
+
+        xr_vector<IRenderVisual*>* children = get_children();
+        if (children)
+        {
+            for (auto it = children->begin(); it != children->end(); it++)
+            {
+                IRenderVisual* v = *it;
+                if (v)
+                    v->setashand();
+            }
+        }
+    }
 };
 
 #endif	//	RenderVisual_included

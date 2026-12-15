@@ -4,6 +4,8 @@
 
 #include "../xrRender/dxEnvironmentRender.h"
 
+#include "NGXWrapper.h"
+
 #define STENCIL_CULL 0
 
 void CRenderTarget::DoAsyncScreenshot()
@@ -385,23 +387,31 @@ void CRenderTarget::phase_combine()
 		// Save Frame
 		HW.pContext->CopyResource(rt_ssfx_water->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
 
-		// Water SSR Blur
-		{
-			PIX_EVENT(phase_ssfx_water_blur);
-			phase_ssfx_water_blur();
-		}
+        phase_ssfx_rain_ripples();
 
-		// Water waves
-		{
-			PIX_EVENT(phase_ssfx_water_waves);
-			phase_ssfx_water_waves();
-		}
+        if (!RImplementation.o.ssfx_ice) // Disable waves phase
+        {
+            if (RImplementation.GMBase.RGraph.mapWater.size() > 0)
+            {
+                // Water SSR Blur
+                {
+                    PIX_EVENT(phase_ssfx_water_blur);
+                    phase_ssfx_water_blur();
+                }
+
+                // Water waves
+                {
+                    PIX_EVENT(phase_ssfx_water_waves);
+                    phase_ssfx_water_waves();
+                }
+            }
+        }
 	}
 
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Generic_0, 0, 0, HW.pBaseZB);
-	else
-		u_setrt(rt_Generic_0_r, 0, 0, rt_MSAADepth->pZRT);
+        u_setrt(rt_Generic_0, 0, rt_ssfx_motion_vectors, HW.pBaseZB);
+    else
+        u_setrt(rt_Generic_0_r, 0, rt_ssfx_motion_vectors, rt_MSAADepth->pZRT);
 
 	// Final water rendering ( All the code above can be omitted if the Water module isn't installed )
 	{
@@ -561,96 +571,241 @@ void CRenderTarget::phase_combine()
 		phase_ssfx_motion_blur();
 	}
 
-	if (scope_3D_fake_enabled)
-	{
-		PIX_EVENT(phase_3DSSReticle);
-		phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
-	}
+    // Vanilla Path -------------------------------------------
+    if (!RImplementation.o.ssfx_core)
+    {
+        if (scope_3D_fake_enabled)
+        {
+            PIX_EVENT(phase_3DSSReticle);
+            phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
+        }
 
-	//Compute blur textures
-	if (!Device.m_SecondViewport.IsSVPFrame()) // Temp fix for blur buffer and SVP
-	{
-		PIX_EVENT(phase_blur);
-		phase_blur();
-	}
+        //Compute blur textures
+        //if (!Device.m_SecondViewport.IsSVPFrame()) // Temp fix for blur buffer and SVP
+        {
+            PIX_EVENT(phase_blur);
+            phase_blur();
+        }
 
-	//Compute bloom (new)
-	if (RImplementation.o.ssfx_bloom)
-	{
-		if (!Device.m_SecondViewport.IsSVPFrame())
-			phase_ssfx_bloom();
-		else
-			HW.pContext->ClearRenderTargetView(rt_ssfx_bloom1->pRT, ColorRGBA);
-	}
-	else
-	{
-		PIX_EVENT(phase_pp_bloom);
-		phase_pp_bloom();
-	}
-	
-	if (ps_r2_ls_flags.test(R2FLAG_DOF))
-	{
-		PIX_EVENT(phase_dof);
-		phase_dof();
-	}
+        //Compute bloom (new)
+        /* if (RImplementation.o.ssfx_bloom)
+        {
+            if (!Device.m_SecondViewport.IsSVPFrame())
+                phase_ssfx_bloom();
+            else
+                HW.pContext->ClearRenderTargetView(rt_ssfx_bloom1->pRT, ColorRGBA);
+        }
+        else*/
+        {
+            PIX_EVENT(phase_pp_bloom);
+            phase_pp_bloom();
+        }
 
-	{
-		PIX_EVENT(phase_lut);
-		phase_lut();
-	}
+        if (ps_r2_ls_flags.test(R2FLAG_DOF))
+        {
+            PIX_EVENT(phase_dof);
+            phase_dof();
+        }
 
-	if(ps_r2_mask_control.x > 0)
-	{
-		{
-			PIX_EVENT(phase_gasmask_dudv);
-			phase_gasmask_dudv();
-		}
-		if (ps_r2_drops_control.x > 0)
-		{
-			PIX_EVENT(phase_gasmask_drops);
-			phase_gasmask_drops();
-		}
-	}
+        {
+            PIX_EVENT(phase_lut);
+            phase_lut();
+        }
 
-	if(ps_r2_nightvision > 0)
-	{
-		PIX_EVENT(phase_nightvision);
-		phase_nightvision();
-	}
+        if(ps_r2_mask_control.x > 0)
+        {
+            {
+                PIX_EVENT(phase_gasmask_dudv);
+                phase_gasmask_dudv();
+            }
+            if (ps_r2_drops_control.x > 0)
+            {
+                PIX_EVENT(phase_gasmask_drops);
+                phase_gasmask_drops();
+            }
+        }
 
-	//--DSR-- HeatVision_start
-	if (ps_r2_heatvision > 0)
-	{
-		PIX_EVENT(phase_heatvision);
-		phase_heatvision();
-	}
-	//--DSR-- HeatVision_end
+        if(ps_r2_nightvision > 0)
+        {
+            PIX_EVENT(phase_nightvision);
+            phase_nightvision();
+        }
 
-	if (scope_fake_enabled)
-	{
-		PIX_EVENT(phase_fakescope);
-		phase_fakescope(); //crookr
-	}
+        //--DSR-- HeatVision_start
+        if (ps_r2_heatvision > 0)
+        {
+            PIX_EVENT(phase_heatvision);
+            phase_heatvision();
+        }
+        //--DSR-- HeatVision_end
 
-    //SMAA
-	if (ps_smaa_quality)
-	{
-        PIX_EVENT(SMAA);
-        phase_smaa();
-        RCache.set_Stencil(FALSE);
+        if (scope_fake_enabled)
+        {
+            PIX_EVENT(phase_fakescope);
+            phase_fakescope(); //crookr
+        }
+
+        //SMAA
+        if (ps_smaa_quality)
+        {
+            PIX_EVENT(SMAA);
+            phase_smaa();
+            RCache.set_Stencil(FALSE);
+        }
     }
+    else // SSS Path -------------------------------------------
+    {
+        // Reset to Target Resolution
+        Device.dwWidth = Device.Target_Width;
+        Device.dwHeight = Device.Target_Height;
+        set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
 
-	if (RImplementation.o.ssfx_taa && ps_ssfx_taa.x > 0)
-	{
-		PIX_EVENT(phase_ssfx_taa);
-		phase_ssfx_taa();
-	}
+        if (ps_ssfx_upscaler <= Device.Upscalers::NONE || RImplementation.o.dx10_msaa)
+        {
+            if (RImplementation.o.ssfx_taa && ps_ssfx_taa.x > 0)
+            {
+                PIX_EVENT(phase_ssfx_taa);
+                phase_ssfx_taa();
+            }
+            else
+            {
+                HW.pContext->CopyResource(RImplementation.Target->rt_sceneAA->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
+            }
+        }
+        else
+        {
+            // Update rt_tempzb
+            ID3D11Resource *zbuffer_res;
+            HW.pBaseZB->GetResource(&zbuffer_res);
+            HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
 
-	if (ssfx_PrevPos_Requiered)
-	{
-		PIX_EVENT(copy_prev_pos);
-		HW.pContext->CopyResource(rt_ssfx_prevPos->pTexture->surface_get(), rt_Position->pTexture->surface_get());
-	}
+            //phase_ssfx_upscale_prepare();
+
+            switch (ps_ssfx_upscaler)
+            {
+            case Device.Upscalers::FSR:
+                phase_ssfx_fsr();
+                phase_ssfx_dlss_sharp();
+                break;
+            case Device.Upscalers::DLSS:
+                phase_ssfx_dlss();
+                phase_ssfx_dlss_sharp();
+                break;
+            }
+        }
+
+        // :: SceneAA is the output --->
+
+        {
+            // Full res HUD stencil & Depth without jitter ( Useful for multiple effects )
+            PIX_EVENT(SSFX_FULLRES_STENCIL);
+            FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            HW.pContext->ClearRenderTargetView(rt_ssfx_taa_data->pRT, ColorRGBA); // Repurpose the 16b TAA data buffer
+
+            HW.pContext->ClearDepthStencilView(rt_tempzb->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0);
+            u_setrt(rt_ssfx_taa_data, NULL, NULL, NULL, rt_tempzb->pZRT);
+            RImplementation.GMBase.r_dsgraph_render_hudfull();
+
+            if (scope_3D_fake_enabled)
+                RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // 3DSS Scope
+        }
+
+        // Upscale position buffer & heat buffer ( Compatibility for 3DSS, NV and HV )
+        {
+            PIX_EVENT(SSFX_POS_UPSCALE);
+            phase_ssfx_upscale_pos();
+        }
+
+        if (scope_3D_fake_enabled)
+        {
+            // Fix gap
+            if (!RImplementation.GMBase.RGraph.mapScopeHUDFix.empty())
+            {
+                PIX_EVENT(SCOPE_RENDERING_3DSS);
+                // Scope mask
+                FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                HW.pContext->ClearRenderTargetView(rt_ssfx_3dssmask->pRT, ColorRGBA);
+
+                u_setrt(rt_ssfx_3dssmask, 0, 0, rt_tempzb->pZRT);
+                RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // Mask
+
+                // Dilated mask
+                u_setrt(rt_sceneAA, 0, 0, 0);
+                RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(1); // Border fix
+
+                phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
+            }
+        }
+
+        // Always clear
+        RImplementation.GMBase.RGraph.HUDMask.clear();        // r_dsgraph_render_hudfull()
+        RImplementation.GMBase.RGraph.mapScopeHUDFix.clear(); // r_dsgraph_render_ScopeSorted_fix()
+
+        ///////////////////////////////////////////////////////////////////
+        if (ssfx_PrevPos_Requiered)
+        {
+            PIX_EVENT(copy_prev_pos);
+            HW.pContext->CopyResource(rt_ssfx_prevPos->pTexture->surface_get(), rt_Position->pTexture->surface_get());
+        }
+
+        // Render stuff after upscaling
+        if (!RImplementation.GMBase.RGraph.afterUpscaling.empty())
+        {
+            u_setrt(rt_sceneAA, 0, 0, rt_tempzb->pZRT);
+            RImplementation.GMBase.r_dsgraph_render_afterupscaling();
+        }
+
+        if (!Device.m_SecondViewport.IsSVPFrame())
+        {
+            Device.dwWidth = Device.Real_Width;
+            Device.dwHeight = Device.Real_Height;
+            set_viewport_size(HW.pContext, Device.Real_Width, Device.Real_Height);
+
+            phase_blur();
+
+            if (RImplementation.o.ssfx_bloom)
+            {
+                if (!Device.m_SecondViewport.IsSVPFrame())
+                {
+                    PIX_EVENT(SSFX_BLOOM);
+                    phase_ssfx_bloom();
+                }
+                else
+                    HW.pContext->ClearRenderTargetView(rt_ssfx_bloom1->pRT, ColorRGBA);
+            }
+
+            Device.dwWidth = Device.Target_Width;
+            Device.dwHeight = Device.Target_Height;
+            set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
+
+            if (!RImplementation.o.ssfx_bloom) // Vanilla Bloom after resolution restore
+                phase_pp_bloom();
+        }
+
+        if (ps_r2_ls_flags.test(R2FLAG_DOF))
+        {
+            phase_dof();
+        }
+
+        phase_lut();
+
+        if (ps_r2_mask_control.x > 0)
+        {
+            phase_gasmask_dudv();
+
+            if (ps_r2_drops_control.x > 0)
+                phase_gasmask_drops();
+        }
+
+        if (ps_r2_nightvision > 0)
+            phase_nightvision();
+
+        if (ps_r2_heatvision > 0)
+            phase_heatvision();
+
+        if (scope_fake_enabled)
+            phase_fakescope(); //crookr
+    }
 
 	// PP enabled ?
 	//	Render to RT texture to be able to copy RT even in windowed mode.
@@ -663,12 +818,12 @@ void CRenderTarget::phase_combine()
 	// Combine everything + perform AA
 	if (RImplementation.o.dx10_msaa)
 	{
-		if (PP_Complex) u_setrt(rt_Generic, 0, 0, HW.pBaseZB); // LDR RT
+        if (PP_Complex) u_setrt(RImplementation.o.ssfx_core ? rt_sceneFinal : rt_Generic, 0, 0, HW.pBaseZB); // LDR RT
 		else u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	}
 	else
 	{
-		if (PP_Complex) u_setrt(rt_Color, 0, 0, HW.pBaseZB); // LDR RT
+        if (PP_Complex) u_setrt(RImplementation.o.ssfx_core ? rt_sceneFinal : rt_Color, 0, 0, HW.pBaseZB); // LDR RT
 		else u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	}
 	//. u_setrt				( Device.dwWidth,Device.dwHeight,HW.pBaseRT,NULL,NULL,HW.pBaseZB);

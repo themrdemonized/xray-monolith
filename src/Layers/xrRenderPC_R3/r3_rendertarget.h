@@ -141,6 +141,9 @@ public:
 	//	TODO: DX10: CHeck if we need old-style SMAP
 	//	IDirect3DSurface9*			rt_smap_ZB;		//
 
+    ref_rt rt_sceneAA;
+    ref_rt rt_sceneFinal;
+
 	//	Igor: for async screenshots
 	ID3DTexture2D* t_ss_async; //32bit		(r,g,b,a) is situated in the system memory
 

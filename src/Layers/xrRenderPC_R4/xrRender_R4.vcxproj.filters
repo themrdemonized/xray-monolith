@@ -187,6 +187,9 @@
     <Filter Include="Interfase implementations\ImGuiRender">
       <UniqueIdentifier>{f1fd0858-3f28-421e-aacd-5bd66732b3c7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="SSFX">
+      <UniqueIdentifier>{59151d8e-2843-43d8-ae86-a9c883e9b476}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\xrRenderDX10\DXCommonTypes.h">
@@ -798,6 +801,12 @@
     <ClInclude Include="..\xrRender\r__dsgraph_manager.h" />
     <ClInclude Include="..\xrRender\R_sun_support.h">
       <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="FSR3Wrapper.h">
+      <Filter>SSFX</Filter>
+    </ClInclude>
+    <ClInclude Include="NGXWrapper.h">
+      <Filter>SSFX</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -1476,6 +1485,15 @@
     </ClCompile>
     <ClCompile Include="..\xrRender\light_vis.cpp">
       <Filter>Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="FSR3Wrapper.cpp">
+      <Filter>SSFX</Filter>
+    </ClCompile>
+    <ClCompile Include="NGXWrapper.cpp">
+      <Filter>SSFX</Filter>
+    </ClCompile>
+    <ClCompile Include="r4_rendertarget_phase_ssfx.cpp">
+      <Filter>SSFX</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

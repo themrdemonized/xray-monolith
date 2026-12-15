@@ -265,6 +265,10 @@ namespace R_dsgraph
 		mapDSGraphItems<float, false> mapScopeHUD;
 		mapDSGraphItems<float, false> mapScopeCamAttached;
 		mapDSGraphItems<float, false> mapScopeCamAttachedSorted;
+
+        mapDSGraphItems<float, false> mapScopeHUDFix;
+        mapDSGraphItems<float, false> HUDMask;
+        mapDSGraphItems<float, false> afterUpscaling;
 #endif
 		template<bool free = true>
 		IC void clear_graph(RenderQueueArray& queue, u32 _priority)
@@ -352,6 +356,10 @@ namespace R_dsgraph
 				mapScopeCamAttachedSorted.clear_and_free();
 				mapScopeHUD.clear_and_free();
 				mapScopeHUDSorted.clear_and_free();
+
+                mapScopeHUDFix.clear_and_free();
+                HUDMask.clear_and_free();
+                afterUpscaling.clear_and_free();
 #endif
 			}
 			else
@@ -380,6 +388,10 @@ namespace R_dsgraph
 				mapScopeCamAttachedSorted.clear();
 				mapScopeHUD.clear();
 				mapScopeHUDSorted.clear();
+
+                mapScopeHUDFix.clear();
+                HUDMask.clear();
+                afterUpscaling.clear();
 #endif
 			}
 		}

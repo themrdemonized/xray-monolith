@@ -908,13 +908,19 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
     {
         IRenderVisual* pVisual = m_model->dcast_RenderVisual();
         if (pVisual)
+        {
             pVisual->MarkIgnoreOptimization(TRUE);
+            pVisual->setashand();
+        }
     }
     if (m_model_2)
     {
         IRenderVisual* pVisual = m_model_2->dcast_RenderVisual();
         if (pVisual)
+        {
             pVisual->MarkIgnoreOptimization(TRUE);
+            pVisual->setashand();
+        }
     }
 
 	bool b_reload = (m_attached_items[0] != nullptr || m_attached_items[1] != nullptr);

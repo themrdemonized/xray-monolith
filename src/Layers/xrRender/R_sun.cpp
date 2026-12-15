@@ -89,6 +89,13 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	Fvector3& cull_COP = cascade.cull_COP;
 	Fmatrix& cull_xform = cascade.cull_xform;
 
+    float smapsize = float(o.smapsize);
+
+#if defined(USE_DX11)
+    if (RImplementation.o.ssfx_core)
+        smapsize = Target->rt_sun_smap_depth[cascade_ind]->dwWidth;
+#endif
+
 	{
 		PROF_EVENT("Render Cascade: Prepass", PROF_CAT(Rendering));
 
@@ -172,7 +179,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 																map_size * 0.5f, 0.1, dist + map_size);
 
 			// build viewport xform
-			float view_dim = float(o.smapsize);
+            float view_dim = smapsize;
 			Fmatrix m_viewport = {
 				view_dim / 2.f, 0.0f, 0.0f, 0.0f,
 				0.0f, -view_dim / 2.f, 0.0f, 0.0f,
@@ -272,7 +279,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 			cascade.xform = cull_xform;
 
-			s32 limit = o.smapsize - 1;
+			s32 limit = smapsize - 1;
 			fuckingsun->X.D.minX = 0;
 			fuckingsun->X.D.maxX = limit;
 			fuckingsun->X.D.minY = 0;
@@ -283,59 +290,83 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 		}
 	}
 
-	// Begin SMAP-render
+#if defined(USE_DX11)
+    bool RenderSMAP = true;
+
+    if (RImplementation.o.ssfx_core)
     {
-        PROF_EVENT("Render Cascade: SMAP traverse", PROF_CAT(Rendering));
-        phase = PHASE_SMAP;
-        cascade.GMCascade.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
-        cascade.GMCascade.r_dsgraph_capture(false, true);
+        if (Device.dwFrame <= m_sun_frame[cascade_ind])
+            RenderSMAP = false;
+        else
+        {
+            m_sun_frame[cascade_ind] = Device.dwFrame + ps_ssfx_sun_delay[cascade_ind];
+            m_sun_savematrix[cascade_ind] = cull_xform;
+        }
+        fuckingsun->X.D.combine = m_sun_savematrix[cascade_ind];
     }
 
-    // Finalize & Cleanup
+    if (RenderSMAP)
     {
-        PROF_EVENT("Render Cascade: SMAP Finalize", PROF_CAT(Rendering));
-
-        fuckingsun->X.D.combine = cull_xform;
-
-        // Render shadow-map
-        //. !!! We should clip based on shrinked frustum (again)
+#endif
+	    // Begin SMAP-render
         {
-            bool bDeffered_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[0][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[0][0].size();
-            bool bForward_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[1][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[1][0].size() || cascade.GMCascade.RGraph.mapStaticSorted.Sorted.size() || cascade.GMCascade.RGraph.mapDynamicSorted.Sorted.size();
-            if (bDeffered_Shadows || bForward_Shadows)
-            {
-#if defined(USE_DX10) || defined(USE_DX11)
-                PIX_EVENT(SE_SUN_SMAP);
-#endif
-                Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
-                RCache.set_xform_world(Fidentity);
-                RCache.set_xform_view(Fidentity);
-                RCache.set_xform_project(fuckingsun->X.D.combine);
-                cascade.GMCascade.r_dsgraph_render_graph(0);
-
-                if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
-                {
-#if defined(USE_DX10) || defined(USE_DX11)
-                    PIX_EVENT(SE_SUN_SMAP_GRASS);
-#endif
-                    Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-                    Details->Render();
-                }
-
-                fuckingsun->X.D.transluent = FALSE;
-                if (bForward_Shadows)
-                {
-                    fuckingsun->X.D.transluent = TRUE;
-                    Target->phase_smap_direct_tsh(fuckingsun, SE_SUN_FAR);
-                    cascade.GMCascade.r_dsgraph_render_graph(1);			// normal level, secondary priority
-                    cascade.GMCascade.r_dsgraph_render_sorted();			// strict-sorted geoms
-                }
-            }
+            PROF_EVENT("Render Cascade: SMAP traverse", PROF_CAT(Rendering));
+            phase = PHASE_SMAP;
+            cascade.GMCascade.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
+            cascade.GMCascade.r_dsgraph_capture(false, true);
         }
 
-        // End SMAP-render
-    }	
+        // Finalize & Cleanup
+        {
+            PROF_EVENT("Render Cascade: SMAP Finalize", PROF_CAT(Rendering));
 
+            fuckingsun->X.D.combine = cull_xform;
+
+            // Render shadow-map
+            //. !!! We should clip based on shrinked frustum (again)
+            {
+                bool bDeffered_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[0][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[0][0].size();
+                bool bForward_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[1][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[1][0].size() || cascade.GMCascade.RGraph.mapStaticSorted.Sorted.size() || cascade.GMCascade.RGraph.mapDynamicSorted.Sorted.size();
+                if (bDeffered_Shadows || bForward_Shadows)
+                {
+    #if defined(USE_DX10) || defined(USE_DX11)
+                    PIX_EVENT(SE_SUN_SMAP);
+    #endif
+    #if defined(USE_DX11)
+                    Target->phase_smap_direct(fuckingsun, RImplementation.o.ssfx_core ? cascade_ind : SE_SUN_FAR);
+    #else
+                    Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
+    #endif
+                    RCache.set_xform_world(Fidentity);
+                    RCache.set_xform_view(Fidentity);
+                    RCache.set_xform_project(fuckingsun->X.D.combine);
+                    cascade.GMCascade.r_dsgraph_render_graph(0);
+
+                    if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
+                    {
+    #if defined(USE_DX10) || defined(USE_DX11)
+                        PIX_EVENT(SE_SUN_SMAP_GRASS);
+    #endif
+                        Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+                        Details->Render();
+                    }
+
+                    fuckingsun->X.D.transluent = FALSE;
+                    if (bForward_Shadows)
+                    {
+                        fuckingsun->X.D.transluent = TRUE;
+                        Target->phase_smap_direct_tsh(fuckingsun, SE_SUN_FAR);
+                        cascade.GMCascade.r_dsgraph_render_graph(1);			// normal level, secondary priority
+                        cascade.GMCascade.r_dsgraph_render_sorted();			// strict-sorted geoms
+                    }
+                }
+            }
+
+            // End SMAP-render
+        }	
+#if defined(USE_DX11)
+    }
+#endif
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate", PROF_CAT(Rendering));
 	Target->phase_accumulator();

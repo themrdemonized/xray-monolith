@@ -95,7 +95,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
         return;
 
     std::sort(graph.begin(), graph.end());
-
+    
 	for (auto& item : graph)
 	{
 		dxRender_Visual* V = item.pVisual;
@@ -346,6 +346,57 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shad
 	r_dsgraph_render_graph_sorted(RGraph.mapScopeCamAttachedSorted, true);
 	RImplementation.rmNormal();
 }
+
+void CDSGraphManager::r_dsgraph_render_ScopeSorted_fix(int phase)  //  Redotix99: for 3D Shader Based Scopes 	
+{
+    // Change projection
+    CHudInitializer initializer(true);
+
+    // Rendering
+    RImplementation.rmNear();
+
+
+    //r_dsgraph_render_graph_sorted(RGraph.mapScopeHUDSorted, false);
+    if (RGraph.mapScopeHUDFix.empty())
+        return;
+
+    std::sort(RGraph.mapScopeHUDFix.begin(), RGraph.mapScopeHUDFix.end());
+
+    for (auto& item : RGraph.mapScopeHUDFix)
+    {
+        dxRender_Visual* V = item.pVisual;
+        VERIFY(V);
+
+        Fvector3 center_pos = { 0, 0, 0 };
+        float scale = 1;
+
+        if (phase == 0)
+        {
+            RCache.set_Shader(RImplementation.Target->s_ssfx_3dss_mask);
+        }
+        else
+        {
+            RCache.set_Shader(RImplementation.Target->s_ssfx_3dss_edge);
+            V->vis.box.getcenter(center_pos);
+            scale = 1.1;
+        }
+
+        RCache.set_c("m_center", center_pos.x, center_pos.y, center_pos.z, scale);
+
+        RCache.set_xform_world(*item.pMatrix);
+        RImplementation.apply_object(item.pObject);
+        RImplementation.apply_lmaterial();
+
+        V->Render(calcLOD(item.ssa, V->vis.sphere.R));
+    }
+
+    
+
+    RCache.set_xform_world(Fidentity);
+
+
+    RImplementation.rmNormal();
+}
 #endif
 
 void CDSGraphManager::r_dsgraph_render_sorted_hud()
@@ -416,6 +467,10 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 void CDSGraphManager::r_dsgraph_render_water()
 {
 	PROF_EVENT("r_dsgraph_render_water_ssr", PROF_CAT(Rendering));
+
+    if (RGraph.mapWater.empty())
+        return;
+
     std::sort(RGraph.mapWater.begin(), RGraph.mapWater.end());
     for (auto& N : RGraph.mapWater)
 	{
@@ -423,10 +478,13 @@ void CDSGraphManager::r_dsgraph_render_water()
 		VERIFY(V);
 
 #ifdef USE_DX11
-		if (RImplementation.o.ssfx_water)
-		{
-			RCache.set_Shader(RImplementation.Target->s_ssfx_water);
-		}
+        if (RImplementation.o.ssfx_water || RImplementation.o.ssfx_ice)
+        {
+            if (!RImplementation.o.ssfx_ice)
+                RCache.set_Shader(RImplementation.Target->s_ssfx_water);
+            else
+                RCache.set_Shader(RImplementation.Target->s_ssfx_ice);
+        }
 #endif
 
 		RCache.set_xform_world(*N.pMatrix);
@@ -441,6 +499,84 @@ void CDSGraphManager::r_dsgraph_render_water()
 		V->Render(calcLOD(N.ssa, V->vis.sphere.R));
 	}
 	RGraph.mapWater.clear();
+}
+
+
+void CDSGraphManager::r_dsgraph_render_hudfull()
+{
+#ifdef USE_DX11
+
+    PROF_EVENT("r_dsgraph_render_hud_fullres");
+
+    CHudInitializer initializer(true);
+
+    RImplementation.rmNear();
+
+    if (RGraph.HUDMask.empty())
+        return;
+
+    std::sort(RGraph.HUDMask.begin(), RGraph.HUDMask.end());
+
+    for (auto& item : RGraph.HUDMask)
+    {
+        dxRender_Visual* V = item.pVisual;
+        VERIFY(V && V->shader._get());
+      
+        if (V->shader->E[0]._get()->flags.iScopeLense == 1)
+            continue;      
+
+        RCache.set_Element(item.pSE);
+
+        // We don't want jitter here
+        RCache.set_c("ssfx_jitter", 0, 0, 0, 0);
+
+        RCache.set_xform_world(*item.pMatrix);
+
+        V->Render(calcLOD(item.ssa, V->vis.sphere.R));
+
+    }
+    RGraph.HUDMask.clear();
+
+    RImplementation.rmNormal();
+
+#endif
+}
+
+void CDSGraphManager::r_dsgraph_render_afterupscaling()
+{
+#ifdef USE_DX11
+
+    PROF_EVENT("r_dsgraph_render_afterupscaling");
+
+    CHudInitializer initializer(true);
+
+    RImplementation.rmNear();
+
+    if (RGraph.afterUpscaling.empty())
+        return;
+
+    std::sort(RGraph.afterUpscaling.begin(), RGraph.afterUpscaling.end());
+
+    for (auto& item : RGraph.afterUpscaling)
+    {
+        dxRender_Visual* V = item.pVisual;
+        VERIFY(V && V->shader._get());
+
+        RCache.set_Element(item.pSE);
+
+        // We don't want jitter here
+        RCache.set_c("ssfx_jitter", 0, 0, 0, 0);
+
+        RCache.set_xform_world(*item.pMatrix);
+
+        V->Render(calcLOD(item.ssa, V->vis.sphere.R));
+
+    }
+    RGraph.afterUpscaling.clear();
+
+    RImplementation.rmNormal();
+
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////
