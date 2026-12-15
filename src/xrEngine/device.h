@@ -15,6 +15,8 @@
 //#include "shader.h"
 //#include "R_Backend.h"
 
+#include "../3rd party/streamline-sdk-v2.11.1/include/sl_helpers.h"
+
 #include "../build_config_defines.h"
 
 #define VIEWPORT_NEAR  Device.ViewportNear //0.2f
@@ -59,6 +61,23 @@ public:
 	u32 clientWidth;
 	u32 clientHeight;
 
+    u32 Target_Width;
+    u32 Target_Height;
+    u32 Real_Width;
+    u32 Real_Height;
+
+    float Current_RenderScale = 1.0f;
+
+    typedef enum Upscalers
+    {
+        NONE = 0,
+        FSR = 1,
+        DLSS = 2,
+    };
+
+    sl::FrameToken* PCL_currentFrame{ 0 };
+    bool slDoPCL = false;
+
 	u32 dwPrecacheFrame;
 	BOOL b_is_Ready;
 	BOOL b_is_Active;
@@ -73,6 +92,8 @@ public:
 	u32 dwTimeDelta;
 	u32 dwTimeGlobal;
 	u32 dwTimeContinual;
+
+    Fvector2 HaltonJittering[72];
 
 	Fvector vCameraPosition;
 	Fvector vCameraDirection;
@@ -522,6 +543,72 @@ public:
 		mFullTransform.transform(v_res2, Fvector(C).mad(vCameraRight, R));
 		return v_res1.sub(v_res2).magnitude();
 	}
+
+    IC void Device_CalcUpscaling()
+    {
+        extern u32 ps_r_upscaler_qual_token;
+        extern int ps_ssfx_upscaler;
+
+#if RENDER == R_R4
+        extern u32 ps_r3_msaa;
+        if (ps_r3_msaa > 0)
+        {
+            Msg("! UPSCALING ERROR : MSAA is enabled.");
+            ps_ssfx_upscaler = 0;
+        }
+#else
+        return;
+#endif
+
+        /*
+            1.0f,	// DLAA/NativeAA
+            0.77f,	// Ultra Quality
+            0.666f, // Quality
+            0.58f,	// Balanced
+            0.5f,	// Performance
+            0.33f	// Ultra Performance
+        */
+
+        if (ps_ssfx_upscaler == 0)
+        {
+            Real_Width = Target_Width;
+            Real_Height = Target_Height;
+
+            Msg("- UPSCALING : Resolution [ %ix%i ] -> [ %ix%i ]", Target_Width, Target_Height, Real_Width, Real_Height);
+        }
+        else
+        {
+            float render_scale = 1.0f;
+
+            switch (ps_r_upscaler_qual_token)
+            {
+                //case 1:
+                    //render_scale = 0.77f;
+                    //break;
+            case 2: // Quality
+                render_scale = 0.666f;
+                break;
+            case 3: // Balanced
+                render_scale = 0.58f;
+                break;
+            case 4: // Performance
+                render_scale = 0.5f;
+                break;
+            case 5: // Ultra Performance
+                render_scale = 0.33f;
+                break;
+            default: // DLAA/NativeAA
+                render_scale = 1.0f;
+            }
+
+            Real_Width = Target_Width * render_scale;
+            Real_Height = Target_Height * render_scale;
+
+            Current_RenderScale = render_scale;
+
+            Msg("- UPSCALING : Resolution [ %ix%i ] -> [ %ix%i ]", Target_Width, Target_Height, Real_Width, Real_Height);
+        }
+    }
 
 public:
 	void xr_stdcall on_idle();
