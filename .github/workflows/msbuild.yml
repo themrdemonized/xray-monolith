@@ -195,6 +195,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         ref: ${{ needs.prepare.outputs.ref }}
+        lfs: true
         persist-credentials: false
       
     - name: Init submodules
@@ -298,6 +299,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         ref: ${{ needs.prepare.outputs.base == 'all-in-one-vs2022-wpo' && 'all-in-one-vs2022-wpo-mt' || needs.prepare.outputs.ref }}
+        lfs: true
         persist-credentials: false
 
     - name: Init submodules
