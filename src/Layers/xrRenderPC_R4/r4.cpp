@@ -203,6 +203,8 @@ void CRender::create()
 {
 	if (TextureBudget::Enabled())
 		TextureBudget::LogStats(0);
+	if (Core.ParamsData.test(ECoreParams::r4_stream_sky))
+		Msg("* [R4] Sky streaming enabled");
 
 	Device.seqFrame.Add(this,REG_PRIORITY_HIGH + 0x12345678);
 

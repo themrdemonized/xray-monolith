@@ -103,6 +103,7 @@ enum class ECoreParams : u8
     volumetric4,
 
 	r4_texture_budget,
+	r4_stream_sky,
 };
 
 namespace xrParams {

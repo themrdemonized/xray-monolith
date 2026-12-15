@@ -18,6 +18,9 @@ class dx10ConstantBuffer;
 class ECORE_API CResourceManager
 {
 private:
+#if defined(USE_DX10) || defined(USE_DX11)
+	CTexture* CreateTextureImpl(LPCSTR name, ref_texture* immediate);
+#endif
 	struct str_pred
 	{
 		IC bool operator()(LPCSTR x, LPCSTR y) const
@@ -124,6 +127,9 @@ public:
 
 	// Low level resource creation
 	CTexture* _CreateTexture(LPCSTR Name);
+#ifdef USE_DX11
+	ref_texture AcquireSky(LPCSTR name);
+#endif
 	CTexture* _FindTexture(LPCSTR Name);
 	void _DeleteTexture(const CTexture* T);
 

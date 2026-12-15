@@ -686,7 +686,29 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 
 //--------------------------------------------------------------------------------------------------------------
 xr_task_group textures_load_tasks;
-CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
+CTexture* CResourceManager::_CreateTexture(LPCSTR name)
+{
+	return CreateTextureImpl(name, nullptr);
+}
+
+#ifdef USE_DX11
+ref_texture CResourceManager::AcquireSky(LPCSTR name)
+{
+	ref_texture sky;
+	CreateTextureImpl(name, &sky);
+	if (sky && Device.b_is_Ready && !sky->flags.bLoaded)
+	{
+		// OnFrame needs a surface this frame. Wait outside creationGuard and
+		// keep a reference until the worker has finished with the cube.
+		xr_task_group batch;
+		batch.run([sky]() { sky->Load(); });
+		batch.wait();
+	}
+	return sky;
+}
+#endif
+
+CTexture* CResourceManager::CreateTextureImpl(LPCSTR _Name, ref_texture* immediate)
 {
 	PROF_EVENT("_CreateTexture", PROF_CAT(Streaming));
 	// DBG_VerifyTextures	();
@@ -705,6 +727,11 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 #ifdef USE_DX11
 		I->second->cold = false;
 #endif
+		if (immediate)
+		{
+			I->second->bNoEvict = true;
+			immediate->_set(I->second);
+		}
 		return I->second;
 	}
 	else
@@ -713,6 +740,12 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
+		if (immediate)
+		{
+			T->bNoEvict = true;
+			immediate->_set(T);
+			return T;
+		}
 		if (Device.b_is_Ready)
 		{
 			static DWORD this_thread_id = 0;
