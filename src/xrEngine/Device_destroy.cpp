@@ -6,6 +6,9 @@
 #include "xr_IOConsole.h"
 #include "MonitorList.h"
 
+#include "../Layers/xrRenderPC_R4/NGXWrapper.h"
+#include "../Layers/xrRenderPC_R4/FSR3Wrapper.h"
+
 void CRenderDevice::_Destroy(BOOL bKeepTextures)
 {
 	DU->OnDeviceDestroy();
@@ -25,6 +28,8 @@ void CRenderDevice::_Destroy(BOOL bKeepTextures)
 void CRenderDevice::Destroy(void)
 {
 	if (!b_is_Ready) return;
+
+    g_SLWrapper.SL_Shutdown();
 
 	Log("Destroying Direct3D...");
 
@@ -76,6 +81,8 @@ void CRenderDevice::Reset(bool precache)
 
 	m_imgui.OnDeviceResetBegin();
 
+    Device_CalcUpscaling();
+
 	u32 dwWidth_before = dwWidth;
 	u32 dwHeight_before = dwHeight;
 
@@ -125,6 +132,9 @@ void CRenderDevice::Reset(bool precache)
 
 	m_imgui.OnDeviceResetEnd();
 	use_reshade = init_reshade();
+
+    g_SLWrapper.Update_DLSSOptions();
+    g_FSR3Wrapper.InitFSR3();
 }
 
 bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)

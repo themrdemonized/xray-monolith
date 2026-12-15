@@ -174,7 +174,7 @@ void CResourceManager::_DeletePass(const SPass* P)
 
 //--------------------------------------------------------------------------------------------------------------
 SVS* CResourceManager::_CreateVS(LPCSTR _name)
-{
+{  
 	PROF_EVENT("CResourceManager::_CreateVS", PROF_CAT(Streaming));
 	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
 	xrCriticalSectionGuard compile_guard(compileGuard);

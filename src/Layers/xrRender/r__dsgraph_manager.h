@@ -152,10 +152,13 @@ public:
 	// Anomaly
 #if defined(USE_DX11)
 	void r_dsgraph_render_ScopeSorted();
+	void r_dsgraph_render_ScopeSorted_fix(int phase);
 #endif
 	void r_dsgraph_render_cam_ui();
 	void r_dsgraph_render_water_ssr();
 	void r_dsgraph_render_water();
+    void r_dsgraph_render_hudfull();
+    void r_dsgraph_render_afterupscaling();
 
 	void r_dsgraph_capture(bool lights = false, bool dynamic = false, CObject* O = nullptr);
 	void r_dsgraph_capture_lights();

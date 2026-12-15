@@ -145,7 +145,7 @@ public:
 	DWORD dummy0; //	Padding to avoid warning	
 	DWORD dummy1; //	Padding to avoid warning	
 	DWORD dummy2; //	Padding to avoid warning	
-#endif
+#endif    
 private:
 	// Render-targets
 	ID3DRenderTargetView* pRT[4];
@@ -249,7 +249,7 @@ public:
 		u32 xforms;
 		u32 target_rt;
 		u32 target_zb;
-
+        
 		R_statistics r;
 	} stat;
 
