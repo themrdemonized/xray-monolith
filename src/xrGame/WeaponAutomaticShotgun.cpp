@@ -49,6 +49,32 @@ void CWeaponAutomaticShotgun::Load(LPCSTR section)
 
 bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
 {
+	if (g_shotgun_finish_shell_on_cancel && m_bTriStateReload && GetState() == eReload)
+	{
+		if (cmd == kWPN_FIRE && (flags & CMD_START))
+		{
+			if (m_sub_state == eSubstateReloadInProcessEmptyEnd)
+			{
+				// The close animation is already playing.
+				m_sub_state = eSubstateReloadEnd;
+				return true;
+			}
+
+			if (m_sub_state == eSubstateReloadBegin)
+				ClickInterruptFlag = true;
+
+			if (m_sub_state == eSubstateReloadInProcess)
+			{
+				ClickInterruptFlag = true;
+				return true;
+			}
+
+			if (fShotTimeCounter > 0.f)
+				return true;
+		}
+		return inherited::Action(cmd, flags);
+	}
+
     if (cmd == kWPN_FIRE && flags & CMD_START && GetState() == eReload) // ver
     {
         ClickInterruptFlag = true; // ver
@@ -77,10 +103,15 @@ void CWeaponAutomaticShotgun::OnAnimationEnd(u32 state)
 	if (!m_bTriStateReload || state != eReload)
 		return inherited::OnAnimationEnd(state);
 
-    if (ClickInterruptFlag && MotionMarked)
-    {
-        m_sub_state = eSubstateReloadEnd;
-    }
+	if (ClickInterruptFlag && MotionMarked && (!g_shotgun_finish_shell_on_cancel || m_sub_state == eSubstateReloadBegin))
+	{
+		m_sub_state = eSubstateReloadEnd;
+		if (g_shotgun_finish_shell_on_cancel)
+		{
+			SwitchState(eReload);
+			return;
+		}
+	}
 
 	switch (m_sub_state)
 	{
@@ -93,7 +124,7 @@ void CWeaponAutomaticShotgun::OnAnimationEnd(u32 state)
 
 	case eSubstateReloadInProcess:
 		{
-			if (0 != AddCartridge(1))
+			if (0 != AddCartridge(1) || (g_shotgun_finish_shell_on_cancel && ClickInterruptFlag))
 			{
 				m_sub_state = eSubstateReloadEnd;
                 MotionMarked = false; // ver
@@ -231,7 +262,9 @@ void CWeaponAutomaticShotgun::PlayAnimOpenWeapon()
 {
 	VERIFY(GetState()==eReload);
 
-    ClickInterruptFlag = false; // ver
+	ClickInterruptFlag = false;
+	if (g_shotgun_finish_shell_on_cancel)
+		MotionMarked = false;
 
 	PlayHUDMotion("anm_open", TRUE, this, GetState(), 1.f, 0.f, false);
 }
