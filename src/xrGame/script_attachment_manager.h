@@ -314,6 +314,13 @@ public:
 	u32 PlayMotionCB(LPCSTR name, bool mixin, float speed, LPCSTR motion_end_cb);
 	u32 PlayMotion(LPCSTR name, bool mixin = true, float speed = 1.f);
 	u32 motion_length(const MotionID& M, const CMotionDef*& md, float speed);
+    // additive animations
+    ::luabind::object PlayMotion_Add(LPCSTR name, bool bMixIn, float speed);
+    void ClearSpecificAddBlends(::luabind::object table = ::luabind::newtable(ai().script_engine().lua()));
+    void ClearAddBlends();
+    u16 GetMotionFlag(const shared_str &anm_name_b);
+    bool SetMotionFlag(const shared_str &anm_name_b, u16 fl, bool Override);
+
 	LPCSTR CurrentMotion() { return m_current_motion.size() ? m_current_motion.c_str() : nullptr; }
 	const CMotionDef* CurrentMotionDef() { return m_current_motion_def; }
 
