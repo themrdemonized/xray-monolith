@@ -181,6 +181,7 @@ void CBlender_ssfx_bloom_build::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_screen_space", "ssfx_bloom_combine", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("s_bloom", r2_RT_ssfx_bloom_tmp2);
+		C.r_dx10Texture("s_ssfx_bloom", r2_RT_ssfx_bloom_tmp2);
 		C.r_dx10Texture("s_emissive", r2_RT_ssfx_bloom_emissive);
 
 		C.r_dx10Texture("s_ssfx_lensdirt", "fx\\lens_dirt");
