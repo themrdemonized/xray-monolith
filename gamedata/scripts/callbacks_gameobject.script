@@ -216,6 +216,13 @@ _G.CActorHudOnHandsChanged = function(new_section, old_section)
 	SendScriptCallback("actor_hud_on_hands_changed", new_section, old_section)
 end
 
+-- Hud Item Model Load callback
+-- fires when a hud item loads its model
+AddScriptCallback("on_hud_item_model_load")
+_G.CHudItem_on_hud_model_load = function(obj)
+	SendScriptCallback("on_hud_item_model_load", obj)
+end
+
 -- Mouse callbacks
 -- Scroll wheel callback, sends mouse wheel direction as a number
 -- 1 is up, 0 is down

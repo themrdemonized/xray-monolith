@@ -3083,6 +3083,42 @@ void set_hand_motion_marks(LPCSTR name, ::luabind::object table)
 	}
 }
 
+// verdatim: getter and setter for motion flags of hands
+u16 get_hand_motion_flags(LPCSTR name)
+{
+
+    MotionID mid = g_player_hud->m_model->ID_Cycle_Safe(name);
+
+    if (!mid)
+    {
+        Msg("[get_hand_motion_flags] animation %s does not exist!", name);
+        return 65535;
+    }
+
+    CMotionDef *md = g_player_hud->m_model->LL_GetMotionDef(mid);
+
+    u16 fl = md->flags;
+    return fl;
+}
+
+BOOL set_hand_motion_flags(LPCSTR name, u16 flags, BOOL Override)
+{
+    MotionID mid = g_player_hud->m_model->ID_Cycle_Safe(name);
+
+    if (!mid)
+    {
+        Msg("[get_hand_motion_flags] animation %s does not exist!", name);
+        return FALSE;
+    }
+
+    CMotionDef *md = g_player_hud->m_model->LL_GetMotionDef(mid);
+    if (Override)
+        md->flags = flags;
+    else
+        md->flags |= flags;
+    return TRUE;
+}
+
 void set_part_cycle_time(u8 part, float time, float set_time)
 {
 	g_player_hud->set_part_cycle_time(part, time, set_time);
@@ -3615,6 +3651,8 @@ void CLevel::script_register(lua_State* L)
 		def("list_hand_motions", list_hand_motions),
 		def("get_hand_motion_marks", get_hand_motion_marks),
 		def("set_hand_motion_marks", set_hand_motion_marks),
+        def("get_hand_motion_flags", get_hand_motion_flags),
+        def("set_hand_motion_flags", set_hand_motion_flags),
 		def("set_part_cycle_time", set_part_cycle_time),
 		def("play_hud_motion", PlayHudMotion),
 		def("set_hud_motion_freelook", SetHudMotionFreelook),

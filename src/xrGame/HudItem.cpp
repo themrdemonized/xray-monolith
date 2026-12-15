@@ -802,6 +802,75 @@ bool CHudItem::PlayHUDMotion_noCB(const shared_str& motion_name, BOOL bMixIn, fl
 	return g_player_hud->motion_is_stop_at_end(motion_name, HudSection());
 }
 
+// additive animations
+::luabind::object CHudItem::PlayHUDMotion_Additive(shared_str M, BOOL bMixIn, CHudItem *W, u32 state, float speed, float end, bool bMixIn2, u16 mode)
+{
+    anim_play_returns returns;
+    // 1 is both, 2 is item only, 3 is hands only
+    returns.mode = mode;
+
+    if (IsAttachedToHUD())
+    {
+        HudItemData()->add_anim_play(M, bMixIn, m_current_motion_def, m_started_rnd_anim_idx, speed, bMixIn2, &returns);
+    }
+    else
+    {
+        m_started_rnd_anim_idx = 0;
+    }
+    // from script_game_object.cpp line 1395, thanks lucy
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+
+    table["anim_time_hands"] = returns.anim_time_hands;
+    table["anim_time_item"] = returns.anim_time_item;
+    table["mode"] = mode;
+
+    for (int i = 0; i < returns.m_model_blend_id.size(); i++)
+    {
+        table["m_model_ID_" + std::to_string(i)] = returns.m_model_blend_id[i];
+    }
+    for (int i = 0; i < returns.m_model_2_blend_id.size(); i++)
+    {
+        table["m_model_2_ID_" + std::to_string(i)] = returns.m_model_2_blend_id[i];
+    }
+
+    for (int i = 0; i < returns.Item_BlendID.size(); i++)
+    {
+        table["item_model_ID_" + std::to_string(i)] = returns.Item_BlendID[i];
+    }
+
+    return table;
+}
+
+void CHudItem::ClearAllAddBlends()
+{
+    HudItemData()->ClearAddBlends();
+
+    return;
+}
+
+void CHudItem::StopHUDMotion_Additive(anim_play_returns *returns)
+{
+    HudItemData()->ClearAddBlends(returns);
+}
+
+
+bool CHudItem::load_one_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim)
+{
+    if (HudItemData()->load_single_motion(sect_name, alias, hand_anim, item_anim))
+        return TRUE;
+    return FALSE;
+}
+
+u16 CHudItem::get_motion_flag(shared_str M)
+{
+    return HudItemData()->get_motion_flag(M);
+}
+
+bool CHudItem::set_motion_flag(shared_str M, u16 fl, BOOL Override)
+{
+    return HudItemData()->set_motion_flag(M, fl, Override);
+}
+
 void CHudItem::StopCurrentAnimWithoutCallback()
 {
 	m_fPreviousMotionTime = 0.f;
@@ -961,6 +1030,17 @@ attachable_hud_item* CHudItem::HudItemData()
 		m_attachable = xr_new<attachable_hud_item>(g_player_hud);
 		m_attachable->m_parent_hud_item = this;
 		m_attachable->load(hud_sect);
+<<<<<<< HEAD
+=======
+		on_hud_item_data_loaded();
+
+        // callback on loading hud_model
+        ::luabind::functor<void> funct;
+        if (ai().script_engine().functor("_G.CHudItem_on_hud_model_load", funct))
+        {
+            funct(this);
+        }
+>>>>>>> 618c2464 (Additive Animations (with bug fixes))
 	}
 
 	return m_attachable;
