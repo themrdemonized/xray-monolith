@@ -38,6 +38,7 @@ struct InstanceData
 	float scale;
 	Fvector pos;
 	float hemi;
+    Fvector4 exdata;
 };
 #ifndef USE_DX11
 short QC(float v);
@@ -367,13 +368,14 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                 if (scale <= 0 || Instance.alpha <= 0)
                     break;*/
 
-                if (c_ExData)
-                    c_ExData[instanceCount].set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);
+                /* if (c_ExData)
+                    c_ExData[instanceCount].set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);*/
 
                 c_storage[instanceCount].hpb = Instance.hpb;
                 c_storage[instanceCount].scale = Instance.scale_calculated;
                 c_storage[instanceCount].pos = Instance.pos;
                 c_storage[instanceCount].hemi = Instance.c_hemi;
+                c_storage[instanceCount].exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, 1);
 
                 //Increment
                 instanceCount++;
