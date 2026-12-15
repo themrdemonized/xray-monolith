@@ -13,9 +13,11 @@ protected:
 	CUIWindow* m_UIWindow;
 	ref_sound m_global_sound;
 	xr_deque<CUISequenceItem*> m_sequencer_items;
+	u32 m_replay_id; // id of the latest held-key replay, see ReplayInterrupted()
 
 	bool GrabInput();
 	IInputReceiver* ForwardTarget();
+	bool ReplayInterrupted(u32 replay_id);
 	CUISequenceItem* GetNextItem();
 	shared_str m_start_lua_function;
 	shared_str m_stop_lua_function;

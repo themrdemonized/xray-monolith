@@ -96,6 +96,7 @@ bool CUISequenceItem::Stop(bool bForce)
 CUISequencer::CUISequencer()
 {
 	m_flags.zero();
+	m_replay_id = 0;
 }
 
 extern BOOL g_bootComplete;
@@ -487,12 +488,29 @@ static bool IsReplayedHeldAction(EGameActions action)
 	}
 }
 
+// Checked before each replayed press: the scripts the previous press ran may have moved input away from
+// the sequencer (IR_OnActivate replays the held keys when it gets the top back) or started a newer replay
+// that already sent them (e.g. by showing then hiding the console).
+bool CUISequencer::ReplayInterrupted(u32 replay_id)
+{
+	return pInput->CurrentIR() != this || m_replay_id != replay_id;
+}
+
 void CUISequencer::IR_OnActivate()
 {
 	if (!pInput) return;
+
+	const u32 replay_id = ++m_replay_id;
 	for (int i = 0; i < CInput::COUNT_KB_BUTTONS; i++)
-		if (IR_GetKeyState(i) && IsReplayedHeldAction(get_binded_action(i)))
-			IR_OnKeyboardPress(i);
+	{
+		if (!IR_GetKeyState(i) || !IsReplayedHeldAction(get_binded_action(i)))
+			continue;
+
+		if (ReplayInterrupted(replay_id))
+			return;
+
+		IR_OnKeyboardPress(i);
+	}
 }
 
 // When the receiver input was forwarded to leaves the stack from under the sequencer, nothing activates
@@ -502,6 +520,7 @@ void CUISequencer::IR_OnReleasedBelow(IInputReceiver* p)
 	if (m_flags.test(etsStarted) && p == g_tutorial2)
 		return; // it was already skipped: the forward target does not change
 
+	const u32 replay_id = ++m_replay_id;
 	for (int i = 0; i < CInput::COUNT_KB_BUTTONS; i++)
 	{
 		if (!IR_GetKeyState(i) || !IsReplayedHeldAction(get_binded_action(i)))
@@ -510,9 +529,8 @@ void CUISequencer::IR_OnReleasedBelow(IInputReceiver* p)
 		if (m_sequencer_items.size() && !m_sequencer_items.front()->AllowKey(i))
 			continue;
 
-		// Checked before each forward: a replayed press can move input elsewhere, e.g. a key hook starting a tutorial
-		if (pInput->CurrentIR() != this)
-			return; // if the sequencer gets the top back, IR_OnActivate replays them
+		if (ReplayInterrupted(replay_id))
+			return;
 
 		if (IInputReceiver* ir = ForwardTarget())
 			ir->IR_OnKeyboardPress(i);
