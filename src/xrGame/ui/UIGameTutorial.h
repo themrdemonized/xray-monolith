@@ -60,6 +60,7 @@ public:
 		etsPlayEachItem = (1 << 4),
 		etsActive = (1 << 5),
 		etsOverMainMenu = (1 << 6),
+		etsStarted = (1 << 7), // Start() has returned
 	};
 
 	Flags32 m_flags;

@@ -198,6 +198,8 @@ void CUISequencer::Start(LPCSTR tutor_name)
 
 	if (m_start_lua_function.size())
 		CallFunction(m_start_lua_function);
+
+	m_flags.set(etsStarted, TRUE);
 }
 
 CUISequenceItem* CUISequencer::GetNextItem()
@@ -362,8 +364,9 @@ IInputReceiver* CUISequencer::ForwardTarget()
 	IInputReceiver* ir = pInput->ReceiverBelow(this);
 
 	// start_tutorial() keeps the tutorial it replaced in g_tutorial2 until the next frame: skip it,
-	// but only once Start() is done. Keys replayed by IR_Capture() still go through it, as they always did.
-	if (IsActive() && g_tutorial2 && ir == g_tutorial2)
+	// but only once Start() has returned, as start_tutorial() always did. Until then (capture replay,
+	// focus changes from the start script), input still goes through it.
+	if (m_flags.test(etsStarted) && g_tutorial2 && ir == g_tutorial2)
 		ir = pInput->ReceiverBelow(ir);
 
 	return ir;
