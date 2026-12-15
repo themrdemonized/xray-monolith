@@ -1031,12 +1031,6 @@ attachable_hud_item* CHudItem::HudItemData()
 		m_attachable->m_parent_hud_item = this;
 		m_attachable->load(hud_sect);
 
-        // callback on loading hud_model
-        ::luabind::functor<void> funct;
-        if (ai().script_engine().functor("_G.CHudItem_on_hud_model_load", funct))
-        {
-            funct(this);
-        }
 	}
 
 	return m_attachable;
