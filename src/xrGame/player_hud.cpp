@@ -810,7 +810,7 @@ u16 attachable_hud_item::get_motion_flag(const shared_str &anm_name_b)
 
         MotionID M2 = ka->ID_Cycle_Safe(anm_name_b);
         if (!M2.valid())
-            return 65535
+            return 65535;
 
         R_ASSERT3(M2.valid(), make_string("model has no motion [idle], section %s", m_sect_name.c_str()).c_str(), pSettings->r_string(m_sect_name, "item_visual"));
         CMotionDef *m_def = ka->LL_GetMotionDef(M2);

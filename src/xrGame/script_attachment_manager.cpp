@@ -1458,7 +1458,7 @@ u16 script_attachment::GetMotionFlag(const shared_str &anm_name_b)
     IKinematicsAnimated *k = renderable.visual->dcast_PKinematicsAnimated();
 
     if (!k)
-        return;
+        return 65535;
     MotionID M2 = k->ID_Cycle_Safe(anm_name_b);
     if (!M2.valid())
         M2 = k->ID_Cycle_Safe("idle");
