@@ -675,6 +675,7 @@ void CInput::iRelease(IInputReceiver* p)
 				xr_vector<IInputReceiver*>::iterator it = cbStack.begin();
 				std::advance(it, cnt - 1);
 				cbStack.erase(it);
+				cbStack[cnt - 1]->IR_OnReleasedBelow(p);
 				break;
 			}
 	}

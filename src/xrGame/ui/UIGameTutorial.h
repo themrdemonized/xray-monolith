@@ -47,6 +47,7 @@ public:
 
 	virtual void IR_OnMouseWheel(int direction);
 	virtual void IR_OnActivate(void);
+	virtual void IR_OnReleasedBelow(IInputReceiver* p);
 	bool Persistent() { return !!m_flags.test(etsPersistent); }
 
 	fastdelegate::FastDelegate0<> m_on_destroy_event;
