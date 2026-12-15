@@ -1,20 +1,16 @@
 #include "common.h"
-
-struct 	v2p
-{
- 	half2 	tc0: 	TEXCOORD0;	// base
-};
+#include "font_cell.h"
 
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Pixel
-half4 	main_ps_1_1	( v2p I )	: COLOR
+half4 	main_ps_2_0	( p_font I )	: COLOR
 {
-	half4 r = tex2D	(s_base,I.tc0);
+	half4 r = tex2D	(s_base,font_tc(I));
 //	r.x = 1 - r.x;
 //	r.y = 1 - r.y;
 //	r.z = 1 - r.z;
-	r.w = 1 - r.w;
+	r.w = 1 - r.w * font_fade(I);
 	return r;
 //	return	/*(half4(1,1,1,1) - */ tex2D	(s_base,I.tc0);
 }

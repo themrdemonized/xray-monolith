@@ -1,17 +1,13 @@
 #include "common.h"
-
-struct 	v2p
-{
- 	float2 	tc0: 	TEXCOORD0;	// base
-};
+#include "font_cell.h"
 
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Pixel
-float4 	main_ps_2_0	( v2p I )	: COLOR
+float4 	main_ps_2_0	( p_font I )	: COLOR
 {
-	float4 r = tex2D	(s_base,I.tc0);
+	float4 r = tex2D	(s_base,font_tc(I));
 
-	r.w = 1 - r.w;
+	r.w = 1 - r.w * font_fade(I);
 	return r;
 }
