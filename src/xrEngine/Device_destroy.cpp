@@ -87,8 +87,6 @@ void CRenderDevice::Reset(bool precache)
 
 	m_imgui.OnDeviceResetBegin();
 
-    Device_CalcUpscaling();
-
 	u32 dwWidth_before = dwWidth;
 	u32 dwHeight_before = dwHeight;
 

@@ -194,6 +194,14 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 	dwHeight = HW.DevPP.BackBufferHeight;
 #endif	//	USE_DX10
 
+#if defined(USE_DX11)
+	// The DX11 frame and render targets use these dimensions instead of dwWidth/dwHeight.
+	// Refresh them from the resized swap chain before recreating any targets.
+	Device.Target_Width = dwWidth;
+	Device.Target_Height = dwHeight;
+	Device.Device_CalcUpscaling();
+#endif
+
 	fWidth_2 = float(dwWidth / 2);
 	fHeight_2 = float(dwHeight / 2);
 	Resources->reset_end();
