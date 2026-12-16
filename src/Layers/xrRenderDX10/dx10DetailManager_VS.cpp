@@ -326,7 +326,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
     SRVSManager.SetVSResource(0, currentSRV);
 
     // Pre-calculate SMAP culling variables outside the loop
-    bool bIsSMAP = (RImplementation.phase == CRender::PHASE_SMAP && L != nullptr);
+    const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
+    bool bIsSMAP = (isShadowPass && L != nullptr);
     float cull_sqr_range = bIsSMAP ? _sqr(L->range) : 0.0f;
     Fvector L_pos = bIsSMAP ? L->position : Fvector();
 
@@ -357,20 +358,19 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                 if (bIsSMAP && L_pos.distance_to_sqr(Instance.pos) >= cull_sqr_range)
                     continue;
 
-                // demonized: Buggy original code, commented in this case
-                /*Instance.alpha += GoToValue(Instance.alpha, Instance.alpha_target);
+                if (isShadowPass)
+                {
+                    // Shadow cutoff using fade_distance
+                    float shadow_scale = 1.f;
+                    if (fade_distance <= -1.f)
+                        shadow_scale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
+                    else if (Instance.distance > fade_distance)
+                        shadow_scale -= (Instance.distance - fade_distance) * 0.005f;
 
-                float scale = 1.f;
-
-                // Sort of fade using the scale
-                // fade_distance == -1 use light_position to define "fade", anything else uses fade_distance
-                if (fade_distance <= -1)
-                    scale *= 1.0f - Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
-                else if (Instance.distance > fade_distance)
-                    scale *= 1.0f - abs(Instance.distance - fade_distance) * 0.005f;
-
-                if (scale <= 0 || Instance.alpha <= 0)
-                    break;*/
+                    // Later blades in this list can still be inside a local light's cutoff.
+                    if (shadow_scale <= 0.f)
+                        continue;
+                }
 
                 c_storage[instanceCount].hpb = Instance.hpb;
                 c_storage[instanceCount].scale = Instance.scale_calculated;
@@ -538,7 +538,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 							scale *= 1.0f - abs(Instance.distance - fade_distance) * 0.005f;
 
 						if (scale <= 0 || Instance.alpha <= 0)
-							break;
+							continue;
 
 						if (c_ExData)
 							c_ExData[dwBatch].set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);
