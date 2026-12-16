@@ -32,6 +32,7 @@ struct vertHW
 #pragma pack(pop)
 #endif
 
+#ifdef USE_DX11
 struct InstanceData
 {
 	Fvector hpb;
@@ -40,7 +41,17 @@ struct InstanceData
 	float hemi;
     Fvector4 exdata;
 };
-#ifndef USE_DX11
+#else
+// Matches one float2x4 entry in the DX10 detail shaders' array constant.
+struct InstanceDataDX10
+{
+	Fvector hpb;
+	float scale;
+	Fvector pos;
+	float hemi;
+};
+static_assert(sizeof(InstanceDataDX10) == 32, "DX10 detail instances must occupy two float4 rows");
+
 short QC(float v);
 #endif
 constexpr const xr_array<u32, 9> bufferSizes = {64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384};
@@ -208,7 +219,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	static shared_str strPos("benders_pos");
 	static shared_str strGrassSetup("benders_setup");
 
-	static shared_str strExData("exdata");
 	static shared_str strGrassAlign("grass_align");
 
 	// Grass benders data
@@ -338,12 +348,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
         InstanceData* c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
 
-        Fvector4* c_ExData = nullptr;
-        void* pExtraData;
-        RCache.get_ConstantDirect(strExData, currentSize * sizeof(Fvector4), &pExtraData, 0, 0);
-        c_ExData = (Fvector4*)pExtraData;
-        VERIFY(c_ExData);
-
         for (SlotItemVec* items : vis)
         {
             for (SlotItem* pInstance : *items)
@@ -368,9 +372,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                 if (scale <= 0 || Instance.alpha <= 0)
                     break;*/
 
-                /* if (c_ExData)
-                    c_ExData[instanceCount].set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);*/
-
                 c_storage[instanceCount].hpb = Instance.hpb;
                 c_storage[instanceCount].scale = Instance.scale_calculated;
                 c_storage[instanceCount].pos = Instance.pos;
@@ -389,11 +390,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                     // Remap Structured Buffer for the next batch
                     HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
                     c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
-
-                    // Re-fetch Constant Buffer Memory
-                    RCache.get_ConstantDirect(strExData, currentSize * sizeof(Fvector4), &pExtraData, 0, 0);
-                    c_ExData = (Fvector4*)pExtraData;
-                    VERIFY(c_ExData);
                 }
             }
         }
@@ -417,6 +413,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         }
     }
 #else
+	static shared_str strExData("exdata");
 	Device.Statistic->RenderDUMP_DT_Count = 0;
 
 	// Matrices and offsets
@@ -524,9 +521,9 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 								continue;
 						}
 
-						static InstanceData* c_storage = NULL;
+						static InstanceDataDX10* c_storage = NULL;
 						if (dwBatch == 0)
-							RCache.get_ConstantDirect(strArray, hw_BatchSize * sizeof(InstanceData), (void**)&c_storage, 0, 0);
+							RCache.get_ConstantDirect(strArray, hw_BatchSize * sizeof(InstanceDataDX10), (void**)&c_storage, 0, 0);
 						if (!c_storage) continue;
 
 						Instance.alpha += GoToValue(Instance.alpha, Instance.alpha_target);
