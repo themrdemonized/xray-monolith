@@ -500,14 +500,14 @@ A script attachment of type `Hud` or `CamAttached` draws with the HUD bit of wha
 `BUS_HUD_ARMS` or `BUS_HUD_ARMS2` for the arm it is on, `BUS_HUD_CAM` on the camera, and a child
 attachment the bit of its parent attachment. `set_hud_category` picks another bit:
 
-| `script_attachment_hud` | HUD bit |
+| `script_attachment_hud_category` | HUD bit |
 |---|---|
 | `Parent` | the bit of what it hangs on, the default |
 | `Actor` | `BUS_HUD_ATT_ACTOR` |
 | `Item` | `BUS_HUD_ATT_ITEM` |
 
 ```lua
-att:set_hud_category(script_attachment_hud.Item)
+att:set_hud_category(script_attachment_hud_category.Item)
 ```
 
 `get_hud_category()` returns the category, and a value out of range sets `Parent`. The category
