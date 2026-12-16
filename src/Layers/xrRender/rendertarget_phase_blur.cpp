@@ -828,7 +828,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                         if (L->sss_priority <= 0 && low_priority.size() > 0)
                         {
                             float light_far = 0;
-                            u8 FarSlot = -1;
+                            s8 FarSlot = -1;
 
 					        for (light *Far : low_priority)
                             {
@@ -839,18 +839,22 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                                 }                              
                             }
 
-                            // Insta refresh low priority light
-                            if (LightSlot[FarSlot]->m_parent)
+                            // Slot available
+                            if (FarSlot > -1)
                             {
-                                for (u8 f = 0; f < 6; f++)
-                                    LightSlot[FarSlot]->m_parent->omnipart[f]->sss_id = -1;
+                                // Insta refresh low priority light
+                                if (LightSlot[FarSlot]->m_parent)
+                                {
+                                    for (u8 f = 0; f < 6; f++)
+                                        LightSlot[FarSlot]->m_parent->omnipart[f]->sss_id = -1;
+                                }
+                                else
+                                    LightSlot[FarSlot]->sss_id = -1;
+                            
+                                // Update slot
+                                LightSlot[FarSlot] = L;
+                                LightSlot[FarSlot]->sss_id = FarSlot;
                             }
-                            else
-                                LightSlot[FarSlot]->sss_id = -1;                        
-
-                            // Update slot
-                            LightSlot[FarSlot] = L;
-                            LightSlot[FarSlot]->sss_id = FarSlot;
                         }
                     }
                 }
