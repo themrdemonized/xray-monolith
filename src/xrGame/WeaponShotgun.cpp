@@ -8,6 +8,8 @@
 #include "actor.h"
 #include "script_game_object.h"
 
+int g_shotgun_finish_shell_on_cancel = 0;
+
 CWeaponShotgun::CWeaponShotgun()
 {
 	m_eSoundClose = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
@@ -56,6 +58,32 @@ void CWeaponShotgun::switch2_Fire()
 
 bool CWeaponShotgun::Action(u16 cmd, u32 flags)
 {
+	if (g_shotgun_finish_shell_on_cancel && m_bTriStateReload && GetState() == eReload)
+	{
+		if (cmd == kWPN_RELOAD && (flags & CMD_START) && m_sub_state == eSubstateReloadInProcess && m_reloadCancelRequested)
+		{
+		    m_reloadCancelRequested = false;
+		    return true;
+		}
+
+		if (cmd == kWPN_FIRE && (flags & CMD_START))
+		{
+			if (m_sub_state == eSubstateReloadInProcessEmptyEnd)
+			{
+				// The close animation is already playing.
+				m_sub_state = eSubstateReloadEnd;
+				return true;
+			}
+
+			if (m_sub_state == eSubstateReloadInProcess)
+			{
+				m_reloadCancelRequested = true;
+				return true;
+			}
+		}
+		return inherited::Action(cmd, flags);
+	}
+
 	if (inherited::Action(cmd, flags)) return true;
 
 	if (m_bTriStateReload && GetState() == eReload &&
@@ -71,7 +99,7 @@ bool CWeaponShotgun::Action(u16 cmd, u32 flags)
 
 void CWeaponShotgun::OnAnimationEnd(u32 state)
 {
-	if (!m_bTriStateReload || state != eReload)
+	if (!m_bTriStateReload || state != eReload || m_sub_state == eSubstateReloadUnjam)
 		return inherited::OnAnimationEnd(state);
 
 	switch (m_sub_state)
@@ -85,7 +113,7 @@ void CWeaponShotgun::OnAnimationEnd(u32 state)
 
 	case eSubstateReloadInProcess:
 		{
-			if (0 != AddCartridge(1))
+			if (0 != AddCartridge(1) || m_reloadCancelRequested)
 			{
 				m_sub_state = eSubstateReloadEnd;
 			}
@@ -125,15 +153,19 @@ void CWeaponShotgun::Reload()
 
 void CWeaponShotgun::TriStateReload()
 {
+	if (TryStartShotgunUnjam())
+		return;
+
 	if (m_magazine.size() == (u32)iMagazineSize || !HaveCartridgeInInventory(1))return;
 	CWeapon::Reload();
+	m_reloadCancelRequested = false;
 	m_sub_state = eSubstateReloadBegin;
 	SwitchState(eReload);
 }
 
 void CWeaponShotgun::OnStateSwitch(u32 S, u32 oldState)
 {
-	if (!m_bTriStateReload || S != eReload)
+	if (!m_bTriStateReload || S != eReload || m_sub_state == eSubstateReloadUnjam)
 	{
 		inherited::OnStateSwitch(S, oldState);
 		return;

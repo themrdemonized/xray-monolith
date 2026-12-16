@@ -3,6 +3,8 @@
 #include "weaponcustompistol.h"
 #include "script_export_space.h"
 
+extern int g_shotgun_finish_shell_on_cancel;
+
 class CWeaponShotgun : public CWeaponCustomPistol
 {
 	typedef CWeaponCustomPistol inherited;
@@ -35,6 +37,7 @@ protected:
 
 	bool HaveCartridgeInInventory(u8 cnt);
 	bool BeginReloadWasEmpty;
+	bool m_reloadCancelRequested = false;
 	virtual u8 AddCartridge(u8 cnt);
 
 	ESoundTypes m_eSoundOpen;
