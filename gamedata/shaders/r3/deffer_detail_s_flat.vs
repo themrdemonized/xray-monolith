@@ -10,6 +10,7 @@ struct InstanceData
   float scale;
   float3 pos;
   float hemi;
+  float4 exdata; // Preserve the CPU's 48-byte stride even when unused.
 };
 
 //LVutner: Always bound to slot0 (see CPP code)
