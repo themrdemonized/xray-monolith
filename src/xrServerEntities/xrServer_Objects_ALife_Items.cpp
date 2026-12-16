@@ -714,6 +714,7 @@ void CSE_ALifeItemWeaponShotGun::UPDATE_Write(NET_Packet& P)
 void CSE_ALifeItemWeaponShotGun::STATE_Read(NET_Packet& P, u16 size)
 {
 	inherited::STATE_Read(P, size);
+	m_AmmoIDs.clear();
 }
 
 void CSE_ALifeItemWeaponShotGun::STATE_Write(NET_Packet& P)
