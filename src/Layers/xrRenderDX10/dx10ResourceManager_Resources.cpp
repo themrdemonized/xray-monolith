@@ -142,7 +142,7 @@ void CResourceManager::_DeletePass(const SPass* P)
 
 //--------------------------------------------------------------------------------------------------------------
 SVS* CResourceManager::_CreateVS(LPCSTR _name)
-{
+{  
 	PROF_EVENT("CResourceManager::_CreateVS", PROF_CAT(Streaming));
 	xrCriticalSectionGuard guard(creationGuard);
 	xr_string res_name = _name;

@@ -178,7 +178,7 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 
 		case 2: {
 			(get_CamAttached() ? RGraph.mapScopeCamAttached : RGraph.mapScopeHUD).emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, get_HUD(), val_fCustomFOV);
-			return;
+            return;
 		}
 
 		case 3: {
@@ -186,9 +186,19 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 				RGraph.mapScopeCamAttachedSorted.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, get_HUD(), val_fCustomFOV);
 			else
 				RGraph.mapScopeHUDSorted.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, get_HUD(), val_fCustomFOV);
-			return;
+
+            if (RImplementation.o.ssfx_core)
+                RGraph.mapScopeHUDFix.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, i_mask[CDSGraphManager::fl_hud]);
+            return;
 		}
 	}
+
+    if (sh->flags.afterUpscaling > 0)
+    {
+        RGraph.afterUpscaling.emplace_back(EPS, SSA, val_pObject, pVisual, xform, sh, i_mask[CDSGraphManager::fl_hud]);
+        return;
+    }
+
 #endif
     if (get_HUD() && val_fCustomFOV != 0.f)
     {
@@ -227,8 +237,14 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 		{
 			if (i_mask[CDSGraphManager::fl_cam])
 				RGraph.mapCamAttached.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, i_mask[CDSGraphManager::fl_cam]);
-			else
-				RGraph.mapHUD.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, i_mask[CDSGraphManager::fl_hud]);
+            else
+            {
+                RGraph.mapHUD.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, i_mask[CDSGraphManager::fl_hud]);
+
+#if RENDER==R_R4
+                RGraph.HUDMask.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, i_mask[CDSGraphManager::fl_hud]);
+#endif
+            }
 
 			/*
 #if RENDER==R_R4
@@ -399,7 +415,7 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 
 	// Water rendering
 #if RENDER==R_R4
-	if (sh->flags.isWater && RImplementation.o.ssfx_water)
+    if (sh->flags.isWater && (RImplementation.o.ssfx_water || RImplementation.o.ssfx_ice))
 	{
 		RGraph.mapWater.emplace_back(distSQ, SSA, nullptr, pVisual, &Fidentity, sh, false);
 		return;

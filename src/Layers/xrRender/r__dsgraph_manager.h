@@ -103,6 +103,7 @@ public:
 	void r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T, Reverse>& graph, bool _clear = true);
 	void r_dsgraph_capture_hud();
 	void r_dsgraph_render_hud();
+    //void r_dsgraph_render_hud_fullres();
 	void r_dsgraph_render_hud_ui();
 	void r_dsgraph_render_lods(bool _setup_zb, bool _clear);
 	void r_dsgraph_render_sorted(bool render_hud = true);
@@ -114,10 +115,13 @@ public:
 	// Anomaly
 #if defined(USE_DX11)
 	void r_dsgraph_render_ScopeSorted();
+	void r_dsgraph_render_ScopeSorted_fix(int phase);
 #endif
 	void r_dsgraph_render_cam_ui();
 	void r_dsgraph_render_water_ssr();
 	void r_dsgraph_render_water();
+    void r_dsgraph_render_hudfull();
+    void r_dsgraph_render_afterupscaling();
 
 	void r_dsgraph_capture(bool lights = false, bool dynamic = false, CObject* O = nullptr);
 	void r_dsgraph_capture_lights();

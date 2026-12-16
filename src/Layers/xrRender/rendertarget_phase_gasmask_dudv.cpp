@@ -23,8 +23,11 @@ void CRenderTarget::phase_gasmask_dudv()
 	//////////////////////////////////////////////////////////////////////////
 	//Set MSAA/NonMSAA rendertarget
 #if defined(USE_DX10) || defined(USE_DX11)
-	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
-	u_setrt(dest_rt, nullptr, nullptr, nullptr);
+    ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
+    if (RImplementation.o.ssfx_core)
+        u_setrt(rt_sceneFinal, nullptr, nullptr, nullptr);
+    else
+        u_setrt(dest_rt, nullptr, nullptr, nullptr);
 #else
 	u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
 #endif		
@@ -51,6 +54,9 @@ void CRenderTarget::phase_gasmask_dudv()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	
 #if defined(USE_DX10) || defined(USE_DX11)
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+    if (RImplementation.o.ssfx_core)
+        HW.pContext->CopyResource(rt_sceneAA->pTexture->surface_get(), rt_sceneFinal->pTexture->surface_get());
+    else
+        HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
 #endif
 };
