@@ -172,10 +172,13 @@ void __fastcall water_node(mapSorted_Node* N)
 	VERIFY(V);
 
 #ifdef USE_DX11
-	if (RImplementation.o.ssfx_water)
-	{
-		RCache.set_Shader(RImplementation.Target->s_ssfx_water);
-	}
+    if (RImplementation.o.ssfx_water || RImplementation.o.ssfx_ice)
+    {
+        if (!RImplementation.o.ssfx_ice)
+            RCache.set_Shader(RImplementation.Target->s_ssfx_water);
+        else
+            RCache.set_Shader(RImplementation.Target->s_ssfx_ice);
+    }
 #endif
 
 	RCache.set_xform_world(N->val.Matrix);
@@ -188,6 +191,25 @@ void __fastcall water_node(mapSorted_Node* N)
 	RCache.set_c("wind_setup", WindDir, WindVel, 0, 0);
 
 	V->Render(calcLOD(N->key, V->vis.sphere.R));
+}
+
+void __fastcall fullhud_node(mapSorted_Node* N)
+{
+    VERIFY(N);
+    dxRender_Visual* V = N->val.pVisual;
+    VERIFY(V && V->shader._get());
+
+    if (V->shader->E[0]._get()->flags.iScopeLense == 1)
+        return;
+
+    RCache.set_Element(N->val.se);
+
+    // We don't want jitter here
+    RCache.set_c("ssfx_jitter", 0, 0, 0, 0);
+
+    RCache.set_xform_world(N->val.Matrix);
+
+    V->Render(calcLOD(N->key, V->vis.sphere.R));
 }
 
 /*void __fastcall hud_node(mapSorted_Node* N)
@@ -794,6 +816,10 @@ void R_dsgraph_structure::r_dsgraph_render_sorted()
 	Device.mFullTransform = Device.mFullTransformHud;
 	RCache.set_xform_project(Device.mProjectHud);
 
+    // Apply HUD Matrix
+    Fmatrix Pold_prev = Device.mProject_prev;
+    RCache.set_xform_project_prev(Device.mProjectHud);
+
 	// Rendering
 	rmNear();
 	mapHUDSorted.traverseRL(sorted_L1);
@@ -816,6 +842,9 @@ void R_dsgraph_structure::r_dsgraph_render_sorted()
 	// Restore projection
 	Device.mFullTransform = FTold;
 	RCache.set_xform_project(Device.mProject);
+
+    // Restore Prev Matrix
+    RCache.set_xform_project_prev(Pold_prev);
 }
 
 #if defined(USE_DX11)
@@ -1151,3 +1180,111 @@ void R_dsgraph_structure::r_dsgraph_render_landscape(u32 pass, bool _clear)
 	if (_clear)
 		mapLandscape.clear();
 }
+
+#ifdef USE_DX11
+
+void __fastcall scopefix_node_0(mapSorted_Node* N)
+{
+    VERIFY(N);
+    dxRender_Visual* V = N->val.pVisual;
+    VERIFY(V);
+
+    RCache.set_Shader(RImplementation.Target->s_ssfx_3dss_mask);
+
+    RCache.set_c("m_center", 0, 0, 0, 1);
+
+    RCache.set_xform_world(N->val.Matrix);
+    RImplementation.apply_object(N->val.pObject);
+    RImplementation.apply_lmaterial();
+
+    V->Render(calcLOD(N->key, V->vis.sphere.R));
+}
+
+void __fastcall scopefix_node_1(mapSorted_Node* N)
+{
+    VERIFY(N);
+    dxRender_Visual* V = N->val.pVisual;
+    VERIFY(V);
+
+    Fvector3 center_pos = { 0, 0, 0 };
+
+    RCache.set_Shader(RImplementation.Target->s_ssfx_3dss_edge);
+    V->vis.box.getcenter(center_pos);
+
+    RCache.set_c("m_center", center_pos.x, center_pos.y, center_pos.z, 1.1);
+
+    RCache.set_xform_world(N->val.Matrix);
+    RImplementation.apply_object(N->val.pObject);
+    RImplementation.apply_lmaterial();
+
+    V->Render(calcLOD(N->key, V->vis.sphere.R));
+}
+
+void R_dsgraph_structure::r_dsgraph_render_3DSSFix(int phase)
+{
+    // Change projection
+    Fmatrix FTold = Device.mFullTransform;
+
+    Device.mFullTransform = Device.mFullTransformHud;
+    RCache.set_xform_project(Device.mProjectHud);
+
+    // Rendering
+    rmNear();
+    if (phase == 0)
+        mapScopeHUDFix.traverseLR(scopefix_node_0);
+    else
+        mapScopeHUDFix.traverseLR(scopefix_node_1);
+
+    rmNormal();
+
+    // Restore projection
+    Device.mFullTransform = FTold;
+    RCache.set_xform_project(Device.mProject);
+}
+
+void R_dsgraph_structure::r_dsgraph_render_hudfull()
+{
+    // Change projection
+    Fmatrix FTold = Device.mFullTransform;
+
+    Device.mFullTransform = Device.mFullTransformHud;
+    RCache.set_xform_project(Device.mProjectHud);
+
+    // Apply HUD Matrix
+    Fmatrix Pold_prev = Device.mProject_prev;
+    RCache.set_xform_project_prev(Device.mProjectHud);
+
+    // Rendering
+    rmNear();
+
+    HUDMask.traverseLR(fullhud_node);
+    HUDMask.clear();
+
+    // Restore projection
+    Device.mFullTransform = FTold;
+    RCache.set_xform_project(Device.mProject);
+
+    // Restore Prev Matrix
+    RCache.set_xform_project_prev(Pold_prev);
+}
+
+void R_dsgraph_structure::r_dsgraph_render_afterupscaling()
+{
+    // Change projection
+    Fmatrix FTold = Device.mFullTransform;
+
+    Device.mFullTransform = Device.mFullTransformHud;
+    RCache.set_xform_project(Device.mProjectHud);
+
+    // Rendering
+    rmNear();
+    afterUpscaling.traverseRL(fullhud_node); // fullhud_node to disable jitter
+    afterUpscaling.clear();
+    rmNormal();
+
+    // Restore projection
+    Device.mFullTransform = FTold;
+    RCache.set_xform_project(Device.mProject);
+}
+
+#endif

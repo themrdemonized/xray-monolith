@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "../xrRender/r__dsgraph_structure.h"
 #include "../xrRender/r__occlusion.h"
@@ -58,6 +58,8 @@ public:
 public:
 	struct _options
 	{
+        u32 ssfx_core : 1;
+
 		u32 bug : 1;
 
 		u32 ssao_blur_on : 1;
