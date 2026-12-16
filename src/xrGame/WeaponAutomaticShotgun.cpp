@@ -51,6 +51,12 @@ bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
 {
 	if (g_shotgun_finish_shell_on_cancel && m_bTriStateReload && GetState() == eReload)
 	{
+		if (cmd == kWPN_RELOAD && (flags & CMD_START) && (m_sub_state == eSubstateReloadInProcess || m_sub_state == eSubstateReloadBegin) && ClickInterruptFlag)
+		{
+		    ClickInterruptFlag = false;
+		    return true;
+		}
+
 		if (cmd == kWPN_FIRE && (flags & CMD_START))
 		{
 			if (m_sub_state == eSubstateReloadInProcessEmptyEnd)
