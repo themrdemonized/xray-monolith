@@ -93,7 +93,7 @@ bool CWeaponShotgun::Action(u16 cmd, u32 flags)
 
 void CWeaponShotgun::OnAnimationEnd(u32 state)
 {
-	if (!m_bTriStateReload || state != eReload)
+	if (!m_bTriStateReload || state != eReload || m_sub_state == eSubstateReloadUnjam)
 		return inherited::OnAnimationEnd(state);
 
 	switch (m_sub_state)
@@ -147,6 +147,9 @@ void CWeaponShotgun::Reload()
 
 void CWeaponShotgun::TriStateReload()
 {
+	if (TryStartShotgunUnjam())
+		return;
+
 	if (m_magazine.size() == (u32)iMagazineSize || !HaveCartridgeInInventory(1))return;
 	CWeapon::Reload();
 	m_reloadCancelRequested = false;
@@ -156,7 +159,7 @@ void CWeaponShotgun::TriStateReload()
 
 void CWeaponShotgun::OnStateSwitch(u32 S, u32 oldState)
 {
-	if (!m_bTriStateReload || S != eReload)
+	if (!m_bTriStateReload || S != eReload || m_sub_state == eSubstateReloadUnjam)
 	{
 		inherited::OnStateSwitch(S, oldState);
 		return;

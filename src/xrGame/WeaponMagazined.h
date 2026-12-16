@@ -68,6 +68,7 @@ protected:
 	void __stdcall UpdateSoundsPositions();
 
 	bool TryReload();
+	bool TryStartShotgunUnjam();
 
 private:
 	LPCSTR empty_click_layer;
