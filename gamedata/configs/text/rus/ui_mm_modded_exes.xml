@@ -742,6 +742,13 @@
 		<text>¬ыносливость будет уменьшатьс€ линейно в зависимости от текущего веса, а не по пороговому значению</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel">
+		<text>«авершать зар€дку текущего патрона дробовика (g_shotgun_finish_shell_on_cancel)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel_desc">
+		<text>ѕри отмене поштучной перезар€дки дробовика кнопкой огн€ сначала завершить зар€дку текущего патрона и проиграть анимацию закрыти€ оружи€, затем разрешить выстрел.\n \nѕо умолчанию: выкл.</text>
+	</string>
+
 	<string id="ui_mm_modded_exes_gameplay_gameplay_general_first_person_death">
 		<text> амера смерти от первого лица (first_person_death)</text>
 	</string>
