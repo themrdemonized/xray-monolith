@@ -41,6 +41,207 @@ void fix_texture_name(LPSTR fn);
 // calling Load() inline.
 extern xr_task_group textures_load_tasks;
 
+#ifdef USE_DX11
+// Texture streaming (r4_tex_stream): world textures are loaded with the level at a low mip (max 128 px) and the
+// full texture is loaded in the background the first time it's bound. The small one is used until the full one
+// is ready, so nothing stalls. Textures not used for r4_tex_stream_keep seconds drop back to the small version.
+// Anything that asks for the surface or size of a streamed texture gets the full one and keeps it.
+int ps_r4_tex_stream = 1; // read when textures load
+int ps_r4_tex_stream_keep = 60;
+extern thread_local int g_texture_load_skip;
+extern thread_local int g_texture_load_max_dim;
+extern thread_local int g_texture_load_lod_normal;
+
+namespace tex_streaming
+{
+	static xr_vector<ref_texture> s_loading; // whole versions loading
+	static xr_vector<ref_texture> s_whole; // whole versions in use
+	static u32 s_next_sweep = 0;
+	const int kSmallSize = 128;
+
+	// World textures: not UI, fonts, engine textures ($...), shader helper textures (noise, LUTs, sky), lights, or
+	// scope reticles (those always load whole, see get_texture_load_lod)
+	bool eligible(LPCSTR name)
+	{
+		string_path n;
+		xr_strcpy(n, name);
+		strlwr(n);
+		if (strchr(n, '$'))
+			return false;
+		static const char* prefixes[] = { "ui\\", "ui_", "fonts\\", "intro\\", "shaders\\", "fx\\", "pfx\\", "sky\\", "ed\\",
+			"lights\\", "lights_", "internal\\" };
+		for (const char* p : prefixes)
+			if (!strncmp(n, p, xr_strlen(p)))
+				return false;
+		static const char* parts[] = { "reticle", "crosshair", "bonus_sights", "\\sights\\", "/sights/", "lut", "noise" };
+		for (const char* p : parts)
+			if (strstr(n, p))
+				return false;
+		return true;
+	}
+
+	void queue(CTexture* T) { s_loading.push_back(ref_texture(T)); }
+
+	// Main thread, every frame: finished whole versions in, unused ones out
+	void update()
+	{
+		for (size_t i = 0; i < s_loading.size();)
+		{
+			CTexture* T = &*s_loading[i];
+			if (T->m_stream == 2 && !T->m_stream_done.load(std::memory_order_acquire))
+			{
+				i++;
+				continue;
+			}
+			if (T->m_stream == 2)
+			{
+				T->stream_swap_in();
+				if (T->m_stream == 3)
+					s_whole.push_back(s_loading[i]);
+			}
+			s_loading[i] = s_loading.back();
+			s_loading.pop_back();
+		}
+
+		const u32 now = Device.dwTimeContinual;
+		if (now < s_next_sweep)
+			return;
+		s_next_sweep = now + 1000;
+		const u32 keep = u32(_max(ps_r4_tex_stream_keep, 1)) * 1000;
+		for (size_t i = 0; i < s_whole.size();)
+		{
+			CTexture* T = &*s_whole[i];
+			if (T->m_stream == 3 && now - T->m_last_used <= keep)
+			{
+				i++;
+				continue;
+			}
+			if (T->m_stream == 3)
+				T->stream_evict();
+			s_whole[i] = s_whole.back();
+			s_whole.pop_back();
+		}
+	}
+
+	// Level unload, device destroy: loads finished, every streamed texture back to small
+	void clear()
+	{
+		textures_load_tasks.wait();
+		for (ref_texture& T : s_loading)
+		{
+			if (T->m_stream == 2)
+			{
+				T->stream_swap_in();
+				if (T->m_stream == 3)
+					T->stream_evict();
+			}
+		}
+		for (ref_texture& T : s_whole)
+		{
+			if (T->m_stream == 3)
+				T->stream_evict();
+		}
+		s_loading.clear();
+		s_whole.clear();
+	}
+}
+
+// Queue the full-size load in the background (main thread, from Apply)
+void CTexture::stream_request()
+{
+	m_stream = 2;
+	m_stream_done.store(false, std::memory_order_relaxed);
+	tex_streaming::queue(this); // keeps it alive until the load is in
+	CTexture* T = this;
+	textures_load_tasks.run([T]()
+	{
+		u32 mem = 0;
+		g_texture_load_max_dim = 0;
+		ID3DBaseTexture* whole = ::RImplementation.texture_load(*T->cName, mem, false);
+		T->m_stream_pending_mem = mem;
+		T->m_stream_pending_skip = u8(g_texture_load_skip);
+		T->m_stream_pending = whole;
+		T->m_stream_done.store(true, std::memory_order_release);
+	});
+}
+
+// Main thread: the loaded whole version in, the small one kept
+void CTexture::stream_swap_in()
+{
+	ID3DBaseTexture* whole = m_stream_pending;
+	m_stream_pending = nullptr;
+	m_stream_done.store(false, std::memory_order_relaxed);
+	if (!whole)
+	{
+		m_stream = 0; // couldn't load it: stays small
+		return;
+	}
+	if (flags.bLoadedAsStaging)
+		ProcessStaging();
+	m_stream_small = pSurface;
+	if (m_stream_small)
+		m_stream_small->AddRef();
+	m_stream_small_skip = m_mip_skip;
+	m_stream_small_mem = flags.MemoryUsage;
+	surface_set(whole);
+	whole->Release();
+	m_mip_skip = m_stream_pending_skip;
+	flags.MemoryUsage = m_stream_pending_mem;
+	m_stream = 3;
+}
+
+// Main thread: back to the small version
+void CTexture::stream_evict()
+{
+	if (m_stream != 3 || !m_stream_small)
+		return;
+	surface_set(m_stream_small);
+	_RELEASE(m_stream_small);
+	m_mip_skip = m_stream_small_skip;
+	flags.MemoryUsage = m_stream_small_mem;
+	m_stream = 1;
+}
+
+// Load the full texture now and keep it (its surface or size was asked for)
+void CTexture::stream_whole_now()
+{
+	wait_for_loading();
+	if (m_stream == 1)
+	{
+		if (flags.bLoadedAsStaging)
+			ProcessStaging();
+		u32 mem = 0;
+		g_texture_load_max_dim = 0;
+		m_stream_pending = ::RImplementation.texture_load(*cName, mem, false);
+		m_stream_pending_mem = mem;
+		m_stream_pending_skip = u8(g_texture_load_skip);
+		stream_swap_in();
+	}
+	else if (m_stream == 2)
+	{
+		while (!m_stream_done.load(std::memory_order_acquire))
+			SwitchToThread();
+		stream_swap_in();
+	}
+	_RELEASE(m_stream_small);
+	m_stream = 0;
+}
+
+// Unload: a background load finished first, both versions released
+void CTexture::stream_drop()
+{
+	if (m_stream == 2)
+	{
+		while (!m_stream_done.load(std::memory_order_acquire))
+			SwitchToThread();
+	}
+	_RELEASE(m_stream_pending);
+	m_stream_done.store(false, std::memory_order_relaxed);
+	_RELEASE(m_stream_small);
+	m_stream = 0;
+}
+#endif
+
 void resptrcode_texture::create(LPCSTR _name)
 {
 	PROF_EVENT("resptrcode_texture::create", PROF_CAT(Streaming));
@@ -91,7 +292,10 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 		flags.bUser = true;
 	if (surf) surf->AddRef();
 	_RELEASE(pSurface);
-	_RELEASE(m_pSRView);
+	// Streaming can swap the surface while the old view is still bound for the next draw (e.g. a texture whose size is
+	// queried mid-frame). Repoint the state cache before releasing the old view, or the driver gets a dangling one
+	ID3DShaderResourceView* old_view = m_pSRView;
+	m_pSRView = NULL;
 
 	pSurface = surf;
 
@@ -149,6 +353,12 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 		else
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
 	}
+
+	if (old_view)
+	{
+		SRVSManager.ReplaceView(old_view, m_pSRView);
+		old_view->Release();
+	}
 }
 
 // binds a resource through a view made for it, for buffers the default view cannot describe
@@ -167,6 +377,10 @@ void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 ID3DBaseTexture* CTexture::surface_get()
 {
 	PROF_WAIT_LOADING()
+#ifdef USE_DX11
+	if (m_stream)
+		stream_whole_now();
+#endif
 	while (flags.bLoading)
 	{
 		SwitchToThread();
@@ -319,6 +533,9 @@ void CTexture::ProcessStaging()
 void CTexture::Apply(u32 dwStage)
 {
 	PROF_WAIT_LOADING()
+#ifdef USE_DX11
+	m_last_used = Device.dwTimeContinual;
+#endif
 	while (flags.bLoading)
 	{
 		SwitchToThread();
@@ -327,6 +544,10 @@ void CTexture::Apply(u32 dwStage)
 
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();
+#ifdef USE_DX11
+	if (m_stream == 1)
+		stream_request();
+#endif
 
 	//if( !RImplementation.o.dx10_msaa )
 	//   VERIFY( !((!pSurface)^(!m_pSRView)) );	//	Both present or both missing
@@ -742,7 +963,17 @@ void CTexture::Load()
 		// Normal texture
 		u32 mem = 0;
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
+#ifdef USE_DX11
+		const bool stream = m_stream_eligible && ps_r4_tex_stream;
+		g_texture_load_max_dim = stream ? tex_streaming::kSmallSize : 0;
+#endif
 		pSurface = ::RImplementation.texture_load(*cName, mem, true);
+#ifdef USE_DX11
+		g_texture_load_max_dim = 0;
+		m_mip_skip = u8(g_texture_load_skip);
+		// Streamed when the small version is smaller than the texture would be (else it is small anyway)
+		m_stream = (stream && pSurface && g_texture_load_skip > g_texture_load_lod_normal) ? 1 : 0;
+#endif
 
 		if (GetUsage() == D3D_USAGE_STAGING)
 		{
@@ -772,6 +1003,9 @@ void CTexture::Unload()
 	{
 		SwitchToThread();
 	}
+#ifdef USE_DX11
+	stream_drop();
+#endif
 
 	// Already unloaded or never loaded: nothing to do.
 	if (!flags.bLoaded)

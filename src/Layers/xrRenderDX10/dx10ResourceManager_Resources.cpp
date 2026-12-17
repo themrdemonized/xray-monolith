@@ -686,6 +686,9 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 
 //--------------------------------------------------------------------------------------------------------------
 xr_task_group textures_load_tasks;
+#ifdef USE_DX11
+namespace tex_streaming { bool eligible(LPCSTR name); } // dx10SH_Texture.cpp
+#endif
 CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 {
 	PROF_EVENT("_CreateTexture", PROF_CAT(Streaming));
@@ -707,6 +710,9 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
+#ifdef USE_DX11
+		T->m_stream_eligible = tex_streaming::eligible(Name);
+#endif
 		if (Device.b_is_Ready)
 		{
 			static DWORD this_thread_id = 0;

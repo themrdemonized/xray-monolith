@@ -229,3 +229,23 @@ void dx10ShaderResourceStateCache::SetCSResource(u32 uiSlot, ID3DShaderResourceV
 	}
 }
 #endif
+
+void dx10ShaderResourceStateCache::ReplaceView(ID3DShaderResourceView* from, ID3DShaderResourceView* to)
+{
+	if (!from || from == to)
+		return;
+	for (u32 i = 0; i < CBackend::mtMaxPixelShaderTextures; ++i)
+		if (m_PSViews[i] == from) SetPSResource(i, to);
+	for (u32 i = 0; i < CBackend::mtMaxGeometryShaderTextures; ++i)
+		if (m_GSViews[i] == from) SetGSResource(i, to);
+	for (u32 i = 0; i < CBackend::mtMaxVertexShaderTextures; ++i)
+		if (m_VSViews[i] == from) SetVSResource(i, to);
+#ifdef USE_DX11
+	for (u32 i = 0; i < CBackend::mtMaxHullShaderTextures; ++i)
+		if (m_HSViews[i] == from) SetHSResource(i, to);
+	for (u32 i = 0; i < CBackend::mtMaxDomainShaderTextures; ++i)
+		if (m_DSViews[i] == from) SetDSResource(i, to);
+	for (u32 i = 0; i < CBackend::mtMaxComputeShaderTextures; ++i)
+		if (m_CSViews[i] == from) SetCSResource(i, to);
+#endif
+}

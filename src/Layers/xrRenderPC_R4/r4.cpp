@@ -601,8 +601,11 @@ void CRender::create()
 	Device.ModelDefferClear = xr_make_delegate(Models, &CModelPool::DeleteQueuedDeffer);
 }
 
+namespace tex_streaming { void clear(); void update(); }
+
 void CRender::destroy()
 {
+	tex_streaming::clear();
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
 	GMBase.destroy();
@@ -674,6 +677,7 @@ void CRender::reset_end()
 void CRender::OnFrame()
 {
 	PROF_EVENT("CRender::OnFrame()", PROF_CAT(Rendering));
+	tex_streaming::update();
 	
 	Models->DeleteQueue();
 
