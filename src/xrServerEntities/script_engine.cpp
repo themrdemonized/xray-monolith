@@ -253,6 +253,13 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
         }
     }
 
+    // Unattended runs (-unattended) have nobody to answer the Reload / Continue dialog that
+    // _G.COnLuaBindFatalError opens, so the error ends the run with a crash report instead.
+    if (xrDebug::unattended())
+        Debug.fatal(DEBUG_INFO,
+            "LUA error (a luabind error that would otherwise open the Reload / Continue dialog)\n%.700s\n\nCheck log for details",
+            lua_error_line.c_str());
+
     ::luabind::functor<void> funct;
     if (ai().script_engine().functor("_G.COnLuaBindFatalError", funct))
         funct(lua_error_line.c_str());

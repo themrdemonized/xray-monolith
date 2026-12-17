@@ -73,6 +73,26 @@ public:
 	void backend(const char* reason, const char* expression, const char* argument0, const char* argument1,
 	             const char* file, int line, const char* function, bool& ignore_always);
 	void do_exit(const std::string& message);
+
+	// Unattended mode, for AI harnesses and other automated runs: start the game with -unattended
+	// (on the command line or in commandline.txt) and no failure waits for a person. Instead of a
+	// message box, or the in-game Lua error dialog, the engine logs the error and the call stack,
+	// writes crash_report.txt next to the log file and exits with one of these codes.
+	enum EUnattendedExitCode
+	{
+		UNATTENDED_EXIT_FATAL_ERROR = 101,   // R_ASSERT, VERIFY, FATAL, Lua errors, CRT error handlers, out of memory
+		UNATTENDED_EXIT_CHECK_OR_EXIT = 102, // CHECK_OR_EXIT: a file that can't be opened, a shader that doesn't compile
+		UNATTENDED_EXIT_GRAPHICS_INIT = 103, // the graphics device could not be created
+		// An unhandled SEH exception exits with its own code, e.g. 0xC0000005 for an access violation.
+	};
+
+	static bool unattended();
+	// Where the crash report goes: next to the log file once it is open, else the working directory.
+	static LPCSTR unattended_report_path();
+	// Called once the log file is open: logs that the mode is on and moves an old report aside.
+	static void unattended_startup();
+	// Logs the message and the call stack, writes the crash report and ends the process.
+	static __declspec(noreturn) void unattended_exit(const char* kind, const char* message, int exit_code);
 };
 
 // warning

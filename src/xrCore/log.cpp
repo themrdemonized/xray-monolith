@@ -273,6 +273,13 @@ LPCSTR log_name()
 	return (log_file_name);
 }
 
+static BOOL log_created = FALSE;
+
+LPCSTR log_file_path()
+{
+	return log_created ? logFName : "";
+}
+
 void InitLog()
 {
 	LogFile.reserve(10000);
@@ -297,6 +304,7 @@ void CreateLog(BOOL nl)
 			abort();
 		}
 		FS.w_close(f);
+		log_created = TRUE;
 	}
 }
 

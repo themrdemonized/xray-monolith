@@ -20,6 +20,8 @@ void XRCORE_API CreateLog(BOOL no_log = FALSE);
 void InitLog();
 void CloseLog();
 void XRCORE_API FlushLog();
+// The log file's full path once CreateLog has created it, else "".
+XRCORE_API LPCSTR log_file_path();
 
 extern XRCORE_API xr_vector<xr_string> LogFile;
 extern XRCORE_API BOOL LogExecCB;
