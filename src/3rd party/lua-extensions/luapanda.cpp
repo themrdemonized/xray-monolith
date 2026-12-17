@@ -395,6 +395,14 @@ static int lua_stack_depth(lua_State* L) {
     return level;
 }
 
+// Is there a frame at stack level `level`, i.e. is the stack deeper than `level`? One lua_getstack
+// call. lua_getstack walks the frames from the top down to the level it is asked for, so
+// lua_stack_depth costs O(depth^2); use it only when the debugger stops, and this on every event.
+static int lua_stack_has_level(lua_State* L, int level) {
+    lua_Debug d;
+    return lua_getstack(L, level, &d);
+}
+
 // Remember where the game stops: the thread and its stack depth, for step over / step out.
 static void record_stop(lua_State* L) {
     stop_stack_depth = lua_stack_depth(L);
@@ -700,10 +708,9 @@ void step_process(lua_State* L, lua_Debug* ar) {
         return;
     }
     if (cur_run_state == STEPOVER) {
-        int depth = lua_stack_depth(L);
-        if (depth <= stop_stack_depth) {
-            stop_stack_depth = depth;
-            stop_thread = L;
+        // depth <= stop_stack_depth: there is no frame at level stop_stack_depth
+        if (!lua_stack_has_level(L, stop_stack_depth)) {
+            record_stop(L);
             sync_runstate_toLua(L, STEPOVER_STOP);
             call_lua_function(L, "SendMsgWithStack", 0, "stopOnStep");
         }
@@ -714,10 +721,10 @@ void step_process(lua_State* L, lua_Debug* ar) {
         call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepIn");
     }
     else if (cur_run_state == STEPOUT) {
-        int depth = lua_stack_depth(L);
-        if (depth < stop_stack_depth) {
-            stop_stack_depth = depth;
-            stop_thread = L;
+        // depth < stop_stack_depth: there is no frame at level stop_stack_depth - 1 (never true
+        // at depth 0, where level -1 doesn't exist either)
+        if (stop_stack_depth > 0 && !lua_stack_has_level(L, stop_stack_depth - 1)) {
+            record_stop(L);
             sync_runstate_toLua(L, STEPOUT_STOP);
             call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepOut");
         }
