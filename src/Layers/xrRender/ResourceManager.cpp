@@ -3,6 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#ifdef USE_DX11
+#include "../xrRenderPC_R4/TextureBudget.h"
+#endif
 #include "xrRender_console.h"
 #pragma hdrstop
 
@@ -391,12 +394,37 @@ void CResourceManager::DeferredUpload()
 	// concurrently with _CreateTexture's insert into the same std::map, then
 	// release the lock before running Load() across PPL worker threads (some
 	// of which may themselves need creationGuard, e.g. via _CreateTexture).
+#ifdef USE_DX11
+	const bool adaptive = TextureBudget::Enabled();
+	xr_vector<ref_texture> cold;
+	u32 deferred = 0;
+#endif
 	xr_vector<CTexture*> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
+		{
+			CTexture* t = pair.second;
+#ifdef USE_DX11
+			if (adaptive && t->cold && !t->bNoEvict && !t->directAccess.load(std::memory_order_relaxed))
+			{
+				u32 refs = t->dwReference.load(std::memory_order_relaxed);
+				// Do not resurrect unowned prefetch entries. Pin live candidates until
+				// the second pass, without taking a reference during destruction.
+				while (refs && refs <= 2 && !t->dwReference.compare_exchange_weak(refs, refs + 1))
+				{
+					// Retry with the updated reference count.
+				}
+				if (refs <= 2)
+				{
+					if (refs) cold.emplace_back(t, false);
+					continue;
+				}
+			}
+#endif
+			textures.push_back(t);
+		}
 	}
 
 	static DWORD this_thread_id = 0;
@@ -407,6 +435,32 @@ void CResourceManager::DeferredUpload()
 		texture->Load();
 	});
 
+#ifdef USE_DX11
+	if (adaptive)
+	{
+		// Recheck after the new level's uploads. A later lookup cancels deferral.
+		const bool pressure = !cold.empty() && TextureBudget::Read(true).MaxEdge() != 0;
+		textures.clear();
+		{
+			xrCriticalSectionGuard guard(creationGuard);
+			for (auto& pin : cold)
+			{
+				CTexture* t = pin._get();
+				const u32 refs = t->dwReference.load(std::memory_order_relaxed);
+				if (refs == 1) continue; // Only the temporary pin remains.
+				if (pressure && refs <= 3 && t->cold && !t->bNoEvict &&
+					!t->directAccess.load(std::memory_order_relaxed))
+				{
+					++deferred; // Unload restored apply_load, which queues a reload on use.
+					continue;
+				}
+				textures.push_back(t);
+			}
+		}
+		xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* t) { t->Load(); });
+		TextureBudget::LogStats(deferred);
+	}
+#endif
 	Msg("texture loading time: %d", timer.GetElapsed_ms());
 }
 
@@ -461,7 +515,18 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
     }
 
     for (CTexture* texture : textures_to_unload)
+    {
         texture->Unload();
+#ifdef USE_DX11
+        if (TextureBudget::Enabled())
+        {
+            texture->cold = texture->regularDDS.load(std::memory_order_acquire) &&
+                texture->previousUse == texture->dwLastUsedFrame &&
+                TextureBudget::IsMaterial(*texture->cName);
+            texture->previousUse = texture->dwLastUsedFrame;
+        }
+#endif
+    }
 }
 
 #ifdef _EDITOR

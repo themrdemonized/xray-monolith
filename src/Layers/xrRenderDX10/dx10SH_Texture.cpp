@@ -166,6 +166,9 @@ void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 
 ID3DBaseTexture* CTexture::surface_get()
 {
+#ifdef USE_DX11
+	directAccess.store(true, std::memory_order_relaxed);
+#endif
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
 	{
@@ -521,13 +524,27 @@ void CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
 
+#ifdef USE_DX11
+	// A queued material load and a direct surface request can start together.
+	// Only the owner writes the surface. Readers wait in surface_get().
+	if (flags.bLoaded || flags.bLoading.exchange(true)) return;
+#else
 	if (flags.bLoaded || flags.bLoading) return;
 	flags.bLoading = true;
-	flags.bLoaded = false;
+#endif
+	struct LoadScope
+	{
+		CTexture& texture;
+		~LoadScope() { texture.flags.bLoading = false; }
+	} scope{*this};
+#ifdef USE_DX11
+	// The previous owner may have finished just before the exchange.
+	if (flags.bLoaded) return;
+	regularDDS.store(false, std::memory_order_relaxed);
+#endif
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
 		return;
 	}
@@ -536,14 +553,12 @@ void CTexture::Load()
 	flags.MemoryUsage = 0;
 	if (0 == stricmp(*cName, "$null"))
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
 		return;
 	}
 	if (0 != strstr(*cName, "$user$"))
 	{
 		flags.bUser = true;
-		flags.bLoading = false;
 		flags.bLoaded = true;
 		return;
 	}
@@ -743,6 +758,9 @@ void CTexture::Load()
 		u32 mem = 0;
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
 		pSurface = ::RImplementation.texture_load(*cName, mem, true);
+#ifdef USE_DX11
+		regularDDS.store(pSurface != nullptr, std::memory_order_release);
+#endif
 
 		if (GetUsage() == D3D_USAGE_STAGING)
 		{
@@ -761,7 +779,6 @@ void CTexture::Load()
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
 	}
 	PostLoad();
-	flags.bLoading = false;
 	flags.bLoaded = true;
 }
 
