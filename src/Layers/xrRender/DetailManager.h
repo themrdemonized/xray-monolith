@@ -1,6 +1,9 @@
 // DetailManager.h: interface for the CDetailManager class.
 //
 //////////////////////////////////////////////////////////////////////
+
+#ifndef DetailManagerH
+#define DetailManagerH
 #pragma once
 
 #include "../../xrCore/xrpool.h"
@@ -71,9 +74,10 @@ public:
 	struct SlotItem
 	{
 		// один кустик
-		Fvector hpb;
-		float scale_calculated;
-		Fvector pos;
+		float scale;
+		Fmatrix mRotY;
+		Fmatrix mRotY_calculated;
+		u32 vis_ID; // индекс в visibility списке он же тип [не качается, качается1, качается2]
 		float c_hemi;
 		float c_sun;
 		float distance;
@@ -84,9 +88,6 @@ public:
 #if RENDER==R_R1
 		Fvector c_rgb;
 #endif
-
-		float scale;
-		u8 vis_ID; // индекс в visibility списке он же тип [не качается, качается1, качается2]
 	};
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
@@ -214,13 +215,19 @@ public:
 	virtual ObjectList* 			GetSnapList		()=0;
 #endif
 
+	IC bool UseVS() { return HW.Caps.geometry_major >= 1; }
+
+	// Software processor
+	ref_geom soft_Geom;
+	void soft_Load();
+	void soft_Unload();
+	void soft_Render();
+
 	// Hardware processor
+	ref_geom hw_Geom;
 	u32 hw_BatchSize;
-#if !defined(USE_DX11)	
-	ref_geom hw_Geom;	
 	ID3DVertexBuffer* hw_VB;
 	ID3DIndexBuffer* hw_IB;
-#endif
 	ref_constant hwc_consts;
 	ref_constant hwc_wave;
 	ref_constant hwc_wind;
@@ -233,12 +240,6 @@ public:
 	void hw_Load_Shaders();
 	void hw_Unload();
 	void hw_Render(light* L = nullptr);
-
-#if defined(USE_DX11)
-	xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map;
-	xr_map<u32, ID3D11Buffer*> detailBuffer_map;
-#endif
-
 #if defined(USE_DX10) || defined(USE_DX11)
 	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
 #else	//	USE_DX10
@@ -279,3 +280,4 @@ public:
 extern bool details_reload_pending;
 void details_reload(CDetailManager*& D);
 
+#endif //DetailManagerH

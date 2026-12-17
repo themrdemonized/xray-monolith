@@ -274,31 +274,29 @@ RDEVICE.Statistic->TEST0.End		();
 			Fmatrix mScale, mXform;
 			Fbox ItemBB;
 
-			Fmatrix mRotY;
 #ifndef		DBG_SWITCHOFF_RANDOMIZE
-			mRotY.rotateY(r_yaw.randF(0, PI_MUL_2));
+			Item.mRotY.rotateY(r_yaw.randF(0, PI_MUL_2));
 #else
-			mRotY.rotateY				(0);
+			Item.mRotY.rotateY				(0);
 #endif
 
 			// Terrain Alignment
 			if (ps_ssfx_terrain_grass_align > 0)
 			{
 				// Current matrix
-				Fmatrix CurrMatrix = mRotY;
+				Fmatrix CurrMatrix = Item.mRotY;
 
 				// Align to terrain
-				mRotY.j.set(terrain_normal);
-				Fvector::generate_orthonormal_basis(mRotY.j, mRotY.i, mRotY.k);
+				Item.mRotY.j.set(terrain_normal);
+				Fvector::generate_orthonormal_basis(Item.mRotY.j, Item.mRotY.i, Item.mRotY.k);
 
 				// Apply random rotation from old matrix
-				mRotY.mulB_43(CurrMatrix);
+				Item.mRotY.mulB_43(CurrMatrix);
 			}
 
-			Item.pos = Item_P;
-			mRotY.translate_over(Item_P);
+			Item.mRotY.translate_over(Item_P);
 			mScale.scale(Item.scale, Item.scale, Item.scale);
-			mXform.mul_43(mRotY, mScale);
+			mXform.mul_43(Item.mRotY, mScale);
 			ItemBB.xform(Dobj->bv_bb, mXform);
 			Bounds.merge(ItemBB);
 
@@ -309,24 +307,49 @@ RDEVICE.Statistic->TEST0.End		();
 #endif
 #endif
 
-			Item.c_hemi = DS.r_qclr(DS.c_hemi, 15)+EPS;
-			Item.c_hemi = DS.r_qclr(DS.c_dir, 15)>0.07f ? Item.c_hemi :
--Item.c_hemi;
+			// Color
+			/*
+			DetailPalette*	c_pal			= (DetailPalette*)&DS.color;
+			float gray255	[4];
+			gray255[0]						=	255.f*float(c_pal->a0)/15.f;
+			gray255[1]						=	255.f*float(c_pal->a1)/15.f;
+			gray255[2]						=	255.f*float(c_pal->a2)/15.f;
+			gray255[3]						=	255.f*float(c_pal->a3)/15.f;
+			*/
+			//float c_f						=	1.f;	//Interpolate		(gray255,x,z,d_size)+.5f;
+			//int c_dw						=	255;	//iFloor			(c_f);
+			//clamp							(c_dw,0,255);
+			//Item.C_dw						=	color_rgba		(c_dw,c_dw,c_dw,255);
+#if RENDER==R_R1
+			Item.c_rgb.x = DS.r_qclr(DS.c_r, 15);
+			Item.c_rgb.y = DS.r_qclr(DS.c_g, 15);
+			Item.c_rgb.z = DS.r_qclr(DS.c_b, 15);
+#endif
+			Item.c_hemi = DS.r_qclr(DS.c_hemi, 15);
+			Item.c_sun = DS.r_qclr(DS.c_dir, 15);
+
+			//? hack: RGB = hemi
+			//? Item.c_rgb.add					(ps_r__Detail_rainbow_hemi*Item.c_hemi);
 
 			// Vis-sorting
 #ifndef		DBG_SWITCHOFF_RANDOMIZE
-            if (Dobj->m_Flags.is(DO_NO_WAVING)) Item.vis_ID = 0;
-            else
-            {
-                if (::Random.randI(0, 3) == 0) Item.vis_ID = 2; // Second wave
-                else Item.vis_ID = 1; // First wave
-            }
+			if (!UseVS())
+			{
+				// Always still on CPU pipe
+				Item.vis_ID = 0;
+			}
+			else
+			{
+				if (Dobj->m_Flags.is(DO_NO_WAVING)) Item.vis_ID = 0;
+				else
+				{
+					if (::Random.randI(0, 3) == 0) Item.vis_ID = 2; // Second wave
+					else Item.vis_ID = 1; // First wave
+				}
+			}
 #else
 			Item.vis_ID = 0;
 #endif
-
-			mRotY.getHPB(Item.hpb);
-
 			// Save it
 			D.G[index].items.push_back(ItemP);
 		}
