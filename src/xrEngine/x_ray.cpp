@@ -1171,6 +1171,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 		ignore_verify = !Core.ParamsData.test(ECoreParams::dbgdev);
 
 		Msg("command line %s", Core.Params);
+		xrDebug::unattended_startup();
 		/*Msg("params: ");
 		for (const auto& v: Core.ParamsData.getBitsetAsMap())
 		{

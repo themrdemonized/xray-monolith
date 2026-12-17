@@ -217,7 +217,10 @@ void xrLogger::OpenLogFile()
 
 const string_path& xrLogger::GetLogPath()
 {
-	return theLogger->logFileName;
+	static string_path no_log = "";
+	if (theLogger)
+		return theLogger->logFileName;
+	return no_log;
 }
 
 void xrLogger::EnableFastDebugLog()
@@ -274,7 +277,7 @@ void xrLogger::CloseLog()
 
 void xrLogger::AddLogCallback(LogCallback logCb)
 {
-	if (logCb == nullptr)
+	if (logCb == nullptr || theLogger == nullptr)
 		return;
 
 	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
@@ -311,6 +314,7 @@ xrLogger::xrLogger()
 	bImmediateMode(false)
 {
 	hLogThread = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+	logFileName[0] = 0; // GetLogPath() can be asked before the log file is open
 }
 
 xrLogger::~xrLogger()
@@ -350,6 +354,9 @@ void xrLogger::InternalPrintRecord()
 
 	{
 		xrCriticalSectionGuard g(&logDataGuard);
+		// In immediate mode the calling thread and the log thread can both drain the queue.
+		if (logData->empty())
+			return;
 		theRecord = logData->front();
 		logData->pop();
 	}

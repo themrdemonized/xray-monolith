@@ -8,7 +8,18 @@
 
 #include "pch_script.h"
 
-#ifdef DEBUG
+// Built in every configuration (the lua_help console command). luabind records the C++ signatures
+// of exported functions only with error checking on (DEBUG / LUA_DEBUG builds); elsewhere lua_help
+// lists the names, with "(...)" in place of each overload's parameters.
+#ifndef LUABIND_NO_ERROR_CHECKING
+#	define LUA_HELP_SIGNATURE(rep, L, str) (rep).get_signature(L, str)
+#else
+#	define LUA_HELP_SIGNATURE(rep, L, str) ((str) = "(...)")
+#endif
+// luabind no longer defines it
+#ifndef LUABIND_CHECK_STACK
+#	define LUABIND_CHECK_STACK(L) ((void)0)
+#endif
 
 #ifndef BOOST_NO_STRINGSTREAM
 //#	include <sstream>
@@ -90,7 +101,7 @@ xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signat
 				i != m->overloads().end(); ++i)
 			{
 				::luabind::internal_string str;
-				i->get_signature(L, str);
+				LUA_HELP_SIGNATURE(*i, L, str);
 				if (i != m->overloads().begin())
 					s += "\n";
 
@@ -171,7 +182,7 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 		Constructors::const_iterator	E = constructors.end();
 		for ( ; I != E; ++I) {
 			::luabind::internal_string luaS;
-			(*I).get_signature(L,luaS);
+			LUA_HELP_SIGNATURE(*I, L, luaS);
 			xr_string S(luaS.c_str());
 			strreplaceall	(S,"custom [","");
 			strreplaceall	(S,"]","");
@@ -210,7 +221,9 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 	Msg			("};\n");
 }
 
-void print_free_functions				(lua_State *L, const ::luabind::object &object, LPCSTR header, const xr_string &indent)
+// visited: the tables already listed. Script modules reference each other (and _G), so without it
+// the walk never ends and overflows the stack.
+void print_free_functions				(lua_State *L, const ::luabind::object &object, LPCSTR header, const xr_string &indent, xr_set<const void*> &visited)
 {
 	u32							count = 0;
 	::luabind::object::iterator	I = object.begin();
@@ -237,7 +250,7 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 						std::vector<::luabind::detail::free_functions::overload_rep>::const_iterator	e = rep->overloads().end();
 						for ( ; i != e; ++i) {
 							::luabind::internal_string luaS;
-							(*i).get_signature(L,luaS);
+							LUA_HELP_SIGNATURE(*i, L, luaS);
 							xr_string	S(luaS.c_str());
 							Msg("    %sfunction %s%s;",indent.c_str(),rep->name(),process_signature(S).c_str());
 						}
@@ -250,30 +263,30 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 		lua_pop(L, 1);
 	}
 	{
-		xr_string				_indent = indent;
-		_indent.append			("    ");
+		// Mark every child table as visited before descending into any of them, so a table is
+		// listed under its shallowest name: an engine namespace (a global) under its own name,
+		// not under a script module that keeps a reference to it.
+		xr_vector<std::pair<xr_string, ::luabind::object> > children;
 		object.pushvalue();
 		lua_pushnil		(L);
 		while (lua_next(L, -2) != 0) {
-			if (lua_type(L, -1) == LUA_TTABLE) {
+			if (lua_type(L, -1) == LUA_TTABLE && lua_type(L, -2) == LUA_TSTRING && visited.insert(lua_topointer(L, -1)).second) {
 				LPCSTR			S = lua_tostring(L, -2);
 				if (xr_strcmp("_G",S) && xr_strcmp("package",S)) {
-					::luabind::object		object(L);
-					object.set			();
-					if (!xr_strcmp("security",S)) {
-						S = S;
-					}
-					print_free_functions(L,object,S,_indent);
+					lua_pushvalue		(L, -1);
+					::luabind::object	child(L);
+					child.set			(); // pops the copy
+					children.emplace_back(xr_string(S), child);
 				}
-			}
-#pragma todo("Dima to Dima : Remove this hack if find out why")
-			if (lua_isnumber(L,-2)) {
-				lua_pop(L,1);
-				lua_pop(L,1);
-				break;
 			}
 			lua_pop	(L, 1);
 		}
+		lua_pop			(L, 1);
+
+		xr_string				_indent = indent;
+		_indent.append			("    ");
+		for (const auto& child : children)
+			print_free_functions(L,child.second,child.first.c_str(),_indent,visited);
 	}
 	if (count)
 		Msg("%s};",indent.c_str());
@@ -285,15 +298,14 @@ void print_help							(lua_State *L)
 	::luabind::detail::class_registry::get_registry(L)->iterate_classes(L,&print_class);
 	Msg					("End of list of the classes exported to LUA\n");
 	Msg					("\nList of the namespaces exported to LUA\n");
-	print_free_functions(L,::luabind::get_globals(L),"","");
+	xr_set<const void*> visited;
+	::luabind::object globals = ::luabind::get_globals(L);
+	globals.pushvalue();
+	visited.insert(lua_topointer(L, -1));
+	lua_pop(L, 1);
+	print_free_functions(L,globals,"","",visited);
 	Msg					("End of list of the namespaces exported to LUA\n");
 }
-#else
-void print_help(lua_State* L)
-{
-	Msg("! Release build doesn't support lua-help :(");
-}
-#endif
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////

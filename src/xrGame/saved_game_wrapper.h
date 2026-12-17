@@ -30,6 +30,9 @@ public:
 	static bool saved_game_exist(LPCSTR saved_game_name);
 	static bool valid_saved_game(IReader& stream);
 	static bool valid_saved_game(LPCSTR saved_game_name);
+	// Unattended runs (-unattended) can't recover from a save that doesn't exist: end the run with
+	// xrDebug::UNATTENDED_EXIT_SAVE_NOT_FOUND. Does nothing in normal runs or when the save exists.
+	static void unattended_exit_if_missing(LPCSTR saved_game_name, LPCSTR requested_by);
 	inline const _TIME_ID& game_time() const;
 	inline const _LEVEL_ID& level_id() const;
 	inline LPCSTR level_name() const;
