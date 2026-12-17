@@ -1880,6 +1880,8 @@ void xrRender_initconsole()
 #ifdef USE_DX11
 	extern int ps_r4_tex_stream;
 	extern int ps_r4_tex_stream_keep;
+	extern int ps_r4_sky_on_demand;
+	CMD4(CCC_Integer, "r4_sky_on_demand", &ps_r4_sky_on_demand, 0, 1); // applies when the weathers are created
 	CMD4(CCC_Integer, "r4_tex_stream", &ps_r4_tex_stream, 0, 1); // applies on the next level load
 	CMD4(CCC_Integer, "r4_tex_stream_keep", &ps_r4_tex_stream_keep, 5, 600); // seconds before an unused texture goes back to low res
 #endif

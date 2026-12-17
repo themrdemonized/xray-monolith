@@ -127,6 +127,7 @@ public: //	Public class members (must be encapsulated furthur)
 	bool m_is_glowing = false;	//--DSR-- SilencerOverheat
 	u8 m_mip_skip = 0; // mip levels dropped when loading (texture_lod)
 	u32 m_last_used = 0; // Device.dwTimeContinual of the last bind
+	bool m_on_demand = false; // not loaded with the level, only when used (weather sky textures, r4_sky_on_demand)
 #ifdef USE_DX11
 	// Texture streaming (r4_tex_stream): loaded small with the level, whole on its first bind
 	bool m_stream_eligible = false; // a world texture (set when created)
