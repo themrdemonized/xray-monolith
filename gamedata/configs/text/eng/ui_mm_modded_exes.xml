@@ -743,6 +743,13 @@
 		<text>Stamina will drain linearly with current weight instead of cutoff point</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel">
+		<text>Finish current shotgun shell on reload cancel (g_shotgun_finish_shell_on_cancel)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel_desc">
+		<text>When cancelling a shell-by-shell shotgun reload with the fire button, finish loading the current shell and play the closing animation before firing.\n \nDefault: Off.</text>
+	</string>
+
 	<string id="ui_mm_modded_exes_gameplay_gameplay_general_first_person_death">
 		<text>First Person Death Camera (first_person_death)</text>
 	</string>
