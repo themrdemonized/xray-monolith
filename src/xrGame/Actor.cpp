@@ -2254,6 +2254,18 @@ void CActor::renderable_Render()
 {
 	VERIFY(_valid(XFORM()));
 
+#ifdef ENABLE_CAR
+	if (CCar* car = smart_cast<CCar*>(m_holder); car && car->DriverPoseActive())
+	{
+		if (!car->HUDView() || !pDemoRecords.empty())
+		{
+			inherited::renderable_Render();
+			CInventoryOwner::renderable_Render();
+		}
+		return;
+	}
+#endif
+
     // leg shadows are disabled for DX8 and DX9
     bool validRendererForShadow = (::Render->get_generation() == ::Render->GENERATION_R2) && (::Render->get_dx_level() != 0x00090000);
 
@@ -2362,6 +2374,10 @@ void CActor::renderable_Render()
 
 BOOL CActor::renderable_ShadowGenerate()
 {
+#ifdef ENABLE_CAR
+	if (CCar* car = smart_cast<CCar*>(m_holder); car && car->DriverPoseActive() && (!car->HUDView() || !pDemoRecords.empty()))
+		return inherited::renderable_ShadowGenerate();
+#endif
 	if (m_holder)
 		return FALSE;
 

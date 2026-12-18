@@ -137,9 +137,9 @@ struct dxGeomUserData
 	// set by a contact callback (the handling overhaul's tyres) for the contact being made: being pushed back out of
 	// a triangle it passed does not take unlimited friction, so a tyre that went under the ground still rolls out
 	bool push_keeps_mu;
-	// set by a tyre's contact callback: on a triangle whose face looks up more than this (world up, cosine), a contact takes
-	// that face's normal (dTriCyl). 0 = the collider's own answer, as for every other object and for stock cars
-	float tyre_ground;
+	// VHO ground slope threshold (cosine) for tyres and internal road seams under body boxes.
+	// Zero keeps stock collision normals.
+	float ground_face;
 	// set by a contact callback for the contact being made (the handling overhaul's car against a creature): that side
 	// takes no force from it, as a wall would not. Cleared with the contact.
 	bool contact_immovable;
@@ -215,7 +215,7 @@ IC void dGeomCreateUserData(dxGeom* geom)
 	(dGeomGetUserData(geom))->pushing_neg = false;
 	(dGeomGetUserData(geom))->pushing_b_neg = false;
 	(dGeomGetUserData(geom))->push_keeps_mu = false;
-	(dGeomGetUserData(geom))->tyre_ground = 0.f;
+	(dGeomGetUserData(geom))->ground_face = 0.f;
 	(dGeomGetUserData(geom))->contact_immovable = false;
 	(dGeomGetUserData(geom))->contact_fb = NULL;
 	(dGeomGetUserData(geom))->b_static_colide = true;

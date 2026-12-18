@@ -22,6 +22,7 @@ protected:
 	CPhysicsShellHolder* m_object;
 	bool m_bActive;
 	bool m_bAutoFire;
+	bool m_fullTraverse = false;
 	float m_weapon_h;
 	virtual bool IsHudModeNow() { return false; };
 
@@ -48,6 +49,7 @@ public:
 	bool AllowFire();
 	float FireDirDiff();
 	IC bool IsActive() { return m_bActive; }
+	void SetFullTraverse(bool enable) { m_fullTraverse = enable; }
 	float _height() const { return m_weapon_h; };
 	const Fvector& ViewCameraPos();
 	const Fvector& ViewCameraDir();

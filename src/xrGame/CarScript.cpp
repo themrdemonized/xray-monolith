@@ -1,6 +1,21 @@
 #include "pch_script.h"
 #include "alife_space.h"
 #include "Car.h"
+#include "Actor.h"
+#include "../xrEngine/FDemoRecord.h"
+
+extern xr_unordered_set<CDemoRecord*> pDemoRecords;
+void SetDriverZoneCarsHands(CCar* car, bool visible);
+void SetDriverZoneCarsGesture(CCar* car, bool busy);
+void SetDriverZoneCarsPalms(CCar* car, const Fmatrix& left, const Fmatrix& right);
+void SetDriverZoneCarsWrists(CCar* car, const Fvector& left, const Fvector& right);
+
+static bool DriverNeedsLegacyHands(CCar* car)
+{
+	if (!car || !car->DriverPoseActive()) return true;
+	CActor* driver = Actor();
+	return car->HUDView() && pDemoRecords.empty() && (!driver || driver->Holder() != car || !driver->m_legs_controller.is_active());
+}
 #include "CarWeapon.h"
 #include "script_game_object.h"
 #include "CustomZone.h"
@@ -128,6 +143,16 @@ void CCar::script_register(lua_State* L)
 		.def("GetGear", &CCar::GetGear)
 		.def("SetClutchPedal", &CCar::SetClutchPedal)
 		.def("IsClutchHeld", &CCar::IsClutchHeld)
+		.def("SetDriverPose", &CCar::SetDriverPose)
+		.def("DriverPoseActive", &CCar::DriverPoseActive)
+		.def("DriverNeedsLegacyHands", &DriverNeedsLegacyHands)
+		.def("DriverCockpitView", &CCar::HUDView)
+		.def("DriverWheelAngle", &CCar::DriverWheelAngle)
+		.def("DriverGrip", &CCar::DriverGrip)
+		.def("SetDriverZoneCarsHands", &SetDriverZoneCarsHands)
+		.def("SetDriverZoneCarsGesture", &SetDriverZoneCarsGesture)
+		.def("SetDriverZoneCarsWrists", &SetDriverZoneCarsWrists)
+		.def("SetDriverZoneCarsPalms", &SetDriverZoneCarsPalms)
 		.def("SetNeutral", &CCar::SetNeutral)
 		.def("IsNeutral", &CCar::IsNeutral)
 		.def("GetCogHeight", &CCar::GetCogHeight)

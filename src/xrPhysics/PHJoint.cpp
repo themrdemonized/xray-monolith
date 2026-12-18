@@ -1533,6 +1533,29 @@ void CPHJoint::GetAxisDirDynamic(int num, Fvector& axis)
 	axis.set(result[0], result[1], result[2]);
 }
 
+bool CPHJoint::GetSuspensionTravel(float& travel, float& speed) const
+{
+	if (eType != hinge2 || !bActive) return false;
+	dVector3 first, second, axis, firstVelocity, secondVelocity;
+	dJointGetHinge2Anchor(m_joint, first);
+	dJointGetHinge2Anchor2(m_joint, second);
+	dJointGetHinge2Axis1(m_joint, axis);
+	dBodyGetPointVel(dJointGetBody(m_joint, 0), first[0], first[1], first[2], firstVelocity);
+	dBodyGetPointVel(dJointGetBody(m_joint, 1), second[0], second[1], second[2], secondVelocity);
+	travel = speed = 0.f;
+	for (int i = 0; i != 3; ++i)
+	{
+		travel += (second[i] - first[i]) * axis[i];
+		speed += (secondVelocity[i] - firstVelocity[i]) * axis[i];
+	}
+	return true;
+}
+
+void CPHJoint::SetSuspensionForce(float force)
+{
+	if (eType == hinge2 && bActive) dJointSetHinge2SuspensionForce(m_joint, force);
+}
+
 void CPHJoint::GetAnchorDynamic(Fvector& anchor)
 {
 	dVector3 result;
@@ -1540,7 +1563,7 @@ void CPHJoint::GetAnchorDynamic(Fvector& anchor)
 	{
 	case hinge: dJointGetHingeAnchor(m_joint, result);
 		break;
-	case hinge2: dJointGetHingeAnchor(m_joint, result);
+	case hinge2: dJointGetHinge2Anchor(m_joint, result);
 		break;
 	case ball: ;
 	case full_control: dJointGetBallAnchor(m_joint, result);

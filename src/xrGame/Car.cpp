@@ -16,6 +16,10 @@
 #include "cameralook.h"
 #include "camerafirsteye.h"
 #include "Actor.h"
+#include "../xrEngine/FDemoRecord.h"
+
+extern xr_unordered_set<CDemoRecord*> pDemoRecords;
+bool vho_lua_allows(LPCSTR section);
 #include "ActorEffector.h"
 #include "math.h"
 #include "script_entity_action.h"
@@ -134,6 +138,7 @@ CCar::CCar()
 
 CCar::~CCar(void)
 {
+	ClearDriverPose();
 	xr_delete(camera[0]);
 	xr_delete(camera[1]);
 	xr_delete(camera[2]);
@@ -165,27 +170,6 @@ void CCar::reload(LPCSTR section)
 		m_memory->reload(section);
 }
 
-void CCar::cb_Steer(CBoneInstance* B)
-{
-#ifdef DEBUG
-	VERIFY2(fsimilar(DET(B->mTransform),1.f,DET_CHECK_EPS), "Bones receive returns 0 matrix");
-#endif
-	CCar* C = static_cast<CCar*>(B->callback_param());
-	Fmatrix m;
-
-
-	m.rotateZ(C->m_steer_angle);
-
-	B->mTransform.mulB_43(m);
-#ifdef DEBUG
-	if( !fsimilar(DET(B->mTransform),1.f,DET_CHECK_EPS) ){
-	
-		Log("RotatingZ angle=",C->m_steer_angle);	
-		VERIFY2(0,"Bones callback returns BAD!!! matrix");
-	}
-#endif
-}
-
 // Core events
 void CCar::Load(LPCSTR section)
 {
@@ -193,10 +177,6 @@ void CCar::Load(LPCSTR section)
 	//CPHSkeleton::Load(section);
 	ISpatial* self = smart_cast<ISpatial*>(this);
 	if (self) self->spatial.type |= STYPE_VISIBLEFORAI;
-
-	// Vehicle Handling Overhaul: per-vehicle section, else the global default; absent = stock handling
-	m_vho.section = READ_IF_EXISTS(pSettings, r_string, section, "vho_handling",
-	                               READ_IF_EXISTS(pSettings, r_string, "vehicle_handling_overhaul", "default_handling", ""));
 
 #ifdef CAR_NEW
 	m_on_before_hit_callback = READ_IF_EXISTS(pSettings, r_string, section, "on_before_hit", nullptr);
@@ -384,6 +364,9 @@ void CCar::net_Destroy()
 	{
 		pKinematics->LL_GetBoneInstance(m_bone_steer).reset_callback();
 	}
+	if (m_vho.enabled) SetHandlingEnabled(false);
+	m_vho.stock.gears.clear();
+	m_vho.section = "";
 	CScriptEntity::net_Destroy();
 	inherited::net_Destroy();
 	CExplosive::net_Destroy();
@@ -567,7 +550,10 @@ void CCar::UpdateEx(float fov)
 		cam_Update(Device.fTimeDelta, fov);
 		OwnerActor()->Cameras().UpdateFromCamera(Camera());
 #ifdef CAR_NEW
-        OwnerActor()->Cameras().ApplyDevice((m_viewport_near < 0) ? VIEWPORT_NEAR : m_viewport_near);
+		const float nearPlane = m_viewport_near < 0.f ? VIEWPORT_NEAR : m_viewport_near;
+		const bool cockpit = m_vho.enabled && HUDView() && !IsRemoteControl() &&
+			!Level().Cameras().GetCamEffector(cefDemo);
+		OwnerActor()->Cameras().ApplyDevice(cockpit ? _min(nearPlane, .04f) : nearPlane);
 #else
 		if (eacFirstEye == active_camera->tag && !Level().Cameras().GetCamEffector(cefDemo))
 			OwnerActor()->Cameras().ApplyDevice(VIEWPORT_NEAR);
@@ -601,7 +587,7 @@ void CCar::UpdateCL()
 		HandlingUpdateCL();
 	// VHO (S11): the driver's steering pose follows the front wheels' achieved angle, once a frame (not the keys)
 	if (HandlingActive())
-		if (CActor* driver = OwnerActor()) driver->steer_Vehicle_pose(m_vho.s.steer_vis);
+		if (CActor* driver = OwnerActor()) driver->steer_Vehicle_pose(DriverPoseActive() ? 0.f : m_vho.s.steer_vis);
 	if (Owner()) return;
 	//	UpdateEx			(g_fov);
 	VisualUpdate(90);
@@ -615,6 +601,7 @@ void CCar::VisualUpdate(float fov)
 	{
 		m_pPhysicsShell->InterpolateGlobalTransform(&XFORM());
 		IKinematics* K = smart_cast<IKinematics*>(Visual());
+		if (m_driver_presentation && OwnerActor()) UpdateDriverPose();
 		K->CalculateBones();
 	}
 
@@ -629,7 +616,7 @@ void CCar::VisualUpdate(float fov)
 #endif
 	if (Owner())
 	{
-		if (m_pPhysicsShell->isEnabled())
+		if (m_pPhysicsShell->isEnabled() && !DriverPoseActive())
 		{
 			Owner()->XFORM().mul_43(XFORM(), m_sits_transforms[0]);
 		}
@@ -661,6 +648,15 @@ void CCar::renderable_Render()
 	inherited::renderable_Render();
 	if (m_car_weapon)
 		m_car_weapon->Render_internal();
+
+	CActor* driver = OwnerActor();
+	if (driver && driver->IsMyCamera() && HUDView() && DriverPoseActive() &&
+		pDemoRecords.empty() && ::Render->active_phase() == 0)
+	{
+		::Render->set_Object(driver->H_Root());
+		driver->m_legs_controller.render();
+		::Render->set_Object(H_Root());
+	}
 }
 
 void CCar::net_Export(NET_Packet& P)
@@ -764,34 +760,38 @@ void CCar::PHHit(SHit& H)
 {
 	if (!m_pPhysicsShell) return;
 	if (m_bone_steer == H.bone()) return;
-	// An anomaly's hit: the zone is the hit's weapon (who is the zone's owner when it has one). While the vehicle
-	// anomaly events own this car's anomaly momentum the zone already sent it without an impulse (CCustomZone::
-	// CreateHit), and nothing else of it may move the car; otherwise it moves the car as stock. Explosions (minefields)
-	// are explosions.
-	const bool explosion = H.type() == ALife::eHitTypeExplosion;
-	CObject* weapon = H.weaponID != u16(-1) ? Level().Objects.net_Find(H.weaponID) : nullptr;
-	const bool zone_hit = !explosion && (smart_cast<CCustomZone*>(weapon) || smart_cast<CCustomZone*>(H.who));
-	float push;
-	if (zone_hit)
+	float phys_impulse = H.phys_impulse();
+	if (m_vho.enabled)
 	{
-		if (vehicle_anomaly::owns(this))
+		// An anomaly's hit: the zone is the hit's weapon (who is the zone's owner when it has one). While the vehicle
+		// anomaly events own this car's anomaly momentum the zone already sent it without an impulse (CCustomZone::
+		// CreateHit), and nothing else of it may move the car; otherwise it moves the car as stock. Explosions (minefields)
+		// are explosions.
+		const bool explosion = H.type() == ALife::eHitTypeExplosion;
+		CObject* weapon = H.weaponID != u16(-1) ? Level().Objects.net_Find(H.weaponID) : nullptr;
+		const bool zone_hit = !explosion && (smart_cast<CCustomZone*>(weapon) || smart_cast<CCustomZone*>(H.who));
+		float push;
+		if (zone_hit)
 		{
-			// audit: an impulse that still reached the car (should never print)
-			if (H.phys_impulse() > 0.f && m_vho.log_on && m_vho.p.debug_trace > 0.f && m_vho.log_notes.size() < 8000)
+			if (vehicle_anomaly::owns(this))
 			{
-				string256 l;
-				xr_sprintf(l, "# anomaly_leak step=%u zone=%s impulse=%.0f\n", m_vho.s.step_count,
-				           weapon ? *weapon->cNameSect() : "?", H.phys_impulse());
-				m_vho.log_notes += l;
+				// audit: an impulse that still reached the car (should never print)
+				if (H.phys_impulse() > 0.f && m_vho.log_on && m_vho.p.debug_trace > 0.f && m_vho.log_notes.size() < 8000)
+				{
+					string256 l;
+					xr_sprintf(l, "# anomaly_leak step=%u zone=%s impulse=%.0f\n", m_vho.s.step_count,
+					           weapon ? *weapon->cNameSect() : "?", H.phys_impulse());
+					m_vho.log_notes += l;
+				}
+				return;
 			}
-			return;
+			push = 1.f;
 		}
-		push = 1.f;
+		else
+			push = HandlingPushScale(H.who, explosion); // creatures; explosions and other cars push fully
+		if (push <= 0.f) return;
+		phys_impulse *= push;
 	}
-	else
-		push = HandlingPushScale(H.who, explosion); // creatures; explosions and other cars push fully
-	if (push <= 0.f) return;
-	float phys_impulse = H.phys_impulse() * push;
 	if (CPHUpdateObject::IsActive())
 	{
 		Fvector vimpulse;
@@ -835,26 +835,39 @@ void CCar::ApplyDamage(u16 level)
 void CCar::detach_Actor()
 {
 	if (!Owner()) return;
+	ClearDriverPose();
 	Owner()->setVisible(1);
 	CHolderCustom::detach_Actor();
-	HandlingSightUpdate();
+	if (m_vho.enabled) HandlingSightUpdate();
 	PPhysicsShell()->remove_ObjectContactCallback(ActorObstacleCallback);
 	NeutralDrive();
 	Unclutch();
 	ResetKeys();
 	m_current_rpm = m_min_rpm;
-	//	CurrentGameUI()->UIMainIngameWnd->CarPanel().Show(false);
-	///Break();
-	//H_SetParent(NULL);
-	HandBreak();
+	bool park = true;
 	if (m_vho.enabled)
 	{
-		// left parked: out of gear, hand brake latched (so its lamp shows when the driver is back)
-		m_vho.s.neutral = true;
-		m_vho.s.clutch_held = m_vho.s.sprint = false;
-		m_vho.s.hand_tap = 0;
-		if (m_vho.p.handbrake_double_tap > 0.f) m_vho.s.hand_latched = true;
+		auto& s = m_vho.s;
+		const float limit = m_vho.p.exit_park_kmh;
+		if (HandlingActive() && limit >= 0.f)
+		{
+			// Sample at detach. A slide or reverse counts even when the speedometer reads zero.
+			Fvector velocity;
+			m_pPhysicsShell->get_LinearVel(velocity);
+			const float longitudinal = velocity.dotproduct(HandlingDir(s.ax_fwd));
+			const float lateral = velocity.dotproduct(HandlingDir(s.ax_right));
+			park = _sqrt(longitudinal * longitudinal + lateral * lateral) <= limit / 3.6f;
+		}
+		s.neutral = true;
+		s.clutch_held = s.sprint = s.park_hold = brp = false;
+		s.hand_tap = 0;
+		s.hand_k = 0.f;
+		if (park && m_vho.p.handbrake_double_tap > 0.f) s.hand_latched = true;
+		// A parking brake deliberately latched before exit stays on.
+		park = park || s.hand_latched;
 	}
+	if (park) HandBreak();
+	else ReleaseHandBreak();
 	processing_deactivate();
 #ifdef DEBUG
 	DBgClearPlots();
@@ -872,20 +885,20 @@ bool CCar::attach_Actor(CGameObject* actor)
 {
 	if (Owner() || CPHDestroyable::Destroyed()) return false;
 	CHolderCustom::attach_Actor(actor);
-	HandlingSightUpdate();
+	if (m_vho.enabled) HandlingSightUpdate();
 
 	IKinematics* K = smart_cast<IKinematics*>(Visual());
 	CInifile* ini = K->LL_UserData();
-	int id;
+	u16 id = BI_NONE;
 	if (ini->line_exist("car_definition", "driver_place"))
 		id = K->LL_BoneID(ini->r_string("car_definition", "driver_place"));
-	else
+	if (id == BI_NONE)
 	{
 		Owner()->setVisible(0);
 		id = K->LL_GetBoneRoot();
 	}
-	CBoneInstance& instance = K->LL_GetBoneInstance(u16(id));
-	m_sits_transforms.push_back(instance.mTransform);
+	m_sits_transforms.clear();
+	m_sits_transforms.push_back(K->LL_GetTransform(id));
 
 	OnCameraChange(ectFirst);
 	PPhysicsShell()->Enable();
@@ -1121,10 +1134,15 @@ void CCar::CreateSkeleton(CSE_Abstract* po)
 	m_pPhysicsShell->Activate(true);
 	m_pPhysicsShell->SetAirResistance(0.f,0.f);
 	*/
-	Fvector cog_saved;
-	u16 cog_bone = HandlingCogFix(cog_saved); // handling overhaul: a model's misplaced centre of mass
-	m_pPhysicsShell = HandlingBuildShell();
-	HandlingCogRestore(cog_bone, cog_saved);
+	if (vho_lua_allows(*cNameSect()))
+	{
+		Fvector cog_saved;
+		const u16 cog_bone = HandlingCogFix(cog_saved);
+		m_pPhysicsShell = HandlingBuildShell();
+		HandlingCogRestore(cog_bone, cog_saved);
+	}
+	else
+		m_pPhysicsShell = P_build_Shell(this, false, &bone_map);
 	//-Alundaio
 	m_pPhysicsShell->SetPrefereExactIntegration();
 
@@ -1253,7 +1271,6 @@ void CCar::Init()
 
 	HandBreak();
 	Transmission(1);
-	HandlingInit();
 }
 
 void CCar::Revert()

@@ -65,6 +65,8 @@ namespace vehicle_anomaly { struct SRule; }
 	X(susp_frequency, 1.6f) X(susp_damping, 0.55f) X(susp_preload, 0.5f) \
 	X(bump_start, 0.07f) X(bump_stiffness, 5.f) X(bump_damping, 1.5f) X(anti_roll, 0.5f) \
 	X(damper_bump, 1.f) X(damper_rebound, 1.f) X(damper_knee, 0.f) X(damper_soft, 1.f) X(damper_firm, 1.f) \
+	X(droop_travel, 0.f) X(droop_ramp, 0.045f) X(droop_stiffness, 3.f) X(anti_roll_travel, 0.f) \
+	X(damper_rebound_knee, 0.f) X(damper_rebound_fast, 0.3f) X(governor_band, 0.f) \
 	X(susp_level, 0.f) X(ride_height, 0.f) X(bump_ramp, 0.04f) X(cog_height, 0.f) X(spawn_lift, 0.f) \
 	X(slide_grip, 1.f) X(slide_speed, 2.5f) X(weather_grip, 1.f) X(flip_speed, 0.7f) \
 	X(throttle_calm, 1.f) X(clutch_pedal, 0.f) \
@@ -91,9 +93,9 @@ namespace vehicle_anomaly { struct SRule; }
 	X(anomaly_shock_damage, 0.05f) X(anomaly_acid_damage, 0.25f) X(anomaly_hit_cap, 0.3f) X(anomaly_burn_rate, 0.04f) \
 	X(rain_lift, 0.15f) X(steer_speed_half, 0.f) X(tyre_knee, 0.f) X(bush_drag, 0.f) X(slide_keep, 0.f) X(steer_counter_rate, 0.f) \
 	X(inertia_repair, 0.f) X(model_air_drag, 1.f) X(front_weight, 0.f) X(handling_wheelbase, 0.f) X(handling_track, 0.f) \
-	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
+	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(exit_park_kmh, -1.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
 	X(steer_wheel_ratio, 0.f) X(handbrake_counter_boost, 1.f) X(slide_combine, 0.f) \
-	X(debug_trace, 0.f)
+	X(steer_return_park, 0.f) X(slide_long_keep, 0.f) X(debug_trace, 0.f)
 
 class CCar :
 	public CEntity,
@@ -239,7 +241,6 @@ public:
 		float vho_spring_mul, vho_damping_mul; // suspension multipliers currently applied by the handling overhaul
 		float vho_drive, vho_resist; // per-step torque accumulators of the handling overhaul
 		Fvector rest_local; // bind position in the chassis element frame (suspension travel reference)
-		float vho_comp; // suspension compression last step, m (positive = wheel pushed into the body)
 		float vho_steer_dir; // +1 or -1: steer joint axis up (stock convention) or down (mirrored in the model)
 		SWheel* vho_arb; // the other wheel on this axle, for the anti-roll bar
 		SWheel* vho_diff_mate; // the other driven wheel on this axle (its differential partner), or NULL
@@ -247,7 +248,9 @@ public:
 		float vho_diff_k; // share of its drive torque the differentials pass to this wheel, smoothed
 		float vho_rim; // forward rim speed this step, m/s
 		float vho_comp_now; // suspension compression this step
-		Fvector vho_axis; // suspension axis this step (points up out of the wheel)
+		float vho_axis_sign, vho_susp_speed;
+		float vho_spring_bias; // force intercept in the current Hinge2 spring row, excluding the bar
+		float vho_level_trim; // slow axle levelling adjustment, N
 		Fvector vho_axis_stock; // the model's suspension axis in the chassis frame, while replaced
 		bool vho_axis_fixed; // suspension axis replaced with the car's up axis (it lies flat in the model)
 		float vho_bump_s, vho_bump_d; // bump-stop multipliers currently applied to the joint spring and damping
@@ -307,7 +310,6 @@ public:
 			vho_spring_mul = vho_damping_mul = 1.f;
 			vho_drive = vho_resist = 0.f;
 			rest_local.set(0.f, 0.f, 0.f);
-			vho_comp = 0.f;
 			vho_steer_dir = 1.f;
 			vho_axis_stock.set(0.f, 1.f, 0.f);
 			vho_axis_fixed = false;
@@ -317,7 +319,7 @@ public:
 			vho_diff_k = 1.f;
 			vho_rim = 0.f;
 			vho_comp_now = 0.f;
-			vho_axis.set(0.f, 1.f, 0.f);
+			vho_axis_sign = vho_susp_speed = vho_spring_bias = vho_level_trim = 0.f;
 			vho_bump_s = vho_bump_d = 1.f;
 			vho_preload = 0.f;
 			vho_inertia = 0.f;
@@ -552,6 +554,11 @@ private:
 private:
 	CCarWeapon* m_car_weapon;
 	float m_steer_angle;
+	struct SDriverPresentation;
+	SDriverPresentation* m_driver_presentation = nullptr;
+	void ClearDriverPose();
+	void UpdateDriverPose();
+	static void DriverBonePose(IKinematics* k);
 	bool m_repairing;
 	u16 m_bone_steer;
 	CCameraBase* camera[3];
@@ -882,6 +889,12 @@ public:
 	};
 
 private:
+	struct SSteeringTrace
+	{
+		float raw, filtered, speed, display, mechanical, envelope, requested, achieved, error;
+		float ratio, rimTarget, rim, grip[2], lift[2], shift;
+		u32 limiter, release;
+	};
 	struct SHandlingState
 	{
 		float throttle, brake, steer, rpm, speed, clutch;
@@ -893,8 +906,9 @@ private:
 		float steer_open; // radians a held key has added to the limit on the wheels (steer_slip_rate)
 		// achieved steering, for the visuals (cockpit steering wheel, driver's hands): what the front steering joints have
 		// actually reached, not the key or the command. steer_vis is -1..1 of full lock (right positive), steer_vis_rad
-		// the matching centre-line angle; steer_vis_full is the summed front joint angle at full lock it is scaled by
-		float steer_vis, steer_vis_rad, steer_vis_full;
+		// is the equivalent centre-line angle in radians.
+		float steer_vis, steer_vis_rad, steer_lock;
+		SSteeringTrace steering;
 		Fvector prev_vel; // chassis velocity last step, for crash detection
 		float crash_dv, crash_cooldown, last_crash_speed;
 		// crash_rebound: the way the car was going into what it hit, the hardest single-step loss, and for how long
@@ -1047,6 +1061,7 @@ private:
 			u8 solver, ya_reason, keys; // solver: 1 dWorldStep, 0 dWorldQuickStep; ya_reason: 0 none, 1 yaw above the limit, 2 after a crash; keys: as SetTestKeys, 64 = test input on
 			u16 island_nj, island_nb, body_contacts;
 			float px, py, pz, ya_torque, ya_excess, ya_limit, ya_fade;
+			SSteeringTrace steering;
 			STraceWheel wheel[TRACE_WHEELS];
 		};
 		// The ring and the latched snapshot swap buffers, so latching a trace in the physics step copies nothing
@@ -1094,7 +1109,7 @@ private:
 	void HandlingContact(SWheel& wheel, dContact& c, SGameMtl* ground, bool set_surface);
 	void HandlingSound(ref_sound& snd, float base_volume);
 	Fvector HandlingDir(const Fvector& local); // a car axis (ax_right, ax_up, ax_fwd) in the world
-	void HandlingBumpStops(float step);
+	void HandlingSuspension(float step);
 	void HandlingStall(u32 reason);
 	void HandlingFuel(float step);
 	void HandlingWater(float dt);
@@ -1176,6 +1191,10 @@ public:
 	bool IsHandBrakeLatched() { return m_vho.s.hand_latched; }
 	void SetClutchPedal(bool held) { m_vho.s.clutch_held = held; } // clutch pedal mode (clutch_pedal): key down
 	bool IsClutchHeld() { return m_vho.s.clutch_held; }
+	bool SetDriverPose(LPCSTR section, float attachmentRatio);
+	bool DriverPoseActive() const;
+	float DriverWheelAngle() const;
+	Fvector DriverGrip(bool right) const;
 	void SetNeutral(bool on) { m_vho.s.neutral = on; if (on) m_vho.s.locked = false; }
 	bool IsNeutral() { return m_vho.s.neutral; }
 	float GetCogHeight() { return m_vho.s.cog_h; } // as built; cog_height replaces it when set

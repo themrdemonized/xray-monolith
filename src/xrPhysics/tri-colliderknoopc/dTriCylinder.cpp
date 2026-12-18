@@ -817,7 +817,7 @@ depth##ox=sidePr-dFabs(dist##ox);\
 	// there. Sliding sideways into it stops the wheel dead in one step (tools/vho_tests/ode_experiment/wheel_ghost_test.py).
 	// A face looking up holds a tyre only along its own normal. Steep faces are real obstacles and stay as they are.
 	{
-		const dReal ground = dGeomGetUserData(o1)->tyre_ground;
+		const dReal ground = dGeomGetUserData(o1)->ground_face;
 		if (code && ground > 0.f && triAx[1] > ground && dDOT(norm, triAx) > -0.95f)
 		{
 			norm[0] = -triAx[0];

@@ -2680,6 +2680,7 @@
     <ClCompile Include="CarSound.cpp" />
     <ClCompile Include="CarDrone.cpp" />
     <ClCompile Include="CarWeapon.cpp" />
+    <ClCompile Include="CarDriver.cpp" />
     <ClCompile Include="CarHandling.cpp" />
     <ClCompile Include="VehicleAnomaly.cpp" />
     <ClCompile Include="CarWheels.cpp" />
