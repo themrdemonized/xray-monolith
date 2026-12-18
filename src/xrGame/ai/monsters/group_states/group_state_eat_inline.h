@@ -315,7 +315,9 @@ void CStateGroupEatAbstract::setup_substates()
 		data.accelerated = true;
 		data.braking = true;
 		data.accel_type = eAT_Calm;
-		data.completion_dist = object->db().m_fDistToCorpse;
+		// end the walk within eating reach (corpse_in_reach: 0.5 m inside distance_to_corpse), or a corpse that
+		// can't be dragged is approached again and again on a path that is already short enough to be over
+		data.completion_dist = _max(object->db().m_fDistToCorpse - 0.6f, 0.2f);
 		data.action.sound_type = MonsterSound::eMonsterSoundIdle;
 		data.action.sound_delay = object->db().m_dwIdleSndDelay;
 
@@ -343,6 +345,19 @@ bool CStateGroupEatAbstract::check_start_conditions()
 		hungry() &&
 		!const_cast<CEntityAlive *>(object->CorpseMan.get_corpse())->is_locked_corpse()
 	);
+}
+
+// The approach ends at the end of its path, and the path builder can move that end away from the corpse
+// (CControlPathBuilderBase::find_target_point_set): the dog then walks through the corpse and on. End the
+// approach as soon as the corpse is in reach; reselect_state then picks drag or eat.
+TEMPLATE_SPECIALIZATION
+void CStateGroupEatAbstract::check_force_state()
+{
+	if (current_substate == eStateEat_CorpseApproachWalk && corpse_in_reach())
+	{
+		get_state_current()->critical_finalize();
+		current_substate = u32(-1);
+	}
 }
 
 TEMPLATE_SPECIALIZATION

@@ -25,6 +25,7 @@ public:
 
 	virtual void reselect_state();
 	virtual void setup_substates();
+	virtual void check_force_state();
 	virtual bool check_completion();
 	virtual bool check_start_conditions();
 
