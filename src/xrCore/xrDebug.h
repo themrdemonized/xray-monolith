@@ -84,6 +84,9 @@ public:
 		UNATTENDED_EXIT_CHECK_OR_EXIT = 102, // CHECK_OR_EXIT
 	};
 	static bool unattended();
+	// Reads -unattended from the command line, and from commandline.txt once Core.Params holds it.
+	// Called at startup, where it may allocate: the failure handlers only read the result.
+	static void detect_unattended();
 	// Flushes the log and ends the process with exit_code.
 	static __declspec(noreturn) void unattended_exit(int exit_code);
 };

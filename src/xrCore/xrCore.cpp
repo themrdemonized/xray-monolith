@@ -140,6 +140,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, LogCallback cb, BOOL init_fs, 
 			Params = xr_strdup(temp);
 		}
 		cmdlineTxt.close();
+		Debug.detect_unattended(); // -unattended may be in commandline.txt
 	}
 	if (init_fs)
 	{

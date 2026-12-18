@@ -55,6 +55,8 @@ static BOOL bException = FALSE;
 #endif // USE_BUG_TRAP
 
 #include <new.h> // for _set_new_mode
+#include <shellapi.h> // CommandLineToArgvW
+#pragma comment(lib, "shell32.lib")
 #include <signal.h> // for signals
 
 #ifdef NO_BUG_TRAP //DEBUG
@@ -237,19 +239,33 @@ void xrDebug::gather_info(const char* expression, const char* description, const
 	}
 }
 
+static bool unattended_switch = false;
+
 bool xrDebug::unattended()
 {
-	// Core.Params holds the command line and commandline.txt once xrCore is up. Match whole
-	// arguments only, so neither "-unattended_x" nor a "...\-unattended\" folder counts.
-	static const char name[] = "-unattended";
-	const size_t length = sizeof(name) - 1;
-	LPCSTR params = Core.Params ? Core.Params : GetCommandLineA();
-	for (LPCSTR p = strstr(params, name); p; p = strstr(p + 1, name))
+	return unattended_switch;
+}
+
+void xrDebug::detect_unattended()
+{
+	// Windows splits the arguments (quotes, backslashes); the first one is the program. Core.Params
+	// is the command line followed by the lines of commandline.txt, once xrCore has read it.
+	LPCSTR command_line = Core.Params ? Core.Params : GetCommandLineA();
+	const int size = MultiByteToWideChar(CP_ACP, 0, command_line, -1, nullptr, 0);
+	if (size <= 0)
+		return;
+	std::wstring wide(size, L'\0');
+	MultiByteToWideChar(CP_ACP, 0, command_line, -1, &wide[0], size);
+	int count = 0;
+	LPWSTR* arguments = CommandLineToArgvW(wide.c_str(), &count);
+	if (!arguments)
+		return;
+	for (int i = 1; i < count; ++i)
 	{
-		if ((p == params || isspace((u8)p[-1])) && (!p[length] || isspace((u8)p[length])))
-			return true;
+		if (!_wcsicmp(arguments[i], L"-unattended"))
+			unattended_switch = true;
 	}
-	return false;
+	LocalFree(arguments);
 }
 
 void xrDebug::unattended_exit(int exit_code)
@@ -1226,6 +1242,8 @@ void debug_on_thread_spawn()
 
 void xrDebug::_initialize(const bool& dedicated)
 {
+	detect_unattended();
+
 	static bool is_dedicated = dedicated;
 
 	*g_bug_report_file = 0;
