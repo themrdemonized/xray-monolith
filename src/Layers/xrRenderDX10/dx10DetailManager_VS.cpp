@@ -243,15 +243,27 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 		player_pos.set(Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z, -1);
 
 #ifdef USE_DX11
+    const bool clearVisibilityAfterRender = ps_ssfx_grass_shadows.x <= 0 &&
+        (!psDeviceFlags2.test(rsGrassShadow) || RImplementation.phase == CRender::PHASE_NORMAL);
+
     {
         PROF_EVENT("Grass sector visibility", PROF_CAT(Rendering));
-        if (!RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector))
-            return;
+        bool sectorVisible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
 
-        if (RImplementation.phase == CRender::PHASE_SMAP && L)
+        if (sectorVisible && RImplementation.phase == CRender::PHASE_SMAP && L)
+            sectorVisible = L->GMLight.is_sector_visible(RImplementation.pOutdoorSector);
+
+        if (!sectorVisible)
         {
-            if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
-                return;
+            // Visibility updates append every frame, even when this pass skips drawing.
+            // Apply the usual cleanup so hidden sectors cannot accumulate duplicate slots.
+            if (clearVisibilityAfterRender)
+            {
+                PROF_EVENT("Grass visibility clear", PROF_CAT(Rendering));
+                for (VisibleSlotList& vis : m_visibles[var_id])
+                    vis.clear_not_free();
+            }
+            return;
         }
     }
 
@@ -460,11 +472,10 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         PROF_TAG("Grass submitted instances", submittedInstances);
         PROF_TAG("Grass batches", batchCount);
 
-        if (ps_ssfx_grass_shadows.x <= 0)
+        if (clearVisibilityAfterRender)
         {
             PROF_EVENT("Grass visibility clear", PROF_CAT(Rendering));
-            if (!psDeviceFlags2.test(rsGrassShadow) || RImplementation.PHASE_NORMAL == RImplementation.phase) // phase normal without shadows
-                vis.clear_not_free();
+            vis.clear_not_free();
         }
     }
 #else
