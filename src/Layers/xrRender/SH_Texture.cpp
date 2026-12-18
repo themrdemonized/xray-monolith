@@ -85,6 +85,20 @@ bool CTexture::surface_set_if_loaded(ID3DBaseTexture* surface)
     return load_state.with_loaded([this, surface]() { surface_set(surface); });
 }
 
+bool CTexture::surface_copy_if_loaded(CTexture* source)
+{
+    QueueLoad();
+    ID3DBaseTexture* surface = nullptr;
+    if (source && !source->surface_get_if_loaded(surface))
+    {
+        source->QueueLoad();
+        return false;
+    }
+    const bool copied = surface_set_if_loaded(surface);
+    _RELEASE(surface);
+    return copied;
+}
+
 void CTexture::PostLoad()
 {
 	if (pTheora) bind = xr_make_delegate(this, &CTexture::apply_theora);

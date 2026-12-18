@@ -10,6 +10,7 @@ dx10ShaderResourceStateCache::dx10ShaderResourceStateCache()
 
 void dx10ShaderResourceStateCache::ResetDeviceState()
 {
+	m_pendingTextures.reset();
 	ZeroMemory(m_PSViews, sizeof(m_PSViews));
 	ZeroMemory(m_GSViews, sizeof(m_GSViews));
 	ZeroMemory(m_VSViews, sizeof(m_VSViews));
@@ -105,6 +106,7 @@ void dx10ShaderResourceStateCache::Apply()
 void dx10ShaderResourceStateCache::SetPSResource(u32 uiSlot, ID3DShaderResourceView* pRes)
 {
 	VERIFY(uiSlot<CBackend::mtMaxPixelShaderTextures);
+	m_pendingTextures.reset(CTexture::rstPixel + uiSlot);
 
 	if (m_PSViews[uiSlot] != pRes)
 	{
@@ -126,6 +128,7 @@ void dx10ShaderResourceStateCache::SetPSResource(u32 uiSlot, ID3DShaderResourceV
 void dx10ShaderResourceStateCache::SetGSResource(u32 uiSlot, ID3DShaderResourceView* pRes)
 {
 	VERIFY(uiSlot<CBackend::mtMaxGeometryShaderTextures);
+	m_pendingTextures.reset(CTexture::rstGeometry + uiSlot);
 
 	if (m_GSViews[uiSlot] != pRes)
 	{
@@ -147,6 +150,7 @@ void dx10ShaderResourceStateCache::SetGSResource(u32 uiSlot, ID3DShaderResourceV
 void dx10ShaderResourceStateCache::SetVSResource(u32 uiSlot, ID3DShaderResourceView* pRes)
 {
 	VERIFY(uiSlot<CBackend::mtMaxVertexShaderTextures);
+	m_pendingTextures.reset(CTexture::rstVertex + uiSlot);
 
 	if (m_VSViews[uiSlot] != pRes)
 	{
@@ -169,6 +173,7 @@ void dx10ShaderResourceStateCache::SetVSResource(u32 uiSlot, ID3DShaderResourceV
 void dx10ShaderResourceStateCache::SetHSResource(u32 uiSlot, ID3DShaderResourceView* pRes)
 {
 	VERIFY(uiSlot<CBackend::mtMaxHullShaderTextures);
+	m_pendingTextures.reset(CTexture::rstHull + uiSlot);
 
 	if (m_HSViews[uiSlot] != pRes)
 	{
@@ -190,6 +195,7 @@ void dx10ShaderResourceStateCache::SetHSResource(u32 uiSlot, ID3DShaderResourceV
 void dx10ShaderResourceStateCache::SetDSResource(u32 uiSlot, ID3DShaderResourceView* pRes)
 {
 	VERIFY(uiSlot<CBackend::mtMaxHullShaderTextures);
+	m_pendingTextures.reset(CTexture::rstDomain + uiSlot);
 
 	if (m_DSViews[uiSlot] != pRes)
 	{
@@ -211,6 +217,7 @@ void dx10ShaderResourceStateCache::SetDSResource(u32 uiSlot, ID3DShaderResourceV
 void dx10ShaderResourceStateCache::SetCSResource(u32 uiSlot, ID3DShaderResourceView* pRes)
 {
 	VERIFY(uiSlot<CBackend::mtMaxComputeShaderTextures);
+	m_pendingTextures.reset(CTexture::rstCompute + uiSlot);
 
 	if (m_CSViews[uiSlot] != pRes)
 	{

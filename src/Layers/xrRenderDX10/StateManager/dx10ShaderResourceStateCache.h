@@ -2,6 +2,8 @@
 #define	dx10ShaderResourceStateCache_included
 #pragma once
 
+#include <bitset>
+
 class dx10ShaderResourceStateCache
 {
 public:
@@ -20,7 +22,12 @@ public:
 	void SetCSResource(u32 uiSlot, ID3DShaderResourceView* pRes);
 #endif
 
+	// Any explicit view write supersedes a pending texture bind, even a null write.
+	void MarkTexturePending(u32 stage) { m_pendingTextures.set(stage); }
+	bool IsTexturePending(u32 stage) const { return m_pendingTextures.test(stage); }
+
 private:
+	std::bitset<CTexture::rstInvalid> m_pendingTextures;
 	ID3DShaderResourceView* m_PSViews[CBackend::mtMaxPixelShaderTextures];
 	ID3DShaderResourceView* m_GSViews[CBackend::mtMaxGeometryShaderTextures];
 	ID3DShaderResourceView* m_VSViews[CBackend::mtMaxVertexShaderTextures];

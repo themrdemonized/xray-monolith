@@ -246,13 +246,8 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 	}
 
 	//. Setup skybox textures, somewhat ugly
-	ID3DBaseTexture* e0 = mixRen.sky_r_textures[0].second->surface_get();
-	ID3DBaseTexture* e1 = mixRen.sky_r_textures[1].second->surface_get();
-
-	tsky0->surface_set(e0);
-	_RELEASE(e0);
-	tsky1->surface_set(e1);
-	_RELEASE(e1);
+	tsky0->surface_copy_if_loaded(mixRen.sky_r_textures[0].second._get());
+	tsky1->surface_copy_if_loaded(mixRen.sky_r_textures[1].second._get());
 
 	// ******************** Environment params (setting)
 #if defined(USE_DX10) || defined(USE_DX11)

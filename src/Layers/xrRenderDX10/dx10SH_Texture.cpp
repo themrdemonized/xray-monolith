@@ -165,6 +165,20 @@ bool CTexture::surface_set_if_loaded(ID3DBaseTexture* surface)
     return load_state.with_loaded([this, surface]() { surface_set(surface); });
 }
 
+bool CTexture::surface_copy_if_loaded(CTexture* source)
+{
+    QueueLoad();
+    ID3DBaseTexture* surface = nullptr;
+    if (source && !source->surface_get_if_loaded(surface))
+    {
+        source->QueueLoad();
+        return false;
+    }
+    const bool copied = surface_set_if_loaded(surface);
+    _RELEASE(surface);
+    return copied;
+}
+
 void CTexture::PostLoad()
 {
 	if (pTheora) bind = xr_make_delegate(this, &CTexture::apply_theora);
@@ -176,16 +190,23 @@ void CTexture::PostLoad()
 
 void CTexture::apply_load(u32 dwStage)
 {
-    QueueLoad();
+    apply_if_loaded(dwStage);
+}
+
+bool CTexture::apply_if_loaded(u32 dwStage)
+{
+    if (!IsLoaded()) QueueLoad();
     dwLastUsedFrame = RDEVICE.dwFrame;
-    if (!load_state.with_loaded([this, dwStage]()
+    const bool applied = load_state.with_loaded([this, dwStage]()
     {
         if (bind == xr_make_delegate(this, &CTexture::apply_load))
             apply_normal(dwStage);
         else
             bind(dwStage);
-    }))
+    });
+    if (!applied)
         ApplyView(dwStage, nullptr);
+    return applied;
 }
 
 void CTexture::ProcessStaging()
