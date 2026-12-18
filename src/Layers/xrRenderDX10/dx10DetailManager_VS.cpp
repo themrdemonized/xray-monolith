@@ -55,7 +55,7 @@ static_assert(sizeof(InstanceDataDX10) == 32, "DX10 detail instances must occupy
 
 short QC(float v);
 #endif
-constexpr const xr_array<u32, 9> bufferSizes = {64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384};
+constexpr const xr_array<u32, 8> bufferSizes = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
 
 float GoToValue(float& current, float go_to)
 {
@@ -303,28 +303,19 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
     vis_list& list = m_visibles[var_id];
 
-    static auto itemsSize = [](xr_vector<SlotItemVec*>& vis)
+    const u32 largestBufferSize = detailBuffer_map.rbegin()->first;
+    const auto itemsSize = [largestBufferSize](const xr_vector<SlotItemVec*>& vis)
     {
         u32 size = 0;
-        xr_vector<SlotItemVec*>::iterator _vI = vis.begin();
-        xr_vector<SlotItemVec*>::iterator _vE = vis.end();
-        for (; _vI != _vE; _vI++)
+        for (const SlotItemVec* items : vis)
         {
-            size += (*_vI)->size();
+            // Count slot-list sizes only; larger submissions use the largest buffer in chunks.
+            if (items->size() >= largestBufferSize - size)
+                return largestBufferSize;
+            size += static_cast<u32>(items->size());
         }
         return size;
     };
-
-    // demonized: picking right buffer (see above) is too costly on old ass SlotItemVec structure, so use largest buffer possible
-    auto it = detailBuffer_map.rbegin();
-
-    // Current buffer size and resources
-    u32 currentSize = it->first;
-    ID3D11Buffer* currentBuffer = it->second;
-    ID3D11ShaderResourceView* currentSRV = detailSRV_map.find(currentSize)->second;
-
-    //Bind (current) buffer SRV
-    SRVSManager.SetVSResource(0, currentSRV);
 
     // Pre-calculate SMAP culling variables outside the loop
     const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
@@ -340,18 +331,25 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         if (vis.empty())  
             continue;
 
+        // This is an upper bound before shadow culling, without a second per-blade traversal.
+        const auto buffer = detailBuffer_map.lower_bound(itemsSize(vis));
+        const u32 currentSize = buffer->first;
+        ID3D11Buffer* currentBuffer = buffer->second;
+        SRVSManager.SetVSResource(0, detailSRV_map.find(currentSize)->second);
+
         //Set IB, VB and decls
         RCache.set_Geometry(Object.hw_Geom);
 
         u32 instanceCount = 0;
 
-        //LVutner: Update the instance buffer
-        D3D11_MAPPED_SUBRESOURCE pSubRes;
-        HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
-        InstanceData* c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
+        D3D11_MAPPED_SUBRESOURCE pSubRes = {};
+        InstanceData* c_storage = nullptr;
+        bool uploadFailed = false;
 
         for (SlotItemVec* items : vis)
         {
+            if (uploadFailed)
+                break;
             for (SlotItem* pInstance : *items)
             {
                 SlotItem& Instance = *pInstance;
@@ -373,6 +371,18 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                         continue;
                 }
 
+                if (instanceCount == 0)
+                {
+                    const HRESULT result = HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
+                    if (FAILED(result))
+                    {
+                        Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
+                        uploadFailed = true;
+                        break;
+                    }
+                    c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
+                }
+
                 c_storage[instanceCount].hpb = Instance.hpb;
                 c_storage[instanceCount].scale = Instance.scale_calculated * shadow_scale;
                 c_storage[instanceCount].pos = Instance.pos;
@@ -387,10 +397,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                     HW.pContext->Unmap(currentBuffer, 0);
                     RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
                     instanceCount = 0; //Reset
-
-                    // Remap Structured Buffer for the next batch
-                    HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
-                    c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
+                    c_storage = nullptr;
                 }
             }
         }
@@ -400,11 +407,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         {
             HW.pContext->Unmap(currentBuffer, 0);
             RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
-        }
-        else
-        {
-            // Safety: If c_storage was mapped but nothing was written, unmap it anyway
-            HW.pContext->Unmap(currentBuffer, 0);
         }
 
         if (ps_ssfx_grass_shadows.x <= 0)
