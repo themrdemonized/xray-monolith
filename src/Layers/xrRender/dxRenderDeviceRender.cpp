@@ -536,7 +536,9 @@ void dxRenderDeviceRender::End()
 		record->presented = false;
 	}
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady) {
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentStart);
 		const HRESULT hr = HW.m_pSwapChain->Present(present_interval, present_flags);
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentEnd);
 		// Occluded windows or failed Presents show nothing
 		if (record)
 			record->presented = hr == S_OK;

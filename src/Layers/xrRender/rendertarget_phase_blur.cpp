@@ -3,7 +3,9 @@
 
 IC bool SortLights(light* i, light* j)
 {
-	return (i->distance < j->distance&& i->sss_priority < j->sss_priority);
+    if (i->sss_priority != j->sss_priority)
+        return i->sss_priority < j->sss_priority;
+    return i->distance < j->distance;
 }
 
 void CRenderTarget::phase_blur()
@@ -502,41 +504,64 @@ void CRenderTarget::phase_ssfx_water_blur()
 
 void CRenderTarget::phase_ssfx_water_waves()
 {
-	//Constants
-	u32 Offset = 0;
-	u32 C = color_rgba(0, 0, 0, 255);
+    //Constants
+    u32 Offset = 0;
+    u32 C = color_rgba(0, 0, 0, 255);
 
-	float d_Z = EPS_S;
-	float d_W = 1.0f;
-	u32 w = Device.dwWidth;
-	u32 h = Device.dwHeight;
+    float d_Z = EPS_S;
+    float d_W = 1.0f;
+    u32 w = Device.dwWidth;
+    u32 h = Device.dwHeight;
 
 
-	Fvector2 p0, p1;
-	p0.set(0.0f, 0.0f);
-	p1.set(1.0f, 1.0f);
+    Fvector2 p0, p1;
+    p0.set(0.0f, 0.0f);
+    p1.set(1.0f, 1.0f);
 
-	set_viewport_size(HW.pContext, 512, 512);
+    set_viewport_size(HW.pContext, 256, 256);
 
-	u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_Stencil(FALSE);
+    u_setrt(rt_ssfx_water_waves_tmp, 0, 0, NULL);
+    RCache.set_CullMode(CULL_NONE);
+    RCache.set_Stencil(FALSE);
 
-	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
-	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+    // Fill vertex buffer
+    FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+    pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
+    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
+    pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
+    pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+    RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
-	// Draw COLOR
-	RCache.set_Element(s_ssfx_water_blur->E[5]);
-	RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
-	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+    // Draw COLOR
+    RCache.set_Element(s_ssfx_water_blur->E[5]);
+    RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
+    RCache.set_Geometry(g_combine);
+    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	set_viewport_size(HW.pContext, w, h);
+
+    //------------------
+    u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
+    RCache.set_CullMode(CULL_NONE);
+    RCache.set_Stencil(FALSE);
+
+    // Fill vertex buffer
+    pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+    pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
+    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
+    pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
+    pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+    RCache.Vertex.Unlock(4, g_combine->vb_stride);
+
+    // Draw COLOR
+    RCache.set_Element(s_ssfx_water_blur->E[4]);
+    RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
+    RCache.set_Geometry(g_combine);
+    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+    // Generate mip-maps
+    HW.pContext->GenerateMips(rt_ssfx_water_waves->pTexture->get_SRView());
+
+    set_viewport_size(HW.pContext, w, h);
 };
 
 void CRenderTarget::phase_ssfx_sss()
@@ -572,6 +597,7 @@ void CRenderTarget::phase_ssfx_sss()
 
 	RCache.set_c("m_current", Matrix_current);
 	RCache.set_c("m_previous", Matrix_previous);
+    RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
 	RCache.set_c("ssfx_sss", ps_ssfx_sss);
 
 	RCache.set_Geometry(g_combine);
@@ -579,7 +605,7 @@ void CRenderTarget::phase_ssfx_sss()
 
 
 	// BLUR
-	u_setrt(rt_ssfx_temp, nullptr, nullptr, nullptr);
+    u_setrt(rt_ssfx_temp2, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -595,14 +621,14 @@ void CRenderTarget::phase_ssfx_sss()
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss->E[1]);
 
-	RCache.set_c("blur_setup", 0, 1, 0, 0);
+	//RCache.set_c("blur_setup", 0, 1, 0, 0);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
 	// BLUR
-	u_setrt(rt_ssfx_temp2, nullptr, nullptr, nullptr);
+    u_setrt(rt_ssfx_sss, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -623,8 +649,7 @@ void CRenderTarget::phase_ssfx_sss()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-
-	HW.pContext->CopyResource(rt_ssfx_sss->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
+	//HW.pContext->CopyResource(rt_ssfx_sss->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
 
 };
 
@@ -633,6 +658,9 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	static shared_str strLights("lights_data");
 	static light* LightSlot[8];
 	static u32 sss_currentframe;
+
+    static xr_unordered_flat_set<light*> low_priority;
+    low_priority.clear();
 
     static auto OnLightDestroy = [](light* l)
     {
@@ -674,8 +702,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss_ext->E[0]);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
+    RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
 	RCache.set_c("ssfx_sss", ps_ssfx_sss);
 	RCache.set_c("id_offset", 0);
 
@@ -689,7 +716,9 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 	if (Lights_Array)
 	{
-		for (int slot = 0; slot < 8; slot++)
+        float FadeOut = 1.0f + ps_ssfx_sss.w;
+
+		for (u8 slot = 0; slot < 8; slot++)
 			Lights_Array[slot].set(0, 0, 0, 0);
 
 		xr_vector<light*> LightsSort;
@@ -710,48 +739,47 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 					{
 						L->distance_lpos = Device.vCameraPosition.distance_to(L->position);
 
-						if (L->distance_lpos <= L->range)
-							L->sss_priority = 0;
-						else
-							L->sss_priority = 1;
+                        if (L->distance_lpos <= (L->range * FadeOut))
+                        {
+                            if (L->distance_lpos <= L->range)
+                                L->sss_priority = 0;
+                            else
+                                L->sss_priority = 1;
 
-						LightsSort.push_back(L);
+                            LightsSort.push_back(L);
+                        }
 					}
 				}
 
-				// Refresh hierarchy ( Look for a better way? )
-				if (L->sss_refresh)
-				{
-					L->sss_refresh = false;
-					int done = 0;
-
-					for (u32 lit = 0; lit < source.size(); lit++)
-					{
-						light* L2 = source[lit];
-						if (L2->omipart_parent == L->omipart_parent)
-						{
-							L2->sss_id = L->sss_id;
-							done++;
-							if (done >= 6) break; // Update done.
-						}
-					}
-				}
+                // Refresh hierarchy
+                if (L->sss_refresh)
+                {
+                    L->sss_refresh = false;
+                    if (L->m_parent)
+                    {
+                        for (u8 f = 0; f < 6; f++)
+                            L->m_parent->omnipart[f]->sss_id = L->sss_id;
+                    }
+                }
 			}
 
 			// Sort Distance
 			std::sort(LightsSort.begin(), LightsSort.end(), SortLights);
 
-			for (int x = 0; x < LightsSort.size(); x++)
+			for (u32 x = 0; x < LightsSort.size(); x++)
 			{
 				light* L = LightsSort[x];
 
 				bool Add = true;
-				int FreeSlot = -1;
+				s8 FreeSlot = -1;
 
-				for (int slot = 0; slot < 8; slot++)
+				for (u8 slot = 0; slot < 8; slot++)
 				{
 					if (LightSlot[slot])
 					{
+                        if (LightSlot[slot]->sss_priority >= 1) // Low priority slot
+                            low_priority.insert(LightSlot[slot]);
+
 						if (LightSlot[slot] == L)
 						{
 							Add = false;
@@ -762,15 +790,53 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 						FreeSlot = slot;
 				}
 
-				if (Add && FreeSlot > -1)
+				if (Add)
 				{
-					LightSlot[FreeSlot] = L;
+                    if (FreeSlot > -1)
+                    {
+                        LightSlot[FreeSlot] = L;
 
-					L->sss_id = FreeSlot;
-                    L->sss_on_light_destroy.bind(OnLightDestroy);
+                        L->sss_id = FreeSlot;
+                        L->sss_on_light_destroy.bind(OnLightDestroy);
 
-					if (L->flags.type == IRender_Light::OMNIPART)
-						L->sss_refresh = true;
+                        if (L->flags.type == IRender_Light::OMNIPART)
+                            L->sss_refresh = true;
+                    }
+                    else
+                    {
+                        // No free slot ( Priority to High priority lights )
+                        if (L->sss_priority <= 0 && low_priority.size() > 0)
+                        {
+                            float light_far = 0;
+                            s8 FarSlot = -1;
+
+                            for (light* Far : low_priority)
+                            {
+                                if (Far->distance_lpos > light_far) // Use the low-priority slot with the light that is furthest away.
+                                {
+                                    light_far = Far->distance_lpos;
+                                    FarSlot = Far->sss_id;
+                                }
+                            }
+
+                            // Slot available
+                            if (FarSlot > -1)
+                            {
+                                // Insta refresh low priority light
+                                if (LightSlot[FarSlot]->m_parent)
+                                {
+                                    for (u8 f = 0; f < 6; f++)
+                                        LightSlot[FarSlot]->m_parent->omnipart[f]->sss_id = -1;
+                                }
+                                else
+                                    LightSlot[FarSlot]->sss_id = -1;
+
+                                // Update slot
+                                LightSlot[FarSlot] = L;
+                                LightSlot[FarSlot]->sss_id = FarSlot;
+                            }
+                        }
+                    }
 				}
 			}
 		}
@@ -780,7 +846,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 			CheckPackage = false;
 		}
 
-		for (int slot = 0; slot < 8; slot++)
+		for (u8 slot = 0; slot < 8; slot++)
 		{
 			if (LightSlot[slot])
 			{
@@ -789,12 +855,15 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 				if (CheckPackage)
 				{
-					for (int x = 0; x < LightsSort.size(); x++)
+					for (u32 x = 0; x < LightsSort.size(); x++)
 					{
 						light* L = LightsSort[x];
 
-						if (L == LightSlot[slot])
-							Remove = false;
+                        if (L == LightSlot[slot])
+                        {
+                            Remove = false;
+                            break;
+                        }
 					}
 				}
 				else
@@ -806,7 +875,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 				float Dist = LightSlot[slot]->distance_lpos;
 
-				if (Dist > (LightSlot[slot]->range * 2.0f))
+                if (Dist > (LightSlot[slot]->range * FadeOut))
 					Remove = true;
 
 				// Remove Light
@@ -828,7 +897,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 					// Distance Atte ( Use MaxAtte if the light range is bigger than the max sort range )
 					float MaxAtte = 1.0f - (clampr((LightSlot[slot]->distance - 780) / -100, 0.f, 1.f));
-					float Atte = 1.0f - (clampr((Dist - LightSlot[slot]->range * 1.9f) / -(LightSlot[slot]->range / 2.0f), 0.f, 1.f));
+                    float Atte = 1.0f - (clampr((Dist - LightSlot[slot]->range * (FadeOut * 0.95f)) / -(LightSlot[slot]->range / FadeOut), 0.f, 1.f));
 
 					// ( Reminder ) The value is inverted ( 1.0 = Fadeout ~ 0.0 = Full Visible )
 					Lights_Array[slot].set(L_pos.x, L_pos.y, L_pos.z, std::max(MaxAtte, Atte));

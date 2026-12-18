@@ -187,6 +187,9 @@
     <Filter Include="Interfase implementations\ImGuiRender">
       <UniqueIdentifier>{f1fd0858-3f28-421e-aacd-5bd66732b3c7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="SSFX">
+      <UniqueIdentifier>{3744c581-2f5e-4d63-815f-d75338c2e39d}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\xrRenderDX10\DXCommonTypes.h">
@@ -800,6 +803,12 @@
     </ClInclude>
     <ClInclude Include="..\xrRender\gifPlayer.h">
       <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="FSR3Wrapper.h">
+      <Filter>SSFX</Filter>
+    </ClInclude>
+    <ClInclude Include="NGXWrapper.h">
+      <Filter>SSFX</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -1492,6 +1501,15 @@
     </ClCompile>
     <ClCompile Include="..\xrRender\gifPlayer.cpp">
       <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="FSR3Wrapper.cpp">
+      <Filter>SSFX</Filter>
+    </ClCompile>
+    <ClCompile Include="NGXWrapper.cpp">
+      <Filter>SSFX</Filter>
+    </ClCompile>
+    <ClCompile Include="r4_rendertarget_phase_ssfx.cpp">
+      <Filter>SSFX</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>
