@@ -1142,6 +1142,8 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 		ignore_verify = !strstr(Core.Params, "-dbgdev");
 
 		Msg("command line %s", Core.Params);
+		if (xrDebug::unattended())
+			Msg("* [unattended] failures exit with a code instead of showing a dialog");
 		LPCSTR sashName = "-openautomate ";
 		if (strstr(lpCmdLine, sashName))
 		{

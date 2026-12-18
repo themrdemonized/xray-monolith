@@ -73,6 +73,19 @@ public:
 	void backend(const char* reason, const char* expression, const char* argument0, const char* argument1,
 	             const char* file, int line, const char* function, bool& ignore_always);
 	void do_exit(const std::string& message);
+
+	// -unattended (automated runs): a failure is logged as usual, then the process exits with
+	// one of these codes instead of waiting on a dialog. An unhandled SEH exception exits with
+	// its own exception code (e.g. 0xC0000005).
+	enum EUnattendedExitCode
+	{
+		UNATTENDED_EXIT_FATAL_ERROR = 101,   // R_ASSERT, VERIFY, FATAL, R_CHK, Lua errors, CRT handlers,
+		                                     // graphics device creation
+		UNATTENDED_EXIT_CHECK_OR_EXIT = 102, // CHECK_OR_EXIT
+	};
+	static bool unattended();
+	// Flushes the log and ends the process with exit_code.
+	static __declspec(noreturn) void unattended_exit(int exit_code);
 };
 
 // warning

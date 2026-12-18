@@ -232,12 +232,46 @@ void xrDebug::gather_info(const char* expression, const char* description, const
 		if (shared_str_initialized)
 			FlushLog();
 
-		os_clipboard::copy_to_clipboard(assertion_info);
+		if (!unattended())
+			os_clipboard::copy_to_clipboard(assertion_info);
 	}
+}
+
+bool xrDebug::unattended()
+{
+	// Core.Params holds the command line and commandline.txt once xrCore is up. Match whole
+	// arguments only, so neither "-unattended_x" nor a "...\-unattended\" folder counts.
+	static const char name[] = "-unattended";
+	const size_t length = sizeof(name) - 1;
+	LPCSTR params = Core.Params ? Core.Params : GetCommandLineA();
+	for (LPCSTR p = strstr(params, name); p; p = strstr(p + 1, name))
+	{
+		if ((p == params || isspace((u8)p[-1])) && (!p[length] || isspace((u8)p[length])))
+			return true;
+	}
+	return false;
+}
+
+void xrDebug::unattended_exit(int exit_code)
+{
+	if (shared_str_initialized)
+	{
+		Msg("! [unattended] exiting with code %d (0x%08X)", exit_code, (u32)exit_code);
+		FlushLog();
+	}
+	TerminateProcess(GetCurrentProcess(), (UINT)exit_code);
+	ExitProcess((UINT)exit_code); // not reached; TerminateProcess doesn't return on success
 }
 
 void xrDebug::do_exit(const std::string& message)
 {
+	if (unattended())
+	{
+		if (shared_str_initialized)
+			Msg("! %s", message.c_str());
+		unattended_exit(UNATTENDED_EXIT_CHECK_OR_EXIT);
+	}
+
 	FlushLog();
 	MessageBox(NULL, message.c_str(), "Error", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
 	TerminateProcess(GetCurrentProcess(), 1);
@@ -276,6 +310,9 @@ void xrDebug::backend(const char* expression, const char* description, const cha
 
     if (IsDebuggerPresent())
         DebugBreak();
+
+	if (unattended())
+		unattended_exit(UNATTENDED_EXIT_FATAL_ERROR);
 
 	ShowCursor(true);
 	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);
@@ -816,7 +853,7 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 
     LogStackTrace(nullptr, true);
 
-	if (!IsDebuggerPresent())
+	if (!IsDebuggerPresent() && !xrDebug::unattended())
 	{
 		os_clipboard::copy_to_clipboard("stack trace:\r\n\r\n");
 	}
@@ -848,6 +885,8 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 	if (pExceptionInfo->ExceptionRecord)
 	{
 		Msg("at address 0x%p", pExceptionInfo->ExceptionRecord->ExceptionAddress);
+		if (xrDebug::unattended())
+			Msg("! unhandled exception 0x%08X", (u32)pExceptionInfo->ExceptionRecord->ExceptionCode);
 	}
 	//return EXCEPTION_CONTINUE_EXECUTION;
 
@@ -859,6 +898,13 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 
     if (IsDebuggerPresent())
         DebugBreak();
+
+	// Exit with the exception code, as Windows does for a crash, without the dialog below or
+	// Windows Error Reporting.
+	if (xrDebug::unattended())
+		xrDebug::unattended_exit(pExceptionInfo->ExceptionRecord
+			? (int)pExceptionInfo->ExceptionRecord->ExceptionCode
+			: xrDebug::UNATTENDED_EXIT_FATAL_ERROR);
 
 	ShowCursor(true);
 	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);

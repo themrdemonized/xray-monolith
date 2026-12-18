@@ -253,6 +253,10 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
         }
     }
 
+    // Nobody can answer the Reload / Continue dialog that _G.COnLuaBindFatalError opens.
+    if (xrDebug::unattended())
+        Debug.fatal(DEBUG_INFO, "LUA error: %s\n\nCheck log for details", lua_error_line.c_str());
+
     ::luabind::functor<void> funct;
     if (ai().script_engine().functor("_G.COnLuaBindFatalError", funct))
         funct(lua_error_line.c_str());
