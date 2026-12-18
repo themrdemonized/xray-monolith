@@ -142,7 +142,11 @@ void CDetail::Load(IReader* S)
 		bv_bb.modify(vertices[i].P);
 	bv_bb.getsphere(bv_sphere.P, bv_sphere.R);
 
-	//LVutner: Create vertex and index buffers
+#ifndef _EDITOR
+	Optimize();
+#endif
+
+	// Upload the optimized vertices and indices.
 #if defined(USE_DX11)
 	{
 		xr_vector<vertHW> pV;
@@ -164,9 +168,6 @@ void CDetail::Load(IReader* S)
 	}
 #endif
 
-#ifndef _EDITOR
-	Optimize();
-#endif
 }
 
 #ifndef _EDITOR

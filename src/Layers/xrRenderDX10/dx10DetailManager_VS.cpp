@@ -41,6 +41,7 @@ struct InstanceData
 	float hemi;
     Fvector4 exdata;
 };
+static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the existing shader layout");
 #else
 // Matches one float2x4 entry in the DX10 detail shaders' array constant.
 struct InstanceDataDX10
@@ -358,10 +359,10 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                 if (bIsSMAP && L_pos.distance_to_sqr(Instance.pos) >= cull_sqr_range)
                     continue;
 
+                float shadow_scale = 1.f;
                 if (isShadowPass)
                 {
                     // Shadow cutoff using fade_distance
-                    float shadow_scale = 1.f;
                     if (fade_distance <= -1.f)
                         shadow_scale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
                     else if (Instance.distance > fade_distance)
@@ -373,7 +374,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
                 }
 
                 c_storage[instanceCount].hpb = Instance.hpb;
-                c_storage[instanceCount].scale = Instance.scale_calculated;
+                c_storage[instanceCount].scale = Instance.scale_calculated * shadow_scale;
                 c_storage[instanceCount].pos = Instance.pos;
                 c_storage[instanceCount].hemi = Instance.c_hemi;
                 c_storage[instanceCount].exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, 1);
@@ -542,7 +543,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
 						if (c_ExData)
 							c_ExData[dwBatch].set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);
-						c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated, Instance.pos, Instance.c_hemi};
+						c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated * scale, Instance.pos, Instance.c_hemi};
 						dwBatch ++;
 
 						if (dwBatch == hw_BatchSize)
