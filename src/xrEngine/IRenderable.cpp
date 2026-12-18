@@ -15,6 +15,8 @@ IRenderable::IRenderable()
 
 extern ENGINE_API BOOL g_bRendering;
 
+int IRenderable::rain_occluders = 0;
+
 IRenderable::~IRenderable()
 {
 	VERIFY(!g_bRendering);

@@ -303,6 +303,87 @@ void CActor::steer_Vehicle(float angle)
 	//-Alundaio
 }
 
+// VHO (S11): the driver's steering pose follows the steering the car's front wheels have actually reached (amount, -1..1 of
+// full lock, right positive; CCar::UpdateCL, once a frame), not the keys. The actor has three steering cycles: idle, full
+// left and full right. The pose holds the idle and the side's cycle together in channel 0 with weights 1 - |amount| and
+// |amount| (blends in a channel interpolate by blendAmount), so the hands move with the wheels and stop where held-back
+// wheels stop. The cycles are rebuilt only when the side changes, near straight ahead, and the idle keeps its time.
+void CActor::steer_Vehicle_pose_reset()
+{
+#ifdef ENABLE_CAR
+	for (u32 i = 0; i < MAX_PARTS; ++i) m_steer_pose_idle[i] = m_steer_pose_turn[i] = nullptr;
+	m_steer_pose_side = 2;
+#endif
+}
+
+void CActor::steer_Vehicle_pose(float amount)
+{
+#ifdef ENABLE_CAR
+	if (!m_holder || !m_vehicle_anims) return;
+	CCar* car = smart_cast<CCar*>(m_holder);
+	IKinematicsAnimated* V = smart_cast<IKinematicsAnimated*>(Visual());
+	if (!car || !V) return;
+	SVehicleAnimCollection& anims = m_vehicle_anims->m_vehicles_type_collections[car->DriverAnimationType()];
+	const MotionID idle = anims.idles[0];
+	if (!idle.valid()) return;
+	clamp(amount, -1.f, 1.f);
+
+	// are the blends still the ones set up here? (attaching, leaving or any other animation may have closed them)
+	bool ok = m_steer_pose_side != 2;
+	const MotionID turn_now = m_steer_pose_side > 0 ? anims.steer_right : anims.steer_left;
+	bool any = false;
+	for (u32 i = 0; ok && i < MAX_PARTS; ++i)
+	{
+		const CBlend* I = m_steer_pose_idle[i];
+		const CBlend* T = m_steer_pose_turn[i];
+		if (I) any = true;
+		if (I && (I->blend_state() != CBlend::eAccrue || I->motionID != idle || I->channel != 0)) ok = false;
+		if (T && (T->blend_state() != CBlend::eAccrue || T->motionID != turn_now || T->channel != 0)) ok = false;
+		if (m_steer_pose_side != 0 && I && !T) ok = false;
+	}
+	ok = ok && any;
+
+	const s8 want = amount > 0.04f ? 1 : (amount < -0.04f ? -1 : 0);
+	if (!ok || (want != 0 && want != m_steer_pose_side))
+	{
+		const s8 side = ok ? want : (amount > 0.f ? 1 : (amount < 0.f ? -1 : 0));
+		const MotionID turn = side > 0 ? anims.steer_right : anims.steer_left;
+		const CMotionDef* def = V->LL_GetMotionDef(idle);
+		const u16 only = def ? def->bone_or_part : BI_NONE;
+		for (u16 p = 0; p < MAX_PARTS; ++p)
+		{
+			// the idle's time, so a rebuild does not restart its motion
+			const CBlend* old = ok ? m_steer_pose_idle[p] : nullptr;
+			const float t = old ? old->timeCurrent : -1.f;
+			m_steer_pose_idle[p] = m_steer_pose_turn[p] = nullptr;
+			if (!V->partitions().part(p) || (only != BI_NONE && only != p)) continue;
+			CBlend* I = V->LL_PlayCycle(p, idle, FALSE, nullptr, nullptr); // closes this part's channel-0 cycles
+			if (!I) continue;
+			if (t >= 0.f && t < I->timeTotal) I->timeCurrent = t;
+			CBlend* T = side != 0 && turn.valid() ? V->LL_PlayCycle(p, turn, TRUE, nullptr, nullptr) : nullptr;
+			if (T)
+			{
+				I->set_accrue_state(); // the mixed-in cycle started the idle fading: keep it
+				I->blendFalloff = 0.f;
+			}
+			m_steer_pose_idle[p] = I;
+			m_steer_pose_turn[p] = T;
+		}
+		m_steer_pose_side = side;
+	}
+
+	// hold the mix: an accruing blend stays at its blendPower
+	const float w = m_steer_pose_side == 1 || m_steer_pose_side == -1 ? clampr(amount * m_steer_pose_side, 0.f, 1.f) : 0.f;
+	for (u32 i = 0; i < MAX_PARTS; ++i)
+	{
+		if (CBlend* T = m_steer_pose_turn[i])
+			T->blendAmount = T->blendPower = _max(w, EPS_L);
+		if (CBlend* I = m_steer_pose_idle[i])
+			I->blendAmount = I->blendPower = m_steer_pose_turn[i] ? _max(1.f - w, EPS_L) : 1.f;
+	}
+#endif
+}
+
 void legs_play_callback(CBlend* blend)
 {
 	CActor* object = (CActor*)blend->CallbackParam;

@@ -9,6 +9,8 @@
 #include "PhysicsShellHolder.h"
 #include "Level.h"
 #include "CharacterPhysicsSupport.h"
+#include "CarPush.h"
+#include "VehicleAnomaly.h"
 
 CBaseGraviZone::CBaseGraviZone(void)
 {
@@ -29,6 +31,7 @@ void CBaseGraviZone::Load(LPCSTR section)
 	m_fBlowoutRadiusPercent = pSettings->r_float(section, "blowout_radius_percent"); //0.3f;
 
 	m_fTeleHeight = pSettings->r_float(section, "tele_height"); //1.5f;
+	Telekinesis().set_anomaly_source(true); // its lifting skips cars the vehicle anomaly events own
 	m_dwTimeToTele = pSettings->r_u32(section, "time_to_tele"); //7000;
 	m_dwTelePause = pSettings->r_u32(section, "tele_pause"); //1000
 
@@ -134,6 +137,7 @@ void CBaseGraviZone::Affect(SZoneObjectInfo* O)
 	ThrowInCenter(zone_center);
 	Fvector go_center;
 	GO->Center(go_center);
+	vehicle_zone_center(GO, go_center);
 	throw_in_dir.sub(zone_center, go_center);
 
 	float dist = throw_in_dir.magnitude();
@@ -197,6 +201,8 @@ void CBaseGraviZone::AffectPullAlife(CEntityAlive* EA, const Fvector& throw_in_d
 
 void CBaseGraviZone::AffectPullDead(CPhysicsShellHolder* GO, const Fvector& throw_in_dir, float dist)
 {
+	// a car whose anomaly momentum the vehicle anomaly events own: only its registered events move it
+	if (vehicle_anomaly::owns(GO)) return;
 	GO->PPhysicsShell()->applyImpulse(throw_in_dir, dist * m_fThrowInImpulse * GO->GetMass() / 100.f);
 }
 

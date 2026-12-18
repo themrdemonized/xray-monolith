@@ -17,6 +17,8 @@
 #include "zone_effector.h"
 #include "breakableobject.h"
 #include "GamePersistent.h"
+#include "CarPush.h"
+#include "VehicleAnomaly.h"
 #include "../../script_game_object.h"
 #include "../xrEngine/shader_bus.h"
 
@@ -47,6 +49,9 @@ CCustomZone::CCustomZone(void)
 
 
 	m_dwAffectFrameNum = 0;
+	m_vho_recharge = 0;
+	m_vho_rule_gen = 0;
+	m_vho_rule = nullptr;
 	m_fBlowoutWindPowerMax = m_fStoreWindPower = 0.f;
 	m_fDistanceToCurEntity = flt_max;
 	m_ef_weapon_type = u32(-1);
@@ -457,6 +462,7 @@ void CCustomZone::net_Destroy()
 	for (; e != i; ++i)
 		exit_Zone(*i);
 	m_ObjectInfoMap.clear();
+	m_vho_exits.clear();
 }
 
 void CCustomZone::net_Import(NET_Packet& P)
@@ -511,8 +517,9 @@ bool CCustomZone::BlowoutState()
 
 bool CCustomZone::AccumulateState()
 {
-	if (m_iStateTime >= m_StateTime[eZoneStateAccumulate])
+	if (m_iStateTime >= _max(m_StateTime[eZoneStateAccumulate], m_vho_recharge))
 	{
+		m_vho_recharge = 0;
 		if (m_zone_flags.test(eZoneIsActive))
 			SwitchZoneState(eZoneStateBlowout);
 		else
@@ -587,7 +594,10 @@ void CCustomZone::UpdateCL()
 	if (m_pIdleParticles)
 		ShaderBus::copy_mask(this, m_pIdleParticles);
 	if (m_zone_flags.test(eFastMode))
+	{
 		UpdateWorkload(Device.dwTimeDelta);
+		if (IsEnabled()) VhoFieldEvents(); // every frame near the player, so a fast car meets its threshold in time
+	}
 }
 
 // called as usual
@@ -621,7 +631,12 @@ void CCustomZone::shedule_Update(u32 dt)
 				))
 			{
 				if (!pEntityAlive || !pEntityAlive->g_Alive())
-					info.zone_ignore = true;
+				{
+					if (!vehicle_zone_target(pObject))
+						info.zone_ignore = true;
+					else if (!m_zone_flags.test(eIgnoreNonAlive))
+						info.zone_ignore = false;
+				}
 			}
 			if (m_iDisableIdleTime != -1 && (int)info.dw_time_in_zone > m_iDisableIdleTime)
 			{
@@ -642,6 +657,8 @@ void CCustomZone::shedule_Update(u32 dt)
 			if (info.zone_ignore == false)
 				m_zone_flags.set(eZoneIsActive,TRUE);
 		}
+
+		VhoFieldEvents();
 
 		if (eZoneStateIdle == m_eZoneState)
 			CheckForAwaking();
@@ -729,6 +746,16 @@ void CCustomZone::feel_touch_new(CObject* O)
 		object_info.zone_ignore = true;
 	else
 		object_info.zone_ignore = false;
+	// back within rearm_delay of leaving: the same visit goes on (a car on the boundary gets no second event)
+	for (u32 i = 0; i < m_vho_exits.size(); ++i)
+		if (m_vho_exits[i].id == pGameObject->ID())
+		{
+			if (Device.dwTimeGlobal - m_vho_exits[i].time <= vehicle_anomaly::rearm_delay_ms())
+				object_info.vho_done = m_vho_exits[i].done;
+			m_vho_exits[i] = m_vho_exits.back();
+			m_vho_exits.pop_back();
+			break;
+		}
 	enter_Zone(object_info);
 	m_ObjectInfoMap.push_back(object_info);
 
@@ -750,9 +777,66 @@ void CCustomZone::feel_touch_delete(CObject* O)
 	OBJECT_INFO_VEC_IT it = std::find(m_ObjectInfoMap.begin(), m_ObjectInfoMap.end(), pGameObject);
 	if (it != m_ObjectInfoMap.end())
 	{
+		// remember a leaving car's spent events for rearm_delay (by id: a destroyed object is dropped in net_Relcase)
+		if (it->vho_done && !pGameObject->getDestroy() && vehicle_anomaly::rearm_delay_ms())
+		{
+			const u32 now = Device.dwTimeGlobal;
+			for (u32 i = 0; i < m_vho_exits.size();)
+				if (now - m_vho_exits[i].time > vehicle_anomaly::rearm_delay_ms() || m_vho_exits[i].id == pGameObject->ID())
+				{
+					m_vho_exits[i] = m_vho_exits.back();
+					m_vho_exits.pop_back();
+				}
+				else
+					++i;
+			SVhoExit x;
+			x.id = pGameObject->ID();
+			x.done = it->vho_done;
+			x.time = now;
+			m_vho_exits.push_back(x);
+		}
 		exit_Zone(*it);
 		m_ObjectInfoMap.erase(it);
 	}
+}
+
+// ---- vehicle anomaly events (VehicleAnomaly.h): the zone's side
+const vehicle_anomaly::SRule* CCustomZone::VhoRule()
+{
+	const u32 gen = vehicle_anomaly::generation();
+	if (m_vho_rule_gen != gen)
+	{
+		m_vho_rule_gen = gen;
+		m_vho_rule = vehicle_anomaly::find(cNameSect());
+	}
+	return m_vho_rule;
+}
+
+// pull and core: as a car gets deep enough into the field, in whatever state the enabled zone is
+void CCustomZone::VhoFieldEvents()
+{
+	const vehicle_anomaly::SRule* r = VhoRule();
+	if (!r || !(r->events & vehicle_anomaly::kField)) return;
+	for (SZoneObjectInfo& info : m_ObjectInfoMap)
+		if (info.object) vehicle_anomaly::field_event(this, info.object, info.vho_done, *r);
+}
+
+// push and throw: at the burst, for the cars the zone's own hit would reach
+void CCustomZone::VhoBurstEvents()
+{
+	const vehicle_anomaly::SRule* r = VhoRule();
+	if (!r || !(r->events & vehicle_anomaly::kBurst)) return;
+	for (SZoneObjectInfo& info : m_ObjectInfoMap)
+		if (info.object && !info.zone_ignore) vehicle_anomaly::burst_event(this, info.object, info.vho_done, *r);
+}
+
+bool CCustomZone::VhoFire(CObject* obj, u8 kind, float severity)
+{
+	const vehicle_anomaly::SRule* r = VhoRule();
+	if (!r || !obj) return false;
+	for (SZoneObjectInfo& info : m_ObjectInfoMap)
+		if (info.object == obj) return vehicle_anomaly::fire_event(this, obj, info.vho_done, *r, kind, severity);
+	return false;
 }
 
 bool CCustomZone::feel_touch_contact(CObject* O)
@@ -1233,6 +1317,7 @@ void CCustomZone::UpdateBlowout()
 	if (m_dwBlowoutExplosionTime >= (u32)m_iPreviousStateTime &&
 		m_dwBlowoutExplosionTime < (u32)m_iStateTime)
 	{
+		VhoBurstEvents();
 		AffectObjects();
 		
 		if (m_BendGrass_Blowout)
@@ -1448,6 +1533,12 @@ void CCustomZone::CreateHit(u16 id_to,
 {
 	if (OnServer())
 	{
+		CObject* target = Level().Objects.net_Find(id_to);
+		m_vho_recharge = _max(m_vho_recharge, vehicle_zone_recharge(target, hit_type));
+		// while vehicle anomaly events own anomaly momentum (VehicleAnomaly.h), a car with the overhaul takes the hit's
+		// damage but not its impulse: the registered events alone move it. An explosion (a minefield) stays physical.
+		if (hit_type != ALife::eHitTypeExplosion && vehicle_anomaly::owns(target))
+			hit_impulse = 0.f;
 		if (m_owner_id != u32(-1))
 			id_from = (u16)m_owner_id;
 
@@ -1471,6 +1562,13 @@ void CCustomZone::net_Relcase(CObject* O)
 		exit_Zone(*it);
 		m_ObjectInfoMap.erase(it);
 	}
+	for (u32 i = 0; i < m_vho_exits.size(); ++i)
+		if (m_vho_exits[i].id == GO->ID())
+		{
+			m_vho_exits[i] = m_vho_exits.back();
+			m_vho_exits.pop_back();
+			break;
+		}
 	if (GO->ID() == m_owner_id) m_owner_id = u32(-1);
 
 	if (m_actor_effector && m_actor_effector->m_pActor && m_actor_effector->m_pActor->ID() == GO->ID())

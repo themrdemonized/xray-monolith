@@ -8,6 +8,7 @@ class CActor;
 class CLAItem;
 class CParticlesObject;
 class CZoneEffector;
+namespace vehicle_anomaly { struct SRule; }
 
 #define SMALL_OBJECT_RADIUS 0.6f
 
@@ -15,7 +16,7 @@ class CZoneEffector;
 struct SZoneObjectInfo
 {
 	SZoneObjectInfo(): object(NULL), zone_ignore(false), dw_time_in_zone(0), f_time_affected(Device.fTimeGlobal),
-	                   small_object(false), nonalive_object(false)
+	                   small_object(false), nonalive_object(false), vho_done(0)
 	{
 	}
 
@@ -29,6 +30,8 @@ struct SZoneObjectInfo
 	//время прибывания в зоне
 	u32 dw_time_in_zone;
 	float f_time_affected;
+	// vehicle anomaly events this visit has spent (VehicleAnomaly.h k* bits); a new visit is a new entry
+	u8 vho_done;
 
 	bool operator ==(const CGameObject* O) const { return object == O; }
 };
@@ -150,6 +153,23 @@ protected:
 	//текущее время пребывания зоны в определенном состоянии 
 	int m_iStateTime;
 	int m_iPreviousStateTime;
+	int m_vho_recharge; // ms the coming recharge lasts at least, because the zone hit a car (CarPush.h)
+
+	// vehicle anomaly events (VehicleAnomaly.h): this section's registered rule, cached against the registry's
+	// generation, and the cars that left lately with what their visit had spent (a car back within rearm_delay
+	// continues that visit, so a car on the boundary gets nothing twice)
+	u32 m_vho_rule_gen;
+	const vehicle_anomaly::SRule* m_vho_rule;
+	struct SVhoExit
+	{
+		u16 id;
+		u8 done;
+		u32 time;
+	};
+	xr_vector<SVhoExit> m_vho_exits;
+	const vehicle_anomaly::SRule* VhoRule();
+	void VhoFieldEvents();
+	void VhoBurstEvents();
 
 	u32 m_TimeToDisable;
 	u32 m_TimeToEnable;
@@ -213,6 +233,8 @@ public:
 	void ChangeIdleParticles(LPCSTR name, bool bIdleLight);
 	void MoveScript(Fvector pos);
 	EZoneState ZoneState() { return m_eZoneState; }
+	// a registered vehicle anomaly event of kind for obj, which must be inside the zone (script; VehicleAnomaly.h)
+	bool VhoFire(CObject* obj, u8 kind, float severity);
 protected:
 
 

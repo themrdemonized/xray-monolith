@@ -1,5 +1,17 @@
 #include "stdafx.h"
 
+// Dry cabins (Vehicle Handling Overhaul): the boxes of the rain-sheltering vehicles nearest the camera, gathered while the
+// rain map was drawn (R_dsgraph_structure::rain_cabin_add), for the cabin test of its rain_patch_normal.ps. A shader without
+// these constants ignores them, and with no such vehicle the count is 0.
+static void set_rain_cabins()
+{
+	static const LPCSTR names[4] = { "vho_cabin0", "vho_cabin1", "vho_cabin2", "vho_cabin3" };
+	u32 n = _min(RImplementation.rain_cabins, u32(4));
+	// y: a key the shader checks, so an exe that never sets this (whose constant buffer memory is not cleared) leaves it off
+	RCache.set_c("vho_cabin_n", float(n), 7919.f, 0.f, 0.f);
+	for (u32 i = 0; i < n; ++i) RCache.set_c(names[i], RImplementation.rain_cabin[i]);
+}
+
 void CRenderTarget::draw_rain(light& RainSetup)
 {
 	float fRainFactor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
@@ -255,7 +267,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
 		RCache.set_c("m_shadow", m_shadow);
 		RCache.set_c("m_sunmask", m_clouds_shadow);
-		RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
+		RCache.set_c("RainDensity", fRainFactor, 0, 0, 0); set_rain_cabins();
 		RCache.set_c("RainFallof", ps_r3_dyn_wet_surf_near, ps_r3_dyn_wet_surf_far, 0, 0);
 		if (!RImplementation.o.dx10_msaa)
 		{
@@ -277,7 +289,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 				RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
 				RCache.set_c("m_shadow", m_shadow);
 				RCache.set_c("m_sunmask", m_clouds_shadow);
-				RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
+				RCache.set_c("RainDensity", fRainFactor, 0, 0, 0); set_rain_cabins();
 				RCache.set_CullMode(CULL_NONE);
 				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
 				RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -292,7 +304,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 					RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
 					RCache.set_c("m_shadow", m_shadow);
 					RCache.set_c("m_sunmask", m_clouds_shadow);
-					RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
+					RCache.set_c("RainDensity", fRainFactor, 0, 0, 0); set_rain_cabins();
 					StateManager.SetSampleMask(u32(1) << i);
 					RCache.set_CullMode(CULL_NONE);
 					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
