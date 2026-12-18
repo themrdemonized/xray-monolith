@@ -31,6 +31,7 @@ public:
 private:
 
 	bool hungry();
+	bool corpse_in_reach();
 };
 
 #include "group_state_eat_inline.h"
