@@ -9,9 +9,9 @@ run-name: >-
 
 on:
   push:
-    branches: [ "main-legacy", "dev-legacy", "dev" ]
+    branches: [ "main-legacy", "dev" ]
   pull_request:
-    branches: [ "dev-legacy", "dev" ]
+    branches: [ "dev" ]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
@@ -50,6 +50,7 @@ env:
 
 jobs:
   prepare:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -100,8 +101,8 @@ jobs:
             raise SystemExit(0)
         base = pull["base"]["ref"]
         head = pull["head"]["sha"]
-        if base not in ("dev-legacy", "dev"):
-            raise SystemExit("PR must target dev-legacy or dev")
+        if base != "dev":
+            raise SystemExit("PR must target dev")
         if not re.fullmatch(r"[0-9a-f]{40}", head):
             raise SystemExit("Invalid PR head SHA")
         if head != os.environ["PR_HEAD_SHA"]:
@@ -170,7 +171,7 @@ jobs:
         
   build:
     needs: prepare
-    if: needs.prepare.outputs.base != '' && needs.prepare.outputs.base != 'dev'
+    if: github.event_name == 'push' && needs.prepare.outputs.base == 'main-legacy'
     name: build-job
     runs-on: windows-2025-vs2026
 
@@ -274,7 +275,7 @@ jobs:
 
   build_mt:
     needs: prepare
-    if: needs.prepare.outputs.base != '' && needs.prepare.outputs.base != 'dev-legacy'
+    if: needs.prepare.outputs.base == 'dev' || needs.prepare.outputs.base == 'main-legacy'
     name: build-mt-job
     runs-on: windows-2025-vs2026
 
