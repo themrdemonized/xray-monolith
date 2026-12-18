@@ -352,37 +352,18 @@ VkShaderModule r5_fluid_corpus_compile(LPCSTR name, LPCSTR ext, LPCSTR target, u
 	string_path sh_name;
 	r5_build_shader_defines(defines, sh_name);
 
-	// Preprocess once: root-aware shim, include chain and the define set are
-	// folded in here, so the cache key and the eventual codegen both see the
-	// exact retained bytes DXC would compile.
-	xr_string prepared, prepErrors;
-	const HRESULT hr_prep = ShaderCompilerVK.Prepare(name, (LPCSTR)file->pointer(), file->length(),
-	                                                 "main", target, defines, prepared, &prepErrors);
-	if (FAILED(hr_prep))
-	{
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: %s%s compile failed: %s", name, ext, prepErrors.empty() ? "?" : prepErrors.c_str());
-		FS.r_close(file);
-		return VK_NULL_HANDLE;
-	}
-
+	// Same acquisition as every other corpus shader: manifest warm path first,
+	// so a warm start skips the DXC preprocess, then Prepare -> cache -> compile.
 	void* spv = nullptr;
 	u32 spvSize = 0;
-	xr_string errors, cacheKey;
-	VK_ShaderCache::ComputeKey(prepared.c_str(), (UINT)prepared.size(), "main", target, defines, cacheKey);
-	spv = VK_ShaderCache::Load(cacheKey.c_str(), spvSize);
-	if (!spv)
-	{
-		const HRESULT hr = ShaderCompilerVK.CompilePrepared(name, prepared.c_str(), (UINT)prepared.size(), "main", target,
-		                                                    &spv, &spvSize, &errors);
-		if (FAILED(hr) || !spv)
-		{
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: %s%s compile failed: %s", name, ext, errors.empty() ? "?" : errors.c_str());
-			FS.r_close(file);
-			return VK_NULL_HANDLE;
-		}
-		VK_ShaderCache::Store(cacheKey.c_str(), spv, spvSize);
-	}
+	xr_string acquireError;
+	const bool have_spv = r5_corpus_acquire_spv(name, target, file, defines, spv, spvSize, acquireError);
 	FS.r_close(file);
+	if (!have_spv)
+	{
+		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: %s%s compile failed: %s", name, ext, acquireError.c_str());
+		return VK_NULL_HANDLE;
+	}
 
 	VkShaderModule m = HWVK.CreateShaderModule(spv, spvSize, debug_name);
 	if (m != VK_NULL_HANDLE && !table.parse_vk(spv, spvSize, dest, &out_stage))

@@ -42,6 +42,20 @@ bool r5_corpus_shader_load(LPCSTR name, LPCSTR ext, LPCSTR target, u32 stage,
                            VkShaderModule& out_module, R_constant_table& table,
                            VK_StageReflection& out_stage);
 
+// SPIR-V for a corpus source the caller already opened off the VFS. Tries the
+// include-closure manifest first (no DXC preprocess on a warm start), then
+// Prepare -> cache -> compile, and records the answer for the next start.
+// `defines` feeds the compile AND both cache keys. The shader name is part of
+// the key because the shim has name-gated rules.
+//
+// On success `out_spv`/`out_size` hold a buffer the caller releases with
+// xr_free. On failure `out_spv` is null and `out_error` carries the compiler's
+// text (or "compile failed"); the caller logs it under its own prefix. The
+// file is not closed here.
+bool r5_corpus_acquire_spv(LPCSTR name, LPCSTR target, IReader* file,
+                           const xr_vector<std::pair<shared_str, shared_str>>& defines,
+                           void*& out_spv, u32& out_size, xr_string& out_error);
+
 // Attaches the engine's standard constant binders to a table built by
 // REFLECTION rather than recorded by a blender pass: CBlender_Compile's single
 // SetMapping registry plus the per-renderer list registered through

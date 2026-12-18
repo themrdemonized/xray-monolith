@@ -128,6 +128,65 @@ void r5_attach_standard_binders(R_constant_table& table)
 }
 
 //////////////////////////////////////////////////////////////////////////
+// SPIR-V for one already-opened corpus source. Declared in r5_corpus_shader.h.
+//
+// Warm path, as CRender::shader_compile: the include-closure manifest names
+// the cached .spv for this (source, name, defines, entry, profile) without
+// the DXC preprocess, so a first use after a restart does not stall on it.
+// A miss, a stale include or an unreadable .spv falls through to Prepare.
+bool r5_corpus_acquire_spv(LPCSTR name, LPCSTR target, IReader* file,
+                           const xr_vector<std::pair<shared_str, shared_str>>& defines,
+                           void*& out_spv, u32& out_size, xr_string& out_error)
+{
+	out_spv = nullptr;
+	out_size = 0;
+	out_error.clear();
+
+	xr_string cacheKey;
+	u64 fastKey = 0;
+	if (VK_ShaderCache::LookupPrepared(name, (LPCSTR)file->pointer(), file->length(), "main", target,
+	                                   defines, fastKey, cacheKey))
+		out_spv = VK_ShaderCache::Load(cacheKey.c_str(), out_size);
+	if (out_spv)
+		return true;
+
+	xr_string prepared, prepErrors;
+	VK_IncludeClosure closure;
+	const HRESULT hr_prep = ShaderCompilerVK.Prepare(name, (LPCSTR)file->pointer(), file->length(),
+	                                                 "main", target, defines, prepared, &prepErrors, &closure);
+	if (FAILED(hr_prep))
+	{
+		out_error = prepErrors.empty() ? "compile failed" : prepErrors;
+		return false;
+	}
+
+	cacheKey.clear();
+	VK_ShaderCache::ComputeKey(prepared.c_str(), (UINT)prepared.size(), "main", target, defines, cacheKey);
+	out_spv = VK_ShaderCache::Load(cacheKey.c_str(), out_size);
+	if (!out_spv)
+	{
+		xr_string errors;
+		const HRESULT hr = ShaderCompilerVK.CompilePrepared(name, prepared.c_str(), (UINT)prepared.size(),
+		                                                    "main", target, &out_spv, &out_size, &errors);
+		if (FAILED(hr) || !out_spv)
+		{
+			out_spv = nullptr;
+			out_size = 0;
+			out_error = errors.empty() ? "compile failed" : errors;
+			return false;
+		}
+		VK_ShaderCache::Store(cacheKey.c_str(), out_spv, out_size);
+	}
+
+	//	The .spv for cacheKey is on disk now, so the next start can skip Prepare.
+	//	Written here because nothing else flushes a record made outside
+	//	shader_compile before the process ends.
+	VK_ShaderCache::RecordPrepared(fastKey, cacheKey, closure);
+	VK_ShaderCache::FlushManifest();
+	return true;
+}
+
+//////////////////////////////////////////////////////////////////////////
 // The one compile path for a DEPLOYED corpus shader - r3\<name><ext> off
 // $game_shaders$, i.e. whatever body the VFS/overlay order resolves to -
 // handing back the module plus its reflection, merged into `table`.
@@ -170,57 +229,15 @@ bool r5_corpus_shader_load(LPCSTR name, LPCSTR ext, LPCSTR target, u32 stage,
 
 	void* spv = nullptr;
 	u32 spvSize = 0;
-	xr_string cacheKey;
-
-	//	Warm path, as CRender::shader_compile: the include-closure manifest names
-	//	the cached .spv for this (source, name, defines, entry, profile) without
-	//	the DXC preprocess, so a first use after a restart does not stall on it.
-	//	A miss, a stale include or an unreadable .spv falls through to Prepare.
-	u64 fastKey = 0;
-	if (VK_ShaderCache::LookupPrepared(name, (LPCSTR)file->pointer(), file->length(), "main", target,
-	                                   defines, fastKey, cacheKey))
-		spv = VK_ShaderCache::Load(cacheKey.c_str(), spvSize);
-
-	if (!spv)
-	{
-		xr_string prepared, prepErrors;
-		VK_IncludeClosure closure;
-		const HRESULT hr_prep = ShaderCompilerVK.Prepare(name, (LPCSTR)file->pointer(), file->length(),
-		                                                 "main", target, defines, prepared, &prepErrors, &closure);
-		if (FAILED(hr_prep))
-		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
-			    "  - FAIL %s%s: %s", name, ext, prepErrors.empty() ? "compile failed" : prepErrors.c_str());
-			FS.r_close(file);
-			return false;
-		}
-
-		xr_string errors;
-		cacheKey.clear();
-		VK_ShaderCache::ComputeKey(prepared.c_str(), (UINT)prepared.size(),
-		                           "main", target, defines, cacheKey);
-		spv = VK_ShaderCache::Load(cacheKey.c_str(), spvSize);
-		if (!spv)
-		{
-			const HRESULT hr = ShaderCompilerVK.CompilePrepared(name, prepared.c_str(), (UINT)prepared.size(),
-			                                                    "main", target, &spv, &spvSize, &errors);
-			if (FAILED(hr) || !spv)
-			{
-				VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
-				    "  - FAIL %s%s: %s", name, ext, errors.empty() ? "compile failed" : errors.c_str());
-				FS.r_close(file);
-				return false;
-			}
-			VK_ShaderCache::Store(cacheKey.c_str(), spv, spvSize);
-		}
-
-		//	The .spv for cacheKey is on disk now, so the next start can skip Prepare.
-		//	Written here because nothing else flushes a record made outside
-		//	shader_compile before the process ends.
-		VK_ShaderCache::RecordPrepared(fastKey, cacheKey, closure);
-		VK_ShaderCache::FlushManifest();
-	}
+	xr_string acquireError;
+	const bool have_spv = r5_corpus_acquire_spv(name, target, file, defines, spv, spvSize, acquireError);
 	FS.r_close(file);
+	if (!have_spv)
+	{
+		VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		    "  - FAIL %s%s: %s", name, ext, acquireError.c_str());
+		return false;
+	}
 
 	out_module = HWVK.CreateShaderModule(spv, spvSize, name);
 	const bool ok = (VK_NULL_HANDLE != out_module) && !!table.parse_vk(spv, spvSize, stage, &out_stage);
