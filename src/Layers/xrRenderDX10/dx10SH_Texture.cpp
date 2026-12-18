@@ -205,7 +205,7 @@ void CTexture::apply_load(u32 dwStage)
 #ifdef DEBUG
             Msg("* [TexReload] queued: %s", cName.c_str());
 #endif // DEBUG
-            CTexture* self = this;
+            ref_texture self(this); // Keep the texture alive until the queued load completes.
             static DWORD this_thread_id = 0;
             this_thread_id = GetCurrentThreadId();
             textures_load_tasks.run([self]()

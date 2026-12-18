@@ -10,10 +10,11 @@ ColorMapManager::ColorMapManager()
 	m_CMap[1] = dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$cmap1");
 }
 
-void ColorMapManager::SetTextures(const shared_str& tex0, const shared_str& tex1)
+bool ColorMapManager::SetTextures(const shared_str& tex0, const shared_str& tex1)
 {
 	UpdateTexture(tex0, 0);
 	UpdateTexture(tex1, 1);
+	return m_strCMap[0] == tex0 && m_strCMap[1] == tex1;
 }
 
 
