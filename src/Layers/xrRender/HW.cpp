@@ -360,7 +360,7 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 		fDepth = selectDepthStencil(fTarget);
 	}
 
-	if ((D3DFMT_UNKNOWN == fTarget) || (D3DFMT_UNKNOWN == fTarget))
+	if ((D3DFMT_UNKNOWN == fTarget) || (D3DFMT_UNKNOWN == fDepth))
 	{
 		Msg("Failed to initialize graphics hardware.\n"
 			"Please try to restart the game.\n"
@@ -448,6 +448,12 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 		           MB_OK | MB_ICONERROR);
 		TerminateProcess(GetCurrentProcess(), 0);
 	};
+	if (FAILED(R) && xrDebug::unattended())
+	{
+		Msg("! Failed to initialize graphics hardware: CreateDevice returned 0x%08x", R);
+		xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
+			xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
+	}
 	R_CHK(R);
 
 	_SHOW_REF("* CREATE: DeviceREF:", HW.pDevice);

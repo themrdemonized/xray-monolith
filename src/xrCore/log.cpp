@@ -303,8 +303,10 @@ void CreateLog(BOOL nl)
 			MessageBox(NULL, "Can't create log file.", "Error", MB_ICONERROR);
 			abort();
 		}
+		// w_open returns a writer even when the file can't be opened: then the log path stays "".
+		const bool opened = f->valid();
 		FS.w_close(f);
-		log_created = TRUE;
+		log_created = opened;
 	}
 }
 
