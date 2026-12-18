@@ -133,6 +133,10 @@ void CStateGroupDragAbstract::execute()
 {
 	if (m_failed) return;
 
+	// keep the corpse in memory while dragging it: it got there when this monster killed it
+	// (CBaseMonster::on_kill_enemy) and would expire during a long drag
+	object->CorpseMemory.add_corpse(object->EatedCorpse);
+
 	// Установить параметры движения
 	object->set_action(ACT_DRAG);
 	object->anim().SetSpecParams(ASP_MOVE_BKWD);
