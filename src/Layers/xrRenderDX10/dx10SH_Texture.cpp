@@ -149,6 +149,22 @@ ID3DBaseTexture* CTexture::surface_get()
 	return pSurface;
 }
 
+bool CTexture::surface_get_if_loaded(ID3DBaseTexture*& surface)
+{
+    surface = nullptr;
+    return load_state.with_loaded([this, &surface]()
+    {
+        if (flags.bLoadedAsStaging) ProcessStaging();
+        surface = pSurface;
+        if (surface) surface->AddRef();
+    });
+}
+
+bool CTexture::surface_set_if_loaded(ID3DBaseTexture* surface)
+{
+    return load_state.with_loaded([this, surface]() { surface_set(surface); });
+}
+
 void CTexture::PostLoad()
 {
 	if (pTheora) bind = xr_make_delegate(this, &CTexture::apply_theora);
@@ -161,11 +177,15 @@ void CTexture::PostLoad()
 void CTexture::apply_load(u32 dwStage)
 {
     QueueLoad();
-    wait_for_loading();
-    if (bind == xr_make_delegate(this, &CTexture::apply_load))
-        apply_normal(dwStage);
-    else
-        bind(dwStage);
+    dwLastUsedFrame = RDEVICE.dwFrame;
+    if (!load_state.with_loaded([this, dwStage]()
+    {
+        if (bind == xr_make_delegate(this, &CTexture::apply_load))
+            apply_normal(dwStage);
+        else
+            bind(dwStage);
+    }))
+        ApplyView(dwStage, nullptr);
 }
 
 void CTexture::ProcessStaging()
@@ -266,33 +286,38 @@ void CTexture::Apply(u32 dwStage)
 	//   return;
 	//}
 
+	ApplyView(dwStage, m_pSRView);
+}
+
+void CTexture::ApplyView(u32 dwStage, ID3DShaderResourceView* view)
+{
 	if (dwStage < rstVertex) //	Pixel shader stage resources
 	{
-		//HW.pDevice->PSSetShaderResources(dwStage, 1, &m_pSRView);
-		SRVSManager.SetPSResource(dwStage, m_pSRView);
+		//HW.pDevice->PSSetShaderResources(dwStage, 1, &view);
+		SRVSManager.SetPSResource(dwStage, view);
 	}
 	else if (dwStage < rstGeometry) //	Vertex shader stage resources
 	{
-		//HW.pDevice->VSSetShaderResources(dwStage-rstVertex, 1, &m_pSRView);
-		SRVSManager.SetVSResource(dwStage - rstVertex, m_pSRView);
+		//HW.pDevice->VSSetShaderResources(dwStage-rstVertex, 1, &view);
+		SRVSManager.SetVSResource(dwStage - rstVertex, view);
 	}
 	else if (dwStage < rstHull) //	Geometry shader stage resources
 	{
-		//HW.pDevice->GSSetShaderResources(dwStage-rstGeometry, 1, &m_pSRView);
-		SRVSManager.SetGSResource(dwStage - rstGeometry, m_pSRView);
+		//HW.pDevice->GSSetShaderResources(dwStage-rstGeometry, 1, &view);
+		SRVSManager.SetGSResource(dwStage - rstGeometry, view);
 	}
 #ifdef USE_DX11
 	else if (dwStage < rstDomain) //	Geometry shader stage resources
 	{
-		SRVSManager.SetHSResource(dwStage - rstHull, m_pSRView);
+		SRVSManager.SetHSResource(dwStage - rstHull, view);
 	}
 	else if (dwStage < rstCompute) //	Geometry shader stage resources
 	{
-		SRVSManager.SetDSResource(dwStage - rstDomain, m_pSRView);
+		SRVSManager.SetDSResource(dwStage - rstDomain, view);
 	}
 	else if (dwStage < rstInvalid) //	Geometry shader stage resources
 	{
-		SRVSManager.SetCSResource(dwStage - rstCompute, m_pSRView);
+		SRVSManager.SetCSResource(dwStage - rstCompute, view);
 	}
 #endif
 	else
@@ -685,6 +710,11 @@ void CTexture::LoadImpl()
 void CTexture::Unload()
 {
     load_state.unload([this]() { UnloadImpl(); });
+}
+
+bool CTexture::TryUnload()
+{
+    return load_state.try_unload([this]() { UnloadImpl(); });
 }
 
 void CTexture::UnloadImpl()

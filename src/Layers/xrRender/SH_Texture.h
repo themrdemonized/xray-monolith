@@ -41,10 +41,14 @@ public:
 	bool IsLoading() const { return load_state.busy(); }
 	void PostLoad();
 	void Unload(void);
+	// Safe for eviction under the registry lock: skips queued/running loads.
+	bool TryUnload();
 	//	void								Apply			(u32 dwStage);
 
 	void surface_set(ID3DBaseTexture* surf);
 	ID3DBaseTexture* surface_get();
+	bool surface_get_if_loaded(ID3DBaseTexture*& surface);
+	bool surface_set_if_loaded(ID3DBaseTexture* surface);
 
 	IC BOOL isUser() { return flags.bUser; }
 	IC u32 get_Width()
@@ -83,6 +87,7 @@ private:
 	void desc_update();
 #if defined(USE_DX10) || defined(USE_DX11)
 	void								Apply			(u32 dwStage);
+	static void ApplyView(u32 dwStage, ID3DShaderResourceView* view);
 	void								ProcessStaging();
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10

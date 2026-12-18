@@ -75,6 +75,32 @@ class TextureLoadState
 
 public:
     bool loaded() const { return state.load(std::memory_order_acquire) == State::Loaded; }
+    template <typename Operation>
+    bool with_loaded(Operation operation)
+    {
+        if (!loaded()) return false;
+        xrSRWLockGuard lock(mutex);
+        if (state.load(std::memory_order_relaxed) != State::Loaded) return false;
+        // Keep resource access serialized with the start of an unload. The
+        // operation must not acquire this state lock again.
+        operation();
+        return true;
+    }
+
+    template <typename Unload>
+    bool try_unload(Unload operation)
+    {
+        if (!loaded()) return false;
+        {
+            xrSRWLockGuard lock(mutex);
+            if (state.load(std::memory_order_relaxed) != State::Loaded) return false;
+            state.store(State::Unloading, std::memory_order_release);
+        }
+        Completion completion{*this};
+        operation();
+        return true;
+    }
+
     bool busy() const
     {
         const u32 value = state.load(std::memory_order_acquire);

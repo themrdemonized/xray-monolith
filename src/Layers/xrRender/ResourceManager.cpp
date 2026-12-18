@@ -574,7 +574,7 @@ void CResourceManager::EvictStalledTextures() {
   static xr_string s_evict_cursor;
   const u32 batch_size = (u32)ps_r__tex_evict_batch_size;
 
-  xr_vector<ref_texture> textures_to_unload;
+  xr_vector<ref_texture> pinned_textures;
   creationGuard.Enter();
 
   map_Texture::iterator I;
@@ -638,11 +638,18 @@ void CResourceManager::EvictStalledTextures() {
     }
 
 #ifdef DEBUG
-    evicted_kb += tex->flags.MemoryUsage / 1024;
+    const u32 memory_kb = tex->flags.MemoryUsage / 1024;
 #endif // DEBUG
     ref_texture texture = try_ref_texture(tex);
-    if (texture) textures_to_unload.push_back(texture);
+    if (!texture) continue;
+    // Keep every selected object alive through iteration, even if its other
+    // owner releases it while we unload. Registry removal runs after unlock.
+    pinned_textures.push_back(texture);
+    // Commit eligibility and unload under creationGuard. Busy textures are
+    // skipped rather than waiting for a loader that may need this registry.
+    if (!texture->TryUnload()) continue;
 #ifdef DEBUG
+    evicted_kb += memory_kb;
     evicted++;
 #endif // DEBUG
   }
@@ -651,9 +658,7 @@ void CResourceManager::EvictStalledTextures() {
 
   creationGuard.Leave();
 
-  // Loading can need the registry; never wait for it with creationGuard held.
-  for (const ref_texture& texture : textures_to_unload)
-    texture->Unload();
+  // The pins are released outside creationGuard.
 
 #ifdef DEBUG
   Msg("* [TexEvict] frame=%u total=%u scanned=%u evicted=%u skip_user=%u "

@@ -70,7 +70,7 @@ static void bus_textures_update()
 		}
 
 		for (u32 i = 0; i < old_slots.size(); ++i)
-			old_slots[i].alias->surface_set(nullptr);
+			old_slots[i].alias->surface_set_if_loaded(nullptr);
 	}
 
 	for (u32 i = 0; i < bus_texture_slots.size(); ++i)
@@ -78,10 +78,14 @@ static void bus_textures_update()
 		bus_texture_slot& slot = bus_texture_slots[i];
 		// the lane never applies its texture, so it marks it used to keep eviction off it
 		slot.target->dwLastUsedFrame = Device.dwFrame;
-		ID3DBaseTexture* surface = slot.target->surface_get();
-		if (surface != slot.applied)
+		ID3DBaseTexture* surface = nullptr;
+		if (!slot.target->surface_get_if_loaded(surface))
 		{
-			slot.alias->surface_set(surface);
+			slot.target->QueueLoad();
+			continue;
+		}
+		if (surface != slot.applied && slot.alias->surface_set_if_loaded(surface))
+		{
 			slot.applied = surface;
 		}
 		_RELEASE(surface);

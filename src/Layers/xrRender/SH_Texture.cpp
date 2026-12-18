@@ -70,6 +70,21 @@ ID3DBaseTexture* CTexture::surface_get()
 	return pSurface;
 }
 
+bool CTexture::surface_get_if_loaded(ID3DBaseTexture*& surface)
+{
+    surface = nullptr;
+    return load_state.with_loaded([this, &surface]()
+    {
+        surface = pSurface;
+        if (surface) surface->AddRef();
+    });
+}
+
+bool CTexture::surface_set_if_loaded(ID3DBaseTexture* surface)
+{
+    return load_state.with_loaded([this, surface]() { surface_set(surface); });
+}
+
 void CTexture::PostLoad()
 {
 	if (pTheora) bind = xr_make_delegate(this, &CTexture::apply_theora);
@@ -400,6 +415,11 @@ void CTexture::LoadImpl()
 void CTexture::Unload()
 {
     load_state.unload([this]() { UnloadImpl(); });
+}
+
+bool CTexture::TryUnload()
+{
+    return load_state.try_unload([this]() { UnloadImpl(); });
 }
 
 void CTexture::UnloadImpl()
