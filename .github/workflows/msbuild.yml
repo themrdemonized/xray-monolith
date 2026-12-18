@@ -134,7 +134,7 @@ jobs:
         raise SystemExit("Timed out waiting for the PR's updated merge commit")
 
   pack_gamedata:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/all-in-one-vs2022-wpo'
+    if: github.event_name == 'push'
     name: pack_gamedata
     runs-on: windows-2025-vs2026
 
