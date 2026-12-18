@@ -138,6 +138,7 @@ namespace unattended_mode
 	static const DWORD watchdog_report_timeout_ms = 10 * 1000;
 
 	static volatile bool enabled = false;
+	static volatile LONG report_rotated = 0;
 	static string_path report_folder = "";
 	static string_path report_path = "";
 
@@ -235,6 +236,28 @@ namespace unattended_mode
 		_snprintf_s(report_path, sizeof(report_path), _TRUNCATE, "%s%s", report_folder, report_file_name);
 	}
 
+	// Moves a report an earlier run left at report_path aside (crash_report.bkp), once per process: at startup,
+	// or before the first report if the process fails before that. If it can't be moved, this run's report
+	// gets a name of its own (crash_report_<process id>.txt). Returns the error of a failed move, else 0.
+	static DWORD rotate_old_report()
+	{
+		if (InterlockedExchange(&report_rotated, 1) != 0)
+			return 0;
+
+		resolve_report_path();
+		string_path backup;
+		_snprintf_s(backup, sizeof(backup), _TRUNCATE, "%s%s", report_folder, report_backup_name);
+		if (MoveFileExA(report_path, backup, MOVEFILE_REPLACE_EXISTING))
+			return 0;
+
+		const DWORD error = GetLastError();
+		if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+			return 0;
+		_snprintf_s(report_file_name, sizeof(report_file_name), _TRUNCATE, "crash_report_%lu.txt", GetCurrentProcessId());
+		resolve_report_path();
+		return error;
+	}
+
 	static void on_log_line(const char* line)
 	{
 		if (!capturing || !line)
@@ -318,6 +341,7 @@ namespace unattended_mode
 			(int)captured, captured_log);
 
 		const DWORD length = (DWORD)strlen(report_text);
+		rotate_old_report();
 		resolve_report_path();
 		if (write_report_file(report_path, length))
 			return true;
@@ -507,21 +531,8 @@ void xrDebug::unattended_startup()
 	SetErrorMode(error_mode | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 
 	// A report left by an earlier run would look like a failure of this one: keep it as .bkp, like the log.
-	unattended_mode::resolve_report_path();
-	string_path backup;
-	_snprintf_s(backup, sizeof(backup), _TRUNCATE, "%s%s", unattended_mode::report_folder, unattended_mode::report_backup_name);
-	if (!MoveFileExA(unattended_mode::report_path, backup, MOVEFILE_REPLACE_EXISTING))
-	{
-		const DWORD error = GetLastError();
-		if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
-		{
-			// The old report stays: this run's report gets a name of its own, so the old one isn't taken for it.
-			_snprintf_s(unattended_mode::report_file_name, sizeof(unattended_mode::report_file_name), _TRUNCATE,
-				"crash_report_%lu.txt", GetCurrentProcessId());
-			Msg("! [unattended] Could not move the old crash report '%s' aside (error %lu).", unattended_mode::report_path, error);
-			unattended_mode::resolve_report_path();
-		}
-	}
+	if (const DWORD error = unattended_mode::rotate_old_report())
+		Msg("! [unattended] Could not move the old crash report aside (error %lu): this run's report gets its own name.", error);
 
 	Msg("* [unattended] Failure dialogs are off. A failure writes '%s' and exits with a non-zero code.",
 		unattended_mode::report_path);

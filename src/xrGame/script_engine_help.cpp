@@ -221,9 +221,44 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 	Msg			("};\n");
 }
 
-// visited: the tables already listed. Script modules reference each other (and _G), so without it
-// the walk never ends and overflows the stack.
-void print_free_functions				(lua_State *L, const ::luabind::object &object, LPCSTR header, const xr_string &indent, xr_set<const void*> &visited)
+// The tables listed under each table (by address): every table reachable from _G, under its shortest
+// name. Found breadth first, so a table is named by its shallowest path whatever the iteration order:
+// an engine namespace (a global) under its own name, not under a script module that keeps a reference
+// to it. Script modules reference each other (and _G): each table is taken once, so the walk ends.
+typedef xr_map<const void*, xr_vector<std::pair<xr_string, ::luabind::object> > > namespace_children;
+
+static void find_namespaces				(lua_State *L, const ::luabind::object &globals, namespace_children &children)
+{
+	xr_set<const void*>				visited;
+	xr_vector<::luabind::object>	queue;
+	queue.push_back					(globals);
+	globals.pushvalue				();
+	visited.insert					(lua_topointer(L, -1));
+	lua_pop							(L, 1);
+
+	for (size_t q = 0; q < queue.size(); ++q) {
+		const ::luabind::object	parent = queue[q];
+		parent.pushvalue		();
+		const void*				parent_key = lua_topointer(L, -1);
+		lua_pushnil				(L);
+		while (lua_next(L, -2) != 0) {
+			if (lua_type(L, -1) == LUA_TTABLE && lua_type(L, -2) == LUA_TSTRING && visited.insert(lua_topointer(L, -1)).second) {
+				LPCSTR			S = lua_tostring(L, -2);
+				if (xr_strcmp("_G",S) && xr_strcmp("package",S)) {
+					lua_pushvalue		(L, -1);
+					::luabind::object	child(L);
+					child.set			(); // pops the copy
+					children[parent_key].emplace_back(xr_string(S), child);
+					queue.push_back		(child);
+				}
+			}
+			lua_pop	(L, 1);
+		}
+		lua_pop					(L, 1);
+	}
+}
+
+void print_free_functions				(lua_State *L, const ::luabind::object &object, LPCSTR header, const xr_string &indent, const namespace_children &children)
 {
 	u32							count = 0;
 	::luabind::object::iterator	I = object.begin();
@@ -263,30 +298,15 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 		lua_pop(L, 1);
 	}
 	{
-		// Mark every child table as visited before descending into any of them, so a table is
-		// listed under its shallowest name: an engine namespace (a global) under its own name,
-		// not under a script module that keeps a reference to it.
-		xr_vector<std::pair<xr_string, ::luabind::object> > children;
 		object.pushvalue();
-		lua_pushnil		(L);
-		while (lua_next(L, -2) != 0) {
-			if (lua_type(L, -1) == LUA_TTABLE && lua_type(L, -2) == LUA_TSTRING && visited.insert(lua_topointer(L, -1)).second) {
-				LPCSTR			S = lua_tostring(L, -2);
-				if (xr_strcmp("_G",S) && xr_strcmp("package",S)) {
-					lua_pushvalue		(L, -1);
-					::luabind::object	child(L);
-					child.set			(); // pops the copy
-					children.emplace_back(xr_string(S), child);
-				}
-			}
-			lua_pop	(L, 1);
-		}
+		namespace_children::const_iterator	own = children.find(lua_topointer(L, -1));
 		lua_pop			(L, 1);
-
-		xr_string				_indent = indent;
-		_indent.append			("    ");
-		for (const auto& child : children)
-			print_free_functions(L,child.second,child.first.c_str(),_indent,visited);
+		if (own != children.end()) {
+			xr_string				_indent = indent;
+			_indent.append			("    ");
+			for (const auto& child : own->second)
+				print_free_functions(L,child.second,child.first.c_str(),_indent,children);
+		}
 	}
 	if (count)
 		Msg("%s};",indent.c_str());
@@ -298,12 +318,10 @@ void print_help							(lua_State *L)
 	::luabind::detail::class_registry::get_registry(L)->iterate_classes(L,&print_class);
 	Msg					("End of list of the classes exported to LUA\n");
 	Msg					("\nList of the namespaces exported to LUA\n");
-	xr_set<const void*> visited;
 	::luabind::object globals = ::luabind::get_globals(L);
-	globals.pushvalue();
-	visited.insert(lua_topointer(L, -1));
-	lua_pop(L, 1);
-	print_free_functions(L,globals,"","",visited);
+	namespace_children children;
+	find_namespaces(L,globals,children);
+	print_free_functions(L,globals,"","",children);
 	Msg					("End of list of the namespaces exported to LUA\n");
 }
 
