@@ -842,6 +842,14 @@ public:
 		r2_advanced_pp = strcmp("renderer_r2.5", renderer_name) == 0;
 		r2_advanced_pp |= strcmp("renderer_r3", renderer_name) == 0;
 		r2_advanced_pp |= strcmp("renderer_r4", renderer_name) == 0;
+#if defined(STATIC_RENDERER_R5)
+		// R5 counts as R4-class for the game-side render_ver gates and the advanced post process path.
+		if (strcmp("renderer_r5", renderer_name) == 0)
+		{
+			psDeviceFlags.set(rsR4, TRUE);
+			r2_advanced_pp = TRUE;
+		}
+#endif
 	}
 
 	virtual void Status(TStatus& S)
