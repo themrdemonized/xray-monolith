@@ -368,7 +368,8 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 		);
 		FlushLog();
 		if (xrDebug::unattended())
-			xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
+			xrDebug::unattended_exit("graphics_init",
+				"Failed to initialize graphics hardware: no matching back-buffer or depth-stencil format.",
 				xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
 		           MB_OK | MB_ICONERROR);
@@ -434,6 +435,14 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 		                          &P,
 		                          &pDevice);
 	}
+	// Unattended runs exit with the graphics-init code on any failure; the report carries the HRESULT.
+	if (FAILED(R) && xrDebug::unattended())
+	{
+		string256 message;
+		xr_sprintf(message, sizeof(message), "Failed to initialize graphics hardware: CreateDevice returned 0x%08x%s",
+			R, D3DERR_DEVICELOST == R ? " (D3DERR_DEVICELOST)" : "");
+		xrDebug::unattended_exit("graphics_init", message, xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
+	}
 	if (D3DERR_DEVICELOST == R)
 	{
 		// Fatal error! Cannot create rendering device AT STARTUP !!!
@@ -441,19 +450,10 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 		    "Please try to restart the game.\n"
 		    "CreateDevice returned 0x%08x(D3DERR_DEVICELOST)", R);
 		FlushLog();
-		if (xrDebug::unattended())
-			xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
-				xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
 		           MB_OK | MB_ICONERROR);
 		TerminateProcess(GetCurrentProcess(), 0);
 	};
-	if (FAILED(R) && xrDebug::unattended())
-	{
-		Msg("! Failed to initialize graphics hardware: CreateDevice returned 0x%08x", R);
-		xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
-			xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
-	}
 	R_CHK(R);
 
 	_SHOW_REF("* CREATE: DeviceREF:", HW.pDevice);

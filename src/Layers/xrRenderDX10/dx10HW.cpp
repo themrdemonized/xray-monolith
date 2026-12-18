@@ -569,9 +569,10 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     {
         if (FAILED(hr) && xrDebug::unattended())
         {
-            Msg("! Failed to initialize graphics hardware: %s returned 0x%08x", what, hr);
-            xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
-                xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
+            // The cause goes into the report itself: the log line may not be on disk yet.
+            string256 message;
+            xr_sprintf(message, sizeof(message), "Failed to initialize graphics hardware: %s returned 0x%08x", what, hr);
+            xrDebug::unattended_exit("graphics_init", message, xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
         }
     };
 
@@ -666,8 +667,11 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 		);
         FlushLog();
 		if (xrDebug::unattended())
-			xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
-				xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
+		{
+			string256 message;
+			xr_sprintf(message, sizeof(message), "Failed to initialize graphics hardware: CreateDevice returned 0x%08x", R);
+			xrDebug::unattended_exit("graphics_init", message, xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
+		}
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
             MB_OK | MB_ICONERROR);
         TerminateProcess(GetCurrentProcess(), 0);
