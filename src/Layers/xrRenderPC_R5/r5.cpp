@@ -1198,6 +1198,54 @@ void r5_phase_marker(u32 id)
 		return;
 	HWVK.LabelInsert(FrameLoopVK.current().cmd, k_r5_phase_marker[id]);
 }
+
+//	RENDER_SCOPE's label. Begin hands back the nesting depth it opened at and
+//	End closes only the label at the top of the stack, so a scope the frame
+//	loop could not honour (markers off, no frame recording) returns
+//	scope_none and End does nothing for it. The command buffer a label opened
+//	on is remembered: a label must end on the buffer it began on, and the
+//	frame can end between the two calls (device reset inside a scope).
+namespace
+{
+	constexpr u32 k_scope_none = u32(-1);
+	constexpr u32 k_scope_max_depth = 16;
+	VkCommandBuffer s_scope_cmd[k_scope_max_depth];
+	u32 s_scope_depth = 0;
+} // namespace
+
+u32 CRender::ScopeBegin(LPCWSTR name)
+{
+	if (!RenderDebug::MarkersEnabled() || !FrameLoopVK.m_frame_valid || s_scope_depth >= k_scope_max_depth)
+		return k_scope_none;
+
+	//	RENDER_SCOPE names are identifiers (L#Name): narrowing is exact.
+	char narrow[64];
+	u32 n = 0;
+	for (; name[n] && n + 1 < sizeof(narrow); ++n)
+		narrow[n] = char(name[n]);
+	narrow[n] = 0;
+
+	const VkCommandBuffer cmd = FrameLoopVK.current().cmd;
+	if (!HWVK.LabelBegin(cmd, narrow))
+		return k_scope_none;
+	s_scope_cmd[s_scope_depth] = cmd;
+	return s_scope_depth++;
+}
+
+void CRender::ScopeEnd(u32 scope)
+{
+	if (k_scope_none == scope)
+		return;
+	//	Scopes are RAII-nested, so the one closing is the top. Anything else is a
+	//	caller that leaked a scope: leave the stack as it is rather than end a
+	//	label that belongs to an outer scope.
+	if (s_scope_depth == 0 || scope != s_scope_depth - 1)
+		return;
+	const VkCommandBuffer cmd = s_scope_cmd[--s_scope_depth];
+	if (FrameLoopVK.m_frame_valid && FrameLoopVK.current().cmd == cmd)
+		HWVK.LabelEnd(cmd);
+}
+
 //	See r5.h's own extern declaration comment.
 u64 g_r5_scenebegin_visuals = 0;
 u64 g_r5_scenebegin_admitted = 0;

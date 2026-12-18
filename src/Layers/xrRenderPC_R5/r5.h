@@ -3035,6 +3035,13 @@ public:
 	xr_vector<Ui3dIcon> m_ui3d_queue;
 	virtual IDSGraphManager* GetUI3DGraph() override { return this; }
 	virtual void RenderUI3DDirect() override;
+	//	RENDER_SCOPE (xrEngine/Render.h) as a capture-tool label on the frame
+	//	command buffer, under the same -gpu-markers gate as the phase markers.
+	//	R4 answers with its -r__gpu_timeline timer instead; R5's GPU timing is
+	//	the phase timer (vkGpuPhaseTimer.h), whose slots are a fixed enum, not
+	//	free-form names. Definition and the pairing rules: r5.cpp.
+	virtual u32 ScopeBegin(LPCWSTR name) override;
+	virtual void ScopeEnd(u32 scope) override;
 	//	R4's icon atlas (r5_ui3d_atlas.h). Begin only decides; the icons fill
 	//	m_ui3d_queue as for the direct path and End draws them into the atlas.
 	virtual bool GetUI3DIconAtlasInfo(u32& width, u32& height, float& resolution) override;
