@@ -2937,7 +2937,13 @@ void CScriptGameObject::InvalidateRestrictions()
 		return;
 	}
 
-	monster->movement().restrictions().actual(false);
+	// A mutant only rebuilds its paths around the changed restrictors. restrictions().actual(false) calls the
+	// virtual on_restrictions_change, and CBaseMonster's reinits its state machine on every call (anomaly
+	// evasion calls this whenever a mutant comes near an anomaly), which drops a chase or a corpse it eats.
+	if (smart_cast<CBaseMonster*>(monster))
+		monster->CCustomMonster::on_restrictions_change();
+	else
+		monster->movement().restrictions().actual(false);
 }
 
 // demonized: add getters and setters for pathfinding for npcs around anomalies and damage for npcs
