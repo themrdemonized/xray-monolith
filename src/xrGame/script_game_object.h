@@ -1151,6 +1151,15 @@ public:
 
 	//Any class that is derived from CHudItem
 	u32 PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float speed = 0.f, float end = 0.f);
+    // additive anims
+    ::luabind::object PlayHUDMotion_Add(LPCSTR M, bool bMixIn, u32 state, float speed = 0.f, float end = 0.f, u16 mode = 1);
+    void ClearSpecificAddBlends(::luabind::object table = ::luabind::newtable(ai().script_engine().lua()));
+    void ClearAddBlends();
+    BOOL load_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim);
+    u16 get_motion_flag_script(const shared_str &anm_name_b);
+    BOOL set_motion_flag_script(const shared_str &anm_name_b, u16 fl, BOOL override);
+
+
 	void SwitchState(u32 state);
 	u32 GetState();
 	::luabind::object GetCurrentMotion();
