@@ -265,15 +265,20 @@ static bool has_unattended_switch(LPCWSTR command_line)
 void xrDebug::detect_unattended()
 {
 	bool found = has_unattended_switch(GetCommandLineW());
-	// Core.Params adds the lines of commandline.txt once xrCore has read them: text read in the ANSI
-	// code page, converted with it.
-	if (!found && Core.Params)
+	// Once xrCore has read commandline.txt, Core.Params is the (lowercased) GetCommandLineA() text
+	// followed by the file's lines. Parse only those lines, in the ANSI code page the file was read
+	// in: the command line itself was parsed above, from its exact wide form.
+	const size_t command_line_length = xr_strlen(GetCommandLineA());
+	if (!found && Core.Params && xr_strlen(Core.Params) > command_line_length)
 	{
-		const int size = MultiByteToWideChar(CP_ACP, 0, Core.Params, -1, nullptr, 0);
+		LPCSTR file_arguments = Core.Params + command_line_length;
+		const int size = MultiByteToWideChar(CP_ACP, 0, file_arguments, -1, nullptr, 0);
 		if (size > 0)
 		{
-			std::wstring wide(size, L'\0');
-			MultiByteToWideChar(CP_ACP, 0, Core.Params, -1, &wide[0], size);
+			// a placeholder program name first: CommandLineToArgvW reads the first argument as one
+			std::wstring wide(L"x ");
+			wide.resize(2 + size);
+			MultiByteToWideChar(CP_ACP, 0, file_arguments, -1, &wide[2], size);
 			found = has_unattended_switch(wide.c_str());
 		}
 	}
@@ -906,8 +911,8 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 
 		xr_strcat(error_message, sizeof(error_message), "\r\n");
 #ifdef DEBUG
-        if (!IsDebuggerPresent())
-            os_clipboard::update_clipboard(buffer);
+        if (!IsDebuggerPresent() && !xrDebug::unattended())
+            os_clipboard::update_clipboard(error_message);
 #endif //-DEBUG
 	}
 
