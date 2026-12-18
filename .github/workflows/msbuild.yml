@@ -9,9 +9,9 @@ run-name: >-
 
 on:
   push:
-    branches: [ "all-in-one-vs2022-wpo", "dev", "dev-mt" ]
+    branches: [ "main-legacy", "dev-legacy", "dev" ]
   pull_request:
-    branches: [ "dev", "dev-mt" ]
+    branches: [ "dev-legacy", "dev" ]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
@@ -100,8 +100,8 @@ jobs:
             raise SystemExit(0)
         base = pull["base"]["ref"]
         head = pull["head"]["sha"]
-        if base not in ("dev", "dev-mt"):
-            raise SystemExit("PR must target dev or dev-mt")
+        if base not in ("dev-legacy", "dev"):
+            raise SystemExit("PR must target dev-legacy or dev")
         if not re.fullmatch(r"[0-9a-f]{40}", head):
             raise SystemExit("Invalid PR head SHA")
         if head != os.environ["PR_HEAD_SHA"]:
@@ -170,7 +170,7 @@ jobs:
         
   build:
     needs: prepare
-    if: needs.prepare.outputs.base != '' && needs.prepare.outputs.base != 'dev-mt'
+    if: needs.prepare.outputs.base != '' && needs.prepare.outputs.base != 'dev'
     name: build-job
     runs-on: windows-2025-vs2026
 
@@ -274,7 +274,7 @@ jobs:
 
   build_mt:
     needs: prepare
-    if: needs.prepare.outputs.base != '' && needs.prepare.outputs.base != 'dev'
+    if: needs.prepare.outputs.base != '' && needs.prepare.outputs.base != 'dev-legacy'
     name: build-mt-job
     runs-on: windows-2025-vs2026
 
@@ -298,7 +298,7 @@ jobs:
     - name: Checkout repo
       uses: actions/checkout@v4
       with:
-        ref: ${{ needs.prepare.outputs.base == 'all-in-one-vs2022-wpo' && 'all-in-one-vs2022-wpo-mt' || needs.prepare.outputs.ref }}
+        ref: ${{ needs.prepare.outputs.base == 'main-legacy' && 'main' || needs.prepare.outputs.ref }}
         lfs: true
         persist-credentials: false
 
@@ -377,7 +377,7 @@ jobs:
         retention-days: 1
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/all-in-one-vs2022-wpo'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main-legacy'
     needs: [pack_gamedata, build, build_mt]
     name: Release
     runs-on: ubuntu-latest
@@ -387,7 +387,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       # with:
-      #   ref: all-in-one-vs2022
+      #   ref: main-legacy
     
     - name: Get Datetime
       id: datetime
@@ -480,6 +480,7 @@ jobs:
           *.zip
           pdb/*.zip
         tag_name: "${{steps.datetime.outputs.today}}"
+        target_commitish: ${{ github.sha }}
         generate_release_notes: true
         token: "${{ secrets.GITHUB_TOKEN }}"
     
