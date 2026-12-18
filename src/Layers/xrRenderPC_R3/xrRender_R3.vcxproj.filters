@@ -438,6 +438,9 @@
     <ClInclude Include="..\xrRender\SH_Texture.h">
       <Filter>Refactored\Execution &amp; 3D\Shaders\Resources</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\TextureLoadState.h">
+      <Filter>Refactored\Execution &amp; 3D\Shaders\Resources</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\Shader.h">
       <Filter>Refactored\Execution &amp; 3D\Shaders\Resources</Filter>
     </ClInclude>
@@ -761,6 +764,7 @@
     </ClInclude>
     <ClInclude Include="..\xrRender\gifPlayer.h">
       <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\CHudInitializer.h">
       <Filter>Core</Filter>
     </ClInclude>

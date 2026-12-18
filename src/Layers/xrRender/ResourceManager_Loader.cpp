@@ -3,11 +3,14 @@
 
 #include "ResourceManager.h"
 #include "blenders\blender.h"
+extern xr_task_group textures_load_tasks;
 
 
 void CResourceManager::OnDeviceDestroy(BOOL)
 {
 	if (RDEVICE.b_is_Ready) return;
+	textures_load_tasks.wait();
+	DestroyNecessaryTextures();
 	ReleasePinnedShaders();
 	m_textures_description.UnLoad();
 
@@ -181,9 +184,29 @@ void CResourceManager::StoreNecessaryTextures()
 	}
 }
 
+void CResourceManager::PrefetchTexture(LPCSTR name)
+{
+    ref_texture texture = _CreateTexture(name);
+    if (!texture) return;
+    {
+        xrCriticalSectionGuard guard(creationGuard);
+        m_prefetched_textures.try_emplace(texture._get(), texture);
+    }
+    // _CreateTexture queues only new textures; an existing evicted texture
+    // also needs loading when prefetched during gameplay.
+    if (Device.b_is_Ready) texture->QueueLoad();
+}
+
 void CResourceManager::DestroyNecessaryTextures()
 {
-	m_necessary.clear();
+    // Release outside the registry lock: a texture may still be loading.
+    xr_vector<ref_texture> necessary;
+    PrefetchedTextures prefetched;
+    {
+        xrCriticalSectionGuard guard(creationGuard);
+        necessary.swap(m_necessary);
+        prefetched.swap(m_prefetched_textures);
+    }
 }
 
 void CResourceManager::PinShader(const ref_shader& S)

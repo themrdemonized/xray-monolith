@@ -21,7 +21,6 @@ struct bus_texture_slot
 	ID3DBaseTexture* applied;
 };
 
-extern xr_task_group textures_load_tasks;
 
 static xr_vector<bus_texture_slot> bus_texture_slots;
 static u32 bus_texture_serial = 0;
@@ -54,18 +53,14 @@ static void bus_textures_update()
 			if (!name.size())
 				continue;
 
-			const bool known = DEV->_FindTexture(name.c_str()) != nullptr;
+			const bool known = !!DEV->_FindTexture(name.c_str());
 			bus_texture_slot slot;
 			slot.target.create(name.c_str());
 			if (!slot.target)
 				continue;
 
 			// create loads only a new texture, so one that eviction already dropped is queued here
-			if (known && !slot.target->flags.bLoaded && !slot.target->flags.bLoading)
-			{
-				ref_texture target = slot.target;
-				textures_load_tasks.run([target]() { target->Load(); });
-			}
+			if (known) slot.target->QueueLoad();
 
 			string_path alias;
 			bus_alias(alias, sizeof(alias), id.c_str(), false, false);
@@ -408,7 +403,7 @@ void dxRenderDeviceRender::ResourcesDeferredUnload()
 
 void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 {
-	Resources->_CreateTexture(name);
+	Resources->PrefetchTexture(name);
 }
 
 xrCriticalSection resources_lock;

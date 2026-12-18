@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../xrCore/xr_resource.h"
+#include "TextureLoadState.h"
 
 class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
@@ -35,6 +36,9 @@ public:
 
 	void Preload();
 	void Load();
+	void QueueLoad();
+	bool IsLoaded() const { return load_state.loaded(); }
+	bool IsLoading() const { return load_state.busy(); }
 	void PostLoad();
 	void Unload(void);
 	//	void								Apply			(u32 dwStage);
@@ -70,7 +74,10 @@ public:
 #endif	//	USE_DX10
 
 private:
-	IC void wait_for_loading() const { while (flags.bLoading){SwitchToThread();} }
+	TextureLoadState load_state;
+	void LoadImpl();
+	void UnloadImpl();
+	IC void wait_for_loading() const { load_state.wait(); }
 	IC BOOL desc_valid() { wait_for_loading(); return pSurface==desc_cache; }
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
@@ -84,8 +91,6 @@ private:
 public: //	Public class members (must be encapsulated furthur)
 	struct
 	{
-		u32 bLoaded : 1;
-		u32 bLoading : 1;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
 		u32 MemoryUsage : 27;
@@ -144,5 +149,19 @@ struct resptrcode_texture : public resptr_base<CTexture>
 
 typedef resptr_core<CTexture, resptrcode_texture>
 ref_texture;
+
+// Call under the texture registry lock: a zero count belongs to a texture
+// whose destructor is already running and must never be resurrected.
+inline ref_texture try_ref_texture(CTexture* texture)
+{
+	u32 count = texture->dwReference.load(std::memory_order_relaxed);
+	while (count != 0)
+	{
+		if (texture->dwReference.compare_exchange_weak(count, count + 1,
+			std::memory_order_relaxed, std::memory_order_relaxed))
+			return ref_texture(texture, false);
+	}
+	return ref_texture();
+}
 
 #endif

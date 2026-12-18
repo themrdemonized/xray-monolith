@@ -21,32 +21,13 @@ void fix_texture_name(LPSTR fn);
 #define		PRIORITY_NORMAL	8
 #define		PRIORITY_LOW	4
 
-#if XRCORE_PROFILER == PROFILER_OPTICK
-// Waits out a running async load inside a zone, so the zone fires only when the thread blocks
-#define		PROF_WAIT_LOADING()	\
-	if (flags.bLoading) \
-	{ \
-		PROF_EVENT("CTexture wait for load", PROF_CAT(Wait)); \
-		while (flags.bLoading) \
-			SwitchToThread(); \
-	}
-#else
-#define		PROF_WAIT_LOADING()
-#endif
-
-// Background PPL task group used to (re)load textures off the calling thread.
-// Defined in dx10ResourceManager_Resources.cpp; CResourceManager::_CreateTexture
-// dispatches brand-new textures' initial Load() through it whenever the device is
-// ready. apply_load() below reuses the same queue for evicted textures instead of
-// calling Load() inline.
 extern xr_task_group textures_load_tasks;
 
 void resptrcode_texture::create(LPCSTR _name)
 {
 	PROF_EVENT("resptrcode_texture::create", PROF_CAT(Streaming));
-	_set(DEV->_CreateTexture(_name));
+	_set(DEV->_CreateTexture(_name)._get());
 }
-
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -62,8 +43,6 @@ CTexture::CTexture()
 	ZeroMemory(&desc, sizeof(desc));
 	seqMSPF = 0;
 	flags.MemoryUsage = 0;
-	flags.bLoaded = false;
-	flags.bLoading = false;
 	flags.bUser = false;
 	flags.seqCycles = FALSE;
 	flags.bLoadedAsStaging = FALSE;
@@ -81,11 +60,7 @@ CTexture::~CTexture()
 
 void CTexture::surface_set(ID3DBaseTexture* surf)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 
 	if (cName.size() && strstr(cName.c_str(), "$user$"))
 		flags.bUser = true;
@@ -166,11 +141,7 @@ void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 
 ID3DBaseTexture* CTexture::surface_get()
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();
 
@@ -189,49 +160,13 @@ void CTexture::PostLoad()
 
 void CTexture::apply_load(u32 dwStage)
 {
-    if (!flags.bLoaded)
-    {
-        // Never loaded, or just dropped by EvictStalledTextures(). Load() ends up in
-        // D3DX11CreateTextureFromMemory, which races the resource thread if run inline
-        // here (this can run on the render thread mid-gameplay just as easily as on a
-        // loading-screen thread during level load - neither is safe in the MT build).
-        // Queue the (re)load the same way _CreateTexture() does for new textures instead;
-        // bLoading guards against re-queuing every call while that's in flight.
-        if (!flags.bLoading)
-        {
-#ifdef DEBUG
-            Msg("* [TexReload] queued: %s", cName.c_str());
-#endif // DEBUG
-            CTexture* self = this;
-            static DWORD this_thread_id = 0;
-            this_thread_id = GetCurrentThreadId();
-            textures_load_tasks.run([self]()
-            {
-                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-                self->Load();
-            });
-        }
-        // Bind nothing (or whatever is already there, e.g. mid-flight from an
-        // in-flight Load()) for this call. apply_normal() waits out any in-flight
-        // load, so this never touches D3D resources that are being created
-        // concurrently. Once the queued Load() completes, PostLoad() re-points
-        // `bind` at the real apply_* handler and subsequent calls stop landing here.
-        apply_normal(dwStage);
-        return;
-    }
-
-    PostLoad();
+    QueueLoad();
+    wait_for_loading();
     if (bind == xr_make_delegate(this, &CTexture::apply_load))
-    {
-        // This should not happen - if bind is still apply_load, fall back to apply_normal
-        // which will just apply the (potentially unloaded) surface
         apply_normal(dwStage);
-    }
     else
-    {
         bind(dwStage);
-    }
-};
+}
 
 void CTexture::ProcessStaging()
 {
@@ -302,7 +237,6 @@ void CTexture::ProcessStaging()
 	}
 	*/
 
-
 	flags.bLoadedAsStaging = FALSE;
 
 	//	Check if texture was not copied _before_ it was converted.
@@ -318,11 +252,7 @@ void CTexture::ProcessStaging()
 
 void CTexture::Apply(u32 dwStage)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	dwLastUsedFrame = RDEVICE.dwFrame;
 
 	if (flags.bLoadedAsStaging)
@@ -371,11 +301,7 @@ void CTexture::Apply(u32 dwStage)
 
 void CTexture::apply_theora(u32 dwStage)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora->Update(m_play_time != 0xFFFFFFFF ? m_play_time : Device.dwTimeContinual))
 	{
 		D3D_RESOURCE_DIMENSION type;
@@ -415,11 +341,7 @@ void CTexture::apply_theora(u32 dwStage)
 
 void CTexture::apply_avi(u32 dwStage)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pAVI->NeedUpdate())
 	{
 		D3D_RESOURCE_DIMENSION type;
@@ -452,11 +374,7 @@ void CTexture::apply_avi(u32 dwStage)
 
 void CTexture::apply_seq(u32 dwStage)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	// SEQ
 	u32 frame = Device.dwTimeContinual / seqMSPF; //Device.dwTimeGlobal
 	u32 frame_data = seqDATA.size();
@@ -479,11 +397,7 @@ void CTexture::apply_seq(u32 dwStage)
 
 void CTexture::apply_gif(u32 dwStage)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (gifPlayer->UpdateFrame())
 	{
         const CGIFAnimationPlayer::Frame* const gifFrame = gifPlayer->GetActiveFrame();
@@ -497,11 +411,7 @@ void CTexture::apply_gif(u32 dwStage)
 
 void CTexture::apply_normal(u32 dwStage)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 	Apply(dwStage);
 };
@@ -517,18 +427,31 @@ void CTexture::Preload()
 	m_material = DEV->m_textures_description.GetMaterial(cName);
 }
 
+void CTexture::QueueLoad()
+{
+    load_state.queue(ref_texture(this), [](const auto& request)
+    {
+        const DWORD caller_thread = GetCurrentThreadId();
+        textures_load_tasks.run([request, caller_thread]()
+        {
+            if (caller_thread != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+            request->load([&request]() { request->owner->LoadImpl(); });
+        });
+    });
+}
+
 void CTexture::Load()
+{
+    load_state.load([this]() { LoadImpl(); });
+}
+
+void CTexture::LoadImpl()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
 
-	if (flags.bLoaded || flags.bLoading) return;
-	flags.bLoading = true;
-	flags.bLoaded = false;
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
-		flags.bLoaded = true;
 		return;
 	}
 
@@ -536,15 +459,11 @@ void CTexture::Load()
 	flags.MemoryUsage = 0;
 	if (0 == stricmp(*cName, "$null"))
 	{
-		flags.bLoading = false;
-		flags.bLoaded = true;
 		return;
 	}
 	if (0 != strstr(*cName, "$user$"))
 	{
 		flags.bUser = true;
-		flags.bLoading = false;
-		flags.bLoaded = true;
 		return;
 	}
 
@@ -761,29 +680,20 @@ void CTexture::Load()
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
 	}
 	PostLoad();
-	flags.bLoading = false;
-	flags.bLoaded = true;
 }
 
 void CTexture::Unload()
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+    load_state.unload([this]() { UnloadImpl(); });
+}
 
-	// Already unloaded or never loaded: nothing to do.
-	if (!flags.bLoaded)
-		return;
+void CTexture::UnloadImpl()
+{
 #ifdef DEBUG
 	string_path				msg_buff;
 	xr_sprintf				(msg_buff,sizeof(msg_buff),"* Unloading texture [%s] pSurface RefCount=",cName.c_str());
 #endif // DEBUG
 
-	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
-
-	flags.bLoaded = FALSE;
 	flags.bLoadedAsStaging = FALSE;
 	if (!seqDATA.empty())
 	{
@@ -819,11 +729,7 @@ void CTexture::Unload()
 
 void CTexture::desc_update()
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	desc_cache = pSurface;
 	if (pSurface)
 	{
@@ -884,40 +790,24 @@ D3D_USAGE CTexture::GetUsage()
 
 void CTexture::video_Play(BOOL looped, u32 _time)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora) pTheora->Play(looped, (_time != 0xFFFFFFFF) ? (m_play_time = _time) : Device.dwTimeContinual);
 }
 
 void CTexture::video_Pause(BOOL state)
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora) pTheora->Pause(state);
 }
 
 void CTexture::video_Stop()
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora) pTheora->Stop();
 }
 
 BOOL CTexture::video_IsPlaying()
 {
-	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	return (pTheora) ? pTheora->IsPlaying() : FALSE;
 }

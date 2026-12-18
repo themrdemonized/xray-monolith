@@ -87,6 +87,9 @@ private:
 	xr_vector<Shader*> v_shaders;
 
 	xr_vector<ref_texture> m_necessary;
+	// One prefetch owner per texture, released by DestroyNecessaryTextures().
+	using PrefetchedTextures = xr_unordered_flat_map<CTexture*, ref_texture>;
+	PrefetchedTextures m_prefetched_textures;
 	xr_vector<ref_shader> m_pinned_shaders;
 	// misc
 	xrCriticalSection creationGuard;
@@ -99,6 +102,7 @@ public:
 	lua_State* LSVM;
 	BOOL bDeferredLoad;
 private:
+	xr_vector<ref_texture> SnapshotTextures();
 	void LS_Load();
 	void LS_Unload();
 public:
@@ -123,8 +127,8 @@ public:
 #endif
 
 	// Low level resource creation
-	CTexture* _CreateTexture(LPCSTR Name);
-	CTexture* _FindTexture(LPCSTR Name);
+	ref_texture _CreateTexture(LPCSTR Name);
+	ref_texture _FindTexture(LPCSTR Name);
 	void _DeleteTexture(const CTexture* T);
 
 	CMatrix* _CreateMatrix(LPCSTR Name);
@@ -241,6 +245,7 @@ public:
 	void Evict();
     void EvictStalledTextures();
 	void StoreNecessaryTextures();
+	void PrefetchTexture(LPCSTR name);
 	void DestroyNecessaryTextures();
 	void PinShader(const ref_shader& S);
 	void ReleasePinnedShaders();

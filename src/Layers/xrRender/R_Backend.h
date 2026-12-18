@@ -271,7 +271,7 @@ public:
 			VERIFY(!"Invalid texture stage");
 		}
 #endif
-		while (T&&!T->flags.bLoaded)
+		while (T&&!T->IsLoaded())
 		{
 			SwitchToThread();
 		}
