@@ -134,11 +134,6 @@ void CStateGroupEatAbstract::reselect_state()
 
 	if (prev_substate == eStateEat_CorpseApproachWalk)
 	{
-		if (!get_state(eStateEat_CorpseApproachWalk)->check_completion())
-		{
-			select_state(eStateEat_CorpseApproachWalk);
-			return;
-		}
 		// Lain: added
 		if (object->ability_can_drag() && object->check_eated_corpse_draggable())
 		{
