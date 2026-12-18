@@ -68,6 +68,10 @@ private:
 	};
 
 	xrCriticalSection logDataGuard;
+	// Held from taking a record off the queue to the end of writing it (taken before logDataGuard), so
+	// records reach the file one at a time and in queue order, and a drain on another thread (immediate
+	// mode, close) also waits for a record the log thread already took.
+	xrCriticalSection logWriteGuard;
 	xrCriticalSection logCallbackGuard;
 	xrCriticalSection logFlushGuard;
 	bool bFastDebugLog;

@@ -197,12 +197,14 @@ void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
 		msgToLog = c + "[" + timeInHMSMMM() + "] " + t;
 	}
 
-	xrCriticalSectionGuard guard(&logDataGuard);
-	if (bIsAlive)
 	{
+		xrCriticalSectionGuard guard(&logDataGuard);
+		if (!bIsAlive)
+			return;
 		logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
-		UnpauseLogging();
 	}
+	// Outside logDataGuard: in immediate mode this writes, which takes logWriteGuard first.
+	UnpauseLogging();
 	
 }
 
@@ -353,10 +355,13 @@ void xrLogger::InternalOpenLogFile()
 void xrLogger::InternalPrintRecord()
 {
 	LogRecord theRecord;
+	xr_vector<xr_string> writtenLines;
 
 	{
+	// In immediate mode the calling thread and the log thread can both drain the queue: one writes at a time.
+	xrCriticalSectionGuard writeGuard(&logWriteGuard);
+	{
 		xrCriticalSectionGuard g(&logDataGuard);
-		// In immediate mode the calling thread and the log thread can both drain the queue.
 		if (logData->empty())
 			return;
 		theRecord = logData->front();
@@ -408,12 +413,15 @@ void xrLogger::InternalPrintRecord()
 			tempLogData.push(finalLine);
 		}
 
-		xrCriticalSectionGuard guard(&logCallbackGuard);
-		for (const LogCallback& FnCallback : logCallbackList)
-		{
-			FnCallback(finalLine);
-		}
+		writtenLines.emplace_back(finalLine);
 	}
+	}
+
+	// Callbacks outside logWriteGuard: they may log or take their own locks.
+	xrCriticalSectionGuard guard(&logCallbackGuard);
+	for (const xr_string& line : writtenLines)
+		for (const LogCallback& FnCallback : logCallbackList)
+			FnCallback(line.c_str());
 }
 
 void xrLogger::InternalPrintAllRecords()
