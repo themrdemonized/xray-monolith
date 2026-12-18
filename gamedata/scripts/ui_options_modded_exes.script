@@ -116,6 +116,42 @@ function on_xml_read()
 			end
 		end
 
+		-- Cursor size slider under the 3D PDA toggle
+		local hud = nil
+		for _, top in ipairs(ui_options.options) do
+			if top.id == "video" and top.gr then
+				for _, sub in ipairs(top.gr) do
+					if sub.id == "hud" then hud = sub; break end
+				end
+				break
+			end
+		end
+		if hud and hud.gr then
+			local already_present = false
+			local pda_idx = nil
+			for i, row in ipairs(hud.gr) do
+				if row.id == "cursor_size" then
+					already_present = true
+					break
+				end
+				if row.id == "3d_pda" then
+					pda_idx = i
+				end
+			end
+			if not already_present then
+				table.insert(hud.gr, pda_idx and pda_idx + 1 or #hud.gr + 1, {
+					id      = "cursor_size",
+					type    = "track",
+					val     = 2,
+					min     = 0.1,
+					max     = 3,
+					step    = 0.1,
+					cmd     = "ui_cursor_scale",
+				})
+				need_init_opt_coder = true
+			end
+		end
+
 		if need_init_opt_coder and ui_options.init_opt_coder then
 			ui_options.init_opt_coder()
 		end

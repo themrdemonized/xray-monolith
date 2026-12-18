@@ -19,6 +19,13 @@
 		<text>Сохраняет состояние текущей погоды чтобы точно восстановить её при загрузке</text>
 	</string>
 
+	<string id="ui_mm_video_hud_cursor_size">
+		<text>Размер курсора</text>
+	</string>
+	<string id="ui_mm_video_hud_cursor_size_desc">
+		<text>Задать масштаб курсора мыши в меню.</text>
+	</string>
+
 	<string id="ui_mm_lst_ON">
 		<text>ВКЛ</text>
 	</string>

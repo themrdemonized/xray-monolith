@@ -7,8 +7,10 @@
 
 #define C_DEFAULT	D3DCOLOR_XRGB(0xff,0xff,0xff)
 
+extern float g_ui_cursor_scale;
+
 CUICursor::CUICursor()
-	: m_static(NULL), m_b_use_win_cursor(false)
+	: m_static(NULL), m_b_use_win_cursor(false), m_tex_sized(false)
 {
 	bVisible = false;
 	vPrevPos.set(0.0f, 0.0f);
@@ -45,6 +47,7 @@ void CUICursor::InitInternal()
 
 	m_static->SetWndSize(sz);
 	m_static->SetStretchTexture(true);
+	m_tex_sized = false;
 
 	u32 screen_size_x = GetSystemMetrics(SM_CXSCREEN);
 	u32 screen_size_y = GetSystemMetrics(SM_CYSCREEN);
@@ -81,6 +84,22 @@ void CUICursor::OnRender()
 	if (curFrame == last_render_frame)
 		return;
 
+	if (!m_tex_sized)
+	{
+		// 64x64: legacy cursor support samples 40x40 top-left. other sizes use full texture.
+		Fvector2 ts;
+		if (UIRender->GetTextureResolution("ui\\ui_ani_cursor", ts))
+		{
+			const float k = (ts.x == 64.0f && ts.y == 64.0f) ? 40.0f / 64.0f : 1.0f;
+            m_static->SetTextureRect(Frect().set(0.0f, 0.0f, ts.x * k, ts.y * k));
+			m_tex_sized = true;
+		}
+	}
+
+	Fvector2 sz;
+	sz.set(40.0f * g_ui_cursor_scale, 40.0f * g_ui_cursor_scale);
+	sz.x *= UI().get_current_kx();
+	m_static->SetWndSize(sz);
 	m_static->SetWndPos(vPos);
 	m_static->Update();
 	m_static->Draw();
