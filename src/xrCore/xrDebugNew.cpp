@@ -55,6 +55,7 @@ static BOOL bException = FALSE;
 #endif // USE_BUG_TRAP
 
 #include <new.h> // for _set_new_mode
+#include <atomic>
 #include <shellapi.h> // CommandLineToArgvW
 #pragma comment(lib, "shell32.lib")
 #include <signal.h> // for signals
@@ -239,33 +240,45 @@ void xrDebug::gather_info(const char* expression, const char* description, const
 	}
 }
 
-static bool unattended_switch = false;
+// Written by detect_unattended() on every thread's start, read by the failure handlers of any thread.
+static std::atomic<bool> unattended_switch(false);
 
 bool xrDebug::unattended()
 {
-	return unattended_switch;
+	return unattended_switch.load(std::memory_order_relaxed);
+}
+
+// Windows splits the arguments (quotes, backslashes); the first one is the program.
+static bool has_unattended_switch(LPCWSTR command_line)
+{
+	int count = 0;
+	LPWSTR* arguments = CommandLineToArgvW(command_line, &count);
+	if (!arguments)
+		return false;
+	bool found = false;
+	for (int i = 1; i < count && !found; ++i)
+		found = !_wcsicmp(arguments[i], L"-unattended");
+	LocalFree(arguments);
+	return found;
 }
 
 void xrDebug::detect_unattended()
 {
-	// Windows splits the arguments (quotes, backslashes); the first one is the program. Core.Params
-	// is the command line followed by the lines of commandline.txt, once xrCore has read it.
-	LPCSTR command_line = Core.Params ? Core.Params : GetCommandLineA();
-	const int size = MultiByteToWideChar(CP_ACP, 0, command_line, -1, nullptr, 0);
-	if (size <= 0)
-		return;
-	std::wstring wide(size, L'\0');
-	MultiByteToWideChar(CP_ACP, 0, command_line, -1, &wide[0], size);
-	int count = 0;
-	LPWSTR* arguments = CommandLineToArgvW(wide.c_str(), &count);
-	if (!arguments)
-		return;
-	for (int i = 1; i < count; ++i)
+	bool found = has_unattended_switch(GetCommandLineW());
+	// Core.Params adds the lines of commandline.txt once xrCore has read them: text read in the ANSI
+	// code page, converted with it.
+	if (!found && Core.Params)
 	{
-		if (!_wcsicmp(arguments[i], L"-unattended"))
-			unattended_switch = true;
+		const int size = MultiByteToWideChar(CP_ACP, 0, Core.Params, -1, nullptr, 0);
+		if (size > 0)
+		{
+			std::wstring wide(size, L'\0');
+			MultiByteToWideChar(CP_ACP, 0, Core.Params, -1, &wide[0], size);
+			found = has_unattended_switch(wide.c_str());
+		}
 	}
-	LocalFree(arguments);
+	if (found)
+		unattended_switch.store(true, std::memory_order_relaxed);
 }
 
 void xrDebug::unattended_exit(int exit_code)
