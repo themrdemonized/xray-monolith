@@ -87,6 +87,12 @@ void CStateGroupEatAbstract::critical_finalize()
 	if (object->EnemyMan.get_enemy())
 		if (object->character_physics_support()->movement()->PHCapture())
 			object->character_physics_support()->movement()->PHReleaseObject();
+	// interrupted before the meal was over: unlock the corpse too, or no monster can pick it again
+	if (object->EatedCorpse)
+	{
+		const_cast<CEntityAlive *>(object->EatedCorpse)->m_use_timeout = object->m_corpse_use_timeout;
+		const_cast<CEntityAlive *>(object->EatedCorpse)->set_lock_corpse(false);
+	}
 	object->EatedCorpse = NULL;
 	object->b_end_state_eat = true;
 }
