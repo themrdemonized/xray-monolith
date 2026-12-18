@@ -21,33 +21,20 @@ void ColorMapManager::UpdateTexture(const shared_str& strTexName, int iTex)
 {
 	if (strTexName == m_strCMap[iTex]) return;
 
-	m_strCMap[iTex] = strTexName;
-
 	if (strTexName.size())
 	{
 		map_TexIt I = m_TexCache.find(strTexName);
-		if (I != m_TexCache.end())
+		if (I == m_TexCache.end())
 		{
-			ID3DBaseTexture* e0 = I->second->surface_get();
-			m_CMap[iTex]->surface_set(e0);
-			_RELEASE(e0);
-		}
-		else
-		{
-			ref_texture tmp;
-			tmp.create(strTexName.c_str());
-			// The cache copies this map with surface_get on later uses and never applies it
+			ref_texture tmp = dxRenderDeviceRender::Instance().Resources->_CreateTexture(strTexName.c_str());
+			// The cache copies the surface on later uses and never applies it.
 			tmp->bNoEvict = true;
-
-			m_TexCache.insert(mk_pair(strTexName, tmp));
-
-			ID3DBaseTexture* e0 = tmp->surface_get();
-			m_CMap[iTex]->surface_set(e0);
-			_RELEASE(e0);
+			I = m_TexCache.insert(mk_pair(strTexName, tmp)).first;
 		}
+		if (!m_CMap[iTex]->surface_copy_if_loaded(I->second._get())) return;
 	}
-	else
-	{
-		m_CMap[iTex]->surface_set(0);
-	}
+	else if (!m_CMap[iTex]->surface_copy_if_loaded(nullptr)) return;
+
+	// Commit only after copying: the camera retries the requested names each frame.
+	m_strCMap[iTex] = strTexName;
 }

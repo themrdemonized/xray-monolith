@@ -270,6 +270,7 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 {
 	stat.calls++;
 
+	retry_pending_textures();
 	SRVSManager.Apply();
 	StateManager.Apply();
 	//	State manager may alter constants
@@ -281,6 +282,7 @@ IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
 {
 	stat.calls++;
 
+	retry_pending_textures();
 	SRVSManager.Apply();
 	StateManager.Apply();
 	//	State manager may alter constants
@@ -308,6 +310,7 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 
 	ApplyPrimitieTopology(Topology);
 
+	retry_pending_textures();
 	SRVSManager.Apply();
 	ApplyRTandZB();
 	ApplyVertexLayout();
@@ -357,6 +360,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	//UINT IndexCount,
 	//UINT StartIndexLocation,
 	//INT BaseVertexLocation
+	retry_pending_textures();
 	SRVSManager.Apply();
 	ApplyRTandZB();
 	ApplyVertexLayout();
@@ -388,6 +392,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	stat.polys += PC;
 
 	ApplyPrimitieTopology(Topology);
+	retry_pending_textures();
 	SRVSManager.Apply();
 	ApplyRTandZB();
 	ApplyVertexLayout();

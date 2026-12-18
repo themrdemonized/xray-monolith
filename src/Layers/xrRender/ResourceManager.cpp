@@ -377,6 +377,19 @@ void CResourceManager::Delete(const Shader* S)
 	Msg("! ERROR: Failed to find complete shader");
 }
 
+xr_vector<ref_texture> CResourceManager::SnapshotTextures()
+{
+    xr_vector<ref_texture> textures;
+    xrCriticalSectionGuard guard(creationGuard);
+    textures.reserve(m_textures.size());
+    for (auto& pair : m_textures)
+    {
+        ref_texture texture = try_ref_texture(pair.second);
+        if (texture) textures.push_back(texture);
+    }
+    return textures;
+}
+
 void CResourceManager::DeferredUpload()
 {
 	PROF_EVENT("CResourceManager::DeferredUpload", PROF_CAT(Streaming));
@@ -387,21 +400,12 @@ void CResourceManager::DeferredUpload()
 	CTimer timer;
 	timer.Start();
 
-	// Snapshot the pointers under creationGuard so this walk doesn't run
-	// concurrently with _CreateTexture's insert into the same std::map, then
-	// release the lock before running Load() across PPL worker threads (some
-	// of which may themselves need creationGuard, e.g. via _CreateTexture).
-	xr_vector<CTexture*> textures;
-	{
-		xrCriticalSectionGuard guard(creationGuard);
-		textures.reserve(m_textures.size());
-		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
-	}
+	// Own the snapshot until all PPL loads have completed.
+	auto textures = SnapshotTextures();
 
 	static DWORD this_thread_id = 0;
 	this_thread_id = GetCurrentThreadId();
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		texture->Load();
@@ -415,15 +419,9 @@ void CResourceManager::DeferredUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
-	xr_vector<CTexture*> textures;
-	{
-		xrCriticalSectionGuard guard(creationGuard);
-		textures.reserve(m_textures.size());
-		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
-	}
+	auto textures = SnapshotTextures();
 
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		texture->Unload();
 	});
@@ -434,14 +432,9 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
-    xrCriticalSectionGuard guard(creationGuard);
-
-    xr_vector<CTexture*> textures_to_unload;
-    textures_to_unload.reserve(m_textures.size());
-
-    for (const auto& pair : m_textures)
+    auto textures = SnapshotTextures();
+    for (const ref_texture& texture : textures)
     {
-        CTexture* texture = pair.second;
         if (!texture)
             continue;
 
@@ -453,15 +446,12 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
             continue;
 
         // Keep UI textures
-        LPCSTR name = pair.first;
+        LPCSTR name = *texture->cName;
         if (strncmp(name, "ui\\", 3) == 0 || strncmp(name, "ui/", 3) == 0)
             continue;
 
-        textures_to_unload.push_back(texture);
-    }
-
-    for (CTexture* texture : textures_to_unload)
         texture->Unload();
+    }
 }
 
 #ifdef _EDITOR
@@ -584,6 +574,7 @@ void CResourceManager::EvictStalledTextures() {
   static xr_string s_evict_cursor;
   const u32 batch_size = (u32)ps_r__tex_evict_batch_size;
 
+  xr_vector<ref_texture> pinned_textures;
   creationGuard.Enter();
 
   map_Texture::iterator I;
@@ -616,7 +607,7 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
       continue;
     }
-    if (!tex->flags.bLoaded) {
+    if (!tex->IsLoaded()) {
 #ifdef DEBUG
       skip_unloaded++;
 #endif // DEBUG
@@ -647,10 +638,18 @@ void CResourceManager::EvictStalledTextures() {
     }
 
 #ifdef DEBUG
-    evicted_kb += tex->flags.MemoryUsage / 1024;
+    const u32 memory_kb = tex->flags.MemoryUsage / 1024;
 #endif // DEBUG
-    tex->Unload();
+    ref_texture texture = try_ref_texture(tex);
+    if (!texture) continue;
+    // Keep every selected object alive through iteration, even if its other
+    // owner releases it while we unload. Registry removal runs after unlock.
+    pinned_textures.push_back(texture);
+    // Commit eligibility and unload under creationGuard. Busy textures are
+    // skipped rather than waiting for a loader that may need this registry.
+    if (!texture->TryUnload()) continue;
 #ifdef DEBUG
+    evicted_kb += memory_kb;
     evicted++;
 #endif // DEBUG
   }
@@ -658,6 +657,8 @@ void CResourceManager::EvictStalledTextures() {
   s_evict_cursor = (I != m_textures.end()) ? xr_string(I->first) : xr_string();
 
   creationGuard.Leave();
+
+  // The pins are released outside creationGuard.
 
 #ifdef DEBUG
   Msg("* [TexEvict] frame=%u total=%u scanned=%u evicted=%u skip_user=%u "

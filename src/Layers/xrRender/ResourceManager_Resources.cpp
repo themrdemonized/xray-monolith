@@ -456,10 +456,10 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 
 //--------------------------------------------------------------------------------------------------------------
 xr_task_group textures_load_tasks;
-CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
+ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 {
 	// DBG_VerifyTextures	();
-	if (0 == xr_strcmp(_Name, "null")) return 0;
+	if (0 == xr_strcmp(_Name, "null")) return ref_texture();
 	R_ASSERT(_Name && _Name[0]);
 	xrCriticalSectionGuard guard(creationGuard);
 	string_path Name;
@@ -473,23 +473,21 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
-	else
-	{
-		CTexture* T = xr_new<CTexture>();
+	if (I != m_textures.end())
+    {
+        ref_texture texture = try_ref_texture(I->second);
+        if (texture) return texture;
+        // The last owner released it; its destructor is waiting to remove it.
+        // _DeleteTexture checks identity so it cannot erase the replacement.
+        m_textures.erase(I);
+    }
+    {
+		ref_texture T(xr_new<CTexture>());
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		m_textures.insert(mk_pair(T->set_name(Name), T));
+		m_textures.insert(mk_pair(T->set_name(Name), T._get()));
 		T->Preload();
 		if (Device.b_is_Ready)
-		{
-			static DWORD this_thread_id = 0;
-			this_thread_id = GetCurrentThreadId();
-			textures_load_tasks.run([=]()
-			{
-				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				T->Load();
-			});
-		}
+			T->QueueLoad();
 		return T;
 	}
 }
@@ -502,18 +500,18 @@ void CResourceManager::_DeleteTexture(const CTexture* T)
 	xrCriticalSectionGuard guard(creationGuard);
 	LPSTR N = LPSTR(*T->cName);
 	map_Texture::iterator I = m_textures.find(N);
-	if (I != m_textures.end())
+	if (I != m_textures.end() && I->second == T)
 	{
 		m_textures.erase(I);
 		return;
 	}
-	Msg("! ERROR: Failed to find texture surface '%s'", *T->cName);
+	// A creator may already have replaced this zero-reference entry.
 }
 
-CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
+ref_texture CResourceManager::_FindTexture(LPCSTR _Name)
 {
-	if (!_Name || !_Name[0]) return 0;
-	if (0 == xr_strcmp(_Name, "null")) return 0;
+	if (!_Name || !_Name[0]) return ref_texture();
+	if (0 == xr_strcmp(_Name, "null")) return ref_texture();
 
 	xrCriticalSectionGuard guard(creationGuard);
 	string_path Name;
@@ -521,7 +519,7 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 	fix_texture_name(Name);
 
 	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : 0;
+	return I != m_textures.end() ? try_ref_texture(I->second) : ref_texture();
 }
 
 #ifdef DEBUG

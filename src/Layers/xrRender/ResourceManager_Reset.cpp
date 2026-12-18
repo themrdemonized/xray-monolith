@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "ResourceManager.h"
+extern xr_task_group textures_load_tasks;
 #ifndef _EDITOR
 #include	"../../xrEngine/Render.h"
 #else
@@ -10,6 +11,8 @@
 
 void CResourceManager::reset_begin()
 {
+	// Finish jobs before changing the device resources they create against.
+	textures_load_tasks.wait();
 	// destroy everything, renderer may use
 	::Render->reset_begin();
 
@@ -108,6 +111,7 @@ void mdump(C c)
 
 CResourceManager::~CResourceManager()
 {
+	textures_load_tasks.wait();
 	DestroyNecessaryTextures();
 	Dump(false);
 }

@@ -223,13 +223,9 @@ void CRenderTarget::phase_combine()
 
 		dxEnvDescriptorMixerRender& envdescren = *(dxEnvDescriptorMixerRender*)(&*envdesc.m_pDescriptorMixer);
 
-		// Setup textures
-		ID3DBaseTexture* e0 = _menu_pp ? 0 : envdescren.sky_r_textures_env[0].second->surface_get();
-		ID3DBaseTexture* e1 = _menu_pp ? 0 : envdescren.sky_r_textures_env[1].second->surface_get();
-		t_envmap_0->surface_set(e0);
-		_RELEASE(e0);
-		t_envmap_1->surface_set(e1);
-		_RELEASE(e1);
+		// Keep the previous environment surfaces until their replacements are ready.
+		t_envmap_0->surface_copy_if_loaded(_menu_pp ? nullptr : envdescren.sky_r_textures_env[0].second._get());
+		t_envmap_1->surface_copy_if_loaded(_menu_pp ? nullptr : envdescren.sky_r_textures_env[1].second._get());
 
 		// Draw
 		RCache.set_Element(s_combine->E[0]);

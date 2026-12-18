@@ -61,6 +61,47 @@ void CBackend::OnFrameBegin()
 }
 
 #if defined(USE_DX10) || defined(USE_DX11)
+void CBackend::bind_texture(CTexture* texture, u32 stage)
+{
+    const bool applied = texture->apply_if_loaded(stage);
+    auto pending = std::find(pending_texture_stages.begin(), pending_texture_stages.end(), stage);
+    if (applied)
+    {
+        if (pending != pending_texture_stages.end()) pending_texture_stages.erase(pending);
+    }
+    else
+    {
+        SRVSManager.MarkTexturePending(stage);
+        if (pending == pending_texture_stages.end()) pending_texture_stages.push_back(stage);
+    }
+}
+
+void CBackend::retry_pending_textures()
+{
+    for (auto pending = pending_texture_stages.begin(); pending != pending_texture_stages.end();)
+    {
+        const u32 stage = *pending;
+        CTexture* texture = nullptr;
+        if (stage < CTexture::rstVertex) texture = textures_ps[stage];
+        else if (stage < CTexture::rstGeometry) texture = textures_vs[stage - CTexture::rstVertex];
+        else if (stage < CTexture::rstHull) texture = textures_gs[stage - CTexture::rstGeometry];
+#ifdef USE_DX11
+        else if (stage < CTexture::rstDomain) texture = textures_hs[stage - CTexture::rstHull];
+        else if (stage < CTexture::rstCompute) texture = textures_ds[stage - CTexture::rstDomain];
+        else if (stage < CTexture::rstInvalid) texture = textures_cs[stage - CTexture::rstCompute];
+#endif
+        // Consult the current slot: it may have been cleared or replaced since
+        // the failed bind. Workers never touch the backend or its pending list.
+        if (!texture || !SRVSManager.IsTexturePending(stage) || texture->apply_if_loaded(stage))
+            pending = pending_texture_stages.erase(pending);
+        else
+        {
+            SRVSManager.MarkTexturePending(stage);
+            ++pending;
+        }
+    }
+}
+
 void CBackend::unbind_texture(CTexture* t)
 {
 	for (u32 i = 0; i < mtMaxPixelShaderTextures; ++i)
@@ -173,6 +214,7 @@ void CBackend::Invalidate()
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	m_pInputLayout = NULL;
+	pending_texture_stages.clear();
 	m_PrimitiveTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
 	m_bChangedRTorZB = false;
 	m_pInputSignature = NULL;
@@ -308,7 +350,11 @@ void CBackend::set_Textures(STextureList* _T)
 				if (load_surf)
 				{
 					PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+#if defined(USE_DX10) || defined(USE_DX11)
+					bind_texture(load_surf, load_id);
+#else
 					load_surf->bind(load_id);
+#endif
 					//					load_surf->Apply	(load_id);
 				}
 			}
@@ -333,7 +379,11 @@ void CBackend::set_Textures(STextureList* _T)
 				if (load_surf)
 				{
 					PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+#if defined(USE_DX10) || defined(USE_DX11)
+					bind_texture(load_surf, load_id);
+#else
 					load_surf->bind(load_id);
+#endif
 					//					load_surf->Apply	(load_id);
 				}
 			}
@@ -356,7 +406,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						bind_texture(load_surf, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}
@@ -379,7 +429,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						bind_texture(load_surf, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}
@@ -401,7 +451,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						bind_texture(load_surf, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}
@@ -423,7 +473,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						bind_texture(load_surf, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}

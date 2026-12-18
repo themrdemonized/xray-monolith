@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../xrCore/xr_resource.h"
+#include "TextureLoadState.h"
 
 class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
@@ -35,12 +36,20 @@ public:
 
 	void Preload();
 	void Load();
+	void QueueLoad();
+	bool IsLoaded() const { return load_state.loaded(); }
+	bool IsLoading() const { return load_state.busy(); }
 	void PostLoad();
 	void Unload(void);
+	// Safe for eviction under the registry lock: skips queued/running loads.
+	bool TryUnload();
 	//	void								Apply			(u32 dwStage);
 
 	void surface_set(ID3DBaseTexture* surf);
 	ID3DBaseTexture* surface_get();
+	bool surface_get_if_loaded(ID3DBaseTexture*& surface);
+	bool surface_set_if_loaded(ID3DBaseTexture* surface);
+	bool surface_copy_if_loaded(CTexture* source);
 
 	IC BOOL isUser() { return flags.bUser; }
 	IC u32 get_Width()
@@ -65,17 +74,22 @@ public:
 	virtual ~CTexture();
 
 #if defined(USE_DX10) || defined(USE_DX11)
+	bool apply_if_loaded(u32 stage);
 	ID3DShaderResourceView*				get_SRView() {return m_pSRView;}
 	void								view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view);
 #endif	//	USE_DX10
 
 private:
-	IC void wait_for_loading() const { while (flags.bLoading){SwitchToThread();} }
+	TextureLoadState load_state;
+	void LoadImpl();
+	void UnloadImpl();
+	IC void wait_for_loading() const { load_state.wait(); }
 	IC BOOL desc_valid() { wait_for_loading(); return pSurface==desc_cache; }
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
 #if defined(USE_DX10) || defined(USE_DX11)
 	void								Apply			(u32 dwStage);
+	static void ApplyView(u32 dwStage, ID3DShaderResourceView* view);
 	void								ProcessStaging();
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10
@@ -84,8 +98,6 @@ private:
 public: //	Public class members (must be encapsulated furthur)
 	struct
 	{
-		u32 bLoaded : 1;
-		u32 bLoading : 1;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
 		u32 MemoryUsage : 27;
@@ -144,5 +156,19 @@ struct resptrcode_texture : public resptr_base<CTexture>
 
 typedef resptr_core<CTexture, resptrcode_texture>
 ref_texture;
+
+// Call under the texture registry lock: a zero count belongs to a texture
+// whose destructor is already running and must never be resurrected.
+inline ref_texture try_ref_texture(CTexture* texture)
+{
+	u32 count = texture->dwReference.load(std::memory_order_relaxed);
+	while (count != 0)
+	{
+		if (texture->dwReference.compare_exchange_weak(count, count + 1,
+			std::memory_order_relaxed, std::memory_order_relaxed))
+			return ref_texture(texture, false);
+	}
+	return ref_texture();
+}
 
 #endif
