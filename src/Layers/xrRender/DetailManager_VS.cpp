@@ -261,7 +261,7 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 	for (u32 O = 0; O < objects.size(); O++)
 	{
 		CDetail& Object = *objects[O];
-		xr_vector<SlotItemVec*>& vis = list[O];
+		VisibleSlotList& vis = list[O];
 		if (!vis.empty())
 		{
 			// Setup matrices + colors (and flush it as nesessary)
@@ -272,13 +272,13 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 
 			u32 dwBatch = 0;
 
-			xr_vector<SlotItemVec*>::iterator _vI = vis.begin();
-			xr_vector<SlotItemVec*>::iterator _vE = vis.end();
+			auto _vI = vis.begin();
+			auto _vE = vis.end();
 			for (; _vI != _vE; _vI++)
 			{
-				SlotItemVec* items = *_vI;
-				SlotItemVecIt _iI = items->begin();
-				SlotItemVecIt _iE = items->end();
+				const SlotItemVec* items = *_vI;
+				auto _iI = items->begin();
+				auto _iE = items->end();
 				for (; _iI != _iE; _iI++)
 				{
 					SlotItem& Instance = **_iI;
