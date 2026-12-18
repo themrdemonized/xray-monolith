@@ -1026,9 +1026,8 @@ void R_dsgraph_structure::r_dsgraph_render_subspace(IRender_Sector* _sector, CFr
 				// _dynamic 2 (the rain occlusion map): only the objects that shelter what is under them from rain
 				if (_dynamic == 2)
 				{
-					if (!renderable->renderable.rain_occluder) continue;
+					if (!renderable->renderable_RainOccluder(val_fRainLift)) continue;
 					val_bRainOccluder = TRUE;
-					val_fRainLift = renderable->renderable.rain_lift;
 					renderable->renderable_Render();
 					val_bRainOccluder = FALSE;
 					rain_cabin_add(renderable);

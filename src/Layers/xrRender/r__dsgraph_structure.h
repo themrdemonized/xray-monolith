@@ -28,8 +28,8 @@ public:
 	float val_fCustomFOV;
 	BOOL val_bInvisible;
 	BOOL val_bRecordMP; // record nearest for multi-pass
-	BOOL val_bRainOccluder; // filling the rain occlusion map with a sheltering object (renderable.rain_occluder)
-	float val_fRainLift; // m that object is drawn above itself there (renderable.rain_lift)
+	BOOL val_bRainOccluder; // filling the rain occlusion map with a sheltering object
+	float val_fRainLift; // m that object is drawn above itself there
 	// per vertex layout, the shadow element of an opaque part seen on a rain occluder (see rain_cover_element)
 	xr_vector<std::pair<ref_declaration, ref_selement>> rain_cover;
 	// Dry cabins: the (up to 4) rain occluders nearest the camera, each as a world -> unit box transform (-1..1 across its

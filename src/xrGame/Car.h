@@ -761,6 +761,12 @@ public:
 
 	virtual void shedule_Update(u32 dt);
 	virtual void renderable_Render();
+	bool renderable_RainOccluder(float& lift) const override
+	{
+		if (!m_vho.enabled) return false;
+		lift = m_vho.p.rain_lift;
+		return true;
+	}
 	virtual bool bfAssignMovement(CScriptEntityAction* tpEntityAction);
 	virtual bool bfAssignObject(CScriptEntityAction* tpEntityAction);
 

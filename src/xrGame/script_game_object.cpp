@@ -14,7 +14,6 @@
 #include "script_engine.h"
 #include "script_entity.h"
 #include "physicsshellholder.h"
-#include "ph_shell_interface.h"
 #include "helicopter.h"
 #include "holder_custom.h"
 #include "inventoryowner.h"
@@ -714,8 +713,7 @@ void CScriptGameObject::set_bone_visible(u16 bone_id, bool bVisibility, bool bRe
 
 		if (phys)
 			phys->RecreateSkeleton();
-		// only rebuild a shell the object can build again: a car (no IPhysicShellCreator) would be left with none
-		else if (holder->m_pPhysicsShell && holder->m_pPhysicsShell->isActive() && smart_cast<IPhysicShellCreator*>(holder))
+		else if (holder->m_pPhysicsShell && holder->m_pPhysicsShell->isActive())
 		{
 			holder->deactivate_physics_shell();
 			holder->activate_physic_shell();

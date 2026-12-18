@@ -138,6 +138,7 @@ CCar::CCar()
 
 CCar::~CCar(void)
 {
+	if (m_vho.enabled) --IRenderable::rain_occluders;
 	ClearDriverPose();
 	xr_delete(camera[0]);
 	xr_delete(camera[1]);

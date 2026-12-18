@@ -455,7 +455,7 @@ void CCar::SetHandlingEnabled(bool val)
 		m_vho.enabled = true;
 		if (!was)
 		{
-			set_rain_occluder(true);
+			++IRenderable::rain_occluders;
 			static bool reported_missing_wheel_hook = false;
 			if (!reported_missing_wheel_hook)
 			{
@@ -490,7 +490,7 @@ void CCar::SetHandlingEnabled(bool val)
 			driver->steer_Vehicle_pose_reset();
 		}
 		m_vho.enabled = false;
-		set_rain_occluder(false);
+		--IRenderable::rain_occluders;
 		if (m_pPhysicsShell && !m_gear_ratious.empty()) HandlingRestore();
 	}
 	HandlingSightUpdate();
@@ -569,7 +569,6 @@ void CCar::HandlingApply()
 	if (m_vho.drive.empty()) m_vho.drive = m_driving_wheels;
 	for (SWheelDrive& d : m_vho.drive)
 		d.pwheel->vho_driven = true;
-	renderable.rain_lift = P.rain_lift;
 
 	// Suspension axis. Hinge2 springs act along the steering axis (the wheel bone's local X); a model with it
 	// lying flat on some wheels (buggy rear) springs those fore and aft with no vertical travel, so they get
