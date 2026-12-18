@@ -650,6 +650,8 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 		    "CreateDevice returned 0x%08x", R
 		);
         FlushLog();
+		if (xrDebug::unattended())
+			xrDebug::unattended_exit(xrDebug::UNATTENDED_EXIT_FATAL_ERROR);
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
             MB_OK | MB_ICONERROR);
         TerminateProcess(GetCurrentProcess(), 0);
