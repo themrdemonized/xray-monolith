@@ -138,6 +138,10 @@ BOOL ShaderElement::equal(ShaderElement& S)
 	if (flags.bLandscape != S.flags.bLandscape) return FALSE;
 	if (flags.bWmark != S.flags.bWmark) return FALSE;
 	if (flags.bDistort != S.flags.bDistort) return FALSE;
+	//	Drawn after the upscaler, at output resolution. Two elements that differ
+	//	only here must not be merged by the resource manager's dedup, or one
+	//	inherits the other's phase (SSS24 reticles, PDA overlay, LFO dots).
+	if (flags.afterUpscaling != S.flags.afterUpscaling) return FALSE;
 	if (passes.size() != S.passes.size()) return FALSE;
 	for (u32 p = 0; p < passes.size(); p++)
 		if (passes[p] != S.passes[p]) return FALSE;
