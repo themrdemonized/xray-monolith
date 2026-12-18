@@ -304,18 +304,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
     vis_list& list = m_visibles[var_id];
 
     const u32 largestBufferSize = detailBuffer_map.rbegin()->first;
-    const auto itemsSize = [largestBufferSize](const xr_vector<SlotItemVec*>& vis)
-    {
-        u32 size = 0;
-        for (const SlotItemVec* items : vis)
-        {
-            // Count slot-list sizes only; larger submissions use the largest buffer in chunks.
-            if (items->size() >= largestBufferSize - size)
-                return largestBufferSize;
-            size += static_cast<u32>(items->size());
-        }
-        return size;
-    };
 
     // Pre-calculate SMAP culling variables outside the loop
     const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
@@ -327,12 +315,13 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
     for (u32 O = 0; O < objects.size(); O++)
     {
         CDetail& Object = *objects[O];
-        xr_vector<SlotItemVec*>& vis = list[O];
+        VisibleSlotList& vis = list[O];
         if (vis.empty())  
             continue;
 
-        // This is an upper bound before shadow culling, without a second per-blade traversal.
-        const auto buffer = detailBuffer_map.lower_bound(itemsSize(vis));
+        // Visibility construction already counted the candidate blades.
+        const u32 candidates = static_cast<u32>(_min(vis.total_items(), size_t(largestBufferSize)));
+        const auto buffer = detailBuffer_map.lower_bound(candidates);
         const u32 currentSize = buffer->first;
         ID3D11Buffer* currentBuffer = buffer->second;
         SRVSManager.SetVSResource(0, detailSRV_map.find(currentSize)->second);
@@ -346,7 +335,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         InstanceData* c_storage = nullptr;
         bool uploadFailed = false;
 
-        for (SlotItemVec* items : vis)
+        for (const SlotItemVec* items : vis)
         {
             if (uploadFailed)
                 break;
@@ -429,7 +418,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	for (u32 O = 0; O < objects.size(); O++)
 	{
 		CDetail& Object = *objects[O];
-		xr_vector<SlotItemVec*>& vis = list[O];
+		VisibleSlotList& vis = list[O];
 		if (!vis.empty())
 		{
 			for (u32 iPass = 0; iPass < Object.shader->E[lod_id]->passes.size(); ++iPass)
@@ -501,13 +490,13 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				VERIFY(c_ExData);
 				u32 dwBatch = 0;
 
-				xr_vector<SlotItemVec*>::iterator _vI = vis.begin();
-				xr_vector<SlotItemVec*>::iterator _vE = vis.end();
+				auto _vI = vis.begin();
+				auto _vE = vis.end();
 				for (; _vI != _vE; _vI++)
 				{
-					SlotItemVec* items = *_vI;
-					SlotItemVecIt _iI = items->begin();
-					SlotItemVecIt _iE = items->end();
+					const SlotItemVec* items = *_vI;
+					auto _iI = items->begin();
+					auto _iE = items->end();
 					for (; _iI != _iE; _iI++)
 					{
 						SlotItem& Instance = **_iI;
