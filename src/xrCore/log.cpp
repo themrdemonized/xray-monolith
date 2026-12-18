@@ -218,7 +218,9 @@ void xrLogger::OpenLogFile()
 const string_path& xrLogger::GetLogPath()
 {
 	static string_path no_log = "";
-	if (theLogger)
+	// Only once the file is open: w_open returns a writer even when the file can't be opened.
+	IWriter* file = theLogger ? (IWriter*)theLogger->logFile : nullptr;
+	if (file && file->valid())
 		return theLogger->logFileName;
 	return no_log;
 }

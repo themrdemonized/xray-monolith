@@ -563,7 +563,18 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     // create device
     ID3D11Device* device;
     ID3D11DeviceContext* context;
-    R_CHK(D3D11CreateDevice(
+    // Unattended runs exit with the graphics-init code when the device or swap chain can't be created.
+    auto unattended_check = [](HRESULT hr, LPCSTR what)
+    {
+        if (FAILED(hr) && xrDebug::unattended())
+        {
+            Msg("! Failed to initialize graphics hardware: %s returned 0x%08x", what, hr);
+            xrDebug::unattended_exit("graphics_init", "Failed to initialize graphics hardware (the cause is logged above).",
+                xrDebug::UNATTENDED_EXIT_GRAPHICS_INIT);
+        }
+    };
+
+    HRESULT hr = D3D11CreateDevice(
         nullptr,
         D3D_DRIVER_TYPE_HARDWARE,
         nullptr,
@@ -573,7 +584,9 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
         D3D11_SDK_VERSION,
         &device,
         &FeatureLevel,
-        &context));
+        &context);
+    unattended_check(hr, "D3D11CreateDevice");
+    R_CHK(hr);
 
     R_CHK(device->QueryInterface(&pDevice));
     R_CHK(context->QueryInterface(&pContext));
@@ -582,7 +595,9 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     _RELEASE(context);
 
     // create swapchain
-    R_CHK(m_pFactory->CreateSwapChainForHwnd(pDevice, m_hWnd, &sd, &sd_fullscreen, NULL, &m_pSwapChain));
+    hr = m_pFactory->CreateSwapChainForHwnd(pDevice, m_hWnd, &sd, &sd_fullscreen, NULL, &m_pSwapChain);
+    unattended_check(hr, "CreateSwapChainForHwnd");
+    R_CHK(hr);
 
     // setup colorspace
     // HDR10 (U10 output) -> DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020

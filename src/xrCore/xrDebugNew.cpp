@@ -131,9 +131,11 @@ void LogStackTrace(LPCSTR header = nullptr, bool printStack = false)
 // example in the crash save or the stack walk.
 namespace unattended_mode
 {
-	static const char* const report_file_name = "crash_report.txt";
+	// crash_report_<process id>.txt when the report of an earlier run could not be moved aside.
+	static char report_file_name[64] = "crash_report.txt";
 	static const char* const report_backup_name = "crash_report.bkp";
 	static const DWORD handler_timeout_ms = 120 * 1000;
+	static const DWORD watchdog_report_timeout_ms = 10 * 1000;
 
 	static volatile bool enabled = false;
 	static string_path report_folder = "";
@@ -142,7 +144,7 @@ namespace unattended_mode
 	// Log lines written while a failure is handled: the error, the call stack and the Lua stack.
 	// The buffers are static so the handlers still work on a thread that ran out of stack.
 	static char captured_log[64 * 1024] = "";
-	static volatile LONG captured_size = 0;
+	static volatile LONG captured_size = 0; // committed: published only after the bytes before it are written
 	static volatile LONG capturing = 0;
 	static volatile LONG callback_added = 0;
 
@@ -152,41 +154,66 @@ namespace unattended_mode
 	static char exception_text[256] = "";
 
 	static thread_local int failure_depth = 0;
-	static volatile LONG exit_thread = 0;
+	static volatile LONG exit_thread = 0;      // the thread that writes the report and ends the process
+	static volatile LONG final_exit_code = 0;  // the exit code of that thread's failure, set as it claims the slot
 	static volatile LONG watchdog_armed = 0;
 	static const char* volatile pending_kind = "";
 	static volatile LONG pending_exit_code = xrDebug::UNATTENDED_EXIT_FATAL_ERROR;
 
-	static bool is_separator(char c)
+	static bool is_space(char c)
 	{
-		return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '"';
+		return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 	}
 
-	// Whole-word, case-insensitive match, so "-unattended" does not match "-unattended_x".
-	static bool has_switch(LPCSTR command_line, LPCSTR name)
+	// The next argument of a command line ("quoted" or not): [start, end). Returns where the one after it begins.
+	static LPCSTR next_argument(LPCSTR p, LPCSTR& start, LPCSTR& end)
 	{
-		if (!command_line || !name)
+		while (*p && is_space(*p))
+			++p;
+		if (*p == '"')
+		{
+			start = ++p;
+			while (*p && *p != '"')
+				++p;
+			end = p;
+			if (*p)
+				++p;
+		}
+		else
+		{
+			start = p;
+			while (*p && !is_space(*p))
+				++p;
+			end = p;
+		}
+		return p;
+	}
+
+	// Whole arguments only, case-insensitive, so "-unattended" matches neither "-unattended_x" nor a folder name.
+	static bool has_switch(LPCSTR arguments, LPCSTR name, bool skip_program_name)
+	{
+		if (!arguments || !name)
 			return false;
 
 		const size_t length = strlen(name);
-		for (LPCSTR p = command_line; *p; ++p)
+		LPCSTR start, end;
+		LPCSTR p = arguments;
+		if (skip_program_name)
+			p = next_argument(p, start, end);
+		while (*p)
 		{
-			if (_strnicmp(p, name, length) != 0)
-				continue;
-
-			const bool word_start = (p == command_line) || is_separator(p[-1]);
-			const bool word_end = !p[length] || is_separator(p[length]);
-			if (word_start && word_end)
+			p = next_argument(p, start, end);
+			if (size_t(end - start) == length && !_strnicmp(start, name, length))
 				return true;
 		}
 		return false;
 	}
 
-	static void resolve_report_path()
+	static void resolve_report_path(bool next_to_log = true)
 	{
 		// Next to the log file, so the log, the minidump and the report end up in one folder.
 		report_folder[0] = 0;
-		LPCSTR log_path = xrLogger::GetLogPath();
+		LPCSTR log_path = next_to_log ? (LPCSTR)xrLogger::GetLogPath() : nullptr;
 		if (log_path && log_path[0])
 			xr_strcpy(report_folder, log_path);
 
@@ -222,8 +249,8 @@ namespace unattended_mode
 		memcpy(captured_log + used, line, length);
 		captured_log[used + length] = '\r';
 		captured_log[used + length + 1] = '\n';
-		captured_log[used + length + 2] = 0;
-		captured_size = used + length + 2;
+		// Publish the new length only now (a full barrier): the report reads only the committed prefix.
+		InterlockedExchange(&captured_size, used + length + 2);
 	}
 
 	static void begin_capture()
@@ -241,13 +268,31 @@ namespace unattended_mode
 		InterlockedExchange(&capturing, 0);
 	}
 
-	static void write_report(LPCSTR kind, LPCSTR message, int exit_code, LPCSTR minidump_path)
+	// True when the whole of report_text is on disk; a partial file is removed.
+	static bool write_report_file(LPCSTR path, DWORD length)
 	{
-		resolve_report_path();
+		HANDLE file = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
+								  FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (file == INVALID_HANDLE_VALUE)
+			return false;
 
+		DWORD written = 0;
+		const bool ok = WriteFile(file, report_text, length, &written, nullptr) && written == length &&
+			FlushFileBuffers(file);
+		CloseHandle(file);
+		if (!ok)
+			DeleteFileA(path);
+		return ok;
+	}
+
+	// Returns true when the report was published; report_path then names it. Tries the working
+	// directory when the log folder can't be written.
+	static bool write_report(LPCSTR kind, LPCSTR message, int exit_code, LPCSTR minidump_path)
+	{
 		SYSTEMTIME now;
 		GetLocalTime(&now);
 		LPCSTR log_path = xrLogger::GetLogPath();
+		const LONG captured = captured_size;
 
 		_snprintf_s(report_text, sizeof(report_text), _TRUNCATE,
 			"X-Ray unattended crash report\r\n"
@@ -258,76 +303,110 @@ namespace unattended_mode
 			"thread_id: %lu\r\n"
 			"log_file: %s\r\n"
 			"minidump: %s\r\n"
-			"command_line: %s\r\n"
 			"\r\n"
 			"=== message ===\r\n"
 			"%s\r\n"
 			"\r\n"
 			"=== log output while handling the failure (error, call stack, Lua stack) ===\r\n"
-			"%s",
+			"%.*s",
 			kind ? kind : "", exit_code, (u32)exit_code,
 			(u32)now.wYear, (u32)now.wMonth, (u32)now.wDay, (u32)now.wHour, (u32)now.wMinute, (u32)now.wSecond,
 			GetCurrentProcessId(), GetCurrentThreadId(),
 			(log_path && log_path[0]) ? log_path : "(not open yet)",
 			(minidump_path && minidump_path[0]) ? minidump_path : "(none)",
-			GetCommandLineA(),
 			message ? message : "",
-			captured_log);
+			(int)captured, captured_log);
 
-		HANDLE file = CreateFileA(report_path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
-								  FILE_ATTRIBUTE_NORMAL, nullptr);
-		if (file == INVALID_HANDLE_VALUE)
-			return;
+		const DWORD length = (DWORD)strlen(report_text);
+		resolve_report_path();
+		if (write_report_file(report_path, length))
+			return true;
 
-		DWORD written = 0;
-		WriteFile(file, report_text, (DWORD)strlen(report_text), &written, nullptr);
-		FlushFileBuffers(file);
-		CloseHandle(file);
+		string_path failed_path;
+		xr_strcpy(failed_path, report_path);
+		resolve_report_path(false);
+		return xr_strcmp(failed_path, report_path) != 0 && write_report_file(report_path, length);
+	}
+
+	// Claims the report: the first failure to get here stores its exit code, in the same atomic step.
+	// Returns false when another failure (or an earlier one on this thread) claimed it.
+	static bool claim_report(int exit_code)
+	{
+		if (InterlockedCompareExchange(&final_exit_code, exit_code, 0) != 0)
+			return false;
+		InterlockedExchange(&exit_thread, (LONG)GetCurrentThreadId());
+		return true;
+	}
+
+	// Ends the process with the exit code of the failure that claimed the report.
+	static __declspec(noreturn) void end_process()
+	{
+		const UINT code = (UINT)final_exit_code;
+		TerminateProcess(GetCurrentProcess(), code);
+		ExitProcess(code);
 	}
 
 	// Writes the report and ends the process. Only the first caller writes a report.
-	// log_exit: also log the exit. The watchdog passes false: the thread that hangs may hold
-	// the logger's locks, and Msg would then block the watchdog too.
-	static void finish(LPCSTR kind, LPCSTR message, int exit_code, LPCSTR minidump_path, bool log_exit = true)
+	static void finish(LPCSTR kind, LPCSTR message, int exit_code, LPCSTR minidump_path)
 	{
 		if (exit_code == 0)
 			exit_code = xrDebug::UNATTENDED_EXIT_FATAL_ERROR;
 
-		const LONG self = (LONG)GetCurrentThreadId();
-		const LONG owner = InterlockedCompareExchange(&exit_thread, self, 0);
-		if (owner != 0)
+		if (!claim_report(exit_code))
 		{
 			// A report is already being written. Give it time to finish, unless this thread
 			// is the one writing it and failed while doing so.
-			if (owner != self)
+			if (exit_thread != (LONG)GetCurrentThreadId())
 				Sleep(10 * 1000);
-			TerminateProcess(GetCurrentProcess(), (UINT)exit_code);
-			ExitProcess((UINT)exit_code);
+			end_process();
 		}
 
 		end_capture();
-		write_report(kind, message, exit_code, minidump_path);
+		const bool published = write_report(kind, message, exit_code, minidump_path);
 
-		if (log_exit && shared_str_initialized)
+		if (shared_str_initialized)
 		{
-			Msg("! [unattended] %s: exiting with code %d (0x%08X), crash report: %s", kind ? kind : "", exit_code,
-				(u32)exit_code, report_path);
+			if (published)
+				Msg("! [unattended] %s: exiting with code %d (0x%08X), crash report: %s", kind ? kind : "", exit_code,
+					(u32)exit_code, report_path);
+			else
+				Msg("! [unattended] %s: exiting with code %d (0x%08X), the crash report could not be written",
+					kind ? kind : "", exit_code, (u32)exit_code);
 			xrLogger::FlushLog();
 		}
 
-		TerminateProcess(GetCurrentProcess(), (UINT)exit_code);
-		ExitProcess((UINT)exit_code);
+		end_process();
+	}
+
+	static DWORD WINAPI watchdog_report(LPVOID)
+	{
+		write_report(pending_kind, watchdog_message, (int)final_exit_code, nullptr);
+		return 0;
 	}
 
 	static DWORD WINAPI watchdog(LPVOID)
 	{
 		Sleep(handler_timeout_ms);
 
-		// Still alive: the failure handler hangs. Report what was captured so far and end the process.
-		_snprintf_s(watchdog_message, sizeof(watchdog_message), _TRUNCATE,
-			"The failure handler did not finish within %lu seconds (it hung, for example in the crash save or "
-			"the stack walk). The log output below is what was captured before that.", handler_timeout_ms / 1000);
-		finish(pending_kind, watchdog_message, (int)pending_exit_code, nullptr, false);
+		// Still alive: the failure handler hangs. The process ends on this deadline whatever the report
+		// does: it is written (what was captured so far) on another thread, which gets a bounded wait.
+		// Nothing is logged: the thread that hangs may hold the logger's locks. If another failure already
+		// claimed the report, it has had the whole timeout: end the process now, with its exit code.
+		const LONG exit_code = pending_exit_code ? pending_exit_code : xrDebug::UNATTENDED_EXIT_FATAL_ERROR;
+		if (claim_report(exit_code))
+		{
+			end_capture();
+			_snprintf_s(watchdog_message, sizeof(watchdog_message), _TRUNCATE,
+				"The failure handler did not finish within %lu seconds (it hung, for example in the crash save or "
+				"the stack walk). The log output below is what was captured before that.", handler_timeout_ms / 1000);
+			HANDLE thread = CreateThread(nullptr, 64 * 1024, &watchdog_report, nullptr, 0, nullptr);
+			if (thread)
+			{
+				WaitForSingleObject(thread, watchdog_report_timeout_ms);
+				CloseHandle(thread);
+			}
+		}
+		end_process();
 		return 0;
 	}
 
@@ -345,6 +424,8 @@ namespace unattended_mode
 			HANDLE thread = CreateThread(nullptr, 64 * 1024, &watchdog, nullptr, 0, nullptr);
 			if (thread)
 				CloseHandle(thread);
+			else
+				InterlockedExchange(&watchdog_armed, 0); // no watchdog: a later failure tries again
 		}
 
 		// From here on every log line goes straight to disk: the process can end at any moment.
@@ -395,11 +476,17 @@ namespace unattended_mode
 
 bool xrDebug::unattended()
 {
-	// Core.Params also holds the lines of commandline.txt once xrCore has read it.
-	if (!unattended_mode::enabled &&
-		(unattended_mode::has_switch(GetCommandLineA(), "-unattended") ||
-			unattended_mode::has_switch(Core.Params, "-unattended")))
-		unattended_mode::enabled = true;
+	// Core.Params is the command line followed by the lines of commandline.txt, once xrCore has read it:
+	// look at the arguments after the program name, and at the commandline.txt part on its own.
+	if (!unattended_mode::enabled)
+	{
+		LPCSTR command_line = GetCommandLineA();
+		const size_t command_line_length = xr_strlen(command_line);
+		if (unattended_mode::has_switch(command_line, "-unattended", true) ||
+			(Core.Params && xr_strlen(Core.Params) > command_line_length &&
+				unattended_mode::has_switch(Core.Params + command_line_length, "-unattended", false)))
+			unattended_mode::enabled = true;
+	}
 
 	return unattended_mode::enabled;
 }
@@ -423,7 +510,18 @@ void xrDebug::unattended_startup()
 	unattended_mode::resolve_report_path();
 	string_path backup;
 	_snprintf_s(backup, sizeof(backup), _TRUNCATE, "%s%s", unattended_mode::report_folder, unattended_mode::report_backup_name);
-	MoveFileExA(unattended_mode::report_path, backup, MOVEFILE_REPLACE_EXISTING);
+	if (!MoveFileExA(unattended_mode::report_path, backup, MOVEFILE_REPLACE_EXISTING))
+	{
+		const DWORD error = GetLastError();
+		if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+		{
+			// The old report stays: this run's report gets a name of its own, so the old one isn't taken for it.
+			_snprintf_s(unattended_mode::report_file_name, sizeof(unattended_mode::report_file_name), _TRUNCATE,
+				"crash_report_%lu.txt", GetCurrentProcessId());
+			Msg("! [unattended] Could not move the old crash report '%s' aside (error %lu).", unattended_mode::report_path, error);
+			unattended_mode::resolve_report_path();
+		}
+	}
 
 	Msg("* [unattended] Failure dialogs are off. A failure writes '%s' and exits with a non-zero code.",
 		unattended_mode::report_path);

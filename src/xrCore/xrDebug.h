@@ -78,6 +78,8 @@ public:
 	// (on the command line or in commandline.txt) and no failure waits for a person. Instead of a
 	// message box, or the in-game Lua error dialog, the engine logs the error and the call stack,
 	// writes crash_report.txt next to the log file and exits with one of these codes.
+	// The report belongs to the log folder, not to one process: runs that share a log folder must not
+	// overlap. The report holds the process id, to check that it is the run's own.
 	enum EUnattendedExitCode
 	{
 		UNATTENDED_EXIT_FATAL_ERROR = 101,   // R_ASSERT, VERIFY, FATAL, Lua errors, CRT error handlers, out of memory
