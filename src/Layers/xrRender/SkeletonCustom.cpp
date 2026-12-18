@@ -842,7 +842,9 @@ void CKinematics::CalculateWallmarks()
 				// append wm to WallmarkEngine
 				if (::Render->ViewBase.testSphere_dirty(wm->m_Bounds.P, wm->m_Bounds.R))
 				{
+#if !defined(USE_VK)
 					::RImplementation.add_SkeletonWallmark(std::move(wm));
+#endif
 					it = wallmarks.erase(it);
 				}
 				else

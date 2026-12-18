@@ -218,7 +218,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
 	{
 	case SE_R2_NORMAL_HQ: // deffer
 
-#if defined(USE_DX11)
+#if defined(USE_DX11) || defined(USE_VK)
 		// Is a branch/bush. Use a different VS
 		if (oBlend.value && !oNotAnTree.value && RImplementation.o.ssfx_branches)
 		{

@@ -127,7 +127,7 @@ void CBlender_Compile::_cpp_Compile(ShaderElement* _SH)
 			bUseSteepParallax = true;
 		}
 	*/
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	TessMethod = 0;
 #endif
 
@@ -178,10 +178,10 @@ void CBlender_Compile::PassEnd()
 	proto.vs = DEV->_CreateVS(pass_vs);
 	ctable.merge(&proto.ps->constants);
 	ctable.merge(&proto.vs->constants);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	proto.gs = DEV->_CreateGS(pass_gs);
 	ctable.merge(&proto.gs->constants);
-#	ifdef	USE_DX11
+#	if defined(USE_DX11) || defined(USE_VK)
 	proto.hs = DEV->_CreateHS(pass_hs);
 	ctable.merge(&proto.hs->constants);
 	proto.ds = DEV->_CreateDS(pass_ds);
@@ -232,7 +232,7 @@ void CBlender_Compile::PassSET_ablend_mode(BOOL bABlend, u32 abSRC, u32 abDST)
 	RS.SetRS(D3DRS_SRCBLEND, bABlend ? abSRC : D3DBLEND_ONE);
 	RS.SetRS(D3DRS_DESTBLEND, bABlend ? abDST : D3DBLEND_ZERO);
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	//	Since in our engine D3DRS_SEPARATEALPHABLENDENABLE state is
 	//	always set to false and in DirectX 10 blend functions for 
 	//	color and alpha are always independent, assign blend options for
@@ -301,7 +301,7 @@ void CBlender_Compile::StageSET_Alpha(u32 a1, u32 op, u32 a2)
 {
 	RS.SetAlpha(Stage(), a1, op, a2);
 }
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 void CBlender_Compile::StageSET_TMC(LPCSTR T, LPCSTR M, LPCSTR C, int UVW_channel)
 {
 	Stage_Texture(T);

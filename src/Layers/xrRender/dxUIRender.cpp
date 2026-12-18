@@ -4,6 +4,10 @@
 #include "dxUIShader.h"
 #include "dxRenderDeviceRender.h"
 
+#if defined(USE_VK)
+#	include "../xrRenderVK/vkRenderTarget.h"
+#endif
+
 dxUIRender UIRenderImpl;
 
 void dxUIRender::CreateUIGeom()
@@ -157,6 +161,26 @@ void dxUIRender::SetScissor(Irect* rect)
 void dxUIRender::GetActiveTextureResolution(Fvector2& res)
 {
 	CTexture* T = RCache.get_ActiveTexture(0);
+#if defined(USE_VK)
+	//	VK keeps a shader's textures at their canonical binding slots and clears
+	//	the slots the incoming list does not name, so a shader that declares one
+	//	texture leaves slot 0 empty where DX11's FXC would have packed it at t0
+	//	(s3ds_scope_late.ps: s_position is t0 on DX11, slot 17 here). DX11 sized
+	//	the UI static from that texture; use the first bound pixel texture.
+	if (!T)
+	{
+		const u32 slot = RCache.get_FirstPixelTextureSlot();
+		if (~0u != slot)
+			T = RCache.get_ActiveTexture(slot);
+	}
+	//	No pixel texture is bound at all: there is nothing to size. 1x1, not 0x0:
+	//	CUIStaticItem divides UVs by this size.
+	if (!T)
+	{
+		res.set(1.f, 1.f);
+		return;
+	}
+#endif
 	res.set(float(T->get_Width()), float(T->get_Height()));
 }
 
@@ -178,9 +202,15 @@ bool dxUIRender::GetTextureResolution(LPCSTR name, Fvector2& res)
 LPCSTR dxUIRender::UpdateShaderName(LPCSTR tex_name, LPCSTR sh_name)
 {
 	string_path buff;
+#if defined(USE_VK)
+	//	The SM2.0 gate is a DX9-era check; every R5 device clears it. The .ogm
+	//	probe stays: it is what routes video textures to the movie shader.
+	if (FS.exist(buff, "$game_textures$", tex_name, ".ogm"))
+#else
 	u32 v_dev = CAP_VERSION(HW.Caps.raster_major, HW.Caps.raster_minor);
 	u32 v_need = CAP_VERSION(2, 0);
 	if ((v_dev >= v_need) && FS.exist(buff, "$game_textures$", tex_name, ".ogm"))
+#endif
 		return "hud\\movie";
 	else
 		return sh_name;

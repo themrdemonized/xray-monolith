@@ -116,7 +116,7 @@ void CBlender_Screen_SET::Load(IReader& fs, u16 version)
 	}
 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 
 void CBlender_Screen_SET::Compile(CBlender_Compile& C)
 {

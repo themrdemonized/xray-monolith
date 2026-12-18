@@ -219,7 +219,7 @@ void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _gs, LPCSTR _ps, bool bFog, BOO
 	dest.ps = ps;
 	dest.vs = vs;
 	dest.gs = gs;
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	dest.hs = DEV->_CreateHS("null");
 	dest.ds = DEV->_CreateDS("null");
 	// LVutner: add _CreateCS
@@ -237,7 +237,7 @@ void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _gs, LPCSTR _ps, bool bFog, BOO
 	}
 }
 
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 void CBlender_Compile::r_TessPass(LPCSTR vs, LPCSTR hs, LPCSTR ds, LPCSTR gs, LPCSTR ps, bool bFog, BOOL bZtest,
                                   BOOL bZwrite, BOOL bABlend, D3DBLEND abSRC, D3DBLEND abDST, BOOL aTest, u32 aRef)
 {

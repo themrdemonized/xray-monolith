@@ -12,5 +12,14 @@ namespace dx10BufferUtils
 	                              xr_vector<D3D_INPUT_ELEMENT_DESC>& declOut);
 };
 
+#elif defined(USE_VK)
+
+//	R5 implements these two in xrRenderVK/vkBufferUtils.cpp.
+namespace dx10BufferUtils
+{
+	HRESULT CreateVertexBuffer(ID3DVertexBuffer** ppBuffer, const void* pData, UINT DataSize, bool bImmutable = true);
+	HRESULT CreateIndexBuffer(ID3DIndexBuffer** ppBuffer, const void* pData, UINT DataSize, bool bImmutable = true);
+};
+
 #endif	//	USE_DX10
 #endif	//	dx10BufferUtils_included

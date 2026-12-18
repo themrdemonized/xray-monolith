@@ -47,6 +47,11 @@ void stats_manager::increment_stats_rtarget(ID3DTexture2D* buff)
 	if (g_dedicated_server)
 		return;
 
+#if defined(USE_VK)
+	//	R5's render targets are owned by VK_RenderTargets, which accounts for
+	//	its own images; nothing routes an attachment through here.
+	(void)buff;
+#else
 	_D3DPOOL pool = D3DPOOL_MANAGED;
 #if defined(USE_DX10) || defined(USE_DX11)
 	D3D_TEXTURE2D_DESC desc;
@@ -59,6 +64,7 @@ void stats_manager::increment_stats_rtarget(ID3DTexture2D* buff)
 
 	u32 size = desc.Height * desc.Width * get_format_pixel_size(desc.Format);
 	increment_stats(size, enum_stats_buffer_type_rtarget, pool, buff);
+#endif
 }
 
 void stats_manager::increment_stats_vb(ID3DVertexBuffer* buff)
@@ -66,7 +72,9 @@ void stats_manager::increment_stats_vb(ID3DVertexBuffer* buff)
 	if (g_dedicated_server)
 		return;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_VK)
+	increment_stats(buff->size, enum_stats_buffer_type_vertex, D3DPOOL_MANAGED, buff);
+#elif defined(USE_DX10) || defined(USE_DX11)
 	D3D_BUFFER_DESC desc;
 	buff->GetDesc(&desc);
 	increment_stats(desc.ByteWidth, enum_stats_buffer_type_vertex, D3DPOOL_MANAGED, buff);
@@ -82,7 +90,9 @@ void stats_manager::increment_stats_ib(ID3DIndexBuffer* buff)
 	if (g_dedicated_server)
 		return;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_VK)
+	increment_stats(buff->size, enum_stats_buffer_type_index, D3DPOOL_MANAGED, buff);
+#elif defined(USE_DX10) || defined(USE_DX11)
 	D3D_BUFFER_DESC desc;
 	buff->GetDesc(&desc);
 	increment_stats(desc.ByteWidth, enum_stats_buffer_type_index, D3DPOOL_MANAGED, buff);
@@ -98,6 +108,9 @@ void stats_manager::decrement_stats_rtarget(ID3DTexture2D* buff)
 	if (buff == NULL || g_dedicated_server)
 		return;
 
+#if defined(USE_VK)
+	(void)buff;
+#else
 	buff->AddRef();
 	int refcnt = 0;
 	if ((refcnt = buff->Release()) > 1)
@@ -115,13 +128,18 @@ void stats_manager::decrement_stats_rtarget(ID3DTexture2D* buff)
 
 	u32 size = desc.Height * desc.Width * get_format_pixel_size(desc.Format);
 	decrement_stats(size, enum_stats_buffer_type_rtarget, pool, buff);
+#endif
 }
 
 void stats_manager::decrement_stats_vb(ID3DVertexBuffer* buff)
 {
 	if (buff == NULL || g_dedicated_server)
 		return;
-
+#if defined(USE_VK)
+	if (buff->refs > 1)
+		return;
+	decrement_stats(buff->size, enum_stats_buffer_type_vertex, D3DPOOL_MANAGED, buff);
+#else
 	buff->AddRef();
 	int refcnt = 0;
 	if ((refcnt = buff->Release()) > 1)
@@ -136,6 +154,7 @@ void stats_manager::decrement_stats_vb(ID3DVertexBuffer* buff)
 	buff->GetDesc(&desc);
 	decrement_stats(desc.Size, enum_stats_buffer_type_vertex, desc.Pool, buff);
 #endif
+#endif
 }
 
 void stats_manager::decrement_stats_ib(ID3DIndexBuffer* buff)
@@ -143,6 +162,11 @@ void stats_manager::decrement_stats_ib(ID3DIndexBuffer* buff)
 	if (buff == NULL || g_dedicated_server)
 		return;
 
+#if defined(USE_VK)
+	if (buff->refs > 1)
+		return;
+	decrement_stats(buff->size, enum_stats_buffer_type_index, D3DPOOL_MANAGED, buff);
+#else
 	buff->AddRef();
 	int refcnt = 0;
 	if ((refcnt = buff->Release()) > 1)
@@ -156,6 +180,7 @@ void stats_manager::decrement_stats_ib(ID3DIndexBuffer* buff)
 	D3DINDEXBUFFER_DESC desc;
 	buff->GetDesc(&desc);
 	decrement_stats(desc.Size, enum_stats_buffer_type_index, desc.Pool, buff);
+#endif
 #endif
 }
 

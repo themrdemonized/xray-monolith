@@ -6,9 +6,19 @@
 #define AFX_LIGHTTRACK_H__89914D61_AC0B_4C7C_BA8C_D7D810738CE7__INCLUDED_
 #pragma once
 
+#if defined(USE_VK)
+#include "../../xrCDB/ISpatial.h" // ISpatialShared for lstSpatial; the R5 stdafx does not include light.h
+#endif
+
 const float lt_inc = 4.f;
 const float lt_dec = 2.f;
 const int lt_hemisamples = 26;
+#if defined(USE_VK)
+// Held by pointer only. R5 has no `light` instances, its lights are CLight_R5.
+class light;
+// R5's read-only static hemi light record, defined in xrRenderPC_R5/r5.h.
+struct SHemiLight;
+#endif
 
 class CROS_impl : public IRender_ObjectSpecific
 {
@@ -40,6 +50,23 @@ public:
 		float energy;
 		Fcolor color;
 	};
+#if defined(USE_VK)
+	struct HemiItem
+	{
+		u32 frame_touched;
+		const SHemiLight* source;
+		collide::ray_cache cache;
+		float test;
+		float energy;
+	};
+
+	struct HemiLight
+	{
+		const SHemiLight* source;
+		float energy;
+		Fcolor color;
+	};
+#endif
 
 public:
 	// general
@@ -80,6 +107,13 @@ private:
 	s32 ticks_to_update;
 	s32 sky_rays_uptodate;
 #endif	// RENDER!=R_R1
+
+#if defined(USE_VK)
+	//	SHemiLight-typed twins of track/lights. Last in the class so the layout
+	//	of the members above does not depend on USE_VK.
+	xr_vector<HemiItem> hemi_track;
+	xr_vector<HemiLight> hemi_lights;
+#endif
 public:
 	virtual void force_mode(u32 mode) { MODE = mode; };
 
@@ -93,6 +127,9 @@ public:
 	virtual float* get_luminocity_hemi_cube() { return hemi_cube_smooth; }
 
 	void add(light* L);
+#if defined(USE_VK)
+	void add_hemi(const SHemiLight* L); // add()'s SHemiLight-typed twin
+#endif
 	void update(IRenderable* O);
 	void update_smooth(IRenderable* O = 0);
 

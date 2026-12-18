@@ -6,7 +6,7 @@ class ECORE_API CDetail : public IRender_DetailModel
 {
 public:
 
-#if defined(USE_DX11)
+#if defined(USE_DX11) || defined(USE_VK)
     ref_geom hw_Geom;
     ID3DVertexBuffer* hw_VB;
     ID3DIndexBuffer* hw_IB;

@@ -16,6 +16,10 @@
 
 #include "dxRenderDeviceRender.h"
 
+#if defined(USE_VK)
+#include "../xrRenderPC_R5/r5_rendertarget.h"
+#endif
+
 // matrices
 #define	BIND_DECLARE(xf)	\
 class cl_xform_##xf	: public R_constant_setup {	virtual void setup (R_constant* C) { RCache.xforms.set_c_##xf (C); } }; \
@@ -74,7 +78,7 @@ class cl_texgen : public R_constant_setup
 	{
 		Fmatrix mTexgen;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 		Fmatrix mTexelAdjust =
 		{
 			0.5f, 0.0f, 0.0f, 0.0f,
@@ -110,7 +114,7 @@ class cl_VPtexgen : public R_constant_setup
 	{
 		Fmatrix mTexgen;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 		Fmatrix mTexelAdjust =
 		{
 			0.5f, 0.0f, 0.0f, 0.0f,
@@ -901,7 +905,12 @@ static class ssfx_wpn_dof_2 : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
+#if defined(USE_VK)
+		// scalar constant (RC_1x1): a 4-float write is dropped on R5
+		RCache.set_c(C, ps_ssfx_wpn_dof_2);
+#else
 		RCache.set_c(C, ps_ssfx_wpn_dof_2, 0, 0, 0);
+#endif
 	}
 }    ssfx_wpn_dof_2;
 
@@ -1181,7 +1190,21 @@ static class ssfx_jitter : public R_constant_setup
 	{
         Fvector2 Jitter = {0,0}, Jitter_Prev = {0,0};
 
-#if defined(USE_DX11)
+#if defined(USE_DX11) || defined(USE_VK)
+#if defined(USE_VK)
+		// Follows the targets that were built, not the console value: a refused restart leaves the two apart.
+		// The jitter is indexed by the main-frame sequence, with none on a second-viewport frame.
+		if (RImplementation.Target && RImplementation.Target->upscaling())
+		{
+			const Fvector2 Halton = RImplementation.Target->upscale_jitter(0);
+			const Fvector2 Halton_Prev = RImplementation.Target->upscale_jitter(1);
+			Jitter.x = (Halton.x * 2) / Device.Real_Width;
+			Jitter.y = (Halton.y * 2) / Device.Real_Height;
+
+			Jitter_Prev.x = (Halton_Prev.x * 2) / Device.Real_Width;
+			Jitter_Prev.y = (Halton_Prev.y * 2) / Device.Real_Height;
+		}
+#else
 		if (ps_ssfx_upscaler > 0)
 		{
 			Jitter.x = (Device.HaltonJittering[Device.dwFrame % 72].x * 2) / Device.Real_Width;
@@ -1190,6 +1213,7 @@ static class ssfx_jitter : public R_constant_setup
             Jitter_Prev.x = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].x * 2) / Device.Real_Width;
             Jitter_Prev.y = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].y * 2) / Device.Real_Height;
 		}
+#endif
 		else
 		{
 			if ((ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa))
@@ -1253,7 +1277,7 @@ static class ssfx_smap_res : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
-#if defined(USE_DX11)
+#if defined(USE_DX11) || defined(USE_VK)
 		RCache.set_c(C, RImplementation.o.smapsize, 0,0,0);
 #endif
 	}
@@ -1304,7 +1328,13 @@ static class ssfx_upscaling_setup : public R_constant_setup
 {
     virtual void setup(R_constant* C)
     {
+#if defined(USE_VK)
+        // The mode of the targets that were built, see ssfx_jitter.
+        const float Mode = (RImplementation.Target && RImplementation.Target->upscaling()) ? (float)ps_ssfx_upscaler : 0.f;
+        RCache.set_c(C, Mode, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
+#else
         RCache.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
+#endif
     }
 }    binder_ssfx_upscaling_setup;
 
@@ -1379,7 +1409,7 @@ extern float ps_r4_hdr10_sun_dusk_end;
 		} \
 	} name
 
-#if RENDER == R_R4
+#if RENDER == R_R4 || defined(USE_VK)
 #define HDR10_ON (RImplementation.o.dx11_hdr10)
 #else
 #define HDR10_ON (0)
@@ -1503,7 +1533,7 @@ public:
 
 static xr_vector<bus_object_binder*> bus_object_binders;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 // copies every bound row, the setter zeroes declared rows past the last one set
 class bus_row_binder : public R_constant_setup
 {
@@ -1556,7 +1586,7 @@ static bool bus_fits_vector(R_constant* C)
 	return true;
 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 void bus_alias(LPSTR out, u32 size, LPCSTR id, bool buffer, bool uint_rows);
 
 // a slot past its stage's texture count would write past the backend's per-stage arrays
@@ -1566,7 +1596,7 @@ bool bus_slot_fits(u32 slot)
 		return slot < CBackend::mtMaxPixelShaderTextures;
 	if (slot < CTexture::rstGeometry)
 		return slot - CTexture::rstVertex < CBackend::mtMaxVertexShaderTextures;
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	if (slot >= CTexture::rstCompute)
 		return slot - CTexture::rstCompute < CBackend::mtMaxComputeShaderTextures;
 #endif
@@ -1770,7 +1800,7 @@ void CBlender_Compile::SetMapping()
 		if (!cname || 0 != strncmp(cname, "bus_", 4))
 			continue;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 		// a bus_ resource binds its lane's buffer or texture unless the .s binds that slot
 		if (C->type == RC_dx10texture)
 		{
@@ -1834,7 +1864,7 @@ void CBlender_Compile::SetMapping()
 			ShaderBus::refuse(cname, "is past the 16 object lanes one pass binds");
 			continue;
 		}
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 		if (rows > ShaderBus::max_rows)
 		{
 			ShaderBus::refuse(cname, "is larger than the 4096 rows a lane allows");
@@ -1865,7 +1895,7 @@ void CBlender_Compile::SetMapping()
 			continue;
 		}
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 		if (!fits)
 		{
 			if (bus_row_binders.size() <= lane->index)
@@ -1910,3 +1940,38 @@ void CBlender_Compile::SetMapping()
 
 	r_Constant("vignette_control", &vignette_control);
 }
+
+#if defined(USE_VK)
+// The SAME registry above, applied to a table no blender recorded. The table's
+// entry vector is MOVED into a scratch compiler and moved back, so no constant
+// is copied, no refcount is touched, and there is exactly one name->handler
+// list in the engine. Only R_constant::handler fields change; entries, order,
+// block records and cbuffer records are left as found.
+void CBlender_Compile::ApplyStandardMapping(R_constant_table& t)
+{
+	// The borrow must be undone on every exit path, including an unwind out of
+	// SetMapping: leaving the caller's table owning the scratch compiler's
+	// empty vector would silently erase a reflected table.
+	struct borrowed_entries
+	{
+		R_constant_table::c_table& mine;
+		R_constant_table::c_table& theirs;
+
+		borrowed_entries(R_constant_table::c_table& m, R_constant_table::c_table& o) : mine(m), theirs(o)
+		{
+			mine.swap(theirs);
+		}
+
+		~borrowed_entries() { mine.swap(theirs); }
+	};
+
+	CBlender_Compile c;
+	// CBlender_Compile's constructor leaves this uninitialised and SetMapping
+	// reads it. A reflected table has no blender behind it, so dt_params stays
+	// unbound - exactly what R4 does for a blender that supplies no scaler.
+	c.detail_scaler = nullptr;
+
+	borrowed_entries borrow(c.ctable.table, t.table);
+	c.SetMapping();
+}
+#endif	//	USE_VK

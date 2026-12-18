@@ -19,6 +19,9 @@
 #include "SkeletonCustom.h"
 #include "../../xrEngine/fmesh.h"
 #include "../../xrCPU_Pipe/xrCPU_Pipe.h"
+#if defined(USE_VK)
+#include "../xrRenderVK/vkSkinBones.h" // palette slices in the constant ring
+#endif
 
 shared_str s_bones_array_const;
 shared_str s_bones_array_prev_const;
@@ -50,18 +53,28 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 	RMS_boneid = B->RMS_boneid;
 	RMS_bonecount = B->RMS_bonecount;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	m_Indices = B->m_Indices;
 #endif	//	USE_DX10
 }
 
 //////////////////////////////////////////////////////////////////////
+#if defined(USE_VK)
+// Three float4 rows of one bone, in the layout the shader indexes (row k = column k of M).
+static inline void r5_pack_bone_rows(Fvector4* rows, const Fmatrix& M)
+{
+	rows[0].set(M._11, M._21, M._31, M._41);
+	rows[1].set(M._12, M._22, M._32, M._42);
+	rows[2].set(M._13, M._23, M._33, M._43);
+}
+#endif
+
 void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 {
 	xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
 	Fmatrix p_WV, p_WVP;
 
-#ifdef USE_DX11 //
+#if defined(USE_DX11) || defined(USE_VK) //
 	if (RImplementation.o.ssfx_motionvectors)
 	{
 		if (Device.dwFrame > Parent->CurrentFrame)
@@ -131,6 +144,66 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 
 			{
 				PROF_EVENT("SEND_MATRICES", PROF_CAT(Rendering));
+#if defined(USE_VK)
+				// Each bone is three float4 rows of `array`: row k = (M._1(k+1), M._2(k+1), M._3(k+1), M._4(k+1)).
+				// The rows are packed into a stack chunk and written with one set_ca_rows per chunk,
+				// at most k_chunk_bones bones each, so a skeleton with more bones takes several calls.
+				// `array` and `array_prev` are guarded independently; a missing constant is a no-op.
+				enum { k_chunk_bones = 65 };
+				const u32 count = RMS_bonecount;
+				const bool send_prev = array_prev && RImplementation.phase == RImplementation.PHASE_NORMAL &&
+					RImplementation.o.ssfx_motionvectors;
+				// The palettes may already sit in a ring slice of this frame, or go straight into one.
+				// Decided once per draw (vkSkinBones.h); a kind without a bit takes the shadow path below.
+				Fvector4* cur_slice = nullptr;
+				Fvector4* prev_slice = nullptr;
+				u32 cur_from = 0, prev_from = 0;
+				const u32 skin_bits = vk_skin_bones_begin(Parent, Parent->UCalc_Time, Parent->LL_GetBonesVisible(), count,
+				    RCache.get_ctable(), array, send_prev ? array_prev : nullptr, &cur_slice, &cur_from, &prev_slice, &prev_from);
+				const bool cur_legacy = 0 == (skin_bits & (VKSKIN_CUR_HIT | VKSKIN_CUR_FILL));
+				const bool prev_legacy = 0 == (skin_bits & (VKSKIN_PREV_HIT | VKSKIN_PREV_FILL));
+				Fvector4 chunk[k_chunk_bones * 3];
+				for (u32 base = 0; base < count; base += k_chunk_bones)
+				{
+					const u32 chunk_bones = _min(count - base, u32(k_chunk_bones));
+					const u32 chunk_rows = chunk_bones * 3;
+
+					if (array)
+					{
+						if (!cur_legacy)
+						{
+							// Slice path: only the bones this slice does not hold yet are packed (HIT writes nothing).
+							if (skin_bits & VKSKIN_CUR_FILL)
+								for (u32 i = 0; i < chunk_bones; i++)
+									if (base + i >= cur_from)
+										r5_pack_bone_rows(cur_slice + (base + i) * 3, Parent->LL_GetTransform_R(u16(base + i)));
+						}
+						else
+						{
+							for (u32 i = 0; i < chunk_bones; i++)
+								r5_pack_bone_rows(chunk + i * 3, Parent->LL_GetTransform_R(u16(base + i)));
+							RCache.set_ca_rows(array, base * 3, chunk, chunk_rows);
+						}
+					}
+
+					if (send_prev)
+					{
+						if (!prev_legacy)
+						{
+							if (skin_bits & VKSKIN_PREV_FILL)
+								for (u32 i = 0; i < chunk_bones; i++)
+									if (base + i >= prev_from)
+										r5_pack_bone_rows(prev_slice + (base + i) * 3, Parent->LL_GetBoneInstance(u16(base + i)).mRenderTransform_prev);
+						}
+						else
+						{
+							for (u32 i = 0; i < chunk_bones; i++)
+								r5_pack_bone_rows(chunk + i * 3, Parent->LL_GetBoneInstance(u16(base + i)).mRenderTransform_prev);
+							RCache.set_ca_rows(array_prev, base * 3, chunk, chunk_rows);
+						}
+					}
+				}
+#else
 				u32 count = RMS_bonecount;
 				for (u32 mid = 0; mid < count; mid++)
 				{
@@ -154,6 +227,7 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 					}
 #endif
 				}
+#endif
 			}
 
 			// render
@@ -243,7 +317,14 @@ void CSkeletonX::_Load(const char* N, IReader* data, u32& dwVertCount)
 
 	//u16			hw_bones_cnt		= u16((HW.Caps.geometry.dwRegisters-22)/3);
 	//	Igor: some shaders in r1 need more free constant registers
+#if defined(USE_VK)
+	//	The DX10+ HW caps hardcode 256 vertex constant registers
+	//	(HWCaps.cpp:228), so this resolves to the same 77 bones R4 uses. Vulkan
+	//	has no equivalent query and the r3 shaders declare the array anyway.
+	u16 hw_bones_cnt = u16((256 - 22 - 3) / 3);
+#else
 	u16 hw_bones_cnt = u16((HW.Caps.geometry.dwRegisters - 22 - 3) / 3);
+#endif
 
 #if RENDER == R_R1
 	if (ps_r1_SoftwareSkinning == 1)
@@ -749,7 +830,7 @@ void CSkeletonX::_FillVerticesSoft4W(const Fmatrix& view, CSkeletonWallmark& wm,
 	}
 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 void CSkeletonX::_DuplicateIndices(const char* N, IReader* data)
 {
 	//	We will have trouble with container since don't know were to take readable indices

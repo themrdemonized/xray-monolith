@@ -15,12 +15,38 @@
 #include "SkeletonX.h"
 
 #include "../xrRenderDX10/dx10BufferUtils.h"
+#ifdef USE_VK
+#include "../xrRenderVK/vkLog.h"
+#endif
 
 #include "../../xrEngine/EnnumerateVertices.h"
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 static shared_str sbones_array;
+
+#ifdef USE_VK
+static HRESULT r5_create_skinned_vertex_buffer(Fvisual& visual, u32 render_mode, ID3DVertexBuffer** out,
+                                                const void* data, u32 stride)
+{
+	const u64 bytes64 = u64(visual.vCount) * u64(stride);
+	const u32 bytes = visual.vCount * stride; // exact value the existing call passed
+	const HRESULT hr = dx10BufferUtils::CreateVertexBuffer(out, data, bytes);
+	if (FAILED(hr))
+	{
+		// Evidence before R_CHK opens its modal fatal: VkLog is asynchronous,
+		// so flush or the crash log ends before this record is drained. Do not
+		// suppress the failure or special-case the asset - the allocator's own
+		// lines name the Vulkan layer that refused, this line names its input.
+		VkLog(ELogCategory::Memory, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		      "VK skinned VB: model '%s', mode %u, vCount %u, stride %u, bytes64 %llu (passed %u), source %p, HRESULT %08X",
+		      visual.dbg_name.size() ? visual.dbg_name.c_str() : "?", render_mode, visual.vCount, stride,
+		      bytes64, bytes, data, u32(hr));
+		xrLogger::FlushLog();
+	}
+	return hr;
+}
+#endif
 
 #pragma pack(push,1)
 float u_P(s16 v)
@@ -436,7 +462,7 @@ void CSkeletonX_PM::Load(const char* N, IReader* data, u32 dwFlags)
 	void* _verts_ = data->pointer();
 	inherited1::Load(N, data, dwFlags | VLOAD_NOVERTICES);
 	Engine.External.SetSkinningMode();
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	_DuplicateIndices(N, data);
 #endif	//	USE_DX10
 	vBase = 0;
@@ -449,14 +475,14 @@ void CSkeletonX_ST::Load(const char* N, IReader* data, u32 dwFlags)
 	void* _verts_ = data->pointer();
 	inherited1::Load(N, data, dwFlags | VLOAD_NOVERTICES);
 	Engine.External.SetSkinningMode();
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	_DuplicateIndices(N, data);
 #endif	//	USE_DX10
 	vBase = 0;
 	_Load_hw(*this, _verts_);
 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 
 void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 {
@@ -508,7 +534,11 @@ void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 				src++;
 			}
 			//R_CHK				(HW.pDevice->CreateVertexBuffer(V.vCount*vStride,dwUsage,0,D3DPOOL_MANAGED,&V.p_rm_Vertices,0));
+#ifdef USE_VK
+			R_CHK(r5_create_skinned_vertex_buffer(V, u32(RenderMode), &V.p_rm_Vertices, dstOriginal, vStride));
+#else
 			R_CHK(dx10BufferUtils::CreateVertexBuffer (&V.p_rm_Vertices, dstOriginal, V.vCount*vStride));
+#endif
 			HW.stats_manager.increment_stats_vb(V.p_rm_Vertices);
 			xr_free(dstOriginal);
 
@@ -554,7 +584,11 @@ void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 				dst++;
 				src++;
 			}
+#ifdef USE_VK
+			R_CHK(r5_create_skinned_vertex_buffer(V, u32(RenderMode), &V.p_rm_Vertices, dstOriginal, vStride));
+#else
 			R_CHK(dx10BufferUtils::CreateVertexBuffer (&V.p_rm_Vertices, dstOriginal, V.vCount*vStride));
+#endif
 			HW.stats_manager.increment_stats_vb(V.p_rm_Vertices);
 			xr_free(dstOriginal);
 
@@ -602,7 +636,11 @@ void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 				dst++;
 				src++;
 			}
+#ifdef USE_VK
+			R_CHK(r5_create_skinned_vertex_buffer(V, u32(RenderMode), &V.p_rm_Vertices, dstOriginal, vStride));
+#else
 			R_CHK(dx10BufferUtils::CreateVertexBuffer (&V.p_rm_Vertices, dstOriginal, V.vCount*vStride));
+#endif
 			HW.stats_manager.increment_stats_vb(V.p_rm_Vertices);
 			xr_free(dstOriginal);
 
@@ -650,7 +688,11 @@ void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 				dst++;
 				src++;
 			}
+#ifdef USE_VK
+			R_CHK(r5_create_skinned_vertex_buffer(V, u32(RenderMode), &V.p_rm_Vertices, dstOriginal, vStride));
+#else
 			R_CHK(dx10BufferUtils::CreateVertexBuffer (&V.p_rm_Vertices, dstOriginal, V.vCount*vStride));
+#endif
 			HW.stats_manager.increment_stats_vb(V.p_rm_Vertices);
 			xr_free(dstOriginal);
 
@@ -807,7 +849,7 @@ void CSkeletonX_ext::_CollectBoneFaces(Fvisual* V, u32 iBase, u32 iCount)
 {
 	u16* indices = 0;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	indices = *m_Indices;
 #else	//	USE_DX10
 	R_CHK(V->p_rm_Indices->Lock(0,V->dwPrimitives*3,(void**)&indices,D3DLOCK_READONLY));
@@ -815,7 +857,7 @@ void CSkeletonX_ext::_CollectBoneFaces(Fvisual* V, u32 iBase, u32 iCount)
 
 	indices += iBase;
 
-#if !defined(USE_DX10) && !defined(USE_DX11)	//	Don't use hardware buffers in DX10 since we can't read them
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)	//	Don't use hardware buffers in DX10 since we can't read them
 	switch (RenderMode)
 	{
 	case RM_SKINNING_SOFT:
@@ -889,7 +931,7 @@ void CSkeletonX_ext::_CollectBoneFaces(Fvisual* V, u32 iBase, u32 iCount)
 				R_ASSERT2(0, "not implemented yet");
 		}
 
-#if !defined(USE_DX10) && !defined(USE_DX11)	//	Don't use hardware buffers in DX10 since we can't read them
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)	//	Don't use hardware buffers in DX10 since we can't read them
 		break;
 	case RM_SINGLE:
 	case RM_SKINNING_1B:
@@ -1116,7 +1158,7 @@ BOOL CSkeletonX_ext::_PickBone(IKinematics::pick_result& r, float dist, const Fv
 	CBoneData::FacesVec* faces = &BD.child_faces[ChildIDX];
 	BOOL result = FALSE;
 	u16* indices = 0;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	indices = *m_Indices;
 #else	//	USE_DX10
 	CHK_DX(V->p_rm_Indices->Lock(0,V->dwPrimitives*3,(void**)&indices,D3DLOCK_READONLY));
@@ -1138,7 +1180,7 @@ BOOL CSkeletonX_ext::_PickBone(IKinematics::pick_result& r, float dist, const Fv
 			result = _PickBoneSoft4W(r, dist, start, dir, indices + iBase, *faces);
 		}
 
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 		break;
 	case RM_SINGLE:
 	case RM_SKINNING_1B: result = _PickBoneHW1W(r, dist, start, dir, V, indices + iBase, *faces);
@@ -1182,7 +1224,7 @@ void CSkeletonX_PM::EnumBoneVertices(SEnumVerticesCallback& C, u16 bone_id)
 	inherited2::_EnumBoneVertices(C, this, bone_id, iBase + SW.offset, SW.num_tris * 3);
 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 
 void CSkeletonX_ext::_FillVerticesHW1W(const Fmatrix& view, CSkeletonWallmark& wm, const Fvector& normal, float size,
                                        Fvisual* V, u16* indices, CBoneData::FacesVec& faces)
@@ -1412,7 +1454,7 @@ void CSkeletonX_ext::_FillVertices(const Fmatrix& view, CSkeletonWallmark& wm, c
 	CBoneData& BD = Parent->LL_GetData(bone_id);
 	CBoneData::FacesVec* faces = &BD.child_faces[ChildIDX];
 	u16* indices = 0;
-#if    defined(USE_DX10) || defined(USE_DX11)
+#if    defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	indices = *m_Indices;
 #else    //    USE_DX10
 	CHK_DX(V->p_rm_Indices->Lock(0, V->dwPrimitives * 3, (void**)&indices, D3DLOCK_READONLY));
@@ -1429,7 +1471,7 @@ void CSkeletonX_ext::_FillVertices(const Fmatrix& view, CSkeletonWallmark& wm, c
 			VERIFY(!!(*Vertices4W));
 			_FillVerticesSoft4W(view, wm, normal, size, indices + iBase, *faces);
 		}
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 		break;
 	case RM_SINGLE:
 	case RM_SKINNING_1B: _FillVerticesHW1W(view, wm, normal, size, V, indices + iBase, *faces);
@@ -1538,7 +1580,7 @@ void CSkeletonX_ext::_EnumBoneVertices(SEnumVerticesCallback& C, Fvisual* V, u16
 	u16* indices = 0;
 	//.	R_CHK				(V->pIndices->Lock(iBase,iCount,		(void**)&indices,	D3DLOCK_READONLY));
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	VERIFY(*m_Indices);
 	indices = *m_Indices;
 #else	USE_DX10
@@ -1562,7 +1604,7 @@ void CSkeletonX_ext::_EnumBoneVertices(SEnumVerticesCallback& C, Fvisual* V, u16
 			VERIFY(!!(*Vertices4W));
 			TEnumBoneVertices(Vertices4W, indices + iBase, *faces, C);
 		}
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 		break;
 	case RM_SINGLE:
 	case RM_SKINNING_1B: TEnumBoneVertices((vertHW_1W*)vertices, indices + iBase, *faces, C);

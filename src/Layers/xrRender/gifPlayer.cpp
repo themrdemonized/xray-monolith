@@ -3,6 +3,11 @@
 #include "gifPlayer.h"
 #include "../../xrEngine/GIFResource.h"
 
+#if defined(USE_VK)
+#include "../xrRenderVK/vkTexture.h"
+#include "../xrRenderVK/vkLog.h"
+#endif
+
 
 
 CGIFAnimationPlayer::CGIFAnimationPlayer()
@@ -20,9 +25,15 @@ CGIFAnimationPlayer::~CGIFAnimationPlayer()
 {
     for (Frame& f : m_Frames)
     {
+#if defined(USE_VK)
+        //	A VkImage carries no refcount of its own; the registry holds it.
+        TexturesVK.Release(f.surface);
+        f.surface = nullptr;
+#else
         _RELEASE(f.surface);
 #if (defined(USE_DX10) || defined(USE_DX11))
         _RELEASE(f.srv);
+#endif
 #endif
     }
 }
@@ -72,7 +83,20 @@ bool CGIFAnimationPlayer::Load(const char* fname)
 
         f.delay = img.delay;
 
-#if (defined(USE_DX10) || defined(USE_DX11))
+#if defined(USE_VK)
+        //	R8G8B8A8_UNORM: CGIFResource decodes to RGBA and the DX10/11 arm
+        //	below declares that same DXGI format over the same bytes, so a gif
+        //	reads identically on both backends. One mip, no staging retained -
+        //	Create2D uploads and hands back the creation reference.
+        const void* mip0 = img.data;
+        texture = TexturesVK.Create2D(fname, width, height, VK_FORMAT_R8G8B8A8_UNORM, 1, &mip0);
+        if (VK_NULL_HANDLE == texture)
+        {
+            m_Frames.pop_back();
+            VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK textures: gif '%s' frame %u could not be created", fname, i);
+            return false;
+        }
+#elif (defined(USE_DX10) || defined(USE_DX11))
         subRes_10_11.pSysMem = img.data;
 
         const HRESULT result = HW.pDevice->CreateTexture2D(&desc_10_11, &subRes_10_11, &texture);

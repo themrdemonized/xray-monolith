@@ -95,8 +95,8 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 	}
 
 	// Uber-construct
-#if defined(USE_DX10) || defined(USE_DX11)
-#	ifdef USE_DX11
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
+#	if defined(USE_DX11) || defined(USE_VK)
 	if (bump && hq && RImplementation.o.dx11_enable_tessellation && C.TessMethod != 0)
 	{
 		char hs[256], ds[256]; // = "DX11\\tess", ds[256] = "DX11\\tess";
@@ -220,7 +220,7 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 	if (!DO_NOT_FINISH) C.r_End();
 }
 
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 void uber_shadow(CBlender_Compile& C, LPCSTR _vspec)
 {
 	// Uber-parse

@@ -635,7 +635,7 @@ void CModelPool::memory_stats(u32& vb_mem_video, u32& vb_mem_system, u32& ib_mem
 
 		if (vis_ptr == NULL)
 			continue;
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 		D3DINDEXBUFFER_DESC IB_desc;
 		D3DVERTEXBUFFER_DESC VB_desc;
 
@@ -659,6 +659,23 @@ void CModelPool::memory_stats(u32& vb_mem_video, u32& vb_mem_system, u32& ib_mem
 			VB_desc.Pool == D3DPOOL_SCRATCH)
 			vb_mem_system += IB_desc.Size;
 
+#elif defined(USE_VK)
+		//	The wrapper carries the byte size; there is no per-pool split on
+		//	Vulkan, so both counters get the same value the DX10 arm gives them.
+		//	m_fast is never created here, so the visual's own buffers are counted.
+		//	A software-skinned visual has no vertex buffer of its own: its
+		//	vertices live in the shared dynamic buffer.
+		if (vis_ptr->p_rm_Indices)
+		{
+			ib_mem_video += vis_ptr->p_rm_Indices->size;
+			ib_mem_system += vis_ptr->p_rm_Indices->size;
+		}
+
+		if (vis_ptr->p_rm_Vertices)
+		{
+			vb_mem_video += vis_ptr->p_rm_Vertices->size;
+			vb_mem_system += vis_ptr->p_rm_Vertices->size;
+		}
 #else
 		D3D_BUFFER_DESC IB_desc;
 		D3D_BUFFER_DESC VB_desc;

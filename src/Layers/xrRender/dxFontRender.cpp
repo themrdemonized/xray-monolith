@@ -30,9 +30,20 @@ void dxFontRender::OnRender(CGameFont& owner)
 	if (!(owner.uFlags & CGameFont::fsValid))
 	{
 		CTexture* T = RCache.get_ActiveTexture(0);
+#if defined(USE_VK)
+		//	A texture that has not finished loading reports no size; retry next frame
+		//	instead of caching a zero size (division below, permanent fsValid).
+		if (T && T->get_Width() && T->get_Height())
+		{
+			owner.vTS.set((int)T->get_Width(), (int)T->get_Height());
+			owner.fTCHeight = owner.fHeight / float(owner.vTS.y);
+			owner.uFlags |= CGameFont::fsValid;
+		}
+#else
 		owner.vTS.set((int)T->get_Width(), (int)T->get_Height());
 		owner.fTCHeight = owner.fHeight / float(owner.vTS.y);
 		owner.uFlags |= CGameFont::fsValid;
+#endif
 	}
 
 	for (u32 i = 0; i < owner.strings.size();)
@@ -106,7 +117,7 @@ void dxFontRender::OnRender(CGameFont& owner)
 					clr2 = color_rgba(_R, _G, _B, _A);
 				}
 
-#if defined(USE_DX10) || defined(USE_DX11)		//	Vertex shader will cancel a DX9 correction, so make fake offset
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)		//	Vertex shader will cancel a DX9 correction, so make fake offset
 				X -= 0.5f;
 				Y -= 0.5f;
 				Y2 -= 0.5f;
@@ -129,7 +140,7 @@ void dxFontRender::OnRender(CGameFont& owner)
 						//						tv			= ( l.y / owner.vTS.y ) + ( 0.5f / owner.vTS.y );
 						tu = (l.x / owner.vTS.x);
 						tv = (l.y / owner.vTS.y);
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 						//	Make half pixel offset for 1 to 1 mapping
 						tu += (0.5f / owner.vTS.x);
 						tv += (0.5f / owner.vTS.y);
