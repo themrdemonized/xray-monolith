@@ -55,6 +55,9 @@ static BOOL bException = FALSE;
 #endif // USE_BUG_TRAP
 
 #include <new.h> // for _set_new_mode
+#include <atomic>
+#include <shellapi.h> // CommandLineToArgvW
+#pragma comment(lib, "shell32.lib")
 #include <signal.h> // for signals
 
 #ifdef NO_BUG_TRAP //DEBUG
@@ -232,12 +235,79 @@ void xrDebug::gather_info(const char* expression, const char* description, const
 		if (shared_str_initialized)
 			xrLogger::FlushLog();
 
-		os_clipboard::copy_to_clipboard(assertion_info);
+		if (!unattended())
+			os_clipboard::copy_to_clipboard(assertion_info);
 	}
+}
+
+// Set by detect_unattended() at startup (re-run on each thread_spawn), read by the failure handlers of any thread.
+static std::atomic<bool> unattended_switch(false);
+
+bool xrDebug::unattended()
+{
+	return unattended_switch.load(std::memory_order_relaxed);
+}
+
+// Windows splits the arguments (quotes, backslashes); the first one is the program.
+static bool has_unattended_switch(LPCWSTR command_line)
+{
+	int count = 0;
+	LPWSTR* arguments = CommandLineToArgvW(command_line, &count);
+	if (!arguments)
+		return false;
+	bool found = false;
+	for (int i = 1; i < count && !found; ++i)
+		found = !_wcsicmp(arguments[i], L"-unattended");
+	LocalFree(arguments);
+	return found;
+}
+
+void xrDebug::detect_unattended()
+{
+	bool found = has_unattended_switch(GetCommandLineW());
+	// Once xrCore has read commandline.txt, Core.Params is the (lowercased) GetCommandLineA() text
+	// followed by the file's lines. Parse only those lines, in the ANSI code page the file was read
+	// in: the command line itself was parsed above, from its exact wide form.
+	const size_t command_line_length = xr_strlen(GetCommandLineA());
+	if (!found && Core.Params && xr_strlen(Core.Params) > command_line_length)
+	{
+		LPCSTR file_arguments = Core.Params + command_line_length;
+		const int size = MultiByteToWideChar(CP_ACP, 0, file_arguments, -1, nullptr, 0);
+		if (size > 0)
+		{
+			// a placeholder program name first: CommandLineToArgvW reads the first argument as one
+			std::wstring wide(L"x ");
+			wide.resize(2 + size);
+			MultiByteToWideChar(CP_ACP, 0, file_arguments, -1, &wide[2], size);
+			found = has_unattended_switch(wide.c_str());
+		}
+	}
+	if (found)
+		unattended_switch.store(true, std::memory_order_relaxed);
+}
+
+void xrDebug::unattended_exit(int exit_code)
+{
+	if (shared_str_initialized)
+	{
+		// The log thread may not have written the queue yet: in immediate mode this Msg writes
+		// every queued line and flushes the file on this thread.
+		xrLogger::SetImmediateMode(true);
+		Msg("! [unattended] exiting with code %d (0x%08X)", exit_code, (u32)exit_code);
+	}
+	TerminateProcess(GetCurrentProcess(), (UINT)exit_code);
+	ExitProcess((UINT)exit_code); // not reached; TerminateProcess doesn't return on success
 }
 
 void xrDebug::do_exit(const std::string& message)
 {
+	if (unattended())
+	{
+		if (shared_str_initialized)
+			Msg("! %s", message.c_str());
+		unattended_exit(UNATTENDED_EXIT_CHECK_OR_EXIT);
+	}
+
 	xrLogger::FlushLog();
 	MessageBox(NULL, message.c_str(), "Error", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
 	TerminateProcess(GetCurrentProcess(), 1);
@@ -276,6 +346,9 @@ void xrDebug::backend(const char* expression, const char* description, const cha
 
     if (IsDebuggerPresent())
         DebugBreak();
+
+	if (unattended())
+		unattended_exit(UNATTENDED_EXIT_FATAL_ERROR);
 
 	ShowCursor(true);
 	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);
@@ -819,7 +892,7 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 
     LogStackTrace(nullptr, true);
 
-	if (!IsDebuggerPresent())
+	if (!IsDebuggerPresent() && !xrDebug::unattended())
 	{
 		os_clipboard::copy_to_clipboard("stack trace:\r\n\r\n");
 	}
@@ -843,14 +916,16 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 
 		xr_strcat(error_message, sizeof(error_message), "\r\n");
 #ifdef DEBUG
-        if (!IsDebuggerPresent())
-            os_clipboard::update_clipboard(buffer);
+        if (!IsDebuggerPresent() && !xrDebug::unattended())
+            os_clipboard::update_clipboard(error_message);
 #endif //-DEBUG
 	}
 
 	if (pExceptionInfo->ExceptionRecord)
 	{
 		Msg("at address 0x%p", pExceptionInfo->ExceptionRecord->ExceptionAddress);
+		if (xrDebug::unattended())
+			Msg("! unhandled exception 0x%08X", (u32)pExceptionInfo->ExceptionRecord->ExceptionCode);
 	}
 	//return EXCEPTION_CONTINUE_EXECUTION;
 
@@ -862,6 +937,13 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
 
     if (IsDebuggerPresent())
         DebugBreak();
+
+	// Exit with the exception code, as Windows does for a crash, without the dialog below or
+	// Windows Error Reporting.
+	if (xrDebug::unattended())
+		xrDebug::unattended_exit(pExceptionInfo->ExceptionRecord
+			? (int)pExceptionInfo->ExceptionRecord->ExceptionCode
+			: xrDebug::UNATTENDED_EXIT_FATAL_ERROR);
 
 	ShowCursor(true);
 	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);
@@ -1183,6 +1265,8 @@ void debug_on_thread_spawn()
 
 void xrDebug::_initialize(const bool& dedicated)
 {
+	detect_unattended();
+
 	static bool is_dedicated = dedicated;
 
 	*g_bug_report_file = 0;
