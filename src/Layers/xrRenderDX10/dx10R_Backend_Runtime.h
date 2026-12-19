@@ -306,17 +306,37 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 	stat.verts += countV;
 	stat.polys += PC;
 
-	ApplyPrimitieTopology(Topology);
-
-	SRVSManager.Apply();
-	ApplyRTandZB();
-	ApplyVertexLayout();
-	StateManager.Apply();
+	{
+		PROF_EVENT("Instanced topology", PROF_CAT(Rendering));
+		ApplyPrimitieTopology(Topology);
+	}
+	{
+		PROF_EVENT("Instanced shader resources", PROF_CAT(Rendering));
+		SRVSManager.Apply();
+	}
+	{
+		PROF_EVENT("Instanced render targets", PROF_CAT(Rendering));
+		ApplyRTandZB();
+	}
+	{
+		PROF_EVENT("Instanced input layout", PROF_CAT(Rendering));
+		ApplyVertexLayout();
+	}
+	{
+		PROF_EVENT("Instanced render state", PROF_CAT(Rendering));
+		StateManager.Apply();
+	}
 	
 	// State manager may alter constants
-	constants.flush();
+	{
+		PROF_EVENT("Instanced constant flush", PROF_CAT(Rendering));
+		constants.flush();
+	}
 
-	HW.pContext->DrawIndexedInstanced(iIndexCount, instanceCount, startI, baseV, startInstanceLocation);
+	{
+		PROF_EVENT("DrawIndexedInstanced", PROF_CAT(Rendering));
+		HW.pContext->DrawIndexedInstanced(iIndexCount, instanceCount, startI, baseV, startInstanceLocation);
+	}
 
 	PGO(Msg("PGO:DIP:%dv/%df",countV,PC));
 }

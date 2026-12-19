@@ -3,5 +3,5 @@ reviews:
   auto_review:
     enabled: true
     base_branches:
+      - "^dev-legacy$"
       - "^dev$"
-      - "^dev-mt$"

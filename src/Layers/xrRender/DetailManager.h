@@ -94,7 +94,7 @@ public:
 	class VisibleSlotList
 	{
 		xr_vector<const SlotItemVec*> m_slots;
-		size_t m_total_items = 0;
+		u32 m_total_items = 0;
 
 	public:
 		// Slot lists must be finalized before insertion and remain unchanged until clear.
@@ -113,7 +113,7 @@ public:
 		}
 
 		bool empty() const { return m_slots.empty(); }
-		size_t total_items() const { return m_total_items; }
+		u32 total_items() const { return m_total_items; }
 		auto begin() const { return m_slots.begin(); }
 		auto end() const { return m_slots.end(); }
 	};
