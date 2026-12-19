@@ -1138,6 +1138,15 @@ bool CScriptStorage::object(LPCSTR identifier, int type)
             return true;
         }
         lua_pop(lua(), 1);
+
+        // the scan below can still match only a number key by its string form
+        const char c = identifier[0];
+        if (!(c >= '0' && c <= '9') && c != '-' && c != '+' && c != '.' && strncmp(identifier, "inf", 3) && strncmp(identifier, "nan", 3))
+        {
+            lua_pop(lua(), 1);
+            VERIFY(lua_gettop(lua()) == start - 1);
+            return false;
+        }
    	}    
 
     //Original behavior
