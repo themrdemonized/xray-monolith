@@ -447,8 +447,8 @@ jobs:
         cd ..
 
         cd release_mt
-        zip -r 'STALKER-Anomaly-modded-exes-MT-TEST_${{steps.datetime.outputs.today}}.zip' ./*
-        mv 'STALKER-Anomaly-modded-exes-MT-TEST_${{steps.datetime.outputs.today}}.zip' ../
+        zip -r 'STALKER-Anomaly-modded-exes-MT_${{steps.datetime.outputs.today}}.zip' ./*
+        mv 'STALKER-Anomaly-modded-exes-MT_${{steps.datetime.outputs.today}}.zip' ../
         cd ..
       env:
         RELEASE_NAME_FULL: "${{steps.datetime.outputs.today}}"
