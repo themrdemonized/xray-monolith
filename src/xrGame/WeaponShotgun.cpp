@@ -9,7 +9,7 @@
 #include "script_game_object.h"
 
 int g_shotgun_finish_shell_on_cancel = 0;
-float shotgun_reload_interrupt_threshold = 0.f;
+float g_shotgun_reload_interrupt_threshold = 0.f;
 
 CWeaponShotgun::CWeaponShotgun()
 {
@@ -108,7 +108,7 @@ bool CWeaponShotgun::Action(u16 cmd, u32 flags)
 			if (m_sub_state == eSubstateReloadBegin || m_sub_state == eSubstateReloadInProcess)
 			{
 				const bool creditCartridge = m_sub_state == eSubstateReloadInProcess &&
-					HasHudMotionReached(eReload, shotgun_reload_interrupt_threshold);
+					HasHudMotionReached(eReload, g_shotgun_reload_interrupt_threshold);
 				m_sub_state = eSubstateReloadEnd;
 				if (creditCartridge)
 					AddCartridge(1);

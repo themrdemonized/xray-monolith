@@ -10,7 +10,7 @@
 
 #include "HudItem.h"
 
-extern float shotgun_reload_interrupt_threshold;
+extern float g_shotgun_reload_interrupt_threshold;
 
 CWeaponAutomaticShotgun::CWeaponAutomaticShotgun()
 {
@@ -108,7 +108,7 @@ bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
 			if (m_sub_state == eSubstateReloadBegin || m_sub_state == eSubstateReloadInProcess)
 			{
 				const bool creditCartridge = m_sub_state == eSubstateReloadInProcess &&
-					HasHudMotionReached(eReload, shotgun_reload_interrupt_threshold);
+					HasHudMotionReached(eReload, g_shotgun_reload_interrupt_threshold);
 				m_sub_state = eSubstateReloadEnd;
 				if (creditCartridge)
 					AddCartridge(1);
