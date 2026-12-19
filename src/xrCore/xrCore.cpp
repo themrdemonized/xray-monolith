@@ -127,6 +127,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 			Params = xr_strdup(temp);
 		}
 		cmdlineTxt.close();
+		Debug.detect_unattended(); // -unattended may be in commandline.txt
 
 		xrParams::LoadParams();
 	}
