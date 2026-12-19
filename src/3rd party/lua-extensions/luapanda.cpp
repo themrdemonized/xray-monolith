@@ -27,6 +27,10 @@ static int stop_stack_depth = 0;
 // a step over / step out continues after the stepped thread's bottom function returned (any
 // thread's next line stops it).
 static lua_State* stop_thread = nullptr;
+// The line the game last stopped on. Step over doesn't stop on it again in the same frame: LuaJIT
+// reports the line of a call again after a Lua callee or a metamethod returns to it (its line hook
+// compares the PC with a saved PC that the callee changed), which is not a new line.
+static int stop_line = 0;
 static char hookLog[1024] = { 0 };
 const char* debug_file_path;             //debugger的文件路径
 int debug_file_path_len;
@@ -409,6 +413,7 @@ static int lua_stack_has_level(lua_State* L, int level) {
 static void record_stop(lua_State* L) {
     stop_stack_depth = lua_stack_depth(L);
     stop_thread = L;
+    stop_line = ar_current_line;
 }
 
 // Does the caller of the running function (stack level 1) belong to a file with breakpoints?
@@ -674,6 +679,7 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
             int record_cur_run_state = cur_run_state;
             int record_stop_stack_depth = stop_stack_depth;
             lua_State* record_stop_thread = stop_thread;
+            int record_stop_line = stop_line;
             record_stop(L);
             sync_runstate_toLua(L, HIT_BREAKPOINT);
             bp_twice_check_res = 1;
@@ -689,6 +695,7 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
                     is_hit = 0;
                     stop_stack_depth = record_stop_stack_depth;
                     stop_thread = record_stop_thread;
+                    stop_line = record_stop_line;
                     sync_runstate_toLua(L, record_cur_run_state);
                 }
             }
@@ -698,7 +705,8 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
 }
 
 //单步处理
-// Step over stops at the next line at the stop's stack depth or above, step out at the next line
+// Step over stops at the next line at the stop's stack depth or above (not the stopped line again
+// in the stopped frame: stop_line), step out at the next line
 // above it (stop_stack_depth), step in at the next line anywhere. A depth, not a CALL/RETURN
 // counter: LuaJIT reports no return for a frame that ends in a tail call. Step over / step out
 // only look at the thread they started in: lines of other coroutines (one the stepped code
@@ -723,6 +731,11 @@ void step_process(lua_State* L, lua_Debug* ar) {
     if (cur_run_state == STEPOVER) {
         // depth <= stop_stack_depth: there is no frame at level stop_stack_depth
         if (stop_thread == nullptr || !lua_stack_has_level(L, stop_stack_depth)) {
+            // still the stopped line at the stop's depth (a frame at level stop_stack_depth - 1)
+            if (stop_thread != nullptr && ar->currentline == stop_line
+                && lua_stack_has_level(L, stop_stack_depth - 1)) {
+                return;
+            }
             record_stop(L);
             sync_runstate_toLua(L, STEPOVER_STOP);
             call_lua_function(L, "SendMsgWithStack", 0, "stopOnStep");
