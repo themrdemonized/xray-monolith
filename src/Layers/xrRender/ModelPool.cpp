@@ -322,6 +322,7 @@ void CModelPool::DeleteInternal(dxRender_Visual* & V, BOOL bDiscard)
 		{
 			// Registry entry found - move it to pool and reset changed shader/texture if necessary
 			xr_vector<IRenderVisual*>* children = V->get_children();
+			V->SetHudShaders(V->hud_def);
 			if (children)
 				for (auto* child : *children)
                 {

@@ -89,6 +89,7 @@
 #include "xrEngine\x_ray.h"
 #include "ui/UIHudStatesWnd.h"
 #include "script_attachment_manager.h"
+#include "../xrEngine/shader_bus.h"
 
 #ifdef STATIONARYMGUN_NEW
 #include "WeaponStatMgun.h"
@@ -2193,6 +2194,7 @@ void CActor::RenderCamAttached()
 			::Render->set_HUD(TRUE);
 			::Render->set_CamAttached(TRUE);
 			::Render->set_Object(this);
+			::Render->set_BusTag(ShaderBus::hud_cam);
 
 			for (auto& pair : m_script_attachments)
 			{
@@ -2693,18 +2695,12 @@ void CActor::UpdateArtefactsOnBeltAndOutfit()
 {
 	static float update_time = 0;
 
-	float f_update_time = 0;
-
+	update_time += conditions().fdelta_time();
 	if (update_time < ARTEFACTS_UPDATE_TIME)
-	{
-		update_time += conditions().fdelta_time();
 		return;
-	}
-	else
-	{
-		f_update_time = update_time;
-		update_time = 0.0f;
-	}
+
+	const float f_update_time = update_time;
+	update_time = 0.0f;
 
 	for (TIItemContainer::iterator it = inventory().m_belt.begin();
 	     inventory().m_belt.end() != it; ++it)

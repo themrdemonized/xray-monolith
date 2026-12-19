@@ -111,6 +111,10 @@ CObjectFactory* get_object_factory()
     return g_object_factory;
 }
 
+#include "inventory_item_object.h"
+#include "Flashlight.h"
+#include "grenadelauncher.h"
+
 #pragma optimize("s",on)
 void CObjectFactory::script_register(lua_State* L)
 {
@@ -122,7 +126,14 @@ void CObjectFactory::script_register(lua_State* L)
         .def("register", (void (CObjectFactory::*)(LPCSTR, LPCSTR, LPCSTR))(&CObjectFactory::register_script_class))
         .def("script_clsid", (int (CObjectFactory::*)(LPCSTR)) &CObjectFactory::script_clsid),
 
-        def("get_object_factory", &get_object_factory)
+        def("get_object_factory", &get_object_factory),
+
+         class_<CInventoryItemObject, CGameObject>("CInventoryItemObject")
+             .def(constructor<>()),
+         class_<CFlashlight, CGameObject>("CFlashlight")
+             .def(constructor<>()),
+         class_<CGrenadeLauncher, CGameObject>("CGrenadeLauncher")
+             .def(constructor<>())
 	];
 }
 

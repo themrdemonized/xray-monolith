@@ -1451,7 +1451,7 @@ bool CWeapon::NeedBlendAnm()
 	if (IsZoomed() && psDeviceFlags2.test(rsAimSway))
 		return true;
 
-	if (psDeviceFlags2.test(rsBlendMoveAnims))
+	if (blend_move_anims_enabled())
 		return true;
 	
 	return inherited::NeedBlendAnm();
@@ -2307,6 +2307,15 @@ void CWeapon::OnZoomIn()
 	}
 
 	g_player_hud->updateMovementLayerState();
+}
+
+void CWeapon::SetScopeAliveDetector(LPCSTR s)
+{
+	m_zoom_params.m_sUseBinocularVision = s;
+	xr_delete(m_zoom_params.m_pVision);
+
+	if (m_zoom_params.m_sUseBinocularVision.size())
+		m_zoom_params.m_pVision = xr_new<CUIBinocularsVision>(m_zoom_params.m_sUseBinocularVision);
 }
 
 void CWeapon::OnZoomOut()
@@ -3477,7 +3486,7 @@ void CWeapon::render_hud_mode()
 
 bool CWeapon::MovingAnimAllowedNow()
 {
-	return !IsZoomed() && !psDeviceFlags2.test(rsBlendMoveAnims);
+	return !IsZoomed() && !blend_move_anims_enabled();
 }
 
 bool CWeapon::IsHudModeNow()

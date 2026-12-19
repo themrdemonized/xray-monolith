@@ -61,12 +61,13 @@ class ECORE_API R_bus_object
 	ShaderBus::lane* lanes[ShaderBus::max_object_lanes];
 	u32 count;
 	bool object_applied;
+	IRenderable* drawn;
 
 	void write_object(IRenderable* O);
 	void write_defaults();
 
 public:
-	R_bus_object() { unmap(); }
+	R_bus_object() : drawn(nullptr) { unmap(); }
 	void unmap()
 	{
 		count = 0;
@@ -74,7 +75,9 @@ public:
 	}
 	// writes the lane's value and keeps the constant for the draws of this table
 	void map(R_constant* C, ShaderBus::lane* l);
-	ICF void apply(IRenderable* O) { if (count) write_object(O); }
+	ICF void apply(IRenderable* O) { drawn = O; if (count) write_object(O); }
+	// the object of the draw in flight, for draws that read its values themselves
+	IRenderable* object() const { return drawn; }
 	ICF void apply_static() { if (count) write_defaults(); }
 };
 
@@ -87,13 +90,13 @@ public:
 	enum MaxTextures
 	{
 		//	Actually these values are 128
-		mtMaxPixelShaderTextures = 16,
+		mtMaxPixelShaderTextures = 128,
 		mtMaxVertexShaderTextures = 4,
 		mtMaxGeometryShaderTextures = 16,
 #	ifdef USE_DX11
 		mtMaxHullShaderTextures = 16,
 		mtMaxDomainShaderTextures = 16,
-		mtMaxComputeShaderTextures = 16,
+		mtMaxComputeShaderTextures = 128,
 #	endif
 	};
 
@@ -206,6 +209,7 @@ private:
 
 	// Lists-expanded
 	CTexture* textures_ps [mtMaxPixelShaderTextures]; // stages
+	u32 textures_ps_used; // pixel stages from here up are empty
 	//CTexture*						textures_vs	[5	];	// dmap + 4 vs
 	CTexture* textures_vs [mtMaxVertexShaderTextures]; // 4 vs
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -214,6 +218,7 @@ private:
 	CTexture* textures_hs [mtMaxHullShaderTextures]; // 4 vs
 	CTexture* textures_ds [mtMaxDomainShaderTextures]; // 4 vs
 	CTexture* textures_cs [mtMaxComputeShaderTextures]; // 4 vs
+	u32 textures_cs_used; // compute stages from here up are empty
 #	endif
 #endif	//	USE_DX10
 #ifdef _EDITOR
@@ -299,6 +304,14 @@ public:
 
 	void set_Textures(STextureList* T);
 	IC void set_Textures(ref_texture_list& T) { set_Textures(&*T); }
+#if defined(USE_DX10) || defined(USE_DX11)
+	// drops a texture from every stage it is bound to before a copy writes it
+	void unbind_texture(CTexture* t);
+#endif
+#ifdef USE_DX11
+	// unbinds every compute shader view through the cache
+	void clear_cs_resources();
+#endif
 
 #ifdef _EDITOR
 	IC	void						set_Matrices		(SMatrixList* M);
@@ -445,6 +458,7 @@ public:
 
 #ifdef USE_DX11
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
+	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
 #endif
 
 	// Device create / destroy / frame signaling
