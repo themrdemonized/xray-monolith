@@ -222,9 +222,10 @@ void CRender::begin_smap_pass(u32 cascade_ind, bool translucent_shadows)
 	}
 	else
 	{
-		Target->rt_smap_depth->set_slice_write(cmd_list.context_id, cascade_ind);
-		ID3DDepthStencilView* const zb = Target->rt_smap_depth->get_ZB(cmd_list.context_id);
-		cmd_list.set_pass_targets(Target->rt_smap_surf, nullptr, nullptr, Target->rt_smap_depth);
+		ref_rt shadow_rt = o.ssfx_core ? Target->rt_sun_smap_depth[cascade_ind] : Target->rt_smap_depth;
+		shadow_rt->set_slice_write(cmd_list.context_id, o.ssfx_core ? 0 : cascade_ind);
+		ID3DDepthStencilView* const zb = shadow_rt->get_ZB(cmd_list.context_id);
+		cmd_list.set_pass_targets(Target->rt_smap_surf, nullptr, nullptr, shadow_rt);
 		cmd_list.ClearZB(zb, 1.0f);
 		cmd_list.set_Stencil(FALSE);
 	}
@@ -243,6 +244,21 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 	xr_vector<Fplane> cull_planes;
 	Fvector3& cull_COP = cascade.cull_COP;
 	Fmatrix& cull_xform = cascade.cull_xform;
+	float smapsize = float(o.smapsize);
+#if RENDER == R_R4
+	if (o.ssfx_core)
+		smapsize = float(Target->rt_sun_smap_depth[cascade_ind]->dwWidth);
+#endif
+	const float view_dim = smapsize;
+	Fmatrix m_viewport = {
+		view_dim / 2.f, 0.f, 0.f, 0.f,
+		0.f, -view_dim / 2.f, 0.f, 0.f,
+		0.f, 0.f, 1.f, 0.f,
+		view_dim / 2.f, view_dim / 2.f, 0.f, 1.f
+	};
+	Fmatrix m_viewport_inv;
+	m_viewport_inv.invert(m_viewport);
+
 
 	{
 		PROF_EVENT("Render Cascade: Prepass", PROF_CAT(Rendering));
@@ -359,10 +375,10 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 										floorf(cam_proj.z / align_aim_step_coef) + align_aim_step_coef / 2);
 				cam_proj.mul(align_aim_step_coef);
 				Fvector cam_pixel = wform(cull_xform, cam_proj);
-				cam_pixel = wform(frame.m_viewport, cam_pixel);
+				cam_pixel = wform(m_viewport, cam_pixel);
 				Fvector shift_proj = lightXZshift;
 				cull_xform.transform_dir(shift_proj);
-				frame.m_viewport.transform_dir(shift_proj);
+				m_viewport.transform_dir(shift_proj);
 
 				const float align_granularity = 4.f;
 				shift_proj.x = shift_proj.x > 0 ? align_granularity : -align_granularity;
@@ -377,7 +393,7 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 
 				cam_pixel.sub(shift_proj);
 
-				frame.m_viewport_inv.transform_dir(cam_pixel);
+				m_viewport_inv.transform_dir(cam_pixel);
 				cull_xform_inv.transform_dir(cam_pixel);
 				Fvector diff = cam_pixel;
 				static float sign_test = -1.f;
@@ -389,7 +405,7 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 
 			cascade.xform = cull_xform;
 
-			s32 limit = o.smapsize - 1;
+			s32 limit = s32(smapsize) - 1;
 			fuckingsun->X.D[cascade_ind].minX = 0;
 			fuckingsun->X.D[cascade_ind].maxX = limit;
 			fuckingsun->X.D[cascade_ind].minY = 0;
@@ -408,6 +424,21 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	PROF_EVENT("Render Cascade", PROF_CAT(Rendering));
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
+#if RENDER == R_R4
+	if (o.ssfx_core)
+	{
+		const bool update_shadow = m_sun_frame[cascade_ind] == 0 || Device.dwFrame > m_sun_frame[cascade_ind];
+		if (update_shadow)
+		{
+			m_sun_frame[cascade_ind] = Device.dwFrame + u32(ps_ssfx_sun_delay[cascade_ind]);
+			m_sun_savematrix[cascade_ind] = m_sun_cascades[cascade_ind].cull_xform;
+		}
+		fuckingsun->X.D[cascade_ind].combine = m_sun_savematrix[cascade_ind];
+		if (!update_shadow)
+			return; // Accumulation still runs and releases this graph context.
+	}
+#endif
+
 
     // Finalize & Cleanup
     {

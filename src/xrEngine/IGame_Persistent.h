@@ -88,6 +88,7 @@ public:
 	void GrassBendersSet(u8 idx, u16 id, Fvector position, Fvector3 dir, float fade, float speed, float str, float radius, GrassBenders_Anim anim, bool resetTime);
 	float GrassBenderToValue(float& current, float go_to, float intensity, bool use_easing);
 
+    u32 ssfx_rain;
 	CPerlinNoise1D* PerlinNoise1D;
 
 	struct grass_data
@@ -107,7 +108,7 @@ public:
 		Fvector4 prev_pos[16];
 		Fvector4 prev_dir[16];
 	} grass_shader_data;
-
+ 
 public:
 	void destroy_particles(bool all_particles);
 

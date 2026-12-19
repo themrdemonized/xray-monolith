@@ -332,8 +332,28 @@ void mt_FreezeThread(void *ptr) {
 	}
 }
 
+void CRenderDevice::SetStreamlineMarker(sl::PCLMarker marker)
+{
+#if defined(STATIC_RENDERER_R4)
+	if (PCL_currentFrame)
+		slPCLSetMarker(marker, *PCL_currentFrame);
+#else
+	(void)marker;
+#endif
+}
+
 void CRenderDevice::on_idle()
 {
+#if defined(STATIC_RENDERER_R4)
+    if (slGetNewFrameToken(PCL_currentFrame) != sl::Result::eOk)
+        PCL_currentFrame = nullptr;
+
+    if (Device.slDoPCL)
+    {
+        SetStreamlineMarker(sl::PCLMarker::ePCLatencyPing);
+        Device.slDoPCL = false;
+    }
+#endif
 
 	FreezeTimer.Start();
 
@@ -519,6 +539,11 @@ void CRenderDevice::on_idle()
 	Device.LuaGCDone = false;
 	Device.LuaGCCount = 0;
 
+#if defined(STATIC_RENDERER_R4)
+    if (PCL_currentFrame)
+        slReflexSleep(*PCL_currentFrame);
+#endif
+
 	secondary_tasks.run(&XRay::Engine::GameThread);
 	
 	if (record)
@@ -551,6 +576,8 @@ void CRenderDevice::on_idle()
 		frame_record.cap[1] = CPU::QPC();
 
 #ifndef DEDICATED_SERVER
+    SetStreamlineMarker(sl::PCLMarker::eRenderSubmitStart);
+
 	Statistic->RenderTOTAL_Real.FrameStart();
 	Statistic->RenderTOTAL_Real.Begin();
 
@@ -572,7 +599,9 @@ void CRenderDevice::on_idle()
 	Statistic->RenderTOTAL_Real.End();
 	Statistic->RenderTOTAL_Real.FrameEnd();
 	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
-#endif 
+
+    SetStreamlineMarker(sl::PCLMarker::eRenderSubmitEnd);
+#endif
 	Device.isRendering = false;
 
 	calculate_bones_tasks.wait();
@@ -635,6 +664,19 @@ void CRenderDevice::message_loop()
 		if (PeekMessage(&msg, NULL, 0U, 0U, PM_REMOVE))
 		{
 			TranslateMessage(&msg);
+
+#if defined(STATIC_RENDERER_R4)
+            if (Device.PCL_currentFrame)
+            {
+                sl::ReflexState state{};
+                if (SL_SUCCEEDED(res, slReflexGetState(state)))
+                {
+                    if (state.statsWindowMessage == msg.message)
+                        Device.slDoPCL = true;
+                }
+            }
+#endif
+
 			DispatchMessage(&msg);
 			continue;
 		}

@@ -2,6 +2,8 @@
 
 void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase)
 {
+	ref_rt shadow_rt = RImplementation.o.ssfx_core && sub_phase < light::DirectionalDataCount
+		? rt_sun_smap_depth[sub_phase] : rt_smap_depth;
 	if (sub_phase == SE_SUN_RAIN_SMAP)
 	{
 		// Rain records through its own context but retains the legacy single-slice shadow map.
@@ -12,7 +14,7 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 	//	TODO: DX10: Check thst we will never need old SMap implementation
 	// Targets
 	if (RImplementation.o.HW_smap)
-		cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
+		cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, shadow_rt);
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");
@@ -35,7 +37,7 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 	//	CHK_DX							(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xFFFFFFFF, 1.0f, 0L));
 	//}
 
-	cmd_list.ClearZB(rt_smap_depth->get_ZB(cmd_list.context_id), 1.0f);
+	cmd_list.ClearZB(shadow_rt->get_ZB(cmd_list.context_id), 1.0f);
 
 	//	Prepare viewport for shadow map rendering
 	if (sub_phase == SE_SUN_RAIN_SMAP)
