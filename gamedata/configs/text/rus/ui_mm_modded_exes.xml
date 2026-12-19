@@ -742,6 +742,13 @@
 		<text>Выносливость будет уменьшаться линейно в зависимости от текущего веса, а не по пороговому значению</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel">
+		<text>Завершать зарядку текущего патрона дробовика (g_shotgun_finish_shell_on_cancel)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel_desc">
+		<text>При отмене поштучной перезарядки дробовика кнопкой огня сначала завершить зарядку текущего патрона и проиграть анимацию закрытия оружия, затем разрешить выстрел.\n \nПо умолчанию: выкл.</text>
+	</string>
+
 	<string id="ui_mm_modded_exes_gameplay_gameplay_general_first_person_death">
 		<text>Камера смерти от первого лица (first_person_death)</text>
 	</string>
@@ -1509,7 +1516,7 @@
 		<text>Количество кадров между проверками старых неиспользуемых текстур при включённой выгрузке. По умолчанию: 600.</text>
 	</string>
 	<string id="ui_mm_modded_exes_visual_graphics_r2_lights_details">
-		<text>Локальное освещение травы и мелких объектов (r2_lights_details)</text>
+		<text>Тени травы от локальных источников света (r2_lights_details)</text>
 	</string>
 	<string id="ui_mm_modded_exes_visual_particles_r_particles_real_dt">
 		<text>Обновление частиц по реальному времени (r_particles_real_dt)</text>
