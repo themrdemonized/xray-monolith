@@ -145,6 +145,19 @@ void CRender::discard_calculations()
 
 void CRender::Calculate()
 {
+#if RENDER == R_R3 || RENDER == R_R4
+	CDSGraphManager::bus_live_bits = ShaderBus::mask_live_bits(&CDSGraphManager::bus_layer_bits, &CDSGraphManager::bus_hidden_bits, &CDSGraphManager::bus_forward_bits);
+	// tagged world items keep their queue 0 packets for the mask pass after the scene
+	GMBase.bus_mask_on = CDSGraphManager::bus_live_bits && Target->rt_bus_mask && !Device.m_SecondViewport.IsSVPFrame();
+	if (!GMBase.bus_mask_on || !Target->rt_bus_mask_layer)
+		CDSGraphManager::bus_layer_bits = 0;
+	if (!GMBase.bus_mask_on || !Target->rt_bus_cover_mask)
+	{
+		CDSGraphManager::bus_hidden_bits = 0;
+		CDSGraphManager::bus_forward_bits = 0;
+	}
+#endif
+
 	VERIFY(!m_sun_pending);
 	m_sun_pending = false;
 #if RENDER == R_R4

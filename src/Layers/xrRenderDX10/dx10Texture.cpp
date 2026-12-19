@@ -87,6 +87,29 @@ u32 calc_texture_size(int lod, u32 mip_cnt, u32 orig_size)
 	return iFloor(res);
 }
 
+#ifdef USE_DX11
+// D3DX converts A8R8G8B8 texel by texel; as A8B8G8R8 it copies the same data to the same R8G8B8A8 texture
+static u32* dds_swap_red_blue(const void* file, u32 size)
+{
+	const u32 header = 32; // "DDS " + DDS_HEADER, in dwords
+	const u32* src = (const u32*)file;
+	if (size < header * sizeof(u32) || src[0] != MAKEFOURCC('D', 'D', 'S', ' '))
+		return nullptr;
+	// ddspf: flags RGB | ALPHAPIXELS, bit count, R/G/B/A masks
+	if (src[20] != 0x41 || src[22] != 32 || src[23] != 0x00ff0000 || src[24] != 0x0000ff00 || src[25] != 0x000000ff || src[26] != 0xff000000)
+		return nullptr;
+
+	const u32 count = size / sizeof(u32);
+	u32* dst = xr_alloc<u32>(count + 1);
+	CopyMemory(dst, src, header * sizeof(u32));
+	std::swap(dst[23], dst[25]);
+	for (u32 i = header; i < count; ++i)
+		dst[i] = (src[i] & 0xff00ff00) | ((src[i] >> 16) & 0xff) | ((src[i] & 0xff) << 16);
+	CopyMemory(dst + count, src + count, size % sizeof(u32));
+	return dst;
+}
+#endif
+
 const float _BUMPHEIGH = 8.f;
 //////////////////////////////////////////////////////////////////////
 // Utility pack
@@ -446,14 +469,16 @@ _DDS:
 			LoadInfo.pSrcInfo = &IMG;
 
 #ifdef USE_DX11
+			u32* swapped = dds_swap_red_blue(S->pointer(), S->length());
 			R_CHK(D3DX11CreateTextureFromMemory(
 				HW.pDevice,
-				S->pointer(),S->length(),
+				swapped ? swapped : S->pointer(),S->length(),
 				&LoadInfo,
 				0,
 				&pTexture2D,
 				0
 			));
+			xr_free(swapped);
 #else
 			R_CHK(D3DX10CreateTextureFromMemory(
 				HW.pDevice,
@@ -527,14 +552,16 @@ _DDS:
 
          HRESULT textureLoadResult;
 #ifdef USE_DX11
+			u32* swapped = dds_swap_red_blue(S->pointer(), S->length());
             textureLoadResult = D3DX11CreateTextureFromMemory
 								(
-									HW.pDevice,S->pointer(),S->length(),
+									HW.pDevice,swapped ? swapped : S->pointer(),S->length(),
 									&LoadInfo,
 									0,
 									&pTexture2D,
 									0
 								);
+			xr_free(swapped);
 #else
             textureLoadResult = D3DX10CreateTextureFromMemory
 								(

@@ -92,6 +92,7 @@ private:
 	xrS_entities entities;
 	xr_multiset<svs_respawn> q_respawn;
 	xr_vector<u16> conn_spawned_ids;
+	xr_vector<u16> get_entity_ids_in_spawn_order();
 	cheaters_t m_cheaters;
 
 	file_transfer::server_site* m_file_transfers;
@@ -182,6 +183,11 @@ public:
 	IC void FreeID(u16 ID, u32 time)
 	{
 		return (m_tID_Generator.vfFreeID(ID, time));
+	}
+
+	IC u32 free_id_count() const
+	{
+		return (m_tID_Generator.free_count());
 	}
 
 	void Perform_connect_spawn(CSE_Abstract* E, xrClientData* to, NET_Packet& P);

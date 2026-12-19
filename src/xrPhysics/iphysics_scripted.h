@@ -22,6 +22,8 @@ class iphysics_scripted
 public:
 	virtual void set(iphysics_game_scripted* g) =0;
 	virtual iphysics_game_scripted* get() =0;
+	// Hands the wrapper to the caller instead of deleting it with this object.
+	virtual iphysics_game_scripted* release() =0;
 
 	virtual ~iphysics_scripted()
 	{
@@ -48,19 +50,21 @@ class cphysics_game_scripted :
 	public iphysics_game_scripted,
 	private xray::noncopyable
 {
-	T& impl;
+	T* impl;
 public:
-	cphysics_game_scripted(T* im): impl(*im)
+	cphysics_game_scripted(T* im): impl(im)
 	{
 	}
 
 	virtual ~cphysics_game_scripted()
 	{
 	};
-	virtual iphysics_scripted& iphysics_impl() { return impl.get_scripted(); }
+	virtual iphysics_scripted& iphysics_impl() { return impl->get_scripted(); }
+	// A Lua handle survives its object's rebuild: the wrapper moves to the replacement.
+	void rebind(T* im) { impl = im; }
 protected:
-	virtual T& physics_impl() { return impl; }
-	virtual const T& physics_impl() const { return impl; }
+	virtual T& physics_impl() { return *impl; }
+	virtual const T& physics_impl() const { return *impl; }
 public:
 	typedef T type_impl;
 };

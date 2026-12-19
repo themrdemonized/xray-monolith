@@ -6,7 +6,7 @@
 
 void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 {
-	PROF_EVENT("CRenderTarget::accum_spot");
+	PROF_EVENT("CRenderTarget::accum_spot", PROF_CAT(Rendering));
 	phase_accumulator(cmd_list);
 	RImplementation.stats.l_visible ++;
 
@@ -393,7 +393,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 	}
 
 	//if (L->flags.type != IRender_Light::SPOT) return;
-	PROF_EVENT("CRenderTarget::accum_volumetric");
+	PROF_EVENT("CRenderTarget::accum_volumetric", PROF_CAT(Rendering));
 	
 	if (!RImplementation.o.ssfx_volumetric)
 	{

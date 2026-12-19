@@ -16,6 +16,7 @@
 #include "object_factory.h"
 #include "alife_object_registry.h"
 #include "../xrEngine/xr_ioconsole.h"
+#include "specific_character.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
@@ -27,7 +28,7 @@ extern void destroy_lua_wpn_params();
 
 void restart_all()
 {
-	PROF_EVENT("restart_all");
+	PROF_EVENT("restart_all", PROF_CAT(Scene));
 	if (Core.ParamsData.test(ECoreParams::keep_lua))
 		return;
 
@@ -46,7 +47,7 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 	CALifeInteractionManager(server, alife_section),
 	CALifeSimulatorBase(server, alife_section)
 {
-	PROF_EVENT("CALifeSimulator::CALifeSimulator");
+	PROF_EVENT("CALifeSimulator::CALifeSimulator", PROF_CAT(AI));
 	restart_all();
 
 	ai().set_alife(this);
@@ -77,6 +78,9 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 	functor();
 
 	load(p.m_game_or_spawn, !xr_strcmp(p.m_new_or_load, "load") ? false : true, !xr_strcmp(p.m_new_or_load, "new"));
+
+	// load all specific characters (and run their script hooks) here, not on the first random NPC spawn in game
+	CSpecificCharacter::PreloadAll();
 }
 
 CALifeSimulator::~CALifeSimulator()

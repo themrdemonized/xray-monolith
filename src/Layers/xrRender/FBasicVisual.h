@@ -69,6 +69,7 @@ public:
 	ref_shader shader; // pipe state, shared
 	s32 skinning;
     bool hud;
+	bool hud_def; // hud state at load, restored when the instance returns to the pool
 
 	virtual void Render(CBackend& cmd_list, float LOD, u32 phase)
 	{
@@ -91,6 +92,7 @@ public:
 
 	virtual void SetShaderTexture(LPCSTR shader, LPCSTR texture);
 	virtual void ResetShaderTexture();
+	virtual void SetHudShaders(bool hud);
 
 	virtual vis_data& _BCL getVisData() { return vis; }
 	virtual u32 getType() { return Type; }

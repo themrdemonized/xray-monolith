@@ -761,6 +761,7 @@
     </ClInclude>
     <ClInclude Include="..\xrRender\gifPlayer.h">
       <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\CHudInitializer.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -1241,6 +1242,9 @@
     <ClCompile Include="..\xrRender\dxRenderDeviceRender.cpp">
       <Filter>Interfase implementations\RenderDeviceRender</Filter>
     </ClCompile>
+    <ClCompile Include="..\xrRender\dxRenderDeviceRender_bus.cpp">
+      <Filter>Interfase implementations\RenderDeviceRender</Filter>
+    </ClCompile>
     <ClCompile Include="..\xrRender\dxConsoleRender.cpp">
       <Filter>Interfase implementations\ConsoleRender</Filter>
     </ClCompile>
@@ -1377,6 +1381,9 @@
       <Filter>Core_Target</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\rendertarget_phase_smaa.cpp">
+      <Filter>Core_Target</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRender\rendertarget_phase_bus.cpp">
       <Filter>Core_Target</Filter>
     </ClCompile>
     <ClCompile Include="blender_smaa.cpp">

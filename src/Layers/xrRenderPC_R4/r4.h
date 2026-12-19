@@ -460,6 +460,8 @@ public:
 	virtual void rmFar(CBackend& cmd_list);
 	virtual void rmNormal(CBackend& cmd_list);
 	void RenderToTarget(RRT target) override;
+	u32 ScopeBegin(LPCWSTR name) override;
+	void ScopeEnd(u32 scope) override;
 	// Constructor/destructor/loader
 	CRender();
 	virtual ~CRender();

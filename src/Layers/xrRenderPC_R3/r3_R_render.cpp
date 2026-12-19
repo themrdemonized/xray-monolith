@@ -93,6 +93,7 @@ void CRender::Render()
 
 	wait_main_calculation();
 	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	Target->phase_bus(ShaderBus::stage_frame);
 
 	Target->phase_scene_prepare();
 
@@ -109,7 +110,9 @@ void CRender::Render()
 		// level, SPLIT
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_render_static(0);
-		GMBase.r_dsgraph_render_dynamic(0);
+		if (GMBase.bus_mask_runs())
+			GMBase.r_dsgraph_bus_keep_xforms();
+		GMBase.r_dsgraph_render_dynamic(0, !GMBase.bus_mask_runs());
 		Target->disable_aniso();
 	}
 
@@ -134,6 +137,7 @@ void CRender::Render()
 		GMBase.r_dsgraph_render_lods(true, true);
 		if (Details) Details->Render(cmd_list, GMBase.get_phase());
 		Target->phase_scene_end();
+		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_render_bus_mask();
 	}
 
 	// Wall marks
@@ -158,6 +162,8 @@ void CRender::Render()
 		PIX_EVENT(DEFER_RAIN);
 		sync_rain();
 	}
+
+	Target->phase_bus(ShaderBus::stage_gbuffer);
 
 	// Directional light - fucking sun
 	if (m_sun_pending)
@@ -203,6 +209,8 @@ void CRender::Render()
 
 	// Postprocess
 	{
+		Target->phase_bus(ShaderBus::stage_lighting);
+
 		PIX_EVENT(DEFER_LIGHT_COMBINE);
 		Target->phase_combine();
 	}
@@ -302,9 +310,11 @@ void CRender::render_forward()
 		//	Igor: we don't want to render old lods on next frame.
 		GMBase.r_dsgraph_render_static(1); // normal level, secondary priority
 		CParticlesAsync::Wait();
+		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_bus_keep_forward();
 		GMBase.r_dsgraph_render_dynamic(1);
 		GMBase.fade_render(); // faded-portals
 		GMBase.r_dsgraph_render_sorted(false); // strict-sorted geoms
+		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_render_bus_forward();
 		g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
 		GMBase.r_dsgraph_render_sorted_hud();
 	}
