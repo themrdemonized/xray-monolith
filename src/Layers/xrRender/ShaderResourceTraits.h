@@ -1,6 +1,6 @@
 #pragma once
 
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 
 #	include "ResourceManager.h"
 
@@ -18,9 +18,13 @@ struct ShaderTypeTraits<SHS>
 
 	static inline DXIface* CreateHWShader(DWORD const* buffer, size_t size)
 	{
+#if defined(USE_VK)
+		return HWVK.CreateShaderModule(buffer, size, "hull shader");
+#else
 		DXIface* hs = 0;
 		R_CHK(HW.pDevice->CreateHullShader(buffer, size, NULL, &hs));
 		return hs;
+#endif
 	}
 
 	static inline u32 GetShaderDest() { return RC_dest_hull; }
@@ -37,9 +41,13 @@ struct ShaderTypeTraits<SDS>
 
 	static inline DXIface* CreateHWShader(DWORD const* buffer, size_t size)
 	{
+#if defined(USE_VK)
+		return HWVK.CreateShaderModule(buffer, size, "domain shader");
+#else
 		DXIface* hs = 0;
 		R_CHK(HW.pDevice->CreateDomainShader(buffer, size, NULL, &hs));
 		return hs;
+#endif
 	}
 
 	static inline u32 GetShaderDest() { return RC_dest_domain; }
@@ -56,6 +64,9 @@ struct ShaderTypeTraits<SCS>
 
 	static inline DXIface* CreateHWShader(DWORD const* buffer, size_t size)
 	{
+#if defined(USE_VK)
+		return HWVK.CreateShaderModule(buffer, size, "compute shader");
+#else
 		DXIface* cs = 0;
 		// the feature level 11_0 device refuses a shader with a UAV past u7
 		ID3DShaderReflection* reflection = 0;
@@ -69,6 +80,7 @@ struct ShaderTypeTraits<SCS>
 		}
 		R_CHK(HW.pDevice->CreateComputeShader(buffer, size, NULL, &cs));
 		return cs;
+#endif
 	}
 
 	static inline u32 GetShaderDest() { return RC_dest_compute; }
@@ -134,8 +146,14 @@ inline T* CResourceManager::CreateShader(const char* name)
 		LPCSTR c_entry = "main";
 
 		// Compile
+#if defined(USE_VK)
+		//	The flags are D3DCompile's; the DXC path takes none.
+		HRESULT const _hr = ::Render->shader_compile(name, (DWORD const*)file->pointer(), file->length(), c_entry,
+		                                             c_target, 0, (void*&)sh);
+#else
 		HRESULT const _hr = ::Render->shader_compile(name, (DWORD const*)file->pointer(), file->length(), c_entry,
 		                                             c_target, D3D10_SHADER_PACK_MATRIX_ROW_MAJOR, (void*&)sh);
+#endif
 
 		FS.r_close(file);
 

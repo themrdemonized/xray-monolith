@@ -69,7 +69,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 		p_rm_Indices = RImplementation.getIB(ID);
 		p_rm_Indices->AddRef();
 #endif
-#if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
+#if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4) || defined(USE_VK)
 		// check for fast-vertices
 		if (data->find_chunk(OGF_FASTPATH))
 		{
@@ -132,7 +132,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 			vCount = data->r_u32();
 			u32 vStride = D3DXGetFVFVertexSize(fvf);
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 			VERIFY(NULL==p_rm_Vertices);
 			R_CHK(dx10BufferUtils::CreateVertexBuffer(&p_rm_Vertices, data->pointer(), vCount*vStride));
 			HW.stats_manager.increment_stats_vb(p_rm_Vertices);
@@ -174,7 +174,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 			iCount = data->r_u32();
 			dwPrimitives = iCount / 3;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 			//BOOL	bSoft		= HW.Caps.geometry.bSoftware || (dwFlags&VLOAD_FORCESOFTWARE);
 			//u32		dwUsage		= /*D3DUSAGE_WRITEONLY |*/ (bSoft?D3DUSAGE_SOFTWAREPROCESSING:0);	// indices are read in model-wallmarks code
 			//BYTE*	bytes		= 0;
@@ -211,7 +211,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
 void Fvisual::Render(float)
 {
-#if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
+#if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4) || defined(USE_VK)
 	if (m_fast && RImplementation.phase == CRender::PHASE_SMAP && !RCache.is_TessEnabled())
 	{
 		RCache.set_Geometry(m_fast->rm_geom);
@@ -230,6 +230,31 @@ void Fvisual::Render(float)
 	RCache.stat.r.s_static.add(vCount);
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 }
+
+#if defined(USE_VK)
+// Resolves the draw Render makes in a shadow phase, for the grouped shadow replay. It is only called
+// from the shadow scopes, and the replay binds the same mesh (m_fast when the level has one, else
+// the full one), so the ranges here must come from that mesh; keep in sync with Fvisual::Render:
+//   RCache.Render(D3DPT_TRIANGLELIST, m_fast->vBase, 0, m_fast->vCount, m_fast->iBase, m_fast->dwPrimitives);
+//   RCache.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
+// Render also falls back to the full mesh while a hull or domain shader is bound; no shadow pass
+// carries one (only the deferred uber pass builds tessellated passes), so the replay needs no such test.
+void Fvisual::vk_resolve_draw(float, u32& baseV, u32& countV, u32& startI, u32& PC)
+{
+	if (m_fast)
+	{
+		baseV = m_fast->vBase;
+		countV = m_fast->vCount;
+		startI = m_fast->iBase;
+		PC = m_fast->dwPrimitives;
+		return;
+	}
+	baseV = vBase;
+	countV = vCount;
+	startI = iBase;
+	PC = dwPrimitives;
+}
+#endif // defined(USE_VK)
 
 #define PCOPY(a)	a = pFrom->a
 

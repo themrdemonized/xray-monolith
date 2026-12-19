@@ -8,7 +8,7 @@ class CRT : public xr_resource_named
 public:
 	CRT();
 	~CRT();
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	void	create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool useUAV = false, bool mips = false );
 #elif defined(USE_DX10)
 	void create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool mips = false);
@@ -23,7 +23,7 @@ public:
 public:
 	ID3DTexture2D* pSurface;
 	ID3DRenderTargetView* pRT;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	ID3DDepthStencilView*	pZRT;
 
 #ifdef USE_DX11
@@ -37,12 +37,20 @@ public:
 	u32 dwHeight;
 	D3DFORMAT fmt;
 
+#ifdef USE_VK
+	// What create() was asked for beyond the extent/format, kept so reset_end()
+	// rebuilds the same target (a compute-written RT must stay storage-capable).
+	u32 m_sample_count;
+	bool m_use_uav;
+	bool m_mip_chain;
+#endif
+
 	u64 _order;
 };
 
 struct resptrcode_crt : public resptr_base<CRT>
 {
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	void				create			(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool useUAV = false, bool mips = false );
 #elif defined(USE_DX10)
 	void create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool mips = false);

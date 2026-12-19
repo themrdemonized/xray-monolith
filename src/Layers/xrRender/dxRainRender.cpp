@@ -38,7 +38,7 @@ dxRainRender::dxRainRender()
 	hGeom_Rain.create(FVF::F_LIT, RCache.Vertex.Buffer(), RCache.QuadIB);
 	hGeom_Drops.create(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1, RCache.Vertex.Buffer(), RCache.Index.Buffer());
 
-#if defined(USE_DX11)
+#if defined(USE_DX11) || defined(USE_VK)
 	if (RImplementation.o.ssfx_rain)
 		SH_Splash.create("effects\\rain_splash", "fx\\fx_rain");
 #endif
@@ -74,7 +74,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 	float rain_radius = source_radius;
 
 	// SSS Rain shader is available
-#if defined(USE_DX11)
+#if defined(USE_DX11) || defined(USE_VK)
 	if (RImplementation.o.ssfx_rain)
 	{
 		_drop_len = ps_ssfx_rain_1.x;

@@ -3,7 +3,18 @@
 #pragma once
 
 #ifndef _EDITOR
+#if defined(USE_VK)
+//	R5's device render implements IRenderDeviceRender directly rather than
+//	deriving from dxRenderDeviceRender (whose method bodies are D3D and not in
+//	the R5 build), so the Instance() cast below would read a member offset that
+//	does not exist. The accessor returns the one CResourceManager R5 owns;
+//	defined in xrRenderPC_R5/r5_stubs.cpp.
+class CResourceManager;
+CResourceManager* r5_resources();
+#define DEV r5_resources()
+#else
 #define DEV dxRenderDeviceRender::Instance().Resources
+#endif
 #else
 	#define DEV EDevice.Resources
 #endif

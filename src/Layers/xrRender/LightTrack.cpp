@@ -35,6 +35,10 @@ CROS_impl::CROS_impl()
 	hemi_smooth = 0.5f;
 	sun_value = 0.2f;
 	sun_smooth = 0.2f;
+#if defined(USE_VK)
+	//	update_smooth compares dwFrameSmooth with Device.dwFrame before anything else
+	dwFrameSmooth = u32(-1);
+#endif
 
 #if RENDER!=R_R1
 	last_position.set(0.0f, 0.0f, 0.0f);
@@ -71,6 +75,32 @@ void CROS_impl::add(light* source)
 	L.test = 0.f;
 	L.energy = 0.f;
 }
+
+#if defined(USE_VK)
+//	add()'s SHemiLight-typed twin, keyed on the record's own address. v_hemi
+//	(r5.h) is filled once at level load and not reallocated until level unload,
+//	so the address is stable for the level's lifetime.
+void CROS_impl::add_hemi(const SHemiLight* source)
+{
+	for (HemiItem& item : hemi_track)
+	{
+		if (source == item.source)
+		{
+			item.frame_touched = Device.dwFrame;
+			return;
+		}
+	}
+
+	HemiItem& L = hemi_track.emplace_back();
+	L.frame_touched = Device.dwFrame;
+	L.source = source;
+	L.cache.verts[0].set(0, 0, 0);
+	L.cache.verts[1].set(0, 0, 0);
+	L.cache.verts[2].set(0, 0, 0);
+	L.test = 0.f;
+	L.energy = 0.f;
+}
+#endif
 
 
 //////////////////////////////////////////////////////////////////////////
@@ -228,6 +258,32 @@ void CROS_impl::update(IRenderable* O)
 #if RENDER!=R_R1
 		float hemi_cube_light[NUM_FACES] = {0, 0, 0, 0, 0, 0};
 #endif
+#if defined(USE_VK)
+		for (u32 lit = 0; lit < hemi_lights.size(); lit++)
+		{
+			const SHemiLight* L = hemi_lights[lit].source;
+			float d = L->position.distance_to(position);
+
+			//	The #else arm scales by `bStatic ? 1.f : 2.f`. Hemi records are
+			//	always static, so the factor is 1.f here.
+			float a = (1 / (L->attenuation0 + L->attenuation1 * d + L->attenuation2 * d * d) - d * L->falloff) * 1.f;
+			a = (a > 0) ? a : 0.0f;
+
+			Fvector3 dir;
+			dir.sub(L->position, position);
+			dir.normalize_safe();
+
+			//multiply intensity on attenuation and accumulate result in hemi cube face
+			float koef = (hemi_lights[lit].color.r + hemi_lights[lit].color.g + hemi_lights[lit].color.b) / 3.0f * a
+				* ps_r2_dhemi_light_scale;
+
+			accum_hemi(hemi_cube_light, dir, koef);
+
+			lacc.x += hemi_lights[lit].color.r * a;
+			lacc.y += hemi_lights[lit].color.g * a;
+			lacc.z += hemi_lights[lit].color.b * a;
+		}
+#else
 		for (u32 lit = 0; lit < lights.size(); lit++)
 		{
 			light* L = lights[lit].source;
@@ -255,6 +311,7 @@ void CROS_impl::update(IRenderable* O)
 			lacc.y += lights[lit].color.g * a;
 			lacc.z += lights[lit].color.b * a;
 		}
+#endif	//	defined(USE_VK)
 #if RENDER!=R_R1
 		const float minHemiValue = 1 / 255.f;
 
@@ -374,7 +431,13 @@ void CROS_impl::update_smooth(IRenderable* O)
 
 void CROS_impl::calc_sun_value(Fvector& position, CObject* _object)
 {
-#if RENDER==R_R1
+#if defined(USE_VK)
+	//	R5 has no CLight_DB and no `sun_adapted` light. GetSunDirection returns
+	//	the direction CLight_DB::Update would store in that light, the way the
+	//	light travels (downward), so the invert below gives the ray toward the sun.
+	struct { Fvector direction; } sun_holder = { RImplementation.GetSunDirection() };
+	auto* sun = &sun_holder;
+#elif RENDER==R_R1
 	light* sun = (light*)RImplementation.L_DB->sun_adapted._get();
 #else
 	light* sun = (light*)RImplementation.Lights.sun_adapted._get();
@@ -447,6 +510,83 @@ void CROS_impl::calc_sky_hemi_value(Fvector& position, CObject* _object)
 
 void CROS_impl::prepare_lights(Fvector& position, IRenderable* O)
 {
+#if defined(USE_VK)
+	//	The #else arm needs a real `light` (xrRender/light.h): it casts the
+	//	spatial query result with dcast_Light(). R5's lights are CLight_R5, which
+	//	is not a `light`, and nothing is registered in g_SpatialSpaceLights. This
+	//	arm narrows RImplementation.v_hemi (a plain array loaded once per level)
+	//	through its XZ grid to the lights near the object, tests those in v_hemi
+	//	order, and applies the same ray test, lt_inc/lt_dec and .9/.1 energy
+	//	smoothing to SHemiLight records.
+	CObject* _object = O->dcast_CObject();
+	float dt = Device.fTimeDelta;
+
+	vis_data& vis = O->renderable.visual->getVisData();
+	float radius = vis.sphere.R;
+
+	BOOL bTraceLights = MODE & IRender_ObjectSpecific::TRACE_LIGHTS;
+	if ((!O->renderable_ShadowGenerate()) && (!O->renderable_ShadowReceive())) bTraceLights = FALSE;
+	if (bTraceLights)
+	{
+		// Select nearest hemi lights
+		//	thread_local: the scratch is per caller, not per object.
+		thread_local xr_vector<u32> near_hemi;
+		RImplementation.v_hemi_grid.query(position, radius, near_hemi);
+		for (u32 idx : near_hemi)
+		{
+			const SHemiLight& source = RImplementation.v_hemi[idx];
+			float R = radius + source.range;
+			if (position.distance_to_sqr(source.position) < R * R)
+				add_hemi(&source);
+		}
+
+		// Trace visibility
+		hemi_lights.clear();
+		for (s32 id = 0; id < s32(hemi_track.size()); id++)
+		{
+			// remove untouched lights
+			xr_vector<CROS_impl::HemiItem>::iterator I = hemi_track.begin() + id;
+			if (I->frame_touched != Device.dwFrame)
+			{
+				hemi_track.erase(I);
+				id--;
+				continue;
+			}
+
+			// Trace visibility
+			Fvector P, D;
+			float amount = 0;
+			const SHemiLight* xrL = I->source;
+			const Fvector& LP = xrL->position;
+			P = position;
+
+			// point/spot. An object centred on the light has no direction to
+			// trace along; it counts as visible.
+			float f = D.sub(P, LP).magnitude();
+			if (f > EPS && g_pGameLevel->ObjectSpace.RayTest(LP, D.div(f), f, collide::rqtStatic, &I->cache, _object))
+				amount -= lt_dec;
+			else amount += lt_inc;
+			I->test += amount * dt;
+			clamp(I->test, -.5f, 1.f);
+			I->energy = .9f * I->energy + .1f * I->test;
+
+			//
+			float E = I->energy * xrL->color.intensity();
+			if (E > EPS)
+			{
+				//	Select light. The #else arm halves non-static lights again;
+				//	hemi records are always static.
+				CROS_impl::HemiLight& L = hemi_lights.emplace_back();
+				L.source = xrL;
+				L.color.mul_rgb(xrL->color, I->energy * .5f);
+				L.energy = I->energy * .5f;
+			}
+		}
+
+		// Sort lights by importance
+		std::sort(hemi_lights.begin(), hemi_lights.end(), [](const CROS_impl::HemiLight& L1, const CROS_impl::HemiLight& L2) { return L1.energy > L2.energy; });
+	}
+#else
 	CObject* _object = O->dcast_CObject();
 	float dt = Device.fTimeDelta;
 
@@ -551,4 +691,5 @@ void CROS_impl::prepare_lights(Fvector& position, IRenderable* O)
 		// Sort lights by importance - important for R1-shadows
 		std::sort(lights.begin(), lights.end(), [](const CROS_impl::Light & L1, const CROS_impl::Light & L2) { return L1.energy > L2.energy; });
 	}
+#endif	//	defined(USE_VK)
 }

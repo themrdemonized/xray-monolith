@@ -6,7 +6,16 @@
 #include "../../xrCore/xrpool.h"
 #include "detailformat.h"
 #include "detailmodel.h"
+#if defined(USE_VK)
+//	`light` is only ever passed through here (hw_Render takes one so the shadow
+//	pass can reject by range) and never dereferenced. Including light.h would
+//	drag in the dsgraph manager and the light package, neither of which R5
+//	builds, so the declaration is all that is wanted.
+class light;
+
+#else
 #include "light.h"
+#endif
 
 #ifdef _EDITOR
 //.	#include	"ESceneClassList.h"
@@ -65,6 +74,15 @@ public:
 
 	float fade_distance = 99999;
 	Fvector light_position;
+#if defined(USE_VK)
+	//	Range of the casting light. R5 has no light object to dereference, so
+	//	the shadow pass caller sets this next to light_position and the draw
+	//	rejects instances outside it.
+	float light_range = 99999;
+	//	Whether the casting light's own sector traversal reached pOutdoorSector.
+	//	Set by the shadow pass caller; true for every pass that does not set it.
+	bool light_sector_visible = true;
+#endif
 
 	void details_clear();
 
@@ -87,7 +105,25 @@ public:
 
 		float scale;
 		u8 vis_ID; // индекс в visibility списке он же тип [не качается, качается1, качается2]
+#if defined(USE_VK)
+		//	Set when this object is the base of a SlotItemTrig. Lives in the padding after vis_ID, so it costs no bytes.
+		u8 has_hpb_trig;
+#endif
 	};
+
+#if defined(USE_VK)
+	//	A SlotItem that also carries the six sines and cosines Fmatrix::setHPB(hpb) starts from, in its order: sin h,
+	//	cos h, sin p, cos p, sin b, cos b. Written once at decompression; hpb never changes afterwards, so the four-row
+	//	`array` fill rebuilds the rotation from these with setHPB's own products instead of calling sinf/cosf for every
+	//	blade of every pass. Only manufactured when the four-row layout is in use (hw_array_rows), because nothing else
+	//	reads them; every other item is a plain SlotItem.
+	struct SlotItemTrig : SlotItem
+	{
+		float hpb_trig[6];
+	};
+	static_assert(sizeof(SlotItem) == 80, "the trig cache must not widen the base item");
+	static_assert(sizeof(SlotItemTrig) == sizeof(SlotItem) + sizeof(float[6]), "SlotItemTrig adds only the six floats");
+#endif
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
 
@@ -178,6 +214,9 @@ public:
 	typedef xr_vector<CDetail*> DetailVec; // dynamic; 14-bit id range enforced at Load()
 	typedef DetailVec::iterator DetailIt;
 	typedef poolSS<SlotItem, 4096> PSS;
+#if defined(USE_VK)
+	typedef poolSS<SlotItemTrig, 4096> PSST;
+#endif
 public:
 	int dither [16][16];
 public:
@@ -233,6 +272,33 @@ public:
 	int cache_cz;
 
 	PSS poolSI; // pool из которого выделяются SlotItem
+#if defined(USE_VK)
+	//	Items are SlotItemTrig from poolSIT when hw_array_rows is 4, SlotItem from poolSI otherwise. The layout is fixed by
+	//	hw_Load_Shaders, which Load runs after cache_Initialize has emptied every slot and before any slot is decompressed,
+	//	so no item outlives a layout change; has_hpb_trig routes the release to the pool that made the item regardless.
+	PSST poolSIT;
+
+	SlotItem* slot_item_create()
+	{
+		if (hw_array_rows != 4)
+			return poolSI.create();
+		SlotItemTrig* P = poolSIT.create();
+		P->has_hpb_trig = 1;
+		return P;
+	}
+
+	void slot_item_destroy(SlotItem*& P)
+	{
+		if (P->has_hpb_trig)
+		{
+			SlotItemTrig* T = static_cast<SlotItemTrig*>(P);
+			poolSIT.destroy(T);
+			P = nullptr;
+		}
+		else
+			poolSI.destroy(P);
+	}
+#endif
 
 	void UpdateVisibleM();
 	void UpdateVisibleS();
@@ -241,8 +307,26 @@ public:
 	virtual ObjectList* 			GetSnapList		()=0;
 #endif
 
+
 	// Hardware processor
 	u32 hw_BatchSize;
+#if defined(USE_VK)
+	//	A detail shader takes its blades one of two ways. Under USE_DX11 the r3 shaders read a `detail_buffer` structured
+	//	buffer by instance and draw CDetail's own mesh. Otherwise they read 61 blades from an `array` constant, indexed by a
+	//	value baked into the batched vertex buffer below. Installed game data and mods can carry either kind.
+	static constexpr u32 hw_array_blades = 61;
+	//	float4 rows one blade takes in `array`, read from its declared size. Shaders from before upstream's grass rewrite
+	//	declare `float4 array[61 * 4]`: three matrix rows and a colour. Later ones declare `float2x4 array[61]`:
+	//	{hpb, scale} and {pos, hemi}.
+	static u32 hw_array_rows_of(const R_constant& array)
+	{
+		return array.vs.size >= hw_array_blades * 4 * sizeof(Fvector4) ? 4u : 2u;
+	}
+	//	Whether any detail object's shader reads `array`, and the layout the batched buffer's blade index is built for.
+	//	Set by hw_Load_Shaders; the batched buffer exists only when hw_batched.
+	bool hw_batched = false;
+	u32 hw_array_rows = 2;
+#endif
 #if !defined(USE_DX11)	
 	ref_geom hw_Geom;	
 	ID3DVertexBuffer* hw_VB;
@@ -266,7 +350,7 @@ public:
 	xr_map<u32, ID3D11Buffer*> detailBuffer_map;
 #endif
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
 #else	//	USE_DX10
 	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, light* L = nullptr);

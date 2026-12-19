@@ -25,8 +25,15 @@ void CResourceManager::reset_begin()
 
 	// destroy DStreams
 	RCache.old_QuadIB = RCache.QuadIB;
+#if defined(USE_VK)
+	//	QuadIBvk owns the allocation; the handle in RCache.QuadIB is not
+	//	independently released, and there is no per-buffer stats bookkeeping.
+	RCache.QuadIBvk.Destroy();
+	RCache.QuadIB = nullptr;
+#else
 	HW.stats_manager.decrement_stats_ib(RCache.QuadIB);
 	_RELEASE(RCache.QuadIB);
+#endif
 
 	RCache.Index.reset_begin();
 	RCache.Vertex.reset_begin();
@@ -86,7 +93,7 @@ void CResourceManager::reset_end()
 	// create state-blocks
 	{
 		for (u32 _it = 0; _it < v_states.size(); _it++)
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 			v_states[_it]->state = ID3DState::Create(v_states[_it]->state_code);
 #else	//	USE_DX10
 			v_states[_it]->state = v_states[_it]->state_code.record();

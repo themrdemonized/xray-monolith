@@ -54,7 +54,12 @@ void dxApplicationRender::setLevelLogo(LPCSTR pszLogoName)
 
 void dxApplicationRender::KillHW()
 {
+#if defined(USE_VK)
+	//	The Vulkan device layer owns its own teardown; zeroing it here would
+	//	wipe live handles.
+#else
 	ZeroMemory(&HW, sizeof(CHW));
+#endif
 }
 
 u32 calc_progress_color(u32, u32, int, int);
@@ -63,14 +68,20 @@ extern void render_reshade_effects();
 
 void dxApplicationRender::load_draw_internal(CApplication& owner)
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_VK)
+	//	Nothing to set or clear here: BeginFrame opened the swapchain rendering
+	//	scope with the clear as its load op, and base RT/ZB binding belongs to
+	//	the render-target layer.
+#elif defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this???
 	RImplementation.rmNormal();
 	RCache.set_RT(HW.pBaseRT);
 	RCache.set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_VK)
+	//	see above
+#elif defined(USE_DX10) || defined(USE_DX11)
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
 #else	//	USE_DX10

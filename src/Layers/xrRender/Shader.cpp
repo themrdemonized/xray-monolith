@@ -87,9 +87,9 @@ BOOL SPass::equal(const SPass& other)
 	if (state != other.state) return FALSE;
 	if (ps != other.ps) return FALSE;
 	if (vs != other.vs) return FALSE;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	if (gs != other.gs) return FALSE;
-#	ifdef USE_DX11
+#	if defined(USE_DX11) || defined(USE_VK)
 	if (hs != other.hs) return FALSE;
 	if (ds != other.ds) return FALSE;
 	if (cs != other.cs) return FALSE;
@@ -138,6 +138,10 @@ BOOL ShaderElement::equal(ShaderElement& S)
 	if (flags.bLandscape != S.flags.bLandscape) return FALSE;
 	if (flags.bWmark != S.flags.bWmark) return FALSE;
 	if (flags.bDistort != S.flags.bDistort) return FALSE;
+	//	Drawn after the upscaler, at output resolution. Two elements that differ
+	//	only here must not be merged by the resource manager's dedup, or one
+	//	inherits the other's phase (SSS24 reticles, PDA overlay, LFO dots).
+	if (flags.afterUpscaling != S.flags.afterUpscaling) return FALSE;
 	if (passes.size() != S.passes.size()) return FALSE;
 	for (u32 p = 0; p < passes.size(); p++)
 		if (passes[p] != S.passes[p]) return FALSE;

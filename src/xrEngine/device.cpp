@@ -41,6 +41,10 @@
 
 #include "Rain.h"
 
+#if defined(STATIC_RENDERER_R5)
+#include "../Layers/xrRenderPC_R5/r5_latency.h"
+#endif
+
 #pragma comment( lib, "d3dx9.lib" )
 
 ENGINE_API CRenderDevice Device;
@@ -337,6 +341,8 @@ void CRenderDevice::SetStreamlineMarker(sl::PCLMarker marker)
 #if defined(STATIC_RENDERER_R4)
 	if (PCL_currentFrame)
 		slPCLSetMarker(marker, *PCL_currentFrame);
+#elif defined(STATIC_RENDERER_R5)
+	r5_latency_marker(u32(marker));
 #else
 	(void)marker;
 #endif
@@ -353,6 +359,15 @@ void CRenderDevice::on_idle()
         SetStreamlineMarker(sl::PCLMarker::ePCLatencyPing);
         Device.slDoPCL = false;
     }
+#endif
+
+#if defined(STATIC_RENDERER_R5)
+	r5_latency_frame_begin();
+	if (Device.slDoPCL)
+	{
+		SetStreamlineMarker(sl::PCLMarker::ePCLatencyPing);
+		Device.slDoPCL = false;
+	}
 #endif
 
 	FreezeTimer.Start();
@@ -543,6 +558,9 @@ void CRenderDevice::on_idle()
     if (PCL_currentFrame)
         slReflexSleep(*PCL_currentFrame);
 #endif
+#if defined(STATIC_RENDERER_R5)
+	r5_latency_sleep();
+#endif
 
 	secondary_tasks.run(&XRay::Engine::GameThread);
 	
@@ -674,6 +692,11 @@ void CRenderDevice::message_loop()
                         Device.slDoPCL = true;
                 }
             }
+#endif
+
+#if defined(STATIC_RENDERER_R5)
+			if (r5_latency_is_ping_message(msg.message))
+				Device.slDoPCL = true;
 #endif
 
 			DispatchMessage(&msg);

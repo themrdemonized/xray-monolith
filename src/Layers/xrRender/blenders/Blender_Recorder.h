@@ -32,7 +32,7 @@ public:
 	CSimulator RS;
 	IBlender* BT;
 	ShaderElement* SH;
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	enum
 	{
 		NO_TESS = 0,
@@ -55,9 +55,9 @@ private:
 
 	string128 pass_vs;
 	string128 pass_ps;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	string128 pass_gs;
-#	ifdef USE_DX11
+#	if defined(USE_DX11) || defined(USE_VK)
 	string128 pass_hs;
 	string128 pass_ds;
 	string128 pass_cs;
@@ -70,6 +70,16 @@ public:
 
 	void SetParams(int iPriority, bool bStrictB2F);
 	void SetMapping();
+
+#if defined(USE_VK)
+	// Applies the SetMapping registry to a constant table this compiler never
+	// recorded - one reflected straight out of a shader module rather than
+	// built by a blender pass. Entries, blocks, ordering and refcounts are
+	// left exactly as found; only the handler field of the names the registry
+	// knows is written, so re-applying it is idempotent and a later explicit
+	// per-pass set_c still overrides the binder.
+	static void ApplyStandardMapping(R_constant_table& t);
+#endif
 
 	// R1-compiler
 	void PassBegin();
@@ -116,7 +126,7 @@ public:
 	void StageSET_Color(u32 a1, u32 op, u32 a2);
 	void StageSET_Color3(u32 a1, u32 op, u32 a2, u32 a3);
 	void StageSET_Alpha(u32 a1, u32 op, u32 a2);
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX10) && !defined(USE_DX11) && !defined(USE_VK)
 	void StageSET_TMC(LPCSTR T, LPCSTR M, LPCSTR C, int UVW_channel);
 	void Stage_Texture(LPCSTR name, u32 address = D3DTADDRESS_WRAP, u32 fmin = D3DTEXF_LINEAR,
 	                   u32 fmip = D3DTEXF_LINEAR, u32 fmag = D3DTEXF_LINEAR);
@@ -127,7 +137,7 @@ public:
 	void StageEnd();
 
 	// R1/R2-compiler	[programmable]
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	void i_dx10Address(u32 s, u32 address);
 	void i_dx10Filter_Min(u32 s, u32 f);
 	void i_dx10Filter_Mip(u32 s, u32 f);
@@ -151,11 +161,11 @@ public:
 	void r_Pass(LPCSTR vs, LPCSTR ps, bool bFog, BOOL bZtest = TRUE, BOOL bZwrite = TRUE, BOOL bABlend = FALSE,
 	            D3DBLEND abSRC = D3DBLEND_ONE, D3DBLEND abDST = D3DBLEND_ZERO, BOOL aTest = FALSE, u32 aRef = 0);
 	void r_Constant(LPCSTR name, R_constant_setup* s);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	void r_Pass(LPCSTR vs, LPCSTR gs, LPCSTR ps, bool bFog, BOOL bZtest = TRUE, BOOL bZwrite = TRUE,
 	            BOOL bABlend = FALSE, D3DBLEND abSRC = D3DBLEND_ONE, D3DBLEND abDST = D3DBLEND_ZERO, BOOL aTest = FALSE,
 	            u32 aRef = 0);
-#	ifdef USE_DX11
+#	if defined(USE_DX11) || defined(USE_VK)
 	void r_TessPass(LPCSTR vs, LPCSTR hs, LPCSTR ds, LPCSTR gs, LPCSTR ps, bool bFog, BOOL bZtest = TRUE,
 	                BOOL bZwrite = TRUE, BOOL bABlend = FALSE, D3DBLEND abSRC = D3DBLEND_ONE,
 	                D3DBLEND abDST = D3DBLEND_ZERO, BOOL aTest = FALSE, u32 aRef = 0);

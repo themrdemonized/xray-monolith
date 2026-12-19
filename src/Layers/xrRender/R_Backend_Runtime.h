@@ -10,6 +10,8 @@
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/dx10R_Backend_Runtime.h"
 #include "../xrRenderDX10/StateManager/dx10State.h"
+#elif defined(USE_VK)
+#include "../xrRenderVK/vkR_Backend_Runtime.h"
 #else	//	USE_DX10
 #include "../xrRenderDX9/dx9R_Backend_Runtime.h"
 #endif	//	USE_DX10
@@ -134,6 +136,56 @@ IC ID3DDepthStencilView* CBackend::get_ZB()
 
 ICF void CBackend::set_States(ID3DState* _state)
  {
+#if defined(USE_VK)
+	//	The state object drives the pipeline hash and is selected at draw, so
+	//	there is no direct-apply here -- but the override fields below are
+	//	NOT part of that hash and must track dx10State::Apply exactly.
+	//	dx10State::Apply (dx10State.cpp) runs on EVERY set_States on D3D11 --
+	//	the `if (state != _state)` pointer guard in the branch below is
+	//	compiled out for USE_DX11 -- and it unconditionally calls
+	//	dx10StateManager::SetRasterizerState / SetDepthStencilState /
+	//	SetStencilRef, which reset the cached rasterizer/depth-stencil desc to
+	//	the just-bound state object's (and drop any pending Set*Mode
+	//	modification) whenever the object differs or a modification is
+	//	pending -- only a same-object bind with nothing pending is a no-op,
+	//	and then the cached desc already equals the state's. So the next
+	//	SetFillMode/SetCullMode/etc. starts from the bound state object
+	//	regardless of whether it is the same object as the last
+	//	bind. Reseeding only when the pointer changes would let a
+	//	same-pointer rebind (a later pass reusing an earlier pass's state
+	//	block) keep whatever override the earlier pass left in place --
+	//	exactly the leak this block exists to prevent. So the reseed below
+	//	runs on every call; only the stat counter is pointer-gated.
+#ifdef DEBUG
+	if (state != _state)
+		stat.states++;
+#endif
+	state = _state;
+	if (state)
+	{
+		fill_mode = state->fill_mode;
+		cull_mode = state->cull_mode;
+		z_enable = state->z_enable;
+		z_func = state->z_func;
+		stencil_enable = state->stencil_enable;
+		stencil_func = state->stencil_func;
+		stencil_mask = state->stencil_mask;
+		stencil_writemask = state->stencil_writemask;
+		stencil_fail = state->stencil_fail;
+		stencil_pass = state->stencil_pass;
+		stencil_zfail = state->stencil_zfail;
+		colorwrite_mask = state->write_mask[0];
+		//	Seeded, not an override: set_States is the reset point that
+		//	keeps an override set for one pass from leaking into the next.
+		colorwrite_override = 0;
+		alpha_ref = state->alpha_ref;
+		//	A blender that emits no D3DRS_STENCILREF leaves the reference
+		//	the previous pass set, matching dx10State::Apply, which skips
+		//	SetStencilRef on the same sentinel.
+		if (u32(-1) != state->stencil_ref)
+			stencil_ref = state->stencil_ref;
+	}
+#else
 	//	DX10 Manages states using it's own algorithm. Don't mess with it.
 #if !defined(USE_DX10) && !defined(USE_DX11)
 	if (state != _state)
@@ -146,6 +198,7 @@ ICF void CBackend::set_States(ID3DState* _state)
 		state = _state;
 		state->Apply();
 	}
+#endif	//	USE_VK
 }
 
 #ifdef _EDITOR
@@ -179,9 +232,9 @@ IC void CBackend::set_Element(ShaderElement* S, u32 pass)
 	set_States(P.state);
 	set_PS(P.ps);
 	set_VS(P.vs);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	set_GS(P.gs);
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	set_HS(P.hs);
 	set_DS(P.ds);
 	set_CS(P.cs);

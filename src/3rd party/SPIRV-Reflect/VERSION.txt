@@ -1,0 +1,10 @@
+SPIRV-Reflect, vendored from VulkanSDK 1.4.350.0
+  (C:\VulkanSDK\1.4.350.0\Source\SPIRV-Reflect)
+
+Files: spirv_reflect.c, spirv_reflect.h, include/spirv/unified1/spirv.h
+License: Apache 2.0 (see the header of each file)
+
+Vendored so the R5 build does not depend on which VulkanSDK version happens to
+be installed on the build machine, matching how VulkanMemoryAllocator is
+handled next door. To bump, copy the same three files from a newer SDK (or from
+github.com/KhronosGroup/SPIRV-Reflect) and update this note.

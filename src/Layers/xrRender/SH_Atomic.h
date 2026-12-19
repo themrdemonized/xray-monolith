@@ -6,6 +6,10 @@
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/StateManager/dx10State.h"
+#elif defined(USE_VK)
+#include "../xrRenderVK/vkVertexInput.h"
+//	Monotonic object identity for the PSO cache (vkState.h, vkState.cpp).
+u64 r5_next_object_uid();
 #endif	//	USE_DX10
 
 #pragma pack(push,4)
@@ -30,6 +34,16 @@ struct ECORE_API SVS : public xr_resource_named
 	R_constant_table constants;
 #if defined(USE_DX10) || defined(USE_DX11)
 	ref_input_sign						signature;
+#elif defined(USE_VK)
+	//	Vulkan has no signature blob: the input layout is matched against the
+	//	semantics reflected out of the SPIR-V, so those are what we keep.
+	xr_vector<VK_VertexInput>			signature;
+	//	True for an SVS the renderer owns itself (placement-new'd into static
+	//	storage, or an std::optional<SVS>) rather than CResourceManager:
+	//	~SVS then skips DEV->_DeleteVS, which would reach through a resource
+	//	manager that may already be gone and removes nothing from a registry
+	//	this object was never in. The VkShaderModule is still released.
+	bool								unmanaged = false;
 #endif	//	USE_DX10
 	// the output begins with the base uv, so the object mask can sample base alpha
 	bool bus_uv_first = false;
@@ -49,12 +63,22 @@ struct ECORE_API SPS : public xr_resource_named
 	// the slots of s_base and smp_base
 	u8 bus_base_t = 0;
 	u8 bus_base_s = 0;
+#if defined(USE_VK)
+	//	Number of SV_Target outputs the pixel shader declares, captured from
+	//	SPIR-V reflection at load. The walk routes a multi-output G-buffer
+	//	shader into the scope that has those attachments.
+	u32 ps_outputs = 0;
+	//	Set when the pixel shader was rejected by the compiler. Not fatal: the
+	//	module is left null, which PrepareDrawVK would otherwise read as a VS-only
+	//	depth pipeline. Draws bound to this shader are skipped instead.
+	bool vk_compile_failed = false;
+#endif
 	~SPS();
 };
 
 typedef resptr_core<SPS, resptr_base<SPS>> ref_ps;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 //////////////////////////////////////////////////////////////////////////
 struct ECORE_API SGS : public xr_resource_named
 {
@@ -65,7 +89,7 @@ struct ECORE_API SGS : public xr_resource_named
 typedef	resptr_core<SGS,resptr_base<SGS> > ref_gs;
 #endif	//	USE_DX10
 
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 
 struct ECORE_API SHS : public xr_resource_named
 {
@@ -119,6 +143,13 @@ struct ECORE_API SDeclaration : public xr_resource_flagged
 	//	Maps input signature to input layout
 	xr_map<ID3DBlob*, ID3DInputLayout*>		vs_to_layout;
 	xr_vector<D3D_INPUT_ELEMENT_DESC>		dx10_dcl_code;
+#elif defined(USE_VK)
+	//	Nothing beyond dcl_code below: Vulkan folds the input layout into the
+	//	pipeline, so the per-(declaration, VS) cache belongs to the PSO cache
+	//	rather than here.
+	//	Identity the PSO cache keys on (VK_PipelineKey::decl_uid). The object's
+	//	address is not one: it is reused once the declaration is freed.
+	u64									vk_uid = r5_next_object_uid();
 #else	//	USE_DX10	//	Don't need it: use ID3DInputLayout instead
 	//	which is per ( declaration, VS input layout) pair
 	IDirect3DVertexDeclaration9* dcl;

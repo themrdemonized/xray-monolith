@@ -7,6 +7,14 @@
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
+#elif defined(USE_VK)
+//	R5's counterpart of the DX10 include above: the per-block CPU shadow type
+//	R_constant_table::vk_block_record owns below, so a table can be a
+//	complete type here instead of forward-declaring a class it embeds by
+//	value.
+#include "../xrRenderVK/vkConstantBuffer.h"
+//	Monotonic object identity (vkState.h, vkState.cpp).
+u64 r5_next_object_uid();
 #endif	//	USE_DX10
 
 
@@ -128,15 +136,23 @@ struct ECORE_API R_constant : public xr_resource
 
 	R_constant_load ps;
 	R_constant_load vs;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 	R_constant_load gs;
-#	ifdef USE_DX11
+#	if defined(USE_DX11) || defined(USE_VK)
 	R_constant_load hs;
 	R_constant_load ds;
 	R_constant_load cs;
 #	endif
 #endif	//	USE_DX10
 	R_constant_load samp;
+#if defined(USE_VK)
+	//	The image dimension the shader declared for this slot. Vulkan requires
+	//	the bound view's type to match the OpTypeImage Dim, so an unbound cube
+	//	slot needs a cube view - the flat 2D fallback is a draw-time error, and
+	//	the sky shaders (s_env0/s_env1) hit it on every frame.
+	enum { VK_DIM_2D = 0, VK_DIM_CUBE = 1, VK_DIM_3D = 2 };
+	u16 vk_dim = VK_DIM_2D;
+#endif
 	R_constant_setup* handler;
 
 	R_constant() : type(u16(-1)), destination(0), handler(nullptr) {};
@@ -151,10 +167,10 @@ struct ECORE_API R_constant : public xr_resource
 			return vs;
 		case RC_dest_pixel:
 			return ps;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX10) || defined(USE_DX11) || defined(USE_VK)
 		case RC_dest_geometry:
 			return gs;
-#	ifdef USE_DX11
+#	if defined(USE_DX11) || defined(USE_VK)
 		case RC_dest_hull:
 			return hs;
 		case RC_dest_domain:
@@ -171,6 +187,16 @@ struct ECORE_API R_constant : public xr_resource
 
 	IC BOOL equal(R_constant& C)
 	{
+#if defined(USE_VK)
+		//	Tables are deduped by content, so everything a stage binds by must
+		//	take part: two shaders whose s_env0 differs only in dimension, or
+		//	two constants that differ only in their gs/hs/ds/cs slot, would
+		//	otherwise collapse onto whichever loaded first.
+		if (vk_dim != C.vk_dim)
+			return FALSE;
+		if (!gs.equal(C.gs) || !hs.equal(C.hs) || !ds.equal(C.ds) || !cs.equal(C.cs))
+			return FALSE;
+#endif
 		return (0 == xr_strcmp(name, C.name)) && (type == C.type) && (destination == C.destination) && ps.equal(C.ps) &&
 			vs.equal(C.vs) && samp.equal(C.samp) && handler == C.handler;
 	}
@@ -205,6 +231,50 @@ public:
 	typedef xr_vector<cb_table_record> cb_table;
 	cb_table m_CBTable;
 #endif	//	USE_DX10
+
+#if defined(USE_VK)
+	// R5's counterpart of m_CBTable. D3D11 stores a live constant buffer per
+	// slot, owned by the table that reflected it; this is R5's equivalent -
+	// a CPU shadow owned by the table, not shared storage keyed only by
+	// (stage, index). Two tables that both declare a block at the same
+	// index (two shaders both using pixel block 2, say) each get their OWN
+	// `shadow`, so their bytes can never alias no matter how CBackend
+	// reseats its active-shadow pointers between them. `key` uses the same
+	// CB_Buffer* encoding as m_CBTable's first member.
+	struct vk_block_record
+	{
+		u32 key;    // CB_Buffer<stage> | index
+		u32 size;   // DX-layout padded size, bytes - read by
+		            // VK_PipelineManager::GetLayout to decide which bindings
+		            // exist; kept alongside `shadow` rather than folded into
+		            // it so that reader stays untouched by this ownership
+		            // change.
+		VK_ConstantBufferShadow shadow; // persistent CPU shadow, owned by
+		                                 // THIS table; Reserve()'d once when
+		                                 // parse_vk/merge builds the record.
+	};
+	xr_vector<vk_block_record> m_VKBlocks;
+
+	// Identity the descriptor assembly cache keys on (vkDraw.cpp). The table's
+	// address is not one: a freed table's address is reused, and a table that
+	// is cleared and filled again in place keeps its address while the block
+	// shadows its cached entries point at are gone. A copy is a new table, so
+	// it takes a new value, and so does every change to m_VKBlocks's storage
+	// (clear, _copy, merge).
+	struct vk_identity
+	{
+		u64 value = r5_next_object_uid();
+		vk_identity() = default;
+		vk_identity(const vk_identity&) : value(r5_next_object_uid()) {}
+		vk_identity& operator=(const vk_identity&)
+		{
+			value = r5_next_object_uid();
+			return *this;
+		}
+		void renew() { value = r5_next_object_uid(); }
+	} vk_uid;
+#endif	//	USE_VK
+
 private:
 	void fatal(LPCSTR s, LPCSTR name);
 
@@ -222,6 +292,23 @@ public:
 	void _copy(const R_constant_table& Other);
 	void clear();
 	BOOL parse(void* desc, u32 destination);
+#if defined(USE_VK)
+	// SPIR-V counterpart of parse(): forwards to VK_ConstantTable::Parse, which
+	// walks the module with spirv-reflect. outStage is how the vertex-shader
+	// input list gets back out to the caller (see vkVertexInput.h); every other
+	// stage passes null. Defined in xrRenderVK/vkConstantTable.cpp so the
+	// spirv-reflect include stays inside the VK layer (r_constants.cpp is
+	// shared with the D3D renderers).
+	//
+	// FALSE refuses the module: this table is left exactly as it was found and
+	// outStage is not written, so the caller MUST destroy the shader module it
+	// built from this SPIR-V and fail. Ignoring FALSE publishes a module with no
+	// reflection - no descriptor set layout, no vertex signature, no output
+	// count - and nothing downstream can tell that apart from a shader that
+	// legitimately declares none of those.
+	BOOL parse_vk(const void* spv_data, u32 spv_size, u32 destination,
+	              struct VK_StageReflection* outStage = nullptr);
+#endif	//	USE_VK
 	void merge(R_constant_table* C);
 	R_constant* get(LPCSTR name); // slow search
 	R_constant* get(shared_str& name); // fast search
