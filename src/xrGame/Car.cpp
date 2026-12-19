@@ -2581,3 +2581,8 @@ Fvector CCar::ExitPosition()
 	if (m_vho.enabled) HandlingExitPosition(m_exit_position); // on its side or roof, or the door against a wall
 	return m_exit_position;
 }
+
+// Build the vehicle implementations once through the existing Car.cpp project entry.
+#include "CarHandling.cpp"
+#include "CarDriver.cpp"
+#include "VehicleAnomaly.cpp"

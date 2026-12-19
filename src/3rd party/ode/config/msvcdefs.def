@@ -209,7 +209,6 @@ dJointSetHinge2Anchor
 dJointSetHinge2Axis1
 dJointSetHinge2Axis2
 dJointSetHinge2Param
-dJointSetHinge2SuspensionForce
 dJointSetHingeAnchor
 dJointSetHingeAxis
 dJointSetHingeParam
