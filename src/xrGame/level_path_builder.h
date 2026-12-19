@@ -29,8 +29,8 @@ private:
 private:
 	enum
 	{
-		time_to_wait_after_fail_min = u32(1000),
-		time_to_wait_after_fail_max = u32(1500),
+		time_to_wait_after_fail_min = u32(1500),
+		time_to_wait_after_fail_max = u32(2500),
 	};
 
 public:

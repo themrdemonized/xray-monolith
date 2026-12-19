@@ -502,7 +502,16 @@ IRenderVisual* CRender::model_CreateParticles(LPCSTR name)
 
 void CRender::models_Prefetch() { Models->Prefetch(); }
 void CRender::models_PrefetchOne(LPCSTR name, bool assert) { Models->Prefetch_One(name, assert); }
-void CRender::models_Clear(BOOL b_complete) { Models->ClearPool(b_complete); }
+void CRender::models_Clear(BOOL b_complete)
+{
+	// A partial clear in remove_objects() drains the pool but keeps zero-ref bases.
+	// Leave the instances for level_Unload() if it will perform a full clear.
+	if (!b_complete && b_loaded && g_pGameLevel && !g_pGameLevel->bReady &&
+		(psDeviceFlags2.test(rsClearModels) || psDeviceFlags2.test(rsClearAllResources)))
+		return;
+
+	Models->ClearPool(b_complete);
+}
 bool CRender::models_Exists(LPCSTR name, bool no_prefetch) { return Models->Exists(name, no_prefetch); }
 
 ref_shader CRender::getShader(int id)

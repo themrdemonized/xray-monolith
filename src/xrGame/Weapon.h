@@ -242,6 +242,7 @@ public:
 		eSubstateReloadInProcess,
 		eSubstateReloadEnd,
 		eSubstateReloadInProcessEmptyEnd,
+		eSubstateReloadUnjam,
 	};
 
 	enum

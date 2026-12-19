@@ -493,18 +493,8 @@ void CDetailManager::UpdateVisibleM()
 				{
 					SlotPart& sp = S.G[sp_id];
 					if (sp.id == DetailSlot::ID_Empty) continue;
-					if (!sp.r_items[0].empty())
-					{
-						m_visibles[0][sp.id].push_back(&sp.r_items[0]);
-					}
-					if (!sp.r_items[1].empty())
-					{
-						m_visibles[1][sp.id].push_back(&sp.r_items[1]);
-					}
-					if (!sp.r_items[2].empty())
-					{
-						m_visibles[2][sp.id].push_back(&sp.r_items[2]);
-					}
+					for (u32 variant = 0; variant < 3; ++variant)
+						m_visibles[variant][sp.id].add(sp.r_items[variant]);
 				}
 			}
 		}
@@ -518,9 +508,9 @@ void CDetailManager::UpdateVisibleAlpha()
 
 	for (vis_list& list : m_visibles)
 	{
-		for (xr_vector<SlotItemVec*>& visible_object : list)
+		for (VisibleSlotList& visible_object : list)
 		{
-			for (SlotItemVec* items : visible_object)
+			for (const SlotItemVec* items : visible_object)
 			{
 				for (SlotItem* item : *items)
 				{
@@ -659,7 +649,7 @@ void CDetailManager::details_clear()
 		for (u32 O = 0; O < objects.size(); O++)
 		{
 			CDetail& Object = *objects[O];
-			xr_vector<SlotItemVec*>& vis = list[O];
+			VisibleSlotList& vis = list[O];
 			if (!vis.empty())
 			{
 				vis.clear_not_free();
