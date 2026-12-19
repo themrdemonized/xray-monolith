@@ -415,7 +415,9 @@ static void record_stop(lua_State* L) {
 // LuaJIT reports no return when a function ends in a tail call of a C function ("return f()",
 // e.g. _g.script's time_global()), so a function with breakpoints can get control back from a
 // callee while only CALL/RETURN are hooked, and its next lines would be missed. Keeping LINE
-// events in the direct callees of such functions avoids that.
+// events in the direct callees of such functions avoids that, and so does checking the caller of
+// a C function when it is called: a callee that lost its LINE events (its own callee returned
+// to it unreported) and ends in "return f()" with f a C function hands its caller's frame to f.
 static int caller_has_breakpoint(lua_State* L) {
     lua_Debug car;
     if (all_breakpoint_map.empty() || !lua_getstack(L, 1, &car) || !lua_getinfo(L, "S", &car)) {
@@ -872,7 +874,17 @@ void debug_hook_c(lua_State* L, lua_Debug* ar) {
 
     if (lua_getinfo(L, "Slf", ar) != 0) {
         //if in c function , return
-        if (!hook_process_cfunction(L, ar)) return;
+        if (!hook_process_cfunction(L, ar)) {
+            // A C function called by "return f()" replaces its caller's frame and returns to the
+            // caller's caller unreported (see caller_has_breakpoint). If that function has
+            // breakpoints, it is the C function's caller now: turn its line events on before it
+            // gets control back in MID_HOOK.
+            if (ar->event == CALL && !strcmp(ar->what, "C") && cur_run_state == RUN
+                && cur_hook_state == MID_HOOK && caller_has_breakpoint(L)) {
+                sethookstate(L, ALL_HOOK);
+            }
+            return;
+        }
         //if in debugger , return	
         int source_len = (int)strlen(ar->source);
         if (debug_file_path_len == source_len) {
