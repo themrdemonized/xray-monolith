@@ -239,6 +239,73 @@ How to compile exes:
 13. A short video demonstration of the entire process: https://youtu.be/MmZwyM2QO38
 
 ## Changelog
+**2026.12.19**
+* Finished TEST phase for MT branch. MT exes are now the default and only them will be built and released. Single threaded version is moved to `main-legacy` and `dev-legacy` branches
+* Implemented grass instancing based on IXRay version by LVutner and v2v3v4 (https://github.com/ixray-team/ixray-1.6-stcop/commit/a1cbd19449a342f7bec7815cc46306fe8e3dbcc7)
+  * Only **vanilla** and **SSS 24** shaders will work, other grass mods and shaders need to be updated, otherwise they will crash
+* Fix https://github.com/themrdemonized/xray-monolith/issues/898 
+* Fix `db.OnlineStalkers` by removing add_stalker and del_stalker in favor of game_object spawn callbacks
+* Fixed stuck or black screen after resolution change
+* Ascii1457: SSS 24 Update
+* damiansirbu:
+  * feat(monsters): monster control surface (https://github.com/themrdemonized/xray-monolith/pull/799)
+  * feat(imgui): bind ImPlot for real XY graphs in Lua (https://github.com/themrdemonized/xray-monolith/pull/831)
+  * feat(imgui): bind the draw-list primitives and child windows to Lua (https://github.com/themrdemonized/xray-monolith/pull/832)
+  * feat(sound): expose the npc hearing surface to lua (https://github.com/themrdemonized/xray-monolith/pull/858)
+  * feat(sound): measure the EBU R128 loudness of the final mix (https://github.com/themrdemonized/xray-monolith/pull/874)
+  * fix(lfs): keep the Win64 find handle at full width in lfs.dir (https://github.com/themrdemonized/xray-monolith/pull/875)
+  * fix(fs): register FS\_Path so getFS():append\_path and get\_path reach Lua (https://github.com/themrdemonized/xray-monolith/pull/880)
+* damoldavskiy:
+  * Various attachments fixes (https://github.com/themrdemonized/xray-monolith/pull/926)
+  * Ignore vanilla attachments (https://github.com/themrdemonized/xray-monolith/pull/945)
+  * Script attachment related tweaks (https://github.com/themrdemonized/xray-monolith/pull/951)
+  * Fix shotguns not playing reload-&gt;idle anim when cancel mid-reload (https://github.com/themrdemonized/xray-monolith/pull/952)
+* DissidentEast:
+  * Fix uninitialized HRESULT in CHW::CreateDevice (https://github.com/themrdemonized/xray-monolith/pull/850)
+  * Fix control flow warnings in xrGame (non-MT counterpart of #795) (https://github.com/themrdemonized/xray-monolith/pull/852)
+  * remove unused 24KB terrain registry from CALifeGraphRegistry (non-MT counterpart of #772) (https://github.com/themrdemonized/xray-monolith/pull/853)
+  * fix: hash shared\_str by content in smart cover vertex manager (https://github.com/themrdemonized/xray-monolith/pull/927)
+  * fix: hash shared\_str by content in smart cover vertex manager MT Only (https://github.com/themrdemonized/xray-monolith/pull/946)
+* lulnope: fix items fall beneath level geometry (https://github.com/themrdemonized/xray-monolith/pull/844)
+* Ncenka: PDA interface behavior / PDA display brightness adjust (https://github.com/themrdemonized/xray-monolith/pull/829)
+* nltp-ashes: Fix use-after-free in CUISequencer input forwarding (https://github.com/themrdemonized/xray-monolith/pull/937)
+* Riabkov: Fix set\_bone\_visible's shell rebuild: stale physics\_shell handle and re-hidden addon bones (https://github.com/themrdemonized/xray-monolith/pull/936)
+* TheLostInPlace:
+  * shader bus expansion: render targets, passes, compute, masks and readback (pr/non-mt) (https://github.com/themrdemonized/xray-monolith/pull/805)
+  * shader bus expansion: render targets, passes, compute, masks and readback (mt) (https://github.com/themrdemonized/xray-monolith/pull/806)
+  * weapons sound fix: upgrade silencers keep the actor sounds, upgrade sounds replace instead of layering (https://github.com/themrdemonized/xray-monolith/pull/812)
+  * scripted attachments fix: hud attachments no longer draw with world shaders (https://github.com/themrdemonized/xray-monolith/pull/902)
+  * \_g\_patches fix: \_g.script loads once, IsWeapon no longer builds a table per call (https://github.com/themrdemonized/xray-monolith/pull/908)
+  * alife fix: item condition set from scripts survives loads and offline switches (https://github.com/themrdemonized/xray-monolith/pull/841)
+  * player hud: scripts driving hand animations and sway, add empty hands and offset each hand (https://github.com/themrdemonized/xray-monolith/pull/837)
+  * render: release the depth buffer reference after the 3DSS depth copy (https://github.com/themrdemonized/xray-monolith/pull/924)
+  * spawn overlays: smart covers, restrictor shapes and crash fixes/stability (https://github.com/themrdemonized/xray-monolith/pull/885)
+  * render: pixel and compute shaders get all 128 texture slots (https://github.com/themrdemonized/xray-monolith/pull/907)
+* TRUESTALKERyt: Expose ImGui.SetMouseCursor to Lua (https://github.com/themrdemonized/xray-monolith/pull/920)
+* Um-Yeah-No: Details reload MT (https://github.com/themrdemonized/xray-monolith/pull/929)
+* vacwave:
+  * Faster axr\_main callbacks: sort once, reorder lazily (https://github.com/themrdemonized/xray-monolith/pull/901)
+  * Fix 3DSS ADS stutter from texture reloads on shader swap (https://github.com/themrdemonized/xray-monolith/pull/899)
+  * Fix NPC spawn stutter from weapon HUD motion lookups (https://github.com/themrdemonized/xray-monolith/pull/903)
+  * Faster file system startup: skip folder rescans and list directories faster (https://github.com/themrdemonized/xray-monolith/pull/904)
+  * Fix save previews and screenshots with HDR10 and add HDR screenshot support (https://github.com/themrdemonized/xray-monolith/pull/909)
+  * Speed up loading of BGRA (A8R8G8B8) textures (https://github.com/themrdemonized/xray-monolith/pull/914)
+  * Add scheduled\_time\_limit for A-Life to limit scheduled update time (Non-MT) (https://github.com/themrdemonized/xray-monolith/pull/856)
+  * Fix artefact and outfit effects depending on framerate (https://github.com/themrdemonized/xray-monolith/pull/915)
+  * Log and skip bad sound files in -prefetch\_sounds instead of crashing (https://github.com/themrdemonized/xray-monolith/pull/916)
+  * Speed up NPC spawn: cache and preload character profiles (https://github.com/themrdemonized/xray-monolith/pull/918)
+  * Keep mixed shotgun shell types across save/load (https://github.com/themrdemonized/xray-monolith/pull/942)
+  * Fix 3DSS ADS stutter from texture reloads on shader swap (MT) (https://github.com/themrdemonized/xray-monolith/pull/900)
+  * Faster file system startup: skip folder rescans and list directories faster (MT) (https://github.com/themrdemonized/xray-monolith/pull/905)
+  * Add scheduled\_time\_limit for A-Life to limit scheduled update time (MT) (https://github.com/themrdemonized/xray-monolith/pull/857)
+  * Skip debug-only memory stats and debugger output (MT) (https://github.com/themrdemonized/xray-monolith/pull/923)
+  * Don't block the main thread on prefetch shader compiles (MT) (https://github.com/themrdemonized/xray-monolith/pull/922)
+* noisethanks:
+  * xrMemory: keep realloc growth zeroed after an in place shrink (https://github.com/themrdemonized/xray-monolith/pull/859)
+  * lmarshal: raise when a stored function's bytecode fails to load (https://github.com/themrdemonized/xray-monolith/pull/860)
+  * NET\_Packet: fail on writes past the 16 KB buffer in release builds (https://github.com/themrdemonized/xray-monolith/pull/861)
+* Viktor100500: Fix DX11 model cleanup on map changes (https://github.com/themrdemonized/xray-monolith/pull/953)
+
 **2026.11.27**
 * Main and MT:
   * Moved solution to Visual Studio 2026, code changes to support new MSBuild
