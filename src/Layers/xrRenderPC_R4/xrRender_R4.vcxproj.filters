@@ -216,6 +216,9 @@
     <ClInclude Include="r4.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="TextureBudget.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\r__dsgraph_types.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -838,6 +841,9 @@
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="r4_R_render.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="TextureBudget.cpp">
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\r__dsgraph_build.cpp">

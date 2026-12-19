@@ -686,7 +686,28 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 
 //--------------------------------------------------------------------------------------------------------------
 xr_task_group textures_load_tasks;
-CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
+CTexture* CResourceManager::_CreateTexture(LPCSTR name)
+{
+	return CreateTextureImpl(name, nullptr);
+}
+
+#ifdef USE_DX11
+ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name)
+{
+	ref_texture texture;
+	CreateTextureImpl(name, &texture);
+	if (texture && Device.b_is_Ready && !texture->flags.bLoaded && !texture->flags.bLoading)
+	{
+		// Join outside creationGuard. surface_get() also waits for an existing load.
+		xr_task_group batch;
+		batch.run([texture]() { texture->Load(); });
+		batch.wait();
+	}
+	return texture;
+}
+#endif
+
+CTexture* CResourceManager::CreateTextureImpl(LPCSTR _Name, ref_texture* immediate)
 {
 	PROF_EVENT("_CreateTexture", PROF_CAT(Streaming));
 	// DBG_VerifyTextures	();
@@ -700,13 +721,30 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
+	if (I != m_textures.end())
+	{
+#ifdef USE_DX11
+		I->second->cold = false;
+#endif
+		if (immediate)
+		{
+			I->second->bNoEvict = true;
+			immediate->_set(I->second);
+		}
+		return I->second;
+	}
 	else
 	{
 		CTexture* T = xr_new<CTexture>();
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
+		if (immediate)
+		{
+			T->bNoEvict = true;
+			immediate->_set(T);
+			return T;
+		}
 		if (Device.b_is_Ready)
 		{
 			static DWORD this_thread_id = 0;
@@ -748,7 +786,11 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 
 	xrCriticalSectionGuard guard(creationGuard);
 	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : 0;
+	if (I == m_textures.end()) return nullptr;
+#ifdef USE_DX11
+	I->second->cold = false;
+#endif
+	return I->second;
 }
 
 #ifdef DEBUG
