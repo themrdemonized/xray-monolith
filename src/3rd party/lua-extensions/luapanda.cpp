@@ -25,8 +25,10 @@ static int stop_stack_depth = 0;
 // every coroutine reach the hook, and a depth is only comparable within one thread. Compared as
 // a pointer only, never dereferenced: the coroutine may have been collected since. nullptr while
 // a step over / step out continues after the stepped thread's bottom function returned (any
-// thread's next line stops it).
+// thread's next line stops it). record_stop also keeps the thread itself in the registry
+// (STOP_THREAD_KEY), so its status can be read while it is that anchored thread.
 static lua_State* stop_thread = nullptr;
+static const char* const STOP_THREAD_KEY = "LuaPanda_stop_thread";
 // The line the game last stopped on. Step over doesn't stop on it again in the same frame right
 // after a call: LuaJIT reports the line of a call again after a Lua callee or a metamethod returns
 // to it (its line hook compares the PC with a saved PC that the callee changed), which is not a new
@@ -420,10 +422,23 @@ static int lua_stack_has_level(lua_State* L, int level) {
 static void record_stop(lua_State* L) {
     stop_stack_depth = lua_stack_depth(L);
     stop_thread = L;
+    lua_pushthread(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
     stop_line = ar_current_line;
     stop_source = last_source;
     stop_def_line = ar_def_line;
     stop_line_called = 0;
+}
+
+// Did the stepped thread die with an error? LuaJIT unwinds a coroutine that raises an error
+// without RETURN events, so step_process can't see it end; its status says so. Only read through
+// the registry anchor (record_stop), which keeps the thread alive; not when stop_thread was put
+// back to an older thread (breakpoint_process) that isn't anchored.
+static int stop_thread_failed(lua_State* L) {
+    lua_getfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
+    lua_State* co = lua_tothread(L, -1);
+    lua_pop(L, 1);
+    return co != nullptr && co == stop_thread && lua_status(co) > LUA_YIELD;
 }
 
 // Does the caller of the running function (stack level 1) belong to a file with breakpoints?
@@ -729,8 +744,8 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
 // resumes, or another resumed meanwhile) neither stop nor end the step. A step past a yield
 // continues until that coroutine runs again (like a step over an await) or a breakpoint hits.
 // When the stepped thread's bottom function returns (a coroutine ends, or the main thread
-// returns to the engine), nothing more can come from that thread: the step then stops at the
-// next line of any thread, normally in the resumer.
+// returns to the engine), or the stepped coroutine dies with an error, nothing more can come from
+// that thread: the step then stops at the next line of any thread, normally in the resumer.
 void step_process(lua_State* L, lua_Debug* ar) {
     if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && ar->event == RETURN
         && L == stop_thread && !lua_stack_has_level(L, 1)) {
@@ -745,7 +760,11 @@ void step_process(lua_State* L, lua_Debug* ar) {
     }
     if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && stop_thread != nullptr
         && L != stop_thread) {
-        return;
+        if (!stop_thread_failed(L)) {
+            return;
+        }
+        // the stepped coroutine died with an error: stop here, as when it ends
+        stop_thread = nullptr;
     }
     if (cur_run_state == STEPOVER) {
         // depth <= stop_stack_depth: there is no frame at level stop_stack_depth
@@ -993,6 +1012,8 @@ extern "C" int endHook(lua_State * L)
     cur_hook_state = DISCONNECT_HOOK;
     lua_sethook(L, nullptr, 0, 0);
     all_breakpoint_map.clear();
+    lua_pushnil(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
     return 0;
 }
 
