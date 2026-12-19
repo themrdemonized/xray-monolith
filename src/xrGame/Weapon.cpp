@@ -2007,6 +2007,9 @@ void CWeapon::HUD_VisualBulletUpdate(bool force, int force_idx)
 
 bool CWeapon::IsGrenadeLauncherAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 			0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher)) ||
 		ALife::eAddonPermanent == m_eGrenadeLauncherStatus;
@@ -2014,6 +2017,9 @@ bool CWeapon::IsGrenadeLauncherAttached() const
 
 bool CWeapon::IsScopeAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eScopeStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope)) ||
 		ALife::eAddonPermanent == m_eScopeStatus;
@@ -2021,6 +2027,9 @@ bool CWeapon::IsScopeAttached() const
 
 bool CWeapon::IsSilencerAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eSilencerStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonSilencer)) ||
 		ALife::eAddonPermanent == m_eSilencerStatus;
@@ -2028,16 +2037,25 @@ bool CWeapon::IsSilencerAttached() const
 
 bool CWeapon::GrenadeLauncherAttachable()
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eGrenadeLauncherStatus);
 }
 
 bool CWeapon::ScopeAttachable()
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eScopeStatus);
 }
 
 bool CWeapon::SilencerAttachable()
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eSilencerStatus);
 }
 

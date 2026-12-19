@@ -742,6 +742,13 @@
 		<text>¬ыносливость будет уменьшатьс€ линейно в зависимости от текущего веса, а не по пороговому значению</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel">
+		<text>«авершать зар€дку текущего патрона дробовика (g_shotgun_finish_shell_on_cancel)</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_gameplay_general_g_shotgun_finish_shell_on_cancel_desc">
+		<text>ѕри отмене поштучной перезар€дки дробовика кнопкой огн€ сначала завершить зар€дку текущего патрона и проиграть анимацию закрыти€ оружи€, затем разрешить выстрел.\n \nѕо умолчанию: выкл.</text>
+	</string>
+
 	<string id="ui_mm_modded_exes_gameplay_gameplay_general_first_person_death">
 		<text> амера смерти от первого лица (first_person_death)</text>
 	</string>
@@ -874,7 +881,7 @@
 		<text>ѕорог отмены перезар€дки дробовика</text>
 	</string>
 	<string id="ui_mm_modded_exes_gameplay_weapons_shotgun_reload_interrupt_threshold_desc">
-		<text>ƒол€ анимации вставки патрона, котора€ должна пройти, чтобы при отмене перезар€дки выстрелом патрон засчиталс€. ѕри 0 патрон засчитываетс€ сразу после начала вставки, при 1 требуетс€ вс€ анимаци€.</text>
+		<text>ƒол€ анимации зар€жани€, после которой патрон засчитываетс€ при прерывании перезар€дки кнопкой огн€. ѕри 0 патрон засчитываетс€ сразу, при 1 Ч в конце анимации. ѕатрон, уже добавленный по метке анимации, сохран€етс€ всегда. ѕри включЄнной настройке g_shotgun_finish_shell_on_cancel порог не примен€етс€.</text>
 	</string>
 	<string id="ui_mm_modded_exes_gameplay_weapons_g_auto_reload">
 		<text>јвтоматически перезар€жать пустое оружие при попытке выстрелить (g_auto_reload)</text>

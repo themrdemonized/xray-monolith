@@ -704,6 +704,9 @@ void CHudItem::render_item_3d_ui()
 
 bool CHudItem::HasHudMotionReached(u32 state, float fraction) const
 {
+	if (fraction <= 0.f)
+		return true;
+
 	if (!m_bStopAtEndAnimIsRunning || m_startedMotionState != state)
 		return false;
 
