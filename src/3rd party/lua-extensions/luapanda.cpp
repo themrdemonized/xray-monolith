@@ -6,9 +6,9 @@
 
 #include "luapanda.h"
 #include <ctime>
-#include <list>
 #include <map>
 #include <string>
+#include <unordered_map>
 
 //using namespace std;
 static int cur_run_state = 0;       //当前运行状态， c 和 lua 都可能改变这个状态，要保持同步
@@ -17,7 +17,14 @@ static int logLevel = 1;            //日志等级（从lua同步）
 static int pathCaseSensitivity = 1; //大小写敏感标志位（从lua同步）
 //static int autoPathMode = 0;        //自动路径标是否开启志位
 static int BPhit = 0;               //BP命中标志位
-static int stackdeep_counter = 0;   //step用的栈深度计数器
+// Stack depth (lua_getstack levels) where the game last stopped. Step over / step out compare the
+// current depth with it: counting CALL/RETURN events doesn't work under LuaJIT, which reports no
+// return for a function that ends in a tail call ("return f()").
+static int stop_stack_depth = 0;
+// The thread (coroutine) the game last stopped in. LuaJIT hooks are global, so LINE events of
+// every coroutine reach the hook, and a depth is only comparable within one thread. Compared as
+// a pointer only, never dereferenced: the coroutine may have been collected since.
+static lua_State* stop_thread = nullptr;
 static char hookLog[1024] = { 0 };
 const char* debug_file_path;             //debugger的文件路径
 int debug_file_path_len;
@@ -33,10 +40,9 @@ int ar_def_line = 0;
 int ar_lastdef_line = 0;
 int bp_twice_check_res = 1;
 int lua_debugger_ver = 0;             // luapanda.lua的版本，便于做向下兼容
-struct path_transfer_node;
 struct breakpoint;
-// 路径缓存队列 getinfo -> format
-std::list<path_transfer_node*> getinfo_to_format_cache;
+// 路径缓存 getinfo -> format (a hash map: getPath runs for every hook event)
+std::unordered_map<std::string, std::string> getinfo_to_format_cache;
 // 存放断点map，key为source
 std::map<std::string, std::map<int, breakpoint>> all_breakpoint_map;
 
@@ -76,16 +82,6 @@ enum breakpoint_type
     CONDITION_BREAKPOINT = 0,
     LOG_POINT,
     LINE_BREAKPOINT
-};
-
-//用来缓存路径的结构体
-struct path_transfer_node {
-    std::string src;
-    std::string dst;
-    path_transfer_node(std::string _src, std::string _dst) {
-        src = _src;
-        dst = _dst;
-    }
 };
 
 // 断点信息
@@ -373,11 +369,9 @@ const char* getPath(lua_State* L, const char* source) {
     }
 
     //检查缓存
-    for (auto iter = getinfo_to_format_cache.begin(); iter != getinfo_to_format_cache.end(); iter++)
-    {
-        if (!strcmp((*iter)->src.c_str(), source)) {
-            return (*iter)->dst.c_str();
-        }
+    auto cached = getinfo_to_format_cache.find(source);
+    if (cached != getinfo_to_format_cache.end()) {
+        return cached->second.c_str();
     }
 
     //若缓存中没有，到lua中转换
@@ -386,11 +380,50 @@ const char* getPath(lua_State* L, const char* source) {
         return "";
     }
     const char* retSource = lua_tostring(L, -1);
-    //加入缓存,返回
-    path_transfer_node* nd = new path_transfer_node(source, retSource);
-    getinfo_to_format_cache.push_back(nd);
+    //加入缓存,返回 (the cached copy: the Lua string is popped when this function returns)
+    auto added = getinfo_to_format_cache.emplace(source, retSource ? retSource : "");
+    return added.first->second.c_str();
+}
 
-    return retSource;
+// Number of stack levels (Lua and C frames) below the running function, as lua_getstack sees them.
+static int lua_stack_depth(lua_State* L) {
+    lua_Debug d;
+    int level = 0;
+    while (lua_getstack(L, level, &d)) {
+        level++;
+    }
+    return level;
+}
+
+// Is there a frame at stack level `level`, i.e. is the stack deeper than `level`? One lua_getstack
+// call. lua_getstack walks the frames from the top down to the level it is asked for, so
+// lua_stack_depth costs O(depth^2); use it only when the debugger stops, and this on every event.
+static int lua_stack_has_level(lua_State* L, int level) {
+    lua_Debug d;
+    return lua_getstack(L, level, &d);
+}
+
+// Remember where the game stops: the thread and its stack depth, for step over / step out.
+static void record_stop(lua_State* L) {
+    stop_stack_depth = lua_stack_depth(L);
+    stop_thread = L;
+}
+
+// Does the caller of the running function (stack level 1) belong to a file with breakpoints?
+// LuaJIT reports no return when a function ends in a tail call of a C function ("return f()",
+// e.g. _g.script's time_global()), so a function with breakpoints can get control back from a
+// callee while only CALL/RETURN are hooked, and its next lines would be missed. Keeping LINE
+// events in the direct callees of such functions avoids that.
+static int caller_has_breakpoint(lua_State* L) {
+    lua_Debug car;
+    if (all_breakpoint_map.empty() || !lua_getstack(L, 1, &car) || !lua_getinfo(L, "S", &car)) {
+        return 0;
+    }
+    if (car.source == nullptr || car.what == nullptr || !strcmp(car.what, "C")) {
+        return 0;
+    }
+    const char* src = getPath(L, car.source);
+    return all_breakpoint_map.find(std::string(src)) != all_breakpoint_map.end();
 }
 
 // 向 lua 中 checkRealHitBreakpoint 查询是否在缓存中，以判断是否真正命中断点
@@ -634,9 +667,10 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
 
         if (is_hit == 1 || BPhit) {
             print_to_vscode(L, "[C Module] Breakpoint hit!");
-            int record_stackdeep_counter = stackdeep_counter;
             int record_cur_run_state = cur_run_state;
-            stackdeep_counter = 0;
+            int record_stop_stack_depth = stop_stack_depth;
+            lua_State* record_stop_thread = stop_thread;
+            record_stop(L);
             sync_runstate_toLua(L, HIT_BREAKPOINT);
             bp_twice_check_res = 1;
             //c层掌握 STEPOVER 计数器，状态机放在lua层，c主要去读（毕竟C作为lua的扩展）
@@ -649,7 +683,8 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
                 call_lua_function(L, "SendMsgWithStack", 0, "stopOnBreakpoint");
                 if (bp_twice_check_res == 0) {
                     is_hit = 0;
-                    stackdeep_counter = record_stackdeep_counter;
+                    stop_stack_depth = record_stop_stack_depth;
+                    stop_thread = record_stop_thread;
                     sync_runstate_toLua(L, record_cur_run_state);
                 }
             }
@@ -659,44 +694,39 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
 }
 
 //单步处理
+// Step over stops at the next line at the stop's stack depth or above, step out at the next line
+// above it (stop_stack_depth), step in at the next line anywhere. A depth, not a CALL/RETURN
+// counter: LuaJIT reports no return for a frame that ends in a tail call. Step over / step out
+// only look at the thread they started in: lines of other coroutines (one the stepped code
+// resumes, or another resumed meanwhile) neither stop nor end the step. A step past a yield or
+// the end of a coroutine therefore continues until that coroutine runs again or a breakpoint hits.
 void step_process(lua_State* L, lua_Debug* ar) {
-    //目前没有判断jump flag
+    if (ar->event != LINE) {
+        return;
+    }
+    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && L != stop_thread) {
+        return;
+    }
     if (cur_run_state == STEPOVER) {
-        if (ar->event == LINE && stackdeep_counter <= 0) {
+        // depth <= stop_stack_depth: there is no frame at level stop_stack_depth
+        if (!lua_stack_has_level(L, stop_stack_depth)) {
+            record_stop(L);
             sync_runstate_toLua(L, STEPOVER_STOP);
             call_lua_function(L, "SendMsgWithStack", 0, "stopOnStep");
         }
-        else if (ar->event == CALL) {
-            stackdeep_counter++;
-        }
-        //5.3 的tailcall暂时不需要处理。
-        else if (ar->event == RETURN) {
-            if (stackdeep_counter != 0) {
-                stackdeep_counter--;
-            }
-        }
     }
     else if (cur_run_state == STEPIN) {
-        if (ar->event == LINE) {
-            sync_runstate_toLua(L, STEPIN_STOP);
-            call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepIn");
-        }
-
+        record_stop(L);
+        sync_runstate_toLua(L, STEPIN_STOP);
+        call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepIn");
     }
     else if (cur_run_state == STEPOUT) {
-        if (ar->event == LINE) {
-            if (stackdeep_counter <= -1) {
-                stackdeep_counter = 0;
-                sync_runstate_toLua(L, STEPOUT_STOP);
-                call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepOut");
-            }
-        }
-        else if (ar->event == CALL) {
-            stackdeep_counter++;
-        }
-        //5.3 的tailcall暂时不需要处理。
-        else if (ar->event == RETURN) {
-            stackdeep_counter--;
+        // depth < stop_stack_depth: there is no frame at level stop_stack_depth - 1 (never true
+        // at depth 0, where level -1 doesn't exist either)
+        if (stop_stack_depth > 0 && !lua_stack_has_level(L, stop_stack_depth - 1)) {
+            record_stop(L);
+            sync_runstate_toLua(L, STEPOUT_STOP);
+            call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepOut");
         }
     }
 }
@@ -736,13 +766,16 @@ void hook_process_recv_message(lua_State* L) {
 }
 
 int hook_process_cfunction(lua_State* L, lua_Debug* ar) {
-    if (!(strcmp(ar->what, "C")) || ar->currentline < 0) {
-        //Lua5.1 tail return会走到这里
-        if (!(strcmp(ar->source, "=(tail call)")) && ar->event == TAILRET && (cur_run_state == STEPOVER || cur_run_state == STEPOUT)) {
-            stackdeep_counter--;
-        }
-        //5.1
+    if (!(strcmp(ar->what, "C"))) {
         return 0;
+    }
+    if (ar->currentline < 0) {
+        // Lua 5.1 tail returns have no line. So does every CALL event of a Lua function under
+        // LuaJIT, which runs the call hook before the callee has a PC: keep those, or MID_HOOK
+        // never switches to ALL_HOOK when entering a function with breakpoints.
+        if (ar->event != CALL) {
+            return 0;
+        }
     }
     return 1;
 }
@@ -793,6 +826,11 @@ void check_hook_state(lua_State* L, const char* source, int current_line, int de
     }
     if (cur_run_state == RUN && cur_hook_state != DISCONNECT_HOOK) {
         int stats = checkHasBreakpoint(L, source, current_line, def_line, last_line);
+        // from a hook event (event != -1): keep LINE events in direct callees of a function with
+        // breakpoints (see caller_has_breakpoint)
+        if (stats == MID_HOOK && event != -1 && caller_has_breakpoint(L)) {
+            stats = ALL_HOOK;
+        }
         if (stats == LITE_HOOK) {
             sethookstate(L, LITE_HOOK);
         }
@@ -864,7 +902,7 @@ void debug_hook_c(lua_State* L, lua_Debug* ar) {
             if (ar->event == LINE) {
                 //命中
                 stop_on_entry = 1;
-                stackdeep_counter = 0;
+                record_stop(L);
                 call_lua_function(L, "SendMsgWithStack", 0, "stopOnEntry");
             }
         }
