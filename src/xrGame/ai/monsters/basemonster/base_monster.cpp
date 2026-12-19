@@ -799,6 +799,10 @@ void CBaseMonster::net_Relcase(CObject* O)
 {
 	inherited::net_Relcase(O);
 
+	// the eat states refresh EatedCorpse in the corpse memory: don't keep a pointer to an object that goes away
+	if (EatedCorpse == O)
+		EatedCorpse = NULL;
+
 	StateMan->remove_links(O);
 
 	com_man().remove_links(O);

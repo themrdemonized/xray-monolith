@@ -25,12 +25,14 @@ public:
 
 	virtual void reselect_state();
 	virtual void setup_substates();
+	virtual void check_force_state();
 	virtual bool check_completion();
 	virtual bool check_start_conditions();
 
 private:
 
 	bool hungry();
+	bool corpse_in_reach();
 };
 
 #include "group_state_eat_inline.h"
