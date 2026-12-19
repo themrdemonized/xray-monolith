@@ -256,8 +256,8 @@ void ui_core::pp_start()
 
 	m_current_scale = &m_pp_scale_;
 
-	g_current_font_scale.set(target_width / float(Device.dwWidth),
-	                         target_height / float(Device.dwHeight));
+	g_current_font_scale.set(target_width / float(Device.Target_Width),
+	                         target_height / float(Device.Target_Height));
 }
 
 void ui_core::pp_stop()

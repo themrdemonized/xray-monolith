@@ -239,3 +239,23 @@ IC float u_diffuse2s(float x, float y, float z)
 }
 
 IC float u_diffuse2s(Fvector3& c) { return u_diffuse2s(c.x, c.y, c.z); }
+
+#if RENDER == R_R4
+// Additional SSS24 render targets.
+#define		r2_RT_sun_smap_depth0	"$user$sun_smap_depth0"		// ---directional
+#define		r2_RT_sun_smap_depth1	"$user$sun_smap_depth1"		// ---directional
+#define		r2_RT_sun_smap_depth2	"$user$sun_smap_depth2"		// ---directional
+#define     r2_RT_ssfx_pos_special  "$user$ssfx_pos_special"
+#define     r2_RT_ssfx_terrain_h      "$user$ssfx_terrain_h"
+#define		r2_RT_ssfx_water_waves_tmp	"$user$ssfx_water_waves_tmp"
+#define		r2_RT_sceneAA			"$user$scene_aa"
+#define		r2_RT_sceneFinal		"$user$scene_final"
+#define		r2_RT_upscaled_pos		"$user$upscaled_pos"
+#define		r2_RT_upscaled_pos_pv	"$user$upscaled_pos_pv"
+#define		r2_RT_upscaled_heat     "$user$upscaled_heat"
+#define		r2_RT_upscaled_data_pv	"$user$upscaled_data_pv"
+#define		r2_RT_ssfx_rain_ripples	        "$user$ssfx_rain_ripples" // Rain ripples
+#define		r2_RT_ssfx_rain_ripples_prev    "$user$ssfx_rain_ripples_prev" // Rain ripples
+#define		r2_RT_ssfx_taa_pv_frame		"$user$ssfx_taa_pv_frame" // TAA prev Frame
+#define		r2_RT_ssfx_taa_data	        "$user$ssfx_rt_ssfx_taa_data" // TAA data (MV, Depth, MV Len history)
+#endif

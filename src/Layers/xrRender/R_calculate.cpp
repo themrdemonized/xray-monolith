@@ -145,6 +145,11 @@ void CRender::discard_calculations()
 
 void CRender::Calculate()
 {
+#if RENDER == R_R4
+	Device.dwWidth = Device.Real_Width;
+	Device.dwHeight = Device.Real_Height;
+#endif
+
 #if RENDER == R_R3 || RENDER == R_R4
 	CDSGraphManager::bus_live_bits = ShaderBus::mask_live_bits(&CDSGraphManager::bus_layer_bits, &CDSGraphManager::bus_hidden_bits, &CDSGraphManager::bus_forward_bits);
 	// tagged world items keep their queue 0 packets for the mask pass after the scene
@@ -172,10 +177,14 @@ void CRender::Calculate()
 	
 
 	// Transfer to global space to avoid deep pointer access
-	IRender_Target* T = getTarget();
 	float fov_factor = _sqr(90.f / Device.fFOV);
+#if RENDER == R_R4
+	g_fSCREEN = float(Device.Real_Width * Device.Real_Height) * fov_factor * (EPS_S + ps_r__LOD);
+#else
+	IRender_Target* T = getTarget();
 	CBackend& imm_cmd_list = RImplementation.get_imm_command_list();
 	g_fSCREEN = float(T->get_width(imm_cmd_list) * T->get_height(imm_cmd_list)) * fov_factor * (EPS_S + ps_r__LOD);
+#endif
 	r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
 	r_ssaDONTSORT = _sqr(ps_r__ssaDONTSORT / 3) / g_fSCREEN;
 	r_ssaLOD_A = _sqr(ps_r2_ssaLOD_A / 3) / g_fSCREEN;

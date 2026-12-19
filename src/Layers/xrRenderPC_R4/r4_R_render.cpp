@@ -24,6 +24,8 @@ extern CRender::_stats g_prof_stats_tagged;
 
 void CRender::RenderMenu()
 {
+	Device.dwWidth = Device.Target_Width;
+	Device.dwHeight = Device.Target_Height;
 	PIX_EVENT(render_menu);
 	//	Globals
 	RCache.set_CullMode(CULL_CCW);
@@ -32,7 +34,7 @@ void CRender::RenderMenu()
 
 	// Main Render
 	{
-		Target->u_setrt(RCache, Target->rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
+        Target->u_setrt(RCache, RImplementation.o.ssfx_core ? Target->rt_sceneAA : Target->rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
 		g_pGamePersistent->OnRenderPPUI_main(); // PP-UI
 	}
 
@@ -88,6 +90,8 @@ void CRender::Render()
 		|| bMenu)
 	{
 		discard_calculations();
+		Device.dwWidth = Device.Target_Width;
+		Device.dwHeight = Device.Target_Height;
 		Target->u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 		return;
 	}
@@ -95,6 +99,10 @@ void CRender::Render()
 	if (m_bFirstFrameAfterReset)
 	{
 		discard_calculations();
+		Device.dwWidth = Device.Target_Width;
+		Device.dwHeight = Device.Target_Height;
+        UpdateSSFXTerrain_Textures = true;
+
 		for (light* L : v_all_lights)//critical!!!
 			L->m_moving_frames = 0;
 
@@ -159,6 +167,14 @@ void CRender::Render()
 		if (GMBase.bus_mask_runs())
 			GMBase.r_dsgraph_bus_keep_xforms();
 		GMBase.r_dsgraph_render_dynamic(0, !GMBase.bus_mask_runs());
+
+        if (RImplementation.o.ssfx_ice)
+        {
+            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_ssfx_temp->pSurface, RImplementation.Target->rt_Color->pSurface);
+            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_ssfx_accum->pSurface, RImplementation.Target->rt_Position->pSurface);
+            RImplementation.GMBase.r_dsgraph_render_water();
+        }
+
 		Target->disable_aniso();
 	}
 
@@ -189,12 +205,11 @@ void CRender::Render()
 		PIX_EVENT_C(DEFER_PART1_SPLIT, dx10_marker_gbuffer);
 		// level
 		Target->phase_scene_begin();
-		GMBase.r_dsgraph_render_hud();
-		GMBase.r_dsgraph_render_lods(true,true);
 		if (Details) Details->Render(cmd_list, GMBase.get_phase());
-		// Sun cascades may record ordinary geometry early, but their detail pass
-		// must not race ahead of the current frame's main detail pass.
 		signal_main_detail_pass_complete();
+		if (o.ssfx_core) HW.get_context(CHW::IMM_CTX_ID)->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Position->pSurface);
+		GMBase.r_dsgraph_render_hud();
+		GMBase.r_dsgraph_render_lods(true, true);
 		Target->phase_scene_end();
 		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_render_bus_mask();
 	}
@@ -215,6 +230,17 @@ void CRender::Render()
 		Target->mark_msaa_edges();
 	}
 
+    if (RImplementation.o.ssfx_core)
+    {
+        Target->phase_ssfx_special_pos();
+
+        if (RImplementation.o.ssfx_terrain && UpdateSSFXTerrain_Textures)
+        {
+            UpdateSSFXTerrain_Textures = false;
+            Target->phase_ssfx_build_terrain();
+        }
+    }
+
 	//	TODO: DX10: Implement DX10 rain.
 	if (m_rain_pending)
 	{
@@ -227,13 +253,20 @@ void CRender::Render()
 	{
 		// Save previus and current matrices
 		{
-			static Fmatrix mm_saved_viewproj;
+			static Fmatrix mm_saved_viewproj, mm_prev_to_cur;
 
 			if (!Device.m_SecondViewport.IsSVPFrame())
 			{
 				Target->Matrix_previous.mul(mm_saved_viewproj, Device.mInvView);
 				Target->Matrix_current.set(Device.mProject);
 				mm_saved_viewproj.set(Device.mFullTransform);
+
+                Fmatrix inv_prev;
+                inv_prev.invert(mm_prev_to_cur);
+                mm_prev_to_cur.mul_43(Device.mView, inv_prev);
+                Target->Matrix_Prev_to_Cur.set(mm_prev_to_cur);
+
+                mm_prev_to_cur.set(Device.mView);
 			}
 		}
 
@@ -333,7 +366,7 @@ void CRender::Render()
 	}
 
 	{
-		if (RImplementation.o.ssfx_volumetric)
+		if (RImplementation.o.ssfx_volumetric && RImplementation.o.advancedpp)
 		{
 			PIX_EVENT(phase_ssfx_volumetric_blur);
 			Target->phase_ssfx_volumetric_blur();

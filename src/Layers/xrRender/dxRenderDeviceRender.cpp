@@ -213,6 +213,14 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 	dwHeight = HW.DevPP.BackBufferHeight;
 #endif	//	USE_DX10
 
+#if defined(USE_DX11)
+	// The DX11 frame and render targets use these dimensions instead of dwWidth/dwHeight.
+	// Refresh them from the resized swap chain before recreating any targets.
+	Device.Target_Width = dwWidth;
+	Device.Target_Height = dwHeight;
+	Device.Device_CalcUpscaling();
+#endif
+
 	fWidth_2 = float(dwWidth / 2);
 	fHeight_2 = float(dwHeight / 2);
 	Resources->reset_end();
@@ -644,7 +652,9 @@ void dxRenderDeviceRender::End()
 		record->presented = false;
 	}
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady) {
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentStart);
 		const HRESULT hr = HW.m_pSwapChain->Present(present_interval, present_flags);
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentEnd);
 		// Occluded windows or failed Presents show nothing
 		if (record)
 			record->presented = hr == S_OK;
@@ -659,7 +669,11 @@ void dxRenderDeviceRender::End()
 	CHK_DX(HW.pDevice->EndScene());
 
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady)
-		HW.pDevice->Present(NULL, NULL, NULL, NULL);
+    {
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentStart);
+        HW.pDevice->Present(NULL, NULL, NULL, NULL);
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentEnd);
+    }
 #endif //-USE_DX10
 #if defined(USE_DX11)
 	bus_readback_poll();

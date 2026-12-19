@@ -195,6 +195,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         ref: ${{ needs.prepare.outputs.ref }}
+        lfs: true
         persist-credentials: false
       
     - name: Init submodules
@@ -237,6 +238,15 @@ jobs:
         if-no-files-found: "error"
         
         # Duration after which artifact will expire in days. 0 means using default retention. Minimum 1 day. Maximum 90 days unless changed from the repository settings page.
+        retention-days: 1
+
+    - name: Upload runtime libraries
+      if: matrix.buildconf == 'DX11'
+      uses: actions/upload-artifact@v4.6.0
+      with:
+        name: runtime_libs
+        path: ./src/lib/
+        if-no-files-found: "error"
         retention-days: 1
 
     - name: Zip PDB
@@ -289,6 +299,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         ref: ${{ needs.prepare.outputs.base == 'all-in-one-vs2022-wpo' && 'all-in-one-vs2022-wpo-mt' || needs.prepare.outputs.ref }}
+        lfs: true
         persist-credentials: false
 
     - name: Init submodules
@@ -331,6 +342,15 @@ jobs:
         if-no-files-found: "error"
 
         # Duration after which artifact will expire in days. 0 means using default retention. Minimum 1 day. Maximum 90 days unless changed from the repository settings page.
+        retention-days: 1
+
+    - name: Upload MT runtime libraries
+      if: matrix.buildconf == 'DX11'
+      uses: actions/upload-artifact@v4.6.0
+      with:
+        name: runtime_mt_libs
+        path: ./src/lib/
+        if-no-files-found: "error"
         retention-days: 1
 
     - name: Zip PDB
@@ -396,6 +416,9 @@ jobs:
 
         cp ${{env.PACK_GAMEDATA_NAME}}/*.db0 release/db/mods
         mv ${{env.PACK_GAMEDATA_NAME}}/*.db0 release_mt/db/mods
+
+        cp -a runtime_libs/. release/bin/
+        cp -a runtime_mt_libs/. release_mt/bin/
 
         mv ${{env.DX11}}_exe/*.exe release/bin
         mv ${{env.DX10}}_exe/*.exe release/bin

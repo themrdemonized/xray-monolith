@@ -56,7 +56,10 @@ void CRenderTarget::phase_dof()
 	////////////////////////////////////////////////////////////////////////////
 #if defined(USE_DX10) || defined(USE_DX11)
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
-	u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
+    if (RImplementation.o.ssfx_core)
+        u_setrt(RCache, rt_sceneFinal, nullptr, nullptr, nullptr);
+    else
+        u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
 #else
 	u_setrt(RCache, rt_Generic_0, nullptr, nullptr, nullptr);
 #endif		
@@ -81,6 +84,9 @@ void CRenderTarget::phase_dof()
 
 	//Resolve RT
 #if defined(USE_DX10) || defined(USE_DX11)
-	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+    if (RImplementation.o.ssfx_core)
+        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_sceneAA->pTexture->surface_get(), rt_sceneFinal->pTexture->surface_get());
+    else
+        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
 #endif
 };

@@ -118,6 +118,7 @@ ShaderElement::ShaderElement()
 	// SSS Custom rendering
 	flags.isLandscape = FALSE;
 	flags.isWater = FALSE;
+    flags.afterUpscaling = 0;
 
 	flags.iScopeLense = 0; 	//  Redotix99: for 3D Shader Based Scopes
 	//	0 = eNoLense, 

@@ -49,6 +49,7 @@ public:
 		u32 ssfx_terrain : 1;
 		u32 ssfx_volumetric : 1;
 		u32 ssfx_water : 1;
+        u32 ssfx_ice : 1;
 		u32 ssfx_ao : 1;
 		u32 ssfx_il : 1;
 		u32 ssfx_core : 1;
@@ -195,6 +196,12 @@ public:
 	bool m_sun_pending = false;
 	bool m_rain_pending = false;
 	CDSGraphManagerPool::GraphContextID m_rain_context = CDSGraphManagerPool::ContextInvalid;
+
+    u32 m_sun_frame[3]{};
+    Fmatrix m_sun_savematrix[3];
+
+    LPCSTR MapTextures[4]; // Buffer for 4 height textures
+    bool UpdateSSFXTerrain_Textures;
 
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
