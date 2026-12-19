@@ -1831,7 +1831,7 @@
         CamAttached = 2,
     }
 
-    enum script_attachment_hud {
+    enum script_attachment_hud_category {
         Parent = 0,
         Actor  = 1,
         Item   = 2,
@@ -1902,7 +1902,7 @@
         -- Other
         function set_type(number); -- ex. script_attachment_type.Hud
         function get_type();
-        function set_hud_category(number); -- ex. script_attachment_hud.Item, picks the HUD mask bit of the attachment's HUD draws
+        function set_hud_category(number); -- ex. script_attachment_hud_category.Item, picks the HUD mask bit of the attachment's HUD draws
         function get_hud_category();
         function set_model(string, boolean);
         function get_model();

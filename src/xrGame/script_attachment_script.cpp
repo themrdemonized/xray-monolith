@@ -19,8 +19,8 @@ void script_attachment::script_register(lua_State* L)
 			value("CamAttached", (int)eSA_CamAttached)
 		],
 
-		class_<enum_exporter<script_attachment_hud>>("script_attachment_hud")
-		.enum_("script_attachment_hud")
+		class_<enum_exporter<script_attachment_hud_category>>("script_attachment_hud_category")
+		.enum_("script_attachment_hud_category")
 		[
 			value("Parent", (int)eSAH_Parent),
 			value("Actor", (int)eSAH_Actor),
