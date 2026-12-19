@@ -43,7 +43,10 @@ protected:
 	CUIWindow* m_pActiveDialog;
 	shared_str m_sActiveSection;
 
-	shared_str g_pda_xml_path;
+    shared_str g_pda_xml_path;
+    shared_str g_pda_task_xml_path;
+    shared_str g_pda_ranking_xml_path;
+    shared_str g_pda_logs_xml_path;
 
 	UIHint* m_hint_wnd;
 
@@ -91,7 +94,7 @@ public:
 	CUIWindow* GetActiveDialog() { return m_pActiveDialog; };
 	LPCSTR GetActiveSection() { return m_sActiveSection.c_str(); };
 	LPCSTR GetPdaXml() { return g_pda_xml_path.c_str(); }
-	void SetPdaXml(LPCSTR xml);
+    void SetPdaXml(LPCSTR xml, LPCSTR task_xml, LPCSTR ranking_xml, LPCSTR logs_xml);
 	CUITabControl* GetTabControl() { return UITabControl; };
 
 	void RebuildExtraTabs();
