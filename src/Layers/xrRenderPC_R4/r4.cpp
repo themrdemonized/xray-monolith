@@ -519,7 +519,7 @@ void CRender::create()
         o.ssfx_glass = FS.exist(fn, "$game_shaders$", "r3\\ssfx_glass", ".ps") ? 1 : 0;
     }
 
-    Msg("- Supports SSS UPDATE 24 - MT [ Release ]");
+    Msg("- Supports SSS UPDATE 24 Hotfix1 - MT [ Release ]");
 	Msg("- SSS CORE INSTALLED %i", o.ssfx_core);
 	Msg("- SSS HUD SHADER INSTALLED %i", o.ssfx_hud_raindrops);
 	Msg("- SSS MOTION VECTORS SHADER INSTALLED %i", o.ssfx_motionvectors);
@@ -1510,6 +1510,10 @@ HRESULT CRender::shader_compile(
 	}
 	sh_name[len] = '0' + char(o.sunstatic);
 	++len;
+
+    defines[def_it].Name = "USE_DX11";
+    defines[def_it].Definition = "1";
+    def_it++;
 
 	if (o.forceskinw)
 	{

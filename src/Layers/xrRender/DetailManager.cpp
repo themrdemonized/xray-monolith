@@ -82,11 +82,12 @@ CDetailManager::CDetailManager()
 {
 	dtFS = 0;
 	dtSlots = 0;
-	soft_Geom = 0;
-	hw_Geom = 0;
 	hw_BatchSize = 0;
+#if !defined(USE_DX11)
+	hw_Geom = 0;
 	hw_VB = 0;
 	hw_IB = 0;
+#endif
 	m_time_rot_1 = 0;
 	m_time_rot_2 = 0;
 	m_time_pos = 0;
@@ -161,6 +162,7 @@ CDetailManager::~CDetailManager()
 		FS.r_close(dtFS);
 		dtFS = 0;
 	}
+
 #ifdef DETAIL_RADIUS
 	for (u32 i = 0; i < dm_cache_size; ++i)
 		cache_pool[i].~Slot();
@@ -252,8 +254,7 @@ void CDetailManager::Load()
 	bwdithermap(2, dither);
 
 	// Hardware specific optimizations
-	if (UseVS()) hw_Load();
-	else soft_Load();
+	hw_Load();
 
 	// swing desc
 	// normal
@@ -283,8 +284,7 @@ void CDetailManager::Unload()
 	if (I != Device.seqParallelRender.end())
 		Device.seqParallelRender.erase(I);
 
-	if (UseVS()) hw_Unload();
-	else soft_Unload();
+	hw_Unload();
 
 	for (DetailIt it = objects.begin(); it != objects.end(); it++)
 	{
@@ -297,6 +297,19 @@ void CDetailManager::Unload()
 	m_visibles[2].clear();
 	FS.r_close(dtFS);
 	dtFS = 0;
+
+    //LVutner: Release buffers
+#if defined(USE_DX11)
+    for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+    {
+        for (auto& entry : detailSRV_map[context_id])
+            _RELEASE(entry.second);
+        detailSRV_map[context_id].clear();
+        for (auto& entry : detailBuffer_map[context_id])
+            _RELEASE(entry.second);
+        detailBuffer_map[context_id].clear();
+    }
+#endif
 	xr_free(dtSlots); // heap-owned wide slot array (was a VFS alias pre-v4)
 }
 
@@ -426,6 +439,7 @@ void CDetailManager::UpdateVisibleM()
 							float scale = psDeviceFlags2.test(rsNoScale)
 								              ? (Item.scale)
 								              : (Item.scale * alpha_i);
+							Item.scale_calculated = scale;
 							float ssa = psDeviceFlags2.test(rsNoScale) ? scale : scale * scale * Rq_drcp;
 							if (ssa < r_ssaDISCARD)
 							{
@@ -460,12 +474,6 @@ void CDetailManager::UpdateVisibleM()
 
 							u32 vis_id = 0;
 							if (ssa > r_ssaCHEAP) vis_id = Item.vis_ID;
-
-							Fmatrix& M = Item.mRotY_calculated;
-							M = Item.mRotY;
-							M._11*=scale; M._21*=scale; M._31*=scale;
-							M._12*=scale; M._22*=scale; M._32*=scale;
-							M._13*=scale; M._23*=scale; M._33*=scale;
 
 							sp.r_items[vis_id].push_back(*siIT);
 							
@@ -559,17 +567,7 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_dista
 
 	cmd_list.set_CullMode(CULL_NONE);
 	cmd_list.set_xform_world(Fidentity);
-	if (UseVS())
-	{
-		hw_Render(cmd_list, phase, L, shadow_graph);
-	}
-	else
-	{
-		// Software detail rendering still writes through RCache. Keep it on the
-		// immediate backend until that legacy path is explicitly ported.
-		VERIFY(&cmd_list == &RCache);
-		soft_Render();
-	}
+	hw_Render(cmd_list, phase, L, shadow_graph);
 	cmd_list.set_CullMode(CULL_CCW);
 
 	RDEVICE.Statistic->RenderDUMP_DT_Render.End();
@@ -598,7 +596,12 @@ void __stdcall CDetailManager::MT_CALC()
 		m_detail_full_transform.set(RDEVICE.mFullTransform_saved);
 
 #ifndef _EDITOR
-		m_detail_wind_strength = g_pGamePersistent->Environment().wind_strength_factor;
+		const float wind_target = g_pGamePersistent->Environment().wind_strength_factor;
+		const float wind_step = _max(0.f, Device.fTimeDelta) * .5f;
+		if (m_frame_calc == 0)
+			m_detail_wind_strength = wind_target;
+		else
+			m_detail_wind_strength += clampr(wind_target - m_detail_wind_strength, -wind_step, wind_step);
 		m_detail_benders_count = _min(16, ps_ssfx_grass_interactive.y + 1);
 
 		m_detail_grass_pos[0].set(0.f, 0.f, 0.f, 0.f);

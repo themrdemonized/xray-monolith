@@ -28,7 +28,7 @@ R_constant_table::~R_constant_table()
 
 void R_constant_table::fatal(LPCSTR S, LPCSTR name)
 {
-	Debug.fatal(DEBUG_INFO, "%s (constant '%s')", S, name);
+	//Debug.fatal(DEBUG_INFO, "%s (constant '%s')", S, name);
 }
 
 void R_constant_table::_copy(const R_constant_table& Other)
