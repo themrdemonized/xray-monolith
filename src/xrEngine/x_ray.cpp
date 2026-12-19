@@ -1171,6 +1171,8 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 		ignore_verify = !Core.ParamsData.test(ECoreParams::dbgdev);
 
 		Msg("command line %s", Core.Params);
+		if (xrDebug::unattended())
+			Msg("* [unattended] failures exit with a code instead of showing a dialog");
 		/*Msg("params: ");
 		for (const auto& v: Core.ParamsData.getBitsetAsMap())
 		{
