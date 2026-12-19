@@ -404,7 +404,8 @@ void CResourceManager::DeferredUpload()
 	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-		texture->Load();
+		if (!texture->m_on_demand)
+			texture->Load();
 	});
 
 	Msg("texture loading time: %d", timer.GetElapsed_ms());
@@ -598,7 +599,11 @@ void CResourceManager::EvictStalledTextures() {
   u32 scanned = 0;
   for (; I != m_textures.end() && scanned < batch_size; ++I, ++scanned) {
     CTexture *tex = I->second;
-    if (tex->flags.bUser || tex->bNoEvict) {
+    bool streamed = false;
+#ifdef USE_DX11
+    streamed = tex->m_stream != 0; // drops back to its low-res version on its own
+#endif
+    if (tex->flags.bUser || tex->bNoEvict || streamed) {
 #ifdef DEBUG
       skip_user++;
 #endif // DEBUG
