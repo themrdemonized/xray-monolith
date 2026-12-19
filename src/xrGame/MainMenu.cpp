@@ -442,6 +442,7 @@ void CMainMenu::OnRender()
 
 	if (!render_pp_ui)
 	{
+		RENDER_SCOPE(ui_main_menu);
 		CUI3dStatic::PrepareAtlas();
 		DoRenderDialogs();
 	}

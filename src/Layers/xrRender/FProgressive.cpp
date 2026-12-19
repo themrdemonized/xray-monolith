@@ -70,7 +70,6 @@ void FProgressive::Load(const char* N, IReader* data, u32 dwFlags)
 
 void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
-	PROF_EVENT("FProgressive::Render");
 #if RENDER!=R_R1
 	if (m_fast && phase == CRender::PHASE_SMAP)
 	{

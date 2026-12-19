@@ -57,6 +57,16 @@ struct ShaderTypeTraits<SCS>
 	static inline DXIface* CreateHWShader(DWORD const* buffer, size_t size)
 	{
 		DXIface* cs = 0;
+		// the feature level 11_0 device refuses a shader with a UAV past u7
+		ID3DShaderReflection* reflection = 0;
+		const bool past = SUCCEEDED(D3DReflect(buffer, size, IID_PPV_ARGS(&reflection))) &&
+			(reflection->GetRequiresFlags() & D3D_SHADER_REQUIRES_64_UAVS);
+		_RELEASE(reflection);
+		if (past)
+		{
+			Msg("! compute shader binds a UAV past u7 and is not created");
+			return cs;
+		}
 		R_CHK(HW.pDevice->CreateComputeShader(buffer, size, NULL, &cs));
 		return cs;
 	}
@@ -76,23 +86,32 @@ inline CResourceManager::map_CS& CResourceManager::GetShaderMap() { return m_cs;
 template <typename T>
 inline T* CResourceManager::CreateShader(const char* name)
 {
-	xrCriticalSectionGuard guard(creationGuard);
+	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
+	xrCriticalSectionGuard compile_guard(compileGuard);
 	ShaderTypeTraits<T>::MapType& sh_map = GetShaderMap<ShaderTypeTraits<T>::MapType>();
 	LPSTR N = LPSTR(name);
-	ShaderTypeTraits<T>::MapType::iterator I = sh_map.find(N);
-
-	if (I != sh_map.end())
-		return I->second;
-	else
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		ShaderTypeTraits<T>::MapType::iterator I = sh_map.find(N);
+		if (I != sh_map.end())
+			return I->second;
+	}
+	// registered once compiled; compileGuard keeps another creator of this name out meanwhile
+	auto register_sh = [this, &sh_map](T* sh)
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		sh->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+		sh_map.insert(mk_pair(*sh->cName, sh));
+		return sh;
+	};
 	{
 		T* sh = xr_new<T>();
 
-		sh->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		sh_map.insert(mk_pair(sh->set_name(name), sh));
+		sh->set_name(name);
 		if (0 == stricmp(name, "null"))
 		{
 			sh->sh = NULL;
-			return sh;
+			return register_sh(sh);
 		}
 
 		string_path shName;
@@ -127,7 +146,7 @@ inline T* CResourceManager::CreateShader(const char* name)
 			make_string("Shader compilation failed, check your log file for additional information.")
 		);
 
-		return sh;
+		return register_sh(sh);
 	}
 }
 

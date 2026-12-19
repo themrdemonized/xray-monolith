@@ -40,7 +40,7 @@ void CRender::init_cacades()
 
 void CRender::calculate_sun_cascades()
 {
-    PROF_EVENT("calculate_sun_cascades")
+    PROF_EVENT("calculate_sun_cascades", PROF_CAT(Rendering))
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
@@ -100,7 +100,7 @@ void CRender::calculate_sun_cascades()
 
 	const auto gather_cascade = [this](u32 cascade_ind)
 	{
-		PROF_EVENT("Gather Cascade");
+		PROF_EVENT("Gather Cascade", PROF_CAT(Rendering));
 		VERIFY(cascade_ind < light::DirectionalDataCount);
 
 		CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
@@ -234,7 +234,7 @@ void CRender::begin_smap_pass(u32 cascade_ind, bool translucent_shadows)
 // sun::cascade_frame& frame is precomputed once before per sun calculation and should be used as read-only. Not const to make compilation easier, but should not be modified.
 void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 {
-	PROF_EVENT("Calculate Cascade");
+	PROF_EVENT("Calculate Cascade", PROF_CAT(Rendering));
 	VERIFY(cascade_ind < light::DirectionalDataCount);
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];
@@ -245,7 +245,7 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 	Fmatrix& cull_xform = cascade.cull_xform;
 
 	{
-		PROF_EVENT("Render Cascade: Prepass");
+		PROF_EVENT("Render Cascade: Prepass", PROF_CAT(Rendering));
 
 		// Compute volume(s) - something like a frustum for infinite directional light
 		// Also compute virtual light position and sector it is inside
@@ -405,13 +405,13 @@ void CRender::calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame)
 
 void CRender::render_sun_cascade(u32 cascade_ind)
 {
-	PROF_EVENT("Render Cascade");
+	PROF_EVENT("Render Cascade", PROF_CAT(Rendering));
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 
     // Finalize & Cleanup
     {
-        PROF_EVENT("Render Cascade: SMAP Finalize");
+        PROF_EVENT("Render Cascade: SMAP Finalize", PROF_CAT(Rendering));
 
         // Render shadow-map
         //. !!! We should clip based on shrinked frustum (again)
@@ -424,6 +424,9 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 begin_smap_pass(cascade_ind, false);
 #else
                 Target->phase_smap_direct(dsgraph.cmd_list, fuckingsun, cascade_ind);
+#endif
+#if defined(USE_DX10) || defined(USE_DX11)
+                PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP);
 #endif
                 dsgraph.cmd_list.set_xform_world(Fidentity);
                 dsgraph.cmd_list.set_xform_view(Fidentity);
@@ -445,6 +448,9 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 					if (render_sun_details)
 					{
+#if defined(USE_DX10) || defined(USE_DX11)
+                        PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP_GRASS);
+#endif
 						const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
 						Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
 					}
@@ -472,7 +478,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 void CRender::accumulate_cascade(u32 cascade_ind)
 {
-	PROF_EVENT("Render Cascade: Accumulate");
+	PROF_EVENT("Render Cascade: Accumulate", PROF_CAT(Rendering));
 	VERIFY(cascade_ind < m_sun_cascades.size());
 
 	CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];

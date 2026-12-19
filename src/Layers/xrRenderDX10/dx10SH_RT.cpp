@@ -34,12 +34,12 @@ CRT::~CRT()
 }
 
 #ifdef USE_DX11
-void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV)
+void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV, bool mips)
 #else
-void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
+void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool mips)
 #endif
 {
-	PROF_EVENT("CRT::create");
+	PROF_EVENT("CRT::create", PROF_CAT(Rendering));
 	if (pSurface) return;
 
 	R_ASSERT(HW.pDevice && Name && Name[0] && w && h);
@@ -51,6 +51,7 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	dwHeight = h;
 	fmt = f;
 	sampleCount = SampleCount;
+	generate_mips = mips;
 #ifdef USE_DX11
 	this->useUAV = useUAV;
 	R_ASSERT(slices_num >= 1);
@@ -124,7 +125,7 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	ZeroMemory(&desc, sizeof(desc));
 	desc.Width = dwWidth;
 	desc.Height = dwHeight;
-	desc.MipLevels = 1;
+	desc.MipLevels = mips && !bUseAsDepth && SampleCount == 1 ? 0 : 1;
 #ifdef USE_DX11
 	desc.ArraySize = n_slices;
 #else
@@ -143,6 +144,9 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 			desc.SampleDesc.Quality = UINT(D3D_STANDARD_MULTISAMPLE_PATTERN);
 		}
 	}
+	// level 0 fills the chain through GenerateMips
+	if (desc.MipLevels == 0)
+		desc.MiscFlags = D3D_RESOURCE_MISC_GENERATE_MIPS;
 
 #ifdef USE_DX11
 	if (HW.FeatureLevel >= D3D_FEATURE_LEVEL_11_0 && !bUseAsDepth && SampleCount == 1 && useUAV)
@@ -273,9 +277,9 @@ void CRT::reset_begin()
 void CRT::reset_end()
 {
 #ifdef USE_DX11
-	create(*cName, dwWidth, dwHeight, fmt, sampleCount, n_slices, useUAV);
+	create(*cName, dwWidth, dwHeight, fmt, sampleCount, n_slices, useUAV, generate_mips);
 #else
-	create(*cName, dwWidth, dwHeight, fmt, sampleCount);
+	create(*cName, dwWidth, dwHeight, fmt, sampleCount, generate_mips);
 #endif
 }
 
@@ -314,20 +318,20 @@ ID3DDepthStencilView* CRT::get_ZB(u32 context_id) const
 	return pZRTContexts[context_id];
 }
 
-void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)
+void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV, bool mips)
 {
-	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, 1, useUAV));
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, 1, useUAV, mips));
 }
 
-void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV)
+void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV, bool mips)
 {
 	R_ASSERT(slices_num >= 1);
-	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, slices_num, useUAV));
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, slices_num, useUAV, mips));
 }
 #else
-void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
+void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool mips)
 {
-	_set(DEV->_CreateRT(Name, w, h, f, SampleCount));
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, mips));
 }
 #endif
 

@@ -241,6 +241,9 @@ void CDetailManager::Load()
 	}
 	m_slots->close();
 
+	// Release details
+	FS.r_close(dtFS);
+
 	// Initialize 'vis' and 'cache'
 	for (u32 i = 0; i < 3; ++i) m_visibles[i].resize(objects.size());
 	cache_Initialize();
@@ -296,6 +299,22 @@ void CDetailManager::Unload()
 	dtFS = 0;
 	xr_free(dtSlots); // heap-owned wide slot array (was a VFS alias pre-v4)
 }
+
+#ifndef _EDITOR
+// Rebuild details with current values
+void details_reload(CDetailManager*& D)
+{
+	if (!D) return;
+	D->Unload();
+	xr_delete(D);
+	D = xr_new<CDetailManager>();
+	D->Load();
+	if (D->dtSlots)
+		Msg("* details_reload: %u mesh(es), v%u", u32(D->objects.size()), u32(D->dtH.version));
+	else
+		Log("! details_reload: no level.details");
+}
+#endif
 
 extern ECORE_API float r_ssaDISCARD;
 extern float ps_r__ssaDISCARD_exp;
@@ -511,10 +530,10 @@ void CDetailManager::UpdateVisibleAlpha()
 void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_distance,
 	light* L, CDSGraphManager* shadow_graph)
 {
-	PROF_EVENT("Render details");
+	PROF_EVENT("Render details", PROF_CAT(Rendering));
 
 #ifndef _EDITOR
-	if (0 == dtFS) return;
+	if (0 == dtSlots) return;
 	if (!psDeviceFlags.is(rsDetails)) return;
 #endif
 
@@ -559,11 +578,11 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_dista
 
 void __stdcall CDetailManager::MT_CALC()
 {
-	PROF_EVENT("MT_CALC details");
+	PROF_EVENT("MT_CALC details", PROF_CAT(Visibility));
 
 #ifndef _EDITOR
 	if (0 == RImplementation.Details) return; // possibly deleted
-	if (0 == dtFS) return;
+	if (0 == dtSlots) return;
 	if (!psDeviceFlags.is(rsDetails)) return;
 #endif
 
@@ -574,6 +593,7 @@ void __stdcall CDetailManager::MT_CALC()
 
 	if (frame_calc != current_frame && (frame_rendered + 1) == current_frame)
 	{
+		PROF_EVENT("details_cache_update", PROF_CAT(Visibility));
 		m_detail_camera_position.set(RDEVICE.vCameraPosition_saved);
 		m_detail_full_transform.set(RDEVICE.mFullTransform_saved);
 
@@ -620,7 +640,7 @@ void __stdcall CDetailManager::MT_CALC()
 
 void CDetailManager::details_clear()
 {
-    PROF_EVENT("details_clear");
+    PROF_EVENT("details_clear", PROF_CAT(Rendering));
 	xrCriticalSectionGuard render_guard(m_render_guard);
 
 	// Disable fade, next render will be scene

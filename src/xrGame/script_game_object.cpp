@@ -50,6 +50,10 @@
 #include "script_attachment_manager.h"
 #include "CustomDevice.h"
 #include "CharacterPhysicsSupport.h"
+#include "ph_shell_interface.h"
+#include "alife_simulator.h"
+#include "alife_object_registry.h"
+#include "xrServer_Objects_ALife_Items.h"
 
 class CScriptBinderObject;
 
@@ -681,6 +685,18 @@ LPCSTR CScriptGameObject::bone_name(u16 bone_id, bool bHud)
 	return (k->LL_BoneName_dbg(bone_id));
 }
 
+static void restore_bones_visible(IKinematics& kinematics, u64 visible_bones)
+{
+	const u64 changed = kinematics.LL_GetBonesVisible() ^ visible_bones;
+	const u16 bone_count = _min(kinematics.LL_BoneCount(), u16(64));
+	for (u16 bone_id = 0; bone_id < bone_count; ++bone_id)
+	{
+		const u64 bone_bit = u64(1) << bone_id;
+		if (changed & bone_bit)
+			kinematics.LL_SetBoneVisible(bone_id, !!(visible_bones & bone_bit), FALSE);
+	}
+}
+
 void CScriptGameObject::set_bone_visible(u16 bone_id, bool bVisibility, bool bRecursive, bool bHud)
 {
 	if (bone_id == BI_NONE) return;
@@ -712,11 +728,35 @@ void CScriptGameObject::set_bone_visible(u16 bone_id, bool bVisibility, bool bRe
 		CCharacterPhysicsSupport* phys = holder->character_physics_support();
 
 		if (phys)
-			phys->RecreateSkeleton();
+		{
+			// Rebuilding the physics shell resets its ragdoll pose and can make the model jump
+			// phys->RecreateSkeleton();
+		}
 		else if (holder->m_pPhysicsShell && holder->m_pPhysicsShell->isActive())
 		{
+			// CPhysicObject needs spawn data to recreate its shell; preserve it here.
+			if (!smart_cast<IPhysicShellCreator*>(holder))
+				return;
+
+			// A script may still hold the old shell's physics_shell handle (get, show a bone, freeze).
+			cphysics_shell_scripted* lua_handle =
+				smart_cast<cphysics_shell_scripted*>(holder->m_pPhysicsShell->get_scripted().release());
+			IKinematics* world_kinematics = object().Visual()->dcast_PKinematics();
+			const u64 visible_bones = world_kinematics->LL_GetBonesVisible();
 			holder->deactivate_physics_shell();
 			holder->activate_physic_shell();
+			// Shell creation may re-derive bone visibility (CWeapon hides addon bones it has no addon for).
+			restore_bones_visible(*world_kinematics, visible_bones);
+			if (lua_handle)
+			{
+				if (CPhysicsShell* shell = holder->m_pPhysicsShell)
+				{
+					lua_handle->rebind(shell);
+					shell->get_scripted().set(lua_handle);
+				}
+				else
+					xr_delete(lua_handle);
+			}
 		}
 	}
 }
@@ -1021,6 +1061,14 @@ void CScriptGameObject::SetCondition(float val)
 	}
 	val -= inventory_item->GetCondition();
 	inventory_item->ChangeCondition(val);
+
+	// Mirror it on the server entity so saves and offline switches keep it
+	if (ai().get_alife())
+	{
+		CSE_ALifeInventoryItem* server_item = smart_cast<CSE_ALifeInventoryItem*>(ai().alife().objects().object(object().ID(), true));
+		if (server_item)
+			server_item->m_fCondition = inventory_item->GetCondition();
+	}
 }
 
 float CScriptGameObject::GetPowerCritical() const
@@ -1057,6 +1105,36 @@ void CScriptGameObject::SetPsyFactor(float val)
 		return;
 	}
 	pda->m_psy_factor = val;
+}
+
+// Added by Ncenka - allow to change PDA brightness
+void CScriptGameObject::SetPdaBrightness(float value)
+{
+    CPda* pda = smart_cast<CPda*>(&object());
+    if (!pda)
+        return;
+
+    pda->SetPdaBrightness(value);
+}
+
+// Added by Ncenka - allow to change PDA brightness
+float CScriptGameObject::GetPdaBrightness() const
+{
+    CPda* pda = smart_cast<CPda*>(&object());
+    if (!pda)
+        return 1.f;
+
+    return pda->GetPdaBrightness();
+}
+
+// Added by Ncenka - allow to change PDA brightness
+void CScriptGameObject::ResetPdaBrightness()
+{
+    CPda* pda = smart_cast<CPda*>(&object());
+    if (!pda)
+        return;
+
+    pda->ResetPdaBrightness();
 }
 
 // Added by Ncenka - allow turn on/off devices

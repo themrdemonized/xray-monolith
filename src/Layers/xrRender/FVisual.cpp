@@ -211,7 +211,6 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
 void Fvisual::Render(CBackend& cmd_list, float, u32 phase)
 {
-	PROF_EVENT("Fvisual::Render");
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	if (m_fast && phase == CRender::PHASE_SMAP && !cmd_list.is_TessEnabled())
 	{

@@ -176,6 +176,8 @@ extern BOOL g_aimmode_remember;
 extern BOOL g_freelook_while_reloading;
 extern BOOL useSeparateUBGLKeybind;
 extern int ps_hud_ik_compensation;
+extern float ps_hud_ik_tolerance;
+extern float ps_hud_ik_tolerance_offset;
 extern int g_nearwall;
 extern int g_nearwall_trace;
 extern BOOL drawPickupItemNames;
@@ -216,6 +218,7 @@ extern float legs_spine_offset_y;
 extern BOOL legs_in_demo_record;
 extern BOOL legs_in_low_crouch;
 extern BOOL legs_attach_to_camera;
+extern BOOL g_item_spawn_placement;
 extern BOOL legs_render_attachments_shadow;
 
 extern BOOL r__actor_shadow_in_demo_record;
@@ -383,7 +386,7 @@ static xr_atomic_bool g_mem_stats_async_in_progress = false;
 
 static void full_memory_stats(bool assert = true)
 {
-	PROF_EVENT("full_memory_stats");
+	PROF_EVENT("full_memory_stats", PROF_CAT(Debug));
 	Msg("* [x-ray]: Full Memory Stats");
 	Memory.mem_compact();
 	size_t _process_heap = ::Memory.mem_usage(assert);
@@ -460,7 +463,7 @@ static void mem_stats_async_thread(void*)
 {
     try
     {
-        PROF_EVENT("mem_stats_async_thread");
+        PROF_EVENT("mem_stats_async_thread", PROF_CAT(Debug));
         full_memory_stats(false);
     }
     catch (...)
@@ -1359,6 +1362,23 @@ public:
 			return;
 
 		F->w_printf("%s %s\r\n", cName, g_last_saved_game);
+	}
+};
+
+class CCC_MusicNext : public IConsole_Command
+{
+public:
+	CCC_MusicNext(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
+
+	virtual void Execute(LPCSTR args)
+	{
+		if (*args)
+		{
+			InvalidSyntax();
+			return;
+		}
+		if (g_pGameLevel)
+			Level().SkipMusicTrack();
 	}
 };
 
@@ -2702,6 +2722,8 @@ void CCC_RegisterCommands()
 	CMD3(CCC_Mask, "hud_info", &psHUD_Flags, HUD_INFO);
 	CMD3(CCC_Mask, "hud_draw", &psHUD_Flags, HUD_DRAW);
 	CMD4(CCC_Integer, "hud_ik_compensation", &ps_hud_ik_compensation, 0, 1);
+	CMD4(CCC_Float, "hud_ik_tolerance", &ps_hud_ik_tolerance, 0.f, 10.f);
+	CMD4(CCC_Float, "hud_ik_tolerance_offset", &ps_hud_ik_tolerance_offset, 0.f, 1.f);
 
 	// hud
 	psHUD_Flags.set(HUD_CROSSHAIR, true);
@@ -2906,6 +2928,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_legs_in_demo_record", &legs_in_demo_record, 0, 1);
     CMD4(CCC_Integer, "g_legs_in_low_crouch", &legs_in_low_crouch, 0, 1);
     CMD4(CCC_Integer, "g_legs_attach_to_camera", &legs_attach_to_camera, 0, 1);
+    CMD4(CCC_Integer, "g_item_spawn_placement", &g_item_spawn_placement, 0, 1);
     CMD4(CCC_Integer, "g_legs_render_attachments_shadow", &legs_render_attachments_shadow, 0, 1);
 
     CMD4(CCC_Integer, "r__actor_shadow_in_demo_record", &r__actor_shadow_in_demo_record, 0, 1);
@@ -3039,6 +3062,7 @@ void CCC_RegisterCommands()
 	CMD3(CCC_Mask, "g_use_tracers", &psActorFlags, AF_USE_TRACERS);
 	CMD3(CCC_Mask, "g_autopickup", &psActorFlags, AF_AUTOPICKUP);
 	CMD3(CCC_Mask, "g_dynamic_music", &psActorFlags, AF_DYNAMIC_MUSIC);
+	CMD1(CCC_MusicNext, "snd_music_next");
 	psActorFlags.set(AF_IMPORTANT_SAVE, TRUE);
 	CMD3(CCC_Mask, "g_important_save", &psActorFlags, AF_IMPORTANT_SAVE);
 

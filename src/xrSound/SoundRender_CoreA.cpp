@@ -9,6 +9,7 @@
 #include "../xrEngine/XR_IOConsole.h"
 
 #include <AL/efx.h>
+#include <AL/alext.h>
 
 BOOL reverb_overwrite = FALSE;
 
@@ -516,6 +517,22 @@ void CSoundRender_CoreA::set_master_volume(float f)
 	}
 }
 
+bool CSoundRender_CoreA::get_output_loudness(float& momentary, float& short_term, float& peak)
+{
+	if (!bPresent || !pDevice)
+		return false;
+	// Device independent: alcGetProcAddress reads the static ALC function table.
+	static const auto get_loudness = FUNCTION_CAST(LPALCGETOUTPUTLOUDNESSDMN,
+		alcGetProcAddress(nullptr, "alcGetOutputLoudnessDMN"));
+	ALCfloat values[3];
+	if (!get_loudness || get_loudness(pDevice, values) != ALC_TRUE)
+		return false;
+	momentary = values[0];
+	short_term = values[1];
+	peak = values[2];
+	return true;
+}
+
 void CSoundRender_CoreA::_clear()
 {
 	inherited::_clear();
@@ -539,7 +556,7 @@ void CSoundRender_CoreA::_clear()
 
 void CSoundRender_CoreA::update_listener(const Fvector& P, const Fvector& D, const Fvector& N, float dt)
 {
-	PROF_EVENT("Sound: update_listener");
+	PROF_EVENT("Sound: update_listener", PROF_CAT(Audio));
 	inherited::update_listener(P, D, N, dt);
 
 	Listener.curVelocity.sub(P, Listener.position);

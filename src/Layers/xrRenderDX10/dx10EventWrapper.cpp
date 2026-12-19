@@ -2,6 +2,8 @@
 #pragma hdrstop
 #include "dx10EventWrapper.h"
 #include "../xrRender/R_Backend.h"
+#include "dx10GpuTimeline.h"
+#include "../xrRender/HW.h"
 #include "../../xrEngine/renderdoc_integration.h"
 
 namespace
@@ -68,7 +70,9 @@ namespace
 }
 
 dxPixEventWrapper::dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName, u32 color)
-    : annotation(nullptr), perf_event(false)
+    : annotation(nullptr), perf_event(false),
+      gpu_scope(ps_r__gpu_timeline && cmd_list.context_id == CHW::IMM_CTX_ID
+          ? gpu_timeline::scope_begin(wszName) : gpu_timeline::no_scope)
 {
     ID3DUserDefinedAnnotation* const listener = cmd_list.pAnnotation;
     if (!listener)
@@ -94,6 +98,9 @@ dxPixEventWrapper::~dxPixEventWrapper()
         dx10_perf().end();
     else if (annotation)
         annotation->EndEvent();
+
+    if (gpu_scope != gpu_timeline::no_scope)
+        gpu_timeline::scope_end(gpu_scope);
 }
 
 extern Fvector4 ps_dev_param_1;

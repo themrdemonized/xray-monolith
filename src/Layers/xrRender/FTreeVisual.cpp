@@ -150,7 +150,6 @@ struct FTreeVisual_setup
 
 void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 {
-	PROF_EVENT("FTreeVisual::Render");
 	static FTreeVisual_setup tvs, prev_tvs;
 	if (tvs.dwFrame != Device.dwFrame)
 	{

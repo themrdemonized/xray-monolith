@@ -59,7 +59,6 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
 {
 	xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
-	PROF_EVENT("CSkeletonX::_Render");
 	Fmatrix p_WV, p_WVP;
 
 #ifdef USE_DX11 //
@@ -112,7 +111,6 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 		break;
 	case RM_SINGLE:
 		{
-			PROF_EVENT("RM_SINGLE");
 			Fmatrix W;
 			W.mul_43(cmd_list.xforms.m_w, Parent->LL_GetTransform_R(u16(RMS_boneid)));
 			cmd_list.set_xform_world(W);
@@ -127,13 +125,12 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 	case RM_SKINNING_3B:
 	case RM_SKINNING_4B:
 		{
-			PROF_EVENT("RM_SKINNING");
 			// Transfer matrices ( current and previous )
 			R_constant* array = cmd_list.get_c(s_bones_array_const);
 			R_constant* array_prev = phase == RImplementation.PHASE_NORMAL ? cmd_list.get_c(s_bones_array_prev_const) : array;
 
 			{
-				PROF_EVENT("SEND_MATRICES");
+				PROF_EVENT("SEND_MATRICES", PROF_CAT(Rendering));
 				u32 count = RMS_bonecount;
 				for (u32 mid = 0; mid < count; mid++)
 				{
@@ -177,7 +174,6 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 
 void CSkeletonX::_Render_soft(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 {
-	PROF_EVENT("CSkeletonX::_Render_soft");
 	u32 vOffset = cache_vOffset;
 
 	_VertexStream& _VS = dxRenderDeviceRender::Instance().Vertex;

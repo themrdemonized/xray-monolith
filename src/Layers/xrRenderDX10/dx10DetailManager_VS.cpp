@@ -50,7 +50,7 @@ void CDetailManager::hw_Load_Shaders()
 
 void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
-	PROF_EVENT("CDetailManager::hw_Render");
+	PROF_EVENT("CDetailManager::hw_Render", PROF_CAT(Rendering));
 	// Advance shared animation state exactly once per frame. Sun cascades and the
 	// main pass may record in either order, but they must use identical current
 	// and previous-frame constants.
