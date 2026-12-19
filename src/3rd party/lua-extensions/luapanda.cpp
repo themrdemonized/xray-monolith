@@ -23,7 +23,9 @@ static int BPhit = 0;               //BP命中标志位
 static int stop_stack_depth = 0;
 // The thread (coroutine) the game last stopped in. LuaJIT hooks are global, so LINE events of
 // every coroutine reach the hook, and a depth is only comparable within one thread. Compared as
-// a pointer only, never dereferenced: the coroutine may have been collected since.
+// a pointer only, never dereferenced: the coroutine may have been collected since. nullptr while
+// a step over / step out continues after the stepped thread's bottom function returned (any
+// thread's next line stops it).
 static lua_State* stop_thread = nullptr;
 static char hookLog[1024] = { 0 };
 const char* debug_file_path;             //debugger的文件路径
@@ -698,18 +700,27 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
 // above it (stop_stack_depth), step in at the next line anywhere. A depth, not a CALL/RETURN
 // counter: LuaJIT reports no return for a frame that ends in a tail call. Step over / step out
 // only look at the thread they started in: lines of other coroutines (one the stepped code
-// resumes, or another resumed meanwhile) neither stop nor end the step. A step past a yield or
-// the end of a coroutine therefore continues until that coroutine runs again or a breakpoint hits.
+// resumes, or another resumed meanwhile) neither stop nor end the step. A step past a yield
+// continues until that coroutine runs again (like a step over an await) or a breakpoint hits.
+// When the stepped thread's bottom function returns (a coroutine ends, or the main thread
+// returns to the engine), nothing more can come from that thread: the step then stops at the
+// next line of any thread, normally in the resumer.
 void step_process(lua_State* L, lua_Debug* ar) {
+    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && ar->event == RETURN
+        && L == stop_thread && !lua_stack_has_level(L, 1)) {
+        stop_thread = nullptr;
+        return;
+    }
     if (ar->event != LINE) {
         return;
     }
-    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && L != stop_thread) {
+    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && stop_thread != nullptr
+        && L != stop_thread) {
         return;
     }
     if (cur_run_state == STEPOVER) {
         // depth <= stop_stack_depth: there is no frame at level stop_stack_depth
-        if (!lua_stack_has_level(L, stop_stack_depth)) {
+        if (stop_thread == nullptr || !lua_stack_has_level(L, stop_stack_depth)) {
             record_stop(L);
             sync_runstate_toLua(L, STEPOVER_STOP);
             call_lua_function(L, "SendMsgWithStack", 0, "stopOnStep");
@@ -723,7 +734,8 @@ void step_process(lua_State* L, lua_Debug* ar) {
     else if (cur_run_state == STEPOUT) {
         // depth < stop_stack_depth: there is no frame at level stop_stack_depth - 1 (never true
         // at depth 0, where level -1 doesn't exist either)
-        if (stop_stack_depth > 0 && !lua_stack_has_level(L, stop_stack_depth - 1)) {
+        if (stop_thread == nullptr
+            || (stop_stack_depth > 0 && !lua_stack_has_level(L, stop_stack_depth - 1))) {
             record_stop(L);
             sync_runstate_toLua(L, STEPOUT_STOP);
             call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepOut");
