@@ -674,6 +674,7 @@ public:
 	u32 game_vertex_id() const;
 	void add_animation(LPCSTR animation, bool hand_usage, bool use_movement_controller);
 	void add_animation(LPCSTR animation, bool hand_usage, Fvector position, Fvector rotation, bool local_animation);
+	void ik_plant_feet(bool value); // rybucus
 	void clear_animations();
 	int animation_count() const;
 	int animation_slot() const;

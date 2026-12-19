@@ -1,0 +1,43 @@
+--[[
+rybucus:
+
+Seated foot planting for animpoints.
+Sit animations have no foot step marks, so leg IK never puts the feet on the ground. When a seat is higher than the one
+the animation was authored for, the feet hang in the air. While a stalker uses a sitting animpoint, enable
+game_object:ik_plant_feet so the engine lowers the feet onto the ground (bending the knees, the pelvis stays on the seat).
+
+Controlled by console commands ik_plant_feet and ik_plant_feet_max (Modded Exes options -> Gameplay -> Stalkers).
+--]]
+
+local SEATED_DESCRIPTIONS = {
+	animpoint_sit_low = true,
+	animpoint_sit_normal = true,
+	animpoint_sit_high = true,
+}
+
+local function set_plant_feet(ap, value)
+	local st = db.storage[ap.npc_id]
+	local npc = st and st.object
+	if npc and npc.ik_plant_feet then
+		npc:ik_plant_feet(value)
+	end
+end
+
+function on_game_start()
+	local cls = xr_animpoint and xr_animpoint.animpoint
+	if not (cls and cls.start and cls.stop) then
+		return
+	end
+
+	local base_start = cls.start
+	cls.start = function(self)
+		base_start(self)
+		set_plant_feet(self, SEATED_DESCRIPTIONS[self.st and self.st.description] == true)
+	end
+
+	local base_stop = cls.stop
+	cls.stop = function(self)
+		set_plant_feet(self, false)
+		base_stop(self)
+	end
+end

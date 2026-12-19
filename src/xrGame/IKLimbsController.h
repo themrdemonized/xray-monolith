@@ -23,8 +23,11 @@ public:
 	void PlayLegs(CBlend* b);
 	void Update();
 	float Shift() { return _object_shift.shift(); }
+	void SetPlantFeet(bool value) { m_plant_feet = value; } // rybucus
 private:
 	void Calculate();
+	void UpdatePlantWeight(); // rybucus
+	void PlantFeet(SCalculateData cd[max_size]); // rybucus
 	void LimbCalculate(SCalculateData& cd);
 	void ShiftObject(const SCalculateData cd[max_size]);
 	float StaticObjectShift(const SCalculateData cd[max_size]);
@@ -43,6 +46,8 @@ private:
 	xr_vector<CIKLimb> _bone_chains;
 	object_shift _object_shift;
 	extrapolation::points _pose_extrapolation;
+	bool m_plant_feet; // rybucus
+	float m_plant_weight; // rybucus
 
 #ifdef	DEBUG
 	LPCSTR			anim_name;

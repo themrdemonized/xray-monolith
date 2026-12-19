@@ -18,8 +18,34 @@
 
 #include "Actor.h"
 
-CIKLimbsController::CIKLimbsController(): m_object(0), m_legs_blend(0)
+// rybucus: Seated foot planting, enabled per NPC from scripts (game_object:ik_plant_feet), blended in and out over ~0.5 s
+int ik_plant_feet = 1;
+float ik_plant_feet_max = 0.15f;
+static const float plant_blend_speed = 2.f;
+static const u16 legs_count = 2;
+
+CIKLimbsController::CIKLimbsController(): m_object(0), m_legs_blend(0), m_plant_feet(false), m_plant_weight(0.f)
 {
+}
+
+void CIKLimbsController::UpdatePlantWeight()
+{
+	const float target = (ik_plant_feet && m_plant_feet) ? 1.f : 0.f;
+	const float step = Device.fTimeDelta * plant_blend_speed;
+	if (m_plant_weight < target)
+		m_plant_weight = _min(target, m_plant_weight + step);
+	else
+		m_plant_weight = _max(target, m_plant_weight - step);
+}
+
+void CIKLimbsController::PlantFeet(SCalculateData cd[max_size])
+{
+	UpdatePlantWeight();
+	if (m_plant_weight <= 0.f)
+		return;
+	const u16 sz = _min((u16)_bone_chains.size(), legs_count);
+	for (u16 j = 0; sz > j; ++j)
+		cd[j].m_limb->PlantToGround(cd[j], m_object, ik_plant_feet_max, m_plant_weight);
 }
 
 void CIKLimbsController::Create(CGameObject* O)
@@ -295,6 +321,8 @@ void CIKLimbsController::Calculate()
 	const u16 sz = (u16)_bone_chains.size();
 	for (u16 j = 0; sz > j; ++j)
 		cd[j].m_limb->SetGoal(cd[j]);
+
+	PlantFeet(cd); // rybucus
 
 	for (u16 j = 0; sz > j; ++j)
 	{

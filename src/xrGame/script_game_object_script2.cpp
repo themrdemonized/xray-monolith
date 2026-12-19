@@ -338,6 +338,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("add_animation", SAFE_WRAP((void (CScriptGameObject::*)(LPCSTR, bool, bool))(&CScriptGameObject::add_animation)))
 		.def("add_animation",
 		     SAFE_WRAP((void (CScriptGameObject::*)(LPCSTR, bool, Fvector, Fvector, bool))(&CScriptGameObject::add_animation)))
+		.def("ik_plant_feet", SAFE_WRAP(&CScriptGameObject::ik_plant_feet)) // rybucus
 		.def("clear_animations", SAFE_WRAP(&CScriptGameObject::clear_animations))
 		.def("animation_count", SAFE_WRAP(&CScriptGameObject::animation_count))
 		.def("animation_slot", SAFE_WRAP(&CScriptGameObject::animation_slot))

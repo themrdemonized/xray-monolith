@@ -40,6 +40,7 @@ public:
 	void SolveBones(SCalculateData& cd);
 	void ApplyState(SCalculateData& cd);
 	void SetGoal(SCalculateData& cd);
+	void PlantToGround(SCalculateData& cd, CGameObject* ignore, float max_drop, float weight); // rybucus
 	void Update(CGameObject* O, const CBlend* b, const extrapolation::points& object_pose_extrapolation);
 public:
 	IC u16 get_id() const { return m_id; }
