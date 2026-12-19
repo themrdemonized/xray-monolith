@@ -400,6 +400,9 @@ void stalker_movement_manager_base::setup_velocities(stalker_movement_params& mo
 		}
 	}
 
+	// Set the search policy for every movement state so a new path cannot inherit it.
+	detail().set_try_min_time((velocity_mask & eVelocityDanger) == 0);
+
 	// setup all the possible velocities
 	if (velocity_mask & eVelocityDanger)
 	{
@@ -411,7 +414,6 @@ void stalker_movement_manager_base::setup_velocities(stalker_movement_params& mo
 	}
 	else
 	{
-		detail().set_try_min_time(true);
 		detail().set_desirable_mask(velocity_mask | eVelocityStanding);
 		detail().set_velocity_mask(
 			velocity_mask |
