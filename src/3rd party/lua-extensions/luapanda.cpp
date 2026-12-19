@@ -896,6 +896,14 @@ void debug_hook_c(lua_State* L, lua_Debug* ar) {
                 && cur_hook_state == MID_HOOK && caller_has_breakpoint(L)) {
                 sethookstate(L, ALL_HOOK);
             }
+            // The same with the stepped thread's bottom function: there is no RETURN event for it,
+            // and the thread is done when the C function returns (or yields). Release the step
+            // as step_process does on that RETURN.
+            if (ar->event == CALL && !strcmp(ar->what, "C")
+                && (cur_run_state == STEPOVER || cur_run_state == STEPOUT) && L == stop_thread
+                && !lua_stack_has_level(L, 1)) {
+                stop_thread = nullptr;
+            }
             return;
         }
         //if in debugger , return	
