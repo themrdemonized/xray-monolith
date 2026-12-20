@@ -389,11 +389,26 @@ void CRender::reset_begin()
 
 	xr_delete(Target);
 	HWOCC.occq_destroy();
+
+	// Per-light queries are separate from HWOCC and also block a DX9 device reset.
+	for (light* L : v_all_lights)
+	{
+		dx9_release_reset_resource(L->vis.Q, "light occlusion query");
+		L->vis.pending = false;
+	}
 }
 
 void CRender::reset_end()
 {
 	HWOCC.occq_create(occq_size);
+
+	for (light* L : v_all_lights)
+	{
+		CHK_DX(HW.pDevice->CreateQuery(D3DQUERYTYPE_OCCLUSION, &L->vis.Q));
+		L->vis.frame2test = 0;
+		L->vis.visible = true;
+		L->vis.pending = false;
+	}
 
 	Target = xr_new<CRenderTarget>();
 
