@@ -482,11 +482,14 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		T->Preload();
 		if (Device.b_is_Ready)
 		{
+			// Pin keeps T alive while the task runs, and the caller takes its own reference after return
+			T->dwReference.fetch_add(1, std::memory_order_relaxed);
 			const DWORD this_thread_id = GetCurrentThreadId();
 			textures_load_tasks.run([T, this_thread_id]()
 			{
 				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 				T->Load();
+				T->dwReference.fetch_sub(1, std::memory_order_acq_rel);
 			});
 		}
 		return T;

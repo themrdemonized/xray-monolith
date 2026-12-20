@@ -203,6 +203,7 @@ void CTexture::apply_load(u32 dwStage)
             Msg("* [TexReload] queued: %s", cName.c_str());
 #endif // DEBUG
             CTexture* self = this;
+            self->dwReference.fetch_add(1, std::memory_order_relaxed);
             const DWORD this_thread_id = GetCurrentThreadId();
             textures_load_tasks.run([self, this_thread_id]()
             {
