@@ -1978,9 +1978,9 @@ void CWeaponMagazined::net_Import(NET_Packet& P)
 	ImportMagazineData(P);
 }
 
-bool CWeaponMagazined::ImportMagazineData(NET_Packet& P)
+bool CWeaponMagazined::ImportMagazineData(NET_Packet& P, bool importAmmo)
 {
-	const bool ammoImported = ImportWeaponData(P);
+	const bool ammoImported = ImportWeaponData(P, importAmmo);
 	m_iCurFireMode = P.r_u8();
 	SetQueueSize(GetCurrentFireMode());
 	return ammoImported;

@@ -168,7 +168,7 @@ public:
 
 protected:
 	//максимальный размер очереди, которой можно стрельнуть
-	bool ImportMagazineData(NET_Packet& P);
+	bool ImportMagazineData(NET_Packet& P, bool importAmmo = true);
 	int m_iQueueSize;
 	//количество реально выстреляных патронов
 	int m_iShotNum;

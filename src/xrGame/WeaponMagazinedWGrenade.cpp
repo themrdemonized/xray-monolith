@@ -262,6 +262,9 @@ void CWeaponMagazinedWGrenade::PerformSwitchGL()
 
 void CWeaponMagazinedWGrenade::SetAmmoElapsed2(int ammo_count)
 {
+	if (m_supportsUBSG && !m_bShotgunMode && !m_secondaryIsGrenade)
+		ammo_count = ClampShotgunAmmo(ammo_count);
+
 	iAmmoElapsed2 = ammo_count;
 
 	u32 uAmmo = u32(iAmmoElapsed2);
@@ -601,9 +604,9 @@ void CWeaponMagazinedWGrenade::OnH_B_Independent(bool just_before_destroy)
 
 bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 {
-	if (m_supportsUBSG) return ubsg_CanAttach(pIItem);
 	if (!m_bUseEngineAttachments)
 		return false;
+	if (m_supportsUBSG) return ubsg_CanAttach(pIItem);
 
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
 
@@ -618,9 +621,9 @@ bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 {
-	if (m_supportsUBSG) return ubsg_CanDetach(item_section_name);
 	if (!m_bUseEngineAttachments)
 		return false;
+	if (m_supportsUBSG) return ubsg_CanDetach(item_section_name);
 
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) &&
@@ -632,7 +635,7 @@ bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 
 bool CWeaponMagazinedWGrenade::Attach(PIItem pIItem, bool b_send_event)
 {
-	if (m_supportsUBSG) return ubsg_Attach(pIItem, b_send_event);
+	if (m_supportsUBSG) return m_bUseEngineAttachments && ubsg_Attach(pIItem, b_send_event);
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
 
 	if (pGrenadeLauncher &&
@@ -664,7 +667,7 @@ bool CWeaponMagazinedWGrenade::Attach(PIItem pIItem, bool b_send_event)
 
 bool CWeaponMagazinedWGrenade::Detach(LPCSTR item_section_name, bool b_spawn_item)
 {
-	if (m_supportsUBSG) return ubsg_Detach(item_section_name, b_spawn_item);
+	if (m_supportsUBSG) return m_bUseEngineAttachments && ubsg_Detach(item_section_name, b_spawn_item);
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) &&
 		!xr_strcmp(*m_sGrenadeLauncherName, item_section_name))
@@ -694,9 +697,9 @@ bool CWeaponMagazinedWGrenade::Detach(LPCSTR item_section_name, bool b_spawn_ite
 
 void CWeaponMagazinedWGrenade::InitAddons()
 {
-	if (m_supportsUBSG) return ubsg_InitAddons();
 	if (!m_bUseEngineAttachments)
 		return;
+	if (m_supportsUBSG) return ubsg_InitAddons();
 
 	inherited::InitAddons();
 

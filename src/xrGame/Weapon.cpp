@@ -1241,7 +1241,7 @@ void CWeapon::net_Import(NET_Packet& P)
 	ImportWeaponData(P);
 }
 
-bool CWeapon::ImportWeaponData(NET_Packet& P)
+bool CWeapon::ImportWeaponData(NET_Packet& P, bool importAmmo)
 {
 	bool ammoImported = false;
 	inherited::net_Import(P);
@@ -1274,27 +1274,16 @@ bool CWeapon::ImportWeaponData(NET_Packet& P)
 		if (Zoom) OnZoomIn();
 		else OnZoomOut();
 	};
-	switch (wstate)
+	if (importAmmo && wstate != eFire && wstate != eFire2 && wstate != eSwitch && wstate != eReload)
 	{
-	case eFire:
-	case eFire2:
-	case eSwitch:
-	case eReload:
-		{
-		}
-		break;
-	default:
-		{
 		if (ammoType >= m_ammoTypes.size())
-				Msg("!! Weapon [%d], State - [%d]", ID(), wstate);
-			else
-			{
-				m_ammoType = ammoType;
-				SetAmmoElapsed((ammo_elapsed));
+			Msg("!! Weapon [%d], State - [%d]", ID(), wstate);
+		else
+		{
+			m_ammoType = ammoType;
+			SetAmmoElapsed(ammo_elapsed);
 			ammoImported = true;
-			}
 		}
-		break;
 	}
 
 	VERIFY((u32) iAmmoElapsed == m_magazine.size());
@@ -2043,6 +2032,9 @@ bool CWeapon::IsGrenadeLauncherAttached() const
 
 bool CWeapon::IsShotgunAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eShotgunStatus &&
 			0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonShotgun)) ||
 		ALife::eAddonPermanent == m_eShotgunStatus;
@@ -2078,7 +2070,7 @@ bool CWeapon::GrenadeLauncherAttachable()
 
 bool CWeapon::ShotgunAttachable()
 {
-	return m_eShotgunStatus == ALife::eAddonAttachable;
+	return m_bUseEngineAttachments && m_eShotgunStatus == ALife::eAddonAttachable;
 }
 
 bool CWeapon::ScopeAttachable()
@@ -3279,6 +3271,10 @@ void CWeapon::AddHUDShootingEffect()
 
 void CWeapon::SetAmmoElapsed(int ammo_count)
 {
+	const CWeaponMagazinedWGrenade* launcher = cast_weapon_magazined_w_grenade();
+	if (launcher && launcher->GetShotgunMode())
+		ammo_count = launcher->ClampShotgunAmmo(ammo_count);
+
 	iAmmoElapsed = ammo_count > 0 ? ammo_count : 0;
 
 	u32 uAmmo = u32(iAmmoElapsed);

@@ -1112,6 +1112,11 @@ void CWeaponMagazinedWGrenade::UpdateLoadedGrenadeVisibility()
 		(loaded || (GetGrenadeLauncherMode() && GetState() == eReload)), TRUE);
 }
 
+int CWeaponMagazinedWGrenade::ClampShotgunAmmo(int count) const
+{
+	return clampr(count, 0, _min(iMagazineSizeShotgun, int(CSE_ALifeItemWeaponMagazinedWGL::eMaxShotgunShells)));
+}
+
 // Always serialize the physical UBSG magazine, not whichever vector happens to be active
 void CWeaponMagazinedWGrenade::WriteShotgunAmmo(NET_Packet& P)
 {
@@ -1201,7 +1206,10 @@ void CWeaponMagazinedWGrenade::ubsg_net_Import(NET_Packet& P)
 	// SwitchMode(); can fail while pending and leave the ammo index in the wrong list
 	if (mode != m_bShotgunMode)
 		PerformSwitchSG();
-	const bool ammoImported = ImportMagazineData(P);
+	// Apply the active count, type and shell order together.
+	const u32 state = GetState();
+	const bool importAmmo = !GetShotgunMode() || (state != eFire && state != eFire2 && state != eSwitch && state != eReload);
+	const bool ammoImported = ImportMagazineData(P, importAmmo);
 	if (!(flags & CSE_ALifeItemWeaponMagazinedWGL::eAmmoData))
 		return;
 
@@ -1220,7 +1228,7 @@ void CWeaponMagazinedWGrenade::ubsg_net_Import(NET_Packet& P)
 	SetAmmoElapsed2(_min(int(inactiveCount), m_bShotgunMode ? iMagazineSize2 : GetSecondaryCapacity()));
 	// Match CWeapon's rule: a network update must not replace shells mid-shot or mid-reload
 	// When the UBSG is inactive its shell list is safe to restore immediately
-	if (!m_bShotgunMode || (ammoImported && GetState() != eFire && GetState() != eFire2 && GetState() != eSwitch && GetState() != eReload))
+	if (!m_bShotgunMode || ammoImported)
 		RestoreShotgunAmmo(types);
 	EnsureGrenadeRocket();
 }

@@ -278,7 +278,7 @@ public:
 	}
 
 protected:
-	bool ImportWeaponData(NET_Packet& P);
+	bool ImportWeaponData(NET_Packet& P, bool importAmmo = true);
 	bool m_bTriStateReload;
 
 	// a misfire happens, you'll need to rearm weapon

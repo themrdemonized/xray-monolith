@@ -75,6 +75,7 @@ public:
 	virtual CWeaponMagazinedWGrenade* cast_weapon_magazined_w_grenade() { return this; }
 
 	//Script exports
+	int ClampShotgunAmmo(int count) const;
 	void SetAmmoElapsed2(int ammo_count);
 	void AmmoTypeForEach2(const ::luabind::functor<bool>& funct);
 	virtual void SetAmmoType2(u8 type) { m_ammoType2 = type; };
