@@ -675,6 +675,9 @@ void CWeaponMagazinedWGrenade::EnsureGrenadeRocket()
 
 void CWeaponMagazinedWGrenade::ubsg_UnloadRocket()
 {
+	// Clients wait for the ownership event even if their magazine still looks empty.
+	if (!OnServer()) return;
+
 	if (m_grenadeRocketPending) m_cancelPendingRocket = true;
 	while (getRocketCount())
 	{

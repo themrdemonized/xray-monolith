@@ -32,6 +32,11 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 	if (receiver)
 	{
 		R_ASSERT(receiver->owner);
+		if (type == GE_OWNERSHIP_REJECT && (!SV_Client || SV_Client->ID != sender))
+		{
+			CSE_ALifeItemWeaponMagazinedWGL* weapon = smart_cast<CSE_ALifeItemWeaponMagazinedWGL*>(receiver);
+			if (weapon && weapon->m_supportsUBSG) return;
+		}
 		receiver->OnEvent(P, type, timestamp, sender);
 	};
 
