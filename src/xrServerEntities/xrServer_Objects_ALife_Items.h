@@ -218,7 +218,13 @@ SERVER_ENTITY_DECLARE_END
 SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeItemWeaponMagazinedWGL, CSE_ALifeItemWeaponMagazined)
 	bool m_bGrenadeMode;
 	bool m_supportsUBSG;
-	enum { eAmmoData = 0x80 };
+	enum
+	{
+		eAmmoData = 0x80,
+		eMaxUpdateSize = 0xff,
+		// Inventory mask, five vectors, quaternion and freeze byte, then 14 weapon bytes.
+		eMaxShotgunShells = eMaxUpdateSize - (2 + 19 * sizeof(float)) - 14
+	};
 	enum { eGrenadeAttachment = 0x02 };
 	bool m_bHasAmmoData;
 	u16 m_inactiveAmmoElapsed;

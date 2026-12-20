@@ -1131,17 +1131,13 @@ bool CWeaponMagazinedWGrenade::IsNecessaryItem(const shared_str& item_sect)
 
 u8 CWeaponMagazinedWGrenade::GetCurrentHudOffsetIdx()
 {
-	if (m_supportsUBSG) return ubsg_GetCurrentHudOffsetIdx();
-	bool b_aiming = ((IsZoomed() && m_zoom_params.m_fZoomRotationFactor <= 1.f) ||
-		(!IsZoomed() && m_zoom_params.m_fZoomRotationFactor > 0.f));
-
 	if (m_bHandleCustomHudOffset)
 		return 8;
 	else if (Actor()->is_safemode())
 		return 4;
 	else if (!IsZoomed())
 		return 0;
-	else if (m_bGrenadeMode)
+	else if (m_bGrenadeMode || GetShotgunMode())
 		return 2;
 	else if (m_zoomtype == 1)
 		return 3;

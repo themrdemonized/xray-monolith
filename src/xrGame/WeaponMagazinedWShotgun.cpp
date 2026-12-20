@@ -76,7 +76,7 @@ void CWeaponMagazinedWGrenade::ubsg_Load(LPCSTR section)
 	iMagazineSize2 = iMagazineSize;
 	iMagazineSizeShotgun = pSettings->r_s32(section, "ammo_mag_size_s");
 	R_ASSERT2(!m_ammoTypes2.empty() && m_ammoTypes2.size() <= 0xff, "Invalid ammo_class_sg");
-	R_ASSERT2(iMagazineSizeShotgun > 0 && iMagazineSizeShotgun <= 0xff, "Invalid ammo_mag_size_s");
+	R_ASSERT2(iMagazineSizeShotgun > 0 && iMagazineSizeShotgun <= CSE_ALifeItemWeaponMagazinedWGL::eMaxShotgunShells, "Invalid ammo_mag_size_s");
 	// keep both ammo lists available but only one secondary magazine can be fitted
 	m_shotgunAmmoTypes = m_ammoTypes2;
 	m_grenadeAmmoTypes.clear();
@@ -265,16 +265,6 @@ void CWeaponMagazinedWGrenade::switch2_AddCartgidge()
 	}
 }
 
-void CWeaponMagazinedWGrenade::ubsg_switch2_StartAim()
-{
-	CWeaponShellReload::switch2_StartAim();
-}
-
-void CWeaponMagazinedWGrenade::ubsg_switch2_EndAim()
-{
-	CWeaponShellReload::switch2_EndAim();
-}
-
 void CWeaponMagazinedWGrenade::PlayAnimOpenWeapon()
 {
 	CWeaponShellReload::PlayAnimShow();
@@ -369,11 +359,16 @@ void CWeaponMagazinedWGrenade::ubsg_OnShot()
 		AddShotEffector();
 		StartFlameParticles2();
 
-#ifndef EXTENDED_WEAPON_CALLBACKS
 		CGameObject* object = smart_cast<CGameObject*>(H_Parent());
 		if (object)
+		{
+#ifdef EXTENDED_WEAPON_CALLBACKS
+			const shared_str& ammo = m_magazine.empty() ? m_ammoTypes[m_ammoType] : m_magazine.back().m_ammoSect;
+			object->callback(GameObject::eOnWeaponFired)(object->lua_game_object(), this->lua_game_object(), iAmmoElapsed, 0, *ammo, 0);
+#else
 			object->callback(GameObject::eOnWeaponFired)(object->lua_game_object(), this->lua_game_object(), iAmmoElapsed);
 #endif
+		}
 	}
 	else
 		CWeaponShellReload::OnShot();
@@ -437,6 +432,8 @@ void CWeaponMagazinedWGrenade::SwapShotgunParams()
 	swap(fHitImpulse, params.hitImpulse);
 	swap(fireDistance, params.fireDistance);
 	swap(m_fStartBulletSpeed, params.bulletSpeed);
+	swap(m_iBaseDispersionedBulletsCount, params.baseDispersionedBulletsCount);
+	swap(m_fOldBulletSpeed, params.oldBulletSpeed);
 	swap(fOneShotTime, params.shotTime);
 	swap(fireDispersionBase, params.dispersion);
 	swap(fvHitPower, params.hitPower);
@@ -1125,7 +1122,7 @@ void CWeaponMagazinedWGrenade::WriteShotgunAmmo(NET_Packet& P)
 		return;
 	}
 	const auto& magazine = m_bShotgunMode ? m_magazine : m_magazine2;
-	R_ASSERT(magazine.size() <= 0xff);
+	R_ASSERT(magazine.size() <= CSE_ALifeItemWeaponMagazinedWGL::eMaxShotgunShells);
 	P.w_u8(u8(magazine.size()));
 	for (const CCartridge& cartridge : magazine)
 		P.w_u8(cartridge.m_LocalAmmoType);
@@ -1171,11 +1168,12 @@ void CWeaponMagazinedWGrenade::ubsg_load(IReader& input_packet)
 	m_loadedAmmo.type = m_ammoType;
 	load_data(m_loadedAmmo.shotgunMode, input_packet);
 	const u32 size = input_packet.r_u32();
+	R_ASSERT2(size & 0x80000000u, "Missing UBSG save marker. Use a new weapon section for UBSG.");
 	m_loadedAmmo.inactiveElapsed = size & 0x7fffffffu;
 	R_ASSERT(input_packet.elapsed() >= 2);
 	m_loadedAmmo.inactiveType = input_packet.r_u8();
 	const u8 count = input_packet.r_u8();
-	R_ASSERT(input_packet.elapsed() >= count);
+	R_ASSERT(count <= CSE_ALifeItemWeaponMagazinedWGL::eMaxShotgunShells && input_packet.elapsed() >= count);
 	m_loadedAmmo.shellTypes.resize(count);
 	for (u8& type : m_loadedAmmo.shellTypes)
 		type = input_packet.r_u8();
@@ -1191,7 +1189,7 @@ void CWeaponMagazinedWGrenade::ubsg_net_Export(NET_Packet& P)
 	P.w_u16(u16(m_magazine2.size()));
 	P.w_u8(m_ammoType2);
 	WriteShotgunAmmo(P);
-	R_ASSERT2(P.w_tell() - start <= 0xff, "UBSG update exceeds the object packet size limit");
+	R_ASSERT2(P.w_tell() - start <= CSE_ALifeItemWeaponMagazinedWGL::eMaxUpdateSize, "UBSG update exceeds the object packet size limit");
 }
 
 void CWeaponMagazinedWGrenade::ubsg_net_Import(NET_Packet& P)
@@ -1203,7 +1201,7 @@ void CWeaponMagazinedWGrenade::ubsg_net_Import(NET_Packet& P)
 	// SwitchMode(); can fail while pending and leave the ammo index in the wrong list
 	if (mode != m_bShotgunMode)
 		PerformSwitchSG();
-	CWeaponMagazined::net_Import(P);
+	const bool ammoImported = ImportMagazineData(P);
 	if (!(flags & CSE_ALifeItemWeaponMagazinedWGL::eAmmoData))
 		return;
 
@@ -1211,7 +1209,7 @@ void CWeaponMagazinedWGrenade::ubsg_net_Import(NET_Packet& P)
 	const u16 inactiveCount = P.r_u16();
 	const u8 inactiveType = P.r_u8();
 	const u8 count = P.r_u8();
-	R_ASSERT(P.r_elapsed() >= count);
+	R_ASSERT(count <= CSE_ALifeItemWeaponMagazinedWGL::eMaxShotgunShells && P.r_elapsed() >= count);
 	xr_vector<u8> types(count);
 	for (u8& type : types)
 		type = P.r_u8();
@@ -1222,7 +1220,7 @@ void CWeaponMagazinedWGrenade::ubsg_net_Import(NET_Packet& P)
 	SetAmmoElapsed2(_min(int(inactiveCount), m_bShotgunMode ? iMagazineSize2 : GetSecondaryCapacity()));
 	// Match CWeapon's rule: a network update must not replace shells mid-shot or mid-reload
 	// When the UBSG is inactive its shell list is safe to restore immediately
-	if (!m_bShotgunMode || (GetState() != eFire && GetState() != eFire2 && GetState() != eSwitch && GetState() != eReload))
+	if (!m_bShotgunMode || (ammoImported && GetState() != eFire && GetState() != eFire2 && GetState() != eSwitch && GetState() != eReload))
 		RestoreShotgunAmmo(types);
 	EnsureGrenadeRocket();
 }
@@ -1233,23 +1231,6 @@ float CWeaponMagazinedWGrenade::ubsg_Weight() const
 	res += GetMagazineWeight(m_magazine2);
 
 	return res;
-}
-
-u8 CWeaponMagazinedWGrenade::ubsg_GetCurrentHudOffsetIdx()
-{
-	bool b_aiming = ((IsZoomed() && m_zoom_params.m_fZoomRotationFactor <= 1.f) ||
-		(!IsZoomed() && m_zoom_params.m_fZoomRotationFactor > 0.f));
-
-	if (Actor()->is_safemode())
-		return 4;
-	else if (!IsZoomed())
-		return 0;
-	else if (m_bShotgunMode)
-		return 2;
-	else if (m_zoomtype == 1)
-		return 3;
-	else
-		return 1;
 }
 
 bool CWeaponMagazinedWGrenade::ubsg_install_upgrade_ammo_class(LPCSTR section, bool test)

@@ -113,7 +113,7 @@ public:
 	bool GetShotgunMode() const { return m_bShotgunMode && !m_secondaryIsGrenade; }
 	void SetShotgunMode(bool mode)
 	{
-		if (m_supportsUBSG && IsShotgunAttached() && mode != m_bShotgunMode)
+		if (m_supportsUBSG && IsShotgunAttached() && mode != m_bShotgunMode && GetState() == eIdle && !IsPending())
 			PerformSwitchSG();
 	}
 	void Reload() override;
@@ -130,7 +130,8 @@ public:
 	}
 	void OnMotionMark(u32 state, const motion_marks& marks, float start, float end) override
 	{
-		if (m_supportsUBSG) return CWeaponShellReload::OnMotionMark(state, marks, start, end);
+		if (GetShotgunMode() && m_bTriStateReload && state == eReload)
+			return CWeaponShellReload::OnMotionMark(state, marks, start, end);
 		CWeaponMagazined::OnMotionMark(state, marks, start, end);
 	}
 private:
@@ -148,6 +149,8 @@ private:
 	{
 		CameraRecoil recoil;
 		CameraRecoil zoomRecoil;
+		int baseDispersionedBulletsCount = 0;
+		float oldBulletSpeed = 0.f;
 		Fvector4 hitPower;
 		Fvector4 hitPowerCritical;
 		float crosshairInertion;
@@ -187,8 +190,6 @@ private:
 	void ubsg_net_Destroy();
 	BOOL ubsg_net_Spawn(CSE_Abstract* DC);
 	void ubsg_switch2_Reload();
-	void ubsg_switch2_StartAim();
-	void ubsg_switch2_EndAim();
 	void ubsg_OnStateSwitch(u32 S, u32 oldState);
 	void ubsg_OnShot();
 	void ubsg_PlayAnimFireModeSwitch();
@@ -221,7 +222,6 @@ private:
 	void ubsg_net_Export(NET_Packet& P);
 	void ubsg_net_Import(NET_Packet& P);
 	float ubsg_Weight() const;
-	u8 ubsg_GetCurrentHudOffsetIdx();
 	bool ubsg_install_upgrade_ammo_class(LPCSTR section, bool test);
 	bool ubsg_install_upgrade_impl(LPCSTR section, bool test);
 	bool ubsg_GetBriefInfo(II_BriefInfo& info);

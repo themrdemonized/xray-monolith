@@ -1238,6 +1238,12 @@ void CWeapon::net_Export(NET_Packet& P)
 
 void CWeapon::net_Import(NET_Packet& P)
 {
+	ImportWeaponData(P);
+}
+
+bool CWeapon::ImportWeaponData(NET_Packet& P)
+{
+	bool ammoImported = false;
 	inherited::net_Import(P);
 
 	float _cond;
@@ -1285,12 +1291,14 @@ void CWeapon::net_Import(NET_Packet& P)
 			{
 				m_ammoType = ammoType;
 				SetAmmoElapsed((ammo_elapsed));
+			ammoImported = true;
 			}
 		}
 		break;
 	}
 
 	VERIFY((u32) iAmmoElapsed == m_magazine.size());
+	return ammoImported;
 }
 
 void CWeapon::save(NET_Packet& output_packet)

@@ -24,7 +24,6 @@ void CWeaponMagazined::switch2_EndAim()
 
 void CWeaponMagazinedWGrenade::switch2_StartAim()
 {
-	if (m_supportsUBSG) return ubsg_switch2_StartAim();
 	VERIFY(GetState() == eAimStart);
 
 	if (IsGrenadeLauncherAttached())
@@ -53,7 +52,6 @@ void CWeaponMagazinedWGrenade::switch2_StartAim()
 
 void CWeaponMagazinedWGrenade::switch2_EndAim()
 {
-	if (m_supportsUBSG) return ubsg_switch2_EndAim();
 	VERIFY(GetState() == eAimEnd);
 
 	if (IsGrenadeLauncherAttached())

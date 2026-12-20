@@ -830,7 +830,7 @@ void CSE_ALifeItemWeaponMagazinedWGL::ReadAmmoData(NET_Packet& P)
 	m_inactiveAmmoElapsed = P.r_u16();
 	m_inactiveAmmoType = P.r_u8();
 	const u8 count = P.r_u8();
-	R_ASSERT(P.r_elapsed() >= count);
+	R_ASSERT(count <= eMaxShotgunShells && P.r_elapsed() >= count);
 	m_shotgunAmmoIDs.resize(count);
 	for (u8& type : m_shotgunAmmoIDs)
 		type = P.r_u8();
@@ -838,7 +838,7 @@ void CSE_ALifeItemWeaponMagazinedWGL::ReadAmmoData(NET_Packet& P)
 
 void CSE_ALifeItemWeaponMagazinedWGL::WriteAmmoData(NET_Packet& P)
 {
-	R_ASSERT(m_shotgunAmmoIDs.size() <= 0xff);
+	R_ASSERT(m_shotgunAmmoIDs.size() <= eMaxShotgunShells);
 	P.w_u16(m_inactiveAmmoElapsed);
 	P.w_u8(m_inactiveAmmoType);
 	P.w_u8(u8(m_shotgunAmmoIDs.size()));
@@ -872,7 +872,7 @@ void CSE_ALifeItemWeaponMagazinedWGL::UPDATE_Write(NET_Packet& P)
 	inherited::UPDATE_Write(P);
 	if (m_bHasAmmoData)
 		WriteAmmoData(P);
-	R_ASSERT2(P.w_tell() - start <= 0xff, "UBSG update exceeds the object packet size limit");
+	R_ASSERT2(P.w_tell() - start <= eMaxUpdateSize, "UBSG update exceeds the object packet size limit");
 }
 
 void CSE_ALifeItemWeaponMagazinedWGL::STATE_Read(NET_Packet& P, u16 size)

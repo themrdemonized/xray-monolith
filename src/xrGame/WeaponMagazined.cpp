@@ -756,7 +756,8 @@ void CWeaponMagazined::state_Fire(float dt)
 
 		Fvector p1, d;
 		const CWeaponMagazinedWGrenade* launcher = cast_weapon_magazined_w_grenade();
-		p1.set(launcher && launcher->GetShotgunMode() ? get_LastFP2() : get_LastFP());
+		const bool shotgunMode = launcher && launcher->GetShotgunMode();
+		p1.set(shotgunMode ? get_LastFP2() : get_LastFP());
 		d.set(get_LastFD());
 
 		if (!H_Parent()) return;
@@ -800,7 +801,7 @@ void CWeaponMagazined::state_Fire(float dt)
 			//Alundaio: Use fModeShotTime instead of fOneShotTime if current fire mode is 2-shot burst
 			//Alundaio: Cycle down RPM after two shots; used for Abakan/AN-94
 			// demonized: Add support for arbitrary shot burst at rpm_mode_2
-			if (GetCurrentFireMode() >= 2 || cycleDownCheck())
+			if (!shotgunMode && (GetCurrentFireMode() >= 2 || cycleDownCheck()))
 			{
 				fShotTimeCounter = fModeShotTime;
 			}
@@ -1974,10 +1975,15 @@ void CWeaponMagazined::net_Export(NET_Packet& P)
 
 void CWeaponMagazined::net_Import(NET_Packet& P)
 {
-	inherited::net_Import(P);
+	ImportMagazineData(P);
+}
 
+bool CWeaponMagazined::ImportMagazineData(NET_Packet& P)
+{
+	const bool ammoImported = ImportWeaponData(P);
 	m_iCurFireMode = P.r_u8();
 	SetQueueSize(GetCurrentFireMode());
+	return ammoImported;
 }
 
 #include "string_table.h"
