@@ -7,12 +7,9 @@ extern int ps_r2_shadow_omnipart_vischeck;
 
 bool check_grass_shadow(light* L, CFrustum VB)
 {
-	// Grass shadows are allowed?
-	// R2 uses x for sun cascades; local grass shadows have a separate toggle.
-#if RENDER!=R_R2
+	// A zero cascade count also disables local-light grass shadows.
 	if (ps_ssfx_grass_shadows.x < 1)
 		return false;
-#endif
 	if (!psDeviceFlags2.test(rsGrassShadow) ||
 		!ps_r2_ls_flags.test(R2FLAG_LIGHTS_DETAILS))
 		return false;

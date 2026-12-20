@@ -107,6 +107,9 @@ void CBlender_Detail_Still::Compile(CBlender_Compile& C)
 	// Pass 0 draws the G-buffer; pass 1 draws alpha-tested shadow depth.
 	C.r_Pass(C.iElement == SE_R2_NORMAL_HQ ? "deffer_detail_w_flat" : "deffer_detail_s_flat",
 		"shadow_direct_detail", FALSE, TRUE, TRUE, FALSE);
+	// PassSET_ZB disables depth writes after pass 0 for multipass materials.
+	// This pass is drawn separately into the shadow map and must write its depth.
+	C.R().SetRS(D3DRS_ZWRITEENABLE, TRUE);
 	C.r_Sampler("s_base", C.L_textures[0]);
 	C.R().SetRS(D3DRS_CULLMODE, D3DCULL_NONE);
 	C.R().SetRS(D3DRS_STENCILENABLE, FALSE);
