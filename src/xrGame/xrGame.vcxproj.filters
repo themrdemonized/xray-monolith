@@ -11136,6 +11136,9 @@
     <ClCompile Include="player_hud_legs.cpp">
       <Filter>Core\Client\Objects\items &amp; weapons\HudItem</Filter>
     </ClCompile>
+    <ClCompile Include="WeaponMagazinedWShotgun.cpp">
+      <Filter>Core\Client\Objects\items &amp; weapons\Weapons\Custom Weapon\Automatic</Filter>
+    </ClCompile>
     <ClCompile Include="UI3dStatic.cpp" />
     <ClCompile Include="CarDrone.cpp" />
     <ClCompile Include="script_monster_enemy_info_script.cpp" />

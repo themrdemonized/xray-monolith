@@ -66,6 +66,7 @@
 #include "script_callback_ex.h"
 #include "../xrEngine/feel_touch.h"
 #include "weaponammo.h"
+// needed for the UBSG mode check below
 #include "WeaponMagazinedWGrenade.h"
 #endif
 //-Alundaio
@@ -2621,6 +2622,18 @@ u32 CScriptGameObject::GetState()
 	return 65535;
 }
 
+bool CScriptGameObject::WeaponInShotgunMode()
+{
+	CWeaponMagazinedWGrenade* wpn = smart_cast<CWeaponMagazinedWGrenade*>(&object());
+	return wpn && wpn->GetShotgunMode();
+}
+
+bool CScriptGameObject::WeaponIsShotgunAttached()
+{
+	CWeapon* wpn = smart_cast<CWeapon*>(&object());
+	return wpn && wpn->IsShotgunAttached();
+}
+
 ::luabind::object CScriptGameObject::GetCurrentMotion()
 {
 	::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -2650,7 +2663,7 @@ bool CScriptGameObject::WeaponInGrenadeMode()
 	if (!wpn)
 		return false;
 
-	return wpn->m_bGrenadeMode;
+	return wpn->GetGrenadeLauncherMode();
 }
 
 float CScriptGameObject::GetLaunchSpeed()

@@ -1235,6 +1235,13 @@ void CUIActorMenu::PropertiesBoxForWeapon(CUICellItem* cell_item, PIItem item, b
 		return;
 	}
 
+	if (pWeapon->ShotgunAttachable() && pWeapon->IsShotgunAttached())
+	{
+		const shared_str label = CStringTable().translate("st_detach_ubsg");
+		m_UIPropertiesBox->AddItem(xr_strcmp(*label, "st_detach_ubsg") ? *label : "detach underbarrel shotgun",
+			NULL, INVENTORY_DETACH_SHOTGUN_ADDON);
+		b_show = true;
+	}
 	if (pWeapon->GrenadeLauncherAttachable())
 	{
 		if (pWeapon->IsGrenadeLauncherAttached())
@@ -1859,6 +1866,19 @@ void CUIActorMenu::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 				{
 					DetachAddon(wpn->GetSilencerName().c_str(), child_iitm);
 				}
+			}
+		}
+		break;
+	case INVENTORY_DETACH_SHOTGUN_ADDON:
+		if (weapon && weapon->ShotgunAttachable() && weapon->IsShotgunAttached())
+		{
+			DetachAddon(weapon->GetShotgunName().c_str());
+			for (u32 i = 0; i < cell_item->ChildsCount(); ++i)
+			{
+				PIItem child = (PIItem)cell_item->Child(i)->m_pData;
+				CWeapon* wpn = smart_cast<CWeapon*>(child);
+				if (wpn && wpn->ShotgunAttachable() && wpn->IsShotgunAttached())
+					DetachAddon(wpn->GetShotgunName().c_str(), child);
 			}
 		}
 		break;

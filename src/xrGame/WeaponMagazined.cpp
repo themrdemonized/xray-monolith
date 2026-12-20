@@ -5,6 +5,7 @@
 #include "Scope.h"
 #include "Silencer.h"
 #include "GrenadeLauncher.h"
+#include "WeaponMagazinedWGrenade.h"
 #include "inventory.h"
 #include "InventoryOwner.h"
 #include "xrserver_objects_alife_items.h"
@@ -754,7 +755,8 @@ void CWeaponMagazined::state_Fire(float dt)
 		VERIFY(fOneShotTime > 0.f);
 
 		Fvector p1, d;
-		p1.set(get_LastFP());
+		const CWeaponMagazinedWGrenade* launcher = cast_weapon_magazined_w_grenade();
+		p1.set(launcher && launcher->GetShotgunMode() ? get_LastFP2() : get_LastFP());
 		d.set(get_LastFD());
 
 		if (!H_Parent()) return;

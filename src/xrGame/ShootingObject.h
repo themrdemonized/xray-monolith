@@ -49,6 +49,7 @@ protected:
 	// Fire Params
 	//////////////////////////////////////////////////////////////////////////
 protected:
+	static void LoadHitPower(LPCSTR section, Fvector4& power, Fvector4& critical);
 	virtual void LoadFireParams(LPCSTR section); //сила выстрела
 	virtual bool SendHitAllowed(CObject* pUser);
 	virtual void FireBullet(const Fvector& pos,

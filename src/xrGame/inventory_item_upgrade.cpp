@@ -265,14 +265,14 @@ void CInventoryItem::pre_install_upgrade()
 		wm->UnloadMagazine();
 
 		CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(this);
-		if (wg)
+		if (wg && wg->HasUnderbarrel())
 		{
-			if (wg->IsGrenadeLauncherAttached())
-			{
+			// Rifle upgrades must run with the rifle's firing parameters active.
+			const bool shotgunMode = wg->GetShotgunMode();
+			wg->PerformSwitchGL();
+			wg->UnloadMagazine();
+			if (!shotgunMode)
 				wg->PerformSwitchGL();
-				wg->UnloadMagazine();
-				wg->PerformSwitchGL(); // restore state
-			}
 		}
 	}
 
@@ -290,6 +290,10 @@ void CInventoryItem::pre_install_upgrade()
 		if (weapon->GrenadeLauncherAttachable() && weapon->IsGrenadeLauncherAttached())
 		{
 			weapon->Detach(weapon->GetGrenadeLauncherName().c_str(), true);
+		}
+		if (weapon->ShotgunAttachable() && weapon->IsShotgunAttached())
+		{
+			weapon->Detach(weapon->GetShotgunName().c_str(), true);
 		}
 	}
 }

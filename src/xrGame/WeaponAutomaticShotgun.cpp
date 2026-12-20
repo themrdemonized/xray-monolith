@@ -9,17 +9,18 @@
 
 #include "HudItem.h"
 
-CWeaponAutomaticShotgun::CWeaponAutomaticShotgun()
+CWeaponShellReload::CWeaponShellReload(ESoundTypes type) : CWeaponMagazined(type)
 {
+	m_eSoundOpen = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
 	m_eSoundClose = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
 	m_eSoundAddCartridge = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
 }
 
-CWeaponAutomaticShotgun::~CWeaponAutomaticShotgun()
+CWeaponShellReload::~CWeaponShellReload()
 {
 }
 
-BOOL CWeaponAutomaticShotgun::net_Spawn(CSE_Abstract* DC)
+BOOL CWeaponShellReload::net_Spawn(CSE_Abstract* DC)
 {
 	BOOL bResult = inherited::net_Spawn(DC);
 	CSE_ALifeItemWeaponShotGun* SG = smart_cast<CSE_ALifeItemWeaponShotGun*>(DC);
@@ -35,7 +36,7 @@ BOOL CWeaponAutomaticShotgun::net_Spawn(CSE_Abstract* DC)
 	return bResult;
 }
 
-void CWeaponAutomaticShotgun::Load(LPCSTR section)
+void CWeaponShellReload::Load(LPCSTR section)
 {
 	inherited::Load(section);
 
@@ -62,7 +63,7 @@ void CWeaponAutomaticShotgun::Load(LPCSTR section)
 	};
 }
 
-bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
+bool CWeaponShellReload::Action(u16 cmd, u32 flags)
 {
 	if (g_shotgun_finish_shell_on_cancel && m_bTriStateReload && GetState() == eReload)
 	{
@@ -119,7 +120,7 @@ bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
 	return false;
 }
 
-void CWeaponAutomaticShotgun::OnAnimationEnd(u32 state)
+void CWeaponShellReload::OnAnimationEnd(u32 state)
 {
 	if (!m_bTriStateReload || state != eReload || m_sub_state == eSubstateReloadUnjam)
 		return inherited::OnAnimationEnd(state);
@@ -178,7 +179,7 @@ void CWeaponAutomaticShotgun::OnAnimationEnd(u32 state)
 	};
 }
 
-void CWeaponAutomaticShotgun::Reload()
+void CWeaponShellReload::Reload()
 {
 	if (m_bTriStateReload)
 	{
@@ -188,7 +189,7 @@ void CWeaponAutomaticShotgun::Reload()
 		inherited::Reload();
 }
 
-void CWeaponAutomaticShotgun::TriStateReload()
+void CWeaponShellReload::TriStateReload()
 {
 	if (TryStartShotgunUnjam())
 		return;
@@ -199,7 +200,7 @@ void CWeaponAutomaticShotgun::TriStateReload()
 	SwitchState(eReload);
 }
 
-void CWeaponAutomaticShotgun::OnStateSwitch(u32 S, u32 oldState)
+void CWeaponShellReload::OnStateSwitch(u32 S, u32 oldState)
 {
 	if (!m_bTriStateReload || S != eReload || m_sub_state == eSubstateReloadUnjam)
 	{
@@ -235,7 +236,7 @@ void CWeaponAutomaticShotgun::OnStateSwitch(u32 S, u32 oldState)
 	};
 }
 
-void CWeaponAutomaticShotgun::PlaySoundShot()
+void CWeaponShellReload::PlaySoundShot()
 {
 	// Temp fix for shotguns last shot
 	if (iAmmoElapsed > 1 || !HudAnimationExist("anm_shot_l"))
@@ -255,7 +256,7 @@ void CWeaponAutomaticShotgun::PlaySoundShot()
 	}
 }
 
-void CWeaponAutomaticShotgun::switch2_StartReload()
+void CWeaponShellReload::switch2_StartReload()
 {
 	BeginReloadWasEmpty = !m_magazine.size();
 	PlaySound("sndOpen", get_LastFP());
@@ -263,7 +264,7 @@ void CWeaponAutomaticShotgun::switch2_StartReload()
 	SetPending(TRUE);
 }
 
-void CWeaponAutomaticShotgun::switch2_AddCartgidge()
+void CWeaponShellReload::switch2_AddCartgidge()
 {
 	if (ParentIsActor()) Actor()->callback(GameObject::eWeaponNoAmmoAvailable)(lua_game_object(), GetSuitableAmmoTotal());
 	PlaySound("sndAddCartridge", get_LastFP());
@@ -271,7 +272,7 @@ void CWeaponAutomaticShotgun::switch2_AddCartgidge()
 	SetPending(TRUE);
 }
 
-void CWeaponAutomaticShotgun::switch2_EndReload()
+void CWeaponShellReload::switch2_EndReload()
 {
 	SetPending(FALSE);
 	if (BeginReloadWasEmpty && m_sounds.FindSoundItem("sndCloseEmpty", false))
@@ -282,7 +283,7 @@ void CWeaponAutomaticShotgun::switch2_EndReload()
 	PlayAnimCloseWeapon();
 }
 
-void CWeaponAutomaticShotgun::PlayAnimOpenWeapon()
+void CWeaponShellReload::PlayAnimOpenWeapon()
 {
 	VERIFY(GetState()==eReload);
 
@@ -293,13 +294,13 @@ void CWeaponAutomaticShotgun::PlayAnimOpenWeapon()
 	PlayHUDMotion("anm_open", TRUE, this, GetState(), 1.f, 0.f, false);
 }
 
-void CWeaponAutomaticShotgun::PlayAnimAddOneCartridgeWeapon()
+void CWeaponShellReload::PlayAnimAddOneCartridgeWeapon()
 {
 	VERIFY(GetState()==eReload);
 	PlayHUDMotion("anm_add_cartridge", FALSE, this, GetState());
 }
 
-void CWeaponAutomaticShotgun::PlayAnimCloseWeapon()
+void CWeaponShellReload::PlayAnimCloseWeapon()
 {
 	VERIFY(GetState()==eReload);
 
@@ -311,7 +312,7 @@ void CWeaponAutomaticShotgun::PlayAnimCloseWeapon()
 		PlayHUDMotion("anm_close", FALSE, this, GetState());
 }
 
-bool CWeaponAutomaticShotgun::HaveCartridgeInInventory(u8 cnt)
+bool CWeaponShellReload::HaveCartridgeInInventory(u8 cnt)
 {
 	if (unlimited_ammo()) return true;
 	if (!m_pInventory) return false;
@@ -334,7 +335,7 @@ bool CWeaponAutomaticShotgun::HaveCartridgeInInventory(u8 cnt)
 }
 
 
-void CWeaponAutomaticShotgun::OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end)
+void CWeaponShellReload::OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end)
 {
     // edited by Verdatim 18.4.2026
     // changed to allow motion marks on automatic shotgun reloads
@@ -364,7 +365,7 @@ void CWeaponAutomaticShotgun::OnMotionMark(u32 state, const motion_marks& M, flo
 
 }
 
-u8 CWeaponAutomaticShotgun::AddCartridge(u8 cnt)
+u8 CWeaponShellReload::AddCartridge(u8 cnt)
 {
 	if (IsMisfire()) bMisfire = false;
 
@@ -406,7 +407,7 @@ u8 CWeaponAutomaticShotgun::AddCartridge(u8 cnt)
 	return cnt;
 }
 
-void CWeaponAutomaticShotgun::net_Export(NET_Packet& P)
+void CWeaponShellReload::net_Export(NET_Packet& P)
 {
 	inherited::net_Export(P);
 	P.w_u8(u8(m_magazine.size()));
@@ -417,7 +418,7 @@ void CWeaponAutomaticShotgun::net_Export(NET_Packet& P)
 	}
 }
 
-void CWeaponAutomaticShotgun::net_Import(NET_Packet& P)
+void CWeaponShellReload::net_Import(NET_Packet& P)
 {
 	inherited::net_Import(P);
 	u8 AmmoCount = P.r_u8();

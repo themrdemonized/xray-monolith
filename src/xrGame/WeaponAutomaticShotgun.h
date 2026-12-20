@@ -3,12 +3,12 @@
 #include "WeaponShotgun.h"
 #include "script_export_space.h"
 
-class CWeaponAutomaticShotgun : public CWeaponMagazined
+class CWeaponShellReload : public CWeaponMagazined
 {
 	typedef CWeaponMagazined inherited;
 public:
-	CWeaponAutomaticShotgun();
-	virtual ~CWeaponAutomaticShotgun();
+	CWeaponShellReload(ESoundTypes type = SOUND_TYPE_WEAPON_SUBMACHINEGUN);
+	virtual ~CWeaponShellReload();
 
 	virtual void Load(LPCSTR section);
 
@@ -34,15 +34,20 @@ protected:
 	virtual void OnStateSwitch(u32 S, u32 oldState);
 	virtual void PlaySoundShot();
 	bool HaveCartridgeInInventory(u8 cnt);
-	bool BeginReloadWasEmpty;
-    void OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end);
+	bool BeginReloadWasEmpty = false;
+	void OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end) override;
 	virtual u8 AddCartridge(u8 cnt);
-    bool ClickInterruptFlag; // ver
-    bool MotionMarked; // ver
+	bool ClickInterruptFlag = false;
+	bool MotionMarked = false;
 
 	ESoundTypes m_eSoundOpen;
 	ESoundTypes m_eSoundAddCartridge;
 	ESoundTypes m_eSoundClose;
 
-DECLARE_SCRIPT_REGISTER_FUNCTION
+};
+
+class CWeaponAutomaticShotgun : public CWeaponShellReload
+{
+public:
+	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

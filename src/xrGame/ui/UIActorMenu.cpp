@@ -637,7 +637,7 @@ void CUIActorMenu::highlight_ammo_for_weapon(PIItem weapon_item, CUIDragDropList
 	CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(weapon_item);
 	if (wg)
 	{
-		if (wg->IsGrenadeLauncherAttached() && wg->m_ammoTypes2.size())
+		if (wg->HasUnderbarrel() && wg->m_ammoTypes2.size())
 		{
 			ammo_types.insert(ammo_types.end(), wg->m_ammoTypes2.begin(), wg->m_ammoTypes2.end());
 		}
@@ -717,7 +717,7 @@ void CUIActorMenu::highlight_weapons_for_ammo(PIItem ammo_item, CUIDragDropListE
 		}
 
 		CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(item);
-		if (!wg || !wg->IsGrenadeLauncherAttached() || !wg->m_ammoTypes2.size())
+		if (!wg || !wg->HasUnderbarrel() || !wg->m_ammoTypes2.size())
 		{
 			continue; // for i
 		}

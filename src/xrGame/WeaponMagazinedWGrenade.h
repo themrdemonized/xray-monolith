@@ -1,13 +1,14 @@
 #pragma once
-#include "weaponmagazined.h"
+#include "WeaponAutomaticShotgun.h"
+#include <memory>
 #include "rocketlauncher.h"
 
 
 class CWeaponFakeGrenade;
 
 
-class CWeaponMagazinedWGrenade : public CWeaponMagazined,
-                                 public CRocketLauncher
+class CWeaponMagazinedWGrenade : public CWeaponShellReload,
+								 public CRocketLauncher
 {
 	typedef CWeaponMagazined inherited;
 public:
@@ -92,7 +93,7 @@ public:
 
 	IC bool GetGrenadeLauncherMode() const
 	{
-		return m_bGrenadeMode;
+		return m_supportsUBSG ? (m_bShotgunMode && m_secondaryIsGrenade) : m_bGrenadeMode;
 	}
 
 	IC void SetGrenadeLauncherMode(bool mode)
@@ -100,7 +101,7 @@ public:
 		if (!IsGrenadeLauncherAttached())
 			return;
 
-		if (mode != m_bGrenadeMode)
+		if (mode != GetGrenadeLauncherMode())
 			PerformSwitchGL();
 	}
 
@@ -108,7 +109,123 @@ public:
 	virtual void UnloadRocket();
 #endif
 
+	bool HasUnderbarrel() const { return IsGrenadeLauncherAttached() || (m_supportsUBSG && IsShotgunAttached()); }
+	bool GetShotgunMode() const { return m_bShotgunMode && !m_secondaryIsGrenade; }
+	void SetShotgunMode(bool mode)
+	{
+		if (m_supportsUBSG && IsShotgunAttached() && mode != m_bShotgunMode)
+			PerformSwitchSG();
+	}
+	void Reload() override;
+	void UnloadMagazine(bool spawn_ammo = true) override;
+	Fmatrix RayTransform() override;
+	const Fvector& get_CurrentFirePoint() override
+	{
+		return m_bShotgunMode ? get_LastFP2() : CWeaponMagazined::get_CurrentFirePoint();
+	}
+	void PlaySoundShot() override
+	{
+		if (m_supportsUBSG) return CWeaponShellReload::PlaySoundShot();
+		CWeaponMagazined::PlaySoundShot();
+	}
+	void OnMotionMark(u32 state, const motion_marks& marks, float start, float end) override
+	{
+		if (m_supportsUBSG) return CWeaponShellReload::OnMotionMark(state, marks, start, end);
+		CWeaponMagazined::OnMotionMark(state, marks, start, end);
+	}
 private:
+	// Only sections with underbarrel_shotgun_status use the dual-capable reload and firing paths.
+	bool m_supportsUBSG = false;
+	bool m_bShotgunMode = false;
+	bool m_secondaryIsGrenade = false;
+	bool m_grenadeRocketPending = false;
+	bool m_cancelPendingRocket = false;
+	bool m_bUBSGIsMagFed = false;
+	int iMagazineSizeShotgun = 0;
+	xr_vector<shared_str> m_shotgunAmmoTypes;
+	xr_vector<shared_str> m_grenadeAmmoTypes;
+	struct SShotgunParams
+	{
+		CameraRecoil recoil;
+		CameraRecoil zoomRecoil;
+		Fvector4 hitPower;
+		Fvector4 hitPowerCritical;
+		float crosshairInertion;
+		float zoomRotateTime;
+		float hitImpulse;
+		float fireDistance;
+		float bulletSpeed;
+		float shotTime;
+		float dispersion;
+	};
+	std::unique_ptr<SShotgunParams> m_shotgunParams;
+	void SwapShotgunParams();
+	void LoadShotgunParams(LPCSTR weaponSection);
+	void PerformSwitchSG();
+	void EnsureGrenadeRocket();
+	void RefreshSecondaryAmmo(bool grenade);
+	int GetSecondaryCapacity() const { return m_secondaryIsGrenade ? 1 : iMagazineSizeShotgun; }
+	void UpdateLoadedGrenadeVisibility();
+	void switch2_StartReload();
+	void switch2_AddCartgidge();
+	void switch2_EndReload();
+	void PlayAnimOpenWeapon() override;
+	void PlayAnimAddOneCartridgeWeapon() override;
+	struct SLoadedAmmo
+	{
+		bool pending = false;
+		bool shotgunMode = false;
+		int elapsed = 0;
+		u32 inactiveElapsed = 0;
+		u8 type = 0;
+		u8 inactiveType = 0;
+		xr_vector<u8> shellTypes;
+	} m_loadedAmmo;
+	void RestoreShotgunAmmo(const xr_vector<u8>& types);
+	void WriteShotgunAmmo(NET_Packet& P);
+	void ubsg_Load(LPCSTR section);
+	void ubsg_net_Destroy();
+	BOOL ubsg_net_Spawn(CSE_Abstract* DC);
+	void ubsg_switch2_Reload();
+	void ubsg_switch2_StartAim();
+	void ubsg_switch2_EndAim();
+	void ubsg_OnStateSwitch(u32 S, u32 oldState);
+	void ubsg_OnShot();
+	void ubsg_PlayAnimFireModeSwitch();
+	bool ubsg_SwitchMode(bool force);
+	bool ubsg_Action(u16 cmd, u32 flags);
+	void ubsg_state_Fire(float dt);
+	void ubsg_OnEvent(NET_Packet& packet, u16 type);
+	void ubsg_LaunchGrenade();
+	void ubsg_UnloadRocket();
+	void ubsg_FireEnd();
+	void ubsg_ReloadMagazine();
+	void ubsg_OnAnimationEnd(u32 state);
+	void ubsg_OnH_B_Independent(bool just_before_destroy);
+	bool ubsg_CanAttach(PIItem item);
+	bool ubsg_CanDetach(LPCSTR section);
+	bool ubsg_Attach(PIItem item, bool sendEvent);
+	bool ubsg_Detach(LPCSTR section, bool spawnItem);
+	void ubsg_InitAddons();
+	bool ubsg_UseScopeTexture();
+	float ubsg_CurrentZoomFactor();
+	void ubsg_PlayAnimShow();
+	void ubsg_PlayAnimHide();
+	void ubsg_PlayAnimReload();
+	void ubsg_PlayAnimIdle();
+	void ubsg_PlayAnimShoot();
+	void ubsg_PlayAnimModeSwitch();
+	bool ubsg_TryPlayAnimBore();
+	void ubsg_save(NET_Packet& output_packet);
+	void ubsg_load(IReader& input_packet);
+	void ubsg_net_Export(NET_Packet& P);
+	void ubsg_net_Import(NET_Packet& P);
+	float ubsg_Weight() const;
+	u8 ubsg_GetCurrentHudOffsetIdx();
+	bool ubsg_install_upgrade_ammo_class(LPCSTR section, bool test);
+	bool ubsg_install_upgrade_impl(LPCSTR section, bool test);
+	bool ubsg_GetBriefInfo(II_BriefInfo& info);
+
 	virtual void net_Spawn_install_upgrades(Upgrades_type saved_upgrades);
 	virtual bool install_upgrade_impl(LPCSTR section, bool test);
 	virtual bool install_upgrade_ammo_class(LPCSTR section, bool test);
@@ -120,13 +237,13 @@ public:
 	xr_vector<shared_str> m_ammoTypes2;
 	u8 m_ammoType2;
 
-	int iMagazineSize2;
+	int iMagazineSize2 = 0;
 	xr_vector<CCartridge> m_magazine2;
 
 	bool m_bGrenadeMode;
 
 	CCartridge m_DefaultCartridge2;
-	u8 iAmmoElapsed2;
+	u8 iAmmoElapsed2 = 0;
 
 	virtual void UpdateGrenadeVisibility(bool visibility);
 

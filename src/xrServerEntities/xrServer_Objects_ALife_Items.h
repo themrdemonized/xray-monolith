@@ -143,7 +143,8 @@ SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeItemWeapon, CSE_ALifeItem)
 	{
 		eWeaponAddonScope = 0x01,
 		eWeaponAddonGrenadeLauncher = 0x02,
-		eWeaponAddonSilencer = 0x04
+		eWeaponAddonSilencer = 0x04,
+		eWeaponAddonShotgun = 0x08
 	};
 
 	EWeaponAddonStatus m_scope_status;
@@ -216,11 +217,23 @@ SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeItemWeaponMagazinedWGL, CSE_ALifeItemWeaponMagazined)
 	bool m_bGrenadeMode;
+	bool m_supportsUBSG;
+	enum { eAmmoData = 0x80 };
+	enum { eGrenadeAttachment = 0x02 };
+	bool m_bHasAmmoData;
+	u16 m_inactiveAmmoElapsed;
+	u8 m_inactiveAmmoType;
+	xr_vector<u8> m_shotgunAmmoIDs;
+	void ReadAmmoData(NET_Packet& P);
+	void WriteAmmoData(NET_Packet& P);
+
 	CSE_ALifeItemWeaponMagazinedWGL(LPCSTR caSection);
 	virtual ~CSE_ALifeItemWeaponMagazinedWGL();
 
 	virtual CSE_ALifeItemWeapon* cast_item_weapon() { return this; }
 SERVER_ENTITY_DECLARE_END
+
+
 
 SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeItemWeaponShotGun, CSE_ALifeItemWeaponMagazined)
 	xr_vector<u8> m_AmmoIDs;

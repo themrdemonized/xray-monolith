@@ -107,16 +107,12 @@ void CShootingObject::Light_Destroy()
 	light_render.destroy();
 }
 
-void CShootingObject::LoadFireParams(LPCSTR section)
+void CShootingObject::LoadHitPower(LPCSTR section, Fvector4& fvHitPower, Fvector4& fvHitPowerCritical)
 {
 	string32 buffer;
 	shared_str s_sHitPower;
 	shared_str s_sHitPowerCritical;
 
-	//базовая дисперсия оружия
-	fireDispersionBase = deg2rad(pSettings->r_float(section, "fire_dispersion_base"));
-
-	//сила выстрела и его мощьность
 	s_sHitPower = pSettings->r_string_wb(section, "hit_power"); //читаем строку силы хита пули оружия
 	s_sHitPowerCritical = pSettings->r_string_wb(section, "hit_power_critical");
 	fvHitPower[egdMaster] = (float)atof(_GetItem(*s_sHitPower, 0, buffer));
@@ -159,7 +155,12 @@ void CShootingObject::LoadFireParams(LPCSTR section)
 		fvHitPowerCritical[egdNovice] = (float)atof(_GetItem(*s_sHitPowerCritical, 3, buffer));
 		//то вычитываем его для уровня новичка
 	}
+}
 
+void CShootingObject::LoadFireParams(LPCSTR section)
+{
+	fireDispersionBase = deg2rad(pSettings->r_float(section, "fire_dispersion_base"));
+	LoadHitPower(section, fvHitPower, fvHitPowerCritical);
 	fHitImpulse = pSettings->r_float(section, "hit_impulse");
 	//максимальное расстояние полета пули
 	fireDistance = pSettings->r_float(section, "fire_distance");

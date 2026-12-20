@@ -503,6 +503,7 @@ public:
 	bool Weapon_IsScopeAttached();
 	bool Weapon_IsSilencerAttached();
 
+    int Weapon_UnderbarrelShotgun_Status();
 	int Weapon_GrenadeLauncher_Status();
 	int Weapon_Scope_Status();
 	int Weapon_Silencer_Status();
@@ -1143,6 +1144,9 @@ public:
 	bool HasUpgrade(LPCSTR upgrade);
 	void IterateInstalledUpgrades(const ::luabind::functor<bool>& functor);
 	bool WeaponInGrenadeMode();
+	// inventory scripts use the game_object wrapper for these UBSG checks
+	bool WeaponInShotgunMode();
+	bool WeaponIsShotgunAttached();
 	float GetLaunchSpeed();
 
 	//Car
