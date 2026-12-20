@@ -91,6 +91,33 @@ public:
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
 
+	class VisibleSlotList
+	{
+		xr_vector<const SlotItemVec*> m_slots;
+		u32 m_total_items = 0;
+
+	public:
+		// Slot lists must be finalized before insertion and remain unchanged until clear.
+		void add(const SlotItemVec& items)
+		{
+			if (items.empty())
+				return;
+			m_slots.push_back(&items);
+			m_total_items += items.size();
+		}
+
+		void clear_not_free()
+		{
+			m_slots.clear_not_free();
+			m_total_items = 0;
+		}
+
+		bool empty() const { return m_slots.empty(); }
+		u32 total_items() const { return m_total_items; }
+		auto begin() const { return m_slots.begin(); }
+		auto end() const { return m_slots.end(); }
+	};
+
 	struct SlotPart
 	{
 		// 
@@ -147,7 +174,7 @@ public:
 		}
 	};
 
-	typedef xr_vector<xr_vector<SlotItemVec*>> vis_list;
+	typedef xr_vector<VisibleSlotList> vis_list;
 	typedef xr_vector<CDetail*> DetailVec; // dynamic; 14-bit id range enforced at Load()
 	typedef DetailVec::iterator DetailIt;
 	typedef poolSS<SlotItem, 4096> PSS;

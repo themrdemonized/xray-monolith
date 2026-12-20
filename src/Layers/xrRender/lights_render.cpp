@@ -8,7 +8,8 @@ extern int ps_r2_shadow_omnipart_vischeck;
 bool check_grass_shadow(light* L, CFrustum VB)
 {
 	// Grass shadows are allowed?
-	if (ps_ssfx_grass_shadows.x < 3 || !psDeviceFlags2.test(rsGrassShadow))
+	if (ps_ssfx_grass_shadows.x < 1 || !psDeviceFlags2.test(rsGrassShadow) ||
+		!ps_r2_ls_flags.test(R2FLAG_LIGHTS_DETAILS))
 		return false;
 
 	// Inside the range?

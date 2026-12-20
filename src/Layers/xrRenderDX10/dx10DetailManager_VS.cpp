@@ -41,6 +41,7 @@ struct InstanceData
 	float hemi;
     Fvector4 exdata;
 };
+static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the existing shader layout");
 #else
 // Matches one float2x4 entry in the DX10 detail shaders' array constant.
 struct InstanceDataDX10
@@ -54,7 +55,7 @@ static_assert(sizeof(InstanceDataDX10) == 32, "DX10 detail instances must occupy
 
 short QC(float v);
 #endif
-constexpr const xr_array<u32, 9> bufferSizes = {64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384};
+constexpr const xr_array<u32, 8> bufferSizes = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
 
 float GoToValue(float& current, float go_to)
 {
@@ -126,6 +127,8 @@ void CDetailManager::hw_Load_Shaders()
 void CDetailManager::hw_Render(light* L)
 {
 	PROF_EVENT("CDetailManager::hw_Render", PROF_CAT(Rendering));
+	PROF_TAG("Grass render phase", static_cast<u32>(RImplementation.phase));
+	PROF_TAG("Grass local light", static_cast<u32>(L != nullptr));
 	// Render-prepare
 	//	Update timer
 	//	Can't use Device.fTimeDelta since it is smoothed! Don't know why, but smoothed value looks more choppy!
@@ -165,7 +168,10 @@ void CDetailManager::hw_Render(light* L)
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir1);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	1, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, L);
+	{
+		PROF_EVENT("Grass waving 1", PROF_CAT(Rendering));
+		hw_Render_dump(consts, wave.div(PI_MUL_2), dir1, prev_wave.div(PI_MUL_2), prev_dir1, 1, 0, L);
+	}
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	Device.fTimeGlobal*swing_current.speed);
@@ -174,14 +180,20 @@ void CDetailManager::hw_Render(light* L)
 	//RCache.set_c			(&*hwc_wave,	wave.div(PI_MUL_2));	// wave
 	//RCache.set_c			(&*hwc_wind,	dir2);																					// wind-dir
 	//hw_Render_dump			(&*hwc_array,	2, 0, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, L);
+	{
+		PROF_EVENT("Grass waving 2", PROF_CAT(Rendering));
+		hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 2, 0, L);
+	}
 
 	// Still
 	consts.set(scale, scale, scale, 1.f);
 	//RCache.set_c			(&*hwc_s_consts,scale,		scale,		scale,				1.f);
 	//RCache.set_c			(&*hwc_s_xform,	Device.mFullTransform);
 	//hw_Render_dump			(&*hwc_s_array,	0, 1, c_hdr );
-	hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, L);
+	{
+		PROF_EVENT("Grass still", PROF_CAT(Rendering));
+		hw_Render_dump(consts, wave.div(PI_MUL_2), dir2, prev_wave.div(PI_MUL_2), prev_dir2, 0, 1, L);
+	}
 
 	if (prev_frame != Device.dwFrame) 
 	{
@@ -231,35 +243,55 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 		player_pos.set(Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z, -1);
 
 #ifdef USE_DX11
-    if (!RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector))
-        return;
+    const bool clearVisibilityAfterRender = ps_ssfx_grass_shadows.x <= 0 &&
+        (!psDeviceFlags2.test(rsGrassShadow) || RImplementation.phase == CRender::PHASE_NORMAL);
 
-    if (RImplementation.phase == CRender::PHASE_SMAP && L)
     {
-        if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
+        PROF_EVENT("Grass sector visibility", PROF_CAT(Rendering));
+        bool sectorVisible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
+
+        if (sectorVisible && RImplementation.phase == CRender::PHASE_SMAP && L)
+            sectorVisible = L->GMLight.is_sector_visible(RImplementation.pOutdoorSector);
+
+        if (!sectorVisible)
+        {
+            // Visibility updates append every frame, even when this pass skips drawing.
+            // Apply the usual cleanup so hidden sectors cannot accumulate duplicate slots.
+            if (clearVisibilityAfterRender)
+            {
+                PROF_EVENT("Grass visibility clear", PROF_CAT(Rendering));
+                for (VisibleSlotList& vis : m_visibles[var_id])
+                    vis.clear_not_free();
+            }
             return;
+        }
     }
 
     //Render state, shaders & so on [only 1st pass]
     {
+        PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
         CDetail& Object = *objects[0];
         RCache.set_Element(Object.shader->E[lod_id], 0);
     }
     
     //Bind CBuffers
-    RImplementation.apply_lmaterial(); //Material ID
+    {
+        PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
+        RImplementation.apply_lmaterial(); //Material ID
 
-    RCache.set_c(strConsts, consts);
-    RCache.set_c(strWave, wave);
-    RCache.set_c(strDir2D, wind);
-    RCache.set_c(strXForm, Device.mFullTransform);
-    RCache.set_c(strGrassAlign, ps_ssfx_terrain_grass_align);
+        RCache.set_c(strConsts, consts);
+        RCache.set_c(strWave, wave);
+        RCache.set_c(strDir2D, wind);
+        RCache.set_c(strXForm, Device.mFullTransform);
+        RCache.set_c(strGrassAlign, ps_ssfx_terrain_grass_align);
 
-    RCache.set_c(strWavePrev, prev_wave);
-    RCache.set_c(strDir2DPrev, prev_wind);
+        RCache.set_c(strWavePrev, prev_wave);
+        RCache.set_c(strDir2DPrev, prev_wind);
+    }
 
     if (ps_ssfx_grass_interactive.y > 0)
     {
+        PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
         RCache.set_c(strGrassSetup, ps_ssfx_int_grass_params_1);
 
         Fvector4* c_grass;
@@ -302,28 +334,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
     vis_list& list = m_visibles[var_id];
 
-    static auto itemsSize = [](xr_vector<SlotItemVec*>& vis)
-    {
-        u32 size = 0;
-        xr_vector<SlotItemVec*>::iterator _vI = vis.begin();
-        xr_vector<SlotItemVec*>::iterator _vE = vis.end();
-        for (; _vI != _vE; _vI++)
-        {
-            size += (*_vI)->size();
-        }
-        return size;
-    };
-
-    // demonized: picking right buffer (see above) is too costly on old ass SlotItemVec structure, so use largest buffer possible
-    auto it = detailBuffer_map.rbegin();
-
-    // Current buffer size and resources
-    u32 currentSize = it->first;
-    ID3D11Buffer* currentBuffer = it->second;
-    ID3D11ShaderResourceView* currentSRV = detailSRV_map.find(currentSize)->second;
-
-    //Bind (current) buffer SRV
-    SRVSManager.SetVSResource(0, currentSRV);
+    const u32 largestBufferSize = detailBuffer_map.rbegin()->first;
 
     // Pre-calculate SMAP culling variables outside the loop
     const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
@@ -335,61 +346,108 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
     for (u32 O = 0; O < objects.size(); O++)
     {
         CDetail& Object = *objects[O];
-        xr_vector<SlotItemVec*>& vis = list[O];
+        VisibleSlotList& vis = list[O];
         if (vis.empty())  
             continue;
 
-        //Set IB, VB and decls
-        RCache.set_Geometry(Object.hw_Geom);
+        PROF_EVENT("Grass model", PROF_CAT(Rendering));
+        PROF_TAG("Grass model index", O);
+        PROF_TAG("Grass candidates", vis.total_items());
+        PROF_TAG("Grass slot lists", static_cast<u32>(vis.end() - vis.begin()));
+
+        // Visibility construction already counted the candidate blades.
+        const u32 candidates = _min(vis.total_items(), largestBufferSize);
+        const auto buffer = detailBuffer_map.lower_bound(candidates);
+        const u32 currentSize = buffer->first;
+        ID3D11Buffer* currentBuffer = buffer->second;
+        PROF_TAG("Grass buffer capacity", currentSize);
+
+        {
+            PROF_EVENT("Grass geometry binding", PROF_CAT(Rendering));
+            SRVSManager.SetVSResource(0, detailSRV_map.find(currentSize)->second);
+
+            //Set IB, VB and decls
+            RCache.set_Geometry(Object.hw_Geom);
+        }
 
         u32 instanceCount = 0;
+#if XRCORE_PROFILER == PROFILER_OPTICK
+        u32 submittedInstances = 0;
+        u32 batchCount = 0;
+#endif
 
-        //LVutner: Update the instance buffer
-        D3D11_MAPPED_SUBRESOURCE pSubRes;
-        HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
-        InstanceData* c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
+        D3D11_MAPPED_SUBRESOURCE pSubRes = {};
+        InstanceData* c_storage = nullptr;
+        bool uploadFailed = false;
 
-        for (SlotItemVec* items : vis)
         {
-            for (SlotItem* pInstance : *items)
+            // Nested upload/draw scopes separate driver time from CPU traversal.
+            PROF_EVENT("Grass cull and fill", PROF_CAT(Rendering));
+            for (const SlotItemVec* items : vis)
             {
-                SlotItem& Instance = *pInstance;
-
-                if (bIsSMAP && L_pos.distance_to_sqr(Instance.pos) >= cull_sqr_range)
-                    continue;
-
-                if (isShadowPass)
+                if (uploadFailed)
+                    break;
+                for (SlotItem* pInstance : *items)
                 {
-                    // Shadow cutoff using fade_distance
-                    float shadow_scale = 1.f;
-                    if (fade_distance <= -1.f)
-                        shadow_scale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
-                    else if (Instance.distance > fade_distance)
-                        shadow_scale -= (Instance.distance - fade_distance) * 0.005f;
+                    SlotItem& Instance = *pInstance;
 
-                    // Later blades in this list can still be inside a local light's cutoff.
-                    if (shadow_scale <= 0.f)
+                    if (bIsSMAP && L_pos.distance_to_sqr(Instance.pos) >= cull_sqr_range)
                         continue;
-                }
 
-                c_storage[instanceCount].hpb = Instance.hpb;
-                c_storage[instanceCount].scale = Instance.scale_calculated;
-                c_storage[instanceCount].pos = Instance.pos;
-                c_storage[instanceCount].hemi = Instance.c_hemi;
-                c_storage[instanceCount].exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, 1);
+                    float shadow_scale = 1.f;
+                    if (isShadowPass)
+                    {
+                        // Shadow cutoff using fade_distance
+                        if (fade_distance <= -1.f)
+                            shadow_scale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
+                        else if (Instance.distance > fade_distance)
+                            shadow_scale -= (Instance.distance - fade_distance) * 0.005f;
 
-                //Increment
-                instanceCount++;
+                        // Later blades in this list can still be inside a local light's cutoff.
+                        if (shadow_scale <= 0.f)
+                            continue;
+                    }
 
-                if (instanceCount == currentSize)
-                {
-                    HW.pContext->Unmap(currentBuffer, 0);
-                    RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
-                    instanceCount = 0; //Reset
+                    if (instanceCount == 0)
+                    {
+                        PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
+                        const HRESULT result = HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
+                        if (FAILED(result))
+                        {
+                            Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
+                            PROF_TAG("Grass Map failure", static_cast<u32>(result));
+                            uploadFailed = true;
+                            break;
+                        }
+                        c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
+                    }
 
-                    // Remap Structured Buffer for the next batch
-                    HW.pContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
-                    c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
+                    c_storage[instanceCount].hpb = Instance.hpb;
+                    c_storage[instanceCount].scale = Instance.scale_calculated * shadow_scale;
+                    c_storage[instanceCount].pos = Instance.pos;
+                    c_storage[instanceCount].hemi = Instance.c_hemi;
+                    c_storage[instanceCount].exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, 1);
+
+                    //Increment
+                    instanceCount++;
+
+                    if (instanceCount == currentSize)
+                    {
+                        {
+                            PROF_EVENT("Grass instance Unmap", PROF_CAT(Rendering));
+                            HW.pContext->Unmap(currentBuffer, 0);
+                        }
+                        {
+                            PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
+                            RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
+                        }
+#if XRCORE_PROFILER == PROFILER_OPTICK
+                        submittedInstances += instanceCount;
+                        ++batchCount;
+#endif
+                        instanceCount = 0; //Reset
+                        c_storage = nullptr;
+                    }
                 }
             }
         }
@@ -397,19 +455,27 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         //Render remaining instances
         if (instanceCount > 0)
         {
-            HW.pContext->Unmap(currentBuffer, 0);
-            RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
-        }
-        else
-        {
-            // Safety: If c_storage was mapped but nothing was written, unmap it anyway
-            HW.pContext->Unmap(currentBuffer, 0);
+            {
+                PROF_EVENT("Grass instance Unmap", PROF_CAT(Rendering));
+                HW.pContext->Unmap(currentBuffer, 0);
+            }
+            {
+                PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
+                RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
+            }
+#if XRCORE_PROFILER == PROFILER_OPTICK
+            submittedInstances += instanceCount;
+            ++batchCount;
+#endif
         }
 
-        if (ps_ssfx_grass_shadows.x <= 0)
+        PROF_TAG("Grass submitted instances", submittedInstances);
+        PROF_TAG("Grass batches", batchCount);
+
+        if (clearVisibilityAfterRender)
         {
-            if (!psDeviceFlags2.test(rsGrassShadow) || RImplementation.PHASE_NORMAL == RImplementation.phase) // phase normal without shadows
-                vis.clear_not_free();
+            PROF_EVENT("Grass visibility clear", PROF_CAT(Rendering));
+            vis.clear_not_free();
         }
     }
 #else
@@ -426,7 +492,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	for (u32 O = 0; O < objects.size(); O++)
 	{
 		CDetail& Object = *objects[O];
-		xr_vector<SlotItemVec*>& vis = list[O];
+		VisibleSlotList& vis = list[O];
 		if (!vis.empty())
 		{
 			for (u32 iPass = 0; iPass < Object.shader->E[lod_id]->passes.size(); ++iPass)
@@ -498,13 +564,13 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				VERIFY(c_ExData);
 				u32 dwBatch = 0;
 
-				xr_vector<SlotItemVec*>::iterator _vI = vis.begin();
-				xr_vector<SlotItemVec*>::iterator _vE = vis.end();
+				auto _vI = vis.begin();
+				auto _vE = vis.end();
 				for (; _vI != _vE; _vI++)
 				{
-					SlotItemVec* items = *_vI;
-					SlotItemVecIt _iI = items->begin();
-					SlotItemVecIt _iE = items->end();
+					const SlotItemVec* items = *_vI;
+					auto _iI = items->begin();
+					auto _iE = items->end();
 					for (; _iI != _iE; _iI++)
 					{
 						SlotItem& Instance = **_iI;
@@ -542,7 +608,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
 						if (c_ExData)
 							c_ExData[dwBatch].set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);
-						c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated, Instance.pos, Instance.c_hemi};
+						c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated * scale, Instance.pos, Instance.c_hemi};
 						dwBatch ++;
 
 						if (dwBatch == hw_BatchSize)
