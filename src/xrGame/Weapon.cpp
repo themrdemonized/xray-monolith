@@ -1340,12 +1340,13 @@ void CWeapon::OnEvent(NET_Packet& P, u16 type)
 			P.r_u8();
 			u8 AmmoElapsed = P.r_u8();
 			u8 NextAmmo = P.r_u8();
-			if (NextAmmo == undefined_ammo_type)
-				m_set_next_ammoType_on_reload = undefined_ammo_type;
-			else
+			// This event has no magazine selector or shell order. UBSG clients use the full ammo update.
+			const bool client = OnClient();
+			if (!client || m_eShotgunStatus == ALife::eAddonDisabled)
+			{
 				m_set_next_ammoType_on_reload = NextAmmo;
-
-			if (OnClient()) SetAmmoElapsed(int(AmmoElapsed));
+				if (client) SetAmmoElapsed(int(AmmoElapsed));
+			}
 			OnStateSwitch(u32(state), GetState());
 		}
 		break;

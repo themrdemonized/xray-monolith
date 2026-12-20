@@ -643,6 +643,8 @@ void CWeaponMagazinedWGrenade::ubsg_LaunchGrenade()
 		CExplosiveRocket* pGrenade = smart_cast<CExplosiveRocket*>(getCurrentRocket());
 		VERIFY(pGrenade);
 		pGrenade->SetInitiator(H_Parent()->ID());
+		// LaunchRocket keeps the rocket for the launch event.
+		dropCurrentRocket();
 
 		if (Local() && OnServer())
 		{
@@ -653,7 +655,7 @@ void CWeaponMagazinedWGrenade::ubsg_LaunchGrenade()
 
 			NET_Packet P;
 			u_EventGen(P, GE_LAUNCH_ROCKET, ID());
-			P.w_u16(getCurrentRocket()->ID());
+			P.w_u16(pGrenade->ID());
 			u_EventSend(P);
 		};
 	}
@@ -671,17 +673,19 @@ void CWeaponMagazinedWGrenade::EnsureGrenadeRocket()
 	CRocketLauncher::SpawnRocket(section, this);
 }
 
-// request rocket removal and let ownership events remove the pointers
 void CWeaponMagazinedWGrenade::ubsg_UnloadRocket()
 {
 	if (m_grenadeRocketPending) m_cancelPendingRocket = true;
-	xr_vector<u16> ids;
-	for (auto* rocket : m_rockets) ids.push_back(rocket->ID());
-	for (u16 id : ids)
+	while (getRocketCount())
 	{
+		// DetachRocket also searches this list. Keep the rocket out of firing selection until rejection.
+		CCustomRocket* rocket = getCurrentRocket();
+		m_launched_rockets.push_back(rocket);
+		dropCurrentRocket();
+
 		NET_Packet packet;
 		u_EventGen(packet, GE_OWNERSHIP_REJECT, ID());
-		packet.w_u16(id);
+		packet.w_u16(rocket->ID());
 		u_EventSend(packet);
 	}
 }

@@ -848,6 +848,7 @@ void CSE_ALifeItemWeaponMagazinedWGL::WriteAmmoData(NET_Packet& P)
 
 void CSE_ALifeItemWeaponMagazinedWGL::UPDATE_Read(NET_Packet& P)
 {
+	// Bit 0 selects the secondary magazine for either addon. eGrenadeAttachment identifies the launcher.
 	const u8 flags = P.r_u8();
 	m_bGrenadeMode = (flags & 1) != 0;
 	m_bHasAmmoData = m_supportsUBSG && (flags & eAmmoData) != 0;
