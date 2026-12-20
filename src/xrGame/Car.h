@@ -797,6 +797,7 @@ public:
 	virtual void SetParam(int id, Fvector2 val);
 	virtual void SetParam(int id, Fvector val);
 	bool HasWeapon();
+	const Fmatrix* ActiveTurretMuzzle();
 	bool WpnCanHit();
 	float FireDirDiff();
 	bool isObjectVisible(CScriptGameObject* O);

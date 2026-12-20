@@ -15,6 +15,7 @@ protected:
 	virtual void FireEnd();
 	virtual void UpdateFire();
 	virtual void OnShot();
+	void UpdateFireTransform();
 	void UpdateBarrelDir();
 	virtual const Fvector& get_CurrentFirePoint();
 	virtual const Fmatrix& get_ParticlesXFORM();
@@ -50,6 +51,7 @@ public:
 	bool AllowFire();
 	float FireDirDiff();
 	IC bool IsActive() { return m_bActive; }
+	const Fmatrix& FireTransform() const { return m_fire_bone_xform; }
 	void SetFullTraverse(bool enable) { m_fullTraverse = enable; }
 	float _height() const { return m_weapon_h; };
 	const Fvector& ViewCameraPos();

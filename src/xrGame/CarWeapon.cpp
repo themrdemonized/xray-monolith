@@ -175,20 +175,20 @@ void CCarWeapon::AimFromCamera(const Fvector& eye, const Fvector& direction)
 		m_destEnemyDir.normalize_safe(aim);
 }
 
-void CCarWeapon::UpdateBarrelDir()
+void CCarWeapon::UpdateFireTransform()
 {
 	IKinematics* K = smart_cast<IKinematics*>(m_object->Visual());
 	m_fire_bone_xform = K->LL_GetTransform(m_fire_bone);
 
 	m_fire_bone_xform.mulA_43(m_object->XFORM());
-	m_fire_pos.set(0, 0, 0);
-	m_fire_bone_xform.transform_tiny(m_fire_pos);
-	m_fire_dir.set(0, 0, 1);
-	m_fire_bone_xform.transform_dir(m_fire_dir);
-	m_fire_norm.set(0, 1, 0);
-	m_fire_bone_xform.transform_dir(m_fire_norm);
+	m_fire_pos = m_fire_bone_xform.c;
+	m_fire_dir = m_fire_bone_xform.k;
+	m_fire_norm = m_fire_bone_xform.j;
+}
 
-
+void CCarWeapon::UpdateBarrelDir()
+{
+	UpdateFireTransform();
 	m_allow_fire = true;
 	Fmatrix XFi;
 	XFi.invert(m_object->XFORM());
@@ -294,7 +294,12 @@ void CCarWeapon::Action(u16 id, u32 flags)
 		break;
 	case eWpnActivate:
 		{
-			if (flags == 1) m_bActive = true;
+			if (flags == 1)
+			{
+				// HUD rendering can precede the first armed UpdateCL after a toggle.
+				if (!m_bActive) UpdateFireTransform();
+				m_bActive = true;
+			}
 			else
 			{
 				m_bActive = false;

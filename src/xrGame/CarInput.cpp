@@ -373,6 +373,16 @@ bool CCar::isObjectVisible(CScriptGameObject* O_)
 	}
 }
 
+const Fmatrix* CCar::ActiveTurretMuzzle()
+{
+	if (!HandlingActive() || !m_car_weapon || !m_car_weapon->IsActive() || Remote())
+		return nullptr;
+	CActor* driver = OwnerActor();
+	if (!driver || !driver->IsMyCamera() || driver != Level().CurrentEntity() || !driver->g_Alive())
+		return nullptr;
+	return &m_car_weapon->FireTransform();
+}
+
 bool CCar::HasWeapon()
 {
 	return (m_car_weapon != NULL);
