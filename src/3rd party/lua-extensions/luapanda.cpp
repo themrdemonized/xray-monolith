@@ -54,10 +54,10 @@ static int stop_line_called = 0;
 // during a step over / step out, compared as a pointer only; nullptr otherwise. LuaJIT reports no
 // return for a C function, so the step can't see the thread end: lines of that thread whose
 // bottom frame is still this C function come from its callbacks and are skipped, and so are lines
-// of other threads while the stepped thread is still in the call (stop_thread_state). A line of
+// of other threads while the stepped thread is still in the call (stop_thread_state), or suspended
+// in it ("return coroutine.yield()": the step waits for the resume, as past any yield). A line of
 // this thread without that C function below it, or of another thread once the stepped thread
-// returned (or yielded), means it returned: the step then stops there, as when the bottom
-// function returns.
+// is done, means it returned: the step then stops there, as when the bottom function returns.
 static const void* stop_ending_func = nullptr;
 // A function returned at the stop's depth (a RETURN event with no frame at level stop_stack_depth):
 // the stopped frame returned normally. A function called at that depth afterwards (the next call
@@ -997,7 +997,9 @@ void step_process(lua_State* L, lua_Debug* ar, int repeated) {
         // with the C function still at the bottom of its stack is one of its callbacks (table.sort's
         // comparator): skip it. So is a line of another thread while the stepped thread is still in
         // that call ("return coroutine.resume(co)", or a luabind method whose engine callbacks run
-        // on the main lua_State). Anything else means the C function returned or yielded.
+        // on the main lua_State) or suspended in it ("return coroutine.yield()": the step waits for
+        // the next resume, as past an ordinary yield below). Anything else means the C function
+        // returned.
         if (L == stop_thread) {
             lua_Debug bottom;
             if (lua_getstack(L, lua_stack_depth(L) - 1, &bottom) && lua_getinfo(L, "f", &bottom)) {
@@ -1008,7 +1010,7 @@ void step_process(lua_State* L, lua_Debug* ar, int repeated) {
                 }
             }
         }
-        else if (stop_thread_state(L) == STOP_THREAD_ACTIVE) {
+        else if (stop_thread_state(L) != STOP_THREAD_DONE) {
             return;
         }
         release_stop_thread(L);
