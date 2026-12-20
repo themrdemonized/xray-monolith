@@ -142,7 +142,7 @@ void CResourceManager::_ParseList(sh_list& dest, LPCSTR names)
 	}
 }
 
-ShaderElement* CResourceManager::_CreateElement(ShaderElement& S)
+ref_selement CResourceManager::_CreateElement(ShaderElement& S)
 {
 	if (S.passes.empty()) return 0;
 
@@ -150,14 +150,14 @@ ShaderElement* CResourceManager::_CreateElement(ShaderElement& S)
 
 	// Search equal in shaders array
 	for (u32 it = 0; it < v_elements.size(); it++)
-		if (S.equal(*(v_elements[it]))) return v_elements[it];
+		if (S.equal(*(v_elements[it])) && v_elements[it]->try_acquire()) return ref_selement(v_elements[it], false);
 
 	// Create _new_ entry
 	ShaderElement* N = xr_new<ShaderElement>(S);
 	//N->_copy(S);
 	N->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	v_elements.push_back(N);
-	return N;
+	return ref_selement(N);
 }
 
 void CResourceManager::_DeleteElement(const ShaderElement* S)
@@ -168,8 +168,8 @@ void CResourceManager::_DeleteElement(const ShaderElement* S)
 	Msg("! ERROR: Failed to find compiled 'shader-element'");
 }
 
-Shader* CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants,
-                                      LPCSTR s_matrices)
+ref_shader CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants,
+                                         LPCSTR s_matrices)
 {
 	xrCriticalSectionGuard guard(compileGuard);
 
@@ -269,11 +269,10 @@ Shader* CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_tex
 	}
 
 	// Search equal in shaders array, or create _new_ entry (under creationGuard)
-	Shader* ResultShader = _CreateShader(&S);
-	return ResultShader;
+	return _CreateShader(&S);
 }
 
-Shader* CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
+ref_shader CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
 {
 	//#ifndef DEDICATED_SERVER
 #ifndef _EDITOR
@@ -299,7 +298,7 @@ Shader* CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR
 	//#endif
 }
 
-Shader* CResourceManager::Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
+ref_shader CResourceManager::Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
 {
 	//#ifndef DEDICATED_SERVER
 #ifndef _EDITOR
@@ -318,7 +317,7 @@ Shader* CResourceManager::Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures
 	}
 }
 
-Shader* CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
+ref_shader CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
 {
 	//#ifndef DEDICATED_SERVER
 #ifndef _EDITOR
@@ -331,7 +330,7 @@ Shader* CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_co
 			return _lua_Create(s_shader, s_textures);
 		else
 		{
-			Shader* pShader = _cpp_Create(s_shader, s_textures, s_constants, s_matrices);
+			ref_shader pShader = _cpp_Create(s_shader, s_textures, s_constants, s_matrices);
 			if (pShader)
 				return pShader;
 			else
@@ -375,6 +374,36 @@ void CResourceManager::Delete(const Shader* S)
 		return;
 
 	Msg("! ERROR: Failed to find complete shader");
+}
+
+// reads a loaded texture's size while holding a reference that is dropped without ever freeing it
+bool CResourceManager::_GetTextureSize(LPCSTR _Name, u32& w, u32& h)
+{
+	if (!_Name || !_Name[0]) return false;
+
+	string_path Name;
+	xr_strcpy(Name, _Name);
+	fix_texture_name(Name);
+
+	CTexture* T;
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		map_TextureIt I = m_textures.find(LPSTR(Name));
+		if (I == m_textures.end() || !I->second->try_acquire())
+			return false;
+		T = I->second;
+	}
+
+	const bool loaded = T->flags.bLoaded;
+	if (loaded)
+	{
+		w = T->get_Width();
+		h = T->get_Height();
+	}
+
+	// never frees, a last holder that let go during the read leaves the texture cached at zero
+	T->dwReference.fetch_sub(1, std::memory_order_release);
+	return loaded;
 }
 
 void CResourceManager::DeferredUpload()
@@ -483,15 +512,15 @@ void	CResourceManager::ED_UpdateTextures(AStringVec* names)
 }
 #endif
 
-Shader* CResourceManager::_CreateShader(Shader* InShader)
+ref_shader CResourceManager::_CreateShader(Shader* InShader)
 {
 	xrCriticalSectionGuard guard(creationGuard);
 
 	// Search equal in shaders array
 	for (Shader* it : v_shaders)
 	{
-		if (InShader->equal(it))
-			return it;
+		if (InShader->equal(it) && it->try_acquire())
+			return ref_shader(it, false);
 	}
 
 	// Create _new_ entry
@@ -500,7 +529,7 @@ Shader* CResourceManager::_CreateShader(Shader* InShader)
 	N->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	v_shaders.push_back(N);
 
-	return N;
+	return ref_shader(N);
 }
 
 void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
