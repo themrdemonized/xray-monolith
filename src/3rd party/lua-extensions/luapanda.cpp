@@ -10,6 +10,13 @@
 #include <string>
 #include <unordered_map>
 
+// LuaJIT's lualib.h defines LUA_JITLIBNAME, PUC Lua's doesn't (see stop_line_repeated).
+#ifdef LUA_JITLIBNAME
+#define LUAPANDA_LUAJIT 1
+#else
+#define LUAPANDA_LUAJIT 0
+#endif
+
 //using namespace std;
 static int cur_run_state = 0;       //当前运行状态， c 和 lua 都可能改变这个状态，要保持同步
 static int cur_hook_state = 0;      //当前hook状态， c 和 lua 都可能改变这个状态
@@ -23,10 +30,13 @@ static int BPhit = 0;               //BP命中标志位
 static int stop_stack_depth = 0;
 // The thread (coroutine) the game last stopped in. LuaJIT hooks are global, so LINE events of
 // every coroutine reach the hook, and a depth is only comparable within one thread. Compared as
-// a pointer only, never dereferenced: the coroutine may have been collected since. nullptr while
-// a step over / step out continues after the stepped thread's bottom function returned (any
-// thread's next line stops it). record_stop also keeps the thread itself in the registry
-// (STOP_THREAD_KEY), so its status can be read while it is that anchored thread.
+// a pointer only, never dereferenced (its status is read through the anchor: stop_thread_state).
+// nullptr while a step over / step out continues after the stepped thread's bottom function
+// returned (any thread's next line stops it). record_stop also keeps the thread itself in the
+// registry (STOP_THREAD_KEY): while stop_thread is set, the thread can't be collected and its
+// address can't be reused by another coroutine. release_stop_thread and clear_stop_state drop the
+// anchor with stop_thread; otherwise it keeps the last stopped thread alive until the next stop
+// (it still identifies the stopped frame for stop_line_repeated after a continue).
 static lua_State* stop_thread = nullptr;
 static const char* const STOP_THREAD_KEY = "LuaPanda_stop_thread";
 // The line the game last stopped on. Step over doesn't stop on it again in the same frame right
@@ -40,16 +50,40 @@ static const char* stop_source = nullptr;
 static int stop_def_line = 0;
 // A function was called in the stepped thread since the last line event of the stopped frame.
 static int stop_line_called = 0;
+// The C function the stepped thread's bottom function tail-called ("return table.sort(t, cmp)")
+// during a step over / step out, compared as a pointer only; nullptr otherwise. LuaJIT reports no
+// return for a C function, so the step can't see the thread end: lines of that thread whose
+// bottom frame is still this C function come from its callbacks and are skipped, and so are lines
+// of other threads while the stepped thread is still in the call (stop_thread_state). A line of
+// this thread without that C function below it, or of another thread once the stepped thread
+// returned (or yielded), means it returned: the step then stops there, as when the bottom
+// function returns.
+static const void* stop_ending_func = nullptr;
+// A function returned at the stop's depth (a RETURN event with no frame at level stop_stack_depth):
+// the stopped frame returned normally. A function called at that depth afterwards (the next call
+// of a callback that a C function makes, e.g. table.sort's comparator) is a new call, not a tail
+// call: LuaJIT reports no RETURN for a frame that a tail call replaces (stop_thread_call).
+static int stop_frame_returned = 0;
+// The stop's depth before a Lua tail call moved the step over to the caller (stop_thread_call);
+// 0 otherwise. When the tail callee returns at that depth, the step goes back to it, as after a
+// plain return of the stopped frame (stop_frame_returned): a callback that a C function calls
+// again ("return impl(a, b)" in table.sort's comparator) stops in its next call.
+static int stop_tail_depth = 0;
 static char hookLog[1024] = { 0 };
-const char* debug_file_path;             //debugger的文件路径
-int debug_file_path_len;
-const char* tools_file_path;             //tools的文件路径
-int tools_file_path_len;
+// The paths synced from Lua are copied: the Lua strings they come from aren't kept alive by anything
+// the hook controls (and die with the Lua state: CScriptStorage::reinit).
+static std::string debug_file_path;             //debugger的文件路径
+static std::string tools_file_path;             //tools的文件路径
 char config_ext[32] = "";             //后缀（从lua同步）
-const char* config_cwd = "";             //cwd(从lua同步)
-const char* config_tempfile_path = "";
+static std::string config_cwd;             //cwd(从lua同步)
+static std::string config_tempfile_path;
 time_t recvMsgSeconds = 0;
-const char* last_source;
+// The chunk name of the last hooked event: the Lua string itself, compared as a pointer only
+// (record_stop), and a copy (last_source_copy, valid when has_last_source) for what reads it later,
+// after the function it came from may have been collected (sync_breakpoints, get_last_source).
+static const char* last_source = nullptr;
+static std::string last_source_copy;
+static int has_last_source = 0;
 int ar_current_line = 0;
 int ar_def_line = 0;
 int ar_lastdef_line = 0;
@@ -123,6 +157,8 @@ void debug_hook_c(lua_State* L, lua_Debug* ar);
 void check_hook_state(lua_State* L, const char* source, int current_line, int def_line, int last_line, int event = -1);
 void print_to_vscode(lua_State* L, const char* msg, int level = 0);
 void load(lua_State* L);
+static void clear_stop_state(lua_State* L);
+static void clear_caller_breakpoint_cache();
 
 //打印断点信息
 void print_all_breakpoint_map(lua_State* L, int print_level = 0) {
@@ -237,6 +273,7 @@ int call_lua_function(lua_State* L, const char* lua_function_name, int retCount,
 extern "C" int clear_pathcache(lua_State * L)
 {
     getinfo_to_format_cache.clear();
+    clear_caller_breakpoint_cache();
     return 0;
 }
 
@@ -250,7 +287,12 @@ extern "C" int get_libhook_state(lua_State * L)
 //lua主动调用从c获取last_source
 extern "C" int get_last_source(lua_State * L)
 {
-    lua_pushstring(L, last_source);
+    if (has_last_source) {
+        lua_pushstring(L, last_source_copy.c_str());
+    }
+    else {
+        lua_pushnil(L);
+    }
     return 1;
 }
 
@@ -282,7 +324,7 @@ extern "C" int sync_config(lua_State * L) {
 
 //同步临时文件路径
 extern "C" int sync_tempfile_path(lua_State * L) {
-    config_tempfile_path = luaL_checkstring(L, 1);
+    config_tempfile_path.assign(luaL_checkstring(L, 1));
     return 0;
 }
 
@@ -309,21 +351,19 @@ extern "C" int sync_file_ext(lua_State * L) {
 
 //debugger路径
 extern "C" int sync_debugger_path(lua_State * L) {
-    debug_file_path = luaL_checkstring(L, 1);
-    debug_file_path_len = (int)strlen(debug_file_path);
+    debug_file_path.assign(luaL_checkstring(L, 1));
     return 0;
 }
 
 //tools路径
 extern "C" int sync_tools_path(lua_State * L) {
-    tools_file_path = luaL_checkstring(L, 1);
-    tools_file_path_len = (int)strlen(tools_file_path);
+    tools_file_path.assign(luaL_checkstring(L, 1));
     return 0;
 }
 
 //cwd
 extern "C" int sync_cwd(lua_State * L) {
-    config_cwd = luaL_checkstring(L, 1);
+    config_cwd.assign(luaL_checkstring(L, 1));
     return 0;
 }
 
@@ -364,6 +404,10 @@ void sethookstate(lua_State* L, int state) {
 extern "C" int lua_set_hookstate(lua_State * L) {
     cur_hook_state = static_cast<int>(luaL_checkinteger(L, 1));
     sethookstate(L, cur_hook_state);
+    if (cur_hook_state == DISCONNECT_HOOK) {
+        // the debugger disconnected (attach mode keeps a hook to reconnect): see clear_stop_state
+        clear_stop_state(L);
+    }
     return 0;
 }
 
@@ -412,7 +456,8 @@ static int lua_stack_depth(lua_State* L) {
 
 // Is there a frame at stack level `level`, i.e. is the stack deeper than `level`? One lua_getstack
 // call. lua_getstack walks the frames from the top down to the level it is asked for, so
-// lua_stack_depth costs O(depth^2); use it only when the debugger stops, and this on every event.
+// lua_stack_depth costs O(depth^2): it runs when the debugger stops, and per line only while a
+// step waits for a C tail call to return (stop_ending_func); this one runs on every event.
 static int lua_stack_has_level(lua_State* L, int level) {
     lua_Debug d;
     return lua_getstack(L, level, &d);
@@ -428,17 +473,139 @@ static void record_stop(lua_State* L) {
     stop_source = last_source;
     stop_def_line = ar_def_line;
     stop_line_called = 0;
+    stop_ending_func = nullptr;
+    stop_frame_returned = 0;
+    stop_tail_depth = 0;
 }
 
-// Did the stepped thread die with an error? LuaJIT unwinds a coroutine that raises an error
-// without RETURN events, so step_process can't see it end; its status says so. Only read through
-// the registry anchor (record_stop), which keeps the thread alive; not when stop_thread was put
-// back to an older thread (breakpoint_process) that isn't anchored.
-static int stop_thread_failed(lua_State* L) {
+// The stepped thread is done (its bottom function returned, it died with an error, or the C
+// function its bottom function tail-called returned): a step over / step out stops at the next
+// line of any thread. The thread's registry anchor goes too: nothing reads it without stop_thread
+// (a rejected breakpoint hit puts back both together: breakpoint_process).
+static void release_stop_thread(lua_State* L) {
+    stop_thread = nullptr;
+    stop_ending_func = nullptr;
+    lua_pushnil(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
+}
+
+// Forget the last stop entirely (the debugger disconnects: endHook, or the hook goes to
+// DISCONNECT_HOOK). Without the anchor the stopped thread can be collected and its address reused
+// by a new coroutine, so no stop state may outlive it into the next connection.
+static void clear_stop_state(lua_State* L) {
+    stop_stack_depth = 0;
+    stop_line = 0;
+    stop_source = nullptr;
+    stop_def_line = 0;
+    stop_line_called = 0;
+    stop_frame_returned = 0;
+    stop_tail_depth = 0;
+    release_stop_thread(L);
+}
+
+// Is the function of `ar` (a frame of L) a C function made with lua_pushcclosure? Not a LuaJIT
+// fast function (math.abs, tostring, coroutine.yield): those have no lua_CFunction.
+static int is_plain_cfunction(lua_State* L, lua_Debug* ar) {
+    if (!lua_getinfo(L, "f", ar)) {
+        return 0;
+    }
+    int plain = lua_tocfunction(L, -1) != nullptr;
+    lua_pop(L, 1);
+    return plain;
+}
+
+// A function is called in the thread the game last stopped in (a CALL event, the callee at stack
+// level 0; is_lua: a Lua function, else a C or fast function).
+// - The callee is at the stop's depth or above (no frame at level stop_stack_depth): the stopped
+//   frame is gone. Its line can't come again, so the repeat state is dropped. Without a RETURN at
+//   that depth since the stop (stop_frame_returned), the stopped frame ended in a tail call
+//   ("return f()"), which LuaJIT reports as a plain CALL whose callee took over the caller's stack
+//   level (no tail-call marker, no RETURN for the replaced frame). A step over then continues as
+//   if the stopped frame had returned: it stops at the next line in the caller (stop_stack_depth
+//   - 1), not in the callee. A callee called by the stopped frame is one level deeper, so it can't
+//   be mistaken for one. At the thread's bottom (depth 1 -> 0) no line of the thread stops the
+//   step any more: it ends with the callee's RETURN at the bottom (step_process) or a C tail call
+//   (stop_ending_func).
+// - Otherwise the stopped frame (or a deeper one) calls a function: see stop_line_called. Step over
+//   counts every call. Step in and breakpoints count only Lua functions and C functions (luabind
+//   methods and their metamethods), after which LuaJIT reports the line again. Fast functions
+//   differ: some are followed by the repeated line (math.abs), some aren't (one that returns
+//   through LuaJIT's fallback path), and counting one that isn't would swallow the next iteration
+//   of a loop written on one line.
+// Only step over moves stop_stack_depth; for the others nothing is left to do once the stopped
+// frame is gone (stop_source == nullptr).
+static void stop_thread_call(lua_State* L, lua_Debug* ar, int is_lua) {
+    if (L != stop_thread || (cur_run_state != STEPOVER && stop_source == nullptr)) {
+        return;
+    }
+    if (stop_stack_depth > 0 && !lua_stack_has_level(L, stop_stack_depth)) {
+        stop_source = nullptr;
+        stop_line_called = 0;
+        if (is_lua && cur_run_state == STEPOVER && !stop_frame_returned
+            && lua_stack_has_level(L, stop_stack_depth - 1)) {
+            stop_tail_depth = stop_stack_depth;
+            stop_stack_depth--;
+        }
+        return;
+    }
+    if (cur_run_state == STEPOVER) {
+        stop_line_called = 1;
+    }
+    else if (stop_source != nullptr && !stop_line_called && (is_lua || is_plain_cfunction(L, ar))) {
+        stop_line_called = 1;
+    }
+}
+
+// Is this LINE event the stopped line reported again after a call? LuaJIT reports the line of a
+// call again when a call returns to the middle of it (its line hook compares the PC with a saved
+// PC, which the call hook clears and a Lua callee changes), which is not a new line: step over /
+// step in don't stop on it and a breakpoint doesn't hit again. Only in the stopped frame (same
+// thread, same depth, same function) right after a call; any line event of that frame ends the
+// repeat window. A jump back to the line with no call in between (a loop written on one line) is
+// a new iteration. LuaJIT only: PUC Lua 5.1 doesn't report the line again after a call, so there
+// every iteration of a one-line loop with a call ("while true do print(1) end") would be taken
+// for a repeat and skipped.
+static int stop_line_repeated(lua_State* L, lua_Debug* ar) {
+#if LUAPANDA_LUAJIT
+    if (L != stop_thread || stop_source == nullptr || stop_stack_depth <= 0
+        || lua_stack_has_level(L, stop_stack_depth) || !lua_stack_has_level(L, stop_stack_depth - 1)) {
+        return 0;
+    }
+    int repeated = stop_line_called && ar->currentline == stop_line
+        && ar->source == stop_source && ar->linedefined == stop_def_line;
+    stop_line_called = 0;
+    return repeated;
+#else
+    (void)L;
+    (void)ar;
+    return 0;
+#endif
+}
+
+// What the stepped thread is doing while another thread runs (stop_thread_state).
+enum { STOP_THREAD_ACTIVE, STOP_THREAD_YIELDED, STOP_THREAD_DONE };
+
+// Seen from a line of another thread: is the stepped thread still in a call (it resumed this
+// thread, or a C function of it runs Lua here: ACTIVE), suspended in a yield (YIELDED), or done
+// (DONE: it died with an error, or it returned with no RETURN event, e.g. after a C function
+// called back into Lua, as a breakpoint in table.sort's comparator in "return table.sort(t, cmp)",
+// and returned)? LuaJIT unwinds a coroutine that raises an error without RETURN events, so
+// step_process can't see it end; its status and its frames say so. Only read through the registry
+// anchor (record_stop), which keeps the thread alive. A breakpoint hit that the adapter rejects as
+// fake (breakpoint_process) puts back stop_thread and its anchor together; without the anchor the
+// thread counts as ACTIVE (the step waits, as before).
+static int stop_thread_state(lua_State* L) {
     lua_getfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
     lua_State* co = lua_tothread(L, -1);
     lua_pop(L, 1);
-    return co != nullptr && co == stop_thread && lua_status(co) > LUA_YIELD;
+    if (co == nullptr || co != stop_thread) {
+        return STOP_THREAD_ACTIVE;
+    }
+    int status = lua_status(co);
+    if (status == LUA_YIELD) {
+        return STOP_THREAD_YIELDED;
+    }
+    return status == 0 && lua_stack_has_level(co, 0) ? STOP_THREAD_ACTIVE : STOP_THREAD_DONE;
 }
 
 // Does the caller of the running function (stack level 1) belong to a file with breakpoints?
@@ -448,6 +615,20 @@ static int stop_thread_failed(lua_State* L) {
 // events in the direct callees of such functions avoids that, and so does checking the caller of
 // a C function when it is called: a callee that lost its LINE events (its own callee returned
 // to it unreported) and ends in "return f()" with f a C function hands its caller's frame to f.
+// It runs on every C function call in MID_HOOK, so its answer is cached per chunk name: keyed by
+// the name's pointer (LuaJIT interns it), with a copy of the name to check that the pointer still
+// names the same chunk (a collected name's address can be reused). A hit costs a hash lookup and a
+// strcmp, no allocation. Cleared whenever the breakpoints or the path cache change.
+struct caller_breakpoint_entry {
+    std::string source;
+    int has_breakpoint;
+};
+static std::unordered_map<const char*, caller_breakpoint_entry> caller_breakpoint_cache;
+
+static void clear_caller_breakpoint_cache() {
+    caller_breakpoint_cache.clear();
+}
+
 static int caller_has_breakpoint(lua_State* L) {
     lua_Debug car;
     if (all_breakpoint_map.empty() || !lua_getstack(L, 1, &car) || !lua_getinfo(L, "S", &car)) {
@@ -456,8 +637,20 @@ static int caller_has_breakpoint(lua_State* L) {
     if (car.source == nullptr || car.what == nullptr || !strcmp(car.what, "C")) {
         return 0;
     }
+    auto cached = caller_breakpoint_cache.find(car.source);
+    if (cached != caller_breakpoint_cache.end() && !strcmp(cached->second.source.c_str(), car.source)) {
+        return cached->second.has_breakpoint;
+    }
     const char* src = getPath(L, car.source);
-    return all_breakpoint_map.find(std::string(src)) != all_breakpoint_map.end();
+    // no path: count it as having breakpoints, as checkHasBreakpoint does (ALL_HOOK)
+    int has_breakpoint = src[0] == '\0'
+        || all_breakpoint_map.find(std::string(src)) != all_breakpoint_map.end();
+    // cache only an answer from a cached path: getPath returns "" without caching it when the
+    // Lua side fails, and asks again next time
+    if (getinfo_to_format_cache.find(car.source) != getinfo_to_format_cache.end()) {
+        caller_breakpoint_cache[car.source] = caller_breakpoint_entry{ car.source, has_breakpoint };
+    }
+    return has_breakpoint;
 }
 
 // 向 lua 中 checkRealHitBreakpoint 查询是否在缓存中，以判断是否真正命中断点
@@ -479,23 +672,25 @@ const int checkRealHitBreakpoint(lua_State* L, const char* source, int line) {
 }
 
 //供lua调用,把断点列表同步给c端
+// (a lua_CFunction returns its number of results: 0 on the error paths too, never -1)
 extern "C" int sync_breakpoints(lua_State * L) {
     debug_auto_stack _tt(L);
     //取数组
     lua_getglobal(L, LUA_DEBUGGER_NAME);     //-1 LuaPanda
     if (!lua_istable(L, -1)) {
         print_to_vscode(L, "[C Module Error] debug_ishit_bk get LUA_DEBUGGER_NAME error", 2);
-        return -1;
+        return 0;
     }
 
     lua_getfield(L, -1, "breaks");
     if (!lua_istable(L, -1)) {
         print_to_vscode(L, "[C Module Error] debug_ishit_bk get breaks error", 2);
-        return -1;
+        return 0;
     }
 
     //遍历breaks
     all_breakpoint_map.clear();
+    clear_caller_breakpoint_cache();
     lua_pushnil(L);//breaks nil
     while (lua_next(L, -2)) {
         //breaks   k（string）   v(table)
@@ -546,7 +741,7 @@ extern "C" int sync_breakpoints(lua_State * L) {
 
                     default:
                         print_to_vscode(L, "[C Module Error] Invalid breakpoint type!", 2);
-                        return -1;
+                        return 0;
                     }
 
                     file_breakpoint_map[line] = bp;
@@ -598,7 +793,7 @@ extern "C" int sync_breakpoints(lua_State * L) {
 
                 default:
                     print_to_vscode(L, "[C Module Error] Invalid breakpoint type!", 2);
-                    return -1;
+                    return 0;
                 }
 
                 file_breakpoint_map[line] = bp;
@@ -615,7 +810,8 @@ extern "C" int sync_breakpoints(lua_State * L) {
     lua_pop(L, 1);//外部每次循环
 
     print_all_breakpoint_map(L);
-    check_hook_state(L, last_source, ar_current_line, ar_def_line, ar_lastdef_line);
+    check_hook_state(L, has_last_source ? last_source_copy.c_str() : nullptr, ar_current_line, ar_def_line,
+        ar_lastdef_line);
     return 0;
 }
 
@@ -689,10 +885,13 @@ int isCodeSection(char* str) {
 }
 
 //断点命中判断 retuen : is_hit
-int breakpoint_process(lua_State* L, lua_Debug* ar) {
+// repeated: the stopped line reported again after a call (stop_line_repeated), not a new hit
+int breakpoint_process(lua_State* L, lua_Debug* ar, int repeated) {
     int is_hit = 0;
     if (ar->event == LINE) {
-        is_hit = debug_ishit_bk(L, ar->source, ar->currentline);
+        if (!repeated) {
+            is_hit = debug_ishit_bk(L, ar->source, ar->currentline);
+        }
         // 同名文件可能会命中假断点 folder1/a.lua 和 folder2/a.lua 截取文件名都是 a.lua, 可能导致命中混淆
         if (is_hit && lua_debugger_ver >= 30160) {
             // luapanda.lua >= 3.1.6 版本才会调用
@@ -708,6 +907,15 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
             const char* record_stop_source = stop_source;
             int record_stop_def_line = stop_def_line;
             int record_stop_line_called = stop_line_called;
+            const void* record_stop_ending_func = stop_ending_func;
+            int record_stop_frame_returned = stop_frame_returned;
+            int record_stop_tail_depth = stop_tail_depth;
+            // record_stop moves the registry anchor (STOP_THREAD_KEY) to this thread. Keep the old one
+            // on the stack (whatever call_lua_function leaves above it) to put back if the hit is
+            // rejected: it keeps a stepped thread alive while the step waits, and stop_thread_state
+            // reads that thread's status through it.
+            lua_getfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
+            int record_anchor = lua_gettop(L);
             record_stop(L);
             sync_runstate_toLua(L, HIT_BREAKPOINT);
             bp_twice_check_res = 1;
@@ -715,6 +923,9 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
             //通知lua层,lua层阻塞，发消息
             if (BPhit) {
                 BPhit = 0;
+                // a stop like a breakpoint's: debug_hook_c then skips step_process for this line,
+                // which would take a step command given at this stop as done on the same line
+                is_hit = 1;
                 call_lua_function(L, "SendMsgWithStack", 0, "stopOnCodeBreakpoint");
             }
             else {
@@ -727,9 +938,15 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
                     stop_source = record_stop_source;
                     stop_def_line = record_stop_def_line;
                     stop_line_called = record_stop_line_called;
+                    stop_ending_func = record_stop_ending_func;
+                    stop_frame_returned = record_stop_frame_returned;
+                    stop_tail_depth = record_stop_tail_depth;
+                    lua_pushvalue(L, record_anchor);
+                    lua_setfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
                     sync_runstate_toLua(L, record_cur_run_state);
                 }
             }
+            lua_remove(L, record_anchor);
         }
     }
     return is_hit;
@@ -744,40 +961,72 @@ int breakpoint_process(lua_State* L, lua_Debug* ar) {
 // resumes, or another resumed meanwhile) neither stop nor end the step. A step past a yield
 // continues until that coroutine runs again (like a step over an await) or a breakpoint hits.
 // When the stepped thread's bottom function returns (a coroutine ends, or the main thread
-// returns to the engine), or the stepped coroutine dies with an error, nothing more can come from
+// returns to the engine), or the stepped coroutine dies with an error or returns unreported
+// (stop_thread_state), nothing more can come from
 // that thread: the step then stops at the next line of any thread, normally in the resumer.
-void step_process(lua_State* L, lua_Debug* ar) {
+// A tail call from the stopped frame continues the step in its caller (stop_thread_call).
+// repeated: the stopped line reported again after a call (stop_line_repeated): step over and step
+// in don't stop on it.
+void step_process(lua_State* L, lua_Debug* ar, int repeated) {
     if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && ar->event == RETURN
         && L == stop_thread && !lua_stack_has_level(L, 1)) {
-        stop_thread = nullptr;
+        release_stop_thread(L);
         return;
     }
-    if (ar->event == CALL && cur_run_state == STEPOVER && L == stop_thread) {
-        stop_line_called = 1;
+    if (ar->event == CALL) {
+        stop_thread_call(L, ar, 1);
+    }
+    // a Lua tail callee returns at the depth the step over was moved from: see stop_tail_depth
+    if (ar->event == RETURN && L == stop_thread && stop_tail_depth > 0
+        && !lua_stack_has_level(L, stop_tail_depth)) {
+        stop_stack_depth = stop_tail_depth;
+        stop_tail_depth = 0;
+    }
+    // a function returns at the stop's depth: see stop_frame_returned
+    if (ar->event == RETURN && L == stop_thread && stop_stack_depth > 0
+        && !lua_stack_has_level(L, stop_stack_depth)) {
+        stop_frame_returned = 1;
+        stop_source = nullptr;
+        stop_line_called = 0;
     }
     if (ar->event != LINE) {
         return;
     }
-    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && stop_thread != nullptr
-        && L != stop_thread) {
-        if (!stop_thread_failed(L)) {
+    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && stop_ending_func != nullptr) {
+        // The stepped thread's bottom function tail-called a C function. A line of that thread
+        // with the C function still at the bottom of its stack is one of its callbacks (table.sort's
+        // comparator): skip it. So is a line of another thread while the stepped thread is still in
+        // that call ("return coroutine.resume(co)", or a luabind method whose engine callbacks run
+        // on the main lua_State). Anything else means the C function returned or yielded.
+        if (L == stop_thread) {
+            lua_Debug bottom;
+            if (lua_getstack(L, lua_stack_depth(L) - 1, &bottom) && lua_getinfo(L, "f", &bottom)) {
+                const void* func = lua_topointer(L, -1);
+                lua_pop(L, 1);
+                if (func == stop_ending_func) {
+                    return;
+                }
+            }
+        }
+        else if (stop_thread_state(L) == STOP_THREAD_ACTIVE) {
             return;
         }
-        // the stepped coroutine died with an error: stop here, as when it ends
-        stop_thread = nullptr;
+        release_stop_thread(L);
+    }
+    if ((cur_run_state == STEPOVER || cur_run_state == STEPOUT) && stop_thread != nullptr
+        && L != stop_thread) {
+        if (stop_thread_state(L) != STOP_THREAD_DONE) {
+            return;
+        }
+        // the stepped coroutine died with an error, or returned unreported: stop here, as when it
+        // ends
+        release_stop_thread(L);
     }
     if (cur_run_state == STEPOVER) {
         // depth <= stop_stack_depth: there is no frame at level stop_stack_depth
         if (stop_thread == nullptr || !lua_stack_has_level(L, stop_stack_depth)) {
-            // a line event of the stopped frame (at the stop's depth: a frame at level
-            // stop_stack_depth - 1): skip the stopped line reported again after a call
-            if (stop_thread != nullptr && lua_stack_has_level(L, stop_stack_depth - 1)) {
-                int repeated = stop_line_called && ar->currentline == stop_line
-                    && ar->source == stop_source && ar->linedefined == stop_def_line;
-                stop_line_called = 0;
-                if (repeated) {
-                    return;
-                }
+            if (repeated) {
+                return;
             }
             record_stop(L);
             sync_runstate_toLua(L, STEPOVER_STOP);
@@ -785,6 +1034,9 @@ void step_process(lua_State* L, lua_Debug* ar) {
         }
     }
     else if (cur_run_state == STEPIN) {
+        if (repeated) {
+            return;
+        }
         record_stop(L);
         sync_runstate_toLua(L, STEPIN_STOP);
         call_lua_function(L, "SendMsgWithStack", 0, "stopOnStepIn");
@@ -939,27 +1191,35 @@ void debug_hook_c(lua_State* L, lua_Debug* ar) {
                 && cur_hook_state == MID_HOOK && caller_has_breakpoint(L)) {
                 sethookstate(L, ALL_HOOK);
             }
+            // a C function called in the stopped thread (a metamethod, too): see stop_thread_call
+            if (ar->event == CALL) {
+                stop_thread_call(L, ar, 0);
+            }
             // The same with the stepped thread's bottom function: there is no RETURN event for it,
-            // and the thread is done when the C function returns (or yields). Release the step
-            // as step_process does on that RETURN.
+            // and the thread is done when the C function returns (or yields), which isn't reported
+            // either. Releasing the step here would stop it in the C function's callbacks (the
+            // comparator of "return table.sort(t, cmp)"): remember the C function instead, and
+            // release the step when a line runs without it below (step_process).
             if (ar->event == CALL && !strcmp(ar->what, "C")
                 && (cur_run_state == STEPOVER || cur_run_state == STEPOUT) && L == stop_thread
-                && !lua_stack_has_level(L, 1)) {
-                stop_thread = nullptr;
-            }
-            // a C function called in the stepped thread (a metamethod, too): see stop_line_called
-            if (ar->event == CALL && cur_run_state == STEPOVER && L == stop_thread) {
-                stop_line_called = 1;
+                && stop_ending_func == nullptr && !lua_stack_has_level(L, 1)
+                && lua_getinfo(L, "f", ar)) {
+                stop_ending_func = lua_topointer(L, -1);
+                lua_pop(L, 1);
+                stop_stack_depth = 0;
+                stop_source = nullptr;
+                stop_line_called = 0;
             }
             return;
         }
         //if in debugger , return	
-        int source_len = (int)strlen(ar->source);
-        if (debug_file_path_len == source_len) {
-            if (!strcmp(debug_file_path, ar->source))	return;
+        size_t source_len = strlen(ar->source);
+        // (an empty path never matches: before the paths are synced, both are empty)
+        if (debug_file_path.size() == source_len && source_len != 0) {
+            if (!memcmp(debug_file_path.data(), ar->source, source_len))	return;
         }
-        if (tools_file_path_len == source_len) {
-            if (!strcmp(tools_file_path, ar->source))	return;
+        if (tools_file_path.size() == source_len && source_len != 0) {
+            if (!memcmp(tools_file_path.data(), ar->source, source_len))	return;
         }
         //slua "temp buffer"
         if (11 == source_len) {
@@ -981,11 +1241,15 @@ void debug_hook_c(lua_State* L, lua_Debug* ar) {
 
         //hook_state
         last_source = ar->source;
+        last_source_copy.assign(ar->source, source_len);   // reuses its buffer (allocates only for a longer name)
+        has_last_source = 1;
         ar_def_line = ar->linedefined;
         ar_lastdef_line = ar->lastlinedefined;
         ar_current_line = ar->currentline;
 
-        int is_hit = breakpoint_process(L, ar);  //断点命中标记位 //line + 预判
+        // before breakpoint_process: it resets the repeat window
+        int repeated = ar->event == LINE ? stop_line_repeated(L, ar) : 0;
+        int is_hit = breakpoint_process(L, ar, repeated);  //断点命中标记位 //line + 预判
 
         //STOP_ON_ENTRY
         int stop_on_entry = 0;
@@ -1001,7 +1265,7 @@ void debug_hook_c(lua_State* L, lua_Debug* ar) {
         if (is_hit == 1 || stop_on_entry == 1) {
             return;
         }
-        step_process(L, ar);
+        step_process(L, ar, repeated);
         check_hook_state(L, last_source, ar_current_line, ar_def_line, ar_lastdef_line, ar->event);
     }
 }
@@ -1012,8 +1276,8 @@ extern "C" int endHook(lua_State * L)
     cur_hook_state = DISCONNECT_HOOK;
     lua_sethook(L, nullptr, 0, 0);
     all_breakpoint_map.clear();
-    lua_pushnil(L);
-    lua_setfield(L, LUA_REGISTRYINDEX, STOP_THREAD_KEY);
+    clear_caller_breakpoint_cache();
+    clear_stop_state(L);
     return 0;
 }
 
@@ -1039,7 +1303,47 @@ static luaL_Reg libpdebug[] = {
 };
 
 #ifdef USE_SOURCE_CODE
+// Back to the state of a fresh process. The engine calls pdebug_init for every new Lua state, and
+// closes the old one without endHook (CScriptStorage::reinit): its stop state, breakpoints, caches
+// and synced paths would otherwise carry over into the new state, whose LuaPanda.lua syncs
+// everything again when it connects. The new state's registry has no stop anchor yet, so only the
+// C side is reset (not clear_stop_state, which writes the registry).
+static void reset_hook_globals() {
+    cur_run_state = DISCONNECT;
+    cur_hook_state = DISCONNECT_HOOK;
+    logLevel = 1;
+    pathCaseSensitivity = 1;
+    BPhit = 0;
+    stop_stack_depth = 0;
+    stop_thread = nullptr;
+    stop_line = 0;
+    stop_source = nullptr;
+    stop_def_line = 0;
+    stop_line_called = 0;
+    stop_ending_func = nullptr;
+    stop_frame_returned = 0;
+    stop_tail_depth = 0;
+    debug_file_path.clear();
+    tools_file_path.clear();
+    config_ext[0] = '\0';
+    config_cwd.clear();
+    config_tempfile_path.clear();
+    recvMsgSeconds = 0;
+    last_source = nullptr;
+    last_source_copy.clear();
+    has_last_source = 0;
+    ar_current_line = 0;
+    ar_def_line = 0;
+    ar_lastdef_line = 0;
+    bp_twice_check_res = 1;
+    lua_debugger_ver = 0;
+    getinfo_to_format_cache.clear();
+    clear_caller_breakpoint_cache();
+    all_breakpoint_map.clear();
+}
+
 extern "C" void pdebug_init(lua_State * L) {
+    reset_hook_globals();
     debug_auto_stack _tt(L);
     //把libhook压入_G，里面方法填上
     lua_newtable(L);
