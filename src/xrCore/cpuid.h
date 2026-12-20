@@ -14,6 +14,30 @@
 #define _CPU_FEATURE_MWAIT 0x0100
 #define _CPU_FEATURE_HTT 0x0200
 
+// Windows-visible hardware topology. P/E counts are OS efficiency-class
+// estimates and are valid only when intel_core_classes_available is true.
+// Keep this structure trivial: _cpuid() zero-initializes _processor_info.
+struct _processor_topology_info
+{
+	bool cores_available;
+	bool cpu_sets_available;
+	bool l3_available;
+	bool intel_hybrid;
+	bool intel_core_classes_available;
+	bool asymmetric_l3;
+
+	unsigned int n_groups;
+	unsigned int n_cores;
+	unsigned int n_threads;
+	unsigned int n_p_cores;
+	unsigned int n_p_threads;
+	unsigned int n_e_cores;
+	unsigned int n_e_threads;
+	unsigned int n_l3_caches;
+	unsigned int min_l3_bytes;
+	unsigned int max_l3_bytes;
+};
+
 struct _processor_info
 {
 	char v_name[13]; // vendor name
@@ -32,8 +56,16 @@ struct _processor_info
 	// all processors available to process
 	// except 2nd (and upper) logical threads
 	// of the same physical core
+
+	_processor_topology_info topology;
 };
 
 int _cpuid(_processor_info*);
+
+namespace CPU
+{
+	void DetectTopology(_processor_info& processor);
+	void LogTopology(const _processor_info& processor);
+}
 
 #endif
