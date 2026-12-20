@@ -3781,25 +3781,56 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 			c.geom.normal[2] = n.z;
 		}
 	}
+	bool tracing = P.debug_trace > 0.f;
+	float separating = 0.f;
+	Fvector patch_v = {0.f, 0.f, 0.f}, tyre_v = {0.f, 0.f, 0.f};
+	if (w.element && w.element->isActive())
+	{
+		Fvector v, vc, n;
+		w.element->get_LinearVel(v);
+		const Fvector contact = Fvector().set(c.geom.pos[0], c.geom.pos[1], c.geom.pos[2]);
+		w.element->GetPointVel(vc, contact);
+		n.set(c.geom.normal[0], c.geom.normal[1], c.geom.normal[2]);
+		const float normalSpeed = vc.dotproduct(n);
+		separating = _max(first ? normalSpeed : -normalSpeed, 0.f);
+		vc.mad(n, -normalSpeed);
+		patch_v = vc;
+		tyre_v.set(v).mad(n, -v.dotproduct(n));
+		if (tracing)
+		{
+			w.vho_dbg_patch = vc.magnitude();
+			w.vho_dbg_vc = vc;
+		}
+	}
 	float grip, rolling, slip;
 	HandlingSurfaceFactors(s, grip, rolling, slip);
 	grip *= P.grip_scale * P.weather_grip;
-	// tyre_load_sens: a tyre's friction coefficient falls as its load rises, as rubber's does: grip x (load / standing
-	// load)^-tyre_load_sens. Two tyres sharing a load evenly hold more than one carrying most of it, so the axle with the
-	// stiffer anti-roll bar (roll_front) gives way first in a hard turn. The load is an estimate (spring, preload and bar,
-	// smoothed over 0.05 s), not the solved contact force, so it is kept within half to twice the standing load and the
-	// exponent at 0.3 or less: a kerb or a wheel going light changes the grip by at most about 10 %.
+	const bool compliant = P.tyre_spring > 0.f && P.tyre_damping > 0.f;
+	if (compliant)
+		MulSprDmp(sp.soft_cfm, sp.soft_erp, P.tyre_spring * w.vho_tyre_k * (lowEdge ? .60f : 1.f),
+			P.tyre_damping * w.vho_tyre_k * (lowEdge ? .75f : 1.f));
+	HandlingLimitCorrection(c);
+
+	// On landing the filtered spring load still describes an airborne wheel.
+	// Use this contact's elastic load as a floor, relieved by rebound damping.
+	// Never add overlapping triangles or feed the estimate back into suspension.
 	if (P.tyre_load_sens > 0.f && w.vho_load > 0.f)
 	{
-		float standing = m_pPhysicsShell->getMass() * EffectiveGravity() * w.vho_load_k;
-		if (standing > 1.f) grip *= powf(clampr(w.vho_load / standing, 0.5f, 2.f), -clampr(P.tyre_load_sens, 0.f, 0.3f));
+		const float standing = m_pPhysicsShell->getMass() * EffectiveGravity() * w.vho_load_k;
+		float load = w.vho_load;
+		if (compliant && (!other || !other->ph_ref_object) && c.geom.depth > 0.f &&
+		    (sp.mode & dContactSoftCFM) && (sp.mode & dContactSoftERP) && sp.soft_cfm > 0.f)
+		{
+			const float elastic = Spring(sp.soft_cfm, sp.soft_erp) * c.geom.depth;
+			load = _max(load, elastic - Damping(sp.soft_cfm, sp.soft_erp) * separating);
+		}
+		if (standing > 1.f) grip *= powf(clampr(load / standing, 0.5f, 2.f), -clampr(P.tyre_load_sens, 0.f, 0.3f));
 	}
 	// tyre_friction: one tyre-on-road coefficient for every model, so the surface table alone decides traction
 	// (the stock value multiplies game material frictions and per-model factors that vary a lot)
 	if (P.tyre_friction > 0.f) sp.mu = P.tyre_friction * grip;
 	else sp.mu *= w.collision_params.mu_factor * grip;
 	const float mu_peak = sp.mu;
-	bool tracing = P.debug_trace > 0.f;
 
 	// The tyre (S7): one curve for every way a tyre loses grip, from what the contact patch actually does. Its slip is the
 	// patch's speed over the ground (wheel centre velocity plus spin, in the ground plane) over the wheel's ground speed
@@ -3811,32 +3842,11 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 	// grip, a wheel sliding sideways keeps slide_keep along it. That replaces S2-S6's spin_side_grip, slide_drive, tyre_circle and the hand
 	// brake's own grip, side grip and slip factors, which stacked on the same axle. The hand brake is now only a brake
 	// that locks the rear wheels (handbrake_lock); the curve does the rest, and grip returns as the wheels turn again.
-	Fvector patch_v = {0.f, 0.f, 0.f}, tyre_v = {0.f, 0.f, 0.f};
-	if (w.element && w.element->isActive())
-	{
-		Fvector v, vc, n;
-		w.element->get_LinearVel(v);
-		const Fvector contact = Fvector().set(c.geom.pos[0], c.geom.pos[1], c.geom.pos[2]);
-		w.element->GetPointVel(vc, contact);
-		n.set(c.geom.normal[0], c.geom.normal[1], c.geom.normal[2]);
-		vc.mad(n, -vc.dotproduct(n));
-		patch_v = vc;
-		tyre_v.set(v).mad(n, -v.dotproduct(n));
-		if (tracing)
-		{
-			w.vho_dbg_patch = vc.magnitude();
-			w.vho_dbg_vc = vc;
-		}
-	}
 	const float v_ref = _max(tyre_v.magnitude(), _max(P.slide_speed, 0.1f));
 	const float slip_m = patch_v.magnitude();
 	const float w_slide = P.slide_full > P.slide_peak ? smoothstep01((slip_m / v_ref - P.slide_peak) / (P.slide_full - P.slide_peak)) : 0.f;
 	const float f_slide = 1.f - (1.f - clampr(P.slide_grip, 0.f, 1.f)) * w_slide;
 	sp.mu = mu_peak * f_slide;
-	if (P.tyre_spring > 0.f && P.tyre_damping > 0.f)
-		MulSprDmp(sp.soft_cfm, sp.soft_erp, P.tyre_spring * w.vho_tyre_k * (lowEdge ? .60f : 1.f),
-			P.tyre_damping * w.vho_tyre_k * (lowEdge ? .75f : 1.f));
-	HandlingLimitCorrection(c);
 
 	if (P.cornering_stiffness > 0.f && w.joint)
 	{

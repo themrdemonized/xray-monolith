@@ -34,7 +34,8 @@ void CCar::OnMouseMove(int dx, int dy)
 		float d = ((psMouseInvert.test(1)) ? -1 : 1) * float(dy) * scale * psMouseSensVerticalK * 3.f / 4.f;
 		C->Move((d > 0) ? kUP : kDOWN, _abs(d));
 	}
-	if (m_car_weapon && m_car_weapon->IsActive())
+	// The local VHO turret follows the updated camera every frame in UpdateEx.
+	if (m_car_weapon && m_car_weapon->IsActive() && !(HandlingActive() && OwnerActor() && OwnerActor()->IsMyCamera()))
 	{
 		Fvector pos = active_camera->Position();
 		Fvector cam_dir = active_camera->Direction();

@@ -153,7 +153,8 @@ void CloseGrip(IKinematics& k, const Limb& limb, const Fmatrix& palm, float side
 }
 
 void SolveLimb(IKinematics& k, const Limb& limb, const Fvector& target, bool arm, float side,
-               const Fmatrix* palm = nullptr, float gripWeight = 1.f, const Fvector* footDirection = nullptr)
+               const Fmatrix* palm = nullptr, float gripWeight = 1.f, const Fvector* footDirection = nullptr,
+               float elbowOut = .32f)
 {
 	if (!limb.Valid()) return;
 	const Fvector a = k.LL_GetTransform(limb.upper).c;
@@ -163,11 +164,24 @@ void SolveLimb(IKinematics& k, const Limb& limb, const Fvector& target, bool arm
 	const Fvector second = Fvector().sub(c, b);
 	const float l1 = first.magnitude(), l2 = second.magnitude();
 	Fvector axis = Fvector().sub(target, a);
+	// Match the knuckle contact, since stock actor palms are longer than the cockpit rig's.
+	Fmatrix source, desired;
+	bool hasPalm = false;
+	if (arm && palm && limb.index != BI_NONE && limb.little != BI_NONE && gripWeight > EPS_L)
+	{
+		const Fvector index = k.LL_GetTransform(limb.index).c;
+		const Fvector little = k.LL_GetTransform(limb.little).c;
+		const Fvector knuckles = Fvector().lerp(index, little, .5f).sub(c);
+		hasPalm = PalmFrame(source, knuckles, Fvector().sub(index, little), c) &&
+			PalmFrame(desired, palm->i, palm->j, target);
+		if (hasPalm)
+			axis.mad(desired.i, gripWeight * (palm->i.magnitude() - knuckles.magnitude()));
+	}
 	const float distance = axis.magnitude();
 	if (distance < EPS_L || _min(l1, l2) < EPS_L) return;
 	axis.div(distance);
 
-	Fvector pole = arm ? Fvector().set(.32f * side, -1.f, -.15f) : Fvector().set(.22f * side, 1.f, .2f);
+	Fvector pole = arm ? Fvector().set(elbowOut * side, -1.f, -.15f) : Fvector().set(.22f * side, 1.f, .2f);
 	pole.mad(axis, -pole.dotproduct(axis));
 	if (pole.square_magnitude() < EPS_L)
 		pole.crossproduct(axis, _abs(axis.x) < .9f ? Fvector().set(1, 0, 0) : Fvector().set(0, 0, 1));
@@ -182,32 +196,24 @@ void SolveLimb(IKinematics& k, const Limb& limb, const Fvector& target, bool arm
 	const Fvector newSecond = Fvector().sub(end, elbow);
 	const Fmatrix upper = Aim(first, newFirst, a, a);
 	const Fmatrix lower = Aim(second, newSecond, b, elbow);
-	Fmatrix tip = lower, desired;
-	bool hasPalm = false;
-	if (arm && palm && limb.index != BI_NONE && limb.little != BI_NONE && gripWeight > EPS_L)
+	Fmatrix tip = lower;
+	if (hasPalm)
 	{
-		const Fvector index = k.LL_GetTransform(limb.index).c;
-		const Fvector little = k.LL_GetTransform(limb.little).c;
-		Fmatrix source;
-		if (PalmFrame(source, Fvector().lerp(index, little, .5f).sub(c), Fvector().sub(index, little), c) &&
-			PalmFrame(desired, palm->i, palm->j, end))
+		desired.c = end;
+		Fmatrix delta;
+		delta.mul_43(desired, Fmatrix().invert(source));
+		if (gripWeight < 1.f)
 		{
-			Fmatrix delta;
-			delta.mul_43(desired, Fmatrix().invert(source));
-			if (gripWeight < 1.f)
-			{
-				Fquaternion q, from, to;
-				from.set(lower);
-				to.set(delta);
-				q.slerp(from, to, gripWeight);
-				delta.rotation(q);
-			}
-			Fvector moved;
-			delta.transform_dir(moved, c);
-			delta.c.sub(end, moved);
-			tip = delta;
-			hasPalm = true;
+			Fquaternion q, from, to;
+			from.set(lower);
+			to.set(delta);
+			q.slerp(from, to, gripWeight);
+			delta.rotation(q);
 		}
+		Fvector moved;
+		delta.transform_dir(moved, c);
+		delta.c.sub(end, moved);
+		tip = delta;
 	}
 	if (footDirection && limb.toe != BI_NONE)
 	{
@@ -269,7 +275,8 @@ struct CCar::SDriverPresentation
 	IKinematics* skeleton = nullptr;
 	Limb arms[2], legs[2];
 	u16 seat = BI_NONE;
-	u16 pelvis = BI_NONE, head = BI_NONE;
+	u16 pelvis = BI_NONE, head = BI_NONE, chest = BI_NONE;
+	float elbowOut = .32f, gripRaise = 0.f, steeringTwist = 0.f;
 	u16 shiftBone = BI_NONE;
 	float radius = 0.f;
 	float plane = 0.f;
@@ -293,6 +300,7 @@ struct CCar::SDriverPresentation
 	Fvector2 originalYaw{}, originalPitch{}, driverLook{};
 	BOOL clampYaw = FALSE, clampPitch = FALSE;
 	bool fullTraverse = false, turretView = false, coverHidden = false;
+	float chaseMinPitch = 0.f;
 	u16 cover = BI_NONE;
 
 	void ViewCover(IKinematics* model, bool hide)
@@ -303,19 +311,23 @@ struct CCar::SDriverPresentation
 		coverHidden = hide;
 	}
 
-	void ToggleTurret(CCameraBase& cam, bool active)
+	void ToggleTurret(CCameraBase& cam, CCameraBase& chase, bool active)
 	{
 		if (active == turretView) return;
 		if (active)
 		{
 			driverLook.set(cam.yaw, cam.pitch);
 			cam.bClampYaw = FALSE;
+			chaseMinPitch = chase.lim_pitch.x;
+			chase.lim_pitch.x = _min(chaseMinPitch, cam.lim_pitch.x);
 		}
 		else
 		{
 			cam.yaw = driverLook.x;
 			cam.pitch = driverLook.y;
 			cam.bClampYaw = clampYaw;
+			chase.lim_pitch.x = chaseMinPitch;
+			if (chase.bClampPitch) clamp(chase.pitch, chase.lim_pitch.x, chase.lim_pitch.y);
 		}
 		turretView = active;
 	}
@@ -380,7 +392,7 @@ void CCar::ClearDriverPose()
 	p.ViewCover(Visual() ? PKinematics(Visual()) : nullptr, false);
 	if (m_car_weapon && p.fullTraverse) m_car_weapon->SetFullTraverse(false);
 	CCameraBase& cam = *camera[ectFirst];
-	p.ToggleTurret(cam, false);
+	p.ToggleTurret(cam, *camera[ectChase], false);
 	cam.lim_yaw = p.originalYaw;
 	cam.lim_pitch = p.originalPitch;
 	cam.bClampYaw = p.clampYaw;
@@ -471,6 +483,9 @@ bool CCar::SetDriverPose(LPCSTR section, float attachmentRatio)
 	p.radius = READ_IF_EXISTS(&data, r_float, section, "wheel_radius", 0.f);
 	p.plane = READ_IF_EXISTS(&data, r_float, section, "wheel_plane", 0.f);
 	p.pitch = deg2rad(READ_IF_EXISTS(&data, r_float, section, "pitch", 0.f));
+	p.elbowOut = READ_IF_EXISTS(&data, r_float, section, "elbow_out", .32f);
+	p.gripRaise = deg2rad(READ_IF_EXISTS(&data, r_float, section, "grip_raise", 0.f));
+	p.steeringTwist = deg2rad(READ_IF_EXISTS(&data, r_float, section, "steering_twist", 0.f));
 	p.roof = READ_IF_EXISTS(&data, r_float, section, "cabin_roof", 0.f);
 	p.minimumScale = clampr(READ_IF_EXISTS(&data, r_float, section, "driver_min_scale", .82f), .7f, 1.f);
 	p.cruiseSpeed = READ_IF_EXISTS(&data, r_float, section, "road_ratio_kmh", 0.f) / 3.6f;
@@ -548,6 +563,7 @@ void CCar::UpdateDriverPose()
 		p.ready = false;
 		p.pelvis = k->LL_BoneID("bip01_pelvis");
 		p.head = k->LL_BoneID("bip01_head");
+		p.chest = k->LL_BoneID("bip01_spine2");
 		p.arms[0].Resolve(*k, "bip01_l_upperarm", "bip01_l_forearm", "bip01_l_hand");
 		p.arms[1].Resolve(*k, "bip01_r_upperarm", "bip01_r_forearm", "bip01_r_hand");
 		p.arms[0].ResolveHand(*k, "bip01_l_finger");
@@ -584,7 +600,7 @@ void CCar::UpdateDriverPose()
 		const bool active = m_car_weapon->IsActive();
 		m_car_weapon->SetFullTraverse(active);
 		CCameraBase& cam = *camera[ectFirst];
-		p.ToggleTurret(cam, active);
+		p.ToggleTurret(cam, *camera[ectChase], active);
 		if (active) cam.yaw = angle_normalize_signed(cam.yaw);
 		m_camera_position = active ? p.originalEye : p.drivingEye;
 	}
@@ -710,6 +726,17 @@ void CCar::DriverBonePose(IKinematics* k)
 	if (!car || !car->DriverPoseActive()) return;
 	const SDriverPresentation& p = *car->m_driver_presentation;
 	const Fmatrix inverse = Fmatrix().invert(Fmatrix().mul_43(p.body, p.fit));
+	// Turn the shoulder girdle before arm IK. Hips, pedals and the camera stay fixed.
+	if (p.chest != BI_NONE && p.steeringTwist != 0.f && !fis_zero(p.angle))
+	{
+		const Fvector center = k->LL_GetTransform(p.chest).c;
+		Fmatrix turn;
+		turn.rotateY(-p.steeringTwist * clampr(p.angle / p.wheelLock, -1.f, 1.f));
+		Fvector rotated;
+		turn.transform_dir(rotated, center);
+		turn.c.sub(center, rotated);
+		ApplyLimbDelta(*k, k->LL_GetData(p.chest), Limb{}, turn, turn, turn);
+	}
 	const float sideSign = p.wheel.i.x >= 0.f ? 1.f : -1.f;
 	const bool sharedWrists = zoneCarsPose.car == car && zoneCarsPose.hasWrists &&
 		Device.dwFrame - zoneCarsPose.wristFrame <= 2;
@@ -724,7 +751,7 @@ void CCar::DriverBonePose(IKinematics* k)
 			const float forward = p.wheel.k.z > 0.f ? 1.f : -1.f;
 			const float radius = _max(.05f, p.radius - .035f);
 			Fmatrix turn;
-			turn.rotateZ(p.grips[i].angle);
+			turn.rotateZ(p.grips[i].angle + hand * p.gripRaise);
 			Fvector contact = Fvector().set(.984808f * hand * radius, .173648f * radius,
 				p.plane - forward * (.06453f + p.grips[i].lift));
 			turn.transform_dir(contact);
@@ -736,6 +763,7 @@ void CCar::DriverBonePose(IKinematics* k)
 			p.wheel.transform_dir(palm.i);
 			p.wheel.transform_dir(palm.j);
 			if (sharedWrists && zoneCarsPose.oriented) palm = zoneCarsPose.palms[i];
+			else palm.i.mul(.06389f); // wrist to knuckle centre in the neutral authored grip
 			float weightOnRim = 1.f - clampr(p.grips[i].lift / .032f, 0.f, 1.f) * .32f;
 			Fvector target;
 			if (sharedWrists)
@@ -752,7 +780,7 @@ void CCar::DriverBonePose(IKinematics* k)
 			inverse.transform_tiny(target);
 			inverse.transform_dir(palm.i);
 			inverse.transform_dir(palm.j);
-			SolveLimb(*k, p.arms[i], target, true, side, &palm, weightOnRim);
+			SolveLimb(*k, p.arms[i], target, true, side, &palm, weightOnRim, nullptr, p.elbowOut);
 		}
 
 		const bool left = i == 0;

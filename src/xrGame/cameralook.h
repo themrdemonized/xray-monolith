@@ -2,6 +2,9 @@
 
 #include "../xrEngine/CameraBase.h"
 
+// Camera ray that skips the local driver, their vehicle and passable geometry.
+collide::rq_result GetPickResult(Fvector pos, Fvector dir, float range, CObject* ignore);
+
 class CCameraLook : public CCameraBase
 {
 	typedef CCameraBase inherited;

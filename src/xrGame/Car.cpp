@@ -549,6 +549,8 @@ void CCar::UpdateEx(float fov)
 	if (OwnerActor() && OwnerActor()->IsMyCamera())
 	{
 		cam_Update(Device.fTimeDelta, fov);
+		if (HandlingActive() && m_car_weapon && m_car_weapon->IsActive() && !Remote())
+			m_car_weapon->AimFromCamera(Camera()->Position(), Camera()->Direction());
 		OwnerActor()->Cameras().UpdateFromCamera(Camera());
 #ifdef CAR_NEW
 		const float nearPlane = m_viewport_near < 0.f ? VIEWPORT_NEAR : m_viewport_near;

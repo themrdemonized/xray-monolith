@@ -43,6 +43,7 @@ public:
 	static void _BCL BoneCallbackY(CBoneInstance* B);
 	void Load(LPCSTR section);
 	void UpdateCL();
+	void AimFromCamera(const Fvector& eye, const Fvector& direction);
 	void Action(u16 id, u32 flags);
 	void SetParam(int id, Fvector2 val);
 	void SetParam(int id, Fvector val);

@@ -9,6 +9,7 @@
 #include "hit.h"
 #include "PHDestroyable.h"
 #include "car.h"
+#include "CarWeapon.h"
 #include "actor.h"
 #include "cameralook.h"
 #include "camerafirsteye.h"
@@ -151,8 +152,22 @@ void CCar::OnCameraChange(int type)
 
 	if (!active_camera || active_camera->tag != type)
 	{
+		CCameraBase* previous = active_camera;
 		active_camera = camera[type];
-		if (ectFree == type)
+		if (previous && HandlingActive() && m_car_weapon && m_car_weapon->IsActive() && OwnerActor() && OwnerActor()->IsMyCamera())
+		{
+			// First-person and chase angles are car-relative. The free camera is world-relative.
+			Fvector look = previous->Direction();
+			if (type != ectFree)
+				Fmatrix().invert(XFORM()).transform_dir(look);
+			active_camera->yaw = angle_normalize_signed(-look.getH());
+			active_camera->pitch = -look.getP();
+			if (active_camera->bClampYaw)
+				clamp(active_camera->yaw, active_camera->lim_yaw.x, active_camera->lim_yaw.y);
+			if (active_camera->bClampPitch)
+				clamp(active_camera->pitch, active_camera->lim_pitch.x, active_camera->lim_pitch.y);
+		}
+		else if (ectFree == type)
 		{
 			Fvector xyz;
 			XFORM().getXYZi(xyz);
