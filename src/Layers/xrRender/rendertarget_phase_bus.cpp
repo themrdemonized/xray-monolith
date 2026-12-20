@@ -485,6 +485,23 @@ void bus_passes_update()
 		std::sort(bus_runs[s].begin(), bus_runs[s].end(), bus_pass_less);
 }
 
+// Check every iteration's inputs before rotating outputs or advancing pass time.
+static bool bus_pass_textures_ready(const bus_pass_run& r)
+{
+	bool ready = true;
+	const bool compute = r.spec.cs.size() != 0;
+	const u32 elements = r.spec.pingpong.size() && r.spec.runs > 1 ? 2 : 1;
+	for (u32 e = 0; e < elements; ++e)
+		for (const auto& pass : r.shader->E[e]->passes)
+			for (const auto& input : *pass->T)
+				if ((input.first >= CTexture::rstCompute) == compute && input.second && !input.second->IsLoaded())
+				{
+					input.second->QueueLoad();
+					ready = false;
+				}
+	return ready;
+}
+
 // moves the run counters of a pass, gives its pass_time and notes it for get_pass_time when note is set
 static void bus_pass_time(bus_pass_run& r, Fvector4& t, bool note = true)
 {
@@ -621,6 +638,8 @@ void CRenderTarget::phase_bus(u32 stage)
 	{
 		bus_pass_run& r = runs[i];
 		if (!r.spec.enabled || (svp && !r.spec.svp))
+			continue;
+		if (!bus_pass_textures_ready(r))
 			continue;
 
 		if (r.reads_image)

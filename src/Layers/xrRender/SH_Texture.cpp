@@ -55,7 +55,18 @@ CTexture::~CTexture()
 
 void CTexture::surface_set(ID3DBaseTexture* surf)
 {
-	wait_for_loading();
+    load_state.publish([this, surf]()
+    {
+        surface_set_impl(surf);
+        PostLoad();
+    });
+}
+
+// The caller owns a load-state operation or holds its guard.
+void CTexture::surface_set_impl(ID3DBaseTexture* surf)
+{
+	if (cName.size() && strstr(cName.c_str(), "$user$"))
+		flags.bUser = true;
 	if (surf) surf->AddRef();
 
 	_RELEASE(pSurface);
@@ -82,7 +93,7 @@ bool CTexture::surface_get_if_loaded(ID3DBaseTexture*& surface)
 
 bool CTexture::surface_set_if_loaded(ID3DBaseTexture* surface)
 {
-    return load_state.with_loaded([this, surface]() { surface_set(surface); });
+    return load_state.with_loaded([this, surface]() { surface_set_impl(surface); });
 }
 
 bool CTexture::surface_copy_if_loaded(CTexture* source)
@@ -474,7 +485,12 @@ void CTexture::UnloadImpl()
 
 void CTexture::desc_update()
 {
-	wait_for_loading();
+    wait_for_loading();
+    desc_update_impl();
+}
+
+void CTexture::desc_update_impl()
+{
 	desc_cache = pSurface;
 	if (pSurface && (D3DRTYPE_TEXTURE == pSurface->GetType()))
 	{

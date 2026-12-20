@@ -220,7 +220,7 @@ private:
 	// Render-thread retries for slots whose view was not ready at binding time.
 	xr_vector<u32> pending_texture_stages;
 	void bind_texture(CTexture* texture, u32 stage);
-	void retry_pending_textures();
+	bool retry_pending_textures(bool compute);
 #	ifdef USE_DX11
 	CTexture* textures_hs [mtMaxHullShaderTextures]; // 4 vs
 	CTexture* textures_ds [mtMaxDomainShaderTextures]; // 4 vs

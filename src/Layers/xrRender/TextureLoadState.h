@@ -154,6 +154,25 @@ public:
         completion.result = State::Loaded;
     }
 
+    template <typename Publish>
+    void publish(Publish operation)
+    {
+        {
+            xrSRWLockGuard lock(mutex);
+            wait_locked([this]()
+            {
+                const u32 value = state.load(std::memory_order_relaxed);
+                return value != State::Loading && value != State::Unloading;
+            });
+            // A producer already owns the resource. Supersede a queued
+            // placeholder load without waiting for its worker to be dispatched.
+            state.store(State::Loading, std::memory_order_release);
+        }
+        Completion completion{*this};
+        operation();
+        completion.result = State::Loaded;
+    }
+
     template <typename Unload>
     void unload(Unload operation)
     {

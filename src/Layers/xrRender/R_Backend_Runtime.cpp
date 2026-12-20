@@ -76,11 +76,24 @@ void CBackend::bind_texture(CTexture* texture, u32 stage)
     }
 }
 
-void CBackend::retry_pending_textures()
+bool CBackend::retry_pending_textures(bool compute)
 {
+    bool ready = true;
     for (auto pending = pending_texture_stages.begin(); pending != pending_texture_stages.end();)
     {
         const u32 stage = *pending;
+        if (!SRVSManager.IsTexturePending(stage))
+        {
+            pending = pending_texture_stages.erase(pending);
+            continue;
+        }
+        // Graphics and compute bindings coexist in the cache. Only inputs for
+        // this submission can prevent it from running.
+        if ((stage >= CTexture::rstCompute) != compute)
+        {
+            ++pending;
+            continue;
+        }
         CTexture* texture = nullptr;
         if (stage < CTexture::rstVertex) texture = textures_ps[stage];
         else if (stage < CTexture::rstGeometry) texture = textures_vs[stage - CTexture::rstVertex];
@@ -92,14 +105,16 @@ void CBackend::retry_pending_textures()
 #endif
         // Consult the current slot: it may have been cleared or replaced since
         // the failed bind. Workers never touch the backend or its pending list.
-        if (!texture || !SRVSManager.IsTexturePending(stage) || texture->apply_if_loaded(stage))
+        if (!texture || texture->apply_if_loaded(stage))
             pending = pending_texture_stages.erase(pending);
         else
         {
             SRVSManager.MarkTexturePending(stage);
+            ready = false;
             ++pending;
         }
     }
+    return ready;
 }
 
 void CBackend::unbind_texture(CTexture* t)

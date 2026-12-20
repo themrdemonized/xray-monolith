@@ -83,10 +83,12 @@ private:
 	TextureLoadState load_state;
 	void LoadImpl();
 	void UnloadImpl();
+	void surface_set_impl(ID3DBaseTexture* surf);
 	IC void wait_for_loading() const { load_state.wait(); }
 	IC BOOL desc_valid() { wait_for_loading(); return pSurface==desc_cache; }
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
+	void desc_update_impl();
 #if defined(USE_DX10) || defined(USE_DX11)
 	void								Apply			(u32 dwStage);
 	static void ApplyView(u32 dwStage, ID3DShaderResourceView* view);

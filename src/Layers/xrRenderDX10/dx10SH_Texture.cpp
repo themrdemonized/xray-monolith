@@ -60,7 +60,17 @@ CTexture::~CTexture()
 
 void CTexture::surface_set(ID3DBaseTexture* surf)
 {
-	wait_for_loading();
+    load_state.publish([this, surf]()
+    {
+        surface_set_impl(surf);
+        PostLoad();
+    });
+}
+
+// The caller owns a load-state operation or holds its guard.
+void CTexture::surface_set_impl(ID3DBaseTexture* surf)
+{
+	flags.bLoadedAsStaging = false;
 
 	if (cName.size() && strstr(cName.c_str(), "$user$"))
 		flags.bUser = true;
@@ -72,7 +82,7 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 
 	if (pSurface)
 	{
-		desc_update();
+		desc_update_impl();
 
 		D3D_RESOURCE_DIMENSION type;
 		pSurface->GetType(&type);
@@ -129,14 +139,23 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 // binds a resource through a view made for it, for buffers the default view cannot describe
 void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 {
-	surface_set(nullptr);
-	if (!surf || !view)
-		return;
-	surf->AddRef();
-	view->AddRef();
-	pSurface = surf;
-	m_pSRView = view;
-	desc_update();
+    load_state.publish([this, surf, view]()
+    {
+        // Retain first so replacing a view with itself is safe.
+        if (surf && view)
+        {
+            surf->AddRef();
+            view->AddRef();
+        }
+        surface_set_impl(nullptr);
+        if (surf && view)
+        {
+            pSurface = surf;
+            m_pSRView = view;
+            desc_update_impl();
+        }
+        PostLoad();
+    });
 }
 
 ID3DBaseTexture* CTexture::surface_get()
@@ -162,7 +181,7 @@ bool CTexture::surface_get_if_loaded(ID3DBaseTexture*& surface)
 
 bool CTexture::surface_set_if_loaded(ID3DBaseTexture* surface)
 {
-    return load_state.with_loaded([this, surface]() { surface_set(surface); });
+    return load_state.with_loaded([this, surface]() { surface_set_impl(surface); });
 }
 
 bool CTexture::surface_copy_if_loaded(CTexture* source)
@@ -286,7 +305,7 @@ void CTexture::ProcessStaging()
 
 	VERIFY(!RefCnt);
 
-	surface_set(pTargetSurface);
+	surface_set_impl(pTargetSurface);
 
 	_RELEASE(pTargetSurface);
 }
@@ -780,7 +799,12 @@ void CTexture::UnloadImpl()
 
 void CTexture::desc_update()
 {
-	wait_for_loading();
+    wait_for_loading();
+    desc_update_impl();
+}
+
+void CTexture::desc_update_impl()
+{
 	desc_cache = pSurface;
 	if (pSurface)
 	{

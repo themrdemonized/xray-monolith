@@ -268,9 +268,10 @@ IC void CBackend::ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology)
 #ifdef USE_DX11
 IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ)
 {
+	if (!retry_pending_textures(true)) return;
+
 	stat.calls++;
 
-	retry_pending_textures();
 	SRVSManager.Apply();
 	StateManager.Apply();
 	//	State manager may alter constants
@@ -280,9 +281,10 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 
 IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
 {
+	if (!retry_pending_textures(true)) return;
+
 	stat.calls++;
 
-	retry_pending_textures();
 	SRVSManager.Apply();
 	StateManager.Apply();
 	//	State manager may alter constants
@@ -294,6 +296,8 @@ IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
 #ifdef USE_DX11
 IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation)
 {
+	if (!retry_pending_textures(false)) return;
+
 	D3D_PRIMITIVE_TOPOLOGY Topology = TranslateTopology(T_);
 	u32	iIndexCount = GetIndexCount(T_, PC);
 
@@ -310,7 +314,6 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 
 	ApplyPrimitieTopology(Topology);
 
-	retry_pending_textures();
 	SRVSManager.Apply();
 	ApplyRTandZB();
 	ApplyVertexLayout();
@@ -327,6 +330,8 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC)
 {
+	if (!retry_pending_textures(false)) return;
+
 	//VERIFY(vs);
 	//HW.pDevice->VSSetShader(vs);
 	//HW.pDevice->GSSetShader(0);
@@ -360,7 +365,6 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	//UINT IndexCount,
 	//UINT StartIndexLocation,
 	//INT BaseVertexLocation
-	retry_pending_textures();
 	SRVSManager.Apply();
 	ApplyRTandZB();
 	ApplyVertexLayout();
@@ -377,6 +381,8 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 {
+	if (!retry_pending_textures(false)) return;
+
 	//	TODO: DX10: Remove triangle fan usage from the engine
 	if (T == D3DPT_TRIANGLEFAN)
 		return;
@@ -392,7 +398,6 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	stat.polys += PC;
 
 	ApplyPrimitieTopology(Topology);
-	retry_pending_textures();
 	SRVSManager.Apply();
 	ApplyRTandZB();
 	ApplyVertexLayout();
