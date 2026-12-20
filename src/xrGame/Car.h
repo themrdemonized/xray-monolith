@@ -72,11 +72,12 @@ namespace vehicle_anomaly { struct SRule; }
 	X(throttle_calm, 1.f) X(clutch_pedal, 0.f) \
 	X(temp_thermostat, 88.f) X(temp_derate, 108.f) X(temp_damage, 115.f) X(temp_seize, 128.f) X(temp_restart, 100.f) \
 	X(drivetrain_inertia, 0.f) X(inertia_cap, 40.f) X(slip_rpm, 0.f) X(tc_stall_rpm, 0.f) X(tc_multiply, 1.f) \
-	X(auto_up_reserve, 0.25f) X(hill_shift, 0.f) X(handbrake_rise, 0.f) X(yaw_inertia, 0.f) X(park_release, 0.f) X(calm_hill, 0.f) \
+	X(auto_up_reserve, 0.25f) X(hill_shift, 0.f) X(handbrake_rise, 0.f) X(yaw_inertia, 0.f) X(diff_recovery, 4.f) X(calm_hill, 0.f) \
 	X(contact_max_vel, 0.f) X(body_friction, 0.f) X(wheel_climb, 0.f) X(ground_face, 0.f) X(run_over_mass, 0.f) X(see_through, 0.f) \
 	X(dodge, 0.f) X(dodge_see, 35.f) X(dodge_hear, 18.f) X(dodge_time, 1.f) \
 	X(disable_health, 0.05f) X(min_health, 0.01f) X(damage_scale, 0.8f) X(collision_damage_scale, 0.7f) \
 	X(explosion_damage_scale, 1.f) X(explosive_only_death, 1.f) X(low_health_start, 0.3f) X(low_health_power, 0.6f) \
+	X(water_drag, 0.f) X(water_clearance, 0.2f) X(flood_delay, 0.8f) X(rear_intake, 0.f) X(step_height, 0.f) \
 	X(wade_depth, 0.5f) X(flood_time, 20.f) X(crank_time, 0.8f) X(start_fail, 0.5f) X(fuel_scale, 1.f) X(fuel_per_kwh, 0.42f) X(fuel_idle, 0.f) \
 	X(overheat, 0.f) X(heat_scale, 1.f) X(cool_scale, 1.f) \
 	X(stall_health, 0.4f) X(stall_chance, 0.05f) X(crash_stall_speed, 8.f) \
@@ -93,7 +94,7 @@ namespace vehicle_anomaly { struct SRule; }
 	X(anomaly_shock_damage, 0.05f) X(anomaly_acid_damage, 0.25f) X(anomaly_hit_cap, 0.3f) X(anomaly_burn_rate, 0.04f) \
 	X(rain_lift, 0.15f) X(steer_speed_half, 0.f) X(tyre_knee, 0.f) X(bush_drag, 0.f) X(slide_keep, 0.f) X(steer_counter_rate, 0.f) \
 	X(inertia_repair, 0.f) X(model_air_drag, 1.f) X(front_weight, 0.f) X(handling_wheelbase, 0.f) X(handling_track, 0.f) \
-	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(exit_park_kmh, -1.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
+	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(peak_torque_nm, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
 	X(steer_wheel_ratio, 0.f) X(handbrake_counter_boost, 1.f) X(slide_combine, 0.f) \
 	X(steer_return_park, 0.f) X(slide_long_keep, 0.f) X(debug_trace, 0.f)
 
@@ -269,7 +270,7 @@ public:
 		bool vho_dbg_climb; // wheel_climb tilted a contact in this pass
 		struct dxContactFeedbackSlots* vho_fb; // the solver's force on this tyre's contacts, while tracing
 		float vho_spin; // 0..1 how far this tyre has broken loose along the road, eased (spin_side_grip)
-		float vho_load; // N the tyre carries now, from its spring, preload and anti-roll bar, smoothed (tyre_load_sens); 0 = not known yet
+		float vho_load; // smoothed spring, anti-roll and wheel weight estimate in N, zero when unknown
 		float vho_dbg_mu, vho_dbg_mu2, vho_dbg_slip2, vho_dbg_patch; // friction along and across, sideways slip, contact-patch slip speed m/s
 		u32 vho_dbg_contacts; // tyre contacts generated in the last collision pass
 		bool vho_dbg_neg; // a contact pushed out of a triangle's back side (the solver gives it unlimited friction)
@@ -921,7 +922,7 @@ private:
 		// more it may not come back off it
 		Fvector rebound_dir;
 		float rebound_lost, rebound_timer;
-		float spun_timer; // the car was just spun or sliding far sideways: no clutch rule may stall the engine
+		float spun_timer; // spin recovery for automatic clutch only
 		float ground_speed; // m/s over the ground (in the car's plane: along and across), whatever way the car points
 		u32 zone_hit_time; // ms: an anomaly's last hit
 		float ground_mu; // mean friction under the wheels on the ground, last step (yaw_assist)
@@ -949,7 +950,10 @@ private:
 		bool start_blocked; // set by scripts (emission interference): stalls, and the starter never catches
 		float wheel_dist; // metres the driven wheels have rolled, either way (the odometer script reads it)
 		float flood_timer; // engine flooded by deep water: will not start until it dries out
-		float water_depth, water_check; // water above the lowest wheel bottom, m; refresh timer
+		float water_depth, water_check; // depth at the intake axle and time to next sample
+		float water_area, flood_exposure; // submerged frontal area (m^2) and accumulated intake exposure (s)
+		float push_time, push_force;
+		float torque_drop, torque_shape, torque_tail;
 		float flip_timer; // rolling a flipped car back onto its wheels
 		float flip_sign; // which way about its long axis: away from whoever pushes (0 = not chosen yet)
 		bool sprint; // sprint key held: full throttle instead of throttle_calm
@@ -1194,6 +1198,10 @@ public:
 	bool IsLowRange() { return m_vho.s.low_range_on; }
 	bool SetDiffLock(bool on); // false when the car has no locking differentials
 	bool IsDiffLocked() { return m_vho.s.diff_locked; }
+	float GetGroundSpeed() const { return m_vho.s.ground_speed; }
+	void SetHandBrakeLatched(bool on) { if (m_vho.enabled) m_vho.s.hand_latched = on; }
+	bool PushByHand(float force);
+	void EditorLook(int dx, int dy) { if (HandlingActive() && OwnerActor()) OnMouseMove(dx, dy); }
 	bool IsHandBrakeLatched() { return m_vho.s.hand_latched; }
 	void SetClutchPedal(bool held) { m_vho.s.clutch_held = held; } // clutch pedal mode (clutch_pedal): key down
 	bool IsClutchHeld() { return m_vho.s.clutch_held; }
@@ -1219,6 +1227,7 @@ public:
 	float GetWheelDistance() { return m_vho.s.wheel_dist; }
 	float GetRedlineRPM() { return m_max_rpm / (2.f * PI / 60.f); }
 	float GetIdleRPM() { return m_min_rpm / (2.f * PI / 60.f); }
+	Fvector GetDetectorMountPos();
 	Fvector GetDriverEyePos(); // driver's eye in bone 0 space (script attachment space), for dashboard mounts
 	float GetThrottle() { return m_vho.s.throttle; }
 	float GetBrake() { return m_vho.s.brake; }

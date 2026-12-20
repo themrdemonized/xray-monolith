@@ -845,30 +845,17 @@ void CCar::detach_Actor()
 	Unclutch();
 	ResetKeys();
 	m_current_rpm = m_min_rpm;
-	bool park = true;
 	if (m_vho.enabled)
 	{
 		auto& s = m_vho.s;
-		const float limit = m_vho.p.exit_park_kmh;
-		if (HandlingActive() && limit >= 0.f)
-		{
-			// Sample at detach. A slide or reverse counts even when the speedometer reads zero.
-			Fvector velocity;
-			m_pPhysicsShell->get_LinearVel(velocity);
-			const float longitudinal = velocity.dotproduct(HandlingDir(s.ax_fwd));
-			const float lateral = velocity.dotproduct(HandlingDir(s.ax_right));
-			park = _sqrt(longitudinal * longitudinal + lateral * lateral) <= limit / 3.6f;
-		}
 		s.neutral = true;
-		s.clutch_held = s.sprint = s.park_hold = brp = false;
+		s.locked = s.clutch_held = s.sprint = s.park_hold = brp = false;
 		s.hand_tap = 0;
-		s.hand_k = 0.f;
-		if (park && m_vho.p.handbrake_double_tap > 0.f) s.hand_latched = true;
-		// A parking brake deliberately latched before exit stays on.
-		park = park || s.hand_latched;
+		s.hand_k = s.throttle = s.brake = s.brake_hold = 0.f;
+		// Only the driver's double-tap latch survives leaving the seat.
+		ReleaseHandBreak();
 	}
-	if (park) HandBreak();
-	else ReleaseHandBreak();
+	else HandBreak();
 	processing_deactivate();
 #ifdef DEBUG
 	DBgClearPlots();
