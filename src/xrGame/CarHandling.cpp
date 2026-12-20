@@ -2191,6 +2191,23 @@ bool CCar::HandlingIsGhost(CObject* obj)
 	return ghost;
 }
 
+// A one-sided contact (the car side immovable) sees the car as a static wall, so it pushes the creature out only by
+// its penetration correction. Capped at contact_max_vel, as the car's own contacts are, the car overran anyone it met
+// faster than 1 m/s and drove through them. Here the cap is the car's speed plus contact_max_vel: the creature is
+// carried out of the way at the speed the car comes on, never thrown faster. Only the creature moves.
+static void vho_creature_correction(dContact& c, float car_speed, float max_vel)
+{
+	c.surface.mode &= ~dContactBounce;
+	if (c.geom.depth <= 0.f || !(c.surface.mode & dContactSoftERP)) return;
+	const float v = clampr(car_speed, 0.f, 40.f) + _max(max_vel, .5f);
+	const float erp = v * fixed_step / c.geom.depth;
+	if (c.surface.soft_erp > erp)
+	{
+		if ((c.surface.mode & dContactSoftCFM) && c.surface.soft_erp > 0.f) c.surface.soft_cfm *= erp / c.surface.soft_erp;
+		c.surface.soft_erp = erp;
+	}
+}
+
 void CCar::HandlingCreatureContact(bool& do_colide, bool bo1, dContact& c, SGameMtl* material_1,
                                    SGameMtl* material_2)
 {
@@ -2239,9 +2256,13 @@ void CCar::HandlingCreatureContact(bool& do_colide, bool bo1, dContact& c, SGame
 		c.geom.normal[0] /= h;
 		c.geom.normal[1] = 0.f;
 		c.geom.normal[2] /= h;
-		MulSprDmp(c.surface.soft_cfm, c.surface.soft_erp, 0.05f, 0.2f);
 		c.surface.mu = 0.f;
-		car->HandlingLimitCorrection(c);
+		if (wall) vho_creature_correction(c, _sqrt(v.square_magnitude()), car->m_vho.p.contact_max_vel);
+		else
+		{
+			MulSprDmp(c.surface.soft_cfm, c.surface.soft_erp, 0.05f, 0.2f);
+			car->HandlingLimitCorrection(c);
+		}
 		own->contact_immovable = wall;
 		return;
 	}
@@ -2249,10 +2270,25 @@ void CCar::HandlingCreatureContact(bool& do_colide, bool bo1, dContact& c, SGame
 	if (!ghost && car->m_vho.p.creature_push >= 1.f) return; // MCM heavy cars off: stock contacts
 	if (!fast)
 	{
-		// Slow: a soft, frictionless contact. It keeps the two apart and eases people out of the way, but cannot
-		// shove the heavy car around. (A hand-made one-sided contact here could outlive a body that died.)
-		MulSprDmp(c.surface.soft_cfm, c.surface.soft_erp, 0.01f, 0.1f);
-		c.surface.mu = 0.f;
+		// Slow. The living meet the car as a firm, frictionless wall along the ground that moves with it: they are
+		// pushed out of its way at its own speed and cannot walk into it. The contact is one-sided (wall), so it
+		// moves only the creature, never the car. Before, a 1 % spring let a person walking or a slowly driven car
+		// sink right through. Bodies, and anyone on the roof or under the floor (a near-vertical normal), keep the
+		// soft contact: the car rolls slowly over a body and someone standing on the roof is still held up.
+		float h = _sqrt(c.geom.normal[0] * c.geom.normal[0] + c.geom.normal[2] * c.geom.normal[2]);
+		if (wall && ent->g_Alive() && h >= 0.3f)
+		{
+			c.geom.normal[0] /= h;
+			c.geom.normal[1] = 0.f;
+			c.geom.normal[2] /= h;
+			c.surface.mu = 0.f;
+			vho_creature_correction(c, _sqrt(v.square_magnitude()), car->m_vho.p.contact_max_vel);
+		}
+		else
+		{
+			MulSprDmp(c.surface.soft_cfm, c.surface.soft_erp, 0.01f, 0.1f);
+			c.surface.mu = 0.f;
+		}
 		own->contact_immovable = wall;
 	}
 	// (a fast car meeting a creature too heavy to knock aside stays a real collision, both ways)
@@ -3447,10 +3483,14 @@ void CCar::HandlingSteer(float step)
 	{
 		float turn_in = P.steer_rate;
 		if (P.steer_speed_half > 0.f) turn_in /= 1.f + S.ground_speed / P.steer_speed_half; // a car going sideways is no slower
-		// Shape short key presses progressively. A full input retains its full mechanical range.
+		// Shape short key presses progressively: near centre a tap at speed moves the wheels gently, for fine
+		// corrections. The shaping fades out from 0.15 to 0.4 of travel, so a held key carries on at the plain
+		// speed-slowed rate and reaches full lock. Applied over the whole travel, it kept a held key at 80 km/h
+		// from reaching lock for 1.7 s and 110 km/h for 2.3 s.
 		const float precision = P.steer_speed_half > 0.f ?
 			smoothstep01((S.ground_speed - P.steer_low_speed) / (2.f * P.steer_speed_half)) : 0.f;
-		turn_in *= 1.f - .42f * precision;
+		const float near_centre = 1.f - smoothstep01((_abs(S.steer) - .15f) / .25f);
+		turn_in *= 1.f - .42f * precision * near_centre;
 		rate = turn_in;
 		if (P.steer_reversal_rate > 0.f)
 		{
@@ -4120,10 +4160,18 @@ void CCar::HandlingUpdateCL()
 		hit.weaponID = ID();
 		hit.dir = r.dir;
 		hit.power = r.power;
-		hit.p_in_bone_space = target->Position();
+		// The bumper strikes the body, not the root bone at the feet. The point is in the bone's own space: the world
+		// position used before put it hundreds of metres off the bone, a lever arm for the ragdoll impulse.
+		u16 bone = 0;
+		if (IKinematics* k = target->Visual() ? smart_cast<IKinematics*>(target->Visual()) : nullptr)
+		{
+			const u16 spine = k->LL_BoneID("bip01_spine");
+			if (spine != BI_NONE) bone = spine;
+		}
+		hit.p_in_bone_space.set(0.f, 0.f, 0.f);
 		hit.impulse = r.impulse;
 		hit.hit_type = ALife::eHitTypeStrike;
-		hit.boneID = 0;
+		hit.boneID = bone;
 		hit.Write_Packet(pkt);
 		u_EventSend(pkt);
 	}

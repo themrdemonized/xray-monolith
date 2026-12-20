@@ -68,10 +68,11 @@ bool HasCallbackRoom(const svector<Callback, Count>& list)
 
 struct Grip
 {
-	float angle = 0.f;
-	float phase = 0.f;
-	float lift = 0.f;
-	bool repositioned = false;
+	float angle = 0.f; // where the hand holds the rim, turned from its authored hold (0 = the ZoneCars grip)
+	float phase = 0.f; // 0..1 through a re-grip in flight
+	float lift = 0.f;  // clearance off the rim while in flight
+	float from = 0.f, to = 0.f, time = 0.f; // a flight's start and landing angles, and its duration
+	bool flying = false, home = false; // home: the flight lands on the authored hold, which turns with the rim
 };
 
 float Smooth(float x)
@@ -283,7 +284,7 @@ struct CCar::SDriverPresentation
 	float ratio = 0.f;
 	float pitch = 0.f;
 	float roof = 0.f, minimumScale = .82f;
-	float wheelLock = 0.f, cruiseSpeed = 0.f, roadBlend = -1.f;
+	float wheelLock = 0.f, rimSpeed = 0.f;
 	float scale = 1.f;
 	float reach = 0.f;
 	float releaseTime = 0.f;
@@ -350,31 +351,94 @@ struct CCar::SDriverPresentation
 		rightPedal += (demand - rightPedal) * blend;
 	}
 
+	// Hand over hand. A holding hand turns with the rim. Carried past its reach (grip_travel from the authored hold) the
+	// way the rim turns, it lets go and takes a new hold back across while the other hand keeps turning: one hand at a
+	// time, as often as the turn needs, either way. From a two-handed hold the leading hand goes at half its reach, so
+	// the two work out of step. Once the rim is back within reach of the authored hold and not turning away from it,
+	// each hand in turn takes that hold again (the ZoneCars grip) until the next turn needs re-grips. A hand at its
+	// arm's limit lets the rim slide through it, as loose hands do when the wheel spins faster than they can follow.
 	void UpdateGrips(float next, float dt, bool gesture = false)
 	{
+		const float turn = next - angle;
 		angle = next;
-		const bool busy = gesture || (shift < 1.f && (hasGear || ratio > 0.f));
-		// Track a contact point on the moving rim. Only the free hand can change its offset.
-		int hand = grips[0].phase > 0.f ? 0 : grips[1].phase > 0.f ? 1 : (angle > 0.f ? 0 : 1);
-		Grip& moving = grips[hand];
-		const float turn = hand == 0 ? angle : -angle;
 		releasing = -1;
-		if (!busy && dt > 0.f)
-		{
-			if (turn > reach) moving.repositioned = true;
-			else if (turn < reach * (moving.phase < .5f ? .97f : .8f)) moving.repositioned = false;
-			const float step = dt / releaseTime;
-			moving.phase = clampr(moving.phase + (moving.repositioned ? step : -step), 0.f, 1.f);
-			if (moving.phase > 0.f && moving.phase < 1.f) releasing = hand;
-		}
+		if (dt <= 0.f) return;
+		rimSpeed += (turn / dt - rimSpeed) * _min(1.f, 12.f * dt);
+		const float limit = 1.1f * reach;
+		int flying = -1;
 		for (int i = 0; i != 2; ++i)
 		{
 			Grip& g = grips[i];
-			const float offset = (i == 0 ? -1.f : 1.f) * .8f * reach;
-			g.angle = angle + offset * Smooth(g.phase);
-			const float clearance = .032f * sinf(PI * g.phase);
-			g.lift = i == releasing ? _min(clearance, g.lift + .10f * dt / releaseTime) : 0.f;
+			if (!g.flying)
+			{
+				g.angle = clampr(g.angle + turn, -limit, limit);
+				g.lift = 0.f;
+				continue;
+			}
+			g.phase = _min(1.f, g.phase + dt / g.time);
+			const float to = clampr(g.home ? angle : g.to, -limit, limit);
+			g.angle = g.from + (to - g.from) * Smooth(g.phase);
+			g.lift = .032f * sinf(PI * g.phase);
+			if (g.phase >= 1.f)
+			{
+				g.angle = to;
+				g.phase = g.lift = 0.f;
+				g.flying = false;
+			}
+			else
+				flying = i;
 		}
+		releasing = flying;
+		const bool busy = gesture || (shift < 1.f && (hasGear || ratio > 0.f));
+		if (busy || flying >= 0) return;
+
+		const float way = rimSpeed >= 0.f ? 1.f : -1.f;
+		const bool turning = _abs(rimSpeed) > deg2rad(8.f);
+		const bool together = _abs(grips[0].angle - grips[1].angle) < .2f * reach;
+		int pick = -1;
+		float target = 0.f;
+		bool home = false;
+		if (turning)
+			for (int i = 0; i != 2; ++i)
+			{
+				const float carried = grips[i].angle * way;
+				const bool leads = (way > 0.f) == (i == 0);
+				const float start = (together && leads ? .5f : .85f) * reach;
+				if (carried >= start && (pick < 0 || carried > grips[pick].angle * way))
+				{
+					pick = i;
+					target = -way * .35f * reach;
+				}
+			}
+		if (pick < 0 && _abs(angle) <= .8f * reach && !(turning && angle * way > 0.f))
+		{
+			float worst = deg2rad(3.f);
+			for (int i = 0; i != 2; ++i)
+				if (_abs(grips[i].angle - angle) > worst)
+				{
+					worst = _abs(grips[i].angle - angle);
+					pick = i;
+					home = true;
+				}
+		}
+		if (pick < 0 && !turning)
+			// Holding a lock with an arm stretched past its reach: that hand takes an easier hold on the same side.
+			for (int i = 0; i != 2; ++i)
+				if (_abs(grips[i].angle) > reach && (pick < 0 || _abs(grips[i].angle) > _abs(grips[pick].angle)))
+				{
+					pick = i;
+					target = (grips[i].angle > 0.f ? .6f : -.6f) * reach;
+				}
+		if (pick < 0) return;
+		Grip& g = grips[pick];
+		g.flying = true;
+		g.home = home;
+		g.from = g.angle;
+		g.to = target;
+		g.phase = 0.f;
+		// quicker hands for a quickly spinning rim, down to 0.57 of regrip_time
+		g.time = releaseTime / clampr(_abs(rimSpeed) * releaseTime / (1.2f * reach), 1.f, 1.75f);
+		releasing = pick;
 	}
 };
 
@@ -488,8 +552,11 @@ bool CCar::SetDriverPose(LPCSTR section, float attachmentRatio)
 	p.steeringTwist = deg2rad(READ_IF_EXISTS(&data, r_float, section, "steering_twist", 0.f));
 	p.roof = READ_IF_EXISTS(&data, r_float, section, "cabin_roof", 0.f);
 	p.minimumScale = clampr(READ_IF_EXISTS(&data, r_float, section, "driver_min_scale", .82f), .7f, 1.f);
-	p.cruiseSpeed = READ_IF_EXISTS(&data, r_float, section, "road_ratio_kmh", 0.f) / 3.6f;
-	p.wheelLock = deg2rad(.5f * _max(READ_IF_EXISTS(&data, r_float, section, "wheel_lock_to_lock", 540.f), 30.f));
+	// wheel_turns: the rim's real lock-to-lock in turns, for the hand-over-hand grips. wheel_lock_to_lock (degrees) is
+	// what builds before them read, kept in the data for those.
+	const float lockToLock = data.line_exist(section, "wheel_turns") ?
+		360.f * data.r_float(section, "wheel_turns") : READ_IF_EXISTS(&data, r_float, section, "wheel_lock_to_lock", 540.f);
+	p.wheelLock = deg2rad(.5f * clampr(lockToLock, 30.f, 2880.f));
 	p.reach = deg2rad(_max(READ_IF_EXISTS(&data, r_float, section, "grip_travel", 55.f), 10.f));
 	p.releaseTime = _max(READ_IF_EXISTS(&data, r_float, section, "regrip_time", .18f), .05f);
 	p.pedalTravel = READ_IF_EXISTS(&data, r_float, section, "pedal_travel", .045f);
@@ -621,26 +688,11 @@ void CCar::UpdateDriverPose()
 		p.shift = _min(1.f, p.shift + dt / duration);
 	}
 
-	// Map the measured rack travel to the calibrated end stops without a second, lagging motor.
-	const float average = s.steer_lock > EPS_L ? p.wheelLock / s.steer_lock : 0.f;
-	const float centre = m_vho.p.steer_wheel_ratio > 0.f ?
-		_min(m_vho.p.steer_wheel_ratio, 1.4f * average) : average;
-	// Use the original ZoneCars gain for road corrections. A sustained turn
-	// progressively uses the remaining rim travel, with no speed-dependent stop.
-	const float cruise = p.cruiseSpeed > 0.f ? Smooth(s.ground_speed / p.cruiseSpeed) : 0.f;
-	// A collision can change speed in one step. Ease only the ratio, never the measured rack.
-	if (p.roadBlend < 0.f || _abs(s.steer_vis) < EPS_L)
-		p.roadBlend = cruise;
-	else
-	{
-		const float step = dt / p.releaseTime;
-		p.roadBlend += clampr(cruise - p.roadBlend, -step, step);
-	}
-	const float road = p.ratio > 0.f ? _min(p.ratio, average) : _min(centre, average);
-	const float gain = centre + (road - centre) * p.roadBlend;
-	const float rack = _abs(s.steer_vis);
-	const float extra = _max(rack - .35f, 0.f) / .65f;
-	const float ratio = gain + (average - gain) * extra * extra / _max(rack, EPS_L);
+	// The rim follows the rack the road wheels have reached at one constant ratio, as a steering box does: half the
+	// rim's lock-to-lock over the road wheels' lock, so a small correction is a small turn of the rim and full lock is
+	// the rim's full turns. (The earlier mapping held the rim within the authored ZoneCars range near centre and wound
+	// the rest on quadratically near lock, so the rim barely moved and the grips hardly ever changed.)
+	const float ratio = s.steer_lock > EPS_L ? p.wheelLock / s.steer_lock : 0.f;
 	const float targetAngle = -s.steer_vis_rad * ratio;
 	p.UpdateGrips(targetAngle, dt, zoneCarsPose.car == this && zoneCarsPose.gesture &&
 		Device.dwFrame - zoneCarsPose.gestureFrame <= 2);
