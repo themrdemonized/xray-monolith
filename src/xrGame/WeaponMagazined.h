@@ -34,6 +34,7 @@ protected:
 	bool m_sounds_enabled;
 	bool m_nextFireMode;
 	bool m_needReload;
+	bool m_bUseStrictReloadMark = false;
     bool m_pendingShot;
 	// General
 	//кадр момента пересчета UpdateSounds
@@ -67,6 +68,7 @@ protected:
 	void __stdcall UpdateSoundsPositions();
 
 	bool TryReload();
+	bool TryStartShotgunUnjam();
 
 private:
 	LPCSTR empty_click_layer;

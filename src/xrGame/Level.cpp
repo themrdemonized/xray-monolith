@@ -41,7 +41,6 @@
 #include "xrEngine/XR_IOConsole.h"
 #include "actor.h"
 #include "player_hud.h"
-#include "UI/UIGameTutorial.h"
 #include "file_transfer.h"
 #include "message_filter.h"
 #include "demoplay_control.h"
@@ -71,8 +70,6 @@
 #endif
 extern ENGINE_API bool g_dedicated_server;
 extern ENGINE_API BOOL	g_bootComplete;
-extern CUISequencer* g_tutorial;
-extern CUISequencer* g_tutorial2;
 
 float g_cl_lvInterp = 0.1;
 u32 lvInterpSteps = 0;
@@ -356,10 +353,6 @@ CLevel::~CLevel()
     // and I didn't find better place to put this code in
     // XXX nitrocaster: find better place for this clean()
     CTradeParameters::clean();
-    if (g_tutorial && g_tutorial->m_pStoredInputReceiver == this)
-        g_tutorial->m_pStoredInputReceiver = nullptr;
-    if (g_tutorial2 && g_tutorial2->m_pStoredInputReceiver == this)
-        g_tutorial2->m_pStoredInputReceiver = nullptr;
     if (IsDemoPlay())
     {
         StopPlayDemo();
@@ -509,7 +502,7 @@ bool CLevel::PostponedSpawnFind(u16 id, NET_Packet& P) const
 
 bool CLevel::PostponedSpawn(u16 id)
 {
-    PROF_EVENT("ProcessGameEvents PostponedSpawn");
+    PROF_EVENT("ProcessGameEvents PostponedSpawn", PROF_CAT(GameLogic));
 
     xrSRWLockGuard g(prefetch_lock, true);
     auto queue = prefetch_events;
@@ -587,7 +580,7 @@ void CLevel::ProcessPrefetchEvents(void* args)
             }
         }
 
-        PROF_EVENT("ProcessPrefetchEvents")
+        PROF_EVENT("ProcessPrefetchEvents", PROF_CAT(Streaming))
             prefetch_event_queue saved_prefetch_events;
         {
             xrSRWLockGuard g(prefetch_lock);
@@ -636,7 +629,7 @@ void CLevel::ProcessPrefetchEvents(void* args)
 // demonized: If called manually, be aware of ProcessPrefetchEvents thread, which may modify spawn_events queue at the same time, maybe fix later
 void CLevel::ProcessSpawnEvents()
 {
-    PROF_EVENT("ProcessSpawnEvents");
+    PROF_EVENT("ProcessSpawnEvents", PROF_CAT(GameLogic));
 
     xr_vector<NET_Event> events_to_process;
     spawn_events_data_map spawn_events_data_copy;
@@ -676,6 +669,9 @@ void CLevel::ProcessSpawnEvents()
 
 		if (spawn_antifreeze_debug) Msg("[ProcessSpawnEvents] spawning section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
 
+        // If the object was in alife, but now its absent, skip it
+        auto spawn_data_it = spawn_events_data_copy.find(obj_id);
+
 		// demonized: If item is II_BOLT class - go through anyway
 		if (pSettings->line_exist(section.c_str(), "class") && strstr(pSettings->r_string(section.c_str(), "class"), "II_BOLT") != nullptr)
 		{
@@ -683,8 +679,6 @@ void CLevel::ProcessSpawnEvents()
 			goto spawn;
 		}
 
-        // If the object was in alife, but now its absent, skip it
-        auto spawn_data_it = spawn_events_data_copy.find(obj_id);
         if (spawn_data_it != spawn_events_data_copy.end())
         {
             if (spawn_data_it->second.hasAlifeObject)
@@ -719,7 +713,7 @@ void CLevel::ProcessSpawnEvents()
 
 void CLevel::ProcessGameEvents()
 {
-	PROF_EVENT("ProcessGameEvents");
+	PROF_EVENT("ProcessGameEvents", PROF_CAT(GameLogic));
 
 	xr_vector<NET_Event> events_to_process;
 	xr_vector<prefetch_event> events_to_prefetch;
@@ -735,7 +729,7 @@ void CLevel::ProcessGameEvents()
 	{
 		for (auto it = events_to_process.begin(); it != events_to_process.end(); )
 		{
-			PROF_EVENT("ProcessGameEvents game_events queue");
+			PROF_EVENT("ProcessGameEvents game_events queue", PROF_CAT(GameLogic));
 			u16 ID = it->ID;
 			u16 dest = it->destination;
 			u16 type = it->type;
@@ -760,7 +754,7 @@ void CLevel::ProcessGameEvents()
 				// add to prefetch_events queue for postponed spawn
 				if (M_SPAWN == ID)
 				{
-					PROF_EVENT("ProcessGameEvents M_SPAWN");
+					PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
 
 					u16 parent_id;
 					shared_str section;
@@ -869,7 +863,7 @@ void CLevel::ProcessGameEvents()
 			{
 			case M_SPAWN:
 				{
-					PROF_EVENT("ProcessGameEvents M_SPAWN");
+					PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
 
 #ifdef SPAWN_ANTIFREEZE
 					if (spawn_antifreeze_debug)
@@ -888,13 +882,13 @@ void CLevel::ProcessGameEvents()
 				}
 			case M_EVENT:
 				{
-					PROF_EVENT("ProcessGameEvents M_EVENT");
+					PROF_EVENT("ProcessGameEvents M_EVENT", PROF_CAT(GameLogic));
 					cl_Process_Event(dest, type, P);
 					break;
 				}
 			case M_MOVE_PLAYERS:
 				{
-					PROF_EVENT("ProcessGameEvents M_MOVE_PLAYERS");
+					PROF_EVENT("ProcessGameEvents M_MOVE_PLAYERS", PROF_CAT(GameLogic));
 					u8 Count = P.r_u8();
 					for (u8 i = 0; i < Count; i++)
 					{
@@ -914,21 +908,21 @@ void CLevel::ProcessGameEvents()
 				}
 			case M_STATISTIC_UPDATE:
 				{
-					PROF_EVENT("ProcessGameEvents M_STATISTIC_UPDATE");
+					PROF_EVENT("ProcessGameEvents M_STATISTIC_UPDATE", PROF_CAT(GameLogic));
 					if (GameID() != eGameIDSingle)
 						Game().m_WeaponUsageStatistic->OnUpdateRequest(&P);
 					break;
 				}
 			case M_FILE_TRANSFER:
 				{
-					PROF_EVENT("ProcessGameEvents M_FILE_TRANSFER");
+					PROF_EVENT("ProcessGameEvents M_FILE_TRANSFER", PROF_CAT(GameLogic));
 					if (m_file_transfer) // in case of net_Stop
 						m_file_transfer->on_message(&P);
 					break;
 				}
 			case M_GAMEMESSAGE:
 				{
-					PROF_EVENT("ProcessGameEvents M_GAMEMESSAGE");
+					PROF_EVENT("ProcessGameEvents M_GAMEMESSAGE", PROF_CAT(GameLogic));
 					Game().OnGameMessage(P);
 					break;
 				}
@@ -995,9 +989,20 @@ void CLevel::MakeReconnect()
 	}
 }
 
+void CLevel::SkipMusicTrack()
+{
+	if (m_level_sound_manager)
+		m_level_sound_manager->SkipMusicTrack();
+}
+
+#if XRCORE_PROFILER == PROFILER_OPTICK
+extern std::atomic<u32> g_prof_stalker_updates;
+extern std::atomic<u32> g_prof_binder_updates;
+#endif
 void CLevel::OnFrame()
 {
-	PROF_EVENT("CLevel::OnFrame()");
+	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
+    Device.SetStreamlineMarker(sl::PCLMarker::eSimulationStart);
 
 #ifdef DEBUG_MEMORY_MANAGER
     debug_memory_guard __guard__;
@@ -1076,6 +1081,10 @@ void CLevel::OnFrame()
 	}
 	// Inherited update
 	inherited::OnFrame();
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	PROF_TAG("stalker UpdateCL", g_prof_stalker_updates.exchange(0));
+	PROF_TAG("binder updates", g_prof_binder_updates.exchange(0));
+#endif
 	// Draw client/server stats
 	if (!g_dedicated_server && psDeviceFlags.test(rsStatistic))
 	{
@@ -1165,8 +1174,14 @@ void CLevel::OnFrame()
 	                                             game->GetEnvironmentGameTimeFactor());
 	if (!g_dedicated_server)
 		ai().script_engine().script_process(ScriptEngine::eScriptProcessorLevel)->update();
-	m_ph_commander->update();
-	m_ph_commander_scripts->update();
+	{
+		PROF_EVENT("ph_commander", PROF_CAT(Physics));
+		m_ph_commander->update();
+	}
+	{
+		PROF_EVENT("ph_commander_scripts", PROF_CAT(Script));
+		m_ph_commander_scripts->update();
+	}
 	Device.Statistic->TEST0.Begin();
 	BulletManager().CommitRenderSet();
 	Device.Statistic->TEST0.End();
@@ -1209,6 +1224,8 @@ void CLevel::OnFrame()
 
 	for (auto& glow : g_pGamePersistent->ScriptGlows)
 		glow->Update();
+
+    Device.SetStreamlineMarker(sl::PCLMarker::eSimulationEnd);
 }
 
 int psLUA_GCSTEP = 300;
@@ -1218,9 +1235,10 @@ extern BOOL psLua_ParallelGC_debug;
 
 void CLevel::script_gc()
 {
+	PROF_TAG("lua KB", lua_gc(ai().script_engine().lua(), LUA_GCCOUNT, 0));
 	if (!(psLua_ParallelGC && Device.LuaGC))
 	{	
-		PROF_EVENT();	
+		PROF_EVENT(PROF_CAT(Script));	
 		lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLUA_GCSTEP);
 	}
 }
@@ -1228,6 +1246,7 @@ void CLevel::script_gc()
 // demonized: bind LuaGC call to be available in device.cpp
 bool CLevel::Load(u32 dwNum)
 {
+    PROF_EVENT("CLevel::Load", PROF_CAT(Scene));
     inherited::Load(dwNum);
     Msg("Device.LuaGC bind");
     Device.LuaGC = fastdelegate::FastDelegate0<int>(&CLevel::LuaGC);
@@ -1269,6 +1288,7 @@ void CLevel::OnRender()
 		CUIPdaWnd* pda = &CurrentGameUI()->GetPdaMenu();
 		if (psActorFlags.test(AF_3D_PDA) && pda->IsShown())
 		{
+			RENDER_SCOPE(ui_pda_3d);
 			ps_r4_hdr10_pda = 1; // !!! HACK !!!
 
 			pda->Draw();
@@ -1325,17 +1345,29 @@ void CLevel::OnRender()
 	if (!game)
 		return;
 	Game().OnRender();
-	BulletManager().Render();
+	{
+		RENDER_SCOPE(ui_tracers);
+		BulletManager().Render();
+	}
 
 	if (Device.m_SecondViewport.IsSVPFrame())
 		Render->RenderToTarget(Render->rtSVP);
 
 	if (use_reshade)
+	{
+		RENDER_SCOPE(reshade);
 		render_reshade_effects();
+	}
 
-	HUD().RenderUI();
+	{
+		RENDER_SCOPE(ui_hud);
+		HUD().RenderUI();
+	}
 
-	ScriptDebugRender();
+	{
+		RENDER_SCOPE(script_debug);
+		ScriptDebugRender();
+	}
 
 	for (u32 I = 0; I < Level().Objects.o_count(); I++)
 	{

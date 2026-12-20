@@ -16,6 +16,7 @@
 #include "restriction_space.h"
 #include "alife_graph_registry.h"
 #include "alife_spawn_registry.h"
+#include "alife_schedule_registry.h"
 #include "alife_registry_container.h"
 #include "xrServer.h"
 #include "level.h"
@@ -158,7 +159,11 @@ u32 get_level_id(CALifeSimulator* self)
 CSE_ALifeDynamicObject* CALifeSimulator__create(CALifeSimulator* self, ALife::_SPAWN_ID spawn_id)
 {
 	const CALifeSpawnRegistry::SPAWN_GRAPH::CVertex* vertex = ai().alife().spawns().spawns().vertex(spawn_id);
-	THROW2(vertex, "Invalid spawn id!");
+	if (!vertex)
+	{
+		Msg("! alife():create: spawn id %d not found", spawn_id);
+		return (nullptr);
+	}
 
 	CSE_ALifeDynamicObject* spawn = smart_cast<CSE_ALifeDynamicObject*>(&vertex->data()->object());
 	THROW(spawn);
@@ -329,7 +334,10 @@ CSE_Abstract* CALifeSimulator__spawn_ammo(CALifeSimulator* self, LPCSTR section,
 
 ALife::_SPAWN_ID CALifeSimulator__spawn_id(CALifeSimulator* self, ALife::_SPAWN_STORY_ID spawn_story_id)
 {
-	return (((const CALifeSimulator *)self)->spawns().spawn_id(spawn_story_id));
+	const ALife::_SPAWN_ID spawn_id = ((const CALifeSimulator *)self)->spawns().spawn_id(spawn_story_id);
+	if (spawn_id == ALife::_SPAWN_ID(-1))
+		Msg("! alife():spawn_id: spawn story id %u not found", spawn_story_id);
+	return (spawn_id);
 }
 
 void CALifeSimulator__release(CALifeSimulator* self, CSE_Abstract* object, bool)
@@ -492,6 +500,21 @@ CSE_Abstract* try_to_clone_object(CALifeSimulator* self, CSE_Abstract* object, L
 void set_objects_per_update(CALifeSimulator* self, u32 count)
 {
 	self->objects_per_update(count);
+}
+
+u32 get_objects_per_update(CALifeSimulator* self)
+{
+	return self->scheduled().objects_per_update();
+}
+
+void set_scheduled_time_limit(CALifeSimulator* self, u32 micro)
+{
+	self->scheduled_time_limit(micro);
+}
+
+u32 get_scheduled_time_limit(CALifeSimulator* self)
+{
+	return self->scheduled_time_limit();
 }
 
 void set_process_time(CALifeSimulator* self, int micro)
@@ -695,6 +718,9 @@ void CALifeSimulator::script_register(lua_State* L)
 		.def("clone_weapon", &try_to_clone_object)
 		.def("register", &reprocess_spawn)
 		.def("set_objects_per_update", &set_objects_per_update)
+		.def("objects_per_update", &get_objects_per_update)
+		.def("set_scheduled_time_limit", &set_scheduled_time_limit)
+		.def("scheduled_time_limit", &get_scheduled_time_limit)
 		.def("set_process_time", &set_process_time)
 		.def("force_update", &force_update)
 		.def("get_children", &get_children, return_stl_iterator)

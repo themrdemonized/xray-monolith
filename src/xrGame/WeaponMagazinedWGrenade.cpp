@@ -583,6 +583,9 @@ void CWeaponMagazinedWGrenade::OnH_B_Independent(bool just_before_destroy)
 
 bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
 
 	if (pGrenadeLauncher &&
@@ -596,6 +599,9 @@ bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) &&
 		!xr_strcmp(*m_sGrenadeLauncherName, item_section_name))
@@ -858,7 +864,7 @@ void CWeaponMagazinedWGrenade::PlayAnimIdle()
 
 			if (m_bGrenadeMode)
 			{
-				if (act_state == 0 || psDeviceFlags2.test(rsBlendMoveAnims))
+				if (act_state == 0 || blend_move_anims_enabled())
 					iAmmoElapsed == 0 && HudAnimationExist("anm_idle_empty_g")
 					? PlayHUDMotion("anm_idle_empty_g", TRUE, NULL, GetState())
 					: PlayHUDMotion("anm_idle_g", TRUE, NULL, GetState());
@@ -883,7 +889,7 @@ void CWeaponMagazinedWGrenade::PlayAnimIdle()
 			}
 			else
 			{
-				if (act_state == 0 || psDeviceFlags2.test(rsBlendMoveAnims))
+				if (act_state == 0 || blend_move_anims_enabled())
 					iAmmoElapsed == 0 && HudAnimationExist("anm_idle_empty_w_gl")
 						? PlayHUDMotion("anm_idle_empty_w_gl", TRUE, NULL, GetState())
 						: PlayHUDMotion("anm_idle_w_gl", TRUE, NULL, GetState());

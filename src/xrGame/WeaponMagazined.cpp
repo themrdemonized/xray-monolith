@@ -148,7 +148,7 @@ void CWeaponMagazined::Load(LPCSTR section)
 	if (WeaponSoundExist(section, "snd_holster_actor"))
 		m_sounds.LoadSound(section, "snd_holster_actor", "sndHideActor", true, m_eSoundHide);
 
-	m_sSndShotCurrent = IsSilencerAttached() ? "sndSilencerShot" : "sndShot";
+	m_sSndShotCurrent = (m_bUseEngineAttachments && IsSilencerAttached()) ? "sndSilencerShot" : "sndShot";
 
 	//звуки и партиклы глушителя, еслит такой есть
 	if (m_eSilencerStatus == ALife::eAddonAttachable || m_eSilencerStatus == ALife::eAddonPermanent ||
@@ -206,6 +206,8 @@ void CWeaponMagazined::Load(LPCSTR section)
 	LoadScopeKoeffs();
 
 	empty_click_layer = READ_IF_EXISTS(pSettings, r_string, *hud_sect, "empty_click_anm", nullptr);
+
+	m_bUseStrictReloadMark = READ_IF_EXISTS(pSettings, r_bool, section, "use_strict_reload_mark", false);
 
 	if (empty_click_layer)
 	{
@@ -294,6 +296,17 @@ void CWeaponMagazined::Reload()
 {
 	inherited::Reload();
 	TryReload();
+}
+
+bool CWeaponMagazined::TryStartShotgunUnjam()
+{
+	if (!IsMisfire() || !HudAnimationExist("anm_reload_misfire"))
+		return false;
+
+	CWeapon::Reload();
+	m_sub_state = eSubstateReloadUnjam;
+	SwitchState(eReload);
+	return true;
 }
 
 bool CWeaponMagazined::TryReload()
@@ -589,6 +602,9 @@ void CWeaponMagazined::ReloadMagazine()
 
 void CWeaponMagazined::OnStateSwitch(u32 S, u32 oldState)
 {
+	if (S != eReload && m_sub_state == eSubstateReloadUnjam)
+		m_sub_state = eSubstateReloadBegin;
+
 	HUD_VisualBulletUpdate();
 	inherited::OnStateSwitch(S, oldState);
 	CInventoryOwner* owner = smart_cast<CInventoryOwner*>(this->H_Parent());
@@ -692,7 +708,7 @@ void CWeaponMagazined::UpdateCL()
 BOOL mt_UpdateWeaponSounds = TRUE;
 void CWeaponMagazined::UpdateSoundsPositionsImpl()
 {
-	PROF_EVENT();
+	PROF_EVENT(PROF_CAT(Audio));
 	auto& P = get_LastFP();
 	m_sounds.UpdateAllSoundsPositions(P);
 }
@@ -916,7 +932,8 @@ void CWeaponMagazined::OnShot()
 	//дым из ствола
 	ForceUpdateFireParticles();
 
-	StartSmokeParticles(get_LastFP(), vel);
+	// A script fitted suppressor smokes from its own tip
+	StartSmokeParticles(IsSilencerBoneHidden() && SilencerAttachable() && IsSilencerAttached() ? get_LastFPSilencer() : get_LastFP(), vel);
 
 #ifdef EXTENDED_WEAPON_CALLBACKS
 	CGameObject* object = smart_cast<CGameObject*>(H_Parent());
@@ -968,6 +985,14 @@ void CWeaponMagazined::OnAnimationEnd(u32 state)
 	{
 	case eReload:
         {
+			if (m_sub_state == eSubstateReloadUnjam)
+			{
+				bMisfire = false;
+				m_sub_state = eSubstateReloadBegin;
+				SwitchState(eIdle);
+				break;
+			}
+
             if (m_needReload)
                 ReloadMagazine();
 
@@ -1127,6 +1152,15 @@ void CWeaponMagazined::switch2_Reload()
 {
 	CWeapon::FireEnd();
 
+	if (m_sub_state == eSubstateReloadUnjam)
+	{
+		m_needReload = false;
+		SetPending(TRUE);
+		PlayReloadSound();
+		PlayHUDMotion("anm_reload_misfire", TRUE, this, eReload);
+		return;
+	}
+
 	m_needReload = true;
 	PlayReloadSound();
 	PlayAnimReload();
@@ -1284,6 +1318,9 @@ bool CWeaponMagazined::PlayAnimCrouchIdleMoving()
 
 bool CWeaponMagazined::CanAttach(PIItem pIItem)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	CScope* pScope = smart_cast<CScope*>(pIItem);
 	CSilencer* pSilencer = smart_cast<CSilencer*>(pIItem);
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
@@ -1322,6 +1359,9 @@ bool CWeaponMagazined::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazined::CanDetach(const char* item_section_name)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	if (m_eScopeStatus == ALife::eAddonAttachable &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope)
 		&& (!m_modular_attachments || m_scopes[m_cur_scope] == item_section_name)) /* &&
@@ -1758,12 +1798,18 @@ void CWeaponMagazined::PlayAnimShoot()
 void CWeaponMagazined::OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end)
 {
 	inherited::OnMotionMark(state, M, mark_start, mark_end);
+	if (state == eReload && m_sub_state == eSubstateReloadUnjam)
+	{
+		if (xr_strcmp(M.name.c_str(), "clear_jam") == 0)
+			bMisfire = false;
+		return;
+	}
 
     // Edited by Verdatim 18.4.2026
     shared_str reloadMarkName = READ_IF_EXISTS(pSettings, r_string, cNameSect(), "motion_mark_reload", "");
 	if (state == eReload && (reloadMarkName.size() == 0 || reloadMarkName == M.name))
 	{
-		if (bClearJamOnly && xr_strcmp(M.name.c_str(), "clear_jam") == 0)
+		if (bClearJamOnly && (!m_bUseStrictReloadMark || xr_strcmp(M.name.c_str(), "clear_jam") == 0))
 		{
 			bMisfire = false;
 			bClearJamOnly = false;
@@ -1787,7 +1833,7 @@ void CWeaponMagazined::OnMotionMark(u32 state, const motion_marks& M, float mark
 		}
 		else
 		{
-			if (m_needReload && xr_strcmp(M.name.c_str(), "reload") == 0)
+			if (m_needReload && (!m_bUseStrictReloadMark || xr_strcmp(M.name.c_str(), "reload") == 0))
 				ReloadMagazine();
 
             // Verdatim, fix for lmg with non-(lmg_reload) motion marks causing belts to disappear
@@ -2021,6 +2067,25 @@ bool CWeaponMagazined::GetBriefInfo(II_BriefInfo& info)
 	return true;
 }
 
+// an upgrade sound has to point at a layered sound section or a sound file, otherwise the weapon keeps its own
+static bool upgrade_sound_exists(LPCSTR section, LPCSTR line)
+{
+	string_path name;
+	_GetItem(pSettings->r_string(section, line), 0, name);
+	if (pSettings->section_exist(name))
+		return true;
+
+	xr_strlwr(name);
+	if (strext(name))
+		*strext(name) = 0;
+	xr_strcat(name, ".ogg");
+	if (FS.exist("$game_sounds$", name))
+		return true;
+
+	Msg("! upgrade [%s] %s points to a missing sound, the weapon keeps its own", section, line);
+	return false;
+}
+
 bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
 {
 	bool result = inherited::install_upgrade_impl(section, test);
@@ -2047,48 +2112,36 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
 	result |= process_if_exists_set(section, "base_dispersioned_bullets_speed", &CInifile::r_float,
 	                                m_fBaseDispersionedBulletsSpeed, test);
 
+	struct upgrade_sound
+	{
+		LPCSTR line;
+		LPCSTR alias;
+		bool exclusive;
+		ESoundTypes type;
+	};
+
 	// sounds (name of the sound, volume (0.0 - 1.0), delay (sec))
-	result2 = process_if_exists_set(section, "snd_draw", &CInifile::r_string, str, test);
-	if (result2 && !test)
+	// an upgrade sound replaces the loaded one instead of layering on top of it
+	const upgrade_sound sounds[] = {
+		{"snd_draw", "sndShow", false, m_eSoundShow},
+		{"snd_holster", "sndHide", false, m_eSoundHide},
+		{"snd_shoot", "sndShot", false, m_eSoundShot},
+		{"snd_shoot_actor", "sndShotActor", false, m_eSoundShot},
+		{"snd_shoot_actor_first", "sndShotActorFirst", false, m_eSoundShot},
+		{"snd_empty", "sndEmptyClick", false, m_eSoundEmptyClick},
+		{"snd_reload", "sndReload", true, m_eSoundReload},
+		{"snd_reload_empty", "sndReloadEmpty", true, m_eSoundReloadEmpty},
+	};
+	for (const upgrade_sound& snd : sounds)
 	{
-		m_sounds.LoadSound(section, "snd_draw", "sndShow", false, m_eSoundShow);
+		result2 = process_if_exists_set(section, snd.line, &CInifile::r_string, str, test);
+		if (result2 && !test && upgrade_sound_exists(section, snd.line))
+		{
+			m_sounds.UnLoadSound(snd.alias);
+			m_sounds.LoadSound(section, snd.line, snd.alias, snd.exclusive, snd.type);
+		}
+		result |= result2;
 	}
-	result |= result2;
-
-	result2 = process_if_exists_set(section, "snd_holster", &CInifile::r_string, str, test);
-	if (result2 && !test)
-	{
-		m_sounds.LoadSound(section, "snd_holster", "sndHide", false, m_eSoundHide);
-	}
-	result |= result2;
-
-	result2 = process_if_exists_set(section, "snd_shoot", &CInifile::r_string, str, test);
-	if (result2 && !test)
-	{
-		m_sounds.LoadSound(section, "snd_shoot", "sndShot", false, m_eSoundShot);
-	}
-	result |= result2;
-
-	result2 = process_if_exists_set(section, "snd_empty", &CInifile::r_string, str, test);
-	if (result2 && !test)
-	{
-		m_sounds.LoadSound(section, "snd_empty", "sndEmptyClick", false, m_eSoundEmptyClick);
-	}
-	result |= result2;
-
-	result2 = process_if_exists_set(section, "snd_reload", &CInifile::r_string, str, test);
-	if (result2 && !test)
-	{
-		m_sounds.LoadSound(section, "snd_reload", "sndReload", true, m_eSoundReload);
-	}
-	result |= result2;
-
-	result2 = process_if_exists_set(section, "snd_reload_empty", &CInifile::r_string, str, test);
-	if (result2 && !test)
-	{
-		m_sounds.LoadSound(section, "snd_reload_empty", "sndReloadEmpty", true, m_eSoundReloadEmpty);
-	}
-	result |= result2;
 
 	if (m_eSilencerStatus == ALife::eAddonAttachable || m_eSilencerStatus == ALife::eAddonPermanent ||
 		!m_bUseEngineAttachments)
@@ -2098,12 +2151,33 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
 		result |= process_if_exists_set(section, "silencer_smoke_particles", &CInifile::r_string,
 		                                m_sSilencerSmokeParticles, test);
 
-		result2 = process_if_exists_set(section, "snd_silncer_shot", &CInifile::r_string, str, test);
-		if (result2 && !test)
+		// a weapon that only takes a silencer through an upgrade never loaded its own silencer particles and sounds
+		if (!test && !m_sSilencerFlameParticles && pSettings->line_exist(cNameSect().c_str(), "silencer_flame_particles"))
+			m_sSilencerFlameParticles = pSettings->r_string(cNameSect().c_str(), "silencer_flame_particles");
+		if (!test && !m_sSilencerSmokeParticles && pSettings->line_exist(cNameSect().c_str(), "silencer_smoke_particles"))
+			m_sSilencerSmokeParticles = pSettings->r_string(cNameSect().c_str(), "silencer_smoke_particles");
+
+		const upgrade_sound silencer_sounds[] = {
+			{"snd_silncer_shot", "sndSilencerShot", false, m_eSoundShot},
+			{"snd_silncer_shot_actor", "sndSilencerShotActor", false, m_eSoundShot},
+			{"snd_silncer_shoot_actor_first", "sndSilencerShotActorFirst", false, m_eSoundShot},
+			{"snd_silncer_shot_misfire", "sndSilencerShotMisfire", false, m_eSoundShot},
+			{"snd_silncer_shot_misfire_actor", "sndSilencerShotMisfireActor", false, m_eSoundShot},
+		};
+		for (const upgrade_sound& snd : silencer_sounds)
 		{
-			m_sounds.LoadSound(section, "snd_silncer_shot", "sndSilencerShot", false, m_eSoundShot);
+			result2 = process_if_exists_set(section, snd.line, &CInifile::r_string, str, test);
+			if (result2 && !test && upgrade_sound_exists(section, snd.line))
+			{
+				m_sounds.UnLoadSound(snd.alias);
+				m_sounds.LoadSound(section, snd.line, snd.alias, snd.exclusive, snd.type);
+			}
+			else if (!test && !m_sounds.FindSoundItem(snd.alias, false) && pSettings->line_exist(cNameSect().c_str(), snd.line))
+			{
+				m_sounds.LoadSound(cNameSect().c_str(), snd.line, snd.alias, snd.exclusive, snd.type);
+			}
+			result |= result2;
 		}
-		result |= result2;
 	}
 
 	// fov for zoom mode

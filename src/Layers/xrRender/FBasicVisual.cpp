@@ -75,6 +75,8 @@ void dxRender_Visual::Load(const char* N, IReader* data, u32)
 		ResetShaderTexture();
 	}
 
+	hud_def = hud;
+
 	// desc
 #ifdef _EDITOR
     if (data->find_chunk(OGF_S_DESC)) 
@@ -148,6 +150,7 @@ void dxRender_Visual::SetShaderTexture(LPCSTR s_shader, LPCSTR s_texture)
 	::Render->m_skinning = skinning;
     bool prev_hud = ::Render->hud_loading;
     ::Render->hud_loading = hud;
+    if (shader) DEV->PinShader(shader);
     shader.create(*dbg_shader, *dbg_texture);
     ::Render->hud_loading = prev_hud;
 }
@@ -156,6 +159,48 @@ void dxRender_Visual::ResetShaderTexture()
 {
 	if (!dbg_shader.equal(dbg_shader_def) || !dbg_texture.equal(dbg_texture_def))
 		SetShaderTexture(*dbg_shader_def, *dbg_texture_def);
+}
+
+namespace
+{
+// Multithreaded builds keep the skinning mode per thread in the engine, the others on the renderer
+template <typename E, typename R>
+auto get_skinning_mode(E& engine, R*, int) -> decltype(engine.GetSkinningMode())
+{
+    return engine.GetSkinningMode();
+}
+
+template <typename E, typename R>
+auto get_skinning_mode(E&, R* render, long) -> decltype(render->m_skinning)
+{
+    return render->m_skinning;
+}
+
+template <typename E, typename R>
+auto set_skinning_mode(E& engine, R*, int mode, int) -> decltype(engine.SetSkinningMode(mode))
+{
+    engine.SetSkinningMode(mode);
+}
+
+template <typename E, typename R>
+auto set_skinning_mode(E&, R* render, int mode, long) -> decltype(void(render->m_skinning = mode))
+{
+    render->m_skinning = mode;
+}
+}
+
+void dxRender_Visual::SetHudShaders(bool hud_state)
+{
+    if (hud == hud_state)
+        return;
+
+    hud = hud_state;
+    if (dbg_shader.size())
+    {
+        const int prev_skinning = get_skinning_mode(Engine.External, ::Render, 0);
+        SetShaderTexture(nullptr, nullptr);
+        set_skinning_mode(Engine.External, ::Render, prev_skinning, 0);
+    }
 }
 
 #define PCOPY(a)	a = pFrom->a
@@ -177,4 +222,5 @@ void dxRender_Visual::Copy(dxRender_Visual* pFrom)
 	PCOPY(dbg_texture_def);
 	PCOPY(skinning);
     PCOPY(hud);
+	PCOPY(hud_def);
 }

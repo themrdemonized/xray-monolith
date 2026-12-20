@@ -104,6 +104,8 @@ struct ECORE_API SPass : public xr_resource_flagged
 
 	ref_texture_list T;
 	ref_constant_list C;
+	// the pixel shader clips at def_aref, so the object mask clips there too
+	bool bus_aref = false;
 #ifdef _EDITOR
 	ref_matrix_list						M;
 #endif
@@ -129,6 +131,7 @@ public:
 		u32 bLandscape : 1;
 		u32 isLandscape : 1;
 		u32 isWater : 1;
+        u32 afterUpscaling : 1;
 
 		u32 iScopeLense : 2; //  Redotix99: for 3D Shader Based Scopes 		
 	};

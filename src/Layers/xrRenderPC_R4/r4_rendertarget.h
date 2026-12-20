@@ -2,6 +2,7 @@
 
 #include "../xrRender/ColorMapManager.h"
 #include "../xrRender/light_db.h"
+#include "../../xrEngine/shader_bus.h"
 class light;
 
 //#define DU_SPHERE_NUMVERTEX 92
@@ -90,6 +91,8 @@ public:
 	IBlender* b_ssfx_ssr;
 	IBlender* b_ssfx_volumetric_blur;
 	IBlender* b_ssfx_ao;
+    IBlender* b_ssfx_dlss;
+    IBlender* b_ssfx_terrain;
 
 #ifdef DEBUG
 	struct		dbg_line_t		{
@@ -172,20 +175,31 @@ public:
 	ref_rt rt_smap_surf; // 32bit,		color
 	ref_rt rt_smap_depth; // 24(32) bit,	depth
 	ref_rt rt_smap_depth_minmax; //	is used for min/max sm
+    ref_rt rt_sun_smap_depth[3];
 	//	TODO: DX10: CHeck if we need old-style SMAP
 	//	IDirect3DSurface9*			rt_smap_ZB;		//
 
 	// Screen Space Shaders Stuff
+    ref_rt rt_sceneAA;
+    ref_rt rt_sceneFinal;
+    ref_rt rt_upscaled_pos;
+    ref_rt rt_upscaled_heat;
+    ref_rt rt_upscaled_pos_pv;
+    ref_rt rt_upscaled_data_pv;
+
 	ref_rt rt_ssfx;
 	ref_rt rt_ssfx_temp;
 	ref_rt rt_ssfx_temp2;
 	ref_rt rt_ssfx_temp3;
 
+    ref_rt rt_ssfx_pos_special;
+    ref_rt rt_ssfx_terrain_height;
 	ref_rt rt_ssfx_accum;
 	//ref_rt rt_ssfx_hud; // DEPRECATED
 	ref_rt rt_ssfx_ssr;
 	ref_rt rt_ssfx_water;
 	ref_rt rt_ssfx_water_waves;
+    ref_rt rt_ssfx_water_waves_tmp;
 	ref_rt rt_ssfx_ao;
 	ref_rt rt_ssfx_il;
 
@@ -197,6 +211,8 @@ public:
 	ref_rt rt_ssfx_bloom_emissive;
 	ref_rt rt_ssfx_bloom_lens;
 	ref_rt rt_ssfx_rain;
+    ref_rt rt_ssfx_rain_ripples;
+    ref_rt rt_ssfx_rain_ripples_prev;
 	ref_rt rt_ssfx_volumetric;
 	ref_rt rt_ssfx_volumetric_tmp;
 
@@ -212,24 +228,48 @@ public:
 	ref_rt rt_ssfx_bloom_tmp8_2;
 	ref_rt rt_ssfx_bloom_tmp4_2;
 
-	ref_rt rt_ssfx_taa;
-	ref_rt rt_ssfx_prev_frame;
+	//ref_rt rt_ssfx_taa;
+	ref_rt rt_ssfx_taa_pv_frame;
 	ref_rt rt_ssfx_motion_vectors;
+    ref_rt rt_ssfx_taa_data;
 
 	ref_rt rt_ssfx_prevPos;
+    ref_rt rt_ssfx_3dssmask;
 
+    ref_shader s_ssfx_3dss_mask;
+    ref_shader s_ssfx_3dss_edge;
+    ref_shader s_ssfx_dlss;
+    ref_shader s_ssfx_ice;
+    ref_shader s_ssfx_terrain;
 	ref_shader s_ssfx_water;
 	ref_shader s_ssfx_water_blur;
 	ref_shader s_ssfx_water_ssr;
 	ref_shader s_ssfx_ao;
 	//ref_shader s_ssfx_hud[5]; // SSS23: DEPRECATED
 
-	Fmatrix Matrix_previous, Matrix_current;
+	Fmatrix Matrix_previous, Matrix_current, Matrix_Prev_to_Cur;
 	//Fmatrix Matrix_HUD_previous, Matrix_HUD_current;
 	Fvector3 Position_previous;
 	//bool RVelocity;
 
 	ref_rt rt_tempzb; // Redotix99: for 3D Shader Based Scopes
+	ref_rt rt_bus_mask; // shader bus mask, R32F, tag times 2^-24
+	ref_rt rt_bus_object_id; // shader bus object ids, R32F, id + 1 times 2^-24
+	ref_rt rt_bus_mask_layer; // shader bus mask layer, R32F, layer bits times 2^-24
+	ref_rt rt_bus_particle_mask; // shader bus particle tags, R32F, tag times 2^-24
+	ref_rt rt_bus_cover_mask; // shader bus forward and hidden coverage tags, R32F, tag times 2^-24
+	ref_rt rt_bus_cover_object_id; // shader bus forward and hidden coverage ids, R32F, id + 1 times 2^-24
+	ref_rt rt_bus_cover_layer; // shader bus forward and hidden coverage layer, R32F, layer bits times 2^-24
+	ref_rt rt_bus_hidden_depth; // shader bus hidden coverage depth, D24S8, the scene depth and hidden tagged objects
+	ref_shader s_bus_hidden_resolve; // the scene depth into the hidden coverage depth inside a rectangle
+	ref_geom& bus_quad() { return g_combine; } // the screen quad geometry, for the bus passes drawn outside the target
+	ref_ps s_bus_mask;
+	ref_ps s_bus_mask_particle;
+	ref_ps s_bus_mask_particle_add;
+	ref_ps s_bus_mask_particle_alpha_add;
+	ref_ps s_bus_mask_cutout;
+	ref_ps s_bus_mask_blend;
+	ID3DBlendState* bs_bus_mask = nullptr;
 
 	ref_shader s_ssfx_dumb;
 
@@ -296,6 +336,7 @@ private:
 	ref_shader s_accum_volume_msaa[8];
 
 	// Screen Space Shaders Stuff
+    ref_shader s_ssfx_special_pos;
 	ref_shader s_ssfx_fog_scattering;
 	ref_shader s_ssfx_motion_blur;
 	ref_shader s_ssfx_taa;
@@ -441,6 +482,7 @@ public:
 	void phase_occq();
 	void phase_ssao();
 	void phase_hdao();
+	void phase_bus(u32 stage);
 	void phase_downsamp();
 	void phase_wallmarks();
 	void phase_smap_direct(light* L, u32 sub_phase);
@@ -453,10 +495,20 @@ public:
 	void shadow_direct(light* L, u32 dls_phase);
 
 	// SSS Stuff
+    void phase_ssfx_build_terrain();
+    void phase_ssfx_special_pos();
+    void phase_ssfx_upscale_pos();
+    void phase_ssfx_dlss_sharp();
+    void init_ssfx_dlss();
+    void phase_ssfx_dlss();
+    void init_ssfx_fsr();
+    void phase_ssfx_fsr();
+
 	void phase_ssfx_taa();
 	void phase_ssfx_motion_blur();
 	void phase_ssfx_fog_scattering();
 	void phase_ssfx_rain(); // Bloom PP
+    void phase_ssfx_rain_ripples();
 	void phase_ssfx_bloom(); // Bloom PP
 	void phase_ssfx_sss(); // SSS
 	void phase_ssfx_sss_ext(light_Package& LP); // SSS Spot lights

@@ -220,6 +220,8 @@ MotionID CStalkerAnimationManager::weapon_animation(u32 slot, const EBodyState& 
 				return (animation[4].A[1]);
 			case CWeapon::eSubstateReloadEnd:
 				return (animation[4].A[2]);
+			case CWeapon::eSubstateReloadUnjam:
+				return (animation[4].A[2]);
 
 			default: NODEFAULT;
 			}

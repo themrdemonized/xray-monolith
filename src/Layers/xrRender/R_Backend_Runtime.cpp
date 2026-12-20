@@ -60,6 +60,67 @@ void CBackend::OnFrameBegin()
 	//#endif
 }
 
+#if defined(USE_DX10) || defined(USE_DX11)
+void CBackend::unbind_texture(CTexture* t)
+{
+	for (u32 i = 0; i < mtMaxPixelShaderTextures; ++i)
+		if (textures_ps[i] == t)
+		{
+			textures_ps[i] = nullptr;
+			SRVSManager.SetPSResource(i, nullptr);
+		}
+	for (u32 i = 0; i < mtMaxVertexShaderTextures; ++i)
+		if (textures_vs[i] == t)
+		{
+			textures_vs[i] = nullptr;
+			SRVSManager.SetVSResource(i, nullptr);
+		}
+	for (u32 i = 0; i < mtMaxGeometryShaderTextures; ++i)
+		if (textures_gs[i] == t)
+		{
+			textures_gs[i] = nullptr;
+			SRVSManager.SetGSResource(i, nullptr);
+		}
+#ifdef USE_DX11
+	for (u32 i = 0; i < mtMaxHullShaderTextures; ++i)
+		if (textures_hs[i] == t)
+		{
+			textures_hs[i] = nullptr;
+			SRVSManager.SetHSResource(i, nullptr);
+		}
+	for (u32 i = 0; i < mtMaxDomainShaderTextures; ++i)
+		if (textures_ds[i] == t)
+		{
+			textures_ds[i] = nullptr;
+			SRVSManager.SetDSResource(i, nullptr);
+		}
+	for (u32 i = 0; i < mtMaxComputeShaderTextures; ++i)
+		if (textures_cs[i] == t)
+		{
+			textures_cs[i] = nullptr;
+			SRVSManager.SetCSResource(i, nullptr);
+		}
+#endif
+
+	// the next set_Textures must rebind even an equal list
+	T = nullptr;
+	SRVSManager.Apply();
+}
+#endif
+
+#ifdef USE_DX11
+void CBackend::clear_cs_resources()
+{
+	for (u32 i = 0; i < mtMaxComputeShaderTextures; ++i)
+	{
+		textures_cs[i] = nullptr;
+		SRVSManager.SetCSResource(i, nullptr);
+	}
+	T = nullptr;
+	SRVSManager.Apply();
+}
+#endif
+
 void CBackend::Invalidate()
 {
 	pRT[0] = NULL;
@@ -138,10 +199,12 @@ void CBackend::Invalidate()
 	for (u32 hs_it = 0; hs_it < mtMaxHullShaderTextures;) textures_hs[hs_it++] = 0;
 	for (u32 ds_it = 0; ds_it < mtMaxDomainShaderTextures;) textures_ds[ds_it++] = 0;
 	for (u32 cs_it = 0; cs_it < mtMaxComputeShaderTextures;) textures_cs[cs_it++] = 0;
+	textures_cs_used = 0;
 #endif
 #endif	//	USE_DX10
 
 	for (u32 ps_it = 0; ps_it < mtMaxPixelShaderTextures;) textures_ps[ps_it++] = 0;
+	textures_ps_used = 0;
 	for (u32 vs_it = 0; vs_it < mtMaxVertexShaderTextures;) textures_vs[vs_it++] = 0;
 #ifdef _EDITOR
 	for (u32 m_it =0; m_it< 8;)		matrices	[m_it++]	= 0;
@@ -373,7 +436,8 @@ void CBackend::set_Textures(STextureList* _T)
 
 
 	// clear remaining stages (PS)
-	for (++_last_ps; _last_ps < mtMaxPixelShaderTextures; _last_ps++)
+	const u32 ps_used = u32(_last_ps + 1);
+	for (++_last_ps; _last_ps < int(textures_ps_used); _last_ps++)
 	{
 		if (!textures_ps[_last_ps])
 			continue;
@@ -388,6 +452,7 @@ void CBackend::set_Textures(STextureList* _T)
 		CHK_DX(HW.pDevice->SetTexture(_last_ps,NULL));
 #endif	//	USE_DX10
 	}
+	textures_ps_used = ps_used;
 	// clear remaining stages (VS)
 	for (++_last_vs; _last_vs < mtMaxVertexShaderTextures; _last_vs++)
 	{
@@ -442,7 +507,8 @@ void CBackend::set_Textures(STextureList* _T)
 		ID3DShaderResourceView* pRes = 0;
 		SRVSManager.SetDSResource(_last_ds, pRes);
 	}
-	for (++_last_cs; _last_cs < mtMaxComputeShaderTextures; _last_cs++)
+	const u32 cs_used = u32(_last_cs + 1);
+	for (++_last_cs; _last_cs < int(textures_cs_used); _last_cs++)
 	{
 		if (!textures_cs[_last_cs])
 			continue;
@@ -453,6 +519,7 @@ void CBackend::set_Textures(STextureList* _T)
 		ID3DShaderResourceView* pRes = 0;
 		SRVSManager.SetCSResource(_last_cs, pRes);
 	}
+	textures_cs_used = cs_used;
 #endif
 #endif	//	USE_DX10
 }

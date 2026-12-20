@@ -12,12 +12,18 @@
 #include "../xrRender/dxUIShader.h"
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidManager.h"
+#include "../xrRenderDX10/dx10GpuTimeline.h"
 #include "../xrRender/ShaderResourceTraits.h"
 
 #include "../../xrCore/profiler.h"
 #include "../../xrCore/ShaderSourceCRC.h"
 
 #include "D3DX10Core.h"
+
+#include "NGXWrapper.h"
+#include "FSR3Wrapper.h"
+#include "sl.h"
+#include "sl_reflex.h"
 
 CRender RImplementation;
 
@@ -58,6 +64,35 @@ public:
 	{
 	}
 };
+
+float Halton_Seq(int index, int base)
+{
+    float f = 1, r = 0;
+    while (index > 0) {
+        f = f / base;
+        r = r + f * (index % base);
+        index = index / base;
+    }
+    return r;
+}
+
+
+Fvector2 halton_s(int index)
+{
+    const Fvector2 coprimes = { 2.0F, 3.0F };
+    Fvector2 s = { index, index };
+    Fvector4 a = { 1, 1, 0, 0 };
+    while (s.x > 0. && s.y > 0.)
+    {
+        a.x = a.x / coprimes.x;
+        a.y = a.y / coprimes.y;
+        a.z += a.x * fmod(s.x, coprimes.x);
+        a.w += a.y * fmod(s.y, coprimes.y);
+        s.x = (s.x / coprimes.x);
+        s.y = (s.y / coprimes.y);
+    }
+    return { a.z - 0.5f, a.w - 0.5f };
+}
 
 bool CRender::is_sun()
 {
@@ -476,43 +511,79 @@ void CRender::create()
 	// Check if SSS shaders exist
 	string_path fn;
 	o.ssfx_core = FS.exist(fn, "$game_shaders$", "r3\\screenspace_common", ".h") ? 1 : 0;
-	o.ssfx_rain = FS.exist(fn, "$game_shaders$", "r3\\effects_rain_splash", ".ps") ? 1 : 0;
-	o.ssfx_blood = FS.exist(fn, "$game_shaders$", "r3\\effects_wallmark_blood", ".ps") ? 1 : 0;
-	o.ssfx_branches = FS.exist(fn, "$game_shaders$", "r3\\deffer_tree_branch_aref_bump-hq", ".ps") ? 1 : 0;
-	o.ssfx_hud_raindrops = FS.exist(fn, "$game_shaders$", "r3\\deffer_base_hud_bump", ".ps") ? 1 : 0;
-	o.ssfx_ssr = FS.exist(fn, "$game_shaders$", "r3\\ssfx_ssr", ".ps") ? 1 : 0;
-	o.ssfx_terrain = FS.exist(fn, "$game_shaders$", "r3\\deffer_terrain_high_flat_d", ".ps") ? 1 : 0;
-	o.ssfx_volumetric = FS.exist(fn, "$game_shaders$", "r3\\ssfx_volumetric_blur", ".ps") ? 1 : 0;
-	o.ssfx_water = FS.exist(fn, "$game_shaders$", "r3\\ssfx_water", ".ps") ? 1 : 0;
-	o.ssfx_ao = FS.exist(fn, "$game_shaders$", "r3\\ssfx_ao", ".ps") ? 1 : 0;
-	o.ssfx_il = FS.exist(fn, "$game_shaders$", "r3\\ssfx_il", ".ps") ? 1 : 0;
-	o.ssfx_sss = FS.exist(fn, "$game_shaders$", "r3\\ssfx_sss", ".ps") ? 1 : 0;
-	o.ssfx_bloom = FS.exist(fn, "$game_shaders$", "r3\\ssfx_bloom", ".ps") ? 1 : 0;
-	o.ssfx_taa = FS.exist(fn, "$game_shaders$", "r3\\ssfx_taa", ".ps") ? 1 : 0;
-	o.ssfx_fog = FS.exist(fn, "$game_shaders$", "r3\\ssfx_fog_scattering", ".ps") ? 1 : 0;
-	o.ssfx_motionblur = FS.exist(fn, "$game_shaders$", "r3\\ssfx_motion_blur", ".ps") ? 1 : 0;
-	o.ssfx_motionvectors = FS.exist(fn, "$game_shaders$", "r3\\screenspace_mvectors", ".h") ? 1 : 0;
-	o.ssfx_glass = FS.exist(fn, "$game_shaders$", "r3\\ssfx_glass", ".ps") ? 1 : 0; 
 
-	Msg("- Supports SSS UPDATE 23");
-	Msg("- SSS CORE INSTALLED %i", o.ssfx_core);
-	Msg("- SSS HUD SHADER INSTALLED %i", o.ssfx_hud_raindrops);
-	Msg("- SSS MOTION VECTORS SHADER INSTALLED %i", o.ssfx_motionvectors);
-	Msg("- SSS RAIN SHADER INSTALLED %i", o.ssfx_rain);
-	Msg("- SSS BLOOD SHADER INSTALLED %i", o.ssfx_blood);
-	Msg("- SSS BRANCHES SHADER INSTALLED %i", o.ssfx_branches);
-	Msg("- SSS SSR SHADER INSTALLED %i", o.ssfx_ssr);
-	Msg("- SSS TERRAIN SHADER INSTALLED %i", o.ssfx_terrain);
-	Msg("- SSS VOLUMETRIC SHADER INSTALLED %i", o.ssfx_volumetric);
-	Msg("- SSS WATER SHADER INSTALLED %i", o.ssfx_water);
-	Msg("- SSS AO SHADER INSTALLED %i", o.ssfx_ao);
-	Msg("- SSS IL SHADER INSTALLED %i", o.ssfx_il);
-	Msg("- SSS SSS SHADER INSTALLED %i", o.ssfx_sss);
-	Msg("- SSS BLOOM SHADER INSTALLED %i", o.ssfx_bloom);
-	Msg("- SSS FOG SHADER INSTALLED %i", o.ssfx_fog);
-	Msg("- SSS GLASS SHADER INSTALLED %i", o.ssfx_glass);
-	Msg("- SSS MOTION BLUR SHADER INSTALLED %i", o.ssfx_motionblur);
-	Msg("- SSS TAA SHADER INSTALLED %i", o.ssfx_taa);
+    if (o.ssfx_core)
+    {
+        o.ssfx_rain = FS.exist(fn, "$game_shaders$", "r3\\effects_rain_splash", ".ps") ? 1 : 0;
+        o.ssfx_blood = FS.exist(fn, "$game_shaders$", "r3\\effects_wallmark_blood", ".ps") ? 1 : 0;
+        o.ssfx_branches = FS.exist(fn, "$game_shaders$", "r3\\deffer_tree_branch_aref_bump-hq", ".ps") ? 1 : 0;
+        o.ssfx_hud_raindrops = FS.exist(fn, "$game_shaders$", "r3\\deffer_base_hud_bump", ".ps") ? 1 : 0;
+        o.ssfx_ssr = FS.exist(fn, "$game_shaders$", "r3\\ssfx_ssr", ".ps") ? 1 : 0;
+        o.ssfx_terrain = FS.exist(fn, "$game_shaders$", "r3\\deffer_terrain_high_flat_d", ".ps") ? 1 : 0;
+        o.ssfx_volumetric = FS.exist(fn, "$game_shaders$", "r3\\ssfx_volumetric_blur", ".ps") ? 1 : 0;
+        o.ssfx_water = FS.exist(fn, "$game_shaders$", "r3\\ssfx_water", ".ps") ? 1 : 0;
+        o.ssfx_ice = FS.exist(fn, "$game_shaders$", "r3\\ssfx_ice", ".ps") ? 1 : 0;
+        o.ssfx_ao = FS.exist(fn, "$game_shaders$", "r3\\ssfx_ao", ".ps") ? 1 : 0;
+        o.ssfx_il = FS.exist(fn, "$game_shaders$", "r3\\ssfx_il", ".ps") ? 1 : 0;
+        o.ssfx_sss = FS.exist(fn, "$game_shaders$", "r3\\ssfx_sss", ".ps") ? 1 : 0;
+        o.ssfx_bloom = FS.exist(fn, "$game_shaders$", "r3\\ssfx_bloom", ".ps") ? 1 : 0;
+        o.ssfx_taa = FS.exist(fn, "$game_shaders$", "r3\\ssfx_taa", ".ps") ? 1 : 0;
+        o.ssfx_fog = FS.exist(fn, "$game_shaders$", "r3\\ssfx_fog_scattering", ".ps") ? 1 : 0;
+        o.ssfx_motionblur = FS.exist(fn, "$game_shaders$", "r3\\ssfx_motion_blur", ".ps") ? 1 : 0;
+        o.ssfx_motionvectors = FS.exist(fn, "$game_shaders$", "r3\\screenspace_mvectors", ".h") ? 1 : 0;
+        o.ssfx_glass = FS.exist(fn, "$game_shaders$", "r3\\ssfx_glass", ".ps") ? 1 : 0;
+    }
+
+    Msg("- Supports SSS UPDATE 24 Hotfix1 [ Release ]");
+    Msg("- SSS CORE INSTALLED %i", o.ssfx_core);
+    Msg("- SSS HUD SHADER INSTALLED %i", o.ssfx_hud_raindrops);
+    Msg("- SSS MOTION VECTORS SHADER INSTALLED %i", o.ssfx_motionvectors);
+    Msg("- SSS RAIN SHADER INSTALLED %i", o.ssfx_rain);
+    Msg("- SSS BLOOD SHADER INSTALLED %i", o.ssfx_blood);
+    Msg("- SSS BRANCHES SHADER INSTALLED %i", o.ssfx_branches);
+    Msg("- SSS SSR SHADER INSTALLED %i", o.ssfx_ssr);
+    Msg("- SSS TERRAIN SHADER INSTALLED %i", o.ssfx_terrain);
+    Msg("- SSS VOLUMETRIC SHADER INSTALLED %i", o.ssfx_volumetric);
+    Msg("- SSS WATER SHADER INSTALLED %i", o.ssfx_water);
+    Msg("- SSS ICE SHADER INSTALLED %i", o.ssfx_ice);
+    Msg("- SSS AO SHADER INSTALLED %i", o.ssfx_ao);
+    Msg("- SSS IL SHADER INSTALLED %i", o.ssfx_il);
+    Msg("- SSS SSS SHADER INSTALLED %i", o.ssfx_sss);
+    Msg("- SSS BLOOM SHADER INSTALLED %i", o.ssfx_bloom);
+    Msg("- SSS FOG SHADER INSTALLED %i", o.ssfx_fog);
+    Msg("- SSS GLASS SHADER INSTALLED %i", o.ssfx_glass);
+    Msg("- SSS MOTION BLUR SHADER INSTALLED %i", o.ssfx_motionblur);
+    Msg("- SSS TAA SHADER INSTALLED %i", o.ssfx_taa);
+
+    for (int iter = 0; iter < 72; iter++)
+    {
+        Device.HaltonJittering[iter].x = (Halton_Seq(iter + 1, 2) - 0.5f);
+        Device.HaltonJittering[iter].y = (Halton_Seq(iter + 1, 3) - 0.5f);
+    }
+
+    if (o.ssfx_core && o.dx10_msaa == 0)
+    {
+        g_SLWrapper.SL_Init();
+
+        // Init Streamline features
+        if (g_SLWrapper.SL_Available())
+        {
+            g_SLWrapper.SL_DLSS_Init();
+            g_SLWrapper.SL_Reflex_Init();
+        }
+
+        g_FSR3Wrapper.InitFSR3();
+    }
+    else
+    {
+        if (o.dx10_msaa)
+            Msg("! UPSCALING ERROR : Initialization failed. MSAA is enabled.");
+
+        ps_ssfx_upscaler = 0;
+
+        Device.Real_Width = Device.Target_Width;
+        Device.Real_Height = Device.Target_Height;
+    }
 
 	// constants
 	CResourceManager* RM = dxRenderDeviceRender::Instance().Resources;
@@ -572,6 +643,7 @@ void CRender::destroy()
 	HWOCC.occq_destroy();
 	xr_delete(Models);
 	xr_delete(Target);
+	gpu_timeline::destroy();
 	PSLibrary.OnDestroy();
 	Device.seqFrame.Remove(this);
 	r_dsgraph_destroy();
@@ -608,6 +680,15 @@ void CRender::reset_begin()
 	}
 	//-AVO
 
+    // Destroy Water & Terrain Shader ( vid_restart ) ( Only if level_Load is done )
+    if (b_loaded)
+    {
+        if (RImplementation.o.ssfx_water)
+            Target->s_ssfx_water.destroy();
+        if (RImplementation.o.ssfx_terrain)
+            Target->s_ssfx_terrain.destroy();
+    }
+
 	xr_delete(Target);
 	HWOCC.occq_destroy();
 	//_RELEASE					(q_sync_point[1]);
@@ -643,6 +724,15 @@ void CRender::reset_end()
 	}
 	//-AVO
 
+    // Re-Create Water & Terrain Shader ( vid_restart ) ( Only if level_Load is done )
+    if (b_loaded)
+    {
+        if (RImplementation.o.ssfx_water)
+            Target->s_ssfx_water.create("ssfx_water");
+        if (RImplementation.o.ssfx_terrain)
+            Target->s_ssfx_terrain.create(Target->b_ssfx_terrain, "ssfx_terrain_build");
+    }
+
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
 
 	// Set this flag true to skip the first render frame,
@@ -661,8 +751,16 @@ fastdelegate::FastDelegate0<>(&HOM,&CHOM::MT_RENDER));
 }*/
 void CRender::OnFrame()
 {
-	PROF_EVENT("CRender::OnFrame()");
+	PROF_EVENT("CRender::OnFrame()", PROF_CAT(Rendering));
 	Models->DeleteQueue();
+
+	if (details_reload_pending)
+	{
+		details_reload_pending = false;
+		if (b_loaded)
+			details_reload(Details);
+	}
+
 	if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))
 	{
 		// MT-details (@front)
@@ -904,6 +1002,7 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 void CRender::set_Object(IRenderable* O)
 {
 	val_pObject = O;
+	val_busTag = O ? O->renderable.bus_mask & bus_live_bits : 0;
 }
 
 void CRender::rmNear()
@@ -955,6 +1054,11 @@ CRender::~CRender()
 
 #include "../../xrEngine/GameFont.h"
 
+#if XRCORE_PROFILER == PROFILER_OPTICK
+// Render counters at the last profiler tag, copied again after the stats screen zeroes them
+CRender::_stats g_prof_stats_tagged = {};
+#endif
+
 void CRender::Statistics(CGameFont* _F)
 {
 	CGameFont& F = *_F;
@@ -981,6 +1085,9 @@ void CRender::Statistics(CGameFont* _F)
 	stats.ic_culled = 0;
 #ifdef DEBUG
 	HOM.stats	();
+#endif
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	g_prof_stats_tagged = stats;
 #endif
 }
 
@@ -1070,6 +1177,20 @@ static HRESULT create_shader(
 		{
 			//	Let constant table parse it's data
 			sps_result->constants.parse(pReflection, RC_dest_pixel);
+			// a freshly parsed table is in string order while get() searches by pointer, so scan it
+			const R_constant* b = nullptr;
+			const R_constant* s = nullptr;
+			for (const ref_constant& c : sps_result->constants.table)
+				if (!xr_strcmp(c->name, "s_base"))
+					b = c._get();
+				else if (!xr_strcmp(c->name, "smp_base"))
+					s = c._get();
+			sps_result->bus_base = b && s && b->type == RC_dx10texture && s->type == RC_sampler;
+			if (sps_result->bus_base)
+			{
+				sps_result->bus_base_t = u8(b->samp.index);
+				sps_result->bus_base_s = u8(s->samp.index);
+			}
 
 			_RELEASE(pReflection);
 		}
@@ -1120,6 +1241,10 @@ static HRESULT create_shader(
 
 			//	Let constant table parse it's data
 			svs_result->constants.parse(pReflection, RC_dest_vertex);
+			D3D11_SIGNATURE_PARAMETER_DESC d;
+			svs_result->bus_uv_first = SUCCEEDED(pReflection->GetOutputParameterDesc(0, &d)) &&
+				0 == xr_strcmp(d.SemanticName, "TEXCOORD") && d.SemanticIndex == 0 && d.Register == 0 &&
+				(d.Mask & 3) == 3 && !(d.ReadWriteMask & 3);
 
 			_RELEASE(pReflection);
 		}
@@ -1969,41 +2094,41 @@ HRESULT CRender::shader_compile(
 	def_it ++;
 
 	// 
-	if (0 == xr_strcmp(pFunctionName, "main"))
-	{
-		if ('v' == pTarget[0])
-		{
-			if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_0)
-				pTarget = "vs_4_0";
-			else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_1)
-				pTarget = "vs_4_1";
-			else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0)
-				pTarget = "vs_5_0";
-		}
-		else if ('p' == pTarget[0])
-		{
-			if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_0)
-				pTarget = "ps_4_0";
-			else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_1)
-				pTarget = "ps_4_1";
-			else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0)
-				pTarget = "ps_5_0";
-		}
-		else if ('g' == pTarget[0])
-		{
-			if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_0)
-				pTarget = "gs_4_0";
-			else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_1)
-				pTarget = "gs_4_1";
-			else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0)
-				pTarget = "gs_5_0";
-		}
-		else if ('c' == pTarget[0])
-		{
-			if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0)
-				pTarget = "cs_5_0";
-		}
-	}
+    if (0 == xr_strcmp(pFunctionName, "main"))
+    {
+        if ('v' == pTarget[0])
+        {
+            if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_0)
+                pTarget = "vs_4_0";
+            else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_1)
+                pTarget = "vs_4_1";
+            else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0 || HW.FeatureLevel == D3D_FEATURE_LEVEL_11_1)
+                pTarget = "vs_5_0";
+        }
+        else if ('p' == pTarget[0])
+        {
+            if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_0)
+                pTarget = "ps_4_0";
+            else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_1)
+                pTarget = "ps_4_1";
+            else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0 || HW.FeatureLevel == D3D_FEATURE_LEVEL_11_1)
+                pTarget = "ps_5_0";
+        }
+        else if ('g' == pTarget[0])
+        {
+            if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_0)
+                pTarget = "gs_4_0";
+            else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_10_1)
+                pTarget = "gs_4_1";
+            else if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0 || HW.FeatureLevel == D3D_FEATURE_LEVEL_11_1)
+                pTarget = "gs_5_0";
+        }
+        else if ('c' == pTarget[0])
+        {
+            if (HW.FeatureLevel == D3D_FEATURE_LEVEL_11_0 || HW.FeatureLevel == D3D_FEATURE_LEVEL_11_1)
+                pTarget = "cs_5_0";
+        }
+    }
 
 	HRESULT _result = E_FAIL;
 

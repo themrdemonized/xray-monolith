@@ -3,6 +3,18 @@
 #pragma once
 
 // Common
+extern ECORE_API int trees_branches_cullmode;
+extern ECORE_API int trees_trunk_alphamask;
+extern ECORE_API int ps_ssfx_upscaler_automipmap;
+extern ECORE_API int ps_ssfx_reflex;
+extern ECORE_API Fvector3 ps_ssfx_sun_resolution;
+extern ECORE_API Fvector3 ps_ssfx_sun_delay;
+extern ECORE_API float ps_ssfx_upscaler_sharp;
+extern ECORE_API int ps_ssfx_upscaler;
+extern ECORE_API u32 ps_r_dlsspreset_token;
+extern ECORE_API int ps_ssfx_dlss_automipbias;
+extern ECORE_API Fvector4 ps_ssfx_dlss;
+extern ECORE_API Fvector4 ps_ssfx_fsr;
 extern ECORE_API float ps_ssfx_fog_scattering;
 extern ECORE_API Fvector4 ps_ssfx_motionblur;
 extern ECORE_API Fvector4 ps_ssfx_taa;
@@ -287,6 +299,8 @@ extern ECORE_API int ps_r3_dyn_wet_surf_sm_res; // 256
 
 extern ECORE_API int opt_static;
 extern ECORE_API int opt_dynamic;
+// r__gpu_timeline, GPU timestamps around every PIX_EVENT scope for the gpu_timeline window
+extern ECORE_API int ps_r__gpu_timeline;
 
 enum
 {

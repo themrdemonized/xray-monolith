@@ -45,6 +45,7 @@
 #include "ai/monsters/burer/burer.h"
 #include "ai/monsters/controller/controller.h"
 #include "ai/monsters/poltergeist/poltergeist.h"
+#include "ai/monsters/snork/snork.h"
 #include "ai/monsters/control_manager_custom.h"
 #include "ai/monsters/control_jump.h"
 #include "ai/monsters/control_run_attack.h"
@@ -110,14 +111,15 @@ const CCoverPoint* CScriptGameObject::safe_cover(const Fvector& position, float 
 
 const xr_vector<MemorySpace::CVisibleObject>& CScriptGameObject::memory_visible_objects() const
 {
-	CCustomMonster* monster = smart_cast<CCustomMonster*>(&object());
-	if (!monster)
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CGameObject : cannot access class member memory_visible_objects!");
-		NODEFAULT;
-	}
-	return (monster->memory().visual().objects());
+	if (CActor* actor = smart_cast<CActor*>(&object()))
+		return (actor->visual_memory()->objects());
+
+	if (CCustomMonster* monster = smart_cast<CCustomMonster*>(&object()))
+		return (monster->memory().visual().objects());
+
+	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+	                                "CGameObject : cannot access class member memory_visible_objects!");
+	NODEFAULT;
 }
 
 const xr_vector<MemorySpace::CSoundObject>& CScriptGameObject::memory_sound_objects() const
@@ -156,22 +158,38 @@ void CScriptGameObject::ChangeTeam(u8 team, u8 squad, u8 group)
 
 void CScriptGameObject::SetVisualMemoryEnabled(bool enabled)
 {
-	CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object());
-	if (!custom_monster)
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CCustomMonster: cannot access class member ChangeTeam!");
-	else
+	if (CActor* actor = smart_cast<CActor*>(&object()))
+	{
+		actor->visual_memory()->enable(enabled);
+		return;
+	}
+
+	if (CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object()))
+	{
 		custom_monster->memory().visual().enable(enabled);
+		return;
+	}
+
+	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+	                                "CCustomMonster: cannot access class member SetVisualMemoryEnabled!");
 }
 
 void CScriptGameObject::set_vision_speed(float value)
 {
-	CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object());
-	if (!custom_monster)
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CCustomMonster : cannot access class member set_vision_speed!");
-	else
+	if (CActor* actor = smart_cast<CActor*>(&object()))
+	{
+		actor->visual_memory()->set_vision_speed(value);
+		return;
+	}
+
+	if (CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object()))
+	{
 		custom_monster->memory().visual().set_vision_speed(value);
+		return;
+	}
+
+	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+	                                "CCustomMonster : cannot access class member set_vision_speed!");
 }
 
 void CScriptGameObject::set_visible_enemy_bias(float actor_bias, float npc_bias)
@@ -196,12 +214,20 @@ void CScriptGameObject::set_hit_redirect(float max, float falloff)
 
 void CScriptGameObject::set_view_distance_factor(float value)
 {
-	CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object());
-	if (!custom_monster)
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CCustomMonster : cannot access class member set_view_distance_factor!");
-	else
+	if (CActor* actor = smart_cast<CActor*>(&object()))
+	{
+		actor->visual_memory()->set_view_distance_factor(value);
+		return;
+	}
+
+	if (CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object()))
+	{
 		custom_monster->memory().visual().set_view_distance_factor(value);
+		return;
+	}
+
+	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+	                                "CCustomMonster : cannot access class member set_view_distance_factor!");
 }
 
 void CScriptGameObject::set_health_restore_boost(float value)
@@ -236,6 +262,58 @@ bool CScriptGameObject::is_monster_jumping()
 		return false;
 	}
 	return monster->is_jumping();
+}
+
+// The active jump's flag mask (SControlJumpData::EFlags), 0 when not jumping. The two discriminating
+// bits name the leap variant: ePrepareSkip (=2) sudden-vs-telegraphed, eUseAutoAim (=256) steered-vs-straight.
+u32 CScriptGameObject::get_monster_jump_flags()
+{
+	CBaseMonster* monster = smart_cast<CBaseMonster*>(&object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CBaseMonster : cannot access class member get_monster_jump_flags!");
+		return 0;
+	}
+	if (!monster->is_jumping()) return 0;
+	CControlJump* jump = monster->com_man().get_jump_control();
+	if (!jump) return 0;
+	return jump->get_active_flags();
+}
+
+// Burer only. True while the telekinetic shield is raised (blocks incoming hits). A read.
+bool CScriptGameObject::get_burer_shield_active()
+{
+	CBurer* burer = smart_cast<CBurer*>(&object());
+	if (!burer) return false;
+	return burer->get_shield_active();
+}
+
+// The chimera's monolithic attack phase (see CChimera): 0 undefined, 1 rotate (circling the behind-
+// point), 2 prepare_jump (winding up); 0 outside combat or on a non-chimera. The only read into the
+// chimera combat brain - get_monster_state collapses the whole circle-and-leap machine to eStateAttack.
+int CScriptGameObject::get_chimera_attack_phase()
+{
+	CChimera* chimera = smart_cast<CChimera*>(&object());
+	if (!chimera) return 0;
+	return (int)chimera->get_attack_phase();
+}
+
+// True while the poltergeist holds its invisible state; false on a non-poltergeist.
+bool CScriptGameObject::get_poltergeist_hidden()
+{
+	CPoltergeist* poltergeist = smart_cast<CPoltergeist*>(&object());
+	if (!poltergeist) return false;
+	return poltergeist->is_hidden();
+}
+
+// Poltergeist attack subtype: 1 = flame, 2 = telekinesis, 0 = neither/non-poltergeist. One is set per
+// the section's type; otherwise invisible to Lua.
+int CScriptGameObject::get_poltergeist_subtype()
+{
+	CPoltergeist* poltergeist = smart_cast<CPoltergeist*>(&object());
+	if (!poltergeist) return 0;
+	return poltergeist->subtype_code();
 }
 
 int CScriptGameObject::get_monster_rank()
@@ -515,6 +593,79 @@ void CScriptGameObject::set_burer_tele_params(int max_objects, float find_radius
 	if (fly_velocity >= 0.f) burer->m_tele_fly_velocity = fly_velocity;
 }
 
+// Burer only. Shield pacing: cooldown between raises and how long each holds. Negative keeps the loaded
+// value; default byte-identical vanilla. The trigger (lost ~1% health + off cooldown) stays engine-owned.
+void CScriptGameObject::set_burer_shield_params(float cooldown_ms, float duration_ms)
+{
+	CBurer* burer = smart_cast<CBurer*>(&object());
+	if (!burer)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CBurer : cannot access class member set_burer_shield_params!");
+		return;
+	}
+	if (cooldown_ms >= 0.f) burer->m_shield_cooldown = (TTime)cooldown_ms;
+	if (duration_ms >= 0.f) burer->m_shield_time = (TTime)duration_ms;
+}
+
+// Snork only. Arms one roar GSC hardwires off; the roar disarms it; false = vanilla.
+void CScriptGameObject::set_snork_roar_enabled(bool enabled)
+{
+	CSnork* snork = smart_cast<CSnork*>(&object());
+	if (!snork)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CSnork : cannot access class member set_snork_roar_enabled!");
+		return;
+	}
+	snork->set_script_roar_enabled(enabled);
+}
+
+// Snork only. The roar arm: true until a roar uses it; false on a non-snork.
+bool CScriptGameObject::get_snork_roar_enabled()
+{
+	CSnork* snork = smart_cast<CSnork*>(&object());
+	if (!snork) return false;
+	return snork->get_script_roar_enabled();
+}
+
+// Controller only. Fires the psi tube on the caller's premise, but only if the engine's own start conditions
+// pass (can_tube_fire: live enemy, see-duration met, psy-hit ready, min distance). Returns whether it fired.
+// Refusal-checked - never commands a blind fire. There is no force flag to mirror; this is a direct invoke.
+bool CScriptGameObject::try_controller_tube()
+{
+	CController* controller = smart_cast<CController*>(&object());
+	if (!controller)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CController : cannot access class member try_controller_tube!");
+		return false;
+	}
+	if (!controller->can_tube_fire()) return false;
+	controller->tube_fire();
+	return true;
+}
+
+// Controller only. Blocks the controller's own tube fire (shedule_Update); try_controller_tube still fires. false = vanilla.
+void CScriptGameObject::controller_set_veto_tube(bool veto)
+{
+	CController* controller = smart_cast<CController*>(&object());
+	if (!controller)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CController : cannot access class member controller_set_veto_tube!");
+		return;
+	}
+	controller->set_veto_tube(veto);
+}
+
+bool CScriptGameObject::controller_get_veto_tube()
+{
+	CController* controller = smart_cast<CController*>(&object());
+	if (!controller) return false;
+	return controller->get_veto_tube();
+}
+
 void CScriptGameObject::set_controller_tube_params(float damage, float see_duration_ms, float min_delay_ms,
                                                    float min_distance)
 {
@@ -783,30 +934,37 @@ void CScriptGameObject::set_bloodsucker_vis_timing(float min_delay_ms)
 float CScriptGameObject::GetObjectVisibleDistance(const CScriptGameObject* obj)
 {
     if (obj == nullptr)
-    {
-        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CGameObject: [%s] wrong parameters.", object().cNameSect_str());
-    }
-    CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object());
-    if (custom_monster == nullptr)
-    {
-        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CGameObject: [%s] cannot access class member CCustomMonster.", object().cNameSect_str());
-    }
+        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+            "CGameObject: [%s] wrong parameters.", object().cNameSect_str());
+
     float distance = 0.0F;
-    return custom_monster->visual_memory()->object_visible_distance(&obj->object(), distance);
+
+    if (CActor* actor = smart_cast<CActor*>(&object()))
+        return actor->visual_memory()->object_visible_distance(&obj->object(), distance);
+
+    if (CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object()))
+        return custom_monster->visual_memory()->object_visible_distance(&obj->object(), distance);
+
+    ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+        "CGameObject: [%s] cannot access class member CCustomMonster.", object().cNameSect_str());
+    return 0.0F;
 }
 
 float CScriptGameObject::GetObjectLuminocity(const CScriptGameObject* obj)
 {
     if (obj == nullptr)
-    {
-        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CGameObject: [%s] wrong parameters.", object().cNameSect_str());
-    }
-    CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object());
-    if (custom_monster == nullptr)
-    {
-        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CGameObject: [%s] cannot access class member CCustomMonster.", object().cNameSect_str());
-    }
-    return custom_monster->visual_memory()->object_luminocity(&obj->object());
+        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+            "CGameObject: [%s] wrong parameters.", object().cNameSect_str());
+
+    if (CActor* actor = smart_cast<CActor*>(&object()))
+        return actor->visual_memory()->object_luminocity(&obj->object());
+
+    if (CCustomMonster* custom_monster = smart_cast<CCustomMonster*>(&object()))
+        return custom_monster->visual_memory()->object_luminocity(&obj->object());
+
+    ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+        "CGameObject: [%s] cannot access class member CCustomMonster.", object().cNameSect_str());
+    return 0.0F;
 }
 
 CScriptGameObject* CScriptGameObject::GetEnemy() const
@@ -2487,6 +2645,12 @@ bool CScriptGameObject::WeaponInGrenadeMode()
 		return false;
 
 	return wpn->m_bGrenadeMode;
+}
+
+float CScriptGameObject::GetLaunchSpeed()
+{
+    CRocketLauncher* wpn = smart_cast<CRocketLauncher*>(&object());
+    return (wpn) ? wpn->LaunchSpeed() : 0.0f;
 }
 
 void CScriptGameObject::SetBoneVisible(LPCSTR bone_name, bool bVisibility, bool bRecursive, bool bHud)

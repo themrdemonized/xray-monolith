@@ -38,6 +38,7 @@
         firepos - Disables g_firepos / g_firepos_zoom for this weapon if set to false.
         aimpos - Disables g_aimpos / g_aimpos_zoom for this weapon if set to false.
         ai_rpm - Set RPM of weapon for AI (only for SSRS)
+        use_strict_reload_mark - Boolean, default false. Set true to require "reload" for reload complete and "clear_jam" for unjamming.
         motion_mark_reload - Specify motion mark to trigger reload logic, when empty or unspecified uses any motion mark like vanilla code
         modular_attachments - enable modular attachments (https://github.com/themrdemonized/xray-monolith/pull/135)
         modular_scope_group - section which is used to define available scopes (modular attachments)
@@ -110,6 +111,10 @@
         detector_ui_bone - specifying a custom UI bone for Svarog/Veles in the hud sections of detectors
         lh_lead_gun - Device/Detector animations can now use the lead_gun bone if their hud section has lh_lead_gun = true (script animations can also use this config toggle in their section)
 
+    Script hand animations
+        lock_to_camera - 0-1 weight blending of animated arm(s) toward render camera without script/movement layers, 0 default.
+        lock_to_camera_time - Seconds for a full 0-1 ramp of lock_to_camera starting from 0, if none or 0 it is instant. If you want to ramp lock_to_camera in reverse, set lock_to_camera to 1 and then use lua function set_hud_motion_lock (0, time in seconds).
+
     Flashlight definitions
         hud_mode - toggles hud_mode for lighting, may result in different lighting and shadows
 
@@ -130,6 +135,9 @@
 
     Camera sections
         lim_deg - Interpret lim_yaw and lim_pitch limits in degrees instead of radians, default false.
+
+    A-Life ([alife] section)
+        scheduled_time_limit - Max time in microseconds one scheduled update spends updating objects, 0 default (off). At least one object is updated, then it stops at the limit or at objects_per_update and continues next update. When set, the interval between scheduled updates is schedule_min ms (30 ms engine minimum).
 
     PDA level-map sections (game.ltx)
         label - Translated string ID for a label centered on this level's global-map rectangle.

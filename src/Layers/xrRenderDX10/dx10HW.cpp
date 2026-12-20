@@ -542,13 +542,13 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 #ifdef DEBUG
 	//createDeviceFlags |= D3Dxx_CREATE_DEVICE_DEBUG;
 #endif
-    HRESULT R;
+    HRESULT R = S_OK; // DX11: every creation failure is already R_CHK'd
     // Create the device
     //	DX10 don't need it?
 	//u32 GPU		= selectGPU();
 #ifdef USE_DX11
     D3D_FEATURE_LEVEL pFeatureLevels[] = {
-        // D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_1,
         D3D_FEATURE_LEVEL_11_0,
         // D3D_FEATURE_LEVEL_10_1,
         // D3D_FEATURE_LEVEL_10_0,
@@ -570,7 +570,7 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
         nullptr,
         create_device_flags,
         pFeatureLevels,
-        1,
+        ARRAYSIZE(pFeatureLevels),
         D3D11_SDK_VERSION,
         &device,
         &FeatureLevel,

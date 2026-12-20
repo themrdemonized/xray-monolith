@@ -760,6 +760,11 @@ static class cl_near_far_plane : public R_constant_setup
 } binder_near_far_plane;
 
 // Screen Space Shaders Stuff
+extern Fvector4 ps_ssfx_flowmap_setup;
+extern Fvector4 ps_ssfx_ice;
+extern Fvector4 ps_ssfx_ice_color_close;
+extern Fvector3 ps_ssfx_ice_color_far;
+
 extern Fvector4 ps_ssfx_floravariation;
 extern Fvector4 ps_ssfx_fog;
 extern Fvector4 ps_ssfx_motionblur;
@@ -1168,30 +1173,44 @@ static class ssfx_pom : public R_constant_setup
 
 static class ssfx_jitter : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
-	{
-		float JitterX = 0;
-		float JitterY = 0;
+    virtual void setup(R_constant* C)
+    {
+        Fvector2 Jitter = { 0,0 }, Jitter_Prev = { 0,0 };
 
 #if defined(USE_DX11)
-		if (ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa)
-		{
-			static Fvector2 TAA_Offset[4] = 
-			{
-				{  0.0f, -1.0f },
-				{ -1.0f,  0.0f },
-				{  1.0f,  0.0f },
-				{  0.0f,  1.0f }
-			};
+        if (ps_ssfx_upscaler > 0)
+        {
+            Jitter.x = (Device.HaltonJittering[Device.dwFrame % 72].x * 2) / Device.Real_Width;
+            Jitter.y = (Device.HaltonJittering[Device.dwFrame % 72].y * 2) / Device.Real_Height;
 
-			JitterX = TAA_Offset[ Device.dwFrame % 4 ].x / Device.dwWidth;
-			JitterY = TAA_Offset[ Device.dwFrame % 4 ].y / Device.dwHeight;
-		}
+            Jitter_Prev.x = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].x * 2) / Device.Real_Width;
+            Jitter_Prev.y = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].y * 2) / Device.Real_Height;
+        }
+        else
+        {
+            if ((ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa))
+            {
+                static Fvector2 TAA_Offset[4] =
+                {
+                    {  0.0f, -1.0f },
+                    { -1.0f,  0.0f },
+                    {  1.0f,  0.0f },
+                    {  0.0f,  1.0f }
+                };
+
+                Jitter.x = (TAA_Offset[Device.dwFrame % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
+                Jitter.y = (TAA_Offset[Device.dwFrame % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
+
+                Jitter_Prev.x = (TAA_Offset[(Device.dwFrame - 1) % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
+                Jitter_Prev.y = (TAA_Offset[(Device.dwFrame - 1) % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
+            }
+        }
+
 #endif
 
-		RCache.set_c(C, JitterX * ps_ssfx_taa.y, JitterY * ps_ssfx_taa.y, ps_ssfx_taa.x, ps_ssfx_taa.w);
+        RCache.set_c(C, Jitter.x, Jitter.y, Jitter_Prev.x, Jitter_Prev.y);
 
-	}
+    }
 }    ssfx_jitter;
 
 static class ssfx_fTimeDelta : public R_constant_setup
@@ -1225,6 +1244,65 @@ static class ssfx_floravariation : public R_constant_setup
 		RCache.set_c(C, ps_ssfx_floravariation);
 	}
 }    ssfx_floravariation;
+
+static class ssfx_smap_res : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+#if defined(USE_DX11)
+        RCache.set_c(C, RImplementation.o.smapsize, 0, 0, 0);
+#endif
+    }
+}    ssfx_smap_res;
+
+static class ssfx_ice : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+        RCache.set_c(C, ps_ssfx_ice);
+    }
+}    ssfx_ice;
+
+static class ssfx_ice_color_close : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+        RCache.set_c(C, ps_ssfx_ice_color_close );
+    }
+}    ssfx_ice_color_close;
+
+static class ssfx_ice_color_far : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+        RCache.set_c(C, ps_ssfx_ice_color_far.x, ps_ssfx_ice_color_far.y, ps_ssfx_ice_color_far.z, 1);
+    }
+}    ssfx_ice_color_far;
+
+static class ssfx_flowmap_setup : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+        RCache.set_c(C, ps_ssfx_flowmap_setup);
+    }
+}    ssfx_flowmap_setup;
+
+static class cl_screen_res_real : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+        RCache.set_c(C, (float)RDEVICE.Real_Width, (float)RDEVICE.Real_Height, 1.0f / (float)RDEVICE.Real_Width,
+            1.0f / (float)RDEVICE.Real_Height);
+    }
+}    binder_screen_res_real;
+
+static class ssfx_upscaling_setup : public R_constant_setup
+{
+    virtual void setup(R_constant* C)
+    {
+        RCache.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0); // 0 NO - 1 FSR - 2 DLSS
+    }
+}    binder_ssfx_upscaling_setup;
 
 /* --- HDR10 parameters --- */
 extern float ps_r4_hdr10_whitepoint_nits;
@@ -1459,6 +1537,24 @@ static bool bus_fits_vector(R_constant* C)
 	return true;
 }
 
+#if defined(USE_DX10) || defined(USE_DX11)
+void bus_alias(LPSTR out, u32 size, LPCSTR id, bool buffer, bool uint_rows);
+
+// a slot past its stage's texture count would write past the backend's per-stage arrays
+bool bus_slot_fits(u32 slot)
+{
+	if (slot < CTexture::rstVertex)
+		return slot < CBackend::mtMaxPixelShaderTextures;
+	if (slot < CTexture::rstGeometry)
+		return slot - CTexture::rstVertex < CBackend::mtMaxVertexShaderTextures;
+#ifdef USE_DX11
+	if (slot >= CTexture::rstCompute)
+		return slot - CTexture::rstCompute < CBackend::mtMaxComputeShaderTextures;
+#endif
+	return (slot - CTexture::rstGeometry) % 256 < CBackend::mtMaxGeometryShaderTextures;
+}
+#endif
+
 // Standart constant-binding
 void CBlender_Compile::SetMapping()
 {
@@ -1553,7 +1649,16 @@ void CBlender_Compile::SetMapping()
 	// PDA
 	r_Constant("pda_params", &binder_pda_params);
 
-	// Screen Space Shaders	
+	// Screen Space Shaders
+    r_Constant("ssfx_upscaling_setup", &binder_ssfx_upscaling_setup);
+    r_Constant("screen_res_real", &binder_screen_res_real);
+
+    r_Constant("ssfx_flowmap_setup", &ssfx_flowmap_setup);
+    r_Constant("ssfx_ice", &ssfx_ice);
+    r_Constant("ssfx_ice_color_close", &ssfx_ice_color_close);
+    r_Constant("ssfx_ice_color_far", &ssfx_ice_color_far);
+    r_Constant("m_SMAP_res", &ssfx_smap_res);
+
 	r_Constant("ssfx_floravariation", &ssfx_floravariation);
 	r_Constant("ssfx_fog", &ssfx_fog);
 	r_Constant("ssfx_timedelta", &ssfx_fTimeDelta);
@@ -1640,6 +1745,48 @@ void CBlender_Compile::SetMapping()
 		R_constant* C = &*ctable.table[it];
 		LPCSTR cname = C->name.c_str();
 		if (!cname || 0 != strncmp(cname, "bus_", 4))
+			continue;
+
+#if defined(USE_DX10) || defined(USE_DX11)
+		// a bus_ resource binds its lane's buffer or texture unless the .s binds that slot
+		if (C->type == RC_dx10texture)
+		{
+			const u32 slot = C->samp.index;
+			if (!bus_slot_fits(slot))
+			{
+				ShaderBus::refuse(cname, "is bound past the texture slots its shader stage has");
+				continue;
+			}
+
+			bool taken = false;
+			for (u32 i = 0; i < passTextures.size() && !taken; ++i)
+				taken = passTextures[i].first == slot;
+			if (taken)
+				continue;
+
+			string256 alias;
+			if (C->dimension == D3D_SRV_DIMENSION_BUFFER)
+			{
+				const bool uint_rows = C->return_type == D3D_RETURN_TYPE_UINT;
+				if (!uint_rows && C->return_type != D3D_RETURN_TYPE_FLOAT)
+				{
+					ShaderBus::refuse(cname, "is a buffer of a type other than float4 or uint4");
+					continue;
+				}
+				if (!ShaderBus::declare(cname, 1, uint_rows ? ShaderBus::kind_uint : ShaderBus::kind_float))
+					continue;
+				bus_alias(alias, sizeof(alias), cname + 4, true, uint_rows);
+			}
+			else
+				xr_sprintf(alias, "$user$%s", cname);
+
+			passTextures.push_back(mk_pair(slot, ref_texture(DEV->_CreateTexture(alias))));
+			continue;
+		}
+#endif
+
+		// a constant no stage reads declares no lane
+		if (!C->used)
 			continue;
 
 		if (C->type != RC_float && C->type != RC_uint)
