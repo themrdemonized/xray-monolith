@@ -341,6 +341,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("clear_animations", SAFE_WRAP(&CScriptGameObject::clear_animations))
 		.def("animation_count", SAFE_WRAP(&CScriptGameObject::animation_count))
 		.def("animation_slot", SAFE_WRAP(&CScriptGameObject::animation_slot))
+		.def("get_motion_length", SAFE_WRAP(&CScriptGameObject::get_motion_length))
 
 		.def("ignore_monster_threshold", SAFE_WRAP(&CScriptGameObject::set_ignore_monster_threshold))
 		.def("restore_ignore_monster_threshold", SAFE_WRAP(&CScriptGameObject::restore_ignore_monster_threshold))

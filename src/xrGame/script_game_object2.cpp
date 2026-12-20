@@ -183,6 +183,26 @@ void CScriptGameObject::play_cycle(LPCSTR anim)
 	play_cycle(anim, true);
 }
 
+u32 CScriptGameObject::get_motion_length(LPCSTR name) const
+{
+	IKinematicsAnimated* animated = smart_cast<IKinematicsAnimated*>(object().Visual());
+	if (!animated)
+		return 0;
+
+	// ID_Cycle_Safe returns an invalid id for a motion the model lacks, and LL_GetMotionDef only VERIFYs it
+	MotionID motion = animated->ID_Cycle_Safe(name);
+	if (!motion.valid())
+		return 0;
+
+	CMotionDef* def = animated->LL_GetMotionDef(motion);
+	if (!def || !def->StopAtEnd() || def->Speed() <= 0.f)
+		return 0;
+
+	// iFloor misreads a value of 2^31 or more; 2147483520 is the largest float below it
+	const float length_ms = _min(1000.f * animated->LL_GetRootMotion(motion)->GetLength() / def->Speed(), 2147483520.f);
+	return iFloor(0.5f + length_ms);
+}
+
 void CScriptGameObject::Hit(CScriptHit* tpLuaHit)
 {
 	CScriptHit& tLuaHit = *tpLuaHit;
