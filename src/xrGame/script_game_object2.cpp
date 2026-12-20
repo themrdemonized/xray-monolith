@@ -198,7 +198,9 @@ u32 CScriptGameObject::get_motion_length(LPCSTR name) const
 	if (!def || !def->StopAtEnd() || def->Speed() <= 0.f)
 		return 0;
 
-	return iFloor(0.5f + 1000.f * animated->LL_GetRootMotion(motion)->GetLength() / def->Speed());
+	// iFloor misreads a value of 2^31 or more; 2147483520 is the largest float below it
+	const float length_ms = _min(1000.f * animated->LL_GetRootMotion(motion)->GetLength() / def->Speed(), 2147483520.f);
+	return iFloor(0.5f + length_ms);
 }
 
 void CScriptGameObject::Hit(CScriptHit* tpLuaHit)
