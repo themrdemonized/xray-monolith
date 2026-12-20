@@ -180,7 +180,7 @@ void CCar::HandlingResetState()
 	// The parking latch is set explicitly by the driver or restored by Lua.
 	S.hand_latched = false;
 	S.flood_timer = 0.f;
-	S.water_area = S.flood_exposure = 0.f;
+	S.water_area = S.water_body = S.flood_exposure = 0.f;
 	S.hand_tap = 0;
 	S.hold_brake = false;
 	S.park_hold = false;
@@ -1637,7 +1637,7 @@ bool CCar::SetHandlingParam(LPCSTR name, float value)
 		"steer_env_g", "steer_env_slip", "park_hold_speed", "flip_speed", "spawn_lift", "bump_ramp", "inertia_cap",
 		"slip_rpm", "tc_stall_rpm", "tc_multiply", "auto_up_reserve", "hill_shift", "handbrake_rise", "diff_recovery", "calm_hill", "brake_calm", "brake_build", "brake_bite",
 		"stall_time", "idle_hold", "clutch_assist", "temp_warmup", "contact_max_vel",
-		"water_drag", "water_clearance", "flood_delay", "rear_intake", "step_height", "body_friction", "wheel_climb", "roll_front", "steer_slip", "steer_slip_rate", "run_over_mass", "ram_mass", "ram_damage", "ram_player_damage", "shock_recharge",
+		"water_drag", "water_clearance", "flood_body", "flood_delay", "rear_intake", "step_height", "body_friction", "wheel_climb", "roll_front", "steer_slip", "steer_slip_rate", "run_over_mass", "ram_mass", "ram_damage", "ram_player_damage", "shock_recharge",
 		"anomaly_fire_damage",
 		"anomaly_push_damage", "see_through", "dodge", "dodge_see", "dodge_hear", "dodge_time",
 		"temp_thermostat", "temp_derate", "temp_damage", "temp_seize", "temp_restart", "debug_trace",
@@ -4187,7 +4187,7 @@ void CCar::HandlingWater(float dt)
 	SHandlingState& S = m_vho.s;
 	if (!S.chassis || !m_pPhysicsShell || (P.water_drag <= 0.f && P.wade_depth <= 0.f))
 	{
-		S.water_area = S.water_depth = S.water_check = S.flood_exposure = S.flood_timer = 0.f;
+		S.water_area = S.water_body = S.water_depth = S.water_check = S.flood_exposure = S.flood_timer = 0.f;
 		return;
 	}
 	S.water_check -= dt;
@@ -4196,7 +4196,7 @@ void CCar::HandlingWater(float dt)
 		S.water_check = S.ground_speed > 1.f ? .075f : .25f;
 		if (!Owner() && !b_engine_on && !m_pPhysicsShell->isEnabled() && S.flood_timer <= 0.f)
 		{
-			S.water_area = S.water_depth = S.flood_exposure = 0.f;
+			S.water_area = S.water_body = S.water_depth = S.flood_exposure = 0.f;
 			return;
 		}
 		float tyres = 0.f, body = 0.f, intake = 0.f;
@@ -4227,6 +4227,8 @@ void CCar::HandlingWater(float dt)
 			if (engineEnd) intake += depth;
 		}
 		S.water_depth = intakeCount ? intake / float(intakeCount) : 0.f;
+		// Average floor-to-roof immersion over the whole footprint, including dry wheel stations.
+		S.water_body = count ? body / (height * float(count)) : 0.f;
 		// The two tyre tracks displace roughly a quarter of the width below the sill.
 		S.water_area = count ? HandlingTrack() * (0.25f * tyres + body) / float(count) : 0.f;
 	}
@@ -4235,10 +4237,11 @@ void CCar::HandlingWater(float dt)
 		S.flood_timer = S.flood_exposure = 0.f;
 		return;
 	}
-	const float excess = S.water_depth - P.wade_depth;
-	if (excess > 0.f)
+	const float threshold = clampr(P.flood_body, 0.5f, 1.f);
+	if (S.water_body + EPS_S >= threshold && S.water_depth > P.wade_depth)
 	{
-		S.flood_exposure = _min(P.flood_delay, S.flood_exposure + dt * clampr(excess / _max(.5f * P.wade_depth, .05f), 0.f, 3.f));
+		const float rate = 1.f + 2.f * _max(0.f, S.water_body - threshold);
+		S.flood_exposure = _min(P.flood_delay, S.flood_exposure + dt * rate);
 		if (S.flood_exposure >= P.flood_delay)
 		{
 			S.flood_timer = _max(P.flood_time, dt);

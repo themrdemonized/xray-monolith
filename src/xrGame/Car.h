@@ -77,7 +77,7 @@ namespace vehicle_anomaly { struct SRule; }
 	X(dodge, 0.f) X(dodge_see, 35.f) X(dodge_hear, 18.f) X(dodge_time, 1.f) \
 	X(disable_health, 0.05f) X(min_health, 0.01f) X(damage_scale, 0.8f) X(collision_damage_scale, 0.7f) \
 	X(explosion_damage_scale, 1.f) X(explosive_only_death, 1.f) X(low_health_start, 0.3f) X(low_health_power, 0.6f) \
-	X(water_drag, 0.f) X(water_clearance, 0.2f) X(flood_delay, 0.8f) X(rear_intake, 0.f) X(step_height, 0.f) \
+	X(water_drag, 0.f) X(water_clearance, 0.2f) X(flood_body, 0.5f) X(flood_delay, 0.8f) X(rear_intake, 0.f) X(step_height, 0.f) \
 	X(wade_depth, 0.5f) X(flood_time, 20.f) X(crank_time, 0.8f) X(start_fail, 0.5f) X(fuel_scale, 1.f) X(fuel_per_kwh, 0.42f) X(fuel_idle, 0.f) \
 	X(overheat, 0.f) X(heat_scale, 1.f) X(cool_scale, 1.f) \
 	X(stall_health, 0.4f) X(stall_chance, 0.05f) X(crash_stall_speed, 8.f) \
@@ -951,7 +951,7 @@ private:
 		float wheel_dist; // metres the driven wheels have rolled, either way (the odometer script reads it)
 		float flood_timer; // engine flooded by deep water: will not start until it dries out
 		float water_depth, water_check; // depth at the intake axle and time to next sample
-		float water_area, flood_exposure; // submerged frontal area (m^2) and accumulated intake exposure (s)
+		float water_area, water_body, flood_exposure; // submerged frontal area (m^2), mean body fraction and exposure (s)
 		float torque_drop, torque_shape, torque_tail;
 		float flip_timer; // rolling a flipped car back onto its wheels
 		float flip_sign; // which way about its long axis: away from whoever pushes (0 = not chosen yet)
