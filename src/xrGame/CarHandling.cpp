@@ -23,7 +23,6 @@
 #include "script_engine.h"
 #include "script_game_object.h"
 #include "UIGameCustom.h"
-#include "HUDManager.h"
 #include <ctime>
 
 // Vehicle Handling Overhaul. Replaces the stock velocity-motor drive with an engine -> auto clutch -> gearbox ->
@@ -130,7 +129,7 @@ LPCSTR vho_engine_stage()
 			FileTimeToSystemTime(&file.ftLastWriteTime, &stamp);
 			size = (u64(file.nFileSizeHigh) << 32) | file.nFileSizeLow;
 		}
-		Msg("[VHO] engine_stage=S17 wheel_mass_api=yes suspension_travel_api=yes manual_parking=yes hand_push=yes water_drag=yes low_steps=yes; exe %s, %llu bytes, written "
+		Msg("[VHO] engine_stage=S17 wheel_mass_api=yes suspension_travel_api=yes manual_parking=yes water_drag=yes low_steps=yes; exe %s, %llu bytes, written "
 			"%04u-%02u-%02u %02u:%02u:%02u UTC; CarHandling.cpp compiled %s %s",
 			exe, size, stamp.wYear, stamp.wMonth, stamp.wDay, stamp.wHour, stamp.wMinute, stamp.wSecond, __DATE__, __TIME__);
 		return true;
@@ -180,7 +179,7 @@ void CCar::HandlingResetState()
 	S.script_steer_on = S.locked = S.overrev = S.last_hit_explosive = S.declutched = false;
 	// The parking latch is set explicitly by the driver or restored by Lua.
 	S.hand_latched = false;
-	S.push_time = S.push_force = S.flood_timer = 0.f;
+	S.flood_timer = 0.f;
 	S.water_area = S.flood_exposure = 0.f;
 	S.hand_tap = 0;
 	S.hold_brake = false;
@@ -1911,23 +1910,6 @@ void CCar::HandlingPhTune(float step)
 		}
 	}
 
-	auto& push = m_vho.s;
-	if (push.push_time > 0.f)
-	{
-		push.push_time -= step;
-		if (!Owner() && push.neutral && !push.hand_latched && !push.hold_brake && push.ground_wheels)
-		{
-			Fvector dir = HandlingDir(push.ax_fwd);
-			dir.y = 0.f;
-			dir.normalize_safe();
-			dir.mul(push.front_sign * (push.push_force > 0.f ? 1.f : -1.f));
-			Fvector vel;
-			m_pPhysicsShell->get_LinearVel(vel);
-			const float effort = _abs(push.push_force) * push.mass_k * clampr(1.5f - vel.dotproduct(dir), 0.f, 1.f);
-			m_pPhysicsShell->applyForce(dir, effort);
-			push.dbg_ext_force.mad(dir, effort);
-		}
-	}
 	HandlingSuspension(step);
 	// tyre_load_sens: what each tyre carries now, for HandlingContact. Smoothed over about 0.05 s, so a bump does not flicker the grip
 	if (P.tyre_load_sens > 0.f || P.tyre_knee > 0.f)
@@ -2568,30 +2550,6 @@ bool CCar::IsFlipped()
 	m_pPhysicsShell->get_LinearVel(v);
 	// on its side (the car's right axis points up or down) or upside down; a nose-down car in a ditch is not
 	return (_abs(HandlingDir(S.ax_right).y) > 0.75f || HandlingDir(S.ax_up).y < -0.2f) && v.magnitude() < 2.f;
-}
-
-// The Use-key handler renews this request only while the player aims at a bumper.
-bool CCar::PushByHand(float force)
-{
-	auto& s = m_vho.s;
-	s.push_time = 0.f;
-	CActor* actor = Actor();
-	if (!HandlingActive() || !actor || actor->Holder() || !actor->g_Alive() || Owner() ||
-	    !m_pPhysicsShell || !s.chassis || !s.neutral || force <= 0.f || !_valid(force)) return false;
-	const auto& hit = HUD().GetRQ();
-	if (hit.O != this || hit.range > 2.1f || s.hand_latched || s.hold_brake || s.flip_timer > 0.f ||
-	    HandlingDir(s.ax_up).y < 0.65f) return false;
-	Fmatrix inv;
-	Fvector pos;
-	inv.invert(XFORM());
-	inv.transform_tiny(pos, actor->Position());
-	const float end = (pos.z - s.axle_mid_z) * s.front_sign;
-	if ((end < s.front_u && end > s.rear_u) || _abs(pos.x - s.axle_mid_x) > _max(0.55f * s.track, 0.5f))
-		return false;
-	s.push_force = end > 0.f ? -force : force;
-	s.push_time = 0.10f;
-	m_pPhysicsShell->Enable();
-	return true;
 }
 
 bool CCar::RecoverFlip()

@@ -952,7 +952,6 @@ private:
 		float flood_timer; // engine flooded by deep water: will not start until it dries out
 		float water_depth, water_check; // depth at the intake axle and time to next sample
 		float water_area, flood_exposure; // submerged frontal area (m^2) and accumulated intake exposure (s)
-		float push_time, push_force;
 		float torque_drop, torque_shape, torque_tail;
 		float flip_timer; // rolling a flipped car back onto its wheels
 		float flip_sign; // which way about its long axis: away from whoever pushes (0 = not chosen yet)
@@ -1200,7 +1199,6 @@ public:
 	bool IsDiffLocked() { return m_vho.s.diff_locked; }
 	float GetGroundSpeed() const { return m_vho.s.ground_speed; }
 	void SetHandBrakeLatched(bool on) { if (m_vho.enabled) m_vho.s.hand_latched = on; }
-	bool PushByHand(float force);
 	void EditorLook(int dx, int dy) { if (HandlingActive() && OwnerActor()) OnMouseMove(dx, dy); }
 	bool IsHandBrakeLatched() { return m_vho.s.hand_latched; }
 	void SetClutchPedal(bool held) { m_vho.s.clutch_held = held; } // clutch pedal mode (clutch_pedal): key down
