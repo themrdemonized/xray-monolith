@@ -8,7 +8,12 @@ extern int ps_r2_shadow_omnipart_vischeck;
 bool check_grass_shadow(light* L, CFrustum VB)
 {
 	// Grass shadows are allowed?
-	if (ps_ssfx_grass_shadows.x < 1 || !psDeviceFlags2.test(rsGrassShadow) ||
+	// R2 uses x for sun cascades; local grass shadows have a separate toggle.
+#if RENDER!=R_R2
+	if (ps_ssfx_grass_shadows.x < 1)
+		return false;
+#endif
+	if (!psDeviceFlags2.test(rsGrassShadow) ||
 		!ps_r2_ls_flags.test(R2FLAG_LIGHTS_DETAILS))
 		return false;
 
@@ -172,7 +177,12 @@ void CRender::render_lights(light_Package& LP)
 
 					bool bDeffered_Shadows = L->GMLight.RGraph.mapStaticPasses[0][0].size() || L->GMLight.RGraph.mapDynamicPasses[0][0].size();
 					bool bForward_Shadows = L->GMLight.RGraph.mapStaticPasses[1][0].size() || L->GMLight.RGraph.mapDynamicPasses[1][0].size() || L->GMLight.RGraph.mapStaticSorted.Sorted.size() || L->GMLight.RGraph.mapDynamicSorted.Sorted.size();
+					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) && L->flags.bShadow && !decorative_light;
+#if RENDER==R_R2
+					if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+#else
 					if (bDeffered_Shadows || bForward_Shadows)
+#endif
 					{
 						L_spot_s.push_back(L);
 						Target->phase_smap_spot(L);
@@ -181,7 +191,7 @@ void CRender::render_lights(light_Package& LP)
 						RCache.set_xform_project(L->X.S.project);
 						L->GMLight.r_dsgraph_render_static(0, false);
 						L->GMLight.r_dsgraph_render_dynamic(0, true);
-						if (Details && Details->dtSlots && check_grass_shadow(L, ViewBase) && L->flags.bShadow && !decorative_light)
+						if (bGrassShadows)
 						{
 							Details->fade_distance = -1; // Use light position to calc "fade"
 							Details->light_position.set(L->position);
