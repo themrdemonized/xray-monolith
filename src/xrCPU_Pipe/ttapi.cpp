@@ -120,8 +120,11 @@ DWORD ttapi_Init(_processor_info* ID)
 	if (ttapi_initialized)
 		return ttapi_workers_count;
 
-	// 1. Use standard library to detect cores (More reliable than legacy cpuid structs)
-	ttapi_workers_count = std::thread::hardware_concurrency();
+	// 1. Match the process's allowed logical processors after startup affinity.
+	// hardware_concurrency() can still include excluded E-cores/CCDs.
+	ttapi_workers_count = CPU::GetProcessThreadCount();
+	if (ttapi_workers_count == 0)
+		ttapi_workers_count = std::thread::hardware_concurrency();
 
 	// Fallback if detection fails
 	if (ttapi_workers_count == 0) ttapi_workers_count = 4;
@@ -155,8 +158,7 @@ DWORD ttapi_Init(_processor_info* ID)
 	// Clear params
 	memset(ttapi_worker_params, 0, sizeof(TTAPI_WORKER_PARAMS) * ttapi_workers_count);
 
-	// 5. Create Threads WITHOUT Affinity Masking
-	// let the Windows Scheduler decide where to put threads.
+	// 5. Workers inherit process affinity; Windows chooses within that mask.
 	char szThreadName[64];
 	DWORD dwThreadId = 0;
 

@@ -106,3 +106,89 @@ void CPU::LogTopology(const _processor_info& processor)
 	if (std::strncmp(processor.v_name, "AuthenticAMD", 12) == 0 && topology.asymmetric_l3)
 		Msg("* CPU AMD asymmetric L3 detected; cache sizes alone do not confirm 3D V-Cache");
 }
+
+unsigned CPU::GetProcessThreadCount()
+{
+	// A process mask cannot describe an application spanning several groups.
+	if (GetActiveProcessorGroupCount() != 1)
+		return 0;
+	DWORD_PTR processMask = 0, systemMask = 0;
+	if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
+		return 0;
+	return Detail::CountProcessors(processMask & systemMask);
+}
+
+void CPU::ApplyAffinity(_processor_info& processor, bool disabled)
+{
+	if (disabled)
+	{
+		Msg("* CPU affinity: automatic selection disabled by -no_cpu_affinity");
+		return;
+	}
+	// CPU Sets express a soft preference; use a process mask to exclude the
+	// unwanted cores from existing and future threads. Do not truncate a
+	// multi-group configuration to one group's mask.
+	const WORD activeGroups = GetActiveProcessorGroupCount();
+	if (activeGroups != 1)
+	{
+		Msg("* CPU affinity: unchanged (automatic hard affinity requires one processor group; Windows reports %u)",
+			static_cast<unsigned>(activeGroups));
+		return;
+	}
+	DWORD_PTR processMask = 0, systemMask = 0;
+	if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
+	{
+		Msg("* CPU affinity: unchanged (cannot query process mask, Windows error %lu)", GetLastError());
+		return;
+	}
+	const KAFFINITY allowedMask = processMask & systemMask;
+	if (allowedMask == 0)
+	{
+		Msg("* CPU affinity: unchanged (no usable process mask reported by Windows)");
+		return;
+	}
+	processor.affinity_mask = allowedMask;
+	const auto plan = Detail::SelectAffinity(TopologySnapshot(), processor, 0, allowedMask);
+	if (!plan.HasPreference())
+	{
+		const char* reason = "no core exclusions needed";
+		switch (plan.selection)
+		{
+		case Detail::AffinitySelection::TopologyUnavailable:
+			reason = "processor topology unavailable or does not cover the allowed mask";
+			break;
+		case Detail::AffinitySelection::MultipleGroups:
+			reason = "multiple processor groups are not supported for automatic hard affinity";
+			break;
+		case Detail::AffinitySelection::IntelClassesUnknown:
+			reason = "Intel P/E classes unknown";
+			break;
+		case Detail::AffinitySelection::CacheTopologyIncomplete:
+			reason = "X3D cache topology unavailable or incomplete";
+			break;
+		case Detail::AffinitySelection::NoAllowedPreferredProcessors:
+			reason = "existing process restrictions permit no preferred cores";
+			break;
+		default:
+			break;
+		}
+		Msg("* CPU affinity: unchanged (%s), mask 0x%016llX (%u logical processors)", reason,
+			static_cast<unsigned long long>(allowedMask), Detail::CountProcessors(allowedMask));
+		return;
+	}
+
+	const char* policy = plan.selection == Detail::AffinitySelection::IntelPerformance ?
+		"Intel P-cores (Windows efficiency classes)" : "AMD X3D larger-L3 cores";
+	const DWORD error = Detail::ApplyAffinityPlan(plan, allowedMask,
+		[](KAFFINITY mask) { return SetProcessAffinityMask(GetCurrentProcess(), mask); });
+	if (error != ERROR_SUCCESS)
+	{
+		Msg("* CPU affinity: unchanged (cannot apply %s, Windows error %lu)", policy, error);
+		return;
+	}
+	processor.affinity_mask = plan.mask;
+	Msg("* CPU affinity: %s%s, mask 0x%016llX -> 0x%016llX (%u of %u logical processors)",
+		policy, plan.mask == allowedMask ? " already selected" : " selected",
+		static_cast<unsigned long long>(allowedMask), static_cast<unsigned long long>(plan.mask),
+		Detail::CountProcessors(plan.mask), Detail::CountProcessors(allowedMask));
+}

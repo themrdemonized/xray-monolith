@@ -52,10 +52,7 @@ struct _processor_info
 	unsigned int n_cores; // number of available physical cores
 	unsigned int n_threads; // number of available logical threads
 
-	unsigned int affinity_mask; // recommended affinity mask
-	// all processors available to process
-	// except 2nd (and upper) logical threads
-	// of the same physical core
+	unsigned long long affinity_mask; // current process mask (single-group view)
 
 	_processor_topology_info topology;
 };
@@ -66,6 +63,8 @@ namespace CPU
 {
 	void DetectTopology(_processor_info& processor);
 	void LogTopology(const _processor_info& processor);
+	void ApplyAffinity(_processor_info& processor, bool disabled = false);
+	unsigned GetProcessThreadCount(); // zero if a single-group mask is unavailable
 }
 
 #endif
