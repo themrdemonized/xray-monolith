@@ -14,6 +14,7 @@
 #include "Level_network_map_sync.h"
 #include "secure_messaging.h"
 #include "traffic_optimization.h"
+#include <atomic>
 
 class CHUDManager;
 class CParticlesObject;
@@ -263,13 +264,20 @@ public:
     spawn_events_data_map* spawn_events_data = nullptr;
 	prefetch_event_queue* prefetch_events = nullptr;
 	models_set* prefetched_models = nullptr;
+	// HUD model names (lowercase, no extension) waiting for the prefetch thread; never re-enter spawn_events. Guarded by prefetch_lock.
+	xr_vector<xr_string>* hud_prefetch_models = nullptr;
 	xrSRWLock prefetch_lock;
+	// Queue the HUD visual of an item section (`hud` -> `item_visual`) for the prefetch thread. Main thread only.
+	void PrefetchHudVisual(LPCSTR item_section);
+	// The actor's inventory loaded with the level is queued once, on the first frame after boot completes
+	// (PrefetchHudVisual ignores spawns while the level loads).
+	bool hud_prefetch_inventory_done = false;
     bool PostponedSpawn(u16 id);
 	void ProcessSpawnEvents();
 	static void ProcessPrefetchEvents(void* args);
 	void SortSpawnEventsQueue();
 private:
-	bool closeSignal = false;
+	std::atomic<bool> closeSignal{ false };
 	int GetSpawnEventPriority(const NET_Event& e) const;
 	bool PostponedSpawnFind(u16 id, const NET_Event& E) const;
 	bool PostponedSpawnFind(u16 id, NET_Packet& P) const;

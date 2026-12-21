@@ -45,7 +45,7 @@ void dxRender_Visual::Load(const char* N, IReader* data, u32)
 	dbg_name = N;
 	dbg_id = 1;
 	skinning = Engine.External.GetSkinningMode();
-	hud = ::Render->hud_loading;
+	hud = IRender_interface::HudLoadingGet();
 
 	// header
 	VERIFY(data);
@@ -148,11 +148,9 @@ void dxRender_Visual::SetShaderTexture(LPCSTR s_shader, LPCSTR s_texture)
 	}
 
 	Engine.External.SetSkinningMode(skinning);
-    	bool prev_hud = ::Render->hud_loading;
-    	::Render->hud_loading = hud;
-    	if (shader) DEV->PinShader(shader);
-    	shader.create(*dbg_shader, *dbg_texture);
-    	::Render->hud_loading = prev_hud;
+	const IRender_interface::HudLoadingScope hud_scope(hud);
+	if (shader) DEV->PinShader(shader);
+	shader.create(*dbg_shader, *dbg_texture);
 }
 
 void dxRender_Visual::ResetShaderTexture()

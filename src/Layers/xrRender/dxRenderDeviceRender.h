@@ -82,6 +82,7 @@ public:
 	virtual void SetCacheXform_prev(Fmatrix& mView, Fmatrix& mProject);
 	virtual void OnAssetsChanged();
 	virtual bool SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd, u32 g_screenmode, u32& vidModeW, u32& vidModeH);
+	virtual void BindDebugSelectionShader();
 
 public:
 	CResourceManager* Resources;

@@ -557,7 +557,7 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 #if defined(USE_VK)
 		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #else
-		C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #endif
 			C.L_textures[0], C.detail_texture, C.detail_scaler);
 
@@ -574,7 +574,7 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 #if defined(USE_VK)
 			C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #else
-			C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+			C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #endif
 				C.L_textures[0], C.detail_texture, C.detail_scaler);
 			S.E[0] = C._lua_Compile(s_shader, "normal");
@@ -600,7 +600,7 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 #if defined(USE_VK)
 		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #else
-		C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #endif
 			C.L_textures[0], C.detail_texture, C.detail_scaler);
 		S.E[1] = C._lua_Compile(s_shader, "normal");
@@ -612,7 +612,7 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 #if defined(USE_VK)
 		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #else
-		C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 #endif
 			C.L_textures[0], C.detail_texture, C.detail_scaler);
 		S.E[1] = C._lua_Compile(s_shader, "normal_lod");
@@ -659,7 +659,7 @@ ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 #if defined(USE_VK)
 	lua_State* LSVM = DEV->LSVM;
 #else
-	lua_State* LSVM = dxRenderDeviceRender::Instance().Resources->LSVM;
+	lua_State* LSVM = DEV->LSVM;
 #endif
 	object shader = get_globals(LSVM)[namesp];
 	functor<void> element = object_cast<functor<void>>(shader[name]);
@@ -670,7 +670,7 @@ ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 #if defined(USE_VK)
 	ShaderElement* _r = DEV->_CreateElement(E);
 #else
-	ShaderElement* _r = dxRenderDeviceRender::Instance().Resources->_CreateElement(E);
+	ShaderElement* _r = DEV->_CreateElement(E);
 #endif
 	return _r;
 }

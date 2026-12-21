@@ -41,10 +41,6 @@
 
 #include "Rain.h"
 
-#if defined(STATIC_RENDERER_R5)
-#include "../Layers/xrRenderPC_R5/r5_latency.h"
-#endif
-
 #pragma comment( lib, "d3dx9.lib" )
 
 ENGINE_API CRenderDevice Device;
@@ -337,10 +333,9 @@ void CRenderDevice::SetStreamlineMarker(sl::PCLMarker marker)
 #if defined(STATIC_RENDERER_R4)
 	if (PCL_currentFrame)
 		slPCLSetMarker(marker, *PCL_currentFrame);
-#elif defined(STATIC_RENDERER_R5)
-	r5_latency_marker(u32(marker));
 #else
-	(void)marker;
+	if (m_pRender)
+		m_pRender->LatencyMarker(u32(marker));
 #endif
 }
 
@@ -349,22 +344,16 @@ void CRenderDevice::on_idle()
 #if defined(STATIC_RENDERER_R4)
     if (slGetNewFrameToken(PCL_currentFrame) != sl::Result::eOk)
         PCL_currentFrame = nullptr;
-
-    if (Device.slDoPCL)
-    {
-        SetStreamlineMarker(sl::PCLMarker::ePCLatencyPing);
-        Device.slDoPCL = false;
-    }
+#else
+	if (m_pRender)
+		m_pRender->LatencyFrameBegin();
 #endif
 
-#if defined(STATIC_RENDERER_R5)
-	r5_latency_frame_begin();
 	if (Device.slDoPCL)
 	{
 		SetStreamlineMarker(sl::PCLMarker::ePCLatencyPing);
 		Device.slDoPCL = false;
 	}
-#endif
 
 	FreezeTimer.Start();
 
@@ -437,6 +426,12 @@ void CRenderDevice::on_idle()
 		frame_record.start = CPU::QPC();
 	FrameMove();
 	const bool record = frame_record_on;
+	// An offscreen frame never reaches Present, so it must not report the previous frame's result
+	if (record)
+	{
+		frame_record.wait = 0;
+		frame_record.presented = false;
+	}
 
     if (g_pGamePersistent != nullptr)
     {
@@ -535,9 +530,9 @@ void CRenderDevice::on_idle()
 #if defined(STATIC_RENDERER_R4)
     if (PCL_currentFrame)
         slReflexSleep(*PCL_currentFrame);
-#endif
-#if defined(STATIC_RENDERER_R5)
-	r5_latency_sleep();
+#else
+	if (m_pRender)
+		m_pRender->LatencySleep();
 #endif
 
 	secondary_tasks.run(&XRay::Engine::GameThread);
@@ -670,10 +665,8 @@ void CRenderDevice::message_loop()
                         Device.slDoPCL = true;
                 }
             }
-#endif
-
-#if defined(STATIC_RENDERER_R5)
-			if (r5_latency_is_ping_message(msg.message))
+#else
+			if (m_pRender && m_pRender->LatencyIsPingMessage(msg.message))
 				Device.slDoPCL = true;
 #endif
 

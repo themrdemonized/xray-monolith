@@ -260,6 +260,9 @@ public:
 	CRegistrator<pureFrame> seqFrameMT;
 	CRegistrator<pureDeviceReset> seqDeviceReset;
 	xr_vector<xr_delegate<void()>> seqParallel;
+	// Held shared by background threads while they create render resources (the level's model prefetch),
+	// exclusively by a device reset, so a reset never runs while one of those threads is mid-creation.
+	xrSRWLock BackgroundResourceLock;
 
 	// ForserX: Pre-Render sequence
 	xr_vector<xr_delegate<void()>> seqParallelRender;
@@ -288,7 +291,7 @@ public:
 		u64 present[2];
 		u64 join[2];
 		u64 task[task_count][2];
-		// Ticks the render thread spun on GPU readbacks, none block in this renderer
+		// Ticks the render thread blocked waiting on GPU or swapchain progress (slot wait + acquire)
 		u64 wait;
 		bool presented;
 	};
@@ -550,6 +553,7 @@ public:
         extern int ps_ssfx_upscaler;
 
 #if RENDER == R_R4
+        // R5 forces o.dx10_msaa = 0 and ignores r3_msaa, so it must not veto upscaling.
         extern u32 ps_r3_msaa;
         if (ps_r3_msaa > 0)
         {

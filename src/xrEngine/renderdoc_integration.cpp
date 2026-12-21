@@ -140,11 +140,18 @@ namespace
 		s_rdc_api->SetCaptureFilePathTemplate(s_rdc_capture_template);
 	}
 
-	// D3D11 takes a null device here, the annotation rides the immediate command stream
-	void rdc_annotate(const char* key, RENDERDOC_AnnotationType type, u32 width,
+	// Where an annotation lands: D3D11 passes nulls and the annotation rides the immediate command stream,
+	// Vulkan names its device pointer and the command buffer being recorded
+	struct rdc_target
+	{
+		void* device;
+		void* queue_or_cmd;
+	};
+
+	void rdc_annotate(const rdc_target& target, const char* key, RENDERDOC_AnnotationType type, u32 width,
 		const RENDERDOC_AnnotationValue* value)
 	{
-		const u32 result = s_rdc_api->SetCommandAnnotation(nullptr, nullptr, key, type, width, value);
+		const u32 result = s_rdc_api->SetCommandAnnotation(target.device, target.queue_or_cmd, key, type, width, value);
 
 		static bool reported = false;
 		if (result && !reported)
@@ -154,28 +161,28 @@ namespace
 		}
 	}
 
-	void rdc_annotate(const char* key, u32 number)
+	void rdc_annotate(const rdc_target& target, const char* key, u32 number)
 	{
-		rdc_annotate(key, eRENDERDOC_UInt32, 0, RDAnnotationHelper(number));
+		rdc_annotate(target, key, eRENDERDOC_UInt32, 0, RDAnnotationHelper(number));
 	}
 
-	void rdc_annotate(const char* key, float number)
+	void rdc_annotate(const rdc_target& target, const char* key, float number)
 	{
-		rdc_annotate(key, eRENDERDOC_Float, 0, RDAnnotationHelper(number));
+		rdc_annotate(target, key, eRENDERDOC_Float, 0, RDAnnotationHelper(number));
 	}
 
-	void rdc_annotate(const char* key, const char* text)
+	void rdc_annotate(const rdc_target& target, const char* key, const char* text)
 	{
-		rdc_annotate(key, eRENDERDOC_String, 0, RDAnnotationHelper(text));
+		rdc_annotate(target, key, eRENDERDOC_String, 0, RDAnnotationHelper(text));
 	}
 
-	void rdc_annotate(const char* key, const float* floats, u32 width)
+	void rdc_annotate(const rdc_target& target, const char* key, const float* floats, u32 width)
 	{
 		RENDERDOC_AnnotationValue value = {};
 		for (u32 index = 0; index < width; ++index)
 			value.vector.float32[index] = floats[index];
 
-		rdc_annotate(key, eRENDERDOC_Float, width, &value);
+		rdc_annotate(target, key, eRENDERDOC_Float, width, &value);
 	}
 
 	void rdc_log_capture(u32 index)
@@ -197,11 +204,13 @@ namespace
 
 void renderdoc_initialize()
 {
-	if (s_rdc_initialized)
+	if (s_rdc_api)
 		return;
-	s_rdc_initialized = true;
 
-	const HMODULE module = rdc_acquire_module();
+	// The first call may load renderdoc.dll from the game folder. A later call (after Vulkan instance creation,
+	// when RenderDoc's implicit layer may have injected the dll) only looks for a module that is already loaded.
+	const HMODULE module = s_rdc_initialized ? GetModuleHandleW(L"renderdoc.dll") : rdc_acquire_module();
+	s_rdc_initialized = true;
 	if (!module)
 		return;
 
@@ -300,30 +309,32 @@ bool renderdoc_overlay_enabled()
 	return (s_rdc_api->GetOverlayBits() & eRENDERDOC_Overlay_Enabled) != 0;
 }
 
-void renderdoc_annotate_frame(const Fvector4* shader_params, u32 count)
+void renderdoc_annotate_frame(const Fvector4* shader_params, u32 count, void* device, void* queue_or_cmd)
 {
 	if (!s_rdc_annotations || s_rdc_api->IsFrameCapturing() != 1)
 		return;
 
-	rdc_annotate("xray.frame.number", Device.dwFrame);
-	rdc_annotate("xray.frame.time", Device.fTimeGlobal);
+	const rdc_target target = {device, queue_or_cmd};
 
-	rdc_annotate("xray.camera.position", &Device.vCameraPosition.x, 3);
-	rdc_annotate("xray.camera.direction", &Device.vCameraDirection.x, 3);
-	rdc_annotate("xray.camera.fov", Device.fFOV);
-	rdc_annotate("xray.camera.aspect", Device.fASPECT);
+	rdc_annotate(target, "xray.frame.number", Device.dwFrame);
+	rdc_annotate(target, "xray.frame.time", Device.fTimeGlobal);
 
-	rdc_annotate("xray.render.width", Device.dwWidth);
-	rdc_annotate("xray.render.height", Device.dwHeight);
-	rdc_annotate("xray.svp", Device.m_SecondViewport.IsSVPFrame() ? 1u : 0u);
+	rdc_annotate(target, "xray.camera.position", &Device.vCameraPosition.x, 3);
+	rdc_annotate(target, "xray.camera.direction", &Device.vCameraDirection.x, 3);
+	rdc_annotate(target, "xray.camera.fov", Device.fFOV);
+	rdc_annotate(target, "xray.camera.aspect", Device.fASPECT);
 
-	rdc_annotate("xray.level.name", g_pGameLevel ? g_pGameLevel->name().c_str() : "");
+	rdc_annotate(target, "xray.render.width", Device.dwWidth);
+	rdc_annotate(target, "xray.render.height", Device.dwHeight);
+	rdc_annotate(target, "xray.svp", Device.m_SecondViewport.IsSVPFrame() ? 1u : 0u);
+
+	rdc_annotate(target, "xray.level.name", g_pGameLevel ? g_pGameLevel->name().c_str() : "");
 
 	for (u32 index = 0; index < count && shader_params; ++index)
 	{
 		string64 key = {};
 		xr_sprintf(key, "xray.shader_param.%u", index + 1);
-		rdc_annotate(key, &shader_params[index].x, 4);
+		rdc_annotate(target, key, &shader_params[index].x, 4);
 	}
 }
 

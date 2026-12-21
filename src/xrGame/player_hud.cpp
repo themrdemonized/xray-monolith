@@ -635,9 +635,9 @@ void attachable_hud_item::load(const shared_str& sect_name)
 
 	// Visual
 	LPCSTR visual_name = pSettings->r_string(sect_name, "item_visual");
-	::Render->hud_loading = true;
+	IRender_interface::HudLoadingSet(true);
 	IKinematicsAnimated* visual = ::Render->model_Create(visual_name)->dcast_PKinematicsAnimated();
-	::Render->hud_loading = false;
+	IRender_interface::HudLoadingSet(false);
 	R_ASSERT2(visual, make_string("item visual %s has no motions, section %s", visual_name, sect_name.c_str()));
 	m_model = smart_cast<IKinematics*>(visual);
     if (m_model)
@@ -928,7 +928,7 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 	}
 
 	const shared_str& model_name = pSettings->r_string(player_hud_sect, "visual");
-	::Render->hud_loading = true;
+	IRender_interface::HudLoadingSet(true);
 	force_hands_bone_parts = true;
 	m_model = smart_cast<IKinematicsAnimated*>(::Render->model_Create(model_name.c_str()));
 	m_model_2 = smart_cast<IKinematicsAnimated*>(::Render->model_Create(pSettings->line_exist(player_hud_sect, "visual_2") ? pSettings->r_string(player_hud_sect, "visual_2") : model_name.c_str()));
@@ -954,7 +954,7 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 
 	bool b_reload = (m_attached_items[0] != nullptr || m_attached_items[1] != nullptr);
 	force_hands_bone_parts = false;
-	::Render->hud_loading = false;
+	IRender_interface::HudLoadingSet(false);
 	setup_hands(player_hud_sect, b_reload);
 	notify_hands_changed(prev_sect);
 }
@@ -1130,12 +1130,12 @@ bool player_hud::set_hands_visuals(LPCSTR right_visual, LPCSTR left_visual)
 		return false;
 	}
 
-	::Render->hud_loading = true;
+	IRender_interface::HudLoadingSet(true);
 	force_hands_bone_parts = true;
 	IRenderVisual* visual = ::Render->model_Create(right_visual);
 	IRenderVisual* visual_2 = ::Render->model_Create(left_visual);
 	force_hands_bone_parts = false;
-	::Render->hud_loading = false;
+	IRender_interface::HudLoadingSet(false);
 
 	IKinematicsAnimated* model = smart_cast<IKinematicsAnimated*>(visual);
 	IKinematicsAnimated* model_2 = smart_cast<IKinematicsAnimated*>(visual_2);
@@ -2665,9 +2665,9 @@ void play_blend(player_hud* hud, u8 pid, const MotionID& M, BOOL bMixIn, float s
 
 void player_hud::create_script_anim_item_model(LPCSTR section)
 {
-	::Render->hud_loading = true;
+	IRender_interface::HudLoadingSet(true);
 	script_anim_item_model = ::Render->model_Create(pSettings->r_string(section, "item_visual"))->dcast_PKinematicsAnimated();
-	::Render->hud_loading = false;
+	IRender_interface::HudLoadingSet(false);
 
 	::luabind::functor<void> funct;
 	if (ai().script_engine().functor("_G.player_hud__OnCreateHudMotionItem", funct))

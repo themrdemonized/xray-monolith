@@ -4,39 +4,17 @@
 #include "FBasicVisual.h"
 
 #include "R_sun_support.h"
+#include "R_sun_fit.h"
 
 constexpr float tweak_COP_initial_offs = 1200.f;
 
 float OLES_SUN_LIMIT_27_01_07 = 100.f;
 
 //////////////////////////////////////////////////////////////////////////
-// tables to calculate view-frustum bounds in world space
-// note: D3D uses [0..1] range for Z
-static Fvector3 corners[8] = {
-	{-1, -1, 0}, {-1, -1, +1},
-	{-1, +1, +1}, {-1, +1, 0},
-	{+1, +1, +1}, {+1, +1, 0},
-	{+1, -1, +1}, {+1, -1, 0}
-};
-static int facetable[6][4] = {
-	{6, 7, 5, 4}, {1, 0, 7, 6},
-	{1, 2, 3, 0}, {3, 2, 4, 5},
-	// near and far planes
-	{0, 3, 5, 7}, {1, 6, 4, 2},
-};
-
-//////////////////////////////////////////////////////////////////////////
+// Also used by the rain shadow code (r3_R_rain.cpp, r4_R_rain.cpp), which declares it itself.
 Fvector3 wform(Fmatrix& m, Fvector3 const& v)
 {
-	Fvector4 r;
-	r.x = v.x * m._11 + v.y * m._21 + v.z * m._31 + m._41;
-	r.y = v.x * m._12 + v.y * m._22 + v.z * m._32 + m._42;
-	r.z = v.x * m._13 + v.y * m._23 + v.z * m._33 + m._43;
-	r.w = v.x * m._14 + v.y * m._24 + v.z * m._34 + m._44;
-	// VERIFY		(r.w>0.f);
-	float invW = 1.0f / r.w;
-	Fvector3 r3 = { r.x * invW, r.y * invW, r.z * invW };
-	return r3;
+	return sun::wform(m, v);
 }
 
 void CRender::init_cacades()
@@ -121,13 +99,10 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 			// Create approximate ortho-xform
 			// view: auto find 'up' and 'right' vectors
 			Fmatrix mdir_View, mdir_Project;
-			Fvector L_dir, L_up, L_right, L_pos;
+			Fvector L_dir, L_up, L_pos;
 			L_pos.set(fuckingsun->position);
 			L_dir.set(fuckingsun->direction).normalize();
-			L_right.set(1, 0, 0);
-			if (_abs(L_right.dotproduct(L_dir)) > .99f) L_right.set(0, 0, 1);
-			L_up.crossproduct(L_dir, L_right).normalize();
-			L_right.crossproduct(L_up, L_dir).normalize();
+			L_up = sun::light_up_vector(L_dir);
 			mdir_View.build_camera_dir(L_pos, L_dir, L_up);
 
 
@@ -143,23 +118,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 			{
 				// Initialize the first cascade rays, then each cascade will initialize rays for next one.
 				if (cascade_ind == 0 || cascade.reset_chain)
-				{
-					Fvector3 near_p, edge_vec;
-					for (int p = 0; p < 4; p++)
-					{
-						// 					Fvector asd = Device.vCameraDirection;
-						// 					asd.mul(-2);
-						// 					asd.add(Device.vCameraPosition);
-						// 					near_p		= Device.vCameraPosition;//wform		(fullxform_inv,asd); //
-						near_p = wform(fullxform_inv, corners[facetable[4][p]]);
-
-						edge_vec = wform(fullxform_inv, corners[facetable[5][p]]);
-						edge_vec.sub(near_p);
-						edge_vec.normalize();
-
-						light_cuboid.view_frustum_rays.push_back(sun::ray(near_p, edge_vec));
-					}
-				}
+					sun::append_view_frustum_rays(fullxform_inv, light_cuboid.view_frustum_rays);
 				else
 					light_cuboid.view_frustum_rays = cascade.rays;
 
@@ -180,12 +139,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 			// build viewport xform
             float view_dim = smapsize;
-			Fmatrix m_viewport = {
-				view_dim / 2.f, 0.0f, 0.0f, 0.0f,
-				0.0f, -view_dim / 2.f, 0.0f, 0.0f,
-				0.0f, 0.0f, 1.0f, 0.0f,
-				view_dim / 2.f, view_dim / 2.f, 0.0f, 1.0f
-			};
+			Fmatrix m_viewport = sun::shadow_viewport(view_dim);
 			Fmatrix m_viewport_inv;
 			D3DXMatrixInverse((D3DXMATRIX*)&m_viewport_inv, 0, (D3DXMATRIX*)&m_viewport);
 
@@ -195,16 +149,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 			cull_xform_inv.invert(cull_xform);
 
 
-			//		light_cuboid.light_cuboid_points.reserve		(9);
-			for (int p = 0; p < 8; p++)
-				light_cuboid.light_cuboid_points[p] = wform(cull_xform_inv, corners[p]);
-
-			// only side planes
-			for (int plane = 0; plane < 4; plane++)
-			{
-				for (int pt = 0; pt < 4; pt++)
-					light_cuboid.light_cuboid_polys[plane].points[pt] = facetable[plane][pt];
-			}
+			sun::load_light_cuboid(light_cuboid, cull_xform_inv);
 
 
 			Fvector lightXZshift;
@@ -241,41 +186,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 			for (u32 p = 0; p < cull_planes.size(); p++)
 				cull_frustum._add(cull_planes[p]);
 
-			{
-				Fvector cam_proj = Device.vCameraPosition;
-				const float align_aim_step_coef = 4.f;
-				cam_proj.set(floorf(cam_proj.x / align_aim_step_coef) + align_aim_step_coef / 2,
-										floorf(cam_proj.y / align_aim_step_coef) + align_aim_step_coef / 2,
-										floorf(cam_proj.z / align_aim_step_coef) + align_aim_step_coef / 2);
-				cam_proj.mul(align_aim_step_coef);
-				Fvector cam_pixel = wform(cull_xform, cam_proj);
-				cam_pixel = wform(m_viewport, cam_pixel);
-				Fvector shift_proj = lightXZshift;
-				cull_xform.transform_dir(shift_proj);
-				m_viewport.transform_dir(shift_proj);
-
-				const float align_granularity = 4.f;
-				shift_proj.x = shift_proj.x > 0 ? align_granularity : -align_granularity;
-				shift_proj.y = shift_proj.y > 0 ? align_granularity : -align_granularity;
-				shift_proj.z = 0;
-
-				cam_pixel.x = cam_pixel.x / align_granularity - floorf(cam_pixel.x / align_granularity);
-				cam_pixel.y = cam_pixel.y / align_granularity - floorf(cam_pixel.y / align_granularity);
-				cam_pixel.x *= align_granularity;
-				cam_pixel.y *= align_granularity;
-				cam_pixel.z = 0;
-
-				cam_pixel.sub(shift_proj);
-
-				m_viewport_inv.transform_dir(cam_pixel);
-				cull_xform_inv.transform_dir(cam_pixel);
-				Fvector diff = cam_pixel;
-				static float sign_test = -1.f;
-				diff.mul(sign_test);
-				Fmatrix adjust;
-				adjust.translate(diff);
-				cull_xform.mulB_44(adjust);
-			}
+			sun::snap_cull_xform(cull_xform, cull_xform_inv, m_viewport, m_viewport_inv, Device.vCameraPosition, lightXZshift);
 
 			cascade.xform = cull_xform;
 

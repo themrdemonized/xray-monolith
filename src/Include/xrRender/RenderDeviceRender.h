@@ -62,6 +62,15 @@ public:
 	virtual void OnAssetsChanged() = 0;
 
 	virtual bool SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd, u32 g_screenmode, u32& vidModeW, u32& vidModeH) { return false; }
+
+	//	Binds the translucent debug-draw shader used by engine-side debug geometry
+	virtual void BindDebugSelectionShader() {}
+
+	//	Frame latency (Reflex / PCL) hooks driven by the engine main loop
+	virtual void LatencyFrameBegin() {}
+	virtual void LatencySleep() {}
+	virtual void LatencyMarker(u32 /*pcl_marker*/) {}
+	virtual bool LatencyIsPingMessage(u32 /*message*/) { return false; }
 };
 
 #endif	//	RenderDeviceRender_included

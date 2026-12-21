@@ -60,6 +60,7 @@
 
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
+#include "alife_graph_registry.h"
 
 #ifdef DEBUG
 #include "level_debug.h"
@@ -111,8 +112,9 @@ struct spawn_and_prefetch_events
     spawn_events_data_map* spawn_events_data = nullptr;
     prefetch_event_queue* prefetch_events = nullptr;
     models_set* prefetched_models = nullptr;
-    bool* closeSignal = nullptr;
+    std::atomic<bool>* closeSignal = nullptr;
     xrSRWLock* prefetch_lock = nullptr;
+    xr_vector<xr_string>* hud_prefetch_models = nullptr;
 };
 
 u16	GetSpawnInfo(NET_Packet& P, u16& parent_id, shared_str& section)
@@ -277,7 +279,8 @@ CLevel::CLevel() :
     spawn_events_data = xr_new<spawn_events_data_map>();
     prefetch_events = xr_new<prefetch_event_queue>();
     prefetched_models = xr_new<models_set>();
-    auto events = new spawn_and_prefetch_events({ spawn_events, spawn_events_data, prefetch_events, prefetched_models, &closeSignal, &prefetch_lock });
+    hud_prefetch_models = xr_new<xr_vector<xr_string>>();
+    auto events = new spawn_and_prefetch_events({ spawn_events, spawn_events_data, prefetch_events, prefetched_models, &closeSignal, &prefetch_lock, hud_prefetch_models });
     createPrefetchThreadSignal();
     if (!prefetch_thread_done)
         prefetch_thread_done = CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -342,7 +345,7 @@ CLevel::~CLevel()
     // The prefetch thread loads models and writes to these queues. Stop it and wait until it has left
     // before freeing them: it used to go on loading models while the level and the model pool were
     // torn down, which corrupted the heap on a quit shortly after a load.
-    closeSignal = true; // signal ProcessPrefetchEvents thread to exit
+    closeSignal.store(true, std::memory_order_release); // signal ProcessPrefetchEvents thread to exit
     unpausePrefetchThreadSignal();
     if (prefetch_thread_done && WaitForSingleObject(prefetch_thread_done, 60000) != WAIT_OBJECT_0)
         Msg("! the model prefetch thread did not stop within a minute");
@@ -350,6 +353,7 @@ CLevel::~CLevel()
     xr_delete(spawn_events_data);
     xr_delete(prefetch_events);
     xr_delete(prefetched_models);
+    xr_delete(hud_prefetch_models);
 #endif
 
     xr_delete(m_pBulletManager);
@@ -517,6 +521,47 @@ bool CLevel::PostponedSpawnFind(u16 id, NET_Packet& P) const
     return id == GetSpawnInfo(P, parent_id, section);
 }
 
+void CLevel::PrefetchHudVisual(LPCSTR item_section)
+{
+	if (!spawn_antifreeze || !g_bootComplete || !item_section || !item_section[0])
+		return;
+
+	// Same section filter as the world visual prefetch
+	if (pSettings->line_exist("spawn_antifreeze_ignore", item_section))
+		return;
+
+	// The keys attachable_hud_item::load reads: item section `hud` -> hud section `item_visual`
+	if (!pSettings->line_exist(item_section, "hud"))
+		return;
+	LPCSTR hud_sect = pSettings->r_string(item_section, "hud");
+	if (!hud_sect || !pSettings->section_exist(hud_sect) || !pSettings->line_exist(hud_sect, "item_visual"))
+		return;
+	LPCSTR visual = pSettings->r_string(hud_sect, "item_visual");
+	if (!visual || !visual[0])
+		return;
+
+	// Same key the model pool uses: lowercase, no extension
+	string_path name;
+	xr_strcpy(name, visual);
+	xr_strlwr(name);
+	if (strext(name))
+		*strext(name) = 0;
+	if (!name[0])
+		return;
+
+	// A separate key space from the world visuals: the same file loads differently as a HUD model
+	xr_string key("hud:");
+	key += name;
+
+	xrSRWLockGuard g(prefetch_lock);
+	if (!prefetched_models->insert(key).second)
+		return; // already queued or prefetched
+	hud_prefetch_models->emplace_back(name);
+	unpausePrefetchThreadSignal();
+
+	if (spawn_antifreeze_debug) Msg("[PrefetchHudVisual] queued HUD model '%s' for section %s", name, item_section);
+}
+
 bool CLevel::PostponedSpawn(u16 id)
 {
     PROF_EVENT("ProcessGameEvents PostponedSpawn", PROF_CAT(GameLogic));
@@ -574,12 +619,13 @@ void CLevel::ProcessPrefetchEvents(void* args)
     auto prefetched_models = events->prefetched_models;
     auto closeSignal = events->closeSignal;
     auto prefetch_lock = events->prefetch_lock;
+    auto hud_prefetch_models = events->hud_prefetch_models;
 
     while (true)
     {
         WaitForSingleObject(prefetch_thread_signal, 200); // wait for prefetch queue event to be signaled; wakes regularly so a close signal is never missed
 
-        if (*closeSignal == true)
+        if (closeSignal->load(std::memory_order_acquire))
         {
             if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] closeSignal received, destroying thread");
             closePrefetchThreadSignal();
@@ -590,7 +636,7 @@ void CLevel::ProcessPrefetchEvents(void* args)
 
         {
             xrSRWLockGuard g(prefetch_lock, true);
-            if (prefetch_events->empty())
+            if (prefetch_events->empty() && hud_prefetch_models->empty())
             {
                 if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] called, but prefetch_events queue is empty");
                 pausePrefetchThreadSignal();
@@ -600,10 +646,12 @@ void CLevel::ProcessPrefetchEvents(void* args)
 
         PROF_EVENT("ProcessPrefetchEvents", PROF_CAT(Streaming))
             prefetch_event_queue saved_prefetch_events;
+        xr_vector<xr_string> saved_hud_models;
         {
             xrSRWLockGuard g(prefetch_lock);
-            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] started, queue size %d", prefetch_events->size());
+            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] started, queue size %d, hud models %d", prefetch_events->size(), hud_prefetch_models->size());
             saved_prefetch_events.swap(*prefetch_events); // move the events to temp queue, so we can continue processing prefetch_events in the main thread
+            saved_hud_models.swap(*hud_prefetch_models);
             pausePrefetchThreadSignal();
         }
 
@@ -611,7 +659,7 @@ void CLevel::ProcessPrefetchEvents(void* args)
         {
             for (const auto& model : E.models)
             {
-                if (*closeSignal)
+                if (closeSignal->load(std::memory_order_acquire))
                     break; // the level is closing, load nothing more
                 bool not_prefetched = false;
 
@@ -623,7 +671,12 @@ void CLevel::ProcessPrefetchEvents(void* args)
                 if (not_prefetched)
                 {
                     if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] Prefetching model '%s' for spawn event", model.c_str());
-                    ::Render->models_PrefetchOne(model.c_str(), false);
+                    {
+                        // Shared for this one model only: a device reset waits for at most one model, and no other
+                        // lock is held here, so it cannot invert with the main thread.
+                        xrSRWLockGuard reset_guard(Device.BackgroundResourceLock, true);
+                        ::Render->models_PrefetchOne(model.c_str(), false);
+                    }
 
                     {
                         xrSRWLockGuard g(prefetch_lock);
@@ -633,9 +686,10 @@ void CLevel::ProcessPrefetchEvents(void* args)
             }
         }
 
-        if (*closeSignal)
+        if (closeSignal->load(std::memory_order_acquire))
             continue; // back to the top, which sees the close signal (it stays set) and leaves
 
+        if (!saved_prefetch_events.empty())
         {
             xrSRWLockGuard g(prefetch_lock);
             for (auto& E : saved_prefetch_events)
@@ -645,6 +699,22 @@ void CLevel::ProcessPrefetchEvents(void* args)
             }
 
             if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] finished, spawn_events queue size %d", spawn_events->queue.size());
+        }
+
+        // HUD models go last so they never delay a postponed spawn. They are only loaded, not re-queued:
+        // the main thread creates its HUD model from the pool when the item is first drawn.
+        // Names were deduplicated when queued (PrefetchHudVisual).
+        for (const auto& model : saved_hud_models)
+        {
+            if (closeSignal->load(std::memory_order_acquire))
+                break; // the level is closing, load nothing more
+
+            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] Prefetching HUD model '%s'", model.c_str());
+            // Shared for this one model only, like the spawn models above.
+            xrSRWLockGuard reset_guard(Device.BackgroundResourceLock, true);
+            // The HUD loading flag is per thread: it makes the visual (and its shaders) load as a HUD model, like attachable_hud_item::load
+            const IRender_interface::HudLoadingScope hud_scope(true);
+            ::Render->models_PrefetchOne(model.c_str(), false); // a missing file returns without an error
         }
     }
 }
@@ -829,6 +899,15 @@ void CLevel::ProcessGameEvents()
 
 					if (isValidToPrefetch(parent_id, section, obj_id, P))
 					{
+						// Items given to the actor will be drawn in its hands: load their HUD model too
+						if (parent_id != 0xffff)
+						{
+							const auto alife = ai().get_alife();
+							const auto alife_actor = alife ? alife->graph().actor() : nullptr;
+							if (alife_actor && parent_id == alife_actor->ID)
+								PrefetchHudVisual(section.c_str());
+						}
+
 						models_set models;
 
 						static auto safe_insert = [](models_set& models, LPCSTR model) {
@@ -1059,6 +1138,21 @@ void CLevel::OnFrame()
 #ifdef DEBUG
     DBG_RenderUpdate();
 #endif
+#ifdef SPAWN_ANTIFREEZE
+	// Items the save put in the actor's inventory never passed through PrefetchHudVisual (it ignores spawns
+	// until boot completes); queue their HUD models now so their first draw finds them loaded.
+	if (!hud_prefetch_inventory_done && g_bootComplete)
+	{
+		if (CActor* actor = smart_cast<CActor*>(Level().CurrentEntity()))
+		{
+			hud_prefetch_inventory_done = true;
+			for (PIItem item : actor->inventory().m_all)
+				if (item)
+					PrefetchHudVisual(item->object().cNameSect().c_str());
+		}
+	}
+#endif
+
 	Fvector temp_vector;
 	m_feel_deny.feel_touch_update(temp_vector, 0.f);
 	if (GameID() != eGameIDSingle)

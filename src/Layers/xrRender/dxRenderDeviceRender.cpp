@@ -162,6 +162,12 @@ void dxRenderDeviceRender::DestroyHW()
 
 void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& fWidth_2, float& fHeight_2)
 {
+	// Exclusive against the level's model prefetch thread (Level.cpp), which creates shaders, states and buffers
+	// on its own thread and would otherwise race reset_begin/HW.Reset/reset_end. Callers (CRenderDevice::Reset
+	// and the vid_monitor path, both on the main thread) take no lock around this call, and nothing below
+	// re-enters Reset.
+	xrSRWLockGuard background_resource_guard(Device.BackgroundResourceLock);
+
 #ifdef DEBUG
     _SHOW_REF("*ref -CRenderDevice::ResetTotal: DeviceREF:",HW.pDevice);
 #endif // DEBUG
@@ -683,6 +689,11 @@ static void FinalizeMonitorGeometry(const MONITORINFO& mi, HWND hWnd,
     }
     SetWindowPos(hWnd, HWND_TOP, wx, wy, ww, wh,
                  SWP_FRAMECHANGED | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+}
+
+void dxRenderDeviceRender::BindDebugSelectionShader()
+{
+    RCache.set_Shader(m_SelectionShader);
 }
 
 bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,

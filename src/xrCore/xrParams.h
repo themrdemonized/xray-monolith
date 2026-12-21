@@ -105,4 +105,15 @@ enum class ECoreParams : u8
 
 namespace xrParams {
 	void LoadParams();
+
+	// A flag is a whitespace-delimited command-line token that starts with one or more dashes. Names compare
+	// case-insensitively with '-' and '_' interchangeable, so -dxgi-dbg, --dxgi_dbg and -DXGI_DBG are one flag.
+	// Quoted spans never split a token.
+
+	// True when the exact token -name (any number of leading dashes) is present.
+	XRCORE_API bool HasFlag(LPCSTR name);
+
+	// Value of the first occurrence of -name that carries one: `-name val`, `-name=val`, either with a quoted
+	// value. A bare -name followed by another flag has no value and is skipped. Truncates to cap - 1 characters.
+	XRCORE_API bool GetFlagValue(LPCSTR name, char* out, size_t cap);
 }

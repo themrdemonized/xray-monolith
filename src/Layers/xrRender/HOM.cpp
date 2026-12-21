@@ -9,8 +9,6 @@
 
 #include "../../xrCore/profiler.h"
 
-#include "dxRenderDeviceRender.h"
-
 float psOSSR = .001f;
 
 void __stdcall CHOM::MT_RENDER()
@@ -438,7 +436,7 @@ void CHOM::OnRender	()
 			RCache.set_xform_world(Fidentity);
 			// draw solid
 			Device.SetNearer(TRUE);
-			RCache.set_Shader	(dxRenderDeviceRender::Instance().m_SelectionShader);
+			Device.m_pRender->BindDebugSelectionShader();
 			RCache.dbg_Draw		(D3DPT_TRIANGLELIST,&*poly.begin(),poly.size()/3);
 			Device.SetNearer(FALSE);
 			// draw wire
@@ -447,7 +445,7 @@ void CHOM::OnRender	()
 			}else{
 				Device.SetNearer(TRUE);
 			}
-			RCache.set_Shader	(dxRenderDeviceRender::Instance().m_SelectionShader);
+			Device.m_pRender->BindDebugSelectionShader();
 			RCache.dbg_Draw		(D3DPT_LINELIST,&*line.begin(),line.size()/2);
 			if (bDebug){
 				RImplementation.rmNormal();

@@ -2630,6 +2630,11 @@ ALife::_TIME_ID CActor::TimePassedAfterDeath() const
 void CActor::OnItemTake(CInventoryItem* inventory_item)
 {
 	CInventoryOwner::OnItemTake(inventory_item);
+#ifdef SPAWN_ANTIFREEZE
+	// Every way an item enters the actor's inventory (pickup, trade, loot, spawn into it) ends here
+	if (inventory_item)
+		Level().PrefetchHudVisual(inventory_item->object().cNameSect().c_str());
+#endif
 	if (OnClient()) return;
 }
 

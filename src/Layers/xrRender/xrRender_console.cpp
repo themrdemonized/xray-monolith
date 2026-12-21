@@ -1007,7 +1007,23 @@ public:
 		}
 		*value = (u32)id;
 #else
-		CCC_Token::Execute(args);
+		//	CCC_Token::Execute's own stricmp walk leaves *value untouched
+		//	on an unmatched token and still calls InvalidSyntax, but this
+		//	class's switch below runs unconditionally afterward - on an
+		//	invalid token *value still holds the PREVIOUS mode, so the switch
+		//	silently re-applies it instead of leaving state alone as the
+		//	invalid-syntax report implies. Doing the same stricmp lookup
+		//	(get_token_id, case-insensitive, matching CCC_Token's own walk)
+		//	up front and returning before the switch on a miss keeps state
+		//	untouched on invalid input while still reaching the switch for a
+		//	valid same-value repeat.
+		const int id = get_token_id(tokens, args);
+		if (id < 0)
+		{
+			InvalidSyntax();
+			return;
+		}
+		*value = (u32)id;
 #endif
 
 		switch (*value)
@@ -1105,8 +1121,7 @@ public :
 		u32 c_base = 0;
 		u32 m_lmaps = 0;
 		u32 c_lmaps = 0;
-
-		dxRenderDeviceRender::Instance().ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+		Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 
 		Msg("memory usage  mb \t \t video    \t managed      \t system \n");
 

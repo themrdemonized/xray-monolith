@@ -10,6 +10,7 @@
 #pragma warning(default:4995)
 
 #include "ResourceManager.h"
+#include "ResourceManagerFactories.h"
 #include "tss.h"
 #include "blenders\blender.h"
 #include "blenders\blender_recorder.h"
@@ -32,19 +33,8 @@ void simplify_texture(string_path& fn)
 }
 
 
-template <class T>
-BOOL reclaim(xr_vector<T*>& vec, const T* ptr)
-{
-	xr_vector<T*>::iterator it = vec.begin();
-	xr_vector<T*>::iterator end = vec.end();
-	for (; it != end; it++)
-		if (*it == ptr)
-		{
-			vec.erase(it);
-			return TRUE;
-		}
-	return FALSE;
-}
+using resource_factory::reclaim;
+using FactoryLog = resource_factory::MsgLog;
 
 //--------------------------------------------------------------------------------------------------------------
 SState* CResourceManager::_CreateState(SimulatorStates& state_code)
@@ -497,210 +487,74 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 void CResourceManager::_DeleteTexture(const CTexture* T)
 {
 	// DBG_VerifyTextures	();
-
-	if (0 == (T->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(*T->cName);
-	map_Texture::iterator I = m_textures.find(N);
-	if (I != m_textures.end())
-	{
-		m_textures.erase(I);
-		return;
-	}
-	Msg("! ERROR: Failed to find texture surface '%s'", *T->cName);
+	resource_factory::DeleteRegistered<FactoryLog>(m_textures, creationGuard, T, "texture surface");
 }
 
 CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 {
-	if (!_Name || !_Name[0]) return 0;
-	if (0 == xr_strcmp(_Name, "null")) return 0;
-
-	xrCriticalSectionGuard guard(creationGuard);
-	string_path Name;
-	xr_strcpy(Name, _Name);
-	fix_texture_name(Name);
-
-	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : 0;
+	return resource_factory::FindTexture(m_textures, creationGuard, _Name);
 }
 
 #ifdef DEBUG
 void	CResourceManager::DBG_VerifyTextures	()
 {
-	map_Texture::iterator I		= m_textures.begin	();
-	map_Texture::iterator E		= m_textures.end	();
-	for (; I!=E; I++) 
-	{
-		R_ASSERT(I->first);
-		R_ASSERT(I->second);
-		R_ASSERT(I->second->cName);
-		R_ASSERT(0==xr_strcmp(I->first,*I->second->cName));
-	}
+	resource_factory::VerifyTextures(m_textures);
 }
 #endif
 
 //--------------------------------------------------------------------------------------------------------------
 CMatrix* CResourceManager::_CreateMatrix(LPCSTR Name)
 {
-	R_ASSERT(Name && Name[0]);
-	if (0 == stricmp(Name, "$null")) return NULL;
-
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(Name);
-	map_Matrix::iterator I = m_matrices.find(N);
-	if (I != m_matrices.end()) return I->second;
-	else
-	{
-		CMatrix* M = xr_new<CMatrix>();
-		M->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		M->dwReference.store(1, std::memory_order_relaxed);
-		m_matrices.insert(mk_pair(M->set_name(Name), M));
-		return M;
-	}
+	return resource_factory::CreateRegistered<CMatrix>(m_matrices, creationGuard, Name);
 }
 
 void CResourceManager::_DeleteMatrix(const CMatrix* M)
 {
-	if (0 == (M->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(*M->cName);
-	map_Matrix::iterator I = m_matrices.find(N);
-	if (I != m_matrices.end())
-	{
-		m_matrices.erase(I);
-		return;
-	}
-	Msg("! ERROR: Failed to find xform-def '%s'", *M->cName);
+	resource_factory::DeleteRegistered<FactoryLog>(m_matrices, creationGuard, M, "xform-def");
 }
 
 //--------------------------------------------------------------------------------------------------------------
 CConstant* CResourceManager::_CreateConstant(LPCSTR Name)
 {
-	R_ASSERT(Name && Name[0]);
-	if (0 == stricmp(Name, "$null")) return NULL;
-
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(Name);
-	map_Constant::iterator I = m_constants.find(N);
-	if (I != m_constants.end()) return I->second;
-	else
-	{
-		CConstant* C = xr_new<CConstant>();
-		C->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		C->dwReference.store(1, std::memory_order_relaxed);
-		m_constants.insert(mk_pair(C->set_name(Name), C));
-		return C;
-	}
+	return resource_factory::CreateRegistered<CConstant>(m_constants, creationGuard, Name);
 }
 
 void CResourceManager::_DeleteConstant(const CConstant* C)
 {
-	if (0 == (C->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(*C->cName);
-	map_Constant::iterator I = m_constants.find(N);
-	if (I != m_constants.end())
-	{
-		m_constants.erase(I);
-		return;
-	}
-	Msg("! ERROR: Failed to find R1-constant-def '%s'", *C->cName);
+	resource_factory::DeleteRegistered<FactoryLog>(m_constants, creationGuard, C, "R1-constant-def");
 }
 
 //--------------------------------------------------------------------------------------------------------------
-bool cmp_tl(const std::pair<u32, ref_texture>& _1, const std::pair<u32, ref_texture>& _2)
-{
-	return _1.first < _2.first;
-}
-
 STextureList* CResourceManager::_CreateTextureList(STextureList& L)
 {
-	xrCriticalSectionGuard guard(creationGuard);
-	std::sort(L.begin(), L.end(), cmp_tl);
-	for (u32 it = 0; it < lst_textures.size(); it++)
-	{
-		STextureList* base = lst_textures[it];
-		if (L.equal(*base)) return base;
-	}
-	STextureList* lst = xr_new<STextureList>(L);
-	//lst->_copy(L);
-	lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	lst_textures.push_back(lst);
-	return lst;
+	return resource_factory::RegisterTextureList(lst_textures, creationGuard, L);
 }
 
 void CResourceManager::_DeleteTextureList(const STextureList* L)
 {
-	if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(lst_textures, L)) return;
-	Msg("! ERROR: Failed to find compiled list of textures");
+	resource_factory::DeleteList<FactoryLog>(lst_textures, creationGuard, L, "compiled list of textures");
 }
 
 //--------------------------------------------------------------------------------------------------------------
 SMatrixList* CResourceManager::_CreateMatrixList(SMatrixList& L)
 {
-	BOOL bEmpty = TRUE;
-	for (u32 i = 0; i < L.size(); i++)
-		if (L[i])
-		{
-			bEmpty = FALSE;
-			break;
-		}
-	if (bEmpty) return nullptr;
-	xrCriticalSectionGuard guard(creationGuard);
-
-	for (u32 it = 0; it < lst_matrices.size(); it++)
-	{
-		SMatrixList* base = lst_matrices[it];
-		if (L.equal(*base)) return base;
-	}
-	SMatrixList* lst = xr_new<SMatrixList>(L);
-	//lst->_copy(L);
-	lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	lst_matrices.push_back(lst);
-	return lst;
+	return resource_factory::CreateNonEmptyList(lst_matrices, creationGuard, L);
 }
 
 void CResourceManager::_DeleteMatrixList(const SMatrixList* L)
 {
-	if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(lst_matrices, L)) return;
-	Msg("! ERROR: Failed to find compiled list of xform-defs");
+	resource_factory::DeleteList<FactoryLog>(lst_matrices, creationGuard, L, "compiled list of xform-defs");
 }
 
 //--------------------------------------------------------------------------------------------------------------
 SConstantList* CResourceManager::_CreateConstantList(SConstantList& L)
 {
-	BOOL bEmpty = TRUE;
-	for (u32 i = 0; i < L.size(); i++)
-		if (L[i])
-		{
-			bEmpty = FALSE;
-			break;
-		}
-	if (bEmpty) return nullptr;
-	xrCriticalSectionGuard guard(creationGuard);
-
-	for (u32 it = 0; it < lst_constants.size(); it++)
-	{
-		SConstantList* base = lst_constants[it];
-		if (L.equal(*base)) return base;
-	}
-	SConstantList* lst = xr_new<SConstantList>(L);
-	//lst->_copy(L);
-	lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	lst_constants.push_back(lst);
-	return lst;
+	return resource_factory::CreateNonEmptyList(lst_constants, creationGuard, L);
 }
 
 void CResourceManager::_DeleteConstantList(const SConstantList* L)
 {
-	if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(lst_constants, L)) return;
-	Msg("! ERROR: Failed to find compiled list of r1-constant-defs");
+	resource_factory::DeleteList<FactoryLog>(lst_constants, creationGuard, L, "compiled list of r1-constant-defs");
 }
 
 #ifdef _EDITOR

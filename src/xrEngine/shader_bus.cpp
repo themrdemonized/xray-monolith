@@ -1848,7 +1848,7 @@ bool ShaderBus::legacy_writer(LPCSTR command, string256& out)
 void ShaderBus::dump()
 {
 	xrCriticalSectionGuard guard(&g_bus_lock);
-	const bool verbose = 0 != strstr(Core.Params, "-dbg");
+	const bool verbose = Core.ParamsData.test(ECoreParams::dbg);
 
 	if (verbose)
 		Msg("[SHADER-BUS] %d lanes", u32(g_bus_lanes.size()));

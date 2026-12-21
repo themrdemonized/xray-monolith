@@ -311,8 +311,30 @@ public:
 
 
 public:
+	// Set while the CALLING THREAD loads HUD visuals; read by visual and
+	// shader creation on that same thread to pick the HUD shader family and
+	// mark the visual as HUD. Per thread, so a background model prefetch can
+	// load a HUD model while the main thread loads world models, and a world
+	// prefetch never inherits the main thread's HUD state. Thread-local
+	// storage cannot cross a DLL boundary as data, hence the exported
+	// accessors.
+	static bool HudLoadingGet();
+	static void HudLoadingSet(bool value);
+
+	// Sets the flag for the lifetime of the scope and restores the previous
+	// value, so nested loads cannot leak HUD state.
+	struct HudLoadingScope
+	{
+		explicit HudLoadingScope(bool value) : m_prev(HudLoadingGet()) { HudLoadingSet(value); }
+		~HudLoadingScope() { HudLoadingSet(m_prev); }
+		HudLoadingScope(const HudLoadingScope&) = delete;
+		HudLoadingScope& operator=(const HudLoadingScope&) = delete;
+
+	private:
+		bool m_prev;
+	};
+
 	// options
-	bool hud_loading;
 	s32 m_MSAASample;
 
 	BENCH_SEC_SCRAMBLEMEMBER1

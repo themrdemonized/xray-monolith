@@ -47,11 +47,20 @@ size_t xrMemory::mem_usage(bool assert)
 	_HEAPINFO hinfo = {};
 	int status;
 	size_t bytesUsed = 0;
+	// Each _heapwalk call resumes from the entry the previous one returned. Another thread freeing or
+	// coalescing that entry in between (any thread that allocates, e.g. one logging while a level loads)
+	// makes the walk report a bad node in a healthy heap. Holding the CRT heap's lock for the whole walk,
+	// as HeapWalk requires in a multithreaded process, makes a failure here mean real corruption; other
+	// threads block in their allocations until the walk ends.
+	const HANDLE crt_heap = (HANDLE)_get_heap_handle();
+	const BOOL heap_locked = HeapLock(crt_heap);
 	while ((status = _heapwalk(&hinfo)) == _HEAPOK)
 	{
 		if (hinfo._useflag == _USEDENTRY)
 			bytesUsed += hinfo._size;
 	}
+	if (heap_locked)
+		HeapUnlock(crt_heap);
 	switch (status)
 	{
 	case _HEAPEMPTY:

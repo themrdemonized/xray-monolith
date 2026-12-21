@@ -1933,9 +1933,9 @@ bool HudNeedsBlend(u8 part)
 
 bool MotionExists(LPCSTR model_path, LPCSTR motion_name)
 {
-	::Render->hud_loading = true;
+	IRender_interface::HudLoadingSet(true);
 	IRenderVisual* vis = ::Render->model_Create(model_path);
-	::Render->hud_loading = false;
+	IRender_interface::HudLoadingSet(false);
 	if (!vis) return false;
 	IKinematicsAnimated* ka = smart_cast<IKinematicsAnimated*>(vis);
 	bool found = ka && ka->ID_Cycle_Safe(motion_name).valid();
