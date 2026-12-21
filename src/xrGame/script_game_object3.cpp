@@ -2735,7 +2735,7 @@ bool CScriptGameObject::set_motion_flag_script(LPCSTR anm_name_b, u16 fl, bool O
         return Weapon->List_Motions();
     }
 
-    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return ::luabind::newtable(ai().script_engine().lua());
     ;
