@@ -303,7 +303,7 @@ void CActor::steer_Vehicle(float angle)
 	//-Alundaio
 }
 
-// VHO (S11): the driver's steering pose follows the steering the car's front wheels have actually reached (amount, -1..1 of
+// The driver's steering pose follows the steering the car's front wheels have actually reached (amount, -1..1 of
 // full lock, right positive; CCar::UpdateCL, once a frame), not the keys. The actor has three steering cycles: idle, full
 // left and full right. The pose holds the idle and the side's cycle together in channel 0 with weights 1 - |amount| and
 // |amount| (blends in a channel interpolate by blendAmount), so the hands move with the wheels and stop where held-back

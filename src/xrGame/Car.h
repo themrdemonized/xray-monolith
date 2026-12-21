@@ -46,12 +46,12 @@ class CCustomZone;
 namespace vehicle_anomaly { struct SRule; }
 
 // Vehicle Handling Overhaul parameters: name, default. Units match the LTX keys (rpm, degrees, m/s, Hz).
-// See docs/vehicles/03-vehicle-handling-overhaul.md. A value of 0 for the engine/gear overrides keeps the model value.
+// A value of 0 for the engine/gear overrides keeps the model value.
 #define VHO_PARAM_LIST(X) \
 	X(engine_power, 0.f) X(max_rpm, 0.f) X(idle_rpm, 0.f) X(max_power_rpm, 0.f) X(max_torque_rpm, 0.f) \
 	X(power_scale, 1.f) X(engine_inertia, 0.25f) X(rev_up_rate, 5000.f) X(rev_down_rate, 3000.f) X(launch_rpm, 2200.f) X(engine_brake, 0.15f) \
 	X(overrev_rpm, 0.f) X(overrev_damage, 0.02f) X(shift_damage, 0.04f) \
-	X(low_range, 0.f) X(diff_lock, 0.f) X(diff_center, 0.f) X(diff_axle_bias, 0.f) X(diff_lock_axles, 1.f) X(lug_stall, 1.f) X(launch_gears, 2.f) X(clutch_time, 0.8f) X(stall_rpm, 0.f) X(all_wheel_drive, 0.f) X(rear_drive_only, 0.f) X(brake_all_wheels, 0.f) \
+	X(low_range, 0.f) X(diff_lock, 0.f) X(diff_center, 0.f) X(diff_axle_bias, 0.f) X(diff_lock_axles, 1.f) X(lug_stall, 1.f) X(launch_gears, 2.f) X(clutch_time, 0.8f) X(stall_rpm, 0.f) X(all_wheel_drive, 0.f) X(rear_drive_only, 0.f) \
 	X(automatic, 1.f) X(final_drive, 0.f) X(reverse_ratio, 3.5f) X(shift_up_rpm, 0.f) X(shift_down_rpm, 0.f) \
 	X(shift_time, 0.3f) X(shift_cooldown, 1.5f) X(driveline_efficiency, 0.9f) X(engine_shift_keys, 1.f) \
 	X(throttle_rise, 2.5f) X(throttle_fall, 5.f) X(brake_rise, 3.f) X(brake_scale, 1.f) X(handbrake_scale, 1.f) \
@@ -59,9 +59,9 @@ namespace vehicle_anomaly { struct SRule; }
 	X(reverse_switch_speed, 1.f) \
 	X(drag, 0.6f) X(rolling_resistance, 0.015f) X(tyre_friction, 1.f) X(offroad, 1.f) X(grip_scale, 1.f) X(cornering_stiffness, 50000.f) \
 	X(tyre_spring, 0.02f) X(tyre_damping, 0.01f) \
-	X(steer_rate, 2.2f) X(steer_return_rate, 3.f) X(steer_low_speed, 4.f) X(steer_high_speed, 25.f) \
-	X(steer_high_factor, 0.35f) X(steer_max_angle, 0.f) X(steer_servo_speed, 3.f) X(ackermann, 1.f) \
-	X(handbrake_steer_rate, 2.f) X(handbrake_steer_lock, 0.5f) X(rear_steer, 0.7f) X(rear_steer_speed, 8.f) \
+	X(steer_rate, 2.2f) X(steer_return_rate, 3.f) X(steer_low_speed, 4.f) \
+	X(steer_max_angle, 0.f) X(steer_servo_speed, 3.f) X(ackermann, 1.f) \
+	X(rear_steer, 0.7f) X(rear_steer_speed, 8.f) \
 	X(susp_frequency, 1.6f) X(susp_damping, 0.55f) X(susp_preload, 0.5f) \
 	X(bump_start, 0.07f) X(bump_stiffness, 5.f) X(bump_damping, 1.5f) X(anti_roll, 0.5f) \
 	X(damper_bump, 1.f) X(damper_rebound, 1.f) X(damper_knee, 0.f) X(damper_soft, 1.f) X(damper_firm, 1.f) \
@@ -71,8 +71,8 @@ namespace vehicle_anomaly { struct SRule; }
 	X(slide_grip, 1.f) X(slide_speed, 2.5f) X(weather_grip, 1.f) X(flip_speed, 0.7f) \
 	X(throttle_calm, 1.f) X(clutch_pedal, 0.f) \
 	X(temp_thermostat, 88.f) X(temp_derate, 108.f) X(temp_damage, 115.f) X(temp_seize, 128.f) X(temp_restart, 100.f) \
-	X(drivetrain_inertia, 0.f) X(inertia_cap, 40.f) X(slip_rpm, 0.f) X(tc_stall_rpm, 0.f) X(tc_multiply, 1.f) \
-	X(auto_up_reserve, 0.25f) X(hill_shift, 0.f) X(handbrake_rise, 0.f) X(yaw_inertia, 0.f) X(diff_recovery, 4.f) X(calm_hill, 0.f) \
+	X(slip_rpm, 0.f) X(tc_stall_rpm, 0.f) X(tc_multiply, 1.f) \
+	X(auto_up_reserve, 0.25f) X(hill_shift, 0.f) X(handbrake_rise, 0.f) X(yaw_inertia, 0.f) X(diff_recovery, 4.f) \
 	X(contact_max_vel, 0.f) X(body_friction, 0.f) X(wheel_climb, 0.f) X(ground_face, 0.f) X(run_over_mass, 0.f) X(see_through, 0.f) \
 	X(dodge, 0.f) X(dodge_see, 35.f) X(dodge_hear, 18.f) X(dodge_time, 1.f) \
 	X(disable_health, 0.05f) X(min_health, 0.01f) X(damage_scale, 0.8f) X(collision_damage_scale, 0.7f) \
@@ -87,15 +87,13 @@ namespace vehicle_anomaly { struct SRule; }
 	X(shock_recharge, 15.f) X(anomaly_fire_damage, 0.8f) X(anomaly_push_damage, 0.15f) \
 	X(creature_push, 0.f) X(heavy_push, 1.f) X(real_mass, 0.f) X(easy_enter, 0.f) X(camera_raise, 0.f) \
 	X(brake_g, 0.f) X(brake_front, 0.f) X(handbrake_lock, 0.f) X(slide_peak, 0.f) X(slide_full, 0.f) \
-	X(cornering_load, 0.f) X(steer_slip, 0.f) X(steer_slip_rate, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) X(brake_calm, 1.f) \
-	X(brake_build, 0.f) X(brake_bite, 0.3f) X(stall_time, 0.4f) X(idle_hold, 0.f) X(clutch_assist, 0.f) X(temp_warmup, 1.f) \
-	X(reverse_corner_g, 0.f) X(tip_margin, 0.f) \
-	X(yaw_assist, 0.f) X(yaw_limit, 1.15f) X(yaw_assist_max, 0.35f) X(yaw_assist_fade, 30.f) X(crash_rebound, 0.f) \
+	X(cornering_load, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) X(brake_calm, 1.f) \
+	X(brake_build, 0.f) X(brake_bite, 0.3f) X(stall_time, 0.4f) X(idle_hold, 0.f) X(temp_warmup, 1.f) \
 	X(anomaly_shock_damage, 0.05f) X(anomaly_acid_damage, 0.25f) X(anomaly_hit_cap, 0.3f) X(anomaly_burn_rate, 0.04f) \
 	X(rain_lift, 0.15f) X(steer_speed_half, 0.f) X(tyre_knee, 0.f) X(bush_drag, 0.f) X(slide_keep, 0.f) X(steer_counter_rate, 0.f) \
 	X(inertia_repair, 0.f) X(model_air_drag, 1.f) X(front_weight, 0.f) X(handling_wheelbase, 0.f) X(handling_track, 0.f) \
-	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(peak_torque_nm, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) X(steer_env_g, 0.f) X(steer_env_slip, 0.f) \
-	X(steer_wheel_ratio, 0.f) X(handbrake_counter_boost, 1.f) X(slide_combine, 0.f) \
+	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(peak_torque_nm, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) \
+	X(steer_wheel_ratio, 0.f) X(slide_combine, 0.f) \
 	X(steer_return_park, 0.f) X(slide_long_keep, 0.f) X(debug_trace, 0.f)
 
 class CCar :
@@ -256,7 +254,6 @@ public:
 		bool vho_axis_fixed; // suspension axis replaced with the car's up axis (it lies flat in the model)
 		float vho_bump_s, vho_bump_d; // bump-stop multipliers currently applied to the joint spring and damping
 		float vho_preload; // N pushing the wheel down out of the body (static load the spring does not carry)
-		float vho_inertia; // drivetrain inertia currently added about the axle (kg m2, physics scale)
 		float vho_brake_full, vho_hand_full; // brake_g: N m at full pedal and full lever (physics scale)
 		float vho_tyre_k; // tyre contact stiffness multiplier: in proportion to the weight the wheel carries standing
 		SGameMtl* contact_mtl;
@@ -323,7 +320,6 @@ public:
 			vho_axis_sign = vho_susp_speed = vho_spring_bias = vho_level_trim = 0.f;
 			vho_bump_s = vho_bump_d = 1.f;
 			vho_preload = 0.f;
-			vho_inertia = 0.f;
 			vho_brake_full = vho_hand_full = 0.f;
 			vho_tyre_k = 1.f;
 			contact_mtl = NULL;
@@ -911,7 +907,6 @@ private:
 		float stall_timer; // s the engine has been held below stall rpm (stall_time)
 		float ground_w, shift_throttle; // filtered inputs of the automatic gearbox
 		float hand_slide; // 0..1 rear grip loss from the hand brake, fades out after release
-		float steer_open; // radians a held key has added to the limit on the wheels (steer_slip_rate)
 		// achieved steering, for the visuals (cockpit steering wheel, driver's hands): what the front steering joints have
 		// actually reached, not the key or the command. steer_vis is -1..1 of full lock (right positive), steer_vis_rad
 		// is the equivalent centre-line angle in radians.
@@ -919,19 +914,10 @@ private:
 		SSteeringTrace steering;
 		Fvector prev_vel; // chassis velocity last step, for crash detection
 		float crash_dv, crash_cooldown, last_crash_speed;
-		// crash_rebound: the way the car was going into what it hit, the hardest single-step loss, and for how long
-		// more it may not come back off it
-		Fvector rebound_dir;
-		float rebound_lost, rebound_timer;
 		float spun_timer; // spin recovery for automatic clutch only
 		float ground_speed; // m/s over the ground (in the car's plane: along and across), whatever way the car points
 		u32 zone_hit_time; // ms: an anomaly's last hit
-		float ground_mu; // mean friction under the wheels on the ground, last step (yaw_assist)
 		u32 ground_wheels; // how many are on the ground
-		float tip_mu; // tip_margin: sideways friction at most, so the car slides before it tips (0 = no limit)
-		float dbg_yaw_assist; // torque the yaw assist gave this step
-		float dbg_ya_excess, dbg_ya_limit, dbg_ya_fade;
-		u8 dbg_ya_reason;
 		u16 dbg_body_contacts; // contacts on non-wheel parts since the last trace step
 		bool test_on; // scripted test input replaces the keys
 		u32 test_keys;
@@ -984,7 +970,7 @@ private:
 		Fvector lvl_v; // susp_level: last step's body velocity, and its horizontal acceleration smoothed (m/s2)
 		float lvl_a;
 		// this step's intermediate values, for the handling trace
-		float dbg_thr_in, dbg_brk_in, dbg_steer_k, dbg_shaft, dbg_t_engine, dbg_t_shaft, dbg_t_wheels, dbg_crash_lost;
+		float dbg_thr_in, dbg_brk_in, dbg_shaft, dbg_t_engine, dbg_t_shaft, dbg_t_wheels, dbg_crash_lost;
 		u32 dbg_flags;
 		// momentum balance of the whole vehicle: last step's momentum, and the external forces this step that are
 		// not contacts (overhaul drag and flip force from PhTune; the model's air drag, applied a step late)
@@ -1064,13 +1050,13 @@ private:
 			float v_long, v_lat, v_vert, a_long, a_lat, a_vert, yaw_rate, roll_rate, pitch_rate, roll, pitch;
 			float heading, vel_heading, sideslip;
 			float fc_long, fc_lat, fc_norm; // net contact force on the whole vehicle, from its momentum balance
-			float thr_in, thr, brk_in, brk, hand_k, hand_slide, steer, steer_k;
+			float thr_in, thr, brk_in, brk, hand_k, hand_slide, steer;
 			float rpm, shaft, ground, ratio, clutch, engage, t_engine, t_shaft, t_wheels, crash_lost, crash_dv;
 			u16 stall_count;
 			u8 gear, stall_reason, wheels, valid; // valid: 1 = sideslip, 2 = contact force
-			u8 solver, ya_reason, keys; // solver: 1 dWorldStep, 0 dWorldQuickStep; ya_reason: 0 none, 1 yaw above the limit, 2 after a crash; keys: as SetTestKeys, 64 = test input on
+			u8 solver, keys; // solver: 1 dWorldStep, 0 dWorldQuickStep; keys: as SetTestKeys, 64 = test input on
 			u16 island_nj, island_nb, body_contacts;
-			float px, py, pz, ya_torque, ya_excess, ya_limit, ya_fade;
+			float px, py, pz;
 			SSteeringTrace steering;
 			STraceWheel wheel[TRACE_WHEELS];
 		};
@@ -1125,14 +1111,12 @@ private:
 	void HandlingWater(float dt);
 	void HandlingTemp(float dt);
 	void HandlingFlip(float step);
-	void HandlingYawAssist(float step);
 	float HandlingSpringRate(const SWheel& w) const;
 	float HandlingRestCog() const;
 	void HandlingMeasureCog();
 	void HandlingSizeBrakes();
 	float HandlingWheelLoad(SWheel& w, float standing);
 	void HandlingSpawnLift();
-	void HandlingSetWheelInertia(SWheel& w, float extra);
 	CPhysicsShell* HandlingBuildShell();
 	CPhysicsShell* HandlingNormalizeWheelMass(CPhysicsShell* original, float share, float frequency, bool log);
 	u16 HandlingCogFix(Fvector& saved);
@@ -1180,6 +1164,7 @@ public:
 	bool LoadHandling(LPCSTR section);
 	LPCSTR GetHandlingSection() { return m_vho.section.size() ? *m_vho.section : ""; }
 	float GetHandlingParam(LPCSTR name);
+	bool HasHandlingParam(LPCSTR name) const; // the exe knows this parameter (scripts skip retired ones)
 	bool SetHandlingParam(LPCSTR name, float value);
 	bool SetHandlingGears(LPCSTR gears, float reverse, float final_drive);
 	bool SetHandlingSurface(LPCSTR material, float grip, float rolling, float slip);
@@ -1188,7 +1173,7 @@ public:
 	u32 GetGearCount() { return m_gear_ratious.size() ? u32(m_gear_ratious.size() - 1) : 0; }
 	int GetGear() { return int(m_current_transmission_num); } // 0 = reverse
 	u32 GetStallCount() { return m_vho.s.stall_count; }
-	// 1 worn engine, 2 (no longer used: was electric), 3 crash, 4 lugging, 5 flooded, 6 failed to start, 7 seized, 8 blocked by a script
+	// 1 worn engine, 2 unused, 3 crash, 4 lugging, 5 flooded, 6 failed to start, 7 seized, 8 blocked by a script
 	u32 GetStallReason() { return m_vho.s.stall_reason; }
 	u32 GetCrashCount() { return m_vho.s.crash_count; }
 	float GetLastCrashSpeed() { return m_vho.s.last_crash_speed; } // m/s lost in the last crash
@@ -1236,9 +1221,9 @@ public:
 	float GetPhysicsMass() { return m_pPhysicsShell ? m_pPhysicsShell->getMass() : 0.f; }
 	LPCSTR GetSurface();
 	LPCSTR GetWheelDebug(); // driven wheels for the telemetry HUD: bone, km/h at the rim, * = on the ground
-	// handling trace (debug_trace); see docs/vehicles/03-vehicle-handling-overhaul.md
+	// handling trace (debug_trace)
 	void SetHandlingTraceInfo(LPCSTR info) { m_vho.trace_info = info; }
-	// tools/vho_tests: repeatable scripted runs. Inert unless a test script calls them.
+	// repeatable scripted runs; inert unless a test script calls them
 	void HandlingTestBegin(LPCSTR name, float seconds);
 	void HandlingTestEnd();
 	void HandlingLogStart(LPCSTR name); // record every physics step to logs\vho_trace while the player drives; changes no input

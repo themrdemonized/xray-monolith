@@ -111,7 +111,7 @@ CCar::CCar()
 	m_target_speed = 0.f;
 	m_throttle = 1.f;
 	m_vho.enabled = false;
-	ZeroMemory(&m_vho.s, sizeof(m_vho.s));
+	m_vho.s = {};
 	SetHandlingHeavyPushers("giant=0.2,chimera=8,burer=0.015");
 	SetHandlingDriveThrough("");
 #ifdef DEBUG
@@ -588,7 +588,7 @@ void CCar::UpdateCL()
 	ASCUpdate();
 	if (m_vho.enabled)
 		HandlingUpdateCL();
-	// VHO (S11): the driver's steering pose follows the front wheels' achieved angle, once a frame (not the keys)
+	// the driver's steering pose follows the front wheels' achieved angle, once a frame (not the keys)
 	if (HandlingActive())
 		if (CActor* driver = OwnerActor()) driver->steer_Vehicle_pose(DriverPoseActive() ? 0.f : m_vho.s.steer_vis);
 	if (Owner()) return;
@@ -2143,7 +2143,7 @@ void CCar::PhDataUpdate(float step)
 	float steer_bone = m_steering_wheels.begin()->GetSteerAngle();
 	if (HandlingActive())
 	{
-		// VHO (S11): the visuals follow the steering the front joints have actually reached (steer_vis), never the keys.
+		// The visuals follow the steering the front joints have actually reached (steer_vis), never the keys.
 		// steer_wheel_ratio > 0: the cockpit steering wheel turns by that centre-line angle times the ratio, in the bone's own
 		// convention (that of the first steering joint, GetSteerAngle); 0 keeps the stock 1:1 with the first joint
 		if (m_vho.p.steer_wheel_ratio > 0.f)

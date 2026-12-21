@@ -814,7 +814,7 @@ depth##ox=sidePr-dFabs(dist##ox);\
 
 	// Each triangle is tested alone and the axis of least overlap wins, so a wheel a few mm over an edge shared with the next
 	// triangle of a smooth road can get an axis of that edge: often near level and along its axle, on flat ground with nothing
-	// there. Sliding sideways into it stops the wheel dead in one step (tools/vho_tests/ode_experiment/wheel_ghost_test.py).
+	// there. Sliding sideways into it stops the wheel dead in one step.
 	// A face looking up holds a tyre only along its own normal. Steep faces are real obstacles and stay as they are.
 	{
 		const dReal ground = dGeomGetUserData(o1)->ground_face;

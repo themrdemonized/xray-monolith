@@ -1,8 +1,8 @@
 #pragma once
 
-// Vehicle anomaly events (S9.3): an engine capability that scripts switch on. The engine knows zones, cars, zone
-// membership and physics; which anomaly sections may move a car, and how, is registered by a script (Vehicle Handling
-// Overhaul's vho_anomalies.script reads it from vho_anomalies.ltx). Without such a script nothing changes.
+// Vehicle anomaly events: an engine capability that scripts switch on. The engine knows zones, cars, zone
+// membership and physics; which anomaly sections may move a car, and how, is registered by a script. Without such a
+// script nothing changes.
 //
 // Inactive (the default, and again at every script engine start): every anomaly treats every car as stock.
 // Active: anomalies give a car with the handling overhaul no momentum of their own. Their hits keep their damage but

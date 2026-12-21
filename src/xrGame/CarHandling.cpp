@@ -28,7 +28,6 @@
 // Vehicle Handling Overhaul. Replaces the stock velocity-motor drive with an engine -> auto clutch -> gearbox ->
 // wheels torque model, plus speed-sensitive steering, tuned suspension, tyre slip and surface grip.
 // Everything here is inactive unless m_vho.enabled; the stock code paths stay untouched otherwise.
-// Design and parameter reference: docs/vehicles/03-vehicle-handling-overhaul.md
 
 // the physics island this shell was stepped in: solver used (1 dWorldStep, 0 dWorldQuickStep), joints and bodies
 void ph_island_debug(CPhysicsShell* shell, int& exact, int& nj, int& nb);
@@ -43,9 +42,7 @@ const float BRAKE_UNIT = 100000.f; // stock brake torque scale (SWheelBreak::Bre
 
 // Handling trace file format. Raise it whenever a column is added, removed, renamed or changes meaning, so a
 // parser can tell traces apart.
-const u32 VHO_TRACE_SCHEMA = 5; // 2: the test input and its mode column are gone; 3: w*_mu2 (friction across the tyre), yaw_assist flag;
-                                // 4: solver and island, position, yaw assist detail, per-wheel patch velocity, solved contact force, slip1, normal
-// 5: steering demand, limits, feedback and last rendered wheel and hands.
+const u32 VHO_TRACE_SCHEMA = 6;
 const u32 TRACE_COOLDOWN_STEPS = 500; // per event type, after an automatic trace was latched
 const u32 TRACE_LOCK_CLEAR_STEPS = 50; // a wheel lock must clear this long before it can latch another trace
 const u32 TRACE_MAX_AUTO = 40; // automatic traces per car and session
@@ -57,11 +54,11 @@ enum
 	TF_REV_FREE = 1 << 5, TF_LUGGING = 1 << 6, TF_DECLUTCHED = 1 << 7, TF_NEUTRAL = 1 << 8, TF_PEDAL = 1 << 9,
 	TF_ENGINE_ON = 1 << 10, TF_CLUTCH_MODE = 1 << 11, TF_AUTOMATIC = 1 << 12, TF_HAND = 1 << 13,
 	TF_GROUNDED = 1 << 14, TF_LOCK_CENTRE = 1 << 15, TF_LOCK_AXLES = 1 << 16, TF_ENGAGING = 1 << 17,
-	TF_HIGH_GEAR = 1 << 18, TF_AGAINST = 1 << 19, TF_CENTRE_HELD = 1 << 20, TF_YAW_ASSIST = 1 << 21, TF_PARK = 1 << 22
+	TF_HIGH_GEAR = 1 << 18, TF_AGAINST = 1 << 19, TF_CENTRE_HELD = 1 << 20, TF_PARK = 1 << 21
 };
 const LPCSTR g_trace_flag_names[] = { "locked", "strict", "braking", "open", "shifting", "rev_free", "lugging",
 	"declutched", "neutral", "pedal", "engine_on", "clutch_mode", "automatic", "hand", "grounded", "lock_centre",
-	"lock_axles", "engaging", "high_gear", "against", "centre_held", "yaw_assist", "park" };
+	"lock_axles", "engaging", "high_gear", "against", "centre_held", "park" };
 
 struct SHandlingParamInfo
 {
@@ -154,7 +151,7 @@ void CCar::HandlingResetState()
 	S.rpm = b_engine_on ? m_min_rpm : 0.f;
 	S.shift_timer = S.auto_timer = S.pending_damage = S.script_steer = 0.f;
 	S.brake_hold = S.stall_timer = 0.f;
-	S.ground_w = S.shift_throttle = S.hand_slide = S.steer_open = S.clutch_engage = 0.f;
+	S.ground_w = S.shift_throttle = S.hand_slide = S.clutch_engage = 0.f;
 	S.steer_vis = S.steer_vis_rad = S.steer_lock = 0.f;
 	S.steering = {};
 	S.crank_timer = S.flip_timer = S.flip_sign = S.water_depth = S.water_check = 0.f;
@@ -165,14 +162,9 @@ void CCar::HandlingResetState()
 	S.prev_vel.set(0.f, 0.f, 0.f);
 	S.crash_dv = S.last_crash_speed = 0.f;
 	S.crash_cooldown = 1.f; // no crash from the first velocity sample
-	S.rebound_dir.set(0.f, 0.f, 0.f);
-	S.rebound_lost = S.rebound_timer = S.spun_timer = 0.f;
+	S.spun_timer = 0.f;
 	S.zone_hit_time = 0;
-	S.ground_mu = 1.f;
 	S.ground_wheels = 0;
-	S.dbg_yaw_assist = 0.f;
-	S.dbg_ya_excess = S.dbg_ya_limit = S.dbg_ya_fade = 0.f;
-	S.dbg_ya_reason = 0;
 	S.dbg_body_contacts = 0;
 	S.test_on = false;
 	S.test_keys = 0;
@@ -559,8 +551,6 @@ void CCar::HandlingApply()
 	m_current_gear_ratio = m_gear_ratious[m_current_transmission_num][0];
 	b_transmission_switching = false;
 
-	for (SWheelDrive& old : m_vho.drive)
-		if (old.pwheel->vho_inertia > 0.f) HandlingSetWheelInertia(*old.pwheel, 0.f);
 	m_vho.drive.clear();
 	for (auto& it : m_wheels_map)
 	{
@@ -618,7 +608,7 @@ void CCar::HandlingApply()
 	// model (pos_fvd = -1), so a model built with its axles the other way (or mirrored on one side) drives
 	// backwards. Motor speed and joint rate are (chassis - wheel) about the axle, so a positive motor speed
 	// rolls the car along -(axle x up): pick the sign that drives toward the front (the steering side).
-	// Models that work with the stock code get -1 as before.
+	// Models that work with the stock code get -1.
 	if (S.chassis)
 	{
 		Fvector up = HandlingDir(S.ax_up), front = HandlingDir(S.ax_fwd);
@@ -667,20 +657,9 @@ void CCar::HandlingApply()
 		if (P.susp_level <= 0.f || it.second.vho_preload <= 0.f)
 			it.second.vho_preload = P.susp_preload * S.sprung_corner_mass * EffectiveGravity();
 	HandlingSizeBrakes();
-	// tip_margin: a tyre grips sideways at most this share of what would tip the car (half its width over the height of
-	// its centre of gravity), so on a flat road it slides on its wheels instead of rolling over. Nothing holds it up:
-	// only its weight and width do. A wheel catching a ledge, a ditch or a rock pushes through its contact, not its
-	// friction, and still tips it, as does a slope it cannot slide down.
-	{
-		float cog = P.cog_height > 0.f ? P.cog_height : HandlingRestCog();
-		float half = 0.f;
-		for (auto& it : m_wheels_map)
-			half = _max(half, _abs(it.second.pos.x - S.axle_mid_x));
-		S.tip_mu = P.tip_margin > 0.f && half > 0.15f ? P.tip_margin * half / cog : 0.f;
-	}
 	// Tyre contact stiffness in proportion to the weight each wheel carries standing (tyre_spring and tyre_damping
 	// are for a wheel carrying up to TYRE_REF_LOAD): with one stiffness for all, a bus or truck wheel pressed several
-	// times deeper into the ground than a car's, more over every bump, and could pass under it. Every tyre now gives
+	// times deeper into the ground than a car's, more over every bump, and could pass under it. Every tyre gives
 	// alike under its load; the softness of the ride is the springs' and dampers' work.
 	{
 		const float TYRE_REF_LOAD = 5000.f; // N at physics scale: a car of about 2 t (the ZoneCars cars are 1.7 t)
@@ -713,7 +692,7 @@ void CCar::HandlingApply()
 		float mass = m_pPhysicsShell->getMass();
 		// inertia_repair: a sanity repair for broken models, not a common value for every car. Only an axis below this share
 		// of the box counts as broken (its mass in one small part); a model at or above it keeps its own inertia, so a short
-		// light car still turns more readily than a long one. 0 = every axis is raised to yaw_inertia x the box, as before S7
+		// light car still turns more readily than a long one. 0 = every axis is raised to yaw_inertia x the box
 		const float broken = P.inertia_repair > 0.f ? clampr(P.inertia_repair, 0.f, P.yaw_inertia) : P.yaw_inertia;
 		if (P.yaw_inertia > 0.f && dm && S.wheelbase > 0.5f)
 		{
@@ -898,24 +877,6 @@ void CCar::HandlingSizeBrakes()
 	}
 	Msg("[VHO] %s: brakes %.2f g, front share %.2f (weight on the front %.2f)", *cName(), P.brake_g,
 	    S.brake_front_share, S.static_front_share);
-}
-
-// A new car is placed by its origin, so on uneven ground, or with a model whose wheels hang below that point,
-// its wheels can start inside the terrain and the solver throws it into the air. Lift it until every wheel is
-// spawn_lift above the static ground under it.
-// Adds (or takes back) the rotational inertia of the drivetrain part turning with a wheel. Added alike about every
-// axis: only the spin matters, and a wheel whose inertia differs a lot between axes turns gyroscopic when it steers
-// at speed, which unsettles the solver.
-void CCar::HandlingSetWheelInertia(SWheel& w, float extra)
-{
-	if (!w.element) return;
-	float d = extra - w.vho_inertia;
-	if (_abs(d) < 1e-4f) return;
-	dMass m = *w.element->getMassTensor();
-	for (int i = 0; i < 3; ++i)
-		m.I[i * 4 + i] += d;
-	w.element->setInertia(m);
-	w.vho_inertia = extra;
 }
 
 namespace
@@ -1443,6 +1404,9 @@ void CCar::HandlingInertiaAdd(const Fvector& k)
 	S.inertia_add.add(k);
 }
 
+// A new car is placed by its origin, so on uneven ground, or with a model whose wheels hang below that point,
+// its wheels can start inside the terrain and the solver throws it into the air. Lift it until every wheel is
+// spawn_lift above the static ground under it.
 void CCar::HandlingSpawnLift()
 {
 	float need = -flt_max;
@@ -1493,8 +1457,6 @@ void CCar::HandlingRestore()
 	HandlingModelAir(1.f);
 	m_pPhysicsShell->remove_ObjectContactCallback(HandlingCreatureContact);
 	m_pPhysicsShell->remove_ObjectContactCallback(HandlingBodyContact);
-	for (auto& it : m_wheels_map)
-		HandlingSetWheelInertia(it.second, 0.f);
 	HandlingInertiaAdd(Fvector().set(m_vho.s.inertia_add).invert());
 	if (m_vho.s.chassis && m_vho.s.chassis_inertia_k > 0.f && m_vho.s.chassis_inertia_k != 1.f)
 	{
@@ -1507,7 +1469,7 @@ void CCar::HandlingRestore()
 	m_vho.s.apply_pending = false;
 	m_vho.s.test_on = false;
 	m_vho.s.flip_timer = 0.f;
-	m_vho.dump_count = 0; // HandlingUpdateCL, which writes it, no longer runs
+	m_vho.dump_count = 0; // nothing writes it with the handling off
 	for (u16 i = 0; i < m_pPhysicsShell->get_ElementsNumber(); ++i)
 	{
 		CPhysicsElement* element = m_pPhysicsShell->get_ElementByStoreOrder(i);
@@ -1617,6 +1579,11 @@ float CCar::GetHandlingParam(LPCSTR name)
 	return m_vho.p.*i->member;
 }
 
+bool CCar::HasHandlingParam(LPCSTR name) const
+{
+	return find_param(name) != NULL;
+}
+
 bool CCar::SetHandlingParam(LPCSTR name, float value)
 {
 	const SHandlingParamInfo* i = find_param(name);
@@ -1634,16 +1601,15 @@ bool CCar::SetHandlingParam(LPCSTR name, float value)
 	// step need no apply at all (weather_grip changes every few seconds).
 	static const LPCSTR live[] = { "weather_grip", "throttle_calm", "clutch_pedal", "slide_grip", "slide_speed", "tyre_knee", "bush_drag",
 		"slide_keep", "slide_long_keep", "steer_return_park", "steer_return_rate", "steer_rate", "steer_counter_rate", "steer_counter_slip", "steer_reversal_rate", "idle_creep",
-		"steer_env_g", "steer_env_slip", "park_hold_speed", "flip_speed", "spawn_lift", "bump_ramp", "inertia_cap",
-		"slip_rpm", "tc_stall_rpm", "tc_multiply", "auto_up_reserve", "hill_shift", "handbrake_rise", "diff_recovery", "calm_hill", "brake_calm", "brake_build", "brake_bite",
-		"stall_time", "idle_hold", "clutch_assist", "temp_warmup", "contact_max_vel",
-		"water_drag", "water_clearance", "flood_body", "flood_delay", "rear_intake", "step_height", "body_friction", "wheel_climb", "roll_front", "steer_slip", "steer_slip_rate", "run_over_mass", "ram_mass", "ram_damage", "ram_player_damage", "shock_recharge",
+		"park_hold_speed", "flip_speed", "spawn_lift", "bump_ramp",
+		"slip_rpm", "tc_stall_rpm", "tc_multiply", "auto_up_reserve", "hill_shift", "handbrake_rise", "diff_recovery", "brake_calm", "brake_build", "brake_bite",
+		"stall_time", "idle_hold", "temp_warmup", "contact_max_vel",
+		"water_drag", "water_clearance", "flood_body", "flood_delay", "rear_intake", "step_height", "body_friction", "wheel_climb", "roll_front", "run_over_mass", "ram_mass", "ram_damage", "ram_player_damage", "shock_recharge",
 		"anomaly_fire_damage",
 		"anomaly_push_damage", "see_through", "dodge", "dodge_see", "dodge_hear", "dodge_time",
 		"temp_thermostat", "temp_derate", "temp_damage", "temp_seize", "temp_restart", "debug_trace",
-		"reverse_corner_g", "yaw_assist", "yaw_limit", "yaw_assist_max",
-		"yaw_assist_fade", "crash_rebound", "anomaly_shock_damage", "anomaly_acid_damage", "anomaly_hit_cap",
-		"anomaly_burn_rate", "steer_speed_half", "steer_wheel_ratio", "handbrake_counter_boost", "slide_combine" };
+		"anomaly_shock_damage", "anomaly_acid_damage", "anomaly_hit_cap",
+		"anomaly_burn_rate", "steer_speed_half", "steer_wheel_ratio", "slide_combine" };
 	for (LPCSTR l : live)
 		if (!xr_strcmp(l, name)) return true;
 	if (m_vho.enabled && m_pPhysicsShell) m_vho.s.apply_pending = true;
@@ -1676,7 +1642,7 @@ float CCar::GetEngineRPM()
 LPCSTR CCar::GetSurface()
 {
 	u32 now = m_vho.s.step_count;
-	for (SWheelDrive& d : m_driving_wheels)
+	for (SWheelDrive& d : m_vho.enabled && !m_vho.drive.empty() ? m_vho.drive : m_driving_wheels)
 		if (d.pwheel->contact_mtl && now - d.pwheel->contact_step < 4 && d.pwheel->contact_mtl->m_Name.size())
 			return *d.pwheel->contact_mtl->m_Name;
 	return "";
@@ -1924,53 +1890,6 @@ void CCar::HandlingPhTune(float step)
 		}
 	}
 	HandlingFlip(step);
-	HandlingYawAssist(step);
-}
-
-// yaw_assist: above the turning rate the tyres can carry at this speed (yaw_limit x grip x g / speed) the body is
-// slowed, up to yaw_assist_max of what the tyres can turn it with, as a driver's steering would if the tyres answered at
-// once. It stops the swing from side to side that a catch at speed turns into, and nothing else: inside the limit
-// it does nothing, the hand brake turns it off, and it fades out from yaw_assist_fade degrees of sideslip to twice that,
-// so a car already sideways stays the driver's. After a hard hit (crash_rebound) it takes the hit's spin out, three
-// times as hard and also in the air.
-void CCar::HandlingYawAssist(float step)
-{
-	const SHandlingParams& P = m_vho.p;
-	SHandlingState& S = m_vho.s;
-	S.dbg_yaw_assist = 0.f;
-	S.dbg_ya_excess = S.dbg_ya_limit = S.dbg_ya_fade = 0.f;
-	S.dbg_ya_reason = 0;
-	if (P.yaw_assist <= 0.f || !S.chassis || S.wheelbase <= 0.5f) return;
-	bool crash = S.rebound_timer > 0.f;
-	if (!crash && S.ground_wheels < 2) return;
-	Fvector v, w, up = HandlingDir(S.ax_up), fwd = HandlingDir(S.ax_fwd);
-	m_pPhysicsShell->get_LinearVel(v);
-	float along = v.dotproduct(fwd);
-	float side = v.dotproduct(HandlingDir(S.ax_right));
-	float speed = _sqrt(along * along + side * side);
-	if (speed < 3.f) return;
-	m_pPhysicsShell->get_AngularVel(w);
-	float r = w.dotproduct(up);
-	float mu = _max(S.tip_mu > 0.f ? _min(S.ground_mu, S.tip_mu) : S.ground_mu, 0.1f), g = EffectiveGravity();
-	float excess = _abs(r) - P.yaw_limit * mu * g / speed;
-	S.dbg_ya_limit = P.yaw_limit * mu * g / speed;
-	S.dbg_ya_excess = excess;
-	if (excess <= 0.f) return;
-	float fade = 1.f - S.hand_slide;
-	if (!crash)
-	{
-		float beta = rad2deg(atan2f(_abs(side), _abs(along)));
-		fade *= 1.f - smoothstep01((beta - P.yaw_assist_fade) / _max(P.yaw_assist_fade, 1.f));
-	}
-	float inertia = HandlingInertiaAbout(S.ax_up);
-	float cap = P.yaw_assist_max * mu * m_pPhysicsShell->getMass() * g * S.wheelbase * 0.5f;
-	float t = _min(inertia * excess * P.yaw_assist, cap) * fade * (crash ? 3.f : 1.f);
-	if (t <= 0.f) return;
-	float sign = r > 0.f ? -1.f : 1.f;
-	S.chassis->applyTorque(up.x * t * sign, up.y * t * sign, up.z * t * sign);
-	S.dbg_yaw_assist = t;
-	S.dbg_ya_fade = fade;
-	S.dbg_ya_reason = crash ? 2 : 1;
 }
 
 // Compression is positive. Both strokes use the Hinge2 suspension row so stops and preload
@@ -2272,8 +2191,7 @@ void CCar::HandlingCreatureContact(bool& do_colide, bool bo1, dContact& c, SGame
 	{
 		// Slow. The living meet the car as a firm, frictionless wall along the ground that moves with it: they are
 		// pushed out of its way at its own speed and cannot walk into it. The contact is one-sided (wall), so it
-		// moves only the creature, never the car. Before, a 1 % spring let a person walking or a slowly driven car
-		// sink right through. Bodies, and anyone on the roof or under the floor (a near-vertical normal), keep the
+		// moves only the creature, never the car. Bodies, and anyone on the roof or under the floor (a near-vertical normal), keep the
 		// soft contact: the car rolls slowly over a body and someone standing on the roof is still held up.
 		float h = _sqrt(c.geom.normal[0] * c.geom.normal[0] + c.geom.normal[2] * c.geom.normal[2]);
 		if (wall && ent->g_Alive() && h >= 0.3f)
@@ -2401,14 +2319,14 @@ void CCar::HandlingBodyContact(bool& do_colide, bool bo1, dContact& c, SGameMtl*
 		c.surface.mu = _min(c.surface.mu, car->m_vho.p.body_friction);
 		// The triangle collider gives a contact that pushes a body back out of a triangle's back side unlimited friction
 		// (mu = flt_max in xrPhysics' CollideIntoGroup, after this callback). A leaning body whose sill or bumper touched
-		// the road there was glued to it for that step and the car tripped over its own edge on flat ground. Metal
+		// the road there would be glued to it for that step and trip the car over its own edge on flat ground. Metal
 		// scraping over the road slides: the body keeps body_friction, as the overhaul's tyres keep their grip.
 		own->push_keeps_mu = true;
 	}
 }
 
-// bush_drag: the levels' dense shrubs are solid meshes, so a car meeting one from the side stopped as at a wall or tripped
-// over it (22 Nov 2026: a Niva rolled after its front wheel hit a bush at 75 km/h, contact normal 0.13 from horizontal). A
+// bush_drag: the levels' dense shrubs are solid meshes, so a car meeting one from the side would stop as at a wall or trip
+// over it. A
 // real car pushes through branches. A contact with a bush material flatter than 45 degrees, for a tyre or the body, is
 // dropped and the car is slowed by bush_drag instead (HandlingPhTune). Bush that faces up still carries the car, so it
 // never falls through the ground; trees (tree_trunk) and everything else stay solid. 0 = off.
@@ -2618,7 +2536,7 @@ bool CCar::RecoverFlip()
 // way is open: beside the car on the door's side, on the other side, behind it, in front of it; and only then over the top
 // of a car lying on its side (standing on it). A spot needs ground within reach below, room for a standing person, and a way
 // from the seat that no wall or rock blocks, so nobody is put inside the car, in a wall or under the ground. None fits: the
-// door's spot, as before.
+// door's spot.
 void CCar::HandlingExitPosition(Fvector& pos)
 {
 	if (!m_pPhysicsShell || !Visual()) return;
@@ -2763,45 +2681,12 @@ void CCar::HandlingPhUpdate(float step)
 	// crash: a sudden loss of horizontal speed (walls, trees, vehicles; bodies are too light to cause one).
 	// The speed lost over about 0.15 s is collected, then reported once to scripts and may stall the engine.
 	{
-		Fvector dv, before = S.prev_vel;
+		Fvector dv;
 		dv.sub(lin_vel, S.prev_vel);
 		dv.y = 0.f;
 		S.prev_vel = lin_vel;
 		float lost = dv.magnitude();
 		if (lost > 40.f) lost = 0.f; // teleport or level travel, not a crash
-		// crash_rebound: a car is not a ball. A hard hit (3 m/s or more in one step, against the way it was going) leaves
-		// it coming back off the obstacle at crash_rebound of the speed lost, at least 0.5 m/s so it can part from it.
-		// The solver's push-out and the springs would otherwise throw it back at a third of its speed. Being hit from
-		// behind is not this: the speed gained is not lost.
-		if (P.crash_rebound > 0.f)
-		{
-			if (lost >= 3.f)
-			{
-				Fvector into;
-				into.set(dv).mul(-1.f / lost);
-				if (before.dotproduct(into) > 2.f)
-				{
-					if (S.rebound_timer <= 0.f || lost > S.rebound_lost)
-					{
-						S.rebound_dir = into;
-						S.rebound_lost = lost;
-					}
-					S.rebound_timer = 0.4f;
-				}
-			}
-			if (S.rebound_timer > 0.f)
-			{
-				S.rebound_timer -= step;
-				float limit = _max(P.crash_rebound * S.rebound_lost, 0.5f);
-				float along = lin_vel.dotproduct(S.rebound_dir);
-				if (along < -limit)
-				{
-					m_pPhysicsShell->applyImpulse(S.rebound_dir, (-limit - along) * m_pPhysicsShell->getMass());
-					lin_vel.mad(S.rebound_dir, -limit - along);
-					S.prev_vel = lin_vel;
-				}
-			}
-		}
 		S.dbg_crash_lost = lost;
 		S.crash_dv = S.crash_dv * (1.f - _min(1.f, step * 8.f)) + lost;
 		if (S.crash_cooldown > 0.f)
@@ -2835,16 +2720,8 @@ void CCar::HandlingPhUpdate(float step)
 	bool clutch_mode = HandlingClutchMode();
 	bool reverse_gear = (CurrentTransmission() == 0);
 	float throttle_in = fwp ? 1.f : 0.f, brake_in = bkp ? 1.f : 0.f;
-	// Without sprint the pedal goes only to throttle_calm, deeper up a slope the way the car is heading (calm_hill:
-	// full from about 3 % + 1 / calm_hill), as a calm driver still presses harder to keep a car climbing
-	float calm = P.throttle_calm;
-	if (P.calm_hill > 0.f && calm < 1.f)
-	{
-		float climb = reverse_gear ? -fwd.y : fwd.y;
-		calm += (1.f - calm) * clampr((climb - 0.03f) * P.calm_hill, 0.f, 1.f);
-	}
 	bool sprint = S.sprint;
-	throttle_in *= sprint ? 1.f : calm;
+	throttle_in *= sprint ? 1.f : P.throttle_calm;
 	// the same for the brake key: without sprint it presses the pedal only to brake_calm, short of locking the
 	// wheels on most ground; with sprint held it stamps on it
 	brake_in *= sprint ? 1.f : clampr(P.brake_calm, 0.f, 1.f);
@@ -3006,7 +2883,7 @@ void CCar::HandlingPhUpdate(float step)
 		// The clutch lets go and the revs follow the throttle, falling only as fast as an engine's do, and the driven wheels
 		// keep their torque. From about 24 degrees of sideslip (sin 0.41 of the speed over the ground) above walking pace, or
 		// travelling backwards against the gear faster than 3 m/s (after a spin). It ends once the car is back within about
-		// 12 degrees of its path and going the gear's way, plus 0.5 s (was a flat 1.5 s after any of it), so the clutch
+		// 12 degrees of its path and going the gear's way, plus 0.5 s, so the clutch
 		// bites again soon but not while the car still crosses its line.
 		// Rolling slowly backwards against the gear (on a slope, after a bump) is NOT a spin: the clutch and idle creep
 		// below hold against it like any car in gear.
@@ -3058,17 +2935,8 @@ void CCar::HandlingPhUpdate(float step)
 		else if (strict && !open)
 		{
 			// the clutch drags the engine down toward the gearbox speed; the engine fights back with its torque.
-			// Letting the clutch out, the engine helps itself to up to clutch_assist of throttle while its revs sag
-			// below 1.5 x idle, a touch of gas a driver would give: without the gas key the car moves off gently and
-			// the revs settle back to idle, with it the driver's throttle is the gas.
-			float assist = 0.f;
-			if (P.clutch_assist > 0.f)
-			{
-				float top = rpm_idle * 1.5f;
-				assist = clampr(P.clutch_assist, 0.f, 1.f) * clampr((top - S.rpm) / _max(top - rpm_stall, 1.f), 0.f, 1.f);
-			}
 			const float idle = clampr(P.idle_hold, 0.f, 1.f) * clampr((rpm_idle - S.rpm) / _max(rpm_idle - rpm_stall, 1.f), 0.f, 1.f);
-			float t_avail = HandlingEngineTorque(S.rpm) * available * _max(S.throttle, _max(idle, assist));
+			float t_avail = HandlingEngineTorque(S.rpm) * available * _max(S.throttle, idle);
 			float t_clutch = S.clutch_engage * 1.5f * m_a * available;
 			float d_rpm = (t_avail - t_clutch) / _max(P.engine_inertia, 0.05f) * step;
 			S.rpm = d_rpm > 0.f ? _min(S.rpm + d_rpm, _max(S.rpm, rpm_launch)) : S.rpm + d_rpm;
@@ -3109,26 +2977,6 @@ void CCar::HandlingPhUpdate(float step)
 		(hand ? TF_HAND : 0) | (grounded ? TF_GROUNDED : 0) | (S.park_hold ? TF_PARK : 0);
 	S.dbg_shaft = shaft;
 
-	// Drivetrain inertia: with the clutch in, the engine, flywheel and gearbox turn with the driven wheels
-	// (engine_inertia x ratio^2, shared out between them). A wheel that loses grip in a spin, a slide or a jump
-	// keeps turning, and the revs with it, until the tyres slow it, as on a real car. A slipping clutch or a torque
-	// converter couples part of it, an open one none. Changed in steps so the bodies are not reset every step.
-	if (P.drivetrain_inertia > 0.f)
-	{
-		float couple = !b_engine_on || clutch_open ? 0.f : (S.locked ? 1.f : 0.35f);
-		float n = _max(float(m_vho.drive.size()), 1.f);
-		float extra = couple * P.drivetrain_inertia * P.engine_inertia * abs_ratio * abs_ratio * P.driveline_efficiency *
-			S.mass_k / n;
-		extra = _min(extra, P.inertia_cap);
-		for (SWheelDrive& d : m_vho.drive)
-		{
-			const float reflected = extra * d.gear_factor * d.gear_factor;
-			float cur = d.pwheel->vho_inertia;
-			if ((reflected <= 0.f) != (cur <= 0.f) || _abs(reflected - cur) > 0.1f * _max(reflected, cur))
-				HandlingSetWheelInertia(*d.pwheel, reflected);
-		}
-	}
-
 	// idle control: with the clutch in and the revs dragged below idle, the engine opens its own throttle up to
 	// idle_hold (fully at stall rpm) to hold the idle, as a real one does, so it creeps instead of dying
 	float thr_engine = S.throttle;
@@ -3167,7 +3015,6 @@ void CCar::HandlingPhUpdate(float step)
 			// pedal), an idling engine still drags the car its gear's way with this share of its peak torque, fading out
 			// as the driveline reaches idle speed: on the flat the car creeps at walking pace, a slight slope or a bump
 			// cannot roll it back, a steeper one does, slowly. Not a hill hold: it is the engine's torque, and it can lose
-			// (S9.2; before, a car rolling back in gear was taken for a spin and freewheeled)
 			if (P.idle_creep > 0.f && !clutch_strict && !car_spun && S.rpm > EPS && engine_ok)
 			{
 				float creep = clampr(P.idle_creep, 0.f, 0.5f) * m_a * available * clampr(1.f - shaft / _max(rpm_idle, 1.f), 0.f, 1.f);
@@ -3186,7 +3033,6 @@ void CCar::HandlingPhUpdate(float step)
 	// ---- torques per wheel (positive drive = toward the gear's direction)
 	float dir = ratio < 0.f ? -1.f : 1.f;
 	float wheel_load = m_pPhysicsShell->getMass() * EffectiveGravity() / _max(u32(m_wheels_map.size()), u32(1));
-	float grip_sum = 0.f;
 	S.ground_wheels = 0;
 	for (auto& it : m_wheels_map)
 	{
@@ -3195,11 +3041,7 @@ void CCar::HandlingPhUpdate(float step)
 		const SHandlingSurface* s = (S.step_count - w.contact_step < 4) ? HandlingSurface(w.contact_mtl) : NULL;
 		float s_grip, s_rolling, s_slip;
 		HandlingSurfaceFactors(s, s_grip, s_rolling, s_slip);
-		if (S.step_count - w.contact_step < 4)
-		{
-			grip_sum += s_grip;
-			++S.ground_wheels;
-		}
+		if (S.step_count - w.contact_step < 4) ++S.ground_wheels;
 		// rolling resistance only on a wheel that touches the ground: in the air nothing presses on the tyre. Applied
 		// there at the standing load, it slowed a light (10 kg) free wheel by a sixth in 0.3 s of air, so it landed
 		// sliding
@@ -3207,15 +3049,13 @@ void CCar::HandlingPhUpdate(float step)
 		w.vho_resist = m_axle_friction + (S.step_count - w.contact_step < 4 ? rolling * wheel_load * w.radius : 0.f);
 	}
 
-	if (S.ground_wheels)
-		S.ground_mu = (P.tyre_friction > 0.f ? P.tyre_friction : 1.f) * P.grip_scale * P.weather_grip * grip_sum / float(S.ground_wheels);
 	float t_wheels = t_shaft * abs_ratio * P.driveline_efficiency * S.mass_k / _max(float(m_vho.drive.size()), 1.f);
 	for (SWheelDrive& d : m_vho.drive)
 		d.pwheel->vho_drive += t_wheels * d.gear_factor;
 	S.dbg_t_engine = t_engine;
 	S.dbg_t_shaft = t_shaft;
 	S.dbg_t_wheels = t_wheels;
-	S.dbg_flags = tf | (S.dbg_yaw_assist > 0.f ? TF_YAW_ASSIST : 0);
+	S.dbg_flags = tf;
 
 	const bool parked = S.hold_brake || S.hand_latched || S.park_hold; // every wheel, fully
 	auto brake_wheel = [&](SWheel& w, float foot, float hand_torque) {
@@ -3232,20 +3072,6 @@ void CCar::HandlingPhUpdate(float step)
 			if (hand && (parked || P.handbrake_rear_only <= 0.f || HandlingIsRear(w)))
 				w.vho_resist += w.vho_hand_full * P.handbrake_scale * (parked ? 1.f : S.hand_k);
 		}
-	else if (P.brake_all_wheels > 0.f && !m_breaking_wheels.empty())
-	{
-		// models that leave wheels without brakes (KamAZ semi) brake every wheel with their mean brake
-		float foot = 0.f, hand_t = 0.f;
-		for (SWheelBreak& b : m_breaking_wheels)
-		{
-			foot += b.break_torque;
-			hand_t += b.hand_break_torque;
-		}
-		foot /= float(m_breaking_wheels.size());
-		hand_t /= float(m_breaking_wheels.size());
-		for (auto& it : m_wheels_map)
-			brake_wheel(it.second, foot, hand_t);
-	}
 	else
 		for (SWheelBreak& b : m_breaking_wheels)
 			brake_wheel(*b.pwheel, b.break_torque, b.hand_break_torque);
@@ -3320,17 +3146,16 @@ void CCar::HandlingPhUpdate(float step)
 				Fvector rel, turn;
 				rel.sub(w.element->XFORM().c, m->element->XFORM().c);
 				turn.crossproduct(w_body, rel);
-				// the side running away is the one faster in the gear's direction beyond the bend (S12; the raw rim speeds
-				// picked the outer wheel of a tight bend even while the inner one spun)
+				// the side running away is the one faster in the gear's direction beyond the bend (not
+				// the raw rim speeds, which pick the outer wheel of a tight bend while the inner one spins)
 				float ahead = w.vho_rim - m->vho_rim - turn.dotproduct(fwd);
 				SWheel& spinning = ahead * dir > 0.f ? w : *m;
 				float excess = _abs(ahead);
 				// A self-locking (clutch) differential, diff_axle_bias = its lock S: while one side turns faster than the
 				// other (beyond the bend), its clutches take up to S of the torque coming in from the faster side and give
-				// it to the slower one: shares 1 - S and 1 + S (S12; before, the faster wheel kept its whole share and
-				// ran away, and the lock only spared the gripping wheel the open differential's cut). Engaged smoothly
-				// over the first 1 m/s of rim speed difference. Where the faster wheel runs away (an open differential's
-				// cut, below), the slower one gets what the faster side holds plus the lock, 2 S of one share, as before.
+				// it to the slower one: shares 1 - S and 1 + S, engaged smoothly over the first 1 m/s of rim speed
+				// difference. Where the faster wheel runs away (an open differential's cut, below), the slower one gets
+				// what the faster side holds plus the lock, 2 S of one share.
 				float lock = clampr(P.diff_axle_bias, 0.f, 0.6f) * smoothstep01(excess);
 				float min_k = clampr(hold_k(hold(spinning), _max(spinning.vho_drive, 0.f)), 0.04f, 1.f);
 				if (&spinning != &w) k *= _min(1.f + lock, pass(excess, min_k) + 2.f * lock);
@@ -3361,8 +3186,7 @@ void CCar::HandlingPhUpdate(float step)
 	// Locked or rigid centre (the diff lock without diff_lock_axles, or diff_center 0, a part-time 4x4's transfer box):
 	// the front and rear driven axles turn together. An axle running away from the other (in the air, on ice) is held
 	// back to its speed, keeping the spread between its own wheels, whose differential stays open, and its share of
-	// the torque goes to the axle that grips. (Before, nothing coupled them: the lock only lifted the open centre's
-	// cut, so the spinning axle still wasted its half.)
+	// the torque goes to the axle that grips.
 	int centre_fast = -1;
 	float centre_shift = 0.f, centre_boost = 1.f;
 	if (!lock_axles && (lock_centre || P.diff_center <= 0.f))
@@ -3468,7 +3292,7 @@ void CCar::HandlingSteer(float step)
 	// - turn-in (the key's own side): steer_rate, slowed by speed (steer_speed_half: half as fast at this many m/s, a third
 	//   at twice it).
 	// Reversal and turn-in blend over 0.15 of travel either side of centre, so the rate doesn't jump where the wheels pass
-	// straight. steer_reversal_rate 0: as before S9.1, the release rate up to centre
+	// straight. steer_reversal_rate 0: the release rate up to centre
 	const bool centring = target == 0.f || (target * S.steer >= 0.f && _abs(target) < _abs(S.steer));
 	const float previous = S.steer;
 	float rate = P.steer_return_rate;
@@ -3501,17 +3325,13 @@ void CCar::HandlingSteer(float step)
 		else if (target * S.steer < 0.f)
 			rate = P.steer_return_rate;
 	}
-	// steer_counter_rate: a key pressed toward the side the car's rear is sliding to is a countersteer: the player's input
-	// then reaches the wheels faster than the turn-in or reversal rate, so a catch at speed arrives in time. The rate grows
-	// smoothly with the rear axle's slip angle, from that rate at half of steer_counter_slip (degrees) to steer_counter_rate
-	// at it: no step from one rate to the other, and the mild slip of an ordinary quick change of direction doesn't speed
-	// the steering up and feed itself (0 = the old switch at 4 degrees). It works during a reversal too. Only the rate changes; the wheels never turn further than the key asks or without one. Only travelling
-	// forward: backwards the steering wheels trail and there is no such catch. Turning in, and a plain change of direction
-	// with the rear gripping, stay slowed: counting every key against the yaw made a front-drive car's quick right-left
-	// at 108 km/h slide 33 deg instead of 12 on the bench.
-	bool counter = false; // the key points toward the side the rear slides to
-	float counterSlip = 0.f;
-	if (!centring && (P.steer_counter_rate > rate || P.steer_env_g > 0.f) && m_pPhysicsShell && S.ground_speed > P.steer_low_speed)
+	// steer_counter_rate (an MCM assist, off by default: the script sets it to 0): a key pressed toward the side the car's
+	// rear is sliding to is a countersteer, and the input then reaches the wheels faster than the turn-in or reversal
+	// rate, so a catch at speed arrives in time. The rate grows smoothly with the rear axle's slip angle, from that rate at
+	// half of steer_counter_slip (degrees) to steer_counter_rate at it (0 = a switch at 4 degrees). Only the rate changes;
+	// the wheels never turn further than the key asks or without one. Only travelling forward: backwards the steering
+	// wheels trail and there is no such catch.
+	if (!centring && P.steer_counter_rate > rate && m_pPhysicsShell && S.ground_speed > P.steer_low_speed)
 	{
 		Fvector fwd = HandlingDir(S.ax_fwd), right = HandlingDir(S.ax_right), up = HandlingDir(S.ax_up), av;
 		fwd.mul(S.front_sign);
@@ -3525,37 +3345,18 @@ void CCar::HandlingSteer(float step)
 		float side = target > 0.f ? 1.f : -1.f;
 		if (along > 1.f && side * across_rear > 0.f)
 		{
-			counterSlip = atan2f(_abs(across_rear), along);
-			counter = P.steer_counter_rate > rate;
-			if (counter && P.steer_counter_slip > 0.f)
+			if (P.steer_counter_slip > 0.f)
 			{
-				float full = deg2rad(P.steer_counter_slip);
+				const float counterSlip = atan2f(_abs(across_rear), along);
+				const float full = deg2rad(P.steer_counter_slip);
 				rate += (P.steer_counter_rate - rate) * smoothstep01((counterSlip - 0.5f * full) / (0.5f * full));
 			}
-			else if (counter && _abs(across_rear) > along * 0.07f)
+			else if (_abs(across_rear) > along * 0.07f)
 				rate = P.steer_counter_rate;
 		}
 	}
-	rate *= 1.f + (P.handbrake_steer_rate - 1.f) * S.hand_slide; // quicker hands during and after a hand-brake turn
-	// handbrake_counter_boost (S11): while the hand brake is held on a moving car (a hand-brake turn, not parking), a
-	// reversal or a countersteer reaches the wheels up to this many times faster, as hands working a hand-brake turn
-	// do. Turn-in and centring keep their rates. Nothing in park hold (the same key held down to a stop), with the
-	// latched parking brake or the standing hold brake, or at parking speed. It grows with the lever (hand_slide) and
-	// is capped at 2x; it changes only how fast the command moves, never how far: steer_env_g's angle below still holds
-	if (!centring && P.handbrake_counter_boost > 1.f && brp && !S.park_hold && !S.hand_latched && !S.hold_brake &&
-		S.ground_speed > P.steer_low_speed && (counter || target * S.steer < 0.f))
-		rate *= 1.f + (_min(P.handbrake_counter_boost, 2.f) - 1.f) * S.hand_slide;
 	S.steer = approach(S.steer, target, rate, rate, step);
-
-	float k = 1.f;
-	// steer_slip and steer_speed_half replace it
-	if (P.steer_slip <= 0.f && P.steer_speed_half <= 0.f && P.steer_high_speed > P.steer_low_speed)
-	{
-		float t = (S.ground_speed - P.steer_low_speed) / (P.steer_high_speed - P.steer_low_speed);
-		k = 1.f + (P.steer_high_factor - 1.f) * smoothstep01(t);
-		k += (1.f - k) * P.handbrake_steer_lock * S.hand_slide;
-	}
-	float max_angle = P.steer_max_angle > 0.f ? deg2rad(P.steer_max_angle) : 0.f;
+	const float max_angle = P.steer_max_angle > 0.f ? deg2rad(P.steer_max_angle) : 0.f;
 
 	// Every steering wheel follows one turning circle around a pivot line: the rear axles, or with rear
 	// steering wheels (BTR) a point moving toward the middle at low speed so the rear axles counter-steer
@@ -3586,90 +3387,9 @@ void CCar::HandlingSteer(float step)
 	else if (L_ref > 0.3f && lim_ref > EPS_L)
 		lim_ref = atanf(1.f / (1.f / tanf(lim_ref) + ack * half_track / L_ref));
 
-	// a held key keeps widening the limits below, the slower the faster the car goes, until the wheels reach full lock
-	S.steer_open = approach(S.steer_open, target * S.steer > 0.f ? 1.5f * lim_ref : 0.f,
-		deg2rad(P.steer_slip_rate) * 10.f / _max(S.ground_speed, 10.f), P.steer_return_rate * lim_ref, step);
-
-	const float filtered = S.steer;
-	float s = filtered * k; // right positive
-	float envelope = lim_ref;
-	u32 limiter = k < 1.f ? 1u : 0u;
-	// steer_slip: above walking pace a held key turns the front wheels at once only as far as a tyre grips best: steer_slip
-	// degrees, and when the front axle already travels toward that side (a turn under way, or a slide being caught) that
-	// far past the way it travels. Holding the key opens it further (steer_open), up to full lock. The limit is on the held
-	// key's side only: with no key the wheels go straight, and they never turn by themselves or the other way than asked.
-	// The hand brake lifts handbrake_steer_lock of the limit at once, for drifting on purpose.
-	if (lim_ref > 0.f && (P.steer_slip > 0.f || P.reverse_corner_g > 0.f))
-	{
-		Fvector v = HandlingFrontAxleVel(), fwd = HandlingDir(S.ax_fwd), right = HandlingDir(S.ax_right);
-		fwd.mul(S.front_sign);
-		right.mul(S.front_sign);
-		float along = v.dotproduct(fwd), across = v.dotproduct(right);
-		if (along > EPS && P.steer_slip > 0.f)
-		{
-			float travel = atan2f(across, along); // right positive, like s
-			float sg = s >= 0.f ? 1.f : -1.f;
-			float most = (deg2rad(P.steer_slip) + _max(sg * travel, 0.f) + S.steer_open) / lim_ref;
-			float limited = sg * _min(_abs(s), most);
-			limited += (s - limited) * P.handbrake_steer_lock * S.hand_slide;
-			// by ground speed, so a car going sideways still has it. Eased in from half of steer_low_speed to one and a
-			// half times it: parking and pulling away are plain wheel angles
-			float ground_v = _sqrt(along * along + across * across);
-			float fade = clampr((ground_v - P.steer_low_speed * 0.5f) / _max(P.steer_low_speed, 0.5f), 0.f, 1.f);
-			if (fade > 0.f && limited != s) limiter |= 2;
-			s += (limited - s) * fade;
-			clamp(s, -1.f, 1.f);
-		}
-		// rolling backwards the rear leads and nothing steadies the car, so full input asks for this much cornering at
-		// most; full lock stays for parking speeds
-		else if (along < -EPS && P.reverse_corner_g > 0.f && L_ref > 0.3f)
-		{
-			float most = (atanf(P.reverse_corner_g * EffectiveGravity() * L_ref / (along * along)) + S.steer_open) / lim_ref;
-			if (_abs(s) > most) limiter |= 4;
-			clamp(s, -most, most);
-		}
-	}
-	// steer_env_g: at speed a held key asks for at most the wheel angle that corners at steer_env_g (g) on this car's
-	// wheelbase, plus steer_env_slip degrees for the tyres' own slip: atan(g_env x L / v^2) + slip. Full lock at parking
-	// speeds, a road angle at 100 km/h, so a front tyre is not turned far past where it grips. The base comes from the
-	// speed over the ground, so it does not open as the car slides sideways (S9.2). Only the command is capped:
-	// nothing steers by itself. Countersteering a slide (going forward, the front axle travelling toward the key's side)
-	// the cap widens by that travel angle, so the wheels can always be pointed where the car is going. The same speed rule
-	// applies backwards, where a reversing car keeps enough lock to swing round (it replaces reverse_corner_g)
-	if (lim_ref > 0.f && P.steer_env_g > 0.f && L_ref > 0.3f)
-	{
-		Fvector v = HandlingFrontAxleVel(), fwd = HandlingDir(S.ax_fwd), right = HandlingDir(S.ax_right);
-		fwd.mul(S.front_sign);
-		right.mul(S.front_sign);
-		float along = v.dotproduct(fwd), across = v.dotproduct(right);
-		// from the speed over the ground: the cap must not open because the car turns sideways to its path (S9.2)
-		float env = atanf(P.steer_env_g * EffectiveGravity() * L_ref / _max(S.ground_speed * S.ground_speed, 0.01f)) +
-			deg2rad(P.steer_env_slip);
-		float sg = s >= 0.f ? 1.f : -1.f;
-		if (along > 1.f && target * s > 0.f)
-		{
-			const float full = deg2rad(P.steer_counter_slip > 0.f ? P.steer_counter_slip : 8.f);
-			const float relief = smoothstep01((counterSlip - 0.5f * full) / (0.5f * full));
-			env += relief * _max(sg * atan2f(across, along), 0.f);
-			if (relief > 0.f) limiter |= 16;
-		}
-		// Full parking travel in either direction, including very short wheelbases.
-		const float blend = smoothstep01((S.ground_speed - P.steer_low_speed) / _max(P.steer_low_speed, 1.f));
-		envelope += blend * (_min(env, lim_ref) - envelope);
-		// Losing countersteer allowance on release must not skip the return ramp.
-		if ((centring || previous * target < 0.f) && previous * s > 0.f && _abs(s) < _abs(previous))
-			envelope = _max(envelope, _abs(s) * lim_ref);
-		const float most = envelope / lim_ref;
-		if (_abs(s) > most)
-		{
-			limiter |= 8;
-			clamp(s, -most, most);
-			// A held key must not wind up behind the physical limit and delay release or reversal.
-			if (k == 1.f && P.steer_slip <= 0.f && P.reverse_corner_g <= 0.f) S.steer = s;
-		}
-	}
+	const float s = S.steer; // right positive
+	u32 limiter = 0;
 	if (S.hand_slide > EPS_L) limiter |= 32;
-	S.dbg_steer_k = _abs(filtered) > 0.01f ? s / filtered : k;
 	float side = s > 0.f ? 1.f : -1.f;
 	float delta_ref = _abs(s) * lim_ref;
 	float R = (L_ref > 0.3f && delta_ref > EPS_L) ? L_ref / tanf(delta_ref) : 0.f;
@@ -3738,11 +3458,11 @@ void CCar::HandlingSteer(float step)
 	{
 		SSteeringTrace& trace = S.steering;
 		trace.raw = target;
-		trace.filtered = filtered;
+		trace.filtered = s;
 		trace.speed = S.ground_speed;
 		trace.display = S.ground_speed * 3.6f;
 		trace.mechanical = inner_lock;
-		trace.envelope = envelope;
+		trace.envelope = lim_ref;
 		trace.requested = s * lim_ref;
 		trace.achieved = S.steer_vis_rad;
 		trace.error = max_error;
@@ -3760,15 +3480,6 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 	dxGeomUserData* tyre = PHRetrieveGeomUserData(c.geom.g1);
 	if (!tyre || tyre->callback_data != &w.collision_params) tyre = PHRetrieveGeomUserData(c.geom.g2);
 	if (tyre && tyre->callback_data == &w.collision_params) tyre->ground_face = m_vho.p.ground_face;
-	if (!set_surface)
-	{
-		// two overhaul cars wheel to wheel: the other tyre has set this contact up already (setting it up twice
-		// softened and scaled it twice); only note that this wheel touches something
-		w.contact_mtl = ground;
-		w.contact_step = m_vho.s.step_count;
-		return;
-	}
-	const SHandlingParams& P = m_vho.p;
 	// one collision pass per physics step; the first contact of a new pass starts the count again. A tyre touching at
 	// two points is still one tyre: both share its sideways stiffness (below)
 	if (w.contact_step != m_vho.s.step_count)
@@ -3780,6 +3491,15 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 		w.vho_dbg_depth = 0.f;
 		if (w.vho_fb) w.vho_fb->used = 0;
 	}
+	if (!set_surface)
+	{
+		// two overhaul cars wheel to wheel: the other tyre has set this contact up already (setting it up twice
+		// softened and scaled it twice); only note that this wheel touches something
+		w.contact_mtl = ground;
+		w.contact_step = m_vho.s.step_count;
+		return;
+	}
+	const SHandlingParams& P = m_vho.p;
 	++w.vho_dbg_contacts;
 	const SHandlingSurface* s = HandlingSurface(ground);
 	const SHandlingState& S = m_vho.s;
@@ -3872,15 +3592,14 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 	else sp.mu *= w.collision_params.mu_factor * grip;
 	const float mu_peak = sp.mu;
 
-	// The tyre (S7): one curve for every way a tyre loses grip, from what the contact patch actually does. Its slip is the
+	// The tyre: one curve for every way a tyre loses grip, from what the contact patch actually does. Its slip is the
 	// patch's speed over the ground (wheel centre velocity plus spin, in the ground plane) over the wheel's ground speed
 	// (at least slide_speed m/s): a wheel spinning under power, locked by a brake or the hand brake, or pushed sideways all
 	// slip the same way. Up to slide_peak the tyre grips fully; from there to slide_full its friction eases down to
 	// slide_grip of the peak and stays there, a plateau the driver can still steer and pull with. A tyre's force points
 	// against its slip, so as the slip grows its limits along and across take the slip's direction, fully from slide_peak
 	// (slide_keep: neither falls below this share): a wheel spinning or locked along the road keeps slide_keep of its side
-	// grip, a wheel sliding sideways keeps slide_keep along it. That replaces S2-S6's spin_side_grip, slide_drive, tyre_circle and the hand
-	// brake's own grip, side grip and slip factors, which stacked on the same axle. The hand brake is now only a brake
+	// grip, a wheel sliding sideways keeps slide_keep along it. The hand brake is only a brake
 	// that locks the rear wheels (handbrake_lock); the curve does the rest, and grip returns as the wheels turn again.
 	const float v_ref = _max(tyre_v.magnitude(), _max(P.slide_speed, 0.1f));
 	const float slip_m = patch_v.magnitude();
@@ -3908,7 +3627,7 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 			// the sharing grows with the slip from none to slide_peak and is full past it: a friction circle from what the
 			// patch does (slip along and across), not from the torque asked of the wheel. A tyre that pulls hard in a turn
 			// has less left across, so a rear-drive car steps out under power before its wheels spin; a front-drive car's
-			// front washes wide instead. On the bench (S7, 23 Nov) sharing only past the peak left power oversteer at 6 deg
+			// front washes wide instead.
 			float r_long = 1.f, r_lat = 1.f;
 			if (P.slide_keep > 0.f && slip_m > 1e-3f && P.slide_peak > 0.f)
 			{
@@ -3919,24 +3638,20 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 				const float longitudinal = P.slide_long_keep > 0.f ? clampr(P.slide_long_keep, 0.f, 1.f) : keep;
 				r_long = 1.f - w_dir * (1.f - _max(along / slip_m, longitudinal));
 				r_lat = 1.f - w_dir * (1.f - _max(across / slip_m, keep));
-				// slide_combine (S12): the side grip a tyre keeps while it spins or locks follows its own slip along the
+				// slide_combine: the side grip a tyre keeps while it spins or locks follows its own slip along the
 				// road progressively, 1 / sqrt(1 + (slide_combine x slip)^2), the weighting of combined-slip tyre models,
 				// instead of reaching slide_keep at slide_peak: with 3, 94 % at 12 % wheelspin, 84 % at 20, 74 % at 30, 55 %
-				// at 50, slide_keep from about 65 % (all before slide_grip). Before, a driven tyre fell from full side grip
-				// to slide_keep x slide_grip (38 %) within the first 12 % of wheelspin, which on a rear-drive car with power
-				// is the snap from hooked up to spinning. The grip along the road keeps the direction rule above, so a tyre
-				// sliding sideways (cornering at the limit, braking in a turn) is as before and the budget stays finite.
-				// 0 = the S7-S11 rule for both.
+				// at 50, slide_keep from about 65 % (all before slide_grip). The grip along the road keeps
+				// the direction rule above, so the budget stays finite. 0 = the direction rule for both.
 				if (P.slide_combine > 0.f)
 				{
 					float kx = P.slide_combine * along / v_ref;
 					r_lat = _max(1.f / _sqrt(1.f + kx * kx), keep);
 				}
 			}
-			// mu 0 would delete the mu2 row (4.1); tip_margin (an assist, 0 in the data) caps side grip where it is set
+			// mu 0 would delete the mu2 row
 			sp.mu = _max(mu_peak * f_slide * r_long, 0.01f);
-			float mu2 = mu_peak * f_slide * r_lat;
-			sp.mu2 = S.tip_mu > 0.f ? _min(mu2, S.tip_mu) : mu2;
+			sp.mu2 = mu_peak * f_slide * r_lat;
 			// cornering_load: stiffness in proportion to the load this wheel carries standing, so a truck tyre is as
 			// stiff for its load as a car's and neither axle gains from where a model has its weight; else
 			// cornering_stiffness N/rad per wheel. Set per contact: HandlingContactCount scales it by the number of
@@ -3946,7 +3661,7 @@ void CCar::HandlingContact(SWheel& w, dContact& c, SGameMtl* ground, bool set_su
 				P.cornering_stiffness * S.mass_k;
 			// the tyre's own rolling speed (its centre's velocity along its rolling direction), not the car's speed along
 			// itself: a steered or sliding wheel rolls at its own speed, and the side stiffness F = c_k x v_across / v_roll
-			// = c_k x tan(slip angle) needs that one (S9.2). At least 1 m/s, so it stays smooth through a standstill
+			// = c_k x tan(slip angle) needs that one. At least 1 m/s, so it stays smooth through a standstill
 			sp.slip2 = _max(_abs(tyre_v.dotproduct(roll)), 1.f) * slip / _max(c_k, 1.f);
 			// Round the transition to sliding. At large slip use the actual
 			// solver load, not a second force ceiling from the spring estimate.
@@ -3999,8 +3714,8 @@ void CCar::HandlingHit(SHit& HDS, float raw_power)
 	else if (HDS.hit_type == ALife::eHitTypeStrike) HDS.power *= P.collision_damage_scale;
 	else HDS.power *= P.damage_scale;
 
-	// A burner or acid pool also hits on every frame of a burst of several seconds, which was 40 % a second at 60 fps
-	// and more at higher rates: what follows another anomaly hit within half a second counts by time instead.
+	// A burner or acid pool also hits on every frame of a burst of several seconds, so its damage would follow
+	// the frame rate: what follows another anomaly hit within half a second counts by time instead.
 	if (zone && !explosive)
 	{
 		u32 now = Device.dwTimeGlobal;
@@ -4086,8 +3801,8 @@ void CCar::HandlingUpdateCL()
 	{
 		int k0 = get_action_dik(kSPRINT_TOGGLE, 0), k1 = get_action_dik(kSPRINT_TOGGLE, 1);
 		S.sprint = (k0 && pInput->iGetAsyncKeyState(k0)) || (k1 && pInput->iGetAsyncKeyState(k1));
-		// and so does the hand brake: another mod may hold its press or release back to make it a latch (Zone Cars),
-		// which left the rear wheels locked and the clutch open at speed. A quick double pull still leaves it on here.
+		// and so does the hand brake, so another mod that holds its press or release back for a latch of its own
+		// (Zone Cars) cannot leave it on. A quick double pull near rest latches it here.
 		k0 = get_action_dik(kJUMP, 0);
 		k1 = get_action_dik(kJUMP, 1);
 		bool menu = CurrentGameUI() && CurrentGameUI()->TopInputReceiver();
@@ -4160,8 +3875,8 @@ void CCar::HandlingUpdateCL()
 		hit.weaponID = ID();
 		hit.dir = r.dir;
 		hit.power = r.power;
-		// The bumper strikes the body, not the root bone at the feet. The point is in the bone's own space: the world
-		// position used before put it hundreds of metres off the bone, a lever arm for the ragdoll impulse.
+		// The bumper strikes the body, not the root bone at the feet. The point is in the bone's own space (a world
+		// position would put it hundreds of metres off the bone, a lever arm for the ragdoll impulse).
 		u16 bone = 0;
 		if (IKinematics* k = target->Visual() ? smart_cast<IKinematics*>(target->Visual()) : nullptr)
 		{
@@ -4476,7 +4191,7 @@ bool vehicle_blocks_push(CPhysicsShellHolder* obj, CObject* pusher)
 	return car->HandlingPushScale(pusher, false) < 1.f;
 }
 
-// ---- vehicle anomaly events (S9.3; VehicleAnomaly.h)
+// ---- vehicle anomaly events (VehicleAnomaly.h)
 // The zone decides that an event fires (its membership and the registered rule); the car turns it into an impulse:
 //   pull  - toward the centre, r.pull_dv x (0.5 + 0.5 severity), r.pull_up of it upward;
 //   core  - toward the centre, r.core_dv, r.core_up upward;
@@ -4692,9 +4407,9 @@ dxContactFeedbackSlots* CCar::HandlingTraceSlots(SWheel& w)
 }
 
 // A tyre touching two or three ground triangles gets that many contacts, each with the whole tyre's slip2, and their side
-// compliances act in parallel: it was that much stiffer sideways, so terrain tessellation decided how a car cornered.
-// S2-S6 multiplied slip2 by the previous pass's count, a step late whenever the count changed. Now, once this pass is
-// complete (PhTune runs between collision and the step), every contact of the tyre is scaled by this pass's count.
+// compliances act in parallel: it would be that much stiffer sideways, and terrain tessellation would decide how a car
+// corners. Once this pass is complete (PhTune runs between collision and the step), every contact of the tyre is
+// scaled by this pass's count.
 void CCar::HandlingContactCount()
 {
 	for (auto& it : m_wheels_map)
@@ -4849,7 +4564,6 @@ void CCar::TestPlace(const Fvector& pos, float heading_deg, float speed)
 	S.prev_vel = v;
 	S.crash_cooldown = 1.f;
 	S.crash_dv = S.last_crash_speed = 0.f;
-	S.rebound_timer = 0.f;
 	S.cog_prev_v = v;
 	S.dbg_prev_step = 0;
 }
@@ -5019,7 +4733,6 @@ void CCar::HandlingTraceRecord(float step)
 	r.hand_k = S.hand_k;
 	r.hand_slide = S.hand_slide;
 	r.steer = S.steering.filtered;
-	r.steer_k = S.dbg_steer_k;
 	r.steering = S.steering;
 	r.rpm = S.rpm / RPM_TO_RAD;
 	r.shaft = S.dbg_shaft / RPM_TO_RAD;
@@ -5048,11 +4761,6 @@ void CCar::HandlingTraceRecord(float step)
 		r.px = at.x;
 		r.py = at.y;
 		r.pz = at.z;
-		r.ya_torque = S.dbg_yaw_assist;
-		r.ya_excess = S.dbg_ya_excess;
-		r.ya_limit = S.dbg_ya_limit;
-		r.ya_fade = S.dbg_ya_fade;
-		r.ya_reason = S.dbg_ya_reason;
 	}
 
 	u32 i = 0;
@@ -5207,7 +4915,7 @@ void CCar::HandlingTraceWrite()
 	trace_cat(l, "# vho_trace_schema=%u", VHO_TRACE_SCHEMA); line();
 	l = "# steering: radians, right positive at rack. flags 1 legacy 2 slip 4 reverse 8 speed cap 16 slide relief 32 handbrake 64 invalid joint 128 split feedback. Last rendered grip release 1 left 2 right"; line();
 	trace_cat(l, "# vho_runtime: engine_stage=%s wheel_mass_api=yes", vho_engine_stage()); line();
-	// what the acceleration columns are (S11): checked against the derivative of the logged world velocity, a_lat agrees
+	// what the acceleration columns are: checked against the derivative of the logged world velocity, a_lat agrees
 	// to 0.2 % (median); it differs from v_long x yaw_rate whenever the slip angle changes (a slide building or recovering)
 	trace_cat(l, "# columns a_long,a_lat,a_vert: acceleration of the whole vehicle's centre of mass, m/s^2, from its momentum "
 		"change per step, along the car's forward, right and up axes (true lateral acceleration = dv_lat/dt + v_long x "
@@ -5348,11 +5056,6 @@ void CCar::HandlingTraceWrite()
 			line();
 			++i;
 		}
-		if (P.brake_all_wheels > 0.f)
-		{
-			l = "# brake_all_wheels: every wheel brakes with the mean of the model's brake torques";
-			line();
-		}
 	}
 	{
 		xr_set<int> ids;
@@ -5395,8 +5098,8 @@ void CCar::HandlingTraceWrite()
 	    "steer target/actual rad, mtl id, contact = steps since the last contact (1 = this step), n = contacts in "
 	    "that pass, neg = pushed out of a triangle's back side (the solver gives that contact unlimited friction)";
 	line();
-	l = "# schema 4: solver 1 dWorldStep, 0 dWorldQuickStep, island_nj joints including contacts, body_contacts on non-wheel parts this step; "
-	    "pos_* m world; ya_torque N m, ya_excess and ya_limit rad/s, ya_reason 0 none, 1 yaw above the limit, 2 after a crash; "
+	l = "# schema 4 (6): solver 1 dWorldStep, 0 dWorldQuickStep, island_nj joints including contacts, body_contacts on non-wheel parts this step; "
+	    "pos_* m world; "
 	    "w*_pv_long/lat m/s contact patch velocity along fdir1 and along normal x fdir1; w*_fx/fy/fn N: SOLVED force on the wheel from its contacts in "
 	    "those directions and along the normal, valid only where solver = 1 (dWorldQuickStep's joint feedback is not per joint); "
 	    "w*_ny |normal . car up|, w*_depth m deepest contact, w*_comp_vel m/s, w*_climb 1 = wheel_climb tilted a contact; "
@@ -5408,8 +5111,8 @@ void CCar::HandlingTraceWrite()
 	u32 nw = row(0).wheels;
 	l = "step,time_ms,h,flags,valid,gear,ratio,v_long,v_lat,v_vert,a_long,a_lat,a_vert,yaw_rate,roll_rate,"
 	    "pitch_rate,roll,pitch,heading,vel_heading,sideslip,fc_long,fc_lat,fc_norm,thr_in,thr,brk_in,brk,hand_k,"
-	    "hand_slide,steer,steer_k,rpm,shaft,ground,clutch,engage,t_engine,t_shaft,t_wheels,crash_lost,crash_dv,stalls,"
-	    "stall_reason,solver,island_nj,island_nb,body_contacts,pos_x,pos_y,pos_z,ya_torque,ya_excess,ya_limit,ya_fade,ya_reason,keys";
+	    "hand_slide,steer,rpm,shaft,ground,clutch,engage,t_engine,t_shaft,t_wheels,crash_lost,crash_dv,stalls,"
+	    "stall_reason,solver,island_nj,island_nb,body_contacts,pos_x,pos_y,pos_z,keys";
 	l += ",steer_raw,speed_plane_ms,hud_kmh,steer_inner_lock,steer_envelope,steer_request,steer_equivalent,steer_error_max,steer_flags,rim_ratio,rim_target,rim_angle,grip_l,grip_r,lift_l,lift_r,shift_phase,regrip";
 	for (u32 i = 0; i < nw; ++i)
 		trace_cat(l, ",w%u_w,w%u_rim,w%u_comp,w%u_load_est_N,w%u_mvel,w%u_mfmax,w%u_diff_k,w%u_mu,w%u_mu2,w%u_slip2,w%u_patch,"
@@ -5427,12 +5130,12 @@ void CCar::HandlingTraceWrite()
 		          r.step, r.time_ms, r.h, r.flags, r.valid, r.gear, r.ratio, r.v_long, r.v_lat, r.v_vert, r.a_long,
 		          r.a_lat, r.a_vert, r.yaw_rate, r.roll_rate, r.pitch_rate, r.roll, r.pitch, r.heading, r.vel_heading,
 		          r.sideslip);
-		trace_cat(l, "%.0f,%.0f,%.0f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.0f,%.0f,%.0f,%.3f,%.3f,%.2f,%.2f,%.1f,%.4f,%.3f,%u,%u",
-		          r.fc_long, r.fc_lat, r.fc_norm, r.thr_in, r.thr, r.brk_in, r.brk, r.hand_k, r.hand_slide, r.steer, r.steer_k,
+		trace_cat(l, "%.0f,%.0f,%.0f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.0f,%.0f,%.0f,%.3f,%.3f,%.2f,%.2f,%.1f,%.4f,%.3f,%u,%u",
+		          r.fc_long, r.fc_lat, r.fc_norm, r.thr_in, r.thr, r.brk_in, r.brk, r.hand_k, r.hand_slide, r.steer,
 		          r.rpm, r.shaft, r.ground, r.clutch, r.engage, r.t_engine, r.t_shaft, r.t_wheels, r.crash_lost, r.crash_dv,
 		          r.stall_count, r.stall_reason);
-		trace_cat(l, ",%d,%u,%u,%u,%.3f,%.3f,%.3f,%.0f,%.4f,%.4f,%.3f,%u,%u", int(s8(r.solver)), r.island_nj, r.island_nb, r.body_contacts, r.px, r.py,
-		          r.pz, r.ya_torque, r.ya_excess, r.ya_limit, r.ya_fade, r.ya_reason, r.keys);
+		trace_cat(l, ",%d,%u,%u,%u,%.3f,%.3f,%.3f,%u", int(s8(r.solver)), r.island_nj, r.island_nb, r.body_contacts, r.px, r.py,
+		          r.pz, r.keys);
 		const SSteeringTrace& st = r.steering;
 		trace_cat(l, ",%.4f,%.3f,%.2f,%.5f,%.5f,%.5f,%.5f,%.5f,%u,%.3f,%.5f,%.5f,%.5f,%.5f,%.4f,%.4f,%.3f,%u",
 		          st.raw, st.speed, st.display, st.mechanical, st.envelope, st.requested, st.achieved, st.error, st.limiter,

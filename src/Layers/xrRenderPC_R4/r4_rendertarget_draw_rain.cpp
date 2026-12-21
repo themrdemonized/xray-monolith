@@ -1,7 +1,7 @@
 #include "stdafx.h"
 
-// Dry cabins (Vehicle Handling Overhaul): the boxes of the rain-sheltering vehicles nearest the camera, gathered while the
-// rain map was drawn (R_dsgraph_structure::rain_cabin_add), for the cabin test of its rain_patch_normal.ps. A shader without
+// Dry cabins: the boxes of the rain-sheltering vehicles nearest the camera, gathered while the
+// rain map was drawn (R_dsgraph_structure::rain_cabin_add), for a rain_patch_normal_* shader's cabin test. A shader without
 // these constants ignores them, and with no such vehicle the count is 0.
 static void set_rain_cabins()
 {

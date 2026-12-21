@@ -116,7 +116,7 @@ class Iscript_attachment;
 
 // The contacts of one body in one collision pass: their joints, valid until the contact group is emptied after the step
 // (a vehicle tyre rescales them in its PhTune, between collision and step), and, only while tracing (want_fb), the
-// solver's force on each. Asking for feedback does not change the solution (tools/vho_tests/ode_experiment, E7).
+// solver's force on each. Asking for feedback does not change the solution.
 struct dxContactFeedbackSlots
 {
 	enum { MAX_CONTACTS = 32 };

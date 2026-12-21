@@ -276,7 +276,7 @@ public:
 #ifdef HOLDERCUSTOM_NEW
 	void detach_Vehicle(bool bForce);
 	void steer_Vehicle(float angle);
-	// VHO (S11): the driver's steering pose blended by the achieved steering, -1..1 of full lock (right positive)
+	// the driver's steering pose blended by the achieved steering, -1..1 of full lock (right positive)
 	void steer_Vehicle_pose(float amount);
 	bool attach_Vehicle(CHolderCustom *object, bool bForce);
 #else
@@ -314,7 +314,7 @@ public:
 	SActorMotions* m_anims;
 #ifdef ENABLE_CAR
 	SActorVehicleAnims* m_vehicle_anims;
-	// VHO (S11) steer_Vehicle_pose: the idle and the steering cycle it holds mixed, per body part, and the side
+	// steer_Vehicle_pose: the idle and the steering cycle it holds mixed, per body part, and the side
 	// (-1 left, 1 right, 0 idle only, 2 = not set up: rebuilt on the next call)
 	CBlend* m_steer_pose_idle[MAX_PARTS];
 	CBlend* m_steer_pose_turn[MAX_PARTS];

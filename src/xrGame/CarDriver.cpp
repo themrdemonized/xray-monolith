@@ -552,10 +552,8 @@ bool CCar::SetDriverPose(LPCSTR section, float attachmentRatio)
 	p.steeringTwist = deg2rad(READ_IF_EXISTS(&data, r_float, section, "steering_twist", 0.f));
 	p.roof = READ_IF_EXISTS(&data, r_float, section, "cabin_roof", 0.f);
 	p.minimumScale = clampr(READ_IF_EXISTS(&data, r_float, section, "driver_min_scale", .82f), .7f, 1.f);
-	// wheel_turns: the rim's real lock-to-lock in turns, for the hand-over-hand grips. wheel_lock_to_lock (degrees) is
-	// what builds before them read, kept in the data for those.
-	const float lockToLock = data.line_exist(section, "wheel_turns") ?
-		360.f * data.r_float(section, "wheel_turns") : READ_IF_EXISTS(&data, r_float, section, "wheel_lock_to_lock", 540.f);
+	// wheel_turns: the rim's real lock-to-lock in turns, for the hand-over-hand grips
+	const float lockToLock = 360.f * READ_IF_EXISTS(&data, r_float, section, "wheel_turns", 1.5f);
 	p.wheelLock = deg2rad(.5f * clampr(lockToLock, 30.f, 2880.f));
 	p.reach = deg2rad(_max(READ_IF_EXISTS(&data, r_float, section, "grip_travel", 55.f), 10.f));
 	p.releaseTime = _max(READ_IF_EXISTS(&data, r_float, section, "regrip_time", .18f), .05f);
@@ -690,8 +688,7 @@ void CCar::UpdateDriverPose()
 
 	// The rim follows the rack the road wheels have reached at one constant ratio, as a steering box does: half the
 	// rim's lock-to-lock over the road wheels' lock, so a small correction is a small turn of the rim and full lock is
-	// the rim's full turns. (The earlier mapping held the rim within the authored ZoneCars range near centre and wound
-	// the rest on quadratically near lock, so the rim barely moved and the grips hardly ever changed.)
+	// the rim's full turns.
 	const float ratio = s.steer_lock > EPS_L ? p.wheelLock / s.steer_lock : 0.f;
 	const float targetAngle = -s.steer_vis_rad * ratio;
 	p.UpdateGrips(targetAngle, dt, zoneCarsPose.car == this && zoneCarsPose.gesture &&

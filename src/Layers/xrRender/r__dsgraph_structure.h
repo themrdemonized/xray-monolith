@@ -54,7 +54,7 @@ public:
 	// Dry cabins: the (up to 4) rain occluders nearest the camera, each as a world -> unit box transform (-1..1 across its
 	// visual's bounds), filled while the rain map is drawn and passed to the rain pass as vho_cabin0..3 / vho_cabin_n.
 	// The shader keeps a surface inside one dry when it faces into the car and the space just behind it is under the
-	// car's own roof in the rain map (see the Vehicle Handling Overhaul's rain_patch_normal.ps)
+	// car's own roof in the rain map (the rain_patch_normal_* shaders that read these constants)
 	u32 rain_cabins;
 	Fmatrix rain_cabin[4];
 	float rain_cabin_d2[4];

@@ -36,7 +36,7 @@ ICF float CalcSSA(float& distSQ, Fvector& C, float R)
 // Rain occlusion map, sheltering objects (vehicles): parts without an opaque shadow element (glass) would leave
 // what is under them (dashboards, door cards) uncovered. They borrow the shadow element of an opaque part with the
 // same vertex layout, which is compiled for the same skinning, so any model works as it is. Until such a part has
-// been seen, they are left out as before.
+// been seen, they are left out.
 ShaderElement* R_dsgraph_structure::rain_cover_element(dxRender_Visual* pVisual, ShaderElement* sh)
 {
 	IRender_Mesh* mesh = fast_dynamic_cast<IRender_Mesh*>(pVisual);
