@@ -2640,7 +2640,7 @@ void CScriptGameObject::ClearSpecificAddBlends(::luabind::object table)
                 u16 item_ID = ::luabind::object_cast<u16>(table[index]);
                 if (!(item_ID))
                 {
-                    break;
+                    returns.Item_BlendID.push_back(0);
                 }
                 returns.Item_BlendID.push_back(item_ID);
             }
@@ -2658,7 +2658,7 @@ void CScriptGameObject::ClearSpecificAddBlends(::luabind::object table)
                 u16 m_model_ID = ::luabind::object_cast<u16>(table[index]);
                 if (!(m_model_ID))
                 {
-                    break;
+                    returns.m_model_blend_id.push_back(0);
                 }
                 returns.m_model_blend_id.push_back(m_model_ID);
             }
@@ -2673,7 +2673,7 @@ void CScriptGameObject::ClearSpecificAddBlends(::luabind::object table)
                 u16 m_model_2_ID = ::luabind::object_cast<u16>(table[index]);
                 if (!(m_model_2_ID))
                 {
-                    break;
+                    returns.m_model_2_blend_id.push_back(0);
                 }
                 returns.m_model_2_blend_id.push_back(m_model_2_ID);
             }

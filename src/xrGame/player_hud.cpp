@@ -977,6 +977,7 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
     IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
     // clear blends for each partition
     anim_play_returns *ret = returns;
+    bool empty = false;
     if (ret == nullptr)
     {
         IntVec item_id;
@@ -987,6 +988,7 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
         m_model_2_id.resize(g_player_hud->m_model_2->partitions().count());
         anim_play_returns temp = {0, 0, m_model_id, m_model_2_id, item_id, 0};
         ret = &temp;
+        empty = true;
     }
     u16 pcI = ka->partitions().count();
     for (u16 pid = 0; pid < pcI; ++pid)
@@ -997,7 +999,15 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
             blend_id = 0;
         }
         else
-            blend_id = ret->Item_BlendID[pid];
+        {
+            if (pid < ret->Item_BlendID.size())
+                blend_id = ret->Item_BlendID[pid];
+            else
+                if (empty)
+                    blend_id = 0;
+                else
+                    break;
+        }
 
         if (ret->mode != 3)
             ka->CloseAddCycles(pid, blend_id); // visual model
@@ -1010,7 +1020,10 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
         u16 blend_id;
 
         if ((pid+1) > (ret->m_model_blend_id.size()))
-            blend_id = 0;
+            if (empty)
+                blend_id = 0;
+            else
+                break;
         else
             blend_id = ret->m_model_blend_id[pid];
 
@@ -1024,7 +1037,10 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
         // not too sure if this is the best idea for this but oh well
         u16 blend_id = 0;
         if ((pid+1) > (ret->m_model_blend_id.size()))
-            blend_id = 0;
+            if (empty)
+                blend_id = 0;
+            else
+                break;
         else
             blend_id = ret->m_model_blend_id[pid];
 
