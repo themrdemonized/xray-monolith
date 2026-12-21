@@ -46,8 +46,22 @@ namespace luabind
 		{
 		}
 
+		// documentation for lua_help: value("name", n).doc("..."); the string must outlive the
+		// Lua state (a literal). Kept only with LUABIND_SIGNATURES.
+		value doc([[maybe_unused]] const char* text) const
+		{
+			value v = *this;
+#ifdef LUABIND_SIGNATURES
+			v.doc_ = text;
+#endif
+			return v;
+		}
+
 		const char* name_;
 		int val_;
+#ifdef LUABIND_SIGNATURES
+		const char* doc_ = nullptr;
+#endif
 
 		inline value_vector operator,(const value& rhs) const;
 
@@ -168,13 +182,17 @@ namespace luabind
 		private:
 			void add_value(const value& v)
 			{
+#ifdef LUABIND_SIGNATURES
+				from_.add_static_constant(v.name_, v.val_, v.doc_);
+#else
 				from_.add_static_constant(v.name_, v.val_);
+#endif
 			}
 
 			void add_value(const value_vector& vv)
 			{
 				for (auto const& v : vv)
-					from_.add_static_constant(v.name_, v.val_);
+					add_value(v);
 			}
 
 		private:

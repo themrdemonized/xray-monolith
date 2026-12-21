@@ -44,6 +44,12 @@ namespace luabind::detail
         registration* m_next;
 
         virtual void register_(lua_State*) const = 0;
+
+#ifdef LUABIND_SIGNATURES
+        // documentation for lua_help (scope::doc(), scope::args()); ignored by default
+        virtual void set_doc(const char*) {}
+        virtual void set_args(const char*) {}
+#endif
     };
 }
 
@@ -71,6 +77,13 @@ namespace luabind {
         ~scope();
 
         scope&& operator,(scope&& s) &&;
+
+        // Documentation for lua_help, of the last registration in this scope: a free function
+        // overload, def("name", &f).args("id").doc("..."). doc: a description, "\n" between
+        // lines; args: the parameters' names, comma-separated. Both must outlive the Lua state
+        // (string literals). Kept only with LUABIND_SIGNATURES (otherwise ignored).
+        scope&& doc(const char* text) &&;
+        scope&& args(const char* names) &&;
 
         void register_(lua_State* L) const;
 

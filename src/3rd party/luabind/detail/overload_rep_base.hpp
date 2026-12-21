@@ -35,7 +35,7 @@ namespace luabind::detail
 	struct LUABIND_API overload_rep_base
 	{
 #ifdef LUABIND_SIGNATURES
-		overload_rep_base(): m_get_signature_fun(nullptr), m_arity(-1), m_match_fun(nullptr)
+		overload_rep_base(): m_get_signature_fun(nullptr), m_doc(nullptr), m_arg_names(nullptr), m_match_fun(nullptr), m_arity(-1)
         {
         }
 #else
@@ -49,7 +49,9 @@ namespace luabind::detail
         overload_rep_base& operator= (overload_rep_base&&) = default;
 
         using match_fun_t = std::function<int(lua_State*)>;
-		typedef void(*get_sig_ptr)(lua_State*, string_class&);
+		// writes "(<params>)[ const][ -> <results>]"; arg_names (may be null): the names of the
+		// parameters Lua passes (self excluded), comma-separated, each printed after its type
+		typedef void(*get_sig_ptr)(lua_State*, string_class&, const char* arg_names);
 
 		int match(lua_State* L, const int num_params) const
 		{
@@ -66,7 +68,7 @@ namespace luabind::detail
 #ifdef LUABIND_SIGNATURES
 		void get_signature(lua_State* L, string_class& s) const
 		{
-			if (m_get_signature_fun) m_get_signature_fun(L, s);
+			if (m_get_signature_fun) m_get_signature_fun(L, s, m_arg_names);
 			else s += "(...)";
 		}
 
@@ -75,7 +77,16 @@ namespace luabind::detail
 			m_get_signature_fun = f; 
 		}
 
+		// documentation given at registration (.doc(), .args()): strings that must outlive
+		// the Lua state (literals); null when not given
+		const char* doc() const { return m_doc; }
+		const char* arg_names() const { return m_arg_names; }
+		void set_doc(const char* doc) { m_doc = doc; }
+		void set_arg_names(const char* names) { m_arg_names = names; }
+
 		get_sig_ptr m_get_signature_fun;
+		const char* m_doc;
+		const char* m_arg_names;
 #endif
 
 		match_fun_t m_match_fun;

@@ -84,7 +84,47 @@ namespace luabind { namespace detail {
         LUABIND_TYPE_INFO m_const_holder_type;
 
         scope m_scope;
+
+#ifdef LUABIND_SIGNATURES
+        // documentation (class_::doc(), class_::args()) goes to the member registered last
+        enum class doc_target { class_itself, method, constructor, property, constant };
+        doc_target m_doc_target = doc_target::class_itself;
+        method_rep* m_doc_method = nullptr; // doc_target::method: in m_methods (a list: stable)
+        size_t m_doc_overload = 0;          // doc_target::method: the overload's index
+        const char* m_doc_name = nullptr;   // doc_target::property, doc_target::constant
+
+        const char* m_doc = nullptr;        // the class's
+        mutable map_class<const char*, const char*, ltstr> m_static_constant_docs;
+
+        void set_doc(const char* text) override;
+        void set_args(const char* names) override;
+#endif
     };
+
+#ifdef LUABIND_SIGNATURES
+    void class_registration::set_doc(const char* text)
+    {
+        switch (m_doc_target)
+        {
+        case doc_target::class_itself: m_doc = text; break;
+        case doc_target::method: m_doc_method->overload(m_doc_overload).set_doc(text); break;
+        case doc_target::constructor: m_constructor.overloads.back().set_doc(text); break;
+        case doc_target::property: m_getters[m_doc_name].doc = text; break;
+        case doc_target::constant: m_static_constant_docs[m_doc_name] = text; break;
+        }
+    }
+
+    void class_registration::set_args(const char* names)
+    {
+        // parameter names: for functions and constructors only
+        switch (m_doc_target)
+        {
+        case doc_target::method: m_doc_method->overload(m_doc_overload).set_arg_names(names); break;
+        case doc_target::constructor: m_constructor.overloads.back().set_arg_names(names); break;
+        default: break;
+        }
+    }
+#endif
 
     class_registration::class_registration(char const* name)
     {
@@ -155,6 +195,10 @@ namespace luabind { namespace detail {
             crep->m_operators[i].swap(m_operators[i]);
 
         crep->m_static_constants.swap(m_static_constants);
+#ifdef LUABIND_SIGNATURES
+        crep->m_static_constant_docs.swap(m_static_constant_docs);
+        crep->m_doc = m_doc;
+#endif
 
 		typedef list_class<detail::method_rep> methods_t;
 
@@ -279,6 +323,10 @@ namespace luabind { namespace detail {
 
         const char* key = name;
         m_registration->m_getters[key] = std::move(c);
+#ifdef LUABIND_SIGNATURES
+        m_registration->m_doc_target = class_registration::doc_target::property;
+        m_registration->m_doc_name = key;
+#endif
     }
 
 #ifdef LUABIND_NO_ERROR_CHECKING
@@ -311,12 +359,16 @@ namespace luabind { namespace detail {
 
     void class_base::add_constructor(const detail::construct_rep::overload_t& o)
     {
-        m_registration->m_constructor.overloads.push_back(o);
+        auto copy = o;
+        add_constructor(std::move(copy));
     }
 
     void class_base::add_constructor(detail::construct_rep::overload_t&& o)
     {
         m_registration->m_constructor.overloads.push_back(std::move(o));
+#ifdef LUABIND_SIGNATURES
+        m_registration->m_doc_target = class_registration::doc_target::constructor;
+#endif
     }
 
     void class_base::add_method(const char* name, const detail::overload_rep& o)
@@ -341,14 +393,19 @@ namespace luabind { namespace detail {
             m->name = name;
         }
 
-        m->add_overload(std::move(o));
+        [[maybe_unused]] const size_t overload = m->add_overload(std::move(o));
         m->crep = nullptr;
+#ifdef LUABIND_SIGNATURES
+        m_registration->m_doc_target = class_registration::doc_target::method;
+        m_registration->m_doc_method = &*m;
+        m_registration->m_doc_overload = overload;
+#endif
     }
 
 #ifndef LUABIND_NO_ERROR_CHECKING
     void class_base::add_operator(
         int op_id,  int(*func)(lua_State*), int(*matcher)(lua_State*)
-        , void(*sig)(lua_State*, string_class&), int arity)
+        , overload_rep_base::get_sig_ptr sig, int arity)
 #else
     void class_base::add_operator(
         int op_id,  int(*func)(lua_State*)
@@ -376,7 +433,29 @@ namespace luabind { namespace detail {
     void class_base::add_static_constant(const char* name, int val)
     {
         m_registration->m_static_constants[name] = val;
+#ifdef LUABIND_SIGNATURES
+        m_registration->m_doc_target = class_registration::doc_target::constant;
+        m_registration->m_doc_name = name;
+#endif
     }
+
+#ifdef LUABIND_SIGNATURES
+    void class_base::add_static_constant(const char* name, int val, const char* doc)
+    {
+        add_static_constant(name, val);
+        if (doc) m_registration->m_static_constant_docs[name] = doc;
+    }
+
+    void class_base::set_doc(const char* text)
+    {
+        m_registration->set_doc(text);
+    }
+
+    void class_base::set_args(const char* names)
+    {
+        m_registration->set_args(names);
+    }
+#endif
 
     void class_base::add_inner_scope(scope&& s)
     {
@@ -432,8 +511,34 @@ namespace luabind { namespace detail {
 #ifdef LUABIND_SIGNATURES
     // -- signature_builder (get_signature.hpp) -----------------------------------------------
 
-    signature_builder::signature_builder(lua_State* L)
-        : m_L(L)
+    // appends " <name>" for the index-th name in a comma-separated list, if it has one
+    static void append_arg_name(string_class& s, const char* names, int index)
+    {
+        if (!names || index < 0) return;
+        const char* p = names;
+        for (int i = 0; ; ++i)
+        {
+            while (*p == ' ' || *p == '\t') ++p;
+            const char* e = p;
+            while (*e && *e != ',') ++e;
+            if (i == index)
+            {
+                const char* end = e;
+                while (end > p && (end[-1] == ' ' || end[-1] == '\t')) --end;
+                if (end > p)
+                {
+                    s += " ";
+                    s.append(p, size_t(end - p));
+                }
+                return;
+            }
+            if (!*e) return;
+            p = e + 1;
+        }
+    }
+
+    signature_builder::signature_builder(lua_State* L, const char* names, bool self_is_param)
+        : m_L(L), m_names(names), m_unnamed(self_is_param ? 1 : 0), m_visible(0)
     {
     }
 
@@ -441,8 +546,10 @@ namespace luabind { namespace detail {
 
     void signature_builder::param(signature_type_name type)
     {
-        if (!m_params.empty()) m_params += ", ";
+        if (m_visible) m_params += ", ";
         m_params += type(m_L);
+        append_arg_name(m_params, m_names, m_visible - m_unnamed);
+        ++m_visible;
     }
 
     void signature_builder::result(signature_type_name type)
