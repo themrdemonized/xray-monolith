@@ -104,6 +104,20 @@ void CRender::discard_calculations()
 	GMBase.clear();
 }
 
+#if RENDER == R_R4
+void CRender::set_mt_render_allowed(bool allowed)
+{
+	m_mt_render_allowed = allowed;
+	if (!allowed)
+	{
+		// Release workers waiting for scene end, then drain recordings while
+		// the level objects and resources they reference are still alive.
+		discard_calculations();
+		o.mt_render = false;
+	}
+}
+#endif
+
 void CRender::Calculate()
 {
 #if RENDER == R_R4
@@ -157,7 +171,7 @@ void CRender::Calculate()
 
 	o.mt_calculate = ps_r2_mt_calculate > 0;
 #if RENDER == R_R4
-	o.mt_render = ps_r2_mt_render > 0;
+	o.mt_render = m_mt_render_allowed && ps_r2_mt_render > 0;
 #endif
 
 

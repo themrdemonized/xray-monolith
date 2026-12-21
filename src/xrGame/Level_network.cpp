@@ -123,6 +123,8 @@ extern CUISequencer* g_tutorial2;
 
 void CLevel::net_Stop()
 {
+    // demonized: Hack, disallow mt render before level unloading, shitty fix for occasional crashes
+	Render->set_mt_render_allowed(false);
 	Msg("- Disconnect");
 
 	if (CurrentGameUI())
