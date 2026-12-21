@@ -1,8 +1,7 @@
 // r5_presets.cpp : define sets the validator compiles under.
 //
-// Mirrors r5_build_shader_defines (src/Layers/xrRenderPC_R5/r5_stubs.cpp) for the
-// default R5 boot: the same names, the same values, the same always-on set.
-// What that function reads from console variables is pinned here per preset;
+// Mirrors r5_build_shader_defines (xrRenderPC_R5) for the default R5 boot: the same
+// names, the same values, the same always-on set.
 // the SSFX_* quality values are the ones it clamps (SSR 0..5, water 0..4,
 // water parallax 0..3, IL 0..64, AO 2..8, POM 0..1, SSS dir 1..24, omni 1..12).
 //
@@ -59,10 +58,6 @@ static DefineList EngineBase()
     Put(d, "SSFX_MODEXE", "1");
     // The validator does not link xrEngine: keep equal to ShaderBus::version().
     Put(d, "SHADER_BUS", "8");
-    // r5_build_shader_defines adds it while r__vk_skin_bone_ubo is on, and that
-    // latch defaults to 1 (xrRender_console.cpp). It selects the bone-block UBO
-    // path in vkShaderShim.cpp, so the default boot never compiles without it.
-    Put(d, "R5_SKIN_BONE_UBO", "1");
     // r5_build_shader_defines adds it unconditionally, as R4 does.
     Put(d, "USE_DX11", "1");
     // r5_build_shader_defines adds it on a device with VK_KHR_fragment_shading_rate.
@@ -138,11 +133,11 @@ bool BuildPresets(const std::string& selector, std::vector<Preset>& out, std::st
     SsfxMax(sss24.defines);
     Put(sss24.defines, "SSFX_BLOOM", "1");
 
-    // One preset per shadow-map bucket. The engine compiles the shadow-sampling
-    // elements once per SMAP_size rung (r5_rendertarget.cpp, s_smap_bucket_sizes),
-    // so every rung is its own compile target: the 2048 default above never
-    // reaches the 768, 1280 or 1536 bodies. The rungs are the ones the bucket
-    // cache allocates, and each is emitted with plain decimal (never %04d).
+    // One preset per shadow-map bucket. The engine compiles the point-face shadow-sampling
+    // elements and the volumetric passes once per SMAP_size rung (s_smap_bucket_sizes in
+    // r5_rendertarget_accum.cpp), so every rung is its own compile target: the 2048 default
+    // above (the spot atlas edge) never reaches the 768, 1280 or 1536 bodies. Each rung is
+    // emitted as plain decimal (never %04d).
     static const uint32_t smapBuckets[] = {768, 1024, 1280, 1536};
     auto smapPreset = [](uint32_t size)
     {
@@ -155,7 +150,13 @@ bool BuildPresets(const std::string& selector, std::vector<Preset>& out, std::st
         return p;
     };
 
-    if (selector == "vanilla")
+    if (selector == "none")
+    {
+        Preset none;
+        none.name = "none";
+        out.push_back(none);
+    }
+    else if (selector == "vanilla")
         out.push_back(vanilla);
     else if (selector == "gamma-sss23")
         out.push_back(sss23);
@@ -177,7 +178,7 @@ bool BuildPresets(const std::string& selector, std::vector<Preset>& out, std::st
     }
     else
     {
-        err = "unknown preset '" + selector + "' (vanilla, gamma-sss23, gamma-bloom, sss24, smap-buckets, all)";
+        err = "unknown preset '" + selector + "' (vanilla, gamma-sss23, gamma-bloom, sss24, smap-buckets, all, none)";
         return false;
     }
     return true;

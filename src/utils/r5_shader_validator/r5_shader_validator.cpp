@@ -19,7 +19,11 @@
 // or setup.
 
 #include "r5_validator.h"
+#include "vkSpvSetRemap.h"
 
+#include <spirv_reflect.h>
+
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -68,6 +72,117 @@ using namespace r5v;
 namespace
 {
 
+// -vkcbdyn decides the cb set from the module alone (r5_spv_scan_cbuffers / r5_spv_remap_graphics_sets in vkSpvSetRemap.h)
+// and the engine's layout builder decides it from the reflected table (VK_PipelineManager::GetLayoutEntry). Both count the
+// stage's uniform blocks the way VK_ConstantTable::ParseMembers does: spirv-reflect UNIFORM_BUFFER, at least one member, binding
+// inside the stage's b window. A module where the two counts differ would be renumbered for a layout it does not get, which is
+// a pipeline that fails to create. This compares the remap with spirv-reflect on every compiled module, for the cap of a
+// device at the Vulkan minimum (4 per stage) and at the highest (8), and reports a disagreement as a failure of the module.
+struct CbAgreement
+{
+    std::atomic<uint32_t> checked{0};
+    std::atomic<uint32_t> dynamic{0}; // modules whose cbuffers the remap moves at cap 4
+    std::atomic<uint32_t> bad{0};
+};
+
+// (id, set 1) decorations of a module, as the binding numbers they carry.
+void BindingsInSet(const uint32_t* words, size_t count, uint32_t set, std::vector<uint32_t>& out)
+{
+    std::vector<uint32_t> ids;
+    std::map<uint32_t, uint32_t> binding;
+    for (size_t i = 5; i < count;)
+    {
+        const uint32_t op = words[i] & 0xFFFFu;
+        const uint32_t n = words[i] >> 16;
+        if (0 == n || n > count - i)
+            break;
+        if (71 == op && n >= 4)
+        {
+            if (34 == words[i + 2] && set == words[i + 3])
+                ids.push_back(words[i + 1]);
+            else if (33 == words[i + 2])
+                binding[words[i + 1]] = words[i + 3];
+        }
+        i += n;
+    }
+    for (uint32_t id : ids)
+    {
+        const auto it = binding.find(id);
+        if (it != binding.end())
+            out.push_back(it->second);
+    }
+    std::sort(out.begin(), out.end());
+}
+
+void CheckCbSetAgreement(const std::vector<uint8_t>& spirv, R5_VK_StageOrdinal stage, StageInfo& info, CbAgreement& tally)
+{
+    SpvReflectShaderModule module;
+    if (spvReflectCreateShaderModule(spirv.size(), spirv.data(), &module) != SPV_REFLECT_RESULT_SUCCESS)
+        return; // ReflectSpirv reported it
+    std::vector<uint32_t> reflected;
+    uint32_t bindingCount = 0;
+    spvReflectEnumerateDescriptorBindings(&module, &bindingCount, nullptr);
+    std::vector<SpvReflectDescriptorBinding*> bindings(bindingCount);
+    if (bindingCount)
+        spvReflectEnumerateDescriptorBindings(&module, &bindingCount, bindings.data());
+    const uint32_t base = r5_vk_b_binding_base(stage);
+    for (const SpvReflectDescriptorBinding* b : bindings)
+        if (b && b->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b->block.member_count > 0 &&
+            b->binding >= base && b->binding < base + R5_VK_SHIFT_B_STRIDE)
+            reflected.push_back(b->binding);
+    spvReflectDestroyShaderModule(&module);
+    std::sort(reflected.begin(), reflected.end());
+
+    ++tally.checked;
+    auto fail = [&](const std::string& text) {
+        ++tally.bad;
+        Issue i;
+        i.sev = SEV_FAIL;
+        i.text = "cb set: " + text;
+        info.issues.push_back(i);
+    };
+
+    const uint32_t* words = reinterpret_cast<const uint32_t*>(spirv.data());
+    const size_t count = spirv.size() / 4;
+    R5_SpvCbScan scan;
+    if (!r5_spv_scan_cbuffers(words, count, scan))
+    {
+        fail("the remap's cbuffer scan refuses the module");
+        return;
+    }
+    std::vector<uint32_t> scanned = scan.bindings;
+    std::sort(scanned.begin(), scanned.end());
+    if (scan.has_stage && scan.stage != stage)
+        fail(Fmt("entry point is stage %u, the unit is stage %u", unsigned(scan.stage), unsigned(stage)));
+    if (scanned != reflected)
+        fail(Fmt("the remap counts %u cbuffers in the b window, spirv-reflect %u", unsigned(scanned.size()),
+                 unsigned(reflected.size())));
+
+    for (const uint32_t cap : {4u, R5_CB_MAX_STAGE_DYN})
+    {
+        std::vector<uint32_t> out;
+        const R5_SetRemap r = r5_spv_remap_graphics_sets(words, spirv.size(), out, cap);
+        if (R5_SETREMAP_FAILED == r)
+        {
+            fail(Fmt("remap refuses the module at cap %u", unsigned(cap)));
+            continue;
+        }
+        const bool eligible = r5_cb_stage_dynamic(stage, uint32_t(reflected.size()), cap);
+        if (4u == cap && eligible)
+            ++tally.dynamic;
+        std::vector<uint32_t> moved;
+        BindingsInSet(R5_SETREMAP_DONE == r ? out.data() : words, count, R5_SET_GRAPHICS_CB, moved);
+        if (R5_VK_STAGE_COMPUTE == stage)
+        {
+            if (R5_SETREMAP_NONE != r)
+                fail("a compute module is rewritten");
+        }
+        else if (moved != (eligible ? reflected : std::vector<uint32_t>()))
+            fail(Fmt("at cap %u the remap moves %u bindings to the cb set, the layout declares %u", unsigned(cap),
+                     unsigned(moved.size()), unsigned(eligible ? reflected.size() : 0)));
+    }
+}
+
 struct Options
 {
     std::string base;
@@ -79,6 +194,9 @@ struct Options
     std::string jsonPath;
     std::string filter;
     std::string busMaskCompat; // gamedata directory holding shaders\r3\bus_mask*.ps
+    std::string emitSpv;       // directory receiving every compiled module as <key>.spv
+    FxcLinkOptions fxc;        // --fxc-pairs / --fxc-src / threads / opt / permute / verbose
+    bool fxcLink = false;
     DefineList userDefines;
     int threads = 0;
     int opt = 3;
@@ -98,21 +216,40 @@ void PrintUsage()
         "\n"
         "  --base <dir>         unpacked shaders.db0 tree (e.g. C:\\Anomaly\\tools\\_unpacked\\shaders)\n"
         "  --vfs <vfs.txt>      MO2 VFS dump; repeatable. Winners resolve under --mods\n"
-        "  --mods <dir>         MO2 mods directory for --vfs (default <vfs dir>\\mods, else C:\\GAMMA\\mods)\n"
+        "  --mods <dir>         MO2 mods directory for --vfs (default <vfs dir>\\mods; required when that does not exist)\n"
         "  --overlay <dir>      directory laid out like gamedata\\shaders; repeatable, later wins\n"
-        "  --dxc <dll>          dxcompiler.dll (default: beside the exe, PATH, C:\\Anomaly\\bin)\n"
-        "  --preset <name>      vanilla | gamma-sss23 | gamma-bloom | sss24 | smap-buckets | all (default gamma-sss23)\n"
+        "  --dxc <dll>          dxcompiler.dll (default: beside the exe, PATH, %VULKAN_SDK%\\Bin)\n"
+        "  --preset <name>      vanilla | gamma-sss23 | gamma-bloom | sss24 | smap-buckets | all | none (default gamma-sss23;\n"
+        "                       none = no base defines, only --define)\n"
+        "  --emit-spv <dir>     write each compiled module to <dir>\\<key with / as ->.spv (as the engine would hand it to the driver);\n"
+        "                       with --fxc-link: the pixel module of each retargeted pair after retarget, zero-fill and pad\n"
         "  --permute            also compile skinning (SKIN_0..4), tessellation and static-light variants\n"
         "  --define NAME=VALUE  extra define for every compile; repeatable\n"
         "  --threads <N>        worker threads (default: logical cores)\n"
         "  --opt <0-3>          DXC optimisation level (default 3, the engine's)\n"
         "  --filter <text>      only shaders whose VFS path contains <text>\n"
-        "  --no-pairs           skip the .s vertex/pixel pairing check\n"
+        "  --no-pairs           skip the .s vertex/pixel pairing check (DXC Locations only; linkage FAILs it reports for pairs\n"
+        "                       the engine retargets, e.g. models_xdistort*, models_foodbag, models_selflight, ssfx_water, are\n"
+        "                       resolved at runtime: --fxc-link decides)\n"
         "  --include-msaa       also compile the *_msaa shaders (R5 pins MSAA off, so they are skipped by default)\n"
         "  --json <file>        write a JSON report\n"
         "  --strict             warnings fail the run\n"
         "  -v, --verbose        list every warning and shim rule that fired\n"
         "  --selftest           run the built-in shim, binding and reflection checks\n"
+        "  --fxc-link           report only: FXC register linkage against DXC Locations. For every vertex/geometry/domain ->\n"
+        "                       pixel pair (the .s scripts, the names uber_deffer() builds, plus --fxc-src and --fxc-pairs) x\n"
+        "                       preset: compile both stages with DXC and with FXC (d3dcompiler_47, raw source, the D3D11\n"
+        "                       renderer's includer and flags), run the engine's retarget (vkInterfaceFill.cpp) and report\n"
+        "                       each pair as agree / retargeted / unresolved with the consumed-component counts before and\n"
+        "                       after. Expected: zero register disagreements after the retarget, models_reflex_reticle pairs\n"
+        "                       agree with no retarget, and no gate misses. exit 0 unless that breaks (1). This is the authority\n"
+        "                       on stage linkage; the pair check of a normal run is DXC-only. Pairs where D3D11 feeds a pixel\n"
+        "                       TEXCOORD from the vertex SV_Position register (stub_screen_space -> copy_nomsaa, models_selflight\n"
+        "                       -> accum_emissive) report unresolved: known and harmless in vanilla and GAMMA, not a regression.\n"
+        "                       Honours --preset, --vfs/--overlay, --permute, --filter, --threads, --opt, -v.\n"
+        "  --fxc-src <dir>      with --fxc-link: also take the r_Pass(\"vs\", \"ps\"[, \"gs\"]) literals of the C++ under <dir>\n"
+        "  --fxc-pairs <file>   with --fxc-link: extra pairs, one per line: vs=<name> ps=<name> [gs=<name>] [ds=<name>]\n"
+        "                       [def=NAME[=VALUE]]...  (file stems under r3\\, '#' comments); ds pairs want def=TESS_PN etc.\n"
         "  --bus-mask-compat <gamedata dir>\n"
         "                       report only: compile every r3\\bus_mask*.ps found there (layered over --base/--vfs/--overlay)\n"
         "                       and check its texture/sampler slots are a subset of the corpus pixel shaders' at the same\n"
@@ -143,6 +280,18 @@ bool ParseArgs(int argc, char** argv, Options& o, std::string& err)
             o.help = true;
         else if (a == "--selftest")
             o.selftest = true;
+        else if (a == "--fxc-link")
+            o.fxcLink = true;
+        else if (a == "--fxc-src")
+        {
+            if (!value(o.fxc.srcDir))
+                return false;
+        }
+        else if (a == "--fxc-pairs")
+        {
+            if (!value(o.fxc.pairsFile))
+                return false;
+        }
         else if (a == "--permute")
             o.permute = true;
         else if (a == "--strict")
@@ -188,6 +337,11 @@ bool ParseArgs(int argc, char** argv, Options& o, std::string& err)
         else if (a == "--json")
         {
             if (!value(o.jsonPath))
+                return false;
+        }
+        else if (a == "--emit-spv")
+        {
+            if (!value(o.emitSpv))
                 return false;
         }
         else if (a == "--bus-mask-compat")
@@ -409,7 +563,13 @@ int main(int argc, char** argv)
         {
             std::error_code ec;
             const std::filesystem::path beside = std::filesystem::path(v).parent_path() / "mods";
-            mods = std::filesystem::is_directory(beside, ec) ? beside.string() : std::string("C:/GAMMA/mods");
+            if (!std::filesystem::is_directory(beside, ec))
+            {
+                fprintf(stderr, "error: --vfs %s needs --mods <dir> (no mods directory beside it)\n", v.c_str());
+                UnloadDxc(dxc);
+                return 2;
+            }
+            mods = beside.string();
         }
         if (!vfs.AddVfsTxt(v, mods, st, err))
         {
@@ -449,6 +609,19 @@ int main(int argc, char** argv)
     {
         // one preset: the first the selector names (the default gamma-sss23 compiles what R5 ships)
         const int rc = RunBusMaskCompat(dxc, vfs, presets[0].defines, opt.threads, opt.opt, opt.filter, opt.verbose);
+        UnloadDxc(dxc);
+        return rc;
+    }
+
+    if (opt.fxcLink)
+    {
+        opt.fxc.threads = opt.threads;
+        opt.fxc.optLevel = opt.opt;
+        opt.fxc.permute = opt.permute;
+        opt.fxc.verbose = opt.verbose;
+        opt.fxc.filter = opt.filter;
+        opt.fxc.emitDir = opt.emitSpv;
+        const int rc = RunFxcLink(dxc, vfs, presets, opt.fxc);
         UnloadDxc(dxc);
         return rc;
     }
@@ -501,6 +674,7 @@ int main(int argc, char** argv)
     // ---- compile + reflect on a worker pool
     std::vector<Slot> slots(tasks.size());
     std::atomic<size_t> next(0);
+    CbAgreement cbAgreement;
     std::atomic<bool> workerInitFailed(false);
     std::string workerError;
     int threadCount = opt.threads > 0 ? opt.threads : int(std::thread::hardware_concurrency());
@@ -539,6 +713,23 @@ int main(int argc, char** argv)
             if (s.status == DxcWorker::COMPILED)
             {
                 s.info.compiled = true;
+                if (!opt.emitSpv.empty())
+                {
+                    // The preset is part of the name: with --preset all every preset compiles the same key on
+                    // another worker, and two writers of one path would leave whichever finished last.
+                    std::string name = presets[t.preset].name + "__" + u.key;
+                    for (char& c : name)
+                        if (c == '/' || c == '\\' || c == ':')
+                            c = '-';
+                    if (!var.label.empty())
+                        name += "." + var.label;
+                    const std::string path = opt.emitSpv + "\\" + name + ".spv";
+                    if (FILE* f = fopen(path.c_str(), "wb"))
+                    {
+                        fwrite(spirv.data(), 1, spirv.size(), f);
+                        fclose(f);
+                    }
+                }
                 std::string rerr;
                 if (!ReflectSpirv(spirv, u.stage, s.info, rerr))
                 {
@@ -548,6 +739,8 @@ int main(int argc, char** argv)
                     iss.text = "spirv-reflect cannot parse the module: " + rerr;
                     s.info.issues.push_back(iss);
                 }
+                else
+                    CheckCbSetAgreement(spirv, u.stage, s.info, cbAgreement);
             }
             else if (s.status == DxcWorker::BLANK)
                 s.info.blank = true;
@@ -740,6 +933,8 @@ int main(int argc, char** argv)
     if (!opt.noPairs)
     {
         rep += "\n== vertex/pixel pairs (from .s scripts) ==\n";
+        rep += "note: Location linkage here is DXC's, before the engine's FXC register retarget. A linkage FAIL\n"
+               "      can be a pair the retarget resolves at pipeline build; --fxc-link is the authority on that.\n";
         uint32_t pairListed = 0;
         for (const PairResult& pr : pairResults)
         {
@@ -770,6 +965,8 @@ int main(int argc, char** argv)
                    t.pass, t.warn, t.fail, t.blank, t.pairsChecked, t.pairsFail, t.pairsWarn);
     }
     const bool failed = totalFail > 0 || (opt.strict && totalWarn > 0);
+    rep += Fmt("cb set (-vkcbdyn): %u modules checked against spirv-reflect, %u move their cbuffers at cap 4, %u disagree\n",
+               cbAgreement.checked.load(), cbAgreement.dynamic.load(), cbAgreement.bad.load());
     rep += Fmt("RESULT: %s (%u failures, %u warnings%s)\n", failed ? "FAIL" : "PASS", totalFail, totalWarn,
                opt.strict ? ", strict" : "");
     fputs(rep.c_str(), stdout);

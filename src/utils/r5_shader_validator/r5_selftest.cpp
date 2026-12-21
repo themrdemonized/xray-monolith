@@ -1,7 +1,7 @@
 // r5_selftest.cpp : --selftest for the offline validator.
 //
-// Four groups:
-//   1. CShaderShimVK::Apply, text in / text out - the five rules, with the
+// Nine groups:
+//   1. CShaderShimVK::Apply, text in / text out - the eight rules, with the
 //      traps each one has to survive (commented-out code, string literals,
 //      Texture2DMS.Load, [unroll(4)], an unused duplicate TEXCOORD0, the
 //      depth-only SV_Target strip). Pure text, needs nothing installed.
@@ -13,24 +13,26 @@
 //      interface and binding windows the validator reports on.
 //   4. Cross-stage: a pixel input with no vertex output is the
 //      VUID-...-Input-08743 failure.
-//   5. Shader bus object masks (S2.5): the r3 bus_mask*.ps / bus_hidden_resolve.ps sources the
+//   5. Shader bus object masks: the r3 bus_mask*.ps / bus_hidden_resolve.ps sources the
 //      mask renderer binds - shim rules 4/5 leave them alone, the SV_Depth-only resolve and the
 //      #define-main particle shaders compile and reflect, the register(t0)/(s0) cutout and
 //      blend shaders bind where the mask code assumes. RunBusMaskCompat (the --bus-mask-compat
 //      report) lives here too: it shares the reflection helpers.
-//   6. HDR10 screenshots (S2.6): the 16-bit cICP PNG encoder and the PQ -> SDR thumbnail converter of
+//   6. HDR10 screenshots: the 16-bit cICP PNG encoder and the PQ -> SDR thumbnail converter of
 //      r5_hdr10_screenshot.cpp, compiled into this project, decoded again with independent CRC / inflate code.
 //   7. SPIR-V post-passes (r5_spirv_invariant_position) on hand-built modules - pure CPU, plus the live
 //      compile of a vertex / domain / geometry shader in group 3.
-//
-// The expected texts were derived by hand from each rule's contract and the
-// DXC accept/reject results were confirmed offline with dxc.exe and
-// spirv-reflect.exe against the same argument set.
+//   8. Depth layout plan (vkDepthLayoutPlan.h): which layout the scene depth takes for each use, with and
+//      without the read-only rest layout.
+//   9. Graphics-pipeline-library keys (vkGplKeys.h): which pipeline differences share which libraries.
 
 #include "r5_validator.h"
 #include "vkShaderShim.h"
 #include "r5_standalone_shim.h" // u32 / xr_vector for the SPIR-V interface fill
 #include "vkInterfaceFill.h"
+#include "vkDepthLayoutPlan.h" // pure layout planner of the scene depth, shared with the renderer
+#include "vkGplKeys.h"         // library keys of -vkgpl, shared with the renderer
+#include "vkSpvSetRemap.h"     // graphics descriptor-set numbering and module remap, shared with the renderer
 #include "../../Layers/xrRenderPC_R5/r5_hdr10_screenshot.h" // pure-CPU HDR10 PNG + PQ->SDR, compiled into this project
 
 #include <spirv_reflect.h>
@@ -40,6 +42,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -71,7 +74,7 @@ struct Checker
 // 1. shim rules
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// The shader bus mask sources (dev-mt gamedata\shaders\r3), comments trimmed, otherwise verbatim:
+// The shader bus mask sources (R4 gamedata\shaders\r3), comments trimmed, otherwise verbatim:
 // the shim cases below feed them to CShaderShimVK::Apply as-is and the live cases compile them.
 // ---------------------------------------------------------------------------
 const char kBusMaskPs[] =
@@ -412,27 +415,27 @@ const ShimCase kShimCases[] =
      "RWBuffer<uint> bus_c;\n",
      "[[vk::image_format(\"r32ui\")]] RWBuffer<uint> bus_c;\n", true},
 
-    // ---- S2.5 bus object masks: no rule fires on any of the sources the mask renderer binds
-    {"S2.5 bus_mask.ps (float main() : SV_Target) is untouched", "r3/bus_mask.ps", true,
+    // ---- bus object masks: no rule fires on any of the sources the mask renderer binds
+    {"bus_mask.ps (float main() : SV_Target) is untouched", "r3/bus_mask.ps", true,
      kBusMaskPs, kBusMaskPs, false},
-    {"S2.5 bus_mask_blend.ps: a lone TEXCOORD0 parameter is not a duplicate (rule 4)", "r3/bus_mask_blend.ps", true,
+    {"bus_mask_blend.ps: a lone TEXCOORD0 parameter is not a duplicate (rule 4)", "r3/bus_mask_blend.ps", true,
      kBusMaskBlendPs, kBusMaskBlendPs, false},
-    {"S2.5 bus_mask_cutout.ps: explicit register(t0)/(s0) survive, no rule fires", "r3/bus_mask_cutout.ps", true,
+    {"bus_mask_cutout.ps: explicit register(t0)/(s0) survive, no rule fires", "r3/bus_mask_cutout.ps", true,
      kBusMaskCutoutPs, kBusMaskCutoutPs, false},
-    {"S2.5 bus_mask_particle.ps: `#define main` + include, rule 4 reads only the real main(v2p) - a struct parameter",
+    {"bus_mask_particle.ps: `#define main` + include, rule 4 reads only the real main(v2p) - a struct parameter",
      "r3/bus_mask_particle.ps", true, kBusMaskParticlePs, kBusMaskParticlePs, false},
-    {"S2.5 bus_mask_particle_add.ps: same shape, a local named c is not an entry parameter",
+    {"bus_mask_particle_add.ps: same shape, a local named c is not an entry parameter",
      "r3/bus_mask_particle_add.ps", true, kBusMaskParticleAddPs, kBusMaskParticleAddPs, false},
-    {"S2.5 bus_mask_particle_alpha_add.ps: a define and an include, no main of its own",
+    {"bus_mask_particle_alpha_add.ps: a define and an include, no main of its own",
      "r3/bus_mask_particle_alpha_add.ps", true, kBusMaskParticleAlphaAddPs, kBusMaskParticleAlphaAddPs, false},
-    {"S2.5 bus_hidden_resolve.ps: a one-argument Load is not rule 1's offset form", "r3/bus_hidden_resolve.ps", true,
+    {"bus_hidden_resolve.ps: a one-argument Load is not rule 1's offset form", "r3/bus_hidden_resolve.ps", true,
      kBusHiddenResolvePs, kBusHiddenResolvePs, false},
-    {"S2.5 the particle shader the mask includes is an include: rules 4/5 never edit it", "r3/particle.ps", false,
+    {"the particle shader the mask includes is an include: rules 4/5 never edit it", "r3/particle.ps", false,
      kStandInParticlePs, kStandInParticlePs, false},
 };
 
 // ---------------------------------------------------------------------------
-// S2.6 H-D1: HDR10 screenshots (r5_hdr10_screenshot.cpp). The PNG is decoded again here with an
+// HDR10 screenshots (r5_hdr10_screenshot.cpp). The PNG is decoded again here with an
 // independent CRC-32, a stored-block-only inflate (the encoder writes nothing else) and Adler-32.
 // ---------------------------------------------------------------------------
 // HDR10 selftest block begin
@@ -513,6 +516,207 @@ bool InflateStored(const uint8_t* z, size_t n, std::vector<uint8_t>& raw, size_t
 }
 
 uint32_t A2B10(uint32_t r, uint32_t g, uint32_t b, uint32_t a = 3) { return r | (g << 10) | (b << 20) | (a << 30); }
+
+// ---------------------------------------------------------------------------
+// 8. Depth layout plan (vkDepthLayoutPlan.h)
+// ---------------------------------------------------------------------------
+void RunDepthLayoutPlanCases(Checker& c)
+{
+    using vk_depth::Layout;
+    using vk_depth::Resolve;
+    using vk_depth::LayoutFor;
+    using vk_depth::Use;
+    using vk_depth::Want;
+    constexpr Want wants[] = {Want::Attach, Want::SampleGraphics, Want::SampleCompute};
+    constexpr Use uses[] = {Use::Write, Use::Read};
+
+    // A target that did not opt in keeps the two states it always had, whatever the request.
+    bool plainOk = true;
+    for (Want w : wants)
+        for (Use u : uses)
+            plainOk = plainOk && LayoutFor(false, w, u) == (w == Want::Attach ? Layout::AttachRW : Layout::ShaderRead);
+    c.expect(plainOk, "depth plan: a target that did not opt in is attachment or shader-read, never read-only depth");
+
+    c.expect(LayoutFor(true, Want::Attach, Use::Write) == Layout::AttachRW,
+             "depth plan: an opted-in target bound for writing takes the attachment layout");
+    c.expect(LayoutFor(true, Want::Attach, Use::Read) == Layout::ReadStencilAttach,
+             "depth plan: an opted-in target bound read-only takes the read-only-depth layout");
+    c.expect(LayoutFor(true, Want::SampleGraphics, Use::Write) == Layout::ReadStencilAttach &&
+                 LayoutFor(true, Want::SampleGraphics, Use::Read) == Layout::ReadStencilAttach,
+             "depth plan: graphics sampling of an opted-in target is the read-only-depth rest layout");
+    c.expect(LayoutFor(true, Want::SampleCompute, Use::Write) == Layout::ShaderRead &&
+                 LayoutFor(true, Want::SampleCompute, Use::Read) == Layout::ShaderRead,
+             "depth plan: compute and upscaler reads keep the shader-read layout");
+
+    c.expect(Resolve(true, Use::Read, false, false) == Use::Read, "depth plan: an opted-in read request is granted");
+    c.expect(Resolve(true, Use::Read, true, false) == Use::Write,
+             "depth plan: an armed depth clear forces a writable open");
+    c.expect(Resolve(true, Use::Read, false, true) == Use::Write,
+             "depth plan: a view denied after an upgrade resolves to write");
+    c.expect(Resolve(false, Use::Read, false, false) == Use::Write,
+             "depth plan: a read request on a target that did not opt in resolves to write");
+    c.expect(Resolve(true, Use::Write, false, false) == Use::Write, "depth plan: a write request stays a write");
+
+    bool readOnlyIffGranted = true;
+    bool writeNeverReadOnly = true;
+    for (bool rest : {false, true})
+        for (Use u : uses)
+            for (bool clearing : {false, true})
+                for (bool denied : {false, true})
+                {
+                    const Use eff = Resolve(rest, u, clearing, denied);
+                    const bool granted = rest && u == Use::Read && !clearing && !denied;
+                    readOnlyIffGranted = readOnlyIffGranted && ((eff == Use::Read) == granted);
+                    writeNeverReadOnly = writeNeverReadOnly && (eff != Use::Write ||
+                                                               LayoutFor(rest, Want::Attach, eff) == Layout::AttachRW);
+                }
+    c.expect(readOnlyIffGranted, "depth plan: exhaustive sweep, a scope is read-only exactly when opted in, asked, "
+                                 "not clearing and not denied");
+    c.expect(writeNeverReadOnly, "depth plan: exhaustive sweep, a writable scope never gets the read-only layout");
+}
+
+// ---------------------------------------------------------------------------
+// 9. Graphics-pipeline-library keys (vkGplKeys.h)
+// ---------------------------------------------------------------------------
+void RunGplKeyCases(Checker& c)
+{
+    // One pipeline: a pixel shader writing one colour output into one attachment, no discard, solid fill, one sample.
+    R5_GplFacts base;
+    base.vs_id = 11;
+    base.ps_id = 21;
+    base.decl_uid = 31;
+    base.layout = 0x1000;
+    base.blend_sig = 0x80000000u | (0xFu << 2); // present, blend off, full write mask
+    base.fill_mode = 3;                         // D3DFILL_SOLID
+    base.fill_mode_non_solid = true;
+    base.color_count = 1;
+    base.samples = 1;
+    base.color[0] = 37;
+    base.depth = 126;
+    base.ps_out_mask = 1;
+    const R5_GplKeys a = r5_gpl_keys(base);
+    const R5_GplKeys a2 = r5_gpl_keys(base);
+    c.expect(a.vi == a2.vi && a.pre == a2.pre && a.fs == a2.fs && a.fo == a2.fo,
+             "gpl keys: one pipeline always derives the same four keys");
+
+    {
+        R5_GplFacts f = base;
+        f.blend_sig = 0x80000000u | 2u | (0xFu << 2) | (4u << 6); // blend on, another source factor
+        const R5_GplKeys b = r5_gpl_keys(f);
+        c.expect(a.vi == b.vi && a.pre == b.pre && a.fs == b.fs, "gpl keys: a blend change keeps the vertex-input, "
+                                                                   "pre-rasterization and fragment-shader libraries");
+        c.expect(!(a.fo == b.fo), "gpl keys: a blend change makes a new fragment-output library");
+    }
+    {
+        R5_GplFacts f = base;
+        f.decl_uid = 32;
+        const R5_GplKeys b = r5_gpl_keys(f);
+        c.expect(a.pre == b.pre && a.fs == b.fs && a.fo == b.fo,
+                 "gpl keys: a new declaration keeps the pre-rasterization, fragment-shader and fragment-output libraries");
+        c.expect(!(a.vi == b.vi), "gpl keys: a new declaration makes a new vertex-input library");
+    }
+    {
+        // Two colour attachments under a pixel shader that writes one: the second is write-masked either way.
+        R5_GplFacts f = base;
+        f.color_count = 2;
+        f.color[1] = 37;
+        const R5_GplKeys b = r5_gpl_keys(f);
+        c.expect(a.fs == b.fs, "gpl keys: more colour attachments keep the fragment-shader library");
+        c.expect(!(a.fo == b.fo), "gpl keys: more colour attachments make a new fragment-output library");
+        c.expect(a.fo.ps_out_mask == b.fo.ps_out_mask && a.fo.ps_out_mask == 1u,
+                 "gpl keys: the output mask is limited to the attachments present, not widened by them");
+        // An unknown output interface (~0) masks nothing, which is what a pixel shader writing every attachment does.
+        R5_GplFacts u = base;
+        u.ps_out_mask = ~0u;
+        R5_GplFacts w = base;
+        w.ps_out_mask = 1;
+        c.expect(r5_gpl_keys(u).fo == r5_gpl_keys(w).fo,
+                 "gpl keys: an unknown output mask and a mask covering every attachment are one fragment-output library");
+    }
+    {
+        // Zero colour attachments: the colour exports are stripped (the stage is kept for its discard) or the stage is dropped.
+        R5_GplFacts strip = base;
+        strip.color_count = 0;
+        strip.color[0] = 0;
+        strip.strip_color = true;
+        R5_GplFacts drop = strip;
+        drop.strip_color = false;
+        drop.drop_fragment = true;
+        const R5_GplKeys s = r5_gpl_keys(strip);
+        const R5_GplKeys d = r5_gpl_keys(drop);
+        c.expect(!(a.fs == s.fs) && !(a.fs == d.fs) && !(s.fs == d.fs),
+                 "gpl keys: one colour attachment, a stripped stage and a dropped stage are three fragment-shader libraries");
+        c.expect(d.fs.ps_id == 0 && d.fs.producer_id == 0 && 0 != (d.fs.flags & R5_GPL_FS_DROP),
+                 "gpl keys: a dropped fragment stage names no shader");
+        R5_GplFacts d2 = drop;
+        d2.ps_id = 22;
+        c.expect(r5_gpl_keys(d2).fs == d.fs, "gpl keys: every pixel shader of a depth-only drop shares one library");
+    }
+    {
+        // Polygon mode as the device will bake it, not the D3D enum.
+        R5_GplFacts point = base;
+        point.fill_mode = 1; // D3DFILL_POINT: drawn solid
+        R5_GplFacts wire = base;
+        wire.fill_mode = R5_GPL_FILL_WIREFRAME;
+        R5_GplFacts wire_solid_only = wire;
+        wire_solid_only.fill_mode_non_solid = false;
+        c.expect(a.pre == r5_gpl_keys(point).pre, "gpl keys: two fill modes that both bake FILL share the pre-rasterization library");
+        c.expect(!(a.pre == r5_gpl_keys(wire).pre), "gpl keys: wireframe is a separate pre-rasterization library");
+        c.expect(a.pre == r5_gpl_keys(wire_solid_only).pre,
+                 "gpl keys: wireframe on a device without fillModeNonSolid bakes FILL and shares it");
+    }
+    {
+        // Alpha-to-coverage needs more than one sample.
+        R5_GplFacts f = base;
+        f.blend_sig |= R5_GPL_BLEND_A2C;
+        c.expect(a.fo == r5_gpl_keys(f).fo, "gpl keys: the alpha-to-coverage bit is ignored at one sample");
+        R5_GplFacts m1 = f;
+        m1.samples = 4;
+        R5_GplFacts m0 = base;
+        m0.samples = 4;
+        c.expect(!(r5_gpl_keys(m1).fo == r5_gpl_keys(m0).fo), "gpl keys: the alpha-to-coverage bit counts above one sample");
+    }
+    {
+        // The patched pixel stage depends on the producer of its inputs: geometry, else domain, else vertex shader.
+        R5_GplFacts f = base;
+        f.gs_id = 41;
+        const R5_GplKeys b = r5_gpl_keys(f);
+        c.expect(b.fs.producer_id == 41 && a.fs.producer_id == 11 && !(a.fs == b.fs) && !(a.pre == b.pre),
+                 "gpl keys: a geometry shader is the producer and changes both shader libraries");
+        R5_GplFacts d = base;
+        d.ds_id = 51;
+        c.expect(r5_gpl_keys(d).fs.producer_id == 51, "gpl keys: a domain shader is the producer without a geometry shader");
+        R5_GplFacts p = base;
+        p.ps_id = 22;
+        c.expect(a.pre == r5_gpl_keys(p).pre && !(a.fs == r5_gpl_keys(p).fs),
+                 "gpl keys: another pixel shader keeps the pre-rasterization library");
+        R5_GplFacts l = base;
+        l.layout = 0x2000;
+        c.expect(!(a.pre == r5_gpl_keys(l).pre) && !(a.fs == r5_gpl_keys(l).fs),
+                 "gpl keys: another pipeline layout shares no shader library");
+    }
+    {
+        // Memcmp-compared keys must have no stray bytes: a default-constructed key is all zero, and equal keys hash equal.
+        const VK_GplViKey vi;
+        const VK_GplPreKey pre;
+        const VK_GplFsKey fs;
+        const VK_GplFoKey fo;
+        auto allZero = [](const void* p, size_t n)
+        {
+            const unsigned char* b = static_cast<const unsigned char*>(p);
+            for (size_t i = 0; i < n; ++i)
+                if (b[i])
+                    return false;
+            return true;
+        };
+        c.expect(allZero(&vi, sizeof(vi)) && allZero(&pre, sizeof(pre)) && allZero(&fs, sizeof(fs)) &&
+                     allZero(&fo, sizeof(fo)),
+                 "gpl keys: a default-constructed key is all zero bytes");
+        c.expect(VK_GplKeyHash<VK_GplFoKey>()(a.fo) == VK_GplKeyHash<VK_GplFoKey>()(a2.fo) &&
+                     VK_GplKeyHash<VK_GplPreKey>()(a.pre) == VK_GplKeyHash<VK_GplPreKey>()(a2.pre),
+                 "gpl keys: equal keys hash equal");
+    }
+}
 
 void RunHdr10Cases(Checker& c)
 {
@@ -701,7 +905,106 @@ void RunShimCases(Checker& c)
     bool gated = false;
     for (const char* n : kMaskNames)
         gated = gated || CShaderShimVK::IsDepthOnlyCasterPs(n);
-    c.expect(!gated, "S2.5 no bus mask shader is in rule 5's depth-only caster gate");
+    c.expect(!gated, "no bus mask shader is in rule 5's depth-only caster gate");
+}
+
+// Rule 8 (atan2 -> r5_atan2_fxc): the helper prefix is the rule's own text, so the cases compare the part
+// after its "#line 1" line and check the prefix separately.
+void RunAtan2Cases(Checker& c)
+{
+    static const char kMarker[] = "#line 1\n";
+    struct Case
+    {
+        const char* name;
+        bool topLevel;
+        const char* in;
+        const char* body; // expected text after the helper; nullptr = untouched
+    };
+    static const Case cases[] = {
+        {"R8 scalar call", true,
+         "float f(float a, float b) { return atan2(a, b); }",
+         "float f(float a, float b) { return r5_atan2_fxc(a, b); }"},
+        {"R8 vector call, whitespace before the paren, several calls per line, nested", true,
+         "float4 f() { return atan2(a, b).xxxx + atan2 \t(c.xy, atan2(d, e)).xyxy + atan2\n(g.xyz, h.xyz).xyzx; }",
+         "float4 f() { return r5_atan2_fxc(a, b).xxxx + r5_atan2_fxc \t(c.xy, r5_atan2_fxc(d, e)).xyxy + r5_atan2_fxc\n(g.xyz, h.xyz).xyzx; }"},
+        {"R8 an include is rewritten too", false,
+         "float3 gbuf_n(float3 n) { float3 r; r.x = atan2(n.y, n.x) / 3.14159f; return r; }\n",
+         "float3 gbuf_n(float3 n) { float3 r; r.x = r5_atan2_fxc(n.y, n.x) / 3.14159f; return r; }\n"},
+        {"R8 look-alike identifiers, atan, a member, a bare name, comments and strings are not calls", true,
+         "float f() { return my_atan2(a, b) + atan2_lut[0] + atan2f(a, b) + atan(a) + v.atan2(a, b); }\n"
+         "float atan2_scale;\nfloat g = atan2;\n// atan2(a, b)\n/* atan2(a, b) */\nconst string s = \"atan2(a, b)\";\n",
+         nullptr},
+        {"R8 a call in code next to one in a comment: only the code one", true,
+         "float f() { return atan2(a, b); } // not atan2(c, d)\n",
+         "float f() { return r5_atan2_fxc(a, b); } // not atan2(c, d)\n"},
+        {"R8 a #define / #undef of the name is not rewritten", true,
+         "#define atan2(y, x) my_atan2(y, x)\n  #  define   atan2 (y, x) my_atan2(y, x)\n#undef atan2\n",
+         nullptr},
+        {"R8 a function named atan2 is not rewritten, whatever its return type", true,
+         "float atan2(float y, float x) { return y; }\nfloat3 atan2(float3 y, float3 x);\nvoid  atan2 (int a);\n"
+         "min16float4x4 atan2(min16float4x4 m);\n",
+         nullptr},
+        {"R8 a file that defines its own atan2 keeps every call on that definition", true,
+         "float f() { return atan2(a, b); }\n#define atan2(y, x) 0\n"
+         "float g() { return atan2(a, b) + h(atan2(c, d)); }\n",
+         nullptr},
+        {"R8 an object-like #define of atan2 keeps every call on it", true,
+         "#define atan2 my_atan2\nfloat f() { return atan2(a, b); }\n",
+         nullptr},
+        {"R8 a file with its own atan2 function keeps every call on it", true,
+         "float atan2(float y, float x) { return y; }\nfloat f() { return atan2(a, b); }\n",
+         nullptr},
+        {"R8 a call after a non-type word (return, an operator) is not a declaration", true,
+         "float f() { return atan2(a, b); }\nfloat g() { float r = 1.0f + atan2(a, b); return r; }\n",
+         "float f() { return r5_atan2_fxc(a, b); }\nfloat g() { float r = 1.0f + r5_atan2_fxc(a, b); return r; }\n"},
+    };
+
+    for (const Case& t : cases)
+    {
+        xr_string out;
+        const bool applied = CShaderShimVK::Apply("r3/x.ps", t.in, UINT(strlen(t.in)), t.topLevel, out);
+        if (!t.body)
+        {
+            const bool ok = !applied && out == t.in;
+            c.expect(ok, t.name);
+            if (!ok)
+                printf("      applied=%d got: %s\n", int(applied), out.c_str());
+            continue;
+        }
+        const size_t marker = out.find(kMarker);
+        const xr_string prefix = marker == xr_string::npos ? xr_string() : out.substr(0, marker + sizeof(kMarker) - 1);
+        const xr_string body = marker == xr_string::npos ? out : out.substr(marker + sizeof(kMarker) - 1);
+        const bool ok = applied && marker != xr_string::npos && body == t.body;
+        c.expect(ok, t.name);
+        if (!ok)
+            printf("      applied=%d\n      got:  %s\n      want body: %s\n", int(applied), out.c_str(), t.body);
+
+        // the helper: guarded, defined once, FXC's five polynomial coefficients, one overload per vector width
+        auto count = [&](const char* needle) {
+            size_t n = 0;
+            for (size_t at = prefix.find(needle); at != xr_string::npos; at = prefix.find(needle, at + 1))
+                ++n;
+            return n;
+        };
+        const bool helperOk = prefix.compare(0, 21, "#ifndef R5_ATAN2_FXC\n") == 0 && count("float r5_atan2_fxc(float r5_y") == 1 &&
+            count("float2 r5_atan2_fxc(") == 1 && count("float3 r5_atan2_fxc(") == 1 && count("float4 r5_atan2_fxc(") == 1 &&
+            count("0.020835f") == 1 && count("-0.085133f") == 1 && count("0.180141f") == 1 && count("-0.330299f") == 1 &&
+            count("0.999866f") == 1;
+        c.expect(helperOk, std::string(t.name) + " (helper text)");
+
+        xr_string again;
+        const bool reapplied = CShaderShimVK::Apply("r3/x.ps", out.c_str(), UINT(out.size()), t.topLevel, again);
+        c.expect(!reapplied && again == out, std::string(t.name) + " (idempotent)");
+    }
+
+    // a UTF-8 BOM stays at offset 0: DXC only honours it there
+    {
+        const char in[] = "\xEF\xBB\xBF" "float f() { return atan2(a, b); }";
+        xr_string out;
+        const bool applied = CShaderShimVK::Apply("r3/x.ps", in, UINT(sizeof(in) - 1), false, out);
+        c.expect(applied && out.compare(0, 3, "\xEF\xBB\xBF") == 0 && out.compare(3, 20, "#ifndef R5_ATAN2_FXC") == 0,
+                 "R8 the helper goes after a UTF-8 BOM");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -937,11 +1240,12 @@ bool ReflectedBindings(DxcWorker& worker, const Vfs& vfs, const char* name, cons
     return ReflectBindingsOfSpirv(spirv, out, err);
 }
 
-// Mirror of r5_spirv_has_discard (vkHW.cpp, behind HWVK.ModuleHasDiscard): whether a module can discard a
-// fragment (OpKill / OpTerminateInvocation / OpDemoteToHelperInvocation) or writes depth (BuiltIn FragDepth).
-// The pipeline layer drops the pixel stage of a zero-colour-attachment draw unless this is true, so a mask or
-// resolve shader that has to run in a depth-only scope must answer true. vkHW.cpp cannot be compiled here (it
-// needs the engine); if its criterion changes, change this too.
+// Mirror of r5_spirv_has_discard (vkShaderModules.cpp, behind VK_HW::ModuleHasDiscard): whether a
+// module can discard a fragment (OpKill / OpTerminateInvocation / OpDemoteToHelperInvocation) or
+// writes depth (BuiltIn FragDepth). The pipeline layer drops the pixel stage of a
+// zero-colour-attachment draw unless this is true, so a mask or resolve shader that has to run in a
+// depth-only scope must answer true. vkShaderModules.cpp cannot be compiled here (it needs the
+// engine); if its criterion changes, change this too.
 struct SpirvDepthEffect
 {
     bool discards = false;
@@ -1008,7 +1312,7 @@ const ReflectedBinding* FindBinding(const std::vector<ReflectedBinding>& v, cons
     return nullptr;
 }
 
-// The shader bus buffer lanes and UAV outputs (B2b / B4a): sources shaped like the lane shaders a script
+// The shader bus buffer lanes and UAV outputs: sources shaped like the lane shaders a script
 // registers, compiled through the live DXC path, and the descriptor type and storage format each reflects.
 // Most formats are annotated with [[vk::image_format]]: with -fspv-use-unknown-image-format an unannotated
 // RWBuffer<uint> would be an Unknown format (four components, no atomics), so the shim (rule 7) names the
@@ -1086,7 +1390,7 @@ bool HasSeverity(const std::vector<Issue>& issues, Severity sev)
     return false;
 }
 
-// S2.5: the bus mask shaders through the live DXC path, with the includes they need staged in a temp VFS.
+// The bus mask shaders through the live DXC path, with the includes they need staged in a temp VFS.
 void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
 {
     std::error_code ec;
@@ -1112,7 +1416,7 @@ void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
     VfsStats st;
     std::string err;
     staged = staged && vfs.AddBase((root / "base").string(), st, err);
-    c.expect(staged, "S2.5 live: staged the bus mask sources in a temp VFS" + (staged ? std::string() : ": " + err));
+    c.expect(staged, "bus mask live: staged the bus mask sources in a temp VFS" + (staged ? std::string() : ": " + err));
     if (!staged)
     {
         fs::remove_all(root, ec);
@@ -1121,19 +1425,19 @@ void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
 
     auto build = [&](const char* key, PsBuild& b, const char* what) {
         const bool ok = CompilePsFromVfs(worker, vfs, key, b);
-        c.expect(ok, std::string("S2.5 live: ") + what + " compiles and reflects" + (ok ? "" : ": " + b.err));
+        c.expect(ok, std::string("bus mask live: ") + what + " compiles and reflects" + (ok ? "" : ": " + b.err));
         c.expect(ok && b.info.drops == 0 && !HasSeverity(b.info.issues, SEV_FAIL),
-                 std::string("S2.5 live: ") + what + " reflects with no window drop or failure");
+                 std::string("bus mask live: ") + what + " reflects with no window drop or failure");
         return ok;
     };
     auto expectBinding = [&](const PsBuild& b, const char* name, SpvReflectDescriptorType type, uint32_t binding,
                              const char* what) {
         const ReflectedBinding* hit = FindBinding(b.bindings, name);
         c.expect(hit && hit->type == type && hit->binding == binding,
-                 std::string("S2.5 live: ") + what + ": '" + name + "' reflects at binding " + std::to_string(binding) +
+                 std::string("bus mask live: ") + what + ": '" + name + "' reflects at binding " + std::to_string(binding) +
                      (hit ? " (got " + std::to_string(hit->binding) + ")" : " (missing)"));
     };
-    // R5_VK_STAGE_PIXEL window bases, as r5_vk_binding.h states them: t0 = 512, s0 = 1280
+    // R5_VK_STAGE_PIXEL window bases, as vkBindingLayout.h states them: t0 = 512, s0 = 1280
     const uint32_t t0 = r5_vk_resource_binding_base(R5_VK_RESOURCE_TEXTURE, R5_VK_STAGE_PIXEL);
     const uint32_t s0 = r5_vk_resource_binding_base(R5_VK_RESOURCE_SAMPLER, R5_VK_STAGE_PIXEL);
 
@@ -1144,13 +1448,13 @@ void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
         if (build("r3/bus_hidden_resolve.ps", b, "bus_hidden_resolve.ps (SV_Depth only)"))
         {
             c.expect(b.info.svTargets == 0 && b.info.outputs.empty(),
-                     "S2.5 live: bus_hidden_resolve.ps writes no colour location");
-            c.expect(b.depth.fragDepth, "S2.5 live: bus_hidden_resolve.ps carries BuiltIn FragDepth");
+                     "bus mask live: bus_hidden_resolve.ps writes no colour location");
+            c.expect(b.depth.fragDepth, "bus mask live: bus_hidden_resolve.ps carries BuiltIn FragDepth");
             c.expect(b.depth.kept(),
-                     "S2.5 live: bus_hidden_resolve.ps' pixel stage is kept in a zero-colour scope (ModuleHasDiscard)");
+                     "bus mask live: bus_hidden_resolve.ps' pixel stage is kept in a zero-colour scope (ModuleHasDiscard)");
             const ReflectedBinding* pos = FindBinding(b.bindings, "s_position");
             c.expect(pos && pos->type == SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-                     "S2.5 live: bus_hidden_resolve.ps reflects s_position as a sampled image");
+                     "bus mask live: bus_hidden_resolve.ps reflects s_position as a sampled image");
         }
     }
 
@@ -1161,9 +1465,9 @@ void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
         if (build("r3/bus_mask.ps", b, "bus_mask.ps"))
         {
             c.expect(b.info.svTargets == 1 && b.bindings.empty(),
-                     "S2.5 live: bus_mask.ps writes SV_Target0 and binds nothing");
+                     "bus mask live: bus_mask.ps writes SV_Target0 and binds nothing");
             c.expect(!b.depth.kept(),
-                     "S2.5 live: bus_mask.ps has no discard / FragDepth, so a zero-colour scope omits its stage");
+                     "bus mask live: bus_mask.ps has no discard / FragDepth, so a zero-colour scope omits its stage");
         }
     }
 
@@ -1182,7 +1486,7 @@ void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
             expectBinding(b, "s_base", SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLED_IMAGE, t0, k.what);
             expectBinding(b, "smp_base", SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER, s0, k.what);
             c.expect(b.bindings.size() == 2 && b.info.svTargets == 1 && b.depth.discards,
-                     std::string("S2.5 live: ") + k.what + " binds exactly t0 + s0, writes SV_Target0 and discards");
+                     std::string("bus mask live: ") + k.what + " binds exactly t0 + s0, writes SV_Target0 and discards");
         }
     }
 
@@ -1199,10 +1503,10 @@ void RunBusMaskLiveCases(Checker& c, DxcWorker& worker)
             PsBuild b;
             if (!build(k.key, b, k.what))
                 continue;
-            c.expect(b.info.svTargets == 1, std::string("S2.5 live: ") + k.what + " writes SV_Target0");
+            c.expect(b.info.svTargets == 1, std::string("bus mask live: ") + k.what + " writes SV_Target0");
             expectBinding(b, "s_base", SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLED_IMAGE, t0, k.what);
             expectBinding(b, "smp_base", SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER, s0, k.what);
-            c.expect(b.depth.discards, std::string("S2.5 live: ") + k.what + " can discard (clip / threshold)");
+            c.expect(b.depth.discards, std::string("bus mask live: ") + k.what + " can discard (clip / threshold)");
         }
     }
 
@@ -1289,6 +1593,240 @@ bool PositionOutputsInvariantOnly(const std::vector<uint8_t>& spv)
     return outs > 0;
 }
 
+// ---------------------------------------------------------------------------
+// Fragment output strip / narrow input pad (vkInterfaceFill)
+// ---------------------------------------------------------------------------
+constexpr u32 kOpTypeVector = 23, kOpVariable = 59, kOpLoad = 61, kOpStore = 62, kOpDecorate = 71,
+              kOpCompositeConstruct = 80, kOpEntryPoint = 15, kOpKill = 252, kOpTerminateInvocation = 4416,
+              kOpDemoteToHelperInvocation = 5380;
+
+// Word index of the first instruction of `op` at or after `from`, or `count` when there is none.
+size_t FindOp(const u32* w, size_t count, u32 op, size_t from = 5)
+{
+    for (size_t i = from; i < count && (w[i] >> 16) != 0;)
+    {
+        if ((w[i] & 0xFFFFu) == op)
+            return i;
+        i += w[i] >> 16;
+    }
+    return count;
+}
+
+size_t CountOp(const u32* w, size_t count, u32 op)
+{
+    size_t n = 0;
+    for (size_t at = FindOp(w, count, op); at < count; at = FindOp(w, count, op, at + (w[at] >> 16)))
+        ++n;
+    return n;
+}
+
+size_t CountDiscards(const u32* w, size_t count)
+{
+    return CountOp(w, count, kOpKill) + CountOp(w, count, kOpTerminateInvocation) +
+           CountOp(w, count, kOpDemoteToHelperInvocation);
+}
+
+bool HasBuiltInDecoration(const u32* w, size_t count, u32 builtin)
+{
+    for (size_t at = FindOp(w, count, kOpDecorate); at < count; at = FindOp(w, count, kOpDecorate, at + (w[at] >> 16)))
+        if ((w[at] >> 16) >= 4 && w[at + 2] == 11 && w[at + 3] == builtin)
+            return true;
+    return false;
+}
+
+// No (element, count) pair is declared by two OpTypeVector instructions: a non-aggregate type may be declared once.
+bool VectorTypesUnique(const u32* w, size_t count)
+{
+    std::set<std::pair<u32, u32>> seen;
+    for (size_t at = FindOp(w, count, kOpTypeVector); at < count;
+         at = FindOp(w, count, kOpTypeVector, at + (w[at] >> 16)))
+        if (!seen.insert({w[at + 2], w[at + 3]}).second)
+            return false;
+    return true;
+}
+
+// Storage class of the OpVariable with result id `id`, ~0 when there is none.
+u32 VariableStorage(const u32* w, size_t count, u32 id)
+{
+    for (size_t at = FindOp(w, count, kOpVariable); at < count; at = FindOp(w, count, kOpVariable, at + (w[at] >> 16)))
+        if (w[at + 2] == id)
+            return w[at + 3];
+    return ~0u;
+}
+
+std::vector<uint8_t> WordsToBytes(const xr_vector<u32>& words)
+{
+    std::vector<uint8_t> bytes(words.size() * sizeof(u32));
+    memcpy(bytes.data(), words.data(), bytes.size());
+    return bytes;
+}
+
+// A fragment module with a colour Output (%6, Location 0) and a FragDepth Output (%7), each stored once.
+// `version` picks the OpEntryPoint interface rules (below 1.4 only Input/Output variables are listed).
+std::vector<u32> BuildOutputModule(u32 version)
+{
+    std::vector<u32> w = {0x07230203u, version, 0u, 13u, 0u};
+    auto push = [&w](std::initializer_list<u32> ops) { w.insert(w.end(), ops); };
+    push({(2u << 16) | 17u, 1u});                                      // OpCapability Shader
+    push({(3u << 16) | 14u, 0u, 1u});                                  // OpMemoryModel Logical GLSL450
+    push({(7u << 16) | 15u, 4u, 4u, 0x6E69616Du, 0u, 6u, 7u});        // OpEntryPoint Fragment %4 "main" %6 %7
+    push({(3u << 16) | 16u, 4u, 7u});                                  // OpExecutionMode %4 OriginUpperLeft
+    push({(3u << 16) | 16u, 4u, 12u});                                 // OpExecutionMode %4 DepthReplacing
+    push({(4u << 16) | 71u, 6u, 30u, 0u});                             // OpDecorate %6 Location 0
+    push({(4u << 16) | 71u, 7u, 11u, 22u});                            // OpDecorate %7 BuiltIn FragDepth
+    push({(2u << 16) | 19u, 1u});                                      // %1 = OpTypeVoid
+    push({(3u << 16) | 33u, 2u, 1u});                                  // %2 = OpTypeFunction %1
+    push({(3u << 16) | 22u, 3u, 32u});                                 // %3 = OpTypeFloat 32
+    push({(4u << 16) | 23u, 5u, 3u, 4u});                              // %5 = OpTypeVector %3 4
+    push({(4u << 16) | 32u, 8u, 3u, 5u});                              // %8 = OpTypePointer Output %5
+    push({(4u << 16) | 32u, 9u, 3u, 3u});                              // %9 = OpTypePointer Output %3
+    push({(4u << 16) | 59u, 8u, 6u, 3u});                              // %6 = OpVariable %8 Output
+    push({(4u << 16) | 59u, 9u, 7u, 3u});                              // %7 = OpVariable %9 Output
+    push({(3u << 16) | 46u, 5u, 10u});                                 // %10 = OpConstantNull %5
+    push({(3u << 16) | 46u, 3u, 11u});                                 // %11 = OpConstantNull %3
+    push({(5u << 16) | 54u, 1u, 4u, 0u, 2u});                          // %4 = OpFunction %1 None %2
+    push({(2u << 16) | 248u, 12u});                                    // %12 = OpLabel
+    push({(3u << 16) | 62u, 6u, 10u});                                 // OpStore %6 %10
+    push({(3u << 16) | 62u, 7u, 11u});                                 // OpStore %7 %11
+    push({(1u << 16) | 253u});                                         // OpReturn
+    push({(1u << 16) | 56u});                                          // OpFunctionEnd
+    return w;
+}
+
+// A fragment module reading one float4 Input at Location 2 (%6), loaded once as %10. `vec3Placement`: 0 = the
+// module declares no float3, 1 = it declares one above the variable, 2 = only below it.
+std::vector<u32> BuildPadModule(int vec3Placement)
+{
+    std::vector<u32> w = {0x07230203u, 0x00010300u, 0u, 11u, 0u};
+    auto push = [&w](std::initializer_list<u32> ops) { w.insert(w.end(), ops); };
+    push({(2u << 16) | 17u, 1u});                                      // OpCapability Shader
+    push({(3u << 16) | 14u, 0u, 1u});                                  // OpMemoryModel Logical GLSL450
+    push({(6u << 16) | 15u, 4u, 4u, 0x6E69616Du, 0u, 6u});            // OpEntryPoint Fragment %4 "main" %6
+    push({(3u << 16) | 16u, 4u, 7u});                                  // OpExecutionMode %4 OriginUpperLeft
+    push({(4u << 16) | 71u, 6u, 30u, 2u});                             // OpDecorate %6 Location 2
+    push({(2u << 16) | 19u, 1u});                                      // %1 = OpTypeVoid
+    push({(3u << 16) | 33u, 2u, 1u});                                  // %2 = OpTypeFunction %1
+    push({(3u << 16) | 22u, 3u, 32u});                                 // %3 = OpTypeFloat 32
+    push({(4u << 16) | 23u, 5u, 3u, 4u});                              // %5 = OpTypeVector %3 4
+    if (vec3Placement == 1)
+        push({(4u << 16) | 23u, 9u, 3u, 3u});                          // %9 = OpTypeVector %3 3
+    push({(4u << 16) | 32u, 7u, 1u, 5u});                              // %7 = OpTypePointer Input %5
+    push({(4u << 16) | 59u, 7u, 6u, 1u});                              // %6 = OpVariable %7 Input
+    if (vec3Placement == 2)
+        push({(4u << 16) | 23u, 9u, 3u, 3u});                          // %9 = OpTypeVector %3 3
+    push({(5u << 16) | 54u, 1u, 4u, 0u, 2u});                          // %4 = OpFunction %1 None %2
+    push({(2u << 16) | 248u, 8u});                                     // %8 = OpLabel
+    push({(4u << 16) | 61u, 5u, 10u, 6u});                             // %10 = OpLoad %5 %6
+    push({(1u << 16) | 253u});                                         // OpReturn
+    push({(1u << 16) | 56u});                                          // OpFunctionEnd
+    return w;
+}
+
+void RunOutputPadOfflineCases(Checker& c)
+{
+    // Colour output strip: below SPIR-V 1.4 the variable leaves the interface list, from 1.4 it stays; FragDepth
+    // and the stores are untouched either way, and a second pass finds nothing.
+    for (const u32 version : {0x00010300u, 0x00010600u})
+    {
+        const char* tag = version < 0x00010400u ? "strip (SPIR-V 1.3): " : "strip (SPIR-V 1.6): ";
+        const std::vector<u32> m = BuildOutputModule(version);
+        xr_vector<u32> out;
+        const bool rewrote = r5_spirv_strip_fragment_outputs(m.data(), m.size(), out);
+        c.expect(rewrote, std::string(tag) + "the Location output is rewritten");
+        if (!rewrote)
+            continue;
+        c.expect(VariableStorage(out.data(), out.size(), 6) == 6 && VariableStorage(out.data(), out.size(), 7) == 3,
+                 std::string(tag) + "the colour output is Private, the FragDepth output stays Output");
+        c.expect(HasBuiltInDecoration(out.data(), out.size(), 22) &&
+                     CountOp(out.data(), out.size(), kOpStore) == 2,
+                 std::string(tag) + "FragDepth decoration and both stores are kept");
+        bool noLocation = true;
+        for (size_t at = FindOp(out.data(), out.size(), kOpDecorate); at < out.size();
+             at = FindOp(out.data(), out.size(), kOpDecorate, at + (out[at] >> 16)))
+            noLocation = noLocation && out[at + 2] != 30;
+        c.expect(noLocation, std::string(tag) + "the Location decoration is dropped");
+        const size_t ep = FindOp(out.data(), out.size(), kOpEntryPoint);
+        const u32 interfaceWords = (out[ep] >> 16) - 5;
+        c.expect(interfaceWords == (version < 0x00010400u ? 1u : 2u),
+                 std::string(tag) + "the entry point interface drops the colour output only below 1.4");
+        c.expect(out[3] == m[3] + 1, std::string(tag) + "one id is added to the bound");
+        xr_vector<u32> again;
+        c.expect(!r5_spirv_strip_fragment_outputs(out.data(), out.size(), again) && again.empty(),
+                 std::string(tag) + "the pass is idempotent");
+    }
+
+    // Narrow pad: a float4 Input at Location 2 fed by a 3-wide (or scalar) vertex output.
+    u8 vs[32];
+    memset(vs, 0, sizeof(vs));
+    vs[2] = 3;
+    {
+        const std::vector<u32> m = BuildPadModule(0);
+        xr_vector<u32> out;
+        const bool rewrote = r5_spirv_pad_narrow_inputs(m.data(), m.size(), vs, out);
+        c.expect(rewrote, "pad: a float4 input fed by a float3 output is rewritten");
+        if (rewrote)
+        {
+            c.expect(VectorTypesUnique(out.data(), out.size()) && CountOp(out.data(), out.size(), kOpTypeVector) == 2,
+                     "pad: the missing float3 type is declared once");
+            const size_t cc = FindOp(out.data(), out.size(), kOpCompositeConstruct);
+            const size_t ld = FindOp(out.data(), out.size(), kOpLoad);
+            c.expect(cc < out.size() && ld < out.size() && (out[cc] >> 16) == 5 && out[cc + 1] == 5u &&
+                         out[cc + 2] == 10u && out[cc + 3] == out[ld + 2] && out[ld + 1] != 5u,
+                     "pad: the original result id is now OpCompositeConstruct(narrow load, zero)");
+            c.expect(out[3] == 15u, "pad: bound grows by vector, pointer, zero and the load temporary");
+            xr_vector<u32> again;
+            c.expect(!r5_spirv_pad_narrow_inputs(out.data(), out.size(), vs, again) && again.empty(),
+                     "pad: the pass is idempotent");
+        }
+    }
+    {
+        const std::vector<u32> m = BuildPadModule(1);
+        xr_vector<u32> out;
+        const bool rewrote = r5_spirv_pad_narrow_inputs(m.data(), m.size(), vs, out);
+        c.expect(rewrote && VectorTypesUnique(out.data(), out.size()) &&
+                     CountOp(out.data(), out.size(), kOpTypeVector) == 2 && out[3] == 14u,
+                 "pad: a float3 declared above the variable is reused, not declared again");
+        if (rewrote)
+        {
+            const size_t ld = FindOp(out.data(), out.size(), kOpLoad);
+            c.expect(ld < out.size() && out[ld + 1] == 9u, "pad: the narrow load uses the existing float3 type");
+        }
+    }
+    {
+        const std::vector<u32> m = BuildPadModule(2);
+        xr_vector<u32> out;
+        c.expect(!r5_spirv_pad_narrow_inputs(m.data(), m.size(), vs, out) && out.empty(),
+                 "pad: a float3 declared only below the variable cannot be named, so the input is left alone");
+    }
+    {
+        u8 scalar[32];
+        memset(scalar, 0, sizeof(scalar));
+        scalar[2] = 1;
+        const std::vector<u32> m = BuildPadModule(2);
+        xr_vector<u32> out;
+        const bool rewrote = r5_spirv_pad_narrow_inputs(m.data(), m.size(), scalar, out);
+        c.expect(rewrote && VectorTypesUnique(out.data(), out.size()) &&
+                     CountOp(out.data(), out.size(), kOpTypeVector) == 2,
+                 "pad: a scalar vertex output pads through the element type, no vector declared");
+        const size_t cc = rewrote ? FindOp(out.data(), out.size(), kOpCompositeConstruct) : out.size();
+        c.expect(cc < out.size() && (out[cc] >> 16) == 7, "pad: a scalar source takes three zero components");
+    }
+    {
+        u8 matched[32], unknown[32];
+        memset(matched, 0, sizeof(matched));
+        matched[2] = 4;
+        memset(unknown, 0xFF, sizeof(unknown));
+        const std::vector<u32> m = BuildPadModule(0);
+        xr_vector<u32> out;
+        c.expect(!r5_spirv_pad_narrow_inputs(m.data(), m.size(), matched, out) &&
+                     !r5_spirv_pad_narrow_inputs(m.data(), m.size(), unknown, out) && out.empty(),
+                 "pad: a matched or unmodelled vertex output leaves the input alone");
+        u8 comps[32];
+        c.expect(r5_spirv_fragment_input_components(m.data(), m.size(), comps) == 4u && comps[2] == 4 && comps[0] == 0,
+                 "pad: the fragment input query reports float4 at Location 2");
+    }
+}
+
 void RunSpirvPassCases(Checker& c)
 {
     constexpr u32 vertex = 0, hull = 1, domain = 2, geometry = 3, fragment = 4;
@@ -1347,6 +1885,353 @@ void RunSpirvPassCases(Checker& c)
     c.expect(!r5_spirv_invariant_position(badMagic.data(), badMagic.size(), sink) &&
                  !r5_spirv_invariant_position(nullptr, 0, sink) && sink.empty(),
              "invariant position: bad magic / null input is refused and out stays untouched");
+
+    RunOutputPadOfflineCases(c);
+}
+
+// ---------------------------------------------------------------------------
+// 9. Graphics descriptor-set remap (vkSpvSetRemap.h): the cb set of -vkcbdyn. The renderer's module remap and its layout
+//    builder both decide "this stage's cbuffers are dynamic" from the stage and the count of its cbuffers alone
+//    (r5_cb_stage_dynamic); these cases pin the remap half on hand-built modules and, with DXC, on real compiler output.
+// ---------------------------------------------------------------------------
+typedef std::map<std::string, std::pair<uint32_t, uint32_t>> SetBindingByName; // name -> (set, binding)
+
+SetBindingByName DescriptorDecorations(const std::vector<uint32_t>& w)
+{
+    std::map<uint32_t, std::string> names;
+    std::map<uint32_t, uint32_t> set, binding;
+    for (size_t i = 5; i < w.size();)
+    {
+        const uint32_t op = w[i] & 0xFFFFu;
+        const uint32_t n = w[i] >> 16;
+        if (0 == n || n > w.size() - i)
+            break;
+        if (5 == op && n >= 3)
+            names[w[i + 1]] = reinterpret_cast<const char*>(&w[i + 2]);
+        else if (71 == op && n >= 4)
+        {
+            if (34 == w[i + 2])
+                set[w[i + 1]] = w[i + 3];
+            else if (33 == w[i + 2])
+                binding[w[i + 1]] = w[i + 3];
+        }
+        i += n;
+    }
+    SetBindingByName out;
+    for (const auto& kv : names)
+    {
+        const auto s = set.find(kv.first);
+        const auto b = binding.find(kv.first);
+        if (s != set.end() && b != binding.end())
+            out[kv.second] = {s->second, b->second};
+    }
+    return out;
+}
+
+// A module with the given execution model, one Uniform variable per entry of `cbs` and one sampler variable per entry of
+// `samplers`, everything `DescriptorSet 0` as DXC emits it. Variables are named "cb<binding>" and by the sampler name.
+struct ProbeCb
+{
+    uint32_t binding;
+    uint32_t members; // OpTypeStruct member count
+    bool block;       // Block-decorated: a uniform buffer rather than a bare struct
+};
+
+std::vector<uint32_t> BuildProbeModule(uint32_t model, const std::vector<ProbeCb>& cbs,
+                                       const std::vector<std::pair<std::string, uint32_t>>& samplers)
+{
+    std::vector<uint32_t> w = {0x07230203u, 0x00010300u, 0u, 0u, 0u};
+    uint32_t bound = 1;
+    auto op = [&](uint32_t opcode, std::initializer_list<uint32_t> operands) {
+        w.push_back((uint32_t(operands.size() + 1) << 16) | opcode);
+        w.insert(w.end(), operands);
+    };
+    auto name = [&](uint32_t target, const std::string& s) {
+        std::vector<uint32_t> str((s.size() + 4) / 4, 0u);
+        memcpy(str.data(), s.data(), s.size());
+        w.push_back((uint32_t(2 + str.size()) << 16) | 5u);
+        w.push_back(target);
+        w.insert(w.end(), str.begin(), str.end());
+    };
+    const uint32_t fn = bound++, f32 = bound++, sampler = bound++, samplerPtr = bound++;
+    // OpEntryPoint <model> <fn> "main"
+    w.push_back((5u << 16) | 15u);
+    w.push_back(model);
+    w.push_back(fn);
+    w.push_back(0x6E69616Du);
+    w.push_back(0u);
+    struct Var
+    {
+        uint32_t id, binding;
+    };
+    std::vector<Var> vars;
+    std::vector<uint32_t> blocks;
+    std::vector<uint32_t> declarations;
+    for (const ProbeCb& cb : cbs)
+    {
+        const uint32_t st = bound++, ptr = bound++, var = bound++;
+        vars.push_back({var, cb.binding});
+        name(var, "cb" + std::to_string(cb.binding));
+        if (cb.block)
+            blocks.push_back(st);
+        // types follow the decorations below: collect now, emit after
+        declarations.push_back(st);
+        declarations.push_back(cb.members);
+        declarations.push_back(ptr);
+        declarations.push_back(var);
+    }
+    std::vector<Var> samplerVars;
+    for (const auto& s : samplers)
+    {
+        const uint32_t var = bound++;
+        samplerVars.push_back({var, s.second});
+        name(var, s.first);
+    }
+    for (uint32_t st : blocks)
+        op(71, {st, 2});
+    for (const Var& v : vars)
+    {
+        op(71, {v.id, 33, v.binding});
+        op(71, {v.id, 34, 0});
+    }
+    for (const Var& v : samplerVars)
+    {
+        op(71, {v.id, 33, v.binding});
+        op(71, {v.id, 34, 0});
+    }
+    op(22, {f32, 32});
+    op(26, {sampler});
+    op(32, {samplerPtr, 0, sampler});
+    for (size_t i = 0; i < declarations.size(); i += 4)
+    {
+        const uint32_t st = declarations[i], members = declarations[i + 1], ptr = declarations[i + 2],
+                       var = declarations[i + 3];
+        w.push_back((uint32_t(2 + members) << 16) | 30u);
+        w.push_back(st);
+        for (uint32_t m = 0; m < members; ++m)
+            w.push_back(f32);
+        op(32, {ptr, 2, st});
+        op(59, {ptr, var, 2});
+    }
+    for (const Var& v : samplerVars)
+        op(59, {samplerPtr, v.id, 0});
+    w[3] = bound;
+    return w;
+}
+
+// Remaps `words` at `cap` and returns the (set, binding) of every named variable afterwards.
+R5_SetRemap RemapAt(const std::vector<uint32_t>& words, uint32_t cap, SetBindingByName& out)
+{
+    std::vector<uint32_t> patched;
+    const R5_SetRemap r = r5_spv_remap_graphics_sets(words.data(), words.size() * 4, patched, cap);
+    out = DescriptorDecorations(R5_SETREMAP_DONE == r ? patched : words);
+    return r;
+}
+
+bool IsAt(const SetBindingByName& m, const char* name, uint32_t set, uint32_t binding)
+{
+    const auto it = m.find(name);
+    return it != m.end() && it->second.first == set && it->second.second == binding;
+}
+
+void RunSetRemapCases(Checker& c)
+{
+    constexpr uint32_t VS = 0, HS = 1, DS = 2, GS = 3, PS = 4, CS = 5;
+    SetBindingByName m;
+
+    // The predicate both sides share.
+    c.expect(!r5_cb_stage_dynamic(R5_VK_STAGE_VERTEX, 2, 0) && r5_cb_stage_dynamic(R5_VK_STAGE_VERTEX, 1, 4) &&
+                 r5_cb_stage_dynamic(R5_VK_STAGE_PIXEL, 4, 4) && !r5_cb_stage_dynamic(R5_VK_STAGE_PIXEL, 5, 4) &&
+                 !r5_cb_stage_dynamic(R5_VK_STAGE_VERTEX, 0, 4) && !r5_cb_stage_dynamic(R5_VK_STAGE_GEOMETRY, 1, 4) &&
+                 !r5_cb_stage_dynamic(R5_VK_STAGE_HULL, 1, 4) && !r5_cb_stage_dynamic(R5_VK_STAGE_DOMAIN, 1, 4) &&
+                 !r5_cb_stage_dynamic(R5_VK_STAGE_COMPUTE, 1, 4),
+             "cb set: dynamic only for a vertex or pixel stage with 1..cap blocks");
+    c.expect(1 == r5_set_graphics_draw(0) && 2 == r5_set_graphics_draw(4),
+             "cb set: the per-draw set is set 1 without -vkcbdyn and set 2 behind the cb set");
+
+    const std::vector<std::pair<std::string, uint32_t>> samplers = {{"smp_rtlinear", 1281}, {"smp_other", 1282}};
+
+    // cap 0: the numbering the renderer always had: every non-canonical resource in set 1, canonical samplers in set 0 at
+    // their table index.
+    const std::vector<uint32_t> ps = BuildProbeModule(PS, {{272, 2, true}}, samplers);
+    c.expect(R5_SETREMAP_DONE == RemapAt(ps, 0, m) && IsAt(m, "cb272", 1, 272) && IsAt(m, "smp_other", 1, 1282) &&
+                 IsAt(m, "smp_rtlinear", 0, 1),
+             "cb set: cap 0 leaves the cbuffer in the per-draw set 1 and the canonical sampler in set 0");
+
+    // cap 4: PS with one block -> its cbuffer moves to set 1, the rest follows the per-draw set to 2.
+    c.expect(R5_SETREMAP_DONE == RemapAt(ps, 4, m) && IsAt(m, "cb272", R5_SET_GRAPHICS_CB, 272) &&
+                 IsAt(m, "smp_other", 2, 1282) && IsAt(m, "smp_rtlinear", 0, 1),
+             "cb set: cap 4 moves a pixel cbuffer to the cb set, other resources to set 2, canonical sampler stays in set 0");
+
+    // VS with two blocks.
+    const std::vector<uint32_t> vs2 = BuildProbeModule(VS, {{256, 3, true}, {258, 1, true}}, {});
+    c.expect(R5_SETREMAP_DONE == RemapAt(vs2, 4, m) && IsAt(m, "cb256", 1, 256) && IsAt(m, "cb258", 1, 258),
+             "cb set: two vertex cbuffers share the cb set at their own bindings");
+
+    // Over the cap: the whole stage stays static in the per-draw set.
+    const std::vector<uint32_t> vs5 =
+        BuildProbeModule(VS, {{256, 1, true}, {257, 1, true}, {258, 1, true}, {259, 1, true}, {260, 1, true}}, {});
+    c.expect(R5_SETREMAP_DONE == RemapAt(vs5, 4, m) && IsAt(m, "cb256", 2, 256) && IsAt(m, "cb260", 2, 260),
+             "cb set: a stage with more blocks than the cap keeps every cbuffer in the per-draw set");
+    c.expect(R5_SETREMAP_DONE == RemapAt(vs5, 8, m) && IsAt(m, "cb256", 1, 256) && IsAt(m, "cb260", 1, 260),
+             "cb set: the same stage fits under cap 8");
+
+    // Tessellation, geometry: static whatever the count; compute: untouched.
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(HS, {{304, 1, true}}, {}), 4, m) && IsAt(m, "cb304", 2, 304),
+             "cb set: a hull cbuffer stays in the per-draw set");
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(DS, {{320, 1, true}}, {}), 4, m) && IsAt(m, "cb320", 2, 320),
+             "cb set: a domain cbuffer stays in the per-draw set");
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(GS, {{288, 1, true}}, {}), 4, m) && IsAt(m, "cb288", 2, 288),
+             "cb set: a geometry cbuffer stays in the per-draw set");
+    c.expect(R5_SETREMAP_NONE == RemapAt(BuildProbeModule(CS, {{336, 1, true}}, {}), 4, m) && IsAt(m, "cb336", 0, 336),
+             "cb set: a compute module is not rewritten");
+
+    // What counts as a cbuffer: a Block struct with members, bound inside the stage's own window.
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(VS, {{256, 1, true}, {300, 1, true}}, {}), 4, m) &&
+                 IsAt(m, "cb256", 1, 256) && IsAt(m, "cb300", 2, 300),
+             "cb set: a block outside the stage's b window is not counted and not moved");
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(VS, {{256, 1, true}, {272, 1, true}}, {}), 4, m) &&
+                 IsAt(m, "cb256", 1, 256) && IsAt(m, "cb272", 2, 272),
+             "cb set: a vertex module's block in the pixel window is not counted");
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(VS, {{256, 0, true}}, {}), 4, m) && IsAt(m, "cb256", 2, 256),
+             "cb set: a block with no members is not a cbuffer");
+    c.expect(R5_SETREMAP_DONE == RemapAt(BuildProbeModule(VS, {{256, 1, false}}, {}), 4, m) && IsAt(m, "cb256", 2, 256),
+             "cb set: a Uniform struct without Block is not a cbuffer");
+
+    // A malformed stream is refused, with and without the cb pass.
+    std::vector<uint32_t> bad = vs2;
+    bad.push_back(0u); // an instruction of length 0
+    std::vector<uint32_t> sink;
+    c.expect(R5_SETREMAP_FAILED == r5_spv_remap_graphics_sets(bad.data(), bad.size() * 4, sink, 4) &&
+                 R5_SETREMAP_FAILED == r5_spv_remap_graphics_sets(bad.data(), bad.size() * 4, sink, 0),
+             "cb set: a zero-length instruction is refused");
+    std::vector<uint32_t> over = vs2;
+    over.push_back((9u << 16) | 71u); // claims more words than remain
+    c.expect(R5_SETREMAP_FAILED == r5_spv_remap_graphics_sets(over.data(), over.size() * 4, sink, 4),
+             "cb set: an instruction that runs past the end is refused");
+    std::vector<uint32_t> magic = vs2;
+    magic[0] = 0;
+    c.expect(R5_SETREMAP_FAILED == r5_spv_remap_graphics_sets(magic.data(), magic.size() * 4, sink, 4),
+             "cb set: a stream without the SPIR-V magic is refused");
+}
+
+// The same decisions on real compiler output, and the scan against spirv-reflect.
+void RunSetRemapLiveCases(Checker& c, DxcWorker& worker, const Vfs& vfs)
+{
+    struct Probe
+    {
+        const char* name;
+        const char* shader;
+        const char* target;
+        const char* source;
+        uint32_t cbs;        // uniform blocks the source declares
+    };
+    static const Probe kProbes[] = {
+        {"vs 2 cbuffers", "cb_vs2.vs", "vs_5_0",
+         "cbuffer CbA : register(b0) { float4 a; };\n"
+         "cbuffer CbB : register(b2) { float4 b; };\n"
+         "float4 main(float4 p : POSITION) : SV_Position { return p * a + b; }\n", 2},
+        {"ps 1 cbuffer + samplers", "cb_ps1.ps", "ps_5_0",
+         "cbuffer CbC : register(b1) { float4 c; };\n"
+         "Texture2D tex : register(t0);\n"
+         "SamplerState smp_rtlinear : register(s0);\n"
+         "SamplerState smp_other : register(s1);\n"
+         "float4 main(float2 uv : TEXCOORD0) : SV_Target"
+         " { return tex.Sample(smp_rtlinear, uv) * c + tex.Sample(smp_other, uv); }\n", 1},
+        {"vs 5 cbuffers", "cb_vs5.vs", "vs_5_0",
+         "cbuffer C0 : register(b0) { float4 a0; };\ncbuffer C1 : register(b1) { float4 a1; };\n"
+         "cbuffer C2 : register(b2) { float4 a2; };\ncbuffer C3 : register(b3) { float4 a3; };\n"
+         "cbuffer C4 : register(b4) { float4 a4; };\n"
+         "float4 main(float4 p : POSITION) : SV_Position { return p * a0 + a1 + a2 + a3 + a4; }\n", 5},
+        {"hs 1 cbuffer", "cb_hs.hs", "hs_5_0",
+         "cbuffer CbH : register(b0) { float4 h; };\n"
+         "struct VS_OUT { float4 p : POSITION; };\n"
+         "struct HS_CONST { float edges[3] : SV_TessFactor; float inside : SV_InsideTessFactor; };\n"
+         "HS_CONST pc(InputPatch<VS_OUT,3> patch) { HS_CONST o; o.edges[0]=h.x; o.edges[1]=1; o.edges[2]=1; o.inside=h.y; return o; }\n"
+         "[domain(\"tri\")] [partitioning(\"pow2\")] [outputtopology(\"triangle_cw\")] [outputcontrolpoints(3)]"
+         " [patchconstantfunc(\"pc\")]\n"
+         "VS_OUT main(InputPatch<VS_OUT,3> patch, uint i : SV_OutputControlPointID) { return patch[i]; }\n", 1},
+        {"gs 1 cbuffer", "cb_gs.gs", "gs_5_0",
+         "cbuffer CbG : register(b0) { float4 g; };\n"
+         "struct GSV { float4 pos : SV_Position; };\n"
+         "[maxvertexcount(3)]\n"
+         "void main(triangle float4 ip[3] : SV_Position, inout TriangleStream<GSV> os)\n"
+         "{ for (int i = 0; i < 3; ++i) { GSV o; o.pos = ip[i] + g; os.Append(o); } }\n", 1},
+        {"cs 1 cbuffer", "cb_cs.cs", "cs_5_0",
+         "cbuffer CbS : register(b0) { uint n; };\n"
+         "[[vk::image_format(\"r32ui\")]] RWBuffer<uint> o : register(u0);\n"
+         "[numthreads(1, 1, 1)] void main(uint3 t : SV_DispatchThreadID) { o[t.x & 7u] = n; }\n", 1},
+    };
+
+    const DefineList none;
+    std::map<std::string, std::vector<uint32_t>> modules;
+    for (const Probe& p : kProbes)
+    {
+        std::vector<uint8_t> spv;
+        std::string err;
+        const bool ok = worker.Compile(vfs, p.shader, p.source, p.target, none, 1, spv, err) == DxcWorker::COMPILED;
+        c.expect(ok, std::string("live: cb set probe '") + p.name + "' compiles" + (ok ? "" : ": " + err));
+        if (!ok)
+            continue;
+
+        // The remap's own count of the module against spirv-reflect's.
+        R5_VK_StageOrdinal stage = R5_VK_STAGE_PIXEL;
+        r5_vk_stage_from_profile(p.target, stage);
+        std::vector<ReflectedBinding> found;
+        std::string rerr;
+        std::vector<uint32_t> blocks;
+        if (ReflectBindingsOfSpirv(spv, found, rerr))
+            for (const ReflectedBinding& b : found)
+                if (b.type == SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b.binding >= r5_vk_b_binding_base(stage) &&
+                    b.binding < r5_vk_b_binding_base(stage) + R5_VK_SHIFT_B_STRIDE)
+                    blocks.push_back(b.binding);
+        std::sort(blocks.begin(), blocks.end());
+        std::vector<uint32_t> words(spv.size() / 4);
+        memcpy(words.data(), spv.data(), words.size() * 4);
+        R5_SpvCbScan scan;
+        std::vector<uint32_t> scanned;
+        const bool scannedOk = r5_spv_scan_cbuffers(words.data(), words.size(), scan);
+        scanned = scan.bindings;
+        std::sort(scanned.begin(), scanned.end());
+        c.expect(scannedOk && scan.has_stage && scan.stage == stage && scanned == blocks && blocks.size() == p.cbs,
+                 std::string("live: cb set probe '") + p.name + "': the remap sees the same " + std::to_string(p.cbs) +
+                     " cbuffer(s) spirv-reflect does");
+        modules[p.name] = words;
+    }
+
+    SetBindingByName m;
+    if (modules.count("vs 2 cbuffers"))
+    {
+        const std::vector<uint32_t>& w = modules["vs 2 cbuffers"];
+        c.expect(R5_SETREMAP_DONE == RemapAt(w, 4, m) && IsAt(m, "CbA", 1, 256) && IsAt(m, "CbB", 1, 258),
+                 "live: cb set: a compiled vertex shader's two cbuffers move to the cb set at their bindings");
+        c.expect(R5_SETREMAP_DONE == RemapAt(w, 0, m) && IsAt(m, "CbA", 1, 256) && IsAt(m, "CbB", 1, 258),
+                 "live: cb set: cap 0 keeps them in the per-draw set 1 as before");
+    }
+    if (modules.count("ps 1 cbuffer + samplers"))
+    {
+        const std::vector<uint32_t>& w = modules["ps 1 cbuffer + samplers"];
+        c.expect(R5_SETREMAP_DONE == RemapAt(w, 4, m) && IsAt(m, "CbC", 1, 273) && IsAt(m, "smp_rtlinear", 0, 1) &&
+                     IsAt(m, "smp_other", 2, r5_vk_resource_binding_base(R5_VK_RESOURCE_SAMPLER, R5_VK_STAGE_PIXEL) + 1) &&
+                     IsAt(m, "tex", 2, r5_vk_resource_binding_base(R5_VK_RESOURCE_TEXTURE, R5_VK_STAGE_PIXEL)),
+                 "live: cb set: a compiled pixel shader splits into canonical set 0, cb set 1, per-draw set 2");
+    }
+    if (modules.count("vs 5 cbuffers"))
+    {
+        const std::vector<uint32_t>& w = modules["vs 5 cbuffers"];
+        c.expect(R5_SETREMAP_DONE == RemapAt(w, 4, m) && IsAt(m, "C0", 2, 256) && IsAt(m, "C4", 2, 260) &&
+                     R5_SETREMAP_DONE == RemapAt(w, 8, m) && IsAt(m, "C0", 1, 256) && IsAt(m, "C4", 1, 260),
+                 "live: cb set: five vertex cbuffers are static at cap 4 and dynamic at cap 8");
+    }
+    if (modules.count("hs 1 cbuffer"))
+        c.expect(R5_SETREMAP_DONE == RemapAt(modules["hs 1 cbuffer"], 4, m) && IsAt(m, "CbH", 2, 304),
+                 "live: cb set: a compiled hull shader's cbuffer stays in the per-draw set");
+    if (modules.count("gs 1 cbuffer"))
+        c.expect(R5_SETREMAP_DONE == RemapAt(modules["gs 1 cbuffer"], 4, m) && IsAt(m, "CbG", 2, 288),
+                 "live: cb set: a compiled geometry shader's cbuffer stays in the per-draw set");
+    if (modules.count("cs 1 cbuffer"))
+        c.expect(R5_SETREMAP_NONE == RemapAt(modules["cs 1 cbuffer"], 4, m) && IsAt(m, "CbS", 0, 336),
+                 "live: cb set: a compiled compute shader is not rewritten");
 }
 
 void RunLiveCases(Checker& c, const DxcShared* dxc)
@@ -1367,7 +2252,7 @@ void RunLiveCases(Checker& c, const DxcShared* dxc)
         c.expect(ok, std::string(l.name) + (ok ? "" : ": " + err));
     }
 
-    // B2b / B4a: texel buffers and UAV outputs compile through the live DXC path, reflect with the
+    // Texel buffers and UAV outputs compile through the live DXC path, reflect with the
     // validator without a window drop, and carry the descriptor type and storage format the engine decodes
     for (const BusBindingCase& b : kBusBindingCases)
     {
@@ -1403,7 +2288,7 @@ void RunLiveCases(Checker& c, const DxcShared* dxc)
                               (ok ? "" : ": " + err));
     }
 
-    // R5: the stripped caster compiles and writes no colour attachment
+    // Rule 5: the stripped caster compiles and writes no colour attachment
     {
         StageInfo info;
         const bool ok = BuildStage(worker, vfs, "r3/shadow_direct_base_aref.ps",
@@ -1418,6 +2303,41 @@ void RunLiveCases(Checker& c, const DxcShared* dxc)
             "ps_5_0", info, err);
         c.expect(ok, std::string("live R5: depth-only caster compiles") + (ok ? "" : ": " + err));
         c.expect(ok && info.svTargets == 0, "live R5: the stripped caster has no SV_Target output");
+    }
+
+    // Rule 8: atan2 compiles through the real DXC argument set for every argument shape and leaves no GLSL.std.450 Atan2
+    {
+        std::vector<uint8_t> spirv;
+        std::string errors;
+        const DefineList none;
+        const bool built = worker.Compile(vfs, "r3/atan2_live.ps",
+            "cbuffer cb : register(b0) { float4 a; float4 b; int2 i; uint u; }\n"
+            "float4 main() : SV_Target\n"
+            "{\n"
+            "    float4 r = atan2(a, b);\n"
+            "    r.xyz += atan2(a.xyz, b.x);\n"
+            "    r.xy += atan2(a.x, b.xy);\n"
+            "    r.x += atan2(i.x, i.y) + atan2(u, a.x) + atan2(a.x, 1);\n"
+            "    return r;\n"
+            "}\n",
+            "ps_5_0", none, 1, spirv, errors) == DxcWorker::COMPILED;
+        c.expect(built, std::string("live R8: atan2 of every argument shape compiles") + (built ? "" : ": " + errors));
+        bool atan2Left = false;
+        if (built && spirv.size() >= 20 && spirv.size() % 4 == 0)
+        {
+            const u32* w = reinterpret_cast<const u32*>(spirv.data());
+            const size_t count = spirv.size() / 4;
+            for (size_t k = 5; k < count;)
+            {
+                const u32 len = w[k] >> 16;
+                if (len == 0)
+                    break;
+                if ((w[k] & 0xFFFF) == 12 /*OpExtInst*/ && len >= 5 && w[k + 4] == 25 /*GLSL.std.450 Atan2*/)
+                    atan2Left = true;
+                k += len;
+            }
+        }
+        c.expect(built && !atan2Left, "live R8: the module has no GLSL.std.450 Atan2");
     }
 
     // binding windows: t/s/u classes, a StructuredBuffer (t) next to an RWStructuredBuffer (u), b window
@@ -1597,6 +2517,156 @@ void RunLiveCases(Checker& c, const DxcShared* dxc)
         }
     }
 
+    // Depth-only colour output strip through the real compiler: an alpha-tested caster that a zero-attachment scope
+    // keeps for its clip() loses its SV_Target exports but keeps the discard, and BuiltIn FragDepth is never touched.
+    {
+        const DefineList none;
+        std::vector<uint8_t> mrtSpv, depthSpv;
+        std::string e1, e2;
+        const bool okMrt = worker.Compile(vfs, "strip_mrt.ps",
+            "struct O { float4 a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; float4 d : SV_Target3; };\n"
+            "O main(float4 pos : SV_Position, float2 tc : TEXCOORD0)\n"
+            "{ clip(tc.x - 0.5); O o; o.a = float4(tc, 0, 1); o.b = pos; o.c = pos.zzzz; o.d = pos.wwww; return o; }\n",
+            "ps_5_0", none, 1, mrtSpv, e1) == DxcWorker::COMPILED;
+        const bool okDepth = worker.Compile(vfs, "strip_depth.ps",
+            "struct O { float4 a : SV_Target0; float z : SV_Depth; };\n"
+            "O main(float4 pos : SV_Position, float2 tc : TEXCOORD0)\n"
+            "{ clip(tc.x - 0.5); O o; o.a = float4(tc, 0, 1); o.z = pos.z; return o; }\n",
+            "ps_5_0", none, 1, depthSpv, e2) == DxcWorker::COMPILED;
+        c.expect(okMrt && okDepth,
+                 std::string("live: output-strip shaders compile") + (okMrt && okDepth ? "" : ": " + e1 + e2));
+        if (okMrt)
+        {
+            const u32* w = reinterpret_cast<const u32*>(mrtSpv.data());
+            const size_t n = mrtSpv.size() / 4;
+            StageInfo before;
+            std::string err2;
+            const bool reflectedBefore = ReflectSpirv(mrtSpv, R5_VK_STAGE_PIXEL, before, err2);
+            c.expect(reflectedBefore && before.outputs.size() == 4 && CountDiscards(w, n) > 0,
+                     "strip: the 4-MRT alpha-tested shader writes four colour outputs and discards");
+            xr_vector<u32> stripped;
+            const bool rewrote = r5_spirv_strip_fragment_outputs(w, n, stripped);
+            c.expect(rewrote, "strip: the 4-MRT alpha-tested shader is rewritten");
+            if (rewrote)
+            {
+                StageInfo after;
+                const std::vector<uint8_t> bytes = WordsToBytes(stripped);
+                const bool reflected = ReflectSpirv(bytes, R5_VK_STAGE_PIXEL, after, err2);
+                c.expect(reflected && after.outputs.empty() && after.svTargets == 0,
+                         std::string("strip: no colour output remains and the module parses") +
+                             (reflected ? "" : ": " + err2));
+                c.expect(CountDiscards(stripped.data(), stripped.size()) == CountDiscards(w, n),
+                         "strip: the discard is preserved");
+                xr_vector<u32> again;
+                c.expect(!r5_spirv_strip_fragment_outputs(stripped.data(), stripped.size(), again) && again.empty(),
+                         "strip: a second call finds nothing to do");
+            }
+        }
+        if (okDepth)
+        {
+            const u32* w = reinterpret_cast<const u32*>(depthSpv.data());
+            const size_t n = depthSpv.size() / 4;
+            xr_vector<u32> stripped;
+            const bool rewrote = r5_spirv_strip_fragment_outputs(w, n, stripped);
+            c.expect(rewrote, "strip: SV_Target0 beside SV_Depth is rewritten");
+            if (rewrote)
+            {
+                StageInfo after;
+                std::string err2;
+                const std::vector<uint8_t> bytes = WordsToBytes(stripped);
+                const bool reflected = ReflectSpirv(bytes, R5_VK_STAGE_PIXEL, after, err2);
+                c.expect(reflected && after.outputs.empty(),
+                         std::string("strip: SV_Target0 is gone") + (reflected ? "" : ": " + err2));
+                c.expect(HasBuiltInDecoration(w, n, 22) && HasBuiltInDecoration(stripped.data(), stripped.size(), 22),
+                         "strip: BuiltIn FragDepth is still decorated");
+                c.expect(CountDiscards(stripped.data(), stripped.size()) == CountDiscards(w, n) &&
+                             CountDiscards(w, n) > 0,
+                         "strip: the discard beside FragDepth is preserved");
+            }
+        }
+    }
+
+    // Narrow VS->PS vectors through the real compiler: the ssfx_water shape (VS float3, PS float4 at Location 2) next
+    // to a matched float4 at Location 0.
+    {
+        const DefineList none;
+        std::vector<uint8_t> vsSpv, psSpv;
+        std::string e1, e2;
+        const bool okVs = worker.Compile(vfs, "pad.vs",
+            "struct VO { [[vk::location(0)]] float4 a : TEXCOORD0; [[vk::location(2)]] float3 b : TEXCOORD2;\n"
+            "            float4 pos : SV_Position; };\n"
+            "VO main([[vk::location(0)]] float4 p : POSITION) { VO o; o.a = p; o.b = p.xyz; o.pos = p; return o; }\n",
+            "vs_5_0", none, 1, vsSpv, e1) == DxcWorker::COMPILED;
+        const bool okPs = worker.Compile(vfs, "pad.ps",
+            "float4 main(float4 pos : SV_Position, [[vk::location(0)]] float4 a : TEXCOORD0,\n"
+            "            [[vk::location(2)]] float4 b : TEXCOORD2) : SV_Target { return a * b; }\n",
+            "ps_5_0", none, 1, psSpv, e2) == DxcWorker::COMPILED;
+        c.expect(okVs && okPs, std::string("live: narrow-pad shaders compile") + (okVs && okPs ? "" : ": " + e1 + e2));
+        if (okVs && okPs)
+        {
+            const u32* vsW = reinterpret_cast<const u32*>(vsSpv.data());
+            const u32* psW = reinterpret_cast<const u32*>(psSpv.data());
+            const size_t vsN = vsSpv.size() / 4, psN = psSpv.size() / 4;
+            u8 vsComps[32], psComps[32];
+            const bool vsOk = r5_spirv_vertex_output_components(vsW, vsN, vsComps);
+            const u32 cand = r5_spirv_fragment_input_components(psW, psN, psComps);
+            c.expect(vsOk && vsComps[0] == 4 && vsComps[2] == 3 && vsComps[1] == 0 && vsComps[3] == 0,
+                     "pad: the vertex module writes float4 at Location 0 and float3 at Location 2");
+            c.expect(cand == 5u && psComps[0] == 4 && psComps[2] == 4 && psComps[1] == 0,
+                     "pad: the pixel module reads float4 at Locations 0 and 2");
+
+            StageInfo vsInfo, psBefore;
+            std::string err2;
+            const bool reflected0 = ReflectSpirv(vsSpv, R5_VK_STAGE_VERTEX, vsInfo, err2) &&
+                ReflectSpirv(psSpv, R5_VK_STAGE_PIXEL, psBefore, err2);
+            c.expect(reflected0, "pad: the compiled pair reflects");
+            if (reflected0)
+            {
+                std::vector<Issue> issues;
+                CrossStageCheck(vsInfo, psBefore, issues);
+                c.expect(HasSeverity(issues, SEV_FAIL), "pad: the unpatched pair reads more components than written");
+            }
+
+            xr_vector<u32> padded;
+            const bool rewrote = r5_spirv_pad_narrow_inputs(psW, psN, vsComps, padded);
+            c.expect(rewrote, "pad: the narrow Location 2 input is rewritten");
+            if (rewrote && reflected0)
+            {
+                StageInfo psAfter;
+                const std::vector<uint8_t> bytes = WordsToBytes(padded);
+                const bool reflected = ReflectSpirv(bytes, R5_VK_STAGE_PIXEL, psAfter, err2);
+                c.expect(reflected, std::string("pad: the rewritten module parses") + (reflected ? "" : ": " + err2));
+                if (reflected)
+                {
+                    u32 comps0 = 0, comps2 = 0;
+                    for (const IoVar& in : psAfter.inputs)
+                    {
+                        if (in.location == 0)
+                            comps0 = in.comps;
+                        else if (in.location == 2)
+                            comps2 = in.comps;
+                    }
+                    c.expect(comps0 == 4 && comps2 == 3, "pad: Location 2 now reads 3 components, Location 0 still 4");
+                    std::vector<Issue> issues;
+                    CrossStageCheck(vsInfo, psAfter, issues);
+                    c.expect(!HasSeverity(issues, SEV_FAIL), "pad: the rewritten pair passes the cross-stage check");
+                }
+                c.expect(VectorTypesUnique(padded.data(), padded.size()), "pad: no vector type is declared twice");
+                xr_vector<u32> again;
+                c.expect(!r5_spirv_pad_narrow_inputs(padded.data(), padded.size(), vsComps, again) && again.empty(),
+                         "pad: a second call finds nothing to do");
+            }
+
+            // A matched pair (VS writes float4 at Location 2 too) is left alone.
+            u8 matched[32];
+            memcpy(matched, vsComps, sizeof(matched));
+            matched[2] = 4;
+            xr_vector<u32> untouched;
+            c.expect(!r5_spirv_pad_narrow_inputs(psW, psN, matched, untouched) && untouched.empty(),
+                     "pad: a matched pair needs no rewrite");
+        }
+    }
+
     // Invariant Position through the real compiler path: DxcWorker::Compile applies r5_spirv_invariant_position
     // to what DXC returns, exactly as CShaderCompilerVK does, so every compiled vertex / domain / geometry module
     // must come back with its Position output decorated and its Position input (geometry) untouched.
@@ -1649,6 +2719,7 @@ void RunLiveCases(Checker& c, const DxcShared* dxc)
     }
 
     RunBusMaskLiveCases(c, worker);
+    RunSetRemapLiveCases(c, worker, vfs);
 }
 
 } // namespace
@@ -1660,6 +2731,7 @@ int RunSelfTest(const DxcShared* dxc)
 
     printf("r5_shader_validator --selftest\n");
     RunShimCases(c);
+    RunAtan2Cases(c);
     printf("  shim rules:   %d checks, %d failed\n", c.checks, c.failed);
 
     const int shimChecks = c.checks;
@@ -1672,9 +2744,20 @@ int RunSelfTest(const DxcShared* dxc)
     RunHdr10Cases(c);
     printf("  hdr10 shots:  %d checks, %d failed\n", c.checks - hdrChecks, c.failed - hdrFailed);
 
+    const int depthChecks = c.checks;
+    const int depthFailed = c.failed;
+    RunDepthLayoutPlanCases(c);
+    printf("  depth plan:   %d checks, %d failed\n", c.checks - depthChecks, c.failed - depthFailed);
+
+    const int gplChecks = c.checks;
+    const int gplFailed = c.failed;
+    RunGplKeyCases(c);
+    printf("  gpl keys:     %d checks, %d failed\n", c.checks - gplChecks, c.failed - gplFailed);
+
     const int spvChecks = c.checks;
     const int spvFailed = c.failed;
     RunSpirvPassCases(c);
+    RunSetRemapCases(c);
     printf("  spirv passes: %d checks, %d failed\n", c.checks - spvChecks, c.failed - spvFailed);
 
     const int liveChecks = c.checks;
@@ -1697,7 +2780,7 @@ int RunSelfTest(const DxcShared* dxc)
 // --bus-mask-compat: does each bus_mask*.ps fit the descriptor layout of the pass it would replace?
 //
 // R5 builds a draw's descriptor layout from the constant table bound with the pixel shader (the source pass's
-// table), and D3D11-style "swap only the pixel shader" (Option A in the S2.5 design) is valid only when
+// table), and D3D11-style "swap only the pixel shader" is valid only when
 // the mask shader's texture / sampler bindings are a subset of that table at the SAME binding numbers. This
 // compiles every bus_mask*.ps and every other r3 pixel shader of the VFS and reports, per mask shader, how
 // many corpus shaders it is a subset of. The "relevant" column narrows the corpus to the shaders the mask

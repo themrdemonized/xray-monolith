@@ -260,6 +260,7 @@ public:
 	CRegistrator<pureFrame> seqFrameMT;
 	CRegistrator<pureDeviceReset> seqDeviceReset;
 	xr_vector<xr_delegate<void()>> seqParallel;
+
 	// Held shared by background threads while they create render resources (the level's model prefetch),
 	// exclusively by a device reset, so a reset never runs while one of those threads is mid-creation.
 	xrSRWLock BackgroundResourceLock;
@@ -554,12 +555,14 @@ public:
 
 #if RENDER == R_R4
         // R5 forces o.dx10_msaa = 0 and ignores r3_msaa, so it must not veto upscaling.
+#if !defined(USE_VK) && !defined(STATIC_RENDERER_R5)
         extern u32 ps_r3_msaa;
         if (ps_r3_msaa > 0)
         {
             Msg("! UPSCALING ERROR : MSAA is enabled.");
             ps_ssfx_upscaler = 0;
         }
+#endif
 #else
         return;
 #endif

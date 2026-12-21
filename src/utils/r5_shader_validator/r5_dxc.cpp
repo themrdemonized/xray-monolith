@@ -1,15 +1,15 @@
 // r5_dxc.cpp : DXC for the offline validator.
 //
-// The argument set is the one src/Layers/xrRenderVK/vkShaderCompiler.cpp
-// compiles with (g_DxcCanonArgs, the per-stage -fvk-*-shift bindings and the
-// optional -fspv-use-unknown-image-format), and the include handler resolves
-// through the validator's VFS the way CIncludeHandlerVK does through the
-// engine's: "r3/<name>" first, then the literal name, every include shimmed
-// with topLevel=false. The engine compiles through a -P preprocess pass first;
-// the SPIR-V it caches is byte-identical to a direct compile of the same
-// shimmed source, so the validator compiles directly.
+// The argument set is the one src/Layers/xrRenderVK/vkShaderCompiler.cpp compiles with: g_DxcCanonArgs,
+// the optional unknown-image-format flag and the per-stage -fvk-*-shift table, all from the shared
+// vkDxcCanonArgs.h (the binding windows behind it are in vkBindingLayout.h). The include handler resolves
+// through the validator's VFS the way CIncludeHandlerVK does through the engine's: "r3/<name>" first,
+// then the literal name, every include shimmed with topLevel=false. The engine compiles through a -P
+// preprocess pass first; the SPIR-V it caches is byte-identical to a direct compile of the same shimmed
+// source, so the validator compiles directly.
 
 #include "r5_validator.h"
+#include "vkDxcCanonArgs.h"
 #include "vkShaderShim.h"
 #include "vkInterfaceFill.h"
 
@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 
 namespace r5v
 {
@@ -31,17 +32,6 @@ struct DxcShared
     std::string path;
     bool unknownImageFormat = false;
 };
-
-// Same set as g_DxcCanonArgs in vkShaderCompiler.cpp. -O3 is element 7.
-static const wchar_t* const kCanonArgs[] =
-{
-    L"-spirv", L"-HV", L"2016", L"-fvk-use-dx-layout",
-    L"-fspv-reflect", L"-fspv-target-env=vulkan1.3", L"-Zpr", L"-O3",
-    L"-fvk-use-dx-position-w",
-    L"-fvk-auto-shift-bindings",
-};
-static const wchar_t kUnknownImageFormatArg[] = L"-fspv-use-unknown-image-format";
-static const wchar_t kShiftSpace[] = L"0";
 
 static std::wstring Widen(const std::string& s)
 {
@@ -137,18 +127,10 @@ private:
 // ---------------------------------------------------------------------------
 // module loading + capability probe
 // ---------------------------------------------------------------------------
-static const char kProbeSource[] =
-    "RWTexture2D<float> r5_probe_storage;\n"
-    "[numthreads(1,1,1)]\n"
-    "void main(uint3 tid : SV_DispatchThreadID)\n"
-    "{\n"
-    "    r5_probe_storage[tid.xy] = 1.0f;\n"
-    "}\n";
-
 static bool ProbeCompiles(IDxcCompiler3* compiler, IDxcUtils* utils, bool withUnknownImageFormat)
 {
     IDxcBlobEncoding* blob = nullptr;
-    if (FAILED(utils->CreateBlob(kProbeSource, UINT32(sizeof(kProbeSource) - 1), DXC_CP_UTF8, &blob)) || !blob)
+    if (FAILED(utils->CreateBlob(g_DxcProbeSource, UINT32(sizeof(g_DxcProbeSource) - 1), DXC_CP_UTF8, &blob)) || !blob)
         return false;
 
     std::vector<LPCWSTR> args;
@@ -156,10 +138,10 @@ static bool ProbeCompiles(IDxcCompiler3* compiler, IDxcUtils* utils, bool withUn
     args.push_back(L"cs_5_0");
     args.push_back(L"-E");
     args.push_back(L"main");
-    for (const wchar_t* a : kCanonArgs)
+    for (const wchar_t* a : g_DxcCanonArgs)
         args.push_back(a);
     if (withUnknownImageFormat)
-        args.push_back(kUnknownImageFormatArg);
+        args.push_back(g_DxcUnknownImageFormatArg);
 
     DxcBuffer buf;
     buf.Ptr = blob->GetBufferPointer();
@@ -205,14 +187,19 @@ DxcShared* LoadDxc(const std::string& explicitPath, std::string& err)
             if (slash != std::string::npos)
                 attempt(dir.substr(0, slash + 1) + "dxcompiler.dll");
         }
-        // Bare name: the loader's own search, which covers PATH. Tried before the
-        // machine-specific install path so a dxcompiler the user put on PATH wins.
+        // Bare name: the loader's own search, which covers PATH.
         attempt("dxcompiler.dll");
-        attempt("C:\\Anomaly\\bin\\dxcompiler.dll");
+        // Last, the Vulkan SDK's copy. It can be a different DXC release than the
+        // one the game ships, so pass --dxc <game>\bin\dxcompiler.dll when the
+        // exact compiler matters.
+        char sdk[MAX_PATH];
+        const DWORD sn = GetEnvironmentVariableA("VULKAN_SDK", sdk, MAX_PATH);
+        if (sn != 0 && sn < MAX_PATH)
+            attempt(std::string(sdk, sn) + "\\Bin\\dxcompiler.dll");
     }
     if (!module)
     {
-        err = explicitPath.empty() ? "dxcompiler.dll not found (beside the exe, PATH, C:\\Anomaly\\bin); use --dxc"
+        err = explicitPath.empty() ? "dxcompiler.dll not found (beside the exe, PATH, %VULKAN_SDK%\\Bin); use --dxc"
                                    : "cannot load " + explicitPath;
         return nullptr;
     }
@@ -327,32 +314,23 @@ DxcWorker::Result DxcWorker::Compile(const Vfs& vfs, const std::string& shaderNa
     storage.push_back(Widen(targetProfile));
     storage.push_back(L"-E");
     storage.push_back(L"main");
-    for (const wchar_t* a : kCanonArgs)
+    for (size_t i = 0; i < std::size(g_DxcCanonArgs); ++i)
     {
-        if (0 == wcscmp(a, L"-O3"))
+        if (i == R5_DXC_OPT_LEVEL_ARG)
             storage.push_back(std::wstring(L"-O") + wchar_t(L'0' + std::min(std::max(optLevel, 0), 3)));
         else
-            storage.push_back(a);
+            storage.push_back(g_DxcCanonArgs[i]);
     }
     if (m_impl->shared->unknownImageFormat)
-        storage.push_back(kUnknownImageFormatArg);
+        storage.push_back(g_DxcUnknownImageFormatArg);
 
-    struct Shift
-    {
-        const wchar_t* flag;
-        uint32_t value;
-    };
-    const Shift shifts[4] = {
-        {L"-fvk-t-shift", r5_vk_resource_binding_base(R5_VK_RESOURCE_TEXTURE, stage)},
-        {L"-fvk-s-shift", r5_vk_resource_binding_base(R5_VK_RESOURCE_SAMPLER, stage)},
-        {L"-fvk-b-shift", r5_vk_b_binding_base(stage)},
-        {L"-fvk-u-shift", r5_vk_resource_binding_base(R5_VK_RESOURCE_UAV, stage)},
-    };
-    for (const Shift& s : shifts)
+    R5_VK_ShiftBinding shifts[4];
+    r5_vk_shift_bindings(stage, shifts);
+    for (const R5_VK_ShiftBinding& s : shifts)
     {
         storage.push_back(s.flag);
         storage.push_back(std::to_wstring(s.value));
-        storage.push_back(kShiftSpace);
+        storage.push_back(R5_VK_SHIFT_SPACE);
     }
     for (const Define& d : defines)
         storage.push_back(Widen("-D" + d.name + "=" + d.value)); // as the engine: an empty value stays empty
@@ -411,8 +389,8 @@ DxcWorker::Result DxcWorker::Compile(const Vfs& vfs, const std::string& shaderNa
         {
             const uint8_t* p = (const uint8_t*)object->GetBufferPointer();
             const size_t bytes = object->GetBufferSize();
-            // The engine adds Position invariance to the bytes it returns
-            // (CShaderCompilerVK::Compile); the validator reflects the same module.
+            // The engine adds Position invariance to the bytes it returns (r5_publish_spirv in
+            // vkShaderCompiler.cpp); the validator reflects the same module.
             xr_vector<u32> invariant;
             if (0 == (bytes & 3) && r5_spirv_invariant_position((const u32*)p, bytes / sizeof(u32), invariant))
             {
@@ -432,10 +410,10 @@ DxcWorker::Result DxcWorker::Compile(const Vfs& vfs, const std::string& shaderNa
         errors = "DXC compile failed with no diagnostic";
     result->Release();
 
-    // The engine compiles a shader that uses SV_ShadingRate under the 6_4 profile, because it finds the semantic in
-    // the preprocessed text (r5_profile_for_prepared, vkShaderCompiler.cpp). The validator compiles the text before
-    // preprocessing, so it learns the same thing from DXC refusing the semantic under 5_0. The diagnostic spells the
-    // semantic as the shader does, and semantics are case-insensitive.
+    // The engine compiles a shader that uses SV_ShadingRate under the 6_4 profile, finding the semantic in
+    // the preprocessed text (r5_profile_for_prepared, vkShaderCompiler.cpp). The validator compiles the text
+    // before preprocessing, so it learns the same thing from DXC refusing the semantic under 5_0. The
+    // diagnostic spells the semantic as the shader does; semantics are case-insensitive.
     static const char k_semantic[] = "sv_shadingrate";
     if (FAILED_COMPILE == ret && 6 == strlen(targetProfile) && '5' == targetProfile[3] &&
         std::search(errors.begin(), errors.end(), k_semantic, k_semantic + sizeof(k_semantic) - 1,

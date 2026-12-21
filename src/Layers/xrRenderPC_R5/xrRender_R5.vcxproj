@@ -1,6 +1,10 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="ProfiledVK|x64">
+      <Configuration>ProfiledVK</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
     <ProjectConfiguration Include="Release-AVX|x64">
       <Configuration>Release-AVX</Configuration>
       <Platform>x64</Platform>
@@ -24,6 +28,9 @@
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <PreferredToolArchitecture>x64</PreferredToolArchitecture>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ProfiledVK|x64'" Label="Configuration">
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
@@ -39,12 +46,13 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>.;$(SolutionDir)3rd party\CxImage;$(SolutionDir)3rd party\vulkan-headers\include;$(SolutionDir)3rd party\FidelityFX-SDK-v2.4;$(SolutionDir)3rd party\streamline-sdk-v2.11.1\include;$(VULKAN_SDK)\Include;$(VULKAN_SDK)\Include\dxc;$(SolutionDir)3rd party\SPIRV-Reflect;$(SolutionDir)3rd party\SPIRV-Reflect\include;$(SolutionDir)3rd party\VulkanMemoryAllocator\include;$(SolutionDir)3rd party\imgui\;$(SolutionDir)3rd party\luajit-2\src\;$(SolutionDir)3rd party\luabind\;$(SolutionDir)xrCore;$(xrSdkDir)include;$(XRAY_16X_LIBS)OpenAutomate\inc;$(XRAY_16X_LIBS)nvapi;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;$(IntDir);$(SolutionDir)3rd party\CxImage;$(SolutionDir)3rd party\vulkan-headers\include;$(SolutionDir)3rd party\FidelityFX-SDK-v2.4;$(SolutionDir)3rd party\streamline-sdk-v2.11.1\include;$(SolutionDir)3rd party\dxc\inc;$(SolutionDir)3rd party\SPIRV-Reflect;$(SolutionDir)3rd party\SPIRV-Reflect\include;$(SolutionDir)3rd party\VulkanMemoryAllocator\include;$(SolutionDir)3rd party\imgui\;$(SolutionDir)3rd party\luajit-2\src\;$(SolutionDir)3rd party\luabind\;$(SolutionDir)xrCore;$(xrSdkDir)include;$(XRAY_16X_LIBS)OpenAutomate\inc;$(XRAY_16X_LIBS)nvapi;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>USE_VK;WIN32;NDEBUG;_WINDOWS;_SECURE_SCL=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <EnableEnhancedInstructionSet Condition="'$(Configuration)|$(Platform)'=='Release-AVX|x64'">AdvancedVectorExtensions</EnableEnhancedInstructionSet>
       <EnableEnhancedInstructionSet Condition="'$(Configuration)|$(Platform)'!='Release-AVX|x64'">NotSet</EnableEnhancedInstructionSet>
       <PrecompiledHeader>Use</PrecompiledHeader>
-      <AdditionalOptions>-Zm113 /Ob3 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)'!='ProfiledVK'">-Zm113 /Ob3 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)'=='ProfiledVK'">-Zm113 %(AdditionalOptions)</AdditionalOptions>
       <UndefinePreprocessorDefinitions>USE_LUAJIT_ONE</UndefinePreprocessorDefinitions>
       <DisableSpecificWarnings>4005;4099</DisableSpecificWarnings>
       <ExceptionHandling>false</ExceptionHandling>
@@ -60,6 +68,13 @@
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ProfiledVK|x64'">
+    <ClCompile>
+      <OmitFramePointers>false</OmitFramePointers>
+      <FunctionLevelLinking>false</FunctionLevelLinking>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="r5.h" />
@@ -70,8 +85,8 @@
     <ClInclude Include="r5_rendertarget.h" />
     <ClInclude Include="r5_rendertarget_internal.h" />
     <ClInclude Include="..\xrRenderVK\vkVertexDecl.h" />
-    <ClInclude Include="r5_stubs.h" />
-    <ClInclude Include="r5_stubs_internal.h" />
+    <ClInclude Include="r5_engine_interface.h" />
+    <ClInclude Include="r5_engine_interface_internal.h" />
     <ClInclude Include="r5_bus_lifecycle.h" />
     <ClInclude Include="r5_debug_render.h" />
     <ClInclude Include="r5_output_grade.h" />
@@ -89,6 +104,7 @@
     <ClInclude Include="r5_ui3d_atlas.h" />
     <ClInclude Include="r5_upscaler.h" />
     <ClInclude Include="r5_latency.h" />
+    <ClInclude Include="r5_console.h" />
     <ClInclude Include="r5_ssfx_special_pos.h" />
     <ClInclude Include="r5_ssfx_terrain.h" />
     <ClInclude Include="r5_ssfx_water_data.h" />
@@ -103,10 +119,13 @@
     <ClInclude Include="..\xrRender\du_sphere_part.h" />
     <ClInclude Include="..\xrRender\du_cylinder.h" />
     <ClInclude Include="..\xrRenderVK\vkHW.h" />
+    <ClInclude Include="..\xrRenderVK\vkHW_internal.h" />
     <ClInclude Include="..\xrRenderVK\vkLog.h" />
     <ClInclude Include="..\xrRenderVK\vkDebugGate.h" />
     <ClInclude Include="..\xrRenderVK\vkConstantRing.h" />
+    <ClInclude Include="..\xrRender\GpuTimeline.h" />
     <ClInclude Include="..\xrRenderVK\vkGpuPhaseTimer.h" />
+    <ClInclude Include="..\xrRenderVK\vkGpuProfiler.h" />
     <ClInclude Include="..\xrRenderVK\vkUpscaler.h" />
     <ClInclude Include="..\xrRenderVK\vkStreamline.h" />
     <ClInclude Include="..\xrRenderVK\vkIndirectRing.h" />
@@ -114,7 +133,17 @@
     <ClInclude Include="..\xrRenderVK\vkShaderCompiler.h" />
     <ClInclude Include="..\xrRenderVK\vkShaderShim.h" />
     <ClInclude Include="..\xrRenderVK\vkInterfaceFill.h" />
+    <ClInclude Include="..\xrRenderVK\vkSpirvCachePasses.h" />
     <ClInclude Include="..\xrRenderVK\vkConstantTable.h" />
+    <ClInclude Include="..\xrRenderVK\vkBindingLayout.h" />
+    <ClInclude Include="..\xrRenderVK\vkDxcCanonArgs.h" />
+    <ClInclude Include="..\xrRenderVK\vkFeatureBits.h" />
+    <ClInclude Include="..\xrRenderVK\vkBarrier.h" />
+    <ClInclude Include="..\xrRenderVK\vkFormatTraits.h" />
+    <ClInclude Include="..\xrRenderVK\vkHash.h" />
+    <ClInclude Include="..\xrRenderVK\vkEngineThread.h" />
+    <ClInclude Include="..\xrRenderVK\vkDepthLayoutPlan.h" />
+    <ClInclude Include="..\xrRenderVK\vkSpvSetRemap.h" />
     <ClInclude Include="..\xrRenderVK\vkCommonTypes.h" />
     <ClInclude Include="..\xrRenderVK\vkVertexInput.h" />
     <ClInclude Include="..\xrRenderVK\vkConstantBuffer.h" />
@@ -124,6 +153,7 @@
     <ClInclude Include="..\xrRenderVK\vkShaderCache.h" />
     <ClInclude Include="..\xrRenderVK\vkState.h" />
     <ClInclude Include="..\xrRenderVK\vkPipeline.h" />
+    <ClInclude Include="..\xrRenderVK\vkGplKeys.h" />
     <ClInclude Include="..\xrRenderVK\vkTexture.h" />
     <ClInclude Include="..\xrRenderVK\vkSH_Texture.h" />
     <ClInclude Include="..\xrRenderVK\vkResidency.h" />
@@ -133,6 +163,11 @@
     <ClInclude Include="..\xrRenderVK\vkSkinBones.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="FRONTEND_EXCLUSIONS.txt" />
+  </ItemGroup>
+  <!-- Shared xrRender sources R5 compiles are listed below with R5's own. FRONTEND_EXCLUSIONS.txt
+       lists the R4 frontend sources R5 does not build, why, and what replaces each. -->
+  <ItemGroup>
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
@@ -140,7 +175,7 @@
     <ClCompile Include="r5.cpp" />
     <ClCompile Include="r5_smap.cpp" />
     <ClCompile Include="r5_scene.cpp" />
-    <ClCompile Include="r5_stubs.cpp" />
+    <ClCompile Include="r5_engine_interface.cpp" />
     <ClCompile Include="r5_device_render.cpp" />
     <ClCompile Include="r5_screenshot.cpp" />
     <ClCompile Include="r5_shader_options.cpp" />
@@ -148,17 +183,24 @@
     <ClCompile Include="r5_bus_lifecycle.cpp" />
     <ClCompile Include="..\xrRender\SH_Atomic.cpp" />
     <ClCompile Include="..\xrRenderVK\vkHW.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkDeviceInit.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkSwapchain.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkShaderModules.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkFrameLoop.cpp" />
     <ClCompile Include="..\xrRenderVK\vkLog.cpp" />
     <ClCompile Include="..\xrRenderVK\vkDebugGate.cpp" />
     <ClCompile Include="..\xrRenderVK\vkRenderDebug.cpp" />
     <ClCompile Include="..\xrRenderVK\vkConstantRing.cpp" />
+    <ClCompile Include="..\xrRender\GpuTimeline.cpp" />
     <ClCompile Include="..\xrRenderVK\vkGpuPhaseTimer.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkGpuProfiler.cpp" />
     <ClCompile Include="..\xrRenderVK\vkUpscalerFsr.cpp" />
     <ClCompile Include="..\xrRenderVK\vkStreamline.cpp" />
     <ClCompile Include="..\xrRenderVK\vkIndirectRing.cpp" />
     <ClCompile Include="..\xrRenderVK\vkShaderCompiler.cpp" />
     <ClCompile Include="..\xrRenderVK\vkShaderShim.cpp" />
     <ClCompile Include="..\xrRenderVK\vkInterfaceFill.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkSpirvCachePasses.cpp" />
     <ClCompile Include="..\xrRenderVK\vkConstantTable.cpp" />
     <ClCompile Include="..\xrRenderVK\vkConstantBuffer.cpp" />
     <ClCompile Include="..\xrRenderVK\vkR_constants_cache.cpp" />
@@ -166,6 +208,7 @@
     <ClCompile Include="..\xrRenderVK\vkDStreams.cpp" />
     <ClCompile Include="..\xrRenderVK\vkState.cpp" />
     <ClCompile Include="..\xrRenderVK\vkPipeline.cpp" />
+    <ClCompile Include="..\xrRenderVK\vkPipelineGpl.cpp" />
     <ClCompile Include="..\xrRenderVK\vkTexture.cpp" />
     <ClCompile Include="..\xrRenderVK\vkRenderTarget.cpp" />
     <ClCompile Include="..\xrRenderVK\vkBufferUtils.cpp" />
@@ -273,6 +316,7 @@
     <ClCompile Include="r5_ui3d_atlas.cpp" />
     <ClCompile Include="r5_upscaler.cpp" />
     <ClCompile Include="r5_latency.cpp" />
+    <ClCompile Include="r5_console.cpp" />
     <ClCompile Include="r5_ssfx_special_pos.cpp" />
     <ClCompile Include="r5_ssfx_terrain.cpp" />
     <ClCompile Include="r5_ssfx_water_data.cpp" />
@@ -307,4 +351,102 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <!--
+    Content hashes of the sources that shape a cached SPIR-V module, for the
+    shader-cache key (r5_dxc_option_fingerprint in vkShaderCompiler.cpp). A
+    __DATE__/__TIME__ stamp changed on every recompile of those units, e.g.
+    after an edit to a header they merely include, and threw away every
+    cached shader; a content hash changes only when the translation rules do.
+    One list per unit: its .cpp plus its own header. Headers these units only
+    include (vkHW.h, vkConstantTable.h, vkShaderCache.h, vkDebugGate.h,
+    stdafx.h) are not listed: nothing in them changes the bytes, and what the
+    compiler takes from vkConstantTable.h is hashed at runtime. The DXC
+    arguments (vkDxcCanonArgs.h) and the binding windows behind the
+    -fvk-*-shift values (vkBindingLayout.h) are listed with the compiler unit.
+    vkHash.h is not listed: it derives cache keys and file checksums, it does
+    not shape module bytes. A change to its results needs an
+    R5_DXC_CACHE_VERSION bump (vkShaderCache.cpp).
+    A new include
+    that contributes shim, post-pass or compile logic or constants must be
+    added here.
+
+    The three units are exactly the code that runs before a module is stored:
+      shim      vkShaderShim.cpp/.h       HLSL rewrites before DXC
+      passes    vkSpirvCachePasses.cpp/.h SPIR-V rewrites on DXC's output
+                (r5_publish_spirv in vkShaderCompiler.cpp is the only caller)
+      compiler  vkShaderCompiler.cpp/.h, vkDxcCanonArgs.h, vkBindingLayout.h
+                                          Prepare/Compile/CompilePrepared
+    Code that runs on a module already read back from the cache (the
+    interface fill/pad/strip and FXC register retarget in vkInterfaceFill.cpp,
+    vkShaderModules.cpp's module creation and the pipeline creation) must NOT be
+    listed: it cannot change a cached byte, and hashing it would flush every
+    player's cache on each edit. A SPIR-V pass moves into the passes unit when the compiler
+    starts applying it before the store, and is hashed from then on.
+
+    Each file is hashed after a UTF-8 BOM is dropped and CRLF becomes LF, so a
+    line-ending or BOM conversion of a checkout does not flush the cache. Per
+    unit the value is the SHA256 of each listed file in order (.cpp, .h, then any
+    shared headers), upper-case hex.
+  -->
+  <UsingTask TaskName="R5NormalizedFileHash" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <Hash Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = new StringBuilder();
+        using (var sha = SHA256.Create())
+        {
+            foreach (var item in Files)
+            {
+                byte[] raw = File.ReadAllBytes(item.GetMetadata("FullPath"));
+                int start = (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF) ? 3 : 0;
+                var norm = new byte[raw.Length - start];
+                int n = 0;
+                for (int i = start; i < raw.Length; ++i)
+                {
+                    if (raw[i] == 0x0D && i + 1 < raw.Length && raw[i + 1] == 0x0A)
+                        continue;
+                    norm[n++] = raw[i];
+                }
+                foreach (byte b in sha.ComputeHash(norm, 0, n))
+                    text.Append(b.ToString("X2"));
+            }
+        }
+        Hash = text.ToString();
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <ItemGroup>
+    <R5XformShimFile Include="..\xrRenderVK\vkShaderShim.cpp;..\xrRenderVK\vkShaderShim.h" />
+    <R5XformPassesFile Include="..\xrRenderVK\vkSpirvCachePasses.cpp;..\xrRenderVK\vkSpirvCachePasses.h" />
+    <R5XformCompilerFile Include="..\xrRenderVK\vkShaderCompiler.cpp;..\xrRenderVK\vkShaderCompiler.h;..\xrRenderVK\vkDxcCanonArgs.h;..\xrRenderVK\vkBindingLayout.h" />
+  </ItemGroup>
+  <Target Name="R5ShaderXformHash" BeforeTargets="ClCompile">
+    <R5NormalizedFileHash Files="@(R5XformShimFile)">
+      <Output TaskParameter="Hash" PropertyName="R5XformShimHash" />
+    </R5NormalizedFileHash>
+    <R5NormalizedFileHash Files="@(R5XformPassesFile)">
+      <Output TaskParameter="Hash" PropertyName="R5XformPassesHash" />
+    </R5NormalizedFileHash>
+    <R5NormalizedFileHash Files="@(R5XformCompilerFile)">
+      <Output TaskParameter="Hash" PropertyName="R5XformCompilerHash" />
+    </R5NormalizedFileHash>
+    <PropertyGroup>
+      <R5XformHashHeader>$(IntDir)r5_shader_xform_hash.h</R5XformHashHeader>
+    </PropertyGroup>
+    <ItemGroup>
+      <R5XformHashLine Include="// Generated by the R5ShaderXformHash target of xrRender_R5.vcxproj. Do not edit or commit." />
+      <R5XformHashLine Include="#pragma once" />
+      <R5XformHashLine Include="#define R5_XFORM_HASH_SHIM &quot;$(R5XformShimHash)&quot;" />
+      <R5XformHashLine Include="#define R5_XFORM_HASH_PASSES &quot;$(R5XformPassesHash)&quot;" />
+      <R5XformHashLine Include="#define R5_XFORM_HASH_COMPILER &quot;$(R5XformCompilerHash)&quot;" />
+    </ItemGroup>
+    <!-- Rewritten only when a digest changed, so an unchanged header keeps its timestamp and the three units are not recompiled. -->
+    <WriteLinesToFile File="$(R5XformHashHeader)" Lines="@(R5XformHashLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
 </Project>

@@ -156,10 +156,10 @@
     <ClInclude Include="..\xrRenderVK\vkVertexDecl.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
-    <ClInclude Include="r5_stubs.h">
+    <ClInclude Include="r5_engine_interface.h">
       <Filter>R5</Filter>
     </ClInclude>
-    <ClInclude Include="r5_stubs_internal.h">
+    <ClInclude Include="r5_engine_interface_internal.h">
       <Filter>R5</Filter>
     </ClInclude>
     <ClInclude Include="r5_bus_lifecycle.h">
@@ -213,6 +213,9 @@
     <ClInclude Include="r5_latency.h">
       <Filter>R5</Filter>
     </ClInclude>
+    <ClInclude Include="r5_console.h">
+      <Filter>R5</Filter>
+    </ClInclude>
     <ClInclude Include="r5_ssfx_special_pos.h">
       <Filter>R5</Filter>
     </ClInclude>
@@ -255,6 +258,9 @@
     <ClInclude Include="..\xrRenderVK\vkHW.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkHW_internal.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkLog.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
@@ -264,7 +270,13 @@
     <ClInclude Include="..\xrRenderVK\vkConstantRing.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\GpuTimeline.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkGpuPhaseTimer.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkGpuProfiler.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkUpscaler.h">
@@ -288,7 +300,37 @@
     <ClInclude Include="..\xrRenderVK\vkInterfaceFill.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkSpirvCachePasses.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkConstantTable.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkBindingLayout.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkDxcCanonArgs.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkFeatureBits.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkBarrier.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkFormatTraits.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkHash.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkEngineThread.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkDepthLayoutPlan.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkSpvSetRemap.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkCommonTypes.h">
@@ -316,6 +358,9 @@
       <Filter>Vulkan</Filter>
     </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkPipeline.h">
+      <Filter>Vulkan</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRenderVK\vkGplKeys.h">
       <Filter>Vulkan</Filter>
     </ClInclude>
     <ClInclude Include="..\xrRenderVK\vkTexture.h">
@@ -356,7 +401,7 @@
     <ClCompile Include="r5_scene.cpp">
       <Filter>R5</Filter>
     </ClCompile>
-    <ClCompile Include="r5_stubs.cpp">
+    <ClCompile Include="r5_engine_interface.cpp">
       <Filter>R5</Filter>
     </ClCompile>
     <ClCompile Include="r5_device_render.cpp">
@@ -380,6 +425,18 @@
     <ClCompile Include="..\xrRenderVK\vkHW.cpp">
       <Filter>Vulkan</Filter>
     </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkDeviceInit.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkSwapchain.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkShaderModules.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkFrameLoop.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkLog.cpp">
       <Filter>Vulkan</Filter>
     </ClCompile>
@@ -392,7 +449,13 @@
     <ClCompile Include="..\xrRenderVK\vkConstantRing.cpp">
       <Filter>Vulkan</Filter>
     </ClCompile>
+    <ClCompile Include="..\xrRender\GpuTimeline.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkGpuPhaseTimer.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkGpuProfiler.cpp">
       <Filter>Vulkan</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkUpscalerFsr.cpp">
@@ -411,6 +474,9 @@
       <Filter>Vulkan</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkInterfaceFill.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkSpirvCachePasses.cpp">
       <Filter>Vulkan</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkConstantTable.cpp">
@@ -432,6 +498,9 @@
       <Filter>Vulkan</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkPipeline.cpp">
+      <Filter>Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRenderVK\vkPipelineGpl.cpp">
       <Filter>Vulkan</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRenderVK\vkTexture.cpp">
@@ -747,6 +816,9 @@
       <Filter>R5</Filter>
     </ClCompile>
     <ClCompile Include="r5_latency.cpp">
+      <Filter>R5</Filter>
+    </ClCompile>
+    <ClCompile Include="r5_console.cpp">
       <Filter>R5</Filter>
     </ClCompile>
     <ClCompile Include="r5_ssfx_special_pos.cpp">

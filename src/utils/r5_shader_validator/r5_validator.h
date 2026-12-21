@@ -1,13 +1,13 @@
 // r5_validator.h : declarations shared by the offline R5 shader validator.
 //
 // Everything here is standalone: no xrCore, no xrRender, no Vulkan device.
-// The only engine source it compiles is vkShaderShim.cpp (see
-// r5_standalone_shim.h).
+// The engine sources it compiles are vkShaderShim.cpp (see
+// r5_standalone_shim.h), vkInterfaceFill.cpp and r5_hdr10_screenshot.cpp.
 
 #pragma once
 
 #include "r5_standalone_shim.h"
-#include "r5_vk_binding.h"
+#include "vkBindingLayout.h"
 
 #include <cstdint>
 #include <string>
@@ -177,7 +177,7 @@ static const uint32_t MAX_SET0_DESCRIPTORS = 32;
 struct DxcShared;
 
 // Loads dxcompiler.dll (explicitPath, else beside the exe, else the process
-// search path, else C:\Anomaly\bin) and probes the optional flags.
+// search path, else %VULKAN_SDK%\Bin) and probes the optional flags.
 DxcShared* LoadDxc(const std::string& explicitPath, std::string& err);
 void UnloadDxc(DxcShared* shared);
 const std::string& DxcPath(const DxcShared* shared);
@@ -220,5 +220,24 @@ int RunSelfTest(const DxcShared* dxc);
 
 // Mutes Msg() (the shim's log) - used while the self test provokes rules on purpose.
 void SetQuietLog(bool quiet);
+
+// ---------------------------------------------------------------------------
+// --fxc-link (r5_fxc_link.cpp): FXC register linkage against DXC Locations for
+// every vertex/geometry/domain -> pixel pair, with the engine's own retarget
+// code. Returns 0 pass, 1 expectation broken, 2 setup error.
+// ---------------------------------------------------------------------------
+struct FxcLinkOptions
+{
+    std::string pairsFile; // extra pairs, one `vs=<n> ps=<n> [gs=<n>] [ds=<n>] [def=NAME=VALUE]` per line
+    std::string srcDir;    // scanned for r_Pass("vs", "ps"[, "gs"]) literals (the engine's src\Layers)
+    std::string filter;    // only pairs whose vs or ps path contains this
+    std::string emitDir;   // receives the pixel module of every retargeted pair after retarget + fill + pad (for spirv-val),
+                           // as <preset>__<vs>__<ps>[.<variant>].ps.spv
+    int threads = 0;
+    int optLevel = 3;
+    bool permute = false;  // also the vertex shader's SKIN_n / TESS_* / HBAO variants
+    bool verbose = false;
+};
+int RunFxcLink(const DxcShared* dxc, const Vfs& vfs, const std::vector<Preset>& presets, const FxcLinkOptions& opt);
 
 } // namespace r5v

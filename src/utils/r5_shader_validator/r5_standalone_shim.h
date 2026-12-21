@@ -38,7 +38,7 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 
 // Defined by the validator (r5_shader_validator.cpp). Non-zero makes the shim
-// log every rule it applies, as -dxdebug does in the engine.
+// log every rule it applies, as the diagnostic gate does in the engine.
 extern BOOL g_vkdebug;
 
 // Defined by the validator: thread-safe, prefixed with the shader being worked
