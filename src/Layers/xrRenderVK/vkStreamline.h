@@ -18,9 +18,16 @@
 //	  vk_sl_device_created()        after vkCreateDevice and vkGetDeviceQueue
 //	  vk_sl_shutdown()              before the VkDevice is destroyed
 
+#include <string>
+
 #include "vkHW.h"
 
 struct VK_UpscaleFrame;
+
+//	Directory of the exe with a trailing separator, for loading the vendor DLLs that sit beside it (Streamline,
+//	FidelityFX). Empty when the path cannot be resolved or has no directory part. Handles paths longer than
+//	MAX_PATH. Shared by both adapters so there is one copy of the lookup.
+std::wstring vk_exe_directory();
 
 //	The surface, swapchain, present and wait-idle calls the renderer makes. The surface calls are always the
 //	native Vulkan functions. The others are native until Streamline is active, then its proxies, which must see

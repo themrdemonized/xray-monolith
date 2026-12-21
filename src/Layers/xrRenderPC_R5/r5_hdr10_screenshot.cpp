@@ -1,8 +1,10 @@
 // HDR10 screenshot helpers on R5. Contract in r5_hdr10_screenshot.h.
 //
-// Pure CPU on purpose: the PNG writer is a small copy of the one in r5_screenshot.cpp (r5_write_png) widened
-// to 16-bit samples, and the PQ -> SDR conversion is R4's HDR10ToSDR math without its D3D11 staging
-// readback, so both run in the offline validator's --selftest.
+// Pure CPU on purpose: this file holds the one PNG writer R5 has (8-bit SDR screenshots and the 16-bit HDR10
+// one), and the PQ -> SDR conversion is R4's HDR10ToSDR math without its D3D11 staging readback, so both run
+// in the offline validator's --selftest. WIC (what R4's HDR10 writer uses) is not an option here: its
+// compressed IDAT is not byte-stable across Windows versions, and the selftest decodes the stored-block
+// stream and checks the exact chunk layout.
 //
 // Compiled WITHOUT the precompiled header (vcxproj: PrecompiledHeader NotUsing) because the validator
 // builds this very file: a quoted #include "stdafx.h" here resolves to this directory's engine stdafx.h
@@ -88,17 +90,24 @@ struct R5Hdr10Adler
 };
 } // namespace
 
-bool r5_hdr10_encode_png16(const u32* a2b10g10r10, u32 width, u32 height, xr_vector<u8>& out_png)
+namespace
+{
+// The one PNG writer: 8- or 16-bit RGB, one IDAT of stored (uncompressed) deflate blocks, an optional cICP
+// chunk after IHDR. `fill_row(y, dst)` writes one scanline's width * 3 samples (no filter byte). The pixels
+// stream straight into the stored blocks, so no copy of the scanline stream (tens of MB at 4K) is held.
+template <class FillRow>
+bool r5_png_encode_rgb(u32 width, u32 height, u32 bit_depth, bool with_cicp, FillRow&& fill_row,
+                       xr_vector<u8>& out_png)
 {
     out_png.clear();
-    if (!a2b10g10r10 || !width || !height)
+    if (!width || !height)
         return false;
     // A PNG IHDR dimension is 31 bits, and the size arithmetic below must not wrap.
     if (width > 0x7FFFFFFFu || height > 0x7FFFFFFFu)
         return false;
 
-    // Scanline: one filter byte (0 = None) + width * 3 samples * 2 bytes.
-    const size_t row_bytes = 1 + size_t(width) * 6;
+    // Scanline: one filter byte (0 = None) + width * 3 samples.
+    const size_t row_bytes = 1 + size_t(width) * 3 * (bit_depth / 8);
     const size_t raw_size = row_bytes * height;
     if (raw_size / height != row_bytes)
         return false;
@@ -115,19 +124,20 @@ bool r5_hdr10_encode_png16(const u32* a2b10g10r10, u32 width, u32 height, xr_vec
     u8 ihdr[13];
     ihdr[0] = u8(width >> 24); ihdr[1] = u8(width >> 16); ihdr[2] = u8(width >> 8); ihdr[3] = u8(width);
     ihdr[4] = u8(height >> 24); ihdr[5] = u8(height >> 16); ihdr[6] = u8(height >> 8); ihdr[7] = u8(height);
-    ihdr[8] = 16;  // bit depth
+    ihdr[8] = u8(bit_depth);
     ihdr[9] = 2;   // colour type: RGB
     ihdr[10] = 0;  // compression: deflate
     ihdr[11] = 0;  // filter method
     ihdr[12] = 0;  // interlace: none
     r5_hdr10_chunk(out_png, "IHDR", ihdr, sizeof(ihdr));
 
-    // Coding-independent code points (PNG 3rd edition): BT.2020 primaries, PQ, RGB, full range.
-    static const u8 cicp[4] = {9, 16, 0, 1};
-    r5_hdr10_chunk(out_png, "cICP", cicp, sizeof(cicp));
+    if (with_cicp)
+    {
+        // Coding-independent code points (PNG 3rd edition): BT.2020 primaries, PQ, RGB, full range.
+        static const u8 cicp[4] = {9, 16, 0, 1};
+        r5_hdr10_chunk(out_png, "cICP", cicp, sizeof(cicp));
+    }
 
-    // IDAT is written in place, the pixels streamed straight into stored blocks: the length is known
-    // up front, so no raw copy of the (tens of MB at 4K) scanline stream is ever held.
     r5_hdr10_put_u32be(out_png, u32(zlib_size));
     const size_t crc_start = out_png.size();
     out_png.push_back('I'); out_png.push_back('D'); out_png.push_back('A'); out_png.push_back('T');
@@ -165,8 +175,24 @@ bool r5_hdr10_encode_png16(const u32* a2b10g10r10, u32 width, u32 height, xr_vec
     row[0] = 0; // filter: None
     for (u32 y = 0; y < height; ++y)
     {
+        fill_row(y, row.data() + 1);
+        emit(row.data(), row_bytes);
+    }
+    r5_hdr10_put_u32be(out_png, adler.value());
+    r5_hdr10_put_u32be(out_png, r5_hdr10_crc32(out_png.data() + crc_start, out_png.size() - crc_start));
+
+    r5_hdr10_chunk(out_png, "IEND", nullptr, 0);
+    return true;
+}
+} // namespace
+
+bool r5_hdr10_encode_png16(const u32* a2b10g10r10, u32 width, u32 height, xr_vector<u8>& out_png)
+{
+    out_png.clear();
+    if (!a2b10g10r10)
+        return false;
+    return r5_png_encode_rgb(width, height, 16, true, [&](u32 y, u8* dst) {
         const u32* src = a2b10g10r10 + size_t(y) * width;
-        u8* dst = row.data() + 1;
         for (u32 x = 0; x < width; ++x)
         {
             const u32 p = src[x];
@@ -178,13 +204,24 @@ bool r5_hdr10_encode_png16(const u32* a2b10g10r10, u32 width, u32 height, xr_vec
                 *dst++ = u8(s);
             }
         }
-        emit(row.data(), row_bytes);
-    }
-    r5_hdr10_put_u32be(out_png, adler.value());
-    r5_hdr10_put_u32be(out_png, r5_hdr10_crc32(out_png.data() + crc_start, out_png.size() - crc_start));
+    }, out_png);
+}
 
-    r5_hdr10_chunk(out_png, "IEND", nullptr, 0);
-    return true;
+bool r5_png_encode_bgra8(const u8* bgra, u32 width, u32 height, xr_vector<u8>& out_png)
+{
+    out_png.clear();
+    if (!bgra)
+        return false;
+    return r5_png_encode_rgb(width, height, 8, false, [&](u32 y, u8* dst) {
+        const u8* src = bgra + size_t(y) * width * 4;
+        for (u32 x = 0; x < width; ++x)
+        {
+            dst[0] = src[x * 4 + 2]; // R
+            dst[1] = src[x * 4 + 1]; // G
+            dst[2] = src[x * 4 + 0]; // B
+            dst += 3;
+        }
+    }, out_png);
 }
 
 void r5_hdr10_to_sdr_bgra(const u32* a2b10g10r10, u32 width, u32 height, u32* out_bgra, float ui_nits, float whitepoint_nits)

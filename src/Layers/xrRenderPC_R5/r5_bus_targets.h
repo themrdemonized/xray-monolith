@@ -1,6 +1,6 @@
 // Shader bus render targets on R5: the script-registered `$user$bus_<id>` targets and
 // their `_prev` history copies (ShaderBus::register_target). Counterpart of
-// dxRenderDeviceRender_bus.cpp's bus_targets_update and its target helpers on dev-mt.
+// dxRenderDeviceRender_bus.cpp's bus_targets_update and its target helpers in R4.
 //
 // A target is a CRT named `$user$bus_<id>`; the CRT's own texture is the alias a shader
 // binds (r5_bus_textures.h covers aliases of ordinary textures). History is a second CRT

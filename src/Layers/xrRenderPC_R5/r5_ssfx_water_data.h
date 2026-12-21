@@ -1,5 +1,5 @@
 // SSS24 water data targets on R5: the rain ripple simulation and the two-pass water waves.
-// Counterpart of CRenderTarget::phase_ssfx_rain_ripples and phase_ssfx_water_waves on dev-mt
+// Counterpart of CRenderTarget::phase_ssfx_rain_ripples and phase_ssfx_water_waves in R4
 // (r4_rendertarget_phase_ssfx.cpp, rendertarget_phase_blur.cpp).
 //
 // Targets (all names are the r2_types.h ones, so shaders bind them by name):
@@ -11,25 +11,22 @@
 // Every part gates on its own shader files, not on o.ssfx_core alone (SSS23 shares it):
 //   ripples  o.ssfx_water && r3\ssfx_rain_ripples.ps && r3\ssfx_rain_ripples_build.ps
 //   waves    o.ssfx_water && r3\ssfx_water_waves.ps  && r3\ssfx_water_waves_build.ps
-// A part whose probe fails creates nothing (no VRAM, no per-frame work) and its calls are
-// cheap no-ops. Without the waves build shader (SSS23) the module does NOT own the waves:
-// r5_ssfx_water_waves_owned() is false, the module never touches $user$ssfx_water_waves and
-// CRenderTarget keeps its own single-pass path and 512x512 target.
+// A part whose probe fails creates nothing and its calls are cheap no-ops. Without the waves build
+// shader (SSS23) the module does not own the waves: r5_ssfx_water_waves_owned() is false, the module
+// never touches $user$ssfx_water_waves, and CRenderTarget keeps its own single-pass path and 512x512
+// target. When the waves are owned CRenderTarget must not create its own `$user$ssfx_water_waves` (the
+// resource manager hands back the first CRT registered under a name, whatever its size); it asks
+// r5_ssfx_water_waves_owned() right after _create and skips that target, its init requirement and its
+// pp-route waves draw.
 //
-// Lifecycle (single owner): _create from CRenderTarget::Create, _destroy from
-// CRenderTarget::Destroy, after the texture lists that bind the module's targets are freed.
-// The resource manager's reset_begin/reset_end go through those two, so nothing else is
-// needed on a device reset.
+// Lifecycle: _create from CRenderTarget::Create, _destroy from CRenderTarget::Destroy after the texture
+// lists that bind the module's targets are freed. The resource manager's reset_begin/reset_end go
+// through those two.
 //
-// Contents: the CRTs come back with undefined contents, so every target is cleared once by
-// _prime, which the wiring calls from CRenderTarget::phase_frame_begin (after BeginFrame,
-// before any draw). _create cannot clear: it runs outside a frame. A target is never sampled
-// in UNDEFINED layout, including dry-weather frames where the ripple pass does not run.
-//
-// When the waves are owned, CRenderTarget MUST NOT create its own `$user$ssfx_water_waves`
-// (the resource manager hands back the first CRT registered under a name, whatever its size),
-// so the wiring asks r5_ssfx_water_waves_owned() right after _create and skips its target,
-// its init requirement for that target and its pp-route waves draw.
+// Contents: the CRTs come back undefined, so _prime clears every target once; CRenderTarget::
+// phase_frame_begin calls it after BeginFrame, before any draw (_create runs outside a frame and cannot
+// clear). A target is never sampled in UNDEFINED layout, including dry-weather frames where the ripple
+// pass does not run.
 #pragma once
 
 // Creates the targets and shaders the probes allow, `w` and `h` being the render size. Returns
@@ -61,3 +58,10 @@ CTexture* r5_ssfx_rain_ripples_texture();
 // True when the module's two-pass waves path is active, so CRenderTarget must skip its own
 // single-pass path and target. False (nothing created) when the waves build shader is absent.
 bool r5_ssfx_water_waves_owned();
+
+// Offers the passes the ripple and wave draws will run (each element into its own target, as the
+// draws above set them up) to CRender::PrewarmPipelines, so their pipelines compile at level load
+// and not in the first rainy or water frame. Emits nothing for a part that is off.
+struct R5PrewarmPassDesc;
+using R5PrewarmEmitFn = void (*)(const R5PrewarmPassDesc& desc, void* ctx);
+void r5_ssfx_water_data_collect_prewarm(R5PrewarmEmitFn emit, void* ctx);

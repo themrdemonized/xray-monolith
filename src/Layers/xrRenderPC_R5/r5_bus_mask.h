@@ -1,6 +1,6 @@
 // Shader bus object masks on R5: which object, HUD part or particle a pixel
 // belongs to, as tag * 2^-24 in R32F targets a shader reads as `bus_engine_mask` and its
-// siblings (gamedata/shaders/r3/bus_mask.h). Counterpart of dev-mt's r__dsgraph_bus_mask.h and
+// siblings (gamedata/shaders/r3/bus_mask.h). Counterpart of R4's r__dsgraph_bus_mask.h and
 // the mask walks of r__dsgraph_render.cpp, adapted to a renderer that draws dynamic objects the
 // moment add_Dynamic meets them instead of building a graph.
 //

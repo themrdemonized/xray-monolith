@@ -1,7 +1,7 @@
-// Shader bus teardown, one entry point per place the renderer drops the bus's
-// device-side objects. Each runs exactly the release sequence its caller needs;
-// the three sets differ on purpose (a level unload leaves the readback and
-// buffer lanes alone, a device destroy frees what a reset only releases).
+// Shader bus teardown, one entry point per place the renderer drops the bus's device-side objects. Each
+// runs exactly the release sequence its caller needs; the three sets differ on purpose (a level unload
+// leaves the readback and buffer lanes alone, a device destroy frees what a reset only releases).
+
 #pragma once
 
 // CRender::level_Unload: texture aliases, passes, targets, engine masks.

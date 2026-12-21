@@ -180,19 +180,19 @@ bool shaders_ensure(hdr10_family f)
 		g_hdr10.shader[p].create(&blender, g_defs[p].ps);
 		ok = shader_usable(p);
 		if (!ok)
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 			    "VK hdr10 %s: r3\\%s.ps resolved no usable element", f == H10_BLOOM ? "bloom" : "lens flare",
 			    g_defs[p].ps);
 	}
 	if (!ok)
 	{
 		shaders_release(f);
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK hdr10 %s: setup failed, the effect is off for this session", f == H10_BLOOM ? "bloom" : "lens flare");
 		return false;
 	}
 	g_hdr10.shaders_ready[f] = true;
-	VkLog(ELogCategory::Debug, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "VK hdr10 %s: ready",
+	RendererLog(ELogCategory::Debug, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "VK hdr10 %s: ready",
 	    f == H10_BLOOM ? "bloom" : "lens flare");
 	return true;
 }
@@ -209,7 +209,7 @@ struct hdr10_quad
 // Every pass writes opaque alpha 1 for every pixel: blend and depth off, no discard in the pixel
 // bodies, and the quad spans the whole clip space of `dst` (screen_res maps it, the scope extent
 // is the viewport, R5StagedTargets took the scissor and the viewport override off). No pass
-// reads `dst`, and nothing reads the old contents afterwards, so the scope opens without
+// reads `dst`, and nothing reads its previous contents afterwards, so the scope opens without
 // loading them.
 void draw_pass(const hdr10_quad& q, u32 pass, u32 element, const ref_rt& dst, LPCSTR cname, float x, float y, float z)
 {
@@ -242,7 +242,7 @@ void run_phase(CRenderTarget& t, hdr10_family f)
 		if (!g_hdr10.warned_not_in_pp[f])
 		{
 			g_hdr10.warned_not_in_pp[f] = true;
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			    "VK hdr10 %s: requested but the frame image is not in rt_pp (pp_begin did not claim it), skipped",
 			    bloom ? "bloom" : "lens flare");
 		}
@@ -262,7 +262,7 @@ void run_phase(CRenderTarget& t, hdr10_family f)
 		if (!g_hdr10.warned_copy)
 		{
 			g_hdr10.warned_copy = true;
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 			    "VK hdr10: copy of rt_pp into the scratch was declined (format or extent differ), effects skipped");
 		}
 		return;
@@ -332,19 +332,19 @@ void r5_hdr10_create_targets(CRenderTarget& t)
 	g_hdr10.half[0].create(r4_RT_HDR10_halfres0, w / 2, h / 2, D3DFMT_A16B16G16R16F);
 	g_hdr10.half[1].create(r4_RT_HDR10_halfres1, w / 2, h / 2, D3DFMT_A16B16G16R16F);
 	// The scratch has to match rt_pp exactly (CopyColor refuses a format or extent mismatch).
-	// Phase 2 creates rt_pp A16B16G16R16F under HDR10; follow whatever it actually is.
+	// rt_pp is A16B16G16R16F under HDR10; follow whatever it actually is.
 	if (t.rt_pp._get() && t.rt_pp->pRT)
 		g_hdr10.scene.create(k_scene_name, t.rt_pp->dwWidth, t.rt_pp->dwHeight, t.rt_pp->fmt);
 	if (!targets_ok(t))
 	{
-		VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK hdr10: bloom/flare targets unavailable (%ux%u half-res, rt_pp %s), HDR10 bloom and lens flare are off", w / 2,
 		    h / 2, (t.rt_pp._get() && t.rt_pp->pRT) ? "present" : "missing");
 		r5_hdr10_destroy_targets(t);
 		return;
 	}
 	if (D3DFMT_A16B16G16R16F != t.rt_pp->fmt)
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK hdr10: rt_pp is not A16B16G16R16F, bloom and lens flare work on a clamped image");
 }
 

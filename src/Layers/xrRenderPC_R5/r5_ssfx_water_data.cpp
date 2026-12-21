@@ -1,7 +1,7 @@
 // SSS24 water data targets on R5. Contract in r5_ssfx_water_data.h.
 //
 // Mirrors CRenderTarget::phase_ssfx_rain_ripples (r4_rendertarget_phase_ssfx.cpp) and
-// phase_ssfx_water_waves (rendertarget_phase_blur.cpp) on dev-mt over the blender route proven
+// phase_ssfx_water_waves (rendertarget_phase_blur.cpp) in R4 over the blender route proven
 // in r5_bus_passes.cpp: an IBlender compiled with ref_shader::create, one F_TL screen quad per
 // pass, RCache.set_Element / set_Geometry / Render. The constants the shaders read (timers,
 // rain_params, ssfx_timedelta) come from the standard binders of the shader's own constant
@@ -14,6 +14,7 @@
 #include "r5_ssfx_water_data.h"
 #include "r5_rt_ops.h"
 #include "r5.h"
+#include "r5_rendertarget.h" // R5PrewarmPassDesc
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/SH_RT.h"
 #include "../xrRender/FVF.h"
@@ -157,7 +158,7 @@ struct pass_scope
 {
 	ID3DRenderTargetView* rt[4];
 	ID3DDepthStencilView* zb;
-	Fvector2 vp_override;
+	CBackend::ViewportOverride vp_override;
 	bool scissor_on;
 	Irect scissor;
 
@@ -166,7 +167,7 @@ struct pass_scope
 		for (u32 i = 0; i < 4; ++i)
 			rt[i] = RCache.get_RT(i);
 		zb = RCache.get_ZB();
-		vp_override = RCache.get_ViewportSizeOverride();
+		vp_override = RCache.get_ViewportOverride();
 		RCache.reset_ViewportSizeOverride();
 		scissor_on = RCache.m_scissor_enabled;
 		scissor = RCache.m_scissor;
@@ -180,8 +181,8 @@ struct pass_scope
 			RCache.set_RT(rt[i], i);
 		RCache.set_ZB(zb);
 		RCache.invalidate_RT();
-		if (vp_override.x > 0.f && vp_override.y > 0.f)
-			RCache.set_ViewportSizeOverride(vp_override.x, vp_override.y);
+		if (vp_override.active())
+			RCache.set_ViewportOverride(vp_override);
 		if (scissor_on)
 			RCache.set_Scissor(&scissor, "ssfx water data restore");
 	}
@@ -413,5 +414,59 @@ bool r5_ssfx_water_waves_owned()
 CTexture* r5_ssfx_rain_ripples_texture()
 {
 	return g_ripples_on && rt_ripples ? rt_ripples->pTexture._get() : nullptr;
+}
+
+namespace
+{
+// Every pass of element `el` of `s`, drawn the way draw_quad draws it: one colour target in slot 0
+// (the others unbound), no depth, a plain triangle list over the F_TL quad.
+void emit_element(R5PrewarmEmitFn emit, void* ctx, const ref_shader& s, u32 el, const ref_rt& dst)
+{
+	ShaderElement* e = s ? s->E[el]._get() : nullptr;
+	if (!e || !dst || !dst->pRT)
+		return;
+	const VkFormat fmt = RenderTargetsVK.FormatOf((VkImageView)dst->pRT);
+	if (VK_FORMAT_UNDEFINED == fmt)
+		return;
+	for (u32 i = 0; i < e->passes.size(); ++i)
+	{
+		SPass* P = e->passes[i]._get();
+		if (!P || !P->vs || !P->ps || P->ps->vk_compile_failed || !P->state)
+			continue;
+		R5PrewarmPassDesc d;
+		d.vs = P->vs._get();
+		d.ps = (VkShaderModule)P->ps->ps;
+		d.state = (const vkState*)P->state->state;
+		d.decl = g_geom->dcl._get();
+		d.ctable = P->constants._get();
+		d.ps_name = P->ps->cName.c_str();
+		d.color_count = 1;
+		d.color[0] = fmt;
+		d.depth = VK_FORMAT_UNDEFINED;
+		d.topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+		d.cw_override = false;
+		emit(d, ctx);
+	}
+}
+} // namespace
+
+void r5_ssfx_water_data_collect_prewarm(R5PrewarmEmitFn emit, void* ctx)
+{
+	if (!emit || (!g_ripples_on && !g_waves_on))
+		return;
+	if (!geom_ensure() || !g_geom || !g_geom->dcl)
+		return;
+
+	if (g_ripples_on && s_rain)
+	{
+		emit_element(emit, ctx, s_rain, 2, rt_ripples);
+		emit_element(emit, ctx, s_rain, 3, rt_ripples_prev);
+		emit_element(emit, ctx, s_rain, 4, rt_ripples);
+	}
+	if (g_waves_on && s_waves)
+	{
+		emit_element(emit, ctx, s_waves, 5, rt_waves_tmp);
+		emit_element(emit, ctx, s_waves, 4, rt_waves);
+	}
 }
 

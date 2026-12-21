@@ -119,7 +119,7 @@ void r5_upscaler_apply_mip_bias()
 {
 	const float bias = r5_upscaler_mip_bias();
 	if (SamplerCacheVK.SetMipLodBias(bias))
-		Msg("* VK: sampler mip bias %g; applied to every live sampler state on the next draw", bias);
+		Msg("* VK: sampler mip bias %g; applied to every live sampler state at the next frame's Begin", bias);
 }
 
 bool r5_upscaler_dispatch(const VK_UpscaleFrame& frame)

@@ -1,5 +1,5 @@
 // SSFX terrain height map on R5: `$user$ssfx_terrain_h`, the 2048x2048 A8R8G8B8 mip-chained
-// target Blender_BmmD binds as `s_terrain_h` (terrain parallax / POM). Counterpart of dev-mt's
+// target Blender_BmmD binds as `s_terrain_h` (terrain parallax / POM). Counterpart of R4's
 // CBlender_ssfx_terrain element 0 + CRenderTarget::phase_ssfx_build_terrain.
 //
 // The map is one fullscreen draw of `ssfx_terrain_build` over the four detail textures (and their

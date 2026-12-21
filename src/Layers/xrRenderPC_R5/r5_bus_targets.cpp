@@ -1,6 +1,6 @@
 // Shader bus render targets on R5. Contract in r5_bus_targets.h.
 //
-// Mirrors dxRenderDeviceRender_bus.cpp (dev-mt) target half, adapted to R5's target model:
+// Mirrors dxRenderDeviceRender_bus.cpp (R4) target half, adapted to R5's target model:
 //  - clear and history copy are transfers (VK_RenderTargets::ClearColor / CopyColor) recorded
 //    with no rendering scope open, so each closes the open scope first (r5_rt_close_scope);
 //  - a mip chain is rebuilt with VK_RenderTargets::GenerateMips, which needs the chain to be
@@ -181,6 +181,11 @@ void r5_bus_targets_update()
 				ShaderBus::set_gpu_status(t.id, status);
 				continue;
 			}
+			// A bus compute pass samples any target as an input (and the history copy of its own), so the
+			// shader-read barrier must reach the compute stage too.
+			RenderTargetsVK.AddReadStages((VkImageView)s.cur->pRT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
+			if (t.history)
+				RenderTargetsVK.AddReadStages((VkImageView)s.prev->pRT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
 			clear_slot(s);
 			g_slots.push_back(s);
 		}

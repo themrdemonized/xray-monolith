@@ -31,17 +31,13 @@
 #include "../xrRender/dxRenderDeviceRender.h" // DEV
 #include "../xrRenderVK/vkRenderTarget.h"     // RenderTargetsVK, FrameLoopVK
 #include "../xrRenderVK/vkState.h"
+#include "../xrRenderVK/vkDraw.h" // r5_sampler_sweep_generation, r5_set_blend_constants
 #include "../xrRenderVK/vkLog.h"
 #include "../../Include/xrRender/Kinematics.h"
 #include "../../xrEngine/bone.h"
 #include "../../xrEngine/xr_object.h"
 #include "../../xrEngine/IRenderable.h"
 #include "../../xrEngine/shader_bus.h"
-
-// Declared by vkDraw.h: the blend factor the next draws use, and back to zero.
-void r5_set_blend_constants(const float rgba[4]);
-void r5_blend_constants_reset();
-void vk_sync_sampler_generation();
 
 bool g_r5_bus_mask_on = false;
 bool g_r5_bus_hud = false;
@@ -161,7 +157,7 @@ struct derived_entry
 {
 	UniqueVkState state;
 	ref_ps via;
-	// SamplerCacheVK.Generation() the state's samplers were last copied from the pass state at;
+	// r5_sampler_sweep_generation() the state's samplers were last copied from the pass state at;
 	// u32(-1) before the first copy (a generation never gets there)
 	u32 sampler_gen = u32(-1);
 };
@@ -375,15 +371,13 @@ vkState* derived_state(const SPass& P, mask_kind kind, depth_mode mode)
 	}
 	derived_entry& entry = it->second;
 	vkState* d = entry.state.get();
-	// The pass state's sampler handles change only when the generation does (the sweep that
-	// re-resolves them), so the copy is redone only then. Read before the sync: a bump landing
-	// after it is then seen as a mismatch on the next lookup.
-	const u32 gen = SamplerCacheVK.Generation();
+	// The pass state's sampler handles change only when the per-frame sweep re-resolves them and
+	// retires the superseded VkSamplers, so the copy is keyed on the generation that sweep last
+	// consumed, not the live SamplerCacheVK generation: a live bump after Begin has not touched the
+	// pass states yet, and stamping it would pin pre-sweep handles the next sweep destroys.
+	const u32 gen = r5_sampler_sweep_generation();
 	if (entry.sampler_gen != gen)
 	{
-		// a console aniso/bias change re-resolves the pass states' samplers at the next draw; do it now
-		// so the copy below is not of handles the sweep is about to retire
-		vk_sync_sampler_generation();
 		CopyMemory(d->samplers, src->samplers, sizeof(d->samplers));
 		if (kind != mk_plain)
 			for (const ref_constant& m : g.ps[kind]->constants.table)
@@ -987,8 +981,8 @@ void replay_particles()
 	g.particles.clear();
 }
 
-// Which engine mask targets a compiled shader samples, as bits (bit 5: a shader declared the HUD lane,
-// which r5_bus_mask_update reads as `hud`; without it the first declarer waited a frame for the refresh).
+// Which engine mask targets a compiled shader samples, as bits (bit 5: a shader declared the HUD
+// lane, which r5_bus_mask_update reads as `hud`).
 u32 sample_signature()
 {
 	return (ShaderBus::samples_object_ids() ? 1u : 0u) | (ShaderBus::samples_particles() ? 2u : 0u) |
@@ -1192,7 +1186,7 @@ void r5_bus_mask_update()
 		if (signature != g.log_signature)
 		{
 			g.log_signature = signature;
-			VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+			RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 			    "VK bus mask: targets mask=%ux%u ids=%d layer=%d cover=%d particle=%d hidden=%d", g.width, g.height,
 			    g.rt[t_ids] ? 1 : 0, g.rt[t_layer] ? 1 : 0, g.rt[t_cover] ? 1 : 0, g.rt[t_particle] ? 1 : 0,
 			    g.hidden_depth ? 1 : 0);
@@ -1201,7 +1195,7 @@ void r5_bus_mask_update()
 		{
 			g.stat_next_log = Device.dwTimeGlobal + 10000;
 			if (g.exist)
-				VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+				RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 				    "VK bus mask: world %u draws, hud %u, cam %u, forward %u, particles %u, hidden %u, ids %u, layer %u "
 				    "(pso new %u)",
 				    g.stat_world, g.stat_hud, g.stat_cam, g.stat_forward, g.stat_particle, g.stat_hidden, g.stat_ids,

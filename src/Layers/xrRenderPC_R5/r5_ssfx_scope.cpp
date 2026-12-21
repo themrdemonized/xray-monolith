@@ -4,7 +4,7 @@
 //  - `$user$scene_final`  (s_prev_frame): the scene as it was before the lens is drawn;
 //  - `$user$upscaled_pos` (s_position):   the position buffer (thermal contours, depth);
 //  - `$user$upscaled_heat` (s_heat):      the heat mask (thermal image).
-// R5 has none of them, so the shader samples a 2D stand-in and the lens is black. Here each is a
+// Without them the shader would sample a 2D stand-in and the lens would be black. Here each is a
 // plain copy of the scene (post_scene()) / rt_Position / rt_Heat taken while a reticle is queued.
 // They are copies, never aliases: the reticle draw attaches the scene and rt_Position as colour
 // targets, and sampling an attached image is a feedback loop.
@@ -12,17 +12,15 @@
 // All five targets are output-sized, as in R4: they are read by passes that run after the resolve.
 // With an upscaler rt_Position and rt_Heat are render-sized, so their copies scale.
 //
-// The pos/heat copies are replaced by R4's temporal pass (CBlender_ssfx_dlss elements 3 and 4,
-// shaders ssfx_upscale_pos / ssfx_upscale_pos_pack) when the install ships both: the position and
-// heat buffers are blended with last frame's (`$user$upscaled_pos_pv`, `$user$upscaled_data_pv`,
-// reprojected by the motion vectors), which is what keeps thermal contours stable under TAA
-// jitter. With both shaders installed it runs every non-SVP frame in R4's slot
-// (r5_ssfx_upscale_frame), because night vision, heat vision and fake scope sample the result
-// whether or not a reticle is queued; an SVP frame takes the plain copies instead, so those
-// stages see the scope camera's own position. A run after a gap in main frames is a cold start:
-// the copies seed the history, so the first blended frame equals the current one instead of
-// smearing stale positions for ~30 frames. Without the shader pair only the reticle phase
-// refreshes the targets, from copies.
+// When the install ships both ssfx_upscale_pos and ssfx_upscale_pos_pack, R4's temporal pass
+// (CBlender_ssfx_dlss elements 3 and 4) replaces the pos/heat copies: position and heat are blended
+// with last frame's (`$user$upscaled_pos_pv`, `$user$upscaled_data_pv`, reprojected by the motion
+// vectors), which keeps thermal contours stable under TAA jitter. It runs every non-SVP frame in
+// R4's slot (r5_ssfx_upscale_frame), because night vision, heat vision and fake scope sample the
+// result whether or not a reticle is queued; an SVP frame takes the plain copies, so those stages
+// see the scope camera's own position. After a gap in main frames (cold start) the copies seed the
+// history, so the first blended frame equals the current one instead of smearing stale positions.
+// Without the shader pair only the reticle phase refreshes the targets, from copies.
 //
 // Rules this module keeps:
 //  - Nothing is recorded in create()/destroy(): they run at device/target create, outside
@@ -45,6 +43,8 @@
 #include "../xrRender/dxRenderDeviceRender.h" // DEV
 #include "../xrRenderVK/vkRenderTarget.h"      // RenderTargetsVK, FrameLoopVK
 #include "../xrRenderVK/vkLog.h"
+
+#include "../xrRenderVK/vkGpuProfiler.h" // R5_GPU_SUBZONE
 
 namespace
 {
@@ -167,6 +167,8 @@ void draw_upscale(u32 e, scope_target_id a, scope_target_id b)
 	RCache.set_RT(nullptr, 2);
 	RCache.set_RT(nullptr, 3);
 	RCache.set_ZB(nullptr);
+	// both elements write every pixel of both targets (opaque, no discard) and sample neither
+	r5_open_overwrite_mrt(g_rt[a], g_rt[b], (0 == e) ? "ssfx scope upscale" : "ssfx scope pack");
 	RCache.set_Element(g_upscale->E[e]);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -196,17 +198,25 @@ void run_upscale(bool cold)
 	Irect saved_scissor = RCache.m_scissor;
 	if (saved_scissor_on)
 		RCache.set_Scissor(nullptr, "ssfx scope upscale");
-	const Fvector2 saved_vp_override = RCache.get_ViewportSizeOverride();
+	const CBackend::ViewportOverride saved_vp_override = RCache.get_ViewportOverride();
 	RCache.reset_ViewportSizeOverride();
 
+	//	Each draw's zone starts at its own scope open, so the previous scope's close and the barrier into
+	//	the MRT pair are in it, as R4's two draws pay their own target switch.
 	if (!cold)
+	{
+		R5_GPU_SUBZONE("3dss/upscale_pos draw");
 		draw_upscale(0, TGT_POS, TGT_HEAT);
-	draw_upscale(1, TGT_POS_PV, TGT_DATA_PV);
+	}
+	{
+		R5_GPU_SUBZONE("3dss/upscale_pos pack");
+		draw_upscale(1, TGT_POS_PV, TGT_DATA_PV);
+	}
 
 	// closes the scope the draws opened and invalidates the staged targets, the caller sets its own
 	r5_rt_close_scope();
-	if (saved_vp_override.x > 0.f && saved_vp_override.y > 0.f)
-		RCache.set_ViewportSizeOverride(saved_vp_override.x, saved_vp_override.y);
+	if (saved_vp_override.active())
+		RCache.set_ViewportOverride(saved_vp_override);
 	if (saved_scissor_on)
 		RCache.set_Scissor(&saved_scissor, "ssfx scope upscale restore");
 }
@@ -294,6 +304,8 @@ void refresh_pos_heat(CRenderTarget* T, VkCommandBuffer cmd, bool hudfull_valid)
 	// the copies are the producer without the temporal pass, and its seed on a cold start
 	if (!blended_already && (!run || cold))
 	{
+		// VK-only: R4 has no copy fallback.
+		R5_GPU_SUBZONE("3dss/upscale_pos copy");
 		copy_target(cmd, TGT_POS, T->rt_Position, VK_FILTER_NEAREST);
 		copy_target(cmd, TGT_HEAT, T->rt_Heat, VK_FILTER_LINEAR);
 	}
@@ -342,8 +354,8 @@ bool r5_ssfx_scope_create(u32 w, u32 h, D3DFORMAT scene_fmt)
 		}
 	}
 
-	// The temporal pass needs both shaders of this install. Without them, or when anything
-	// below fails, the per-frame copies of S1 stay the producer.
+	// The temporal pass needs both shaders of this install. Without them, or when anything below
+	// fails, the per-frame copies stay the producer.
 	if (upscale)
 	{
 		g_rt[TGT_POS_PV].create(r2_RT_upscaled_pos_pv, w, h, D3DFMT_A16B16G16R16F);
@@ -446,6 +458,9 @@ void r5_ssfx_upscale_frame(bool hudfull_valid)
 {
 	if (!g_per_frame || !FrameLoopVK.m_frame_valid)
 		return;
+	//	Opened before r5_rt_close_scope: that call ends the hudfull scope, which is R4's SSFX_FULLRES_STENCIL
+	//	tail and lands in this zone, outside the draw and pack children.
+	R5_GPU_SUBZONE("3dss/upscale_pos");
 	CRenderTarget* const T = RImplementation.Target;
 	if (!T || !T->Valid() || !T->rt_Position || !T->rt_Heat || !r5_rt_close_scope())
 		return;

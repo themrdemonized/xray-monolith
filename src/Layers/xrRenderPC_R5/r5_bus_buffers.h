@@ -1,31 +1,30 @@
 // Shader bus buffer lanes on R5 (ShaderBus::set_buffer): the GPU copy of a `Buffer<float4>` /
 // `Buffer<uint4>` lane a shader reads through `bus_<id>`, and the `RWBuffer<...>` a compute pass
-// writes. Counterpart of dxRenderDeviceRender_bus.cpp's bus_buffers_update, bus_buffer_uav and
-// bus_buffer_args on dev-mt.
+// writes. Counterpart of R4's bus_buffers_update, bus_buffer_uav and bus_buffer_args
+// (dxRenderDeviceRender_bus.cpp).
 //
-// A lane's buffer is one VkBuffer (UNIFORM_TEXEL | TRANSFER_DST | TRANSFER_SRC, plus STORAGE_TEXEL
-// when a compute pass of the owner writes it, INDIRECT when one dispatches from it) of buffer_bound 16 byte
-// rows, device local through VMA, with texel views:
-//   - a four wide view, R32G32B32A32_SFLOAT for a float lane, R32G32B32A32_UINT for a uint lane,
-//     for Buffer<float4> / Buffer<uint4> and for RWBuffer<float4> / RWBuffer<uint4>;
-//   - for a uint lane a compute pass writes also R32_UINT, four elements a row, for RWBuffer<uint>
-//     (InterlockedAdd). A lane no pass writes has no storage usage and no storage view.
-// A new buffer starts at zero bits (vkCmdFillBuffer). A lane no compute pass writes uploads its
-// CPU rows whenever the lane's `changes` count moves. A buffer is freed (views first) when its
-// spec changes and at reset and device teardown; the free retires to the frame timeline, so
-// frames in flight never see a destroyed buffer.
+// A lane's buffer is one device-local VMA VkBuffer of buffer_bound 16-byte rows. Usage is
+// UNIFORM_TEXEL | TRANSFER_DST | TRANSFER_SRC, plus STORAGE_TEXEL when a compute pass of the owner
+// writes it and INDIRECT when one dispatches from it. Views:
+//   - a four-wide view (R32G32B32A32_SFLOAT for a float lane, R32G32B32A32_UINT for a uint lane) for
+//     Buffer<float4> / Buffer<uint4> and RWBuffer<float4> / RWBuffer<uint4>;
+//   - R32_UINT, four elements a row, for RWBuffer<uint> (InterlockedAdd): only on a uint lane a compute
+//     pass writes. A lane no pass writes has no storage usage and no storage view.
+// A new buffer starts zeroed (vkCmdFillBuffer). A lane no compute pass writes re-uploads its CPU rows
+// whenever the lane's `changes` count moves. A buffer is freed (views first) when its spec changes and
+// at reset and device teardown; the free retires to the frame timeline, so frames in flight never see a
+// destroyed buffer.
 //
-// How a shader reaches it: the draw and dispatch binders (vkDraw.cpp) call the resolver this
-// module registers with vk_set_texel_buffer_resolver for every declared Buffer<T> / RWBuffer<T>
-// binding. The lane is found by the CTexture alias the blender bound at the binding's slot
-// (`$user$busbuf_<id>` for a float lane, `$user$busbufu_<id>` for a uint lane, the names
-// bus_alias builds and the DX11 renderers use) or, with no alias bound, by the declared HLSL name
-// `bus_<id>`. The alias CTextures exist (created here with the buffer) but carry no surface.
+// Lookup: the draw and dispatch binders (vkDraw.cpp) call the resolver this module registers with
+// vk_set_texel_buffer_resolver for every declared Buffer<T> / RWBuffer<T> binding. The lane is found by
+// the CTexture alias the blender bound at the binding's slot (`$user$busbuf_<id>` for a float lane,
+// `$user$busbufu_<id>` for a uint lane; bus_alias builds the names and the DX11 renderers use them) or,
+// with no alias bound, by the declared HLSL name `bus_<id>`. The alias CTextures are created with the
+// buffer and carry no surface.
 //
-// Synchronisation recorded here: a transfer-write to consumer barrier after every fill and
-// upload, a consumer to transfer barrier before an upload into a buffer that already exists.
-// The barriers around compute writes and indirect reads are recorded by the dispatch
-// (vk_submit_dispatch / vk_submit_dispatch_indirect, vkDraw.cpp).
+// Barriers recorded here: transfer-write to consumer after every fill and upload, consumer to transfer
+// before an upload into an existing buffer. The barriers around compute writes and indirect reads belong
+// to vk_submit_dispatch / vk_submit_dispatch_indirect (vkDraw.cpp).
 #pragma once
 
 // True when the device has the texel buffer features the lanes need (UNIFORM_TEXEL_BUFFER on

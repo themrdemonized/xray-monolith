@@ -8,11 +8,14 @@
 //	  - The motion vectors are taken before the jitter is added to the vertex position, so they carry no jitter
 //	    and FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION stays off.
 //	  - No exposure, reactive or transparency resource is supplied; the provider's auto exposure is used.
+//	  - No colour-space flag is set at creation or dispatch. R4 (FSR3Wrapper.cpp) creates its context with auto
+//	    exposure only and dispatches with no flags, and R5 hands the provider the same render target in the same
+//	    encoding, so the upscaled image matches R4's in SDR and in HDR10.
 
 #include "stdafx.h"
 #include "vkUpscaler.h"
 #include "vkLog.h"
-#include "vkStreamline.h" // WsiVK.DeviceWaitIdle
+#include "vkStreamline.h" // vk_exe_directory
 
 #include "api/include/ffx_api.h"
 #include "api/include/vk/ffx_api_vk.h"
@@ -37,13 +40,12 @@ struct ContextKey
 {
 	VkExtent2D render = {};
 	VkExtent2D output = {};
-	bool hdr = false;
 	uint64_t provider = 0;
 
 	bool operator==(const ContextKey& o) const
 	{
 		return render.width == o.render.width && render.height == o.render.height && output.width == o.output.width &&
-		    output.height == o.output.height && hdr == o.hdr && provider == o.provider;
+		    output.height == o.output.height && provider == o.provider;
 	}
 };
 
@@ -83,8 +85,8 @@ void ffx_message(uint32_t type, const wchar_t* message)
 	if (message)
 		WideCharToMultiByte(CP_UTF8, 0, message, -1, text, int(sizeof(text)), nullptr, nullptr);
 	text[sizeof(text) - 1] = 0;
-	VkLog(ELogCategory::Pipeline, FFX_API_MESSAGE_TYPE_ERROR == type ? ELogSeverity::Error : ELogSeverity::Warning,
-	    EVkLogVisibility::MainAndDedicated, "FSR: runtime: %s", text);
+	RendererLog(ELogCategory::Pipeline, FFX_API_MESSAGE_TYPE_ERROR == type ? ELogSeverity::Error : ELogSeverity::Warning,
+	    ERendererLogVisibility::MainAndDedicated, "FSR: runtime: %s", text);
 }
 
 const char* return_code_name(ffxReturnCode_t rc)
@@ -109,7 +111,7 @@ void count_failed_frame()
 	if (++g.failed_frames < kMaxFailedFrames || g.disabled)
 		return;
 	g.disabled = true;
-	VkLog(ELogCategory::Pipeline, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+	RendererLog(ELogCategory::Pipeline, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 	    "FSR: disabled after %d consecutive failed frames", kMaxFailedFrames);
 }
 
@@ -118,32 +120,13 @@ void count_failed_frame()
 // ---------------------------------------------------------------------------
 
 //	Full path of the loader DLL. It lives beside the exe, not in the working directory or the default search
-//	order. Empty when the exe path cannot be resolved or has no directory part, because LOAD_WITH_ALTERED_SEARCH_PATH
-//	needs an absolute path. Wide characters, because the install directory can hold
-//	names the ANSI code page cannot spell.
+//	order. Empty when the exe directory cannot be resolved, because LOAD_WITH_ALTERED_SEARCH_PATH needs an
+//	absolute path.
 std::wstring loader_path()
 {
-	std::wstring path(MAX_PATH, L'\0');
-	for (;;)
-	{
-		const DWORD n = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
-		if (0 == n)
-			return std::wstring();
-		if (n < path.size())
-		{
-			path.resize(n);
-			break;
-		}
-		//	Truncated: the call fills the buffer and reports its size. Long paths run to 32767 characters.
-		if (path.size() >= 32768)
-			return std::wstring();
-		path.resize(path.size() * 2);
-	}
-	const size_t slash = path.find_last_of(L"\\/");
-	if (slash == std::wstring::npos)
-		return std::wstring();
-	path.resize(slash + 1);
-	path += L"amd_fidelityfx_loader_vk.dll";
+	std::wstring path = vk_exe_directory();
+	if (!path.empty())
+		path += L"amd_fidelityfx_loader_vk.dll";
 	return path;
 }
 
@@ -180,7 +163,7 @@ bool load_library()
 	{
 		//	Not every empty result comes from a failed call (a path with no directory part), so the code can be stale.
 		const DWORD err = GetLastError();
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: unavailable, cannot resolve the exe directory (error %lu)", err);
 		return false;
 	}
@@ -189,13 +172,13 @@ bool load_library()
 	{
 		//	Read before utf8_of runs: WideCharToMultiByte can overwrite the thread's last error.
 		const DWORD err = GetLastError();
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: unavailable, cannot load '%s' (error %lu)", utf8_of(path).c_str(), err);
 		return false;
 	}
 	if (!resolve_entry_points())
 	{
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: unavailable, '%s' lacks ffxCreateContext, ffxDestroyContext, ffxQuery or ffxDispatch",
 		    utf8_of(path).c_str());
 		FreeLibrary(g.dll);
@@ -232,7 +215,7 @@ bool query_providers(xr_vector<Provider>& out)
 	ffxReturnCode_t rc = g.query_fn(nullptr, &q.header);
 	if (FFX_API_RETURN_OK != rc || 0 == count)
 	{
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: unavailable, provider count query failed (%s, %llu providers)", return_code_name(rc),
 		    (unsigned long long)count);
 		return false;
@@ -245,7 +228,7 @@ bool query_providers(xr_vector<Provider>& out)
 	rc = g.query_fn(nullptr, &q.header);
 	if (FFX_API_RETURN_OK != rc)
 	{
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: unavailable, provider list query failed (%s)", return_code_name(rc));
 		return false;
 	}
@@ -304,16 +287,9 @@ void destroy_context()
 {
 	if (g.ctx)
 	{
-		//	Frames in flight reference the context's internal images and pipelines. The idle wait runs under
-		//	queue_guard because loader threads submit on the same queue; the upload drain stays outside it and
-		//	the flush inside it keeps the queue_guard, then upload batch guard order.
+		//	Frames in flight reference the context's internal images and pipelines.
 		if (HWVK.device)
-		{
-			(void)HWVK.DrainUploads();
-			VK_QueueGuard guard(HWVK.queue_guard);
-			HWVK.FlushUploadBatch();
-			WsiVK.DeviceWaitIdle(HWVK.device);
-		}
+			HWVK.WaitIdle("FSR context destroy");
 		g.destroy_fn(&g.ctx, nullptr);
 		g.ctx = nullptr;
 	}
@@ -364,11 +340,8 @@ ffxCreateContextDescUpscale describe_context(const ContextKey& key)
 {
 	ffxCreateContextDescUpscale cd{};
 	cd.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
-	//	The colour is display-encoded at this point, so the non-linear flags go on here and in the dispatch
-	//	(R4 sets only auto exposure). Unclamped FP16 colour adds the HDR flag.
-	cd.flags = FFX_UPSCALE_ENABLE_AUTO_EXPOSURE | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE;
-	if (key.hdr)
-		cd.flags |= FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE;
+	//	Auto exposure only, as R4 creates its context (see the header comment for the colour flags).
+	cd.flags = FFX_UPSCALE_ENABLE_AUTO_EXPOSURE;
 	cd.maxRenderSize = {key.render.width, key.render.height};
 	cd.maxUpscaleSize = {key.output.width, key.output.height};
 	cd.fpMessage = ffx_message;
@@ -389,7 +362,7 @@ bool create_context(const ContextKey& key)
 	}
 	if (FFX_API_RETURN_OK != legacy || !ctx)
 	{
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: context creation failed for render %ux%u output %ux%u (backend %s, deprecated backend %s)",
 		    key.render.width, key.render.height, key.output.width, key.output.height, return_code_name(modern),
 		    return_code_name(legacy));
@@ -400,9 +373,9 @@ bool create_context(const ContextKey& key)
 	g.key = key;
 	g.fresh = true;
 	const Provider& p = g.providers[g.chosen];
-	VkLog(ELogCategory::Device, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
-	    "FSR: context created, render %ux%u output %ux%u hdr %d, provider id=0x%llx '%s'", key.render.width,
-	    key.render.height, key.output.width, key.output.height, int(key.hdr), (unsigned long long)p.id, p.name.c_str());
+	RendererLog(ELogCategory::Device, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
+	    "FSR: context created, render %ux%u output %ux%u, provider id=0x%llx '%s'", key.render.width,
+	    key.render.height, key.output.width, key.output.height, (unsigned long long)p.id, p.name.c_str());
 	return true;
 }
 
@@ -457,7 +430,7 @@ bool accept_frame(const VK_UpscaleFrame& f)
 		if (!g.bad_input_logged)
 		{
 			g.bad_input_logged = true;
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			    "FSR: dispatch refused, bad input (cmd %p, render %ux%u, color %p/%d %ux%u, depth %p/%d %ux%u, "
 			    "motion %p/%d %ux%u, output %p/%d %ux%u)",
 			    (void*)f.cmd, f.render_size.width, f.render_size.height, (void*)f.color.image, int(f.color.format),
@@ -473,7 +446,7 @@ bool accept_frame(const VK_UpscaleFrame& f)
 		if (!g.bad_depth_logged)
 		{
 			g.bad_depth_logged = true;
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			    "FSR: dispatch refused, depth format %d is not floating point (need D32_SFLOAT[_S8_UINT] or D16_UNORM)",
 			    int(f.depth.format));
 		}
@@ -539,7 +512,7 @@ ffxDispatchDescUpscale describe_dispatch(const VK_UpscaleFrame& f)
 	d.cameraFar = f.far_z;
 	d.cameraFovAngleVertical = f.fov_y;
 	d.viewSpaceToMetersFactor = 1.f; //	X-Ray world units are metres
-	d.flags = FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
+	d.flags = 0; //	R4 sets no dispatch flags
 	return d;
 }
 
@@ -548,7 +521,6 @@ ContextKey key_for(const VK_UpscaleFrame& f)
 	ContextKey key;
 	key.render = f.render_size;
 	key.output = f.output.extent;
-	key.hdr = f.hdr;
 	key.provider = g.providers[g.chosen].id;
 	return key;
 }
@@ -559,7 +531,7 @@ bool record_dispatch(const VK_UpscaleFrame& f)
 	const ffxReturnCode_t rc = g.dispatch_fn(&g.ctx, &d.header);
 	if (FFX_API_RETURN_OK != rc)
 	{
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "FSR: dispatch failed (%s, %d/%d)", return_code_name(rc), g.failed_frames + 1, kMaxFailedFrames);
 		return false;
 	}
@@ -580,7 +552,7 @@ bool vk_fsr_available()
 		if (!g.unfit_depth_logged)
 		{
 			g.unfit_depth_logged = true;
-			VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			    "FSR: unavailable, depth format %d is not floating point", int(HWVK.depth_stencil_format));
 		}
 		return false;

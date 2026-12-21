@@ -11,6 +11,7 @@
 
 #include "stdafx.h"
 #include "vkStreamline.h"
+#include "vkFeatureBits.h"
 #include "vkUpscaler.h"
 #include "vkLog.h"
 #include "vkDebugGate.h"
@@ -212,24 +213,41 @@ void report_unavailable_once(FeatureState& feature, const char* reason)
 // Files
 // ---------------------------------------------------------------------------
 
-//	Directory of the exe with a trailing separator; empty when the path cannot be resolved. Wide characters
-//	throughout: an install path with non-ASCII characters has no faithful ANSI form.
-std::wstring exe_directory()
+} // namespace
+
+//	Declared in vkStreamline.h; the FSR adapter shares it. Wide characters throughout: an install path with
+//	non-ASCII characters has no faithful ANSI form.
+std::wstring vk_exe_directory()
 {
-	wchar_t exe[MAX_PATH] = {};
-	const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
-	if (0 == n || n >= MAX_PATH)
-		return std::wstring();
-	std::wstring path(exe, n);
+	std::wstring path(MAX_PATH, L'\0');
+	for (;;)
+	{
+		const DWORD n = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
+		if (0 == n)
+			return std::wstring();
+		if (n < path.size())
+		{
+			path.resize(n);
+			break;
+		}
+		//	Truncated: the call fills the buffer and reports its size. Long paths run to 32767 characters.
+		if (path.size() >= 32768)
+			return std::wstring();
+		path.resize(path.size() * 2);
+	}
 	const size_t slash = path.find_last_of(L"\\/");
-	path.resize(slash == std::wstring::npos ? 0 : slash + 1);
+	if (slash == std::wstring::npos)
+		return std::wstring();
+	path.resize(slash + 1);
 	return path;
 }
 
+namespace
+{
 //	Full path of a file beside the exe when it exists and is not a directory; empty otherwise.
 std::wstring existing_file_beside_exe(const wchar_t* name)
 {
-	std::wstring path = exe_directory();
+	std::wstring path = vk_exe_directory();
 	if (path.empty())
 		return path;
 	path += name;
@@ -247,7 +265,7 @@ std::wstring existing_file_beside_exe(const wchar_t* name)
 //	the loader's own entry points, so no Streamline proxy and no renderer state is involved.
 bool physical_device_from_vendor(u32 vendor_id)
 {
-	const HMODULE loader = LoadLibraryA("vulkan-1.dll"); //	never released, as vkHW.cpp does
+	const HMODULE loader = LoadLibraryA("vulkan-1.dll");  //	never released: the loader stays mapped for the process
 	if (!loader)
 		return false;
 	const auto get_instance_proc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(loader, "vkGetInstanceProcAddr"));
@@ -563,42 +581,6 @@ void collect_device_needs()
 	drop_extensions_replaced_by_core_features();
 }
 
-//	The feature structs keep their VkBool32 members in one run between these two.
-constexpr size_t kFirstFeature12 = offsetof(VkPhysicalDeviceVulkan12Features, samplerMirrorClampToEdge);
-constexpr size_t kLastFeature12 = offsetof(VkPhysicalDeviceVulkan12Features, subgroupBroadcastDynamicId);
-constexpr size_t kFirstFeature13 = offsetof(VkPhysicalDeviceVulkan13Features, robustImageAccess);
-constexpr size_t kLastFeature13 = offsetof(VkPhysicalDeviceVulkan13Features, maintenance4);
-
-//	Sets in `dst` every VkBool32 in `src` between the two member offsets (inclusive) that is true.
-template <class Features>
-void or_feature_bits(Features& dst, const Features& src, size_t first_offset, size_t last_offset)
-{
-	char* to = reinterpret_cast<char*>(&dst);
-	const char* from = reinterpret_cast<const char*>(&src);
-	for (size_t offset = first_offset; offset <= last_offset; offset += sizeof(VkBool32))
-		if (*reinterpret_cast<const VkBool32*>(from + offset))
-			*reinterpret_cast<VkBool32*>(to + offset) = VK_TRUE;
-}
-
-//	True when `named` sets at least one VkBool32 and `have` sets all of those. A name the SDK helper does not
-//	know sets none, so it counts as not enabled: nothing can confirm it.
-template <class Features>
-bool named_features_enabled(const Features& have, const Features& named, size_t first_offset, size_t last_offset)
-{
-	const char* held = reinterpret_cast<const char*>(&have);
-	const char* asked = reinterpret_cast<const char*>(&named);
-	bool any = false;
-	for (size_t offset = first_offset; offset <= last_offset; offset += sizeof(VkBool32))
-	{
-		if (!*reinterpret_cast<const VkBool32*>(asked + offset))
-			continue;
-		if (!*reinterpret_cast<const VkBool32*>(held + offset))
-			return false;
-		any = true;
-	}
-	return any;
-}
-
 xr_vector<const char*> c_strings(const xr_vector<xr_string>& names)
 {
 	xr_vector<const char*> out;
@@ -618,8 +600,8 @@ void vk_sl_wanted_features(VkPhysicalDeviceVulkan12Features& f12, VkPhysicalDevi
 	xr_vector<const char*> names13 = c_strings(g.wanted_features13);
 	const VkPhysicalDeviceVulkan12Features wanted12 = sl::getVkPhysicalDeviceVulkan12Features(uint32_t(names12.size()), names12.data());
 	const VkPhysicalDeviceVulkan13Features wanted13 = sl::getVkPhysicalDeviceVulkan13Features(uint32_t(names13.size()), names13.data());
-	or_feature_bits(f12, wanted12, kFirstFeature12, kLastFeature12);
-	or_feature_bits(f13, wanted13, kFirstFeature13, kLastFeature13);
+	vk_feature_bits::Merge(f12, wanted12);
+	vk_feature_bits::Merge(f13, wanted13);
 }
 
 void vk_sl_adapter_chosen(VkPhysicalDevice physical_device)
@@ -817,14 +799,15 @@ bool feature12_enabled(const VkPhysicalDeviceVulkan12Features* have, const char*
 {
 	if (!have)
 		return false;
-	return named_features_enabled(*have, sl::getVkPhysicalDeviceVulkan12Features(1, &name), kFirstFeature12, kLastFeature12);
+	//	A name the SDK helper does not know sets no flag, so it counts as not enabled: nothing can confirm it.
+	return vk_feature_bits::AllEnabled(*have, sl::getVkPhysicalDeviceVulkan12Features(1, &name));
 }
 
 bool feature13_enabled(const VkPhysicalDeviceVulkan13Features* have, const char* name)
 {
 	if (!have)
 		return false;
-	return named_features_enabled(*have, sl::getVkPhysicalDeviceVulkan13Features(1, &name), kFirstFeature13, kLastFeature13);
+	return vk_feature_bits::AllEnabled(*have, sl::getVkPhysicalDeviceVulkan13Features(1, &name));
 }
 
 //	A device extension counts as present when it was enabled or when the core feature that replaces it is on.
@@ -1088,12 +1071,12 @@ struct DlssImages
 
 //	Inputs are tagged for the render-size rectangle and the output for its whole extent, as R4 does.
 //
-//	All four images are valid only until slEvaluateFeature returns: the renderer rewrites or transitions them
-//	right after the dispatch, and DLSS reads them only inside the evaluate call. eOnlyValidNow would make
-//	Streamline copy the inputs into its own images from the second frame on (resourceTaggingForFrame.cpp,
-//	setTag: DLSS asks for each tag at evaluate time, so it counts as required then), and the depth copy loses
-//	the depth-only aspect range. eValidUntilPresent would keep Streamline holding the output past the
-//	transition that follows the dispatch.
+//	All four images are valid only until slEvaluateFeature returns: the renderer rewrites or transitions
+//	them right after the dispatch, and DLSS reads them only inside the evaluate call. eOnlyValidNow would
+//	make Streamline copy the inputs into its own images from the second frame on (DLSS asks for each tag at
+//	evaluate time, so it counts as required then), and the depth copy loses the depth-only aspect range.
+//	eValidUntilPresent would keep Streamline holding the output past the transition that follows the
+//	dispatch.
 bool tag_dlss_images(const VK_UpscaleFrame& f, DlssImages& images, const sl::FrameToken& frame)
 {
 	sl::Extent render_extent;

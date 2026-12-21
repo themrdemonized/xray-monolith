@@ -1,12 +1,12 @@
 // SSS24 / 3DSS scope inputs on R5: the `$user$scene_final`, `$user$upscaled_pos` and
 // `$user$upscaled_heat` targets the 3DSS reticle shaders sample (models_scope_reticle*.s:
-// s_prev_frame, s_position, s_heat), and the temporal upscaled_pos history pair. The
-// upscaled_pos/upscaled_heat pair is also what R4 binds as s_position/s_heat in the night
-// vision, heat vision and fake scope stages under o.ssfx_core.
+// s_prev_frame, s_position, s_heat), and the temporal upscaled_pos history pair. R4 binds the
+// upscaled_pos/upscaled_heat pair as s_position/s_heat in the night vision, heat vision and fake
+// scope stages under o.ssfx_core.
 //
-// Every function is a cheap no-op when the module is gated off (not ssfx_core, or neither the 3DSS
-// scope shaders nor the ssfx_upscale_pos shader pair are installed): nothing is created, no VRAM,
-// no per-frame work.
+// Every function is a cheap no-op when the module is gated off (no ssfx_core, or neither the 3DSS
+// scope shaders nor the ssfx_upscale_pos shader pair installed): nothing is created, no VRAM, no
+// per-frame work.
 #pragma once
 
 class CRT;

@@ -1,4 +1,5 @@
-// r5_hdr10_screenshot.h : pure-CPU HDR10 screenshot helpers (no Vulkan, no D3D, no WIC).
+// r5_hdr10_screenshot.h : pure-CPU screenshot helpers (no Vulkan, no D3D, no WIC): the HDR10 PNG writer, the PQ -> SDR
+// conversion and the 8-bit PNG writer that shares the HDR10 one's code.
 //
 // The HDR10 swapchain is VK_FORMAT_A2B10G10R10_UNORM_PACK32 carrying ST.2084 (PQ) codes in
 // Rec.2020 primaries. One pixel is a little-endian u32: R bits 0..9, G 10..19, B 20..29, A 30..31.
@@ -15,6 +16,11 @@
 // stored (uncompressed) blocks: ratio is not a goal, and it keeps the encoder free of a codec.
 // Returns false (out_png cleared) for a null pointer, a zero dimension or a size a PNG cannot hold.
 bool r5_hdr10_encode_png16(const u32* a2b10g10r10, u32 width, u32 height, xr_vector<u8>& out_png);
+
+// The same writer for SDR screenshots: `bgra` is width * height * 4 bytes, top row first, in the screenshot
+// readback's order (B,G,R,A per pixel). Output is an 8-bit RGB PNG (alpha dropped, no cICP chunk) with the
+// same stored-block IDAT. Same failure contract as r5_hdr10_encode_png16.
+bool r5_png_encode_bgra8(const u8* bgra, u32 width, u32 height, xr_vector<u8>& out_png);
 
 // PQ -> SDR for savegame thumbnails: width * height A2B10G10R10 pixels in, the same count of
 // 8-bit pixels out, as BGRA u32 values (0xAARRGGBB: blue in byte 0, red in byte 2, alpha 0xFF) -

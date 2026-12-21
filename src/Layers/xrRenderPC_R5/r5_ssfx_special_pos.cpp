@@ -1,9 +1,9 @@
 // SSS24 special position buffer on R5. Contract in r5_ssfx_special_pos.h.
 //
-// Counterpart of dev-mt's CRenderTarget::phase_ssfx_special_pos: one full-screen draw of the Lua
+// Counterpart of R4's CRenderTarget::phase_ssfx_special_pos: one full-screen draw of the Lua
 // shader `ssfx_special_pos` into `$user$ssfx_pos_special`. The shader goes through the same mesh
 // shader system every Lua `.s` here resolves through (CResourceManager::_lua_Create), and the draw
-// is the proven blender-route quad of r5_bus_passes.cpp: F_TL vertices over stub_screen_space,
+// is the blender-route quad of r5_bus_passes.cpp: F_TL vertices over stub_screen_space,
 // RCache.set_RT x4 + set_ZB(null), set_Element, set_Geometry, Render.
 //
 // Core SSFX modules do not depend on the shader bus: the scope close is r5_rt_ops.h's.
@@ -80,13 +80,13 @@ bool r5_ssfx_special_pos_create(u32 w, u32 h)
 	if (!FS.exist(fn, "$game_shaders$", "r3\\ssfx_special_pos", ".ps") ||
 	    !FS.exist(fn, "$game_shaders$", "r3\\ssfx_special_pos", ".s"))
 	{
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 		    "VK ssfx special pos: r3\\ssfx_special_pos.ps/.s not in this install, module off (s_pos_special keeps its stand-in)");
 		return false;
 	}
 	if (!DEV->_lua_HasShader("ssfx_special_pos"))
 	{
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx special pos: r3\\ssfx_special_pos.s present but 'ssfx_special_pos' is not in the shader script library (script failed to load), module off");
 		return false;
 	}
@@ -96,7 +96,7 @@ bool r5_ssfx_special_pos_create(u32 w, u32 h)
 	g_rt.create(r2_RT_ssfx_pos_special, w, h, D3DFMT_A16B16G16R16F, 1);
 	if (!g_rt._get() || !g_rt->pRT)
 	{
-		VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx special pos: could not create target '%s' (%ux%u A16B16G16R16F), module off", r2_RT_ssfx_pos_special, w, h);
 		r5_ssfx_special_pos_destroy();
 		return false;
@@ -107,7 +107,7 @@ bool r5_ssfx_special_pos_create(u32 w, u32 h)
 	g_shader.create("ssfx_special_pos");
 	if (!shader_usable())
 	{
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx special pos: 'ssfx_special_pos' shader resolved no usable element, module off");
 		r5_ssfx_special_pos_destroy();
 		return false;
@@ -115,7 +115,7 @@ bool r5_ssfx_special_pos_create(u32 w, u32 h)
 
 	g_primed = false;
 	g_draw_logged = false;
-	VkLog(ELogCategory::Resource, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+	RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 	    "VK ssfx special pos: ready, '%s' %ux%u A16B16G16R16F", r2_RT_ssfx_pos_special, w, h);
 	return true;
 }
@@ -141,7 +141,7 @@ void r5_ssfx_special_pos_prime()
 	// 1x1 stand-in gave, so a frame that samples before the first draw is unchanged
 	const float zero[4] = {0.f, 0.f, 0.f, 0.f};
 	if (!RenderTargetsVK.ClearColor(FrameLoopVK.current().cmd, (VkImageView)g_rt->pRT, zero))
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx special pos: '%s' could not be cleared, it holds undefined contents until its first draw",
 		    r2_RT_ssfx_pos_special);
 	g_primed = true;
@@ -160,7 +160,7 @@ void r5_ssfx_special_pos_draw()
 	for (u32 i = 0; i < 4; ++i)
 		saved_rt[i] = RCache.get_RT(i);
 	ID3DDepthStencilView* saved_zb = RCache.get_ZB();
-	const Fvector2 saved_vp_override = RCache.get_ViewportSizeOverride();
+	const CBackend::ViewportOverride saved_vp_override = RCache.get_ViewportOverride();
 	const bool saved_scissor_on = RCache.m_scissor_enabled;
 	Irect saved_scissor = RCache.m_scissor;
 
@@ -187,6 +187,9 @@ void r5_ssfx_special_pos_draw()
 	RCache.set_RT(nullptr, 2);
 	RCache.set_RT(nullptr, 3);
 	RCache.set_ZB(nullptr);
+	// opaque quad over the whole target (scissor and override cleared above), no discard, and the
+	// shader samples other targets only
+	r5_open_overwrite(g_rt, "ssfx special pos");
 
 	// state after set_Element: it seeds the cull/stencil/colour-write state from the shader
 	RCache.set_Element(g_shader->E[0]);
@@ -199,7 +202,7 @@ void r5_ssfx_special_pos_draw()
 	if (!g_draw_logged)
 	{
 		g_draw_logged = true;
-		VkLog(ELogCategory::Debug, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+		RendererLog(ELogCategory::Debug, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 		    "VK ssfx special pos: first draw into '%s' (%ux%u)", r2_RT_ssfx_pos_special, g_rt->dwWidth, g_rt->dwHeight);
 	}
 
@@ -209,8 +212,8 @@ void r5_ssfx_special_pos_draw()
 	for (u32 i = 0; i < 4; ++i)
 		RCache.set_RT(saved_rt[i], i);
 	RCache.set_ZB(saved_zb);
-	if (saved_vp_override.x > 0.f && saved_vp_override.y > 0.f)
-		RCache.set_ViewportSizeOverride(saved_vp_override.x, saved_vp_override.y);
+	if (saved_vp_override.active())
+		RCache.set_ViewportOverride(saved_vp_override);
 	if (saved_scissor_on)
 		RCache.set_Scissor(&saved_scissor, "ssfx special pos restore");
 }

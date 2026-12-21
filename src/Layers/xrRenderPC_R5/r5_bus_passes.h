@@ -1,7 +1,7 @@
 // Shader bus pixel passes on R5 (ShaderBus::register_pass with `ps`): full-screen passes a
 // script runs at one of five points of the frame into its own targets. Counterpart of
-// dev-mt's rendertarget_phase_bus.cpp (CBlender_bus_pass, bus_passes_update,
-// CRenderTarget::phase_bus), cut to what R5 can run today.
+// R4's rendertarget_phase_bus.cpp (CBlender_bus_pass, bus_passes_update,
+// CRenderTarget::phase_bus), restricted to what the Vulkan backend supports.
 //
 // Supported: pixel passes that write the owner's bus targets (up to 4 outputs, blend
 // none/add/alpha, rect, runs, pingpong, svp, pass_time), inputs by texture name,

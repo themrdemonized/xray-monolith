@@ -32,7 +32,6 @@ struct VK_UpscaleFrame
 	float far_z = 0.f;
 	float fov_y = 0.f; //	radians
 
-	bool hdr = false;   //	colour is unclamped FP16
 	bool reset = false; //	history cannot be reused: first frame, camera cut
 };
 

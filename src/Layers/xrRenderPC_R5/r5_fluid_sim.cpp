@@ -1,44 +1,37 @@
-// r5_fluid_sim.cpp : the fluid simulation, driven by the MOUNTED r3 fluid
-// shader corpus. Ported from xrRenderDX10/3DFluid's dx103DFluidManager (pass
-// order, per-pass constants, ping-pong), dx103DFluidGrid (the interior slice
-// vertex buffer), dx103DFluidObstacles (both obstacle tiers) and
-// dx103DFluidEmitters (density/velocity splat). r5_fluid.h owns the authored
-// storage this reads (R5FluidVolume/R5FluidSettings/R5FluidEmitter); this file
-// never mutates it.
+// r5_fluid_sim.cpp : the fluid simulation, driven by the MOUNTED r3 fluid shader corpus.
+// Ported from xrRenderDX10/3DFluid's dx103DFluidManager (pass order, per-pass constants,
+// ping-pong), dx103DFluidGrid (the interior slice vertex buffer), dx103DFluidObstacles
+// (both obstacle tiers) and dx103DFluidEmitters (density/velocity splat). r5_fluid.h owns
+// the authored storage this reads (R5FluidVolume/R5FluidSettings/R5FluidEmitter); this
+// file never mutates it.
 //
-// SHADER OWNERSHIP. Every formula lives in a mounted $game_shaders$ file, the
-// same logical VS/GS/PS names R4's fluid blenders request. This file owns only
-// resource creation, grid submission, render-target/scope selection, pipeline
-// state, constants and pass order - the identical split R4 has. No fluid
-// arithmetic is written in C++ here. Direct corpus loading fails closed on a
-// missing or unopenable source. The ResourceManager path falls back to
-// stub_default as R4 does, but this loader never uses it: a generic
-// replacement can mismatch these caller-owned layouts.
-
-// DEGRADE. The whole simulation is latched off, with one log line, when the
-// device cannot back a 3D colour attachment in a required format or when a
-// required mounted unit is missing/unopenable. Each obstacle tier latches
-// independently: an install without the dynamic-obstacle trio loses dynamic
-// obstacles only, and direct fluid corpus loads never substitute a generic
-// shader with an incompatible interface.
-// GEOMETRY AND THE DOMAIN BOUNDARY. Submission is R4's DrawSlices and nothing
-// else: one triangle-list quad per interior slice z in [1, DIM-2], each quad
-// spanning cells x,y in [1, DIM-1], with the integer slice index carried in
-// TEXCOORD0.z for the mounted GS to route through
-// SV_RenderTargetArrayIndex. R4 therefore never writes the boundary shell of
-// any volume; those voxels keep their creation-time zero and act as the
-// domain's fixed boundary condition. Drawing the full grid would destroy that
-// condition, so the vertex count is load-bearing, not an optimisation.
+// SHADER OWNERSHIP. Every formula lives in a mounted $game_shaders$ file, the same logical
+// VS/GS/PS names R4's fluid blenders request. This file owns only resource creation, grid
+// submission, render-target/scope selection, pipeline state, constants and pass order, the
+// split R4 has. No fluid arithmetic is written in C++ here. Direct corpus loading fails
+// closed on a missing or unopenable source: the ResourceManager path's stub_default
+// fallback is never used because a generic replacement can mismatch these caller-owned
+// layouts.
 //
-// RESOURCES. R4 splits storage two ways and this matches it: one
-// manager-global scratch set shared by every volume (velocity1, color_out,
-// obstacles, obstvelocity, tempscalar, tempvector), plus three persistent
-// per-volume volumes (velocity0, pressure, color). Each is a Create3D volume -
-// one image reachable both as a layered colour attachment and as a Texture3D -
-// and each starts zero-cleared, which is what the untouched boundary shell
-// reads. After ProjectVelocity the volume's colour and the global colour_out
-// trade places, R4's DetachAndSwapFluidData.
+// DEGRADE. The whole simulation latches off, with one log line, when the device cannot back
+// a 3D colour attachment in a required format or a required mounted unit is missing or
+// unopenable. Each obstacle tier latches independently: an install without the
+// dynamic-obstacle trio loses dynamic obstacles only.
 //
+// GEOMETRY AND THE DOMAIN BOUNDARY. Submission is R4's DrawSlices: one triangle-list quad
+// per interior slice z in [1, DIM-2], each spanning cells x,y in [1, DIM-1], with the
+// integer slice index in TEXCOORD0.z for the mounted GS to route through
+// SV_RenderTargetArrayIndex. The boundary shell of every volume is therefore never written;
+// those voxels keep their creation-time zero and act as the domain's fixed boundary
+// condition. Drawing the full grid would destroy that condition, so the vertex count is
+// load-bearing.
+//
+// RESOURCES. As in R4: one manager-global scratch set shared by every volume (velocity1,
+// color_out, obstacles, obstvelocity, tempscalar, tempvector), plus three persistent
+// per-volume volumes (velocity0, pressure, color). Each is a Create3D volume, one image
+// reachable both as a layered colour attachment and as a Texture3D, zero-cleared at
+// creation (which is what the untouched boundary shell reads). After ProjectVelocity the
+// volume's colour and the global colour_out trade places (R4's DetachAndSwapFluidData).
 
 #include "stdafx.h"
 #include "r5.h" // RImplementation.o.volumetricfog, RenderDebug::Enabled()
@@ -72,8 +65,7 @@
 namespace
 {
 	// DEFAULT-tier grid resolution, matching FluidManager.Initialize(70,70,70).
-	// The (100,100,100) alternative tier is not ported: nothing here derives
-	// DIM from level data, so raising it is a source change.
+	// DIM is not derived from level data.
 	const u32 R5_FLUID_DIM = 70;
 	const float R5_FLUID_DIMF = 70.f;
 
@@ -82,8 +74,7 @@ namespace
 	const u32 R5_FLUID_SLICE_VERTS = 6 * (R5_FLUID_DIM - 2);
 	const u32 R5_FLUID_SLICE_PRIMS = R5_FLUID_SLICE_VERTS / 3;
 
-	// The only timestep dx10 ever passes Update(); the 1/30 alternative next
-	// to it is commented out there.
+	// The timestep dx10 passes Update().
 	const float R5_FLUID_TIMESTEP = 2.f;
 
 	// ---------------------------------------------------------------------
@@ -249,7 +240,7 @@ namespace
 		p.state = vkState::Create(code);
 		if (!p.state)
 		{
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: %s state creation failed", ps_name);
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: %s state creation failed", ps_name);
 			return FALSE;
 		}
 		p.tex[0] = xr_new<STextureList>();
@@ -476,13 +467,13 @@ namespace
 		if (FAILED(dx10BufferUtils::CreateVertexBuffer(&s_slices_vb, verts.data(),
 		                                              u32(verts.size() * sizeof(FluidSimVert)))))
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: slices VB creation failed");
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: slices VB creation failed");
 			return FALSE;
 		}
 		s_slices_geom.create(layout, s_slices_vb, nullptr);
 		if (!s_slices_geom)
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: slices geometry creation failed");
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: slices geometry creation failed");
 			return FALSE;
 		}
 		return TRUE;
@@ -507,13 +498,13 @@ namespace
 
 		if (!ShaderCompilerVK.IsLoaded() && !ShaderCompilerVK.Initialize())
 		{
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: shader compiler unavailable, simulation disabled");
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: shader compiler unavailable, simulation disabled");
 			return;
 		}
 
 		if (!fluid_load_vs(s_vs_grid, "fluid_grid") || !fluid_load_gs(s_gs_array, "fluid_array"))
 		{
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: base grid vertex/geometry shaders unavailable, simulation disabled");
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: base grid vertex/geometry shaders unavailable, simulation disabled");
 			return;
 		}
 
@@ -532,7 +523,7 @@ namespace
 			fluid_load_pass(p_gaussian, "fluid_gaussian", s_vs_grid, s_gs_array, FB_Gaussian);
 		if (!s_base_ready)
 		{
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: one or more mounted simulation passes unavailable, simulation disabled");
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: one or more mounted simulation passes unavailable, simulation disabled");
 			return;
 		}
 
@@ -540,7 +531,7 @@ namespace
 			s_static_obstacles_ready =
 				fluid_load_pass(p_obst_static, "fluid_obst_static_oobb", s_vs_grid_oobb, s_gs_array_oobb, FB_Off);
 		if (!s_static_obstacles_ready)
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: static-obstacle shaders unavailable, that tier is off (simulation continues)");
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: static-obstacle shaders unavailable, that tier is off (simulation continues)");
 
 		//	R4's names, requested as-is. An install that spells them
 		//	differently loses this tier rather than getting a guessed
@@ -549,7 +540,7 @@ namespace
 			s_dynamic_obstacles_ready =
 				fluid_load_pass(p_obst_dynamic, "fluid_obst_dynamic_oobb", s_vs_grid_dyn, s_gs_array_dyn, FB_Off);
 		if (!s_dynamic_obstacles_ready)
-			VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: dynamic-obstacle shaders unavailable, that tier is off (simulation continues)");
+			RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: dynamic-obstacle shaders unavailable, that tier is off (simulation continues)");
 	}
 
 	// A 3D image that is also a colour attachment is legal but uncommon, and
@@ -577,7 +568,7 @@ namespace
 		{
 			if (!RenderTargetsVK.Supports3D(p.fmt, R5_FLUID_DIM, R5_FLUID_DIM, R5_FLUID_DIM, p.blend))
 			{
-				VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: no %ux%ux%u 3D colour attachment%s in %s, simulation disabled", R5_FLUID_DIM, R5_FLUID_DIM, R5_FLUID_DIM, p.blend ? " with blending" : "", p.name);
+				RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: no %ux%ux%u 3D colour attachment%s in %s, simulation disabled", R5_FLUID_DIM, R5_FLUID_DIM, R5_FLUID_DIM, p.blend ? " with blending" : "", p.name);
 				return FALSE;
 			}
 		}
@@ -615,7 +606,7 @@ namespace
 		ok &= fluid_volume_create(s_g.tempvector, "$user$Texture_tempvector", VK_FORMAT_R16G16B16A16_SFLOAT);
 		if (!ok)
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: shared simulation volumes could not be created, simulation disabled");
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: shared simulation volumes could not be created, simulation disabled");
 			return FALSE;
 		}
 
@@ -640,7 +631,7 @@ namespace
 		ok &= fluid_volume_create(sim.color, nm, VK_FORMAT_R16_SFLOAT);
 		if (!ok)
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK fluid: volume %u - one or more 3D volumes failed, skipping", index);
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK fluid: volume %u - one or more 3D volumes failed, skipping", index);
 			fluid_volume_destroy(sim.velocity0);
 			fluid_volume_destroy(sim.pressure);
 			fluid_volume_destroy(sim.color);
@@ -817,15 +808,11 @@ void r5_fluid_sim_shutdown()
 	s_slices_geom.destroy();
 	_RELEASE(s_slices_vb);
 
-	// Per-volume sims first: reuses r5_fluid_sim_unload()'s own
-	// fluid_volume_destroy calls so a device shutdown mid-level does not
-	// leak s_sim's 3D volumes and a fresh device always starts with an
-	// empty s_sim, with no double-destroy versus a prior level unload.
-	//	r5_fluid_sim_shutdown() runs from CRenderTarget::Destroy() on
-	//	both a bare device reset (vid_restart) and a full level/device
-	//	teardown, and Destroy() itself cannot tell the two apart - "reset"
-	//	is the only caller-local tag available here, distinct from the
-	//	"level unload" r5_fluid_unload() passes below.
+	// Per-volume sims go first through r5_fluid_sim_unload's own fluid_volume_destroy calls,
+	// so a device shutdown mid-level leaks none of s_sim's 3D volumes, a fresh device starts
+	// with an empty s_sim, and nothing is destroyed twice after a level unload. This runs from
+	// CRenderTarget::Destroy() on both a vid_restart and a full teardown and cannot tell them
+	// apart, hence the "reset" tag.
 	r5_fluid_sim_unload("reset");
 
 	fluid_volume_destroy(s_g.velocity1);
@@ -845,16 +832,14 @@ void r5_fluid_sim_shutdown()
 
 void r5_fluid_sim_unload(LPCSTR caller)
 {
-	// Level-scope only: the per-volume 3D volumes go, the manager-global set
-	// and every mounted unit stay, exactly as R4's manager outlives one
-	// level's fluid data. r5_fluid_load() rebuilds the vector next level.
+	// Level scope only: the per-volume 3D volumes go; the manager-global set and every mounted
+	// unit stay, as R4's manager outlives one level's fluid data. r5_fluid_load() rebuilds
+	// s_sim for the next level.
 	//
-	// This also runs on a bare device reset (r5_fluid_sim_shutdown() calls
-	// it unconditionally from CRenderTarget::Destroy), where R4 keeps each
-	// volume's simulation state alive - only FluidManager's screen-space ray
-	// targets get resized. The count is captured before any destroy/clear
-	// touches s_sim so the record's "before" value is real, not inferred
-	// from a container that has already been emptied.
+	// This also runs on a vid_restart (r5_fluid_sim_shutdown() calls it unconditionally from
+	// CRenderTarget::Destroy). R4 keeps each volume's simulation state across a reset, but
+	// here the volumes are rebuilt on first use. The count is taken before s_sim is cleared
+	// so the logged "before" value is real.
 	const size_t sim_count_before = s_sim.size();
 	for (FluidSim& sim : s_sim)
 	{
@@ -864,13 +849,11 @@ void r5_fluid_sim_unload(LPCSTR caller)
 	}
 	s_sim.clear();
 
-	// Not throttled: this is a reset/unload boundary, not a per-frame one.
-	// Routing must re-check the sink on every call - RenderDebug::Enabled() and the
-	// dedicated sink's open state can each change independently between
-	// calls - so neither is safe to cache.
+	// Not throttled: a reset/unload boundary is not per-frame. RenderDebug::Enabled() and
+	// the dedicated sink's open state change independently, so neither is cached.
 	if (RenderDebug::Enabled() && VkLogSinkEnabled())
 	{
-		VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+		RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 			"VK fluid: sim unload (%s) - %u volume(s) before, %u after", caller, u32(sim_count_before), u32(s_sim.size()));
 	}
 }
@@ -1240,14 +1223,13 @@ void r5_fluid_update(const R5FluidVolume& volume, u32 index)
 	{
 		const u64 t1 = CPU::QPC();
 		const double ms = double(t1 - t0) * 1000.0 / double(CPU::qpc_freq);
-		// This function is only reached for a volume that passed
-		// r5_fluid_visible() this frame, so this line's per-frame presence is
-		// the per-volume view of that gate; the aggregate visible/culled
-		// count is r5_fluid.cpp's once-per-frame summary.
-		VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "VK fluid: volume %u sim-step %.3f ms (%u emitters, visible)", index, ms, u32(volume.emitters.size()));
-		// N>0 exactly when a physics-collidable actor's fluid-colliding
-		// geometry intersects this visible volume's world AABB this frame.
-		VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "VK fluid: volume %u - %u dynamic obstacles", index, n_dynamic_obstacles);
+		// Reached only for a volume that passed r5_fluid_visible() this frame, so this line is
+		// the per-volume view of that gate; the aggregate visible/culled count is
+		// r5_fluid.cpp's once-per-frame summary.
+		RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "VK fluid: volume %u sim-step %.3f ms (%u emitters, visible)", index, ms, u32(volume.emitters.size()));
+		// N > 0 exactly when a physics-collidable actor's fluid-colliding geometry intersects
+		// this visible volume's world AABB this frame.
+		RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "VK fluid: volume %u - %u dynamic obstacles", index, n_dynamic_obstacles);
 	}
 }
 

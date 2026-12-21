@@ -1,6 +1,6 @@
 // Shader bus readbacks on R5. Contract in r5_bus_readback.h.
 //
-// Mirrors dxRenderDeviceRender_bus.cpp (dev-mt) bus_readback_*: the ring, its slots, the capture order
+// Mirrors dxRenderDeviceRender_bus.cpp (R4) bus_readback_*: the ring, its slots, the capture order
 // and the decode and reduce rules are the same; the staging resource and the map are a VMA host buffer
 // and a timeline value.
 //
@@ -17,6 +17,7 @@
 #include "r5_rt_ops.h"
 #include "../xrRender/SH_RT.h"
 #include "../xrRender/dxRenderDeviceRender.h" // DEV
+#include "../xrRenderVK/vkBarrier.h"
 #include "../xrRenderVK/vkHW.h"               // HWVK, FrameLoopVK, VMA
 #include "../xrRenderVK/vkRenderTarget.h"     // RenderTargetsVK, RenderScopeVK
 #include "../xrRenderVK/vkLog.h"
@@ -224,20 +225,9 @@ bool ensure_buffer(readback_slot& s, const readback_ring& ring, VkDeviceSize byt
 // The host read of the copy waits for it: the copy's transfer write against the host.
 void barrier_transfer_to_host(VkCommandBuffer cmd, VkBuffer buffer)
 {
-	VkBufferMemoryBarrier2 b{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
-	b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-	b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-	b.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
-	b.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.buffer = buffer;
-	b.offset = 0;
-	b.size = VK_WHOLE_SIZE;
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.bufferMemoryBarrierCount = 1;
-	di.pBufferMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
+	vk_barrier::Record(cmd, vk_barrier::WholeBuffer(buffer, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+	                                                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
+	                                                VK_ACCESS_2_HOST_READ_BIT));
 }
 
 // marks the slot recorded for this frame, level and request
@@ -348,21 +338,12 @@ void copy_backbuffer(ShaderBus::lane* l, VkImage image)
 		return;
 
 	VkCommandBuffer cmd = FrameLoopVK.current().cmd;
-	VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-	b.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-	b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-	b.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-	b.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
-	b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.image = image;
-	b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.imageMemoryBarrierCount = 1;
-	di.pImageMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
+	const VkImageSubresourceRange color = vk_barrier::ColorRange(0, 1);
+	vk_barrier::Record(cmd, vk_barrier::Image(image, color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+	                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+	                                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+	                                          VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+	                                          VK_ACCESS_2_TRANSFER_READ_BIT));
 
 	VkBufferImageCopy region{};
 	region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -372,13 +353,12 @@ void copy_backbuffer(ShaderBus::lane* l, VkImage image)
 
 	// back where every later stage of End() (the grade, then the present barrier) expects it; the copy
 	// only read the image
-	b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-	b.srcAccessMask = 0;
-	b.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-	b.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
-	b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	b.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	vkCmdPipelineBarrier2(cmd, &di);
+	vk_barrier::Record(cmd, vk_barrier::Image(image, color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+	                                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+	                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+	                                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+	                                          VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+	                                              VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT));
 
 	barrier_transfer_to_host(cmd, slot->buffer);
 	sent(*slot, r);
@@ -575,9 +555,8 @@ void r5_bus_readback_capture(u32 source, CRT* rt)
 	const xr_vector<ShaderBus::lane*>& lanes = ShaderBus::readbacks();
 	if (lanes.empty())
 		return;
-	// Same latch BeginFrame used to pick the frame's target (suppress_present in
-	// r5_device_render.cpp): a suppressed frame's colour image is the scope view, and its
-	// layout is not the presented swapchain's.
+	// The same latch CRenderDeviceRenderR5::Begin uses for suppress_present: a suppressed frame's colour
+	// image is the scope view, and its layout is not the presented swapchain's.
 	if (FrameLoopVK.m_offscreen_active || Device.m_SecondViewport.IsSVPFrame() || Device.m_SecondViewport.isCamReady)
 		return;
 

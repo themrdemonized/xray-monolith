@@ -27,7 +27,7 @@ bool g_bound = false;  // bind() opened the private pass, finish() owes the rest
 CRenderTarget::Ui3dBindings g_prev_bindings = {};
 Fmatrix g_saved_project;
 Fmatrix g_saved_full;
-Fvector2 g_saved_vp_override = {0.f, 0.f};
+CBackend::ViewportOverride g_saved_vp_override;
 bool g_saved_scissor_on = false;
 Irect g_saved_scissor = {};
 
@@ -221,7 +221,7 @@ bool r5_ui3d_atlas_bind()
 
 	g_saved_project = Device.mProject3DIcons;
 	g_saved_full = Device.mFullTransform3DIcons;
-	g_saved_vp_override = RCache.get_ViewportSizeOverride();
+	g_saved_vp_override = RCache.get_ViewportOverride();
 	g_saved_scissor_on = RCache.m_scissor_enabled;
 	g_saved_scissor = RCache.m_scissor;
 	if (g_saved_scissor_on)
@@ -234,6 +234,8 @@ bool r5_ui3d_atlas_bind()
 	Device.mProject3DIcons.build_projection_ortho(UI_3D_ICON_ORTHO_HEIGHT * float(w) / float(h),
 	    UI_3D_ICON_ORTHO_HEIGHT, UI_3D_ICON_NEAR_PLANE, UI_3D_ICON_FAR_PLANE);
 	Device.mFullTransform3DIcons.mul(Device.mProject3DIcons, Device.mView);
+	// size-only: a tile origin or clip left armed by the caller would offset the atlas draws
+	RCache.reset_ViewportRectOverride();
 	RCache.set_ViewportSizeOverride(float(w), float(h));
 
 	stage_target(g_raw->pRT, g_depth->pZRT);
@@ -254,10 +256,8 @@ void r5_ui3d_atlas_finish()
 
 		Device.mProject3DIcons = g_saved_project;
 		Device.mFullTransform3DIcons = g_saved_full;
-		if (g_saved_vp_override.x > 0.f && g_saved_vp_override.y > 0.f)
-			RCache.set_ViewportSizeOverride(g_saved_vp_override.x, g_saved_vp_override.y);
-		else
-			RCache.reset_ViewportSizeOverride();
+		// the atlas armed its own size-only override, so a saved inactive value must clear it
+		RCache.set_ViewportOverride(g_saved_vp_override);
 		if (g_saved_scissor_on)
 			RCache.set_Scissor(&g_saved_scissor, "ui3d atlas restore");
 

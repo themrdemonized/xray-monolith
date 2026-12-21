@@ -1,6 +1,6 @@
 // Shader bus buffer lanes on R5. Contract in r5_bus_buffers.h.
 //
-// Mirrors dxRenderDeviceRender_bus.cpp (dev-mt) bus_buffers_update / bus_buffer_uav / bus_buffer_args,
+// Mirrors dxRenderDeviceRender_bus.cpp (R4) bus_buffers_update / bus_buffer_uav / bus_buffer_args,
 // adapted to Vulkan:
 //  - a lane's GPU copy is a VMA VkBuffer with texel views instead of a D3D buffer with an SRV and UAVs;
 //  - there is no ClearUnorderedAccessView, a new buffer is zeroed with vkCmdFillBuffer, and the CPU rows
@@ -15,6 +15,7 @@
 #include "r5_rt_ops.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/dxRenderDeviceRender.h" // DEV
+#include "../xrRenderVK/vkBarrier.h"
 #include "../xrRenderVK/vkHW.h"               // HWVK, FrameLoopVK, VMA
 #include "../xrRenderVK/vkDraw.h"             // VK_TexelBufferBinding, vk_set_texel_buffer_resolver
 #include "../xrRenderVK/vkConstantTable.h"    // R5_VK_ELEM_*
@@ -91,20 +92,7 @@ VkPipelineStageFlags2 consumer_stages()
 void buffer_barrier(VkCommandBuffer cmd, VkBuffer buffer, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
                     VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access)
 {
-	VkBufferMemoryBarrier2 b{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
-	b.srcStageMask = src_stage;
-	b.srcAccessMask = src_access;
-	b.dstStageMask = dst_stage;
-	b.dstAccessMask = dst_access;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.buffer = buffer;
-	b.offset = 0;
-	b.size = VK_WHOLE_SIZE;
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.bufferMemoryBarrierCount = 1;
-	di.pBufferMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
+	vk_barrier::Record(cmd, vk_barrier::WholeBuffer(buffer, src_stage, src_access, dst_stage, dst_access));
 }
 
 // Every earlier reader and writer of the buffer against a transfer write into it: the draws and

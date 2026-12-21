@@ -1,6 +1,6 @@
 // SSFX terrain height map on R5. Contract in r5_ssfx_terrain.h.
 //
-// Port of dev-mt's CBlender_ssfx_terrain element 0 and CRenderTarget::phase_ssfx_build_terrain:
+// Port of R4's CBlender_ssfx_terrain element 0 and CRenderTarget::phase_ssfx_build_terrain:
 // one fullscreen draw of `ssfx_terrain_build` into `$user$ssfx_terrain_h` (2048x2048 A8R8G8B8,
 // full mip chain) over the four terrain detail textures and their `_height` companions, then
 // GenerateMips. The pass runs on the blender route proven in r5_bus_passes.cpp: an IBlender
@@ -138,7 +138,7 @@ void ensure_shader()
 	{
 		g_shader.destroy();
 		g_failed = true;
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: ssfx_terrain_build could not be created, terrain heights stay flat");
 		return;
 	}
@@ -158,14 +158,14 @@ void ensure_shader()
 			if (in.exists)
 				++with_file;
 			else
-				VkLog(ELogCategory::Resource, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+				RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 				    "VK ssfx terrain: input '%s' has no .dds, ignored", t->cName.c_str());
 			g_inputs.push_back(in);
 		}
 
 	g_dirty = true;
 	g_wait = 0;
-	VkLog(ELogCategory::Resource, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+	RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 	    "VK ssfx terrain: %u inputs, %u with files, build pending", u32(g_inputs.size()), with_file);
 }
 
@@ -245,7 +245,7 @@ bool build_map()
 	ID3DDepthStencilView* saved_zb = RCache.get_ZB();
 	const bool saved_scissor_on = RCache.m_scissor_enabled;
 	Irect saved_scissor = RCache.m_scissor;
-	const Fvector2 saved_vp_override = RCache.get_ViewportSizeOverride();
+	const CBackend::ViewportOverride saved_vp_override = RCache.get_ViewportOverride();
 
 	if (saved_scissor_on)
 		RCache.set_Scissor(nullptr, "ssfx terrain");
@@ -282,8 +282,8 @@ bool build_map()
 	for (u32 i = 0; i < 4; ++i)
 		RCache.set_RT(saved_rt[i], i);
 	RCache.set_ZB(saved_zb);
-	if (saved_vp_override.x > 0.f && saved_vp_override.y > 0.f)
-		RCache.set_ViewportSizeOverride(saved_vp_override.x, saved_vp_override.y);
+	if (saved_vp_override.active())
+		RCache.set_ViewportOverride(saved_vp_override);
 	if (saved_scissor_on)
 		RCache.set_Scissor(&saved_scissor, "ssfx terrain restore");
 	return true;
@@ -301,7 +301,7 @@ bool r5_ssfx_terrain_create()
 	if (!g_rt || !g_rt->pRT)
 	{
 		g_rt.destroy();
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: %s could not be created, terrain heights stay flat", r2_RT_ssfx_terrain_h);
 		return false;
 	}
@@ -310,7 +310,7 @@ bool r5_ssfx_terrain_create()
 		// the format cannot carry or blit a chain: sample mip 0 only
 		g_rt.destroy();
 		g_rt.create(r2_RT_ssfx_terrain_h, kMapSize, kMapSize, D3DFMT_A8R8G8B8, 1, false, false);
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: no mip chain for %s, SampleGrad reads mip 0 only", r2_RT_ssfx_terrain_h);
 		if (!g_rt || !g_rt->pRT)
 		{
@@ -343,7 +343,7 @@ void r5_ssfx_terrain_prime()
 	const BOOL ok = RenderTargetsVK.ClearColor(FrameLoopVK.current().cmd, (VkImageView)g_rt->pRT, rgba);
 	RCache.invalidate_RT();
 	if (!ok)
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: %s could not be cleared, it holds undefined contents until the first build",
 		    r2_RT_ssfx_terrain_h);
 	g_primed = true;
@@ -358,7 +358,7 @@ void r5_ssfx_terrain_level_loaded()
 	if (!names_known())
 	{
 		release_level_shader();
-		VkLog(ELogCategory::Resource, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: no terrain blender compiled for this level, nothing to build");
 		return;
 	}
@@ -393,7 +393,7 @@ void r5_ssfx_terrain_update()
 		if (g_builds >= kMaxBuilds)
 		{
 			g_watch = false;
-			VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			    "VK ssfx terrain: %u builds this level, no longer rebuilding when inputs change", g_builds);
 			return;
 		}
@@ -406,13 +406,13 @@ void r5_ssfx_terrain_update()
 	{
 		if (g_wait < kRetryCap)
 			return;
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: inputs not resident after %u frames, building with what is loaded", g_wait);
 		for (const terrain_input& in : g_inputs)
 		{
 			const CTexture* t = in.tex._get();
 			if (in.exists && t && (!t->flags.bLoaded || !t->surface_get_raw()))
-				VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+				RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 				    "VK ssfx terrain:   '%s' not loaded", log_name(in));
 		}
 	}
@@ -420,7 +420,7 @@ void r5_ssfx_terrain_update()
 	if (!build_map())
 	{
 		g_failed = true;
-		VkLog(ELogCategory::Resource, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: the build pass cannot run, terrain heights stay flat");
 		return;
 	}
@@ -432,10 +432,10 @@ void r5_ssfx_terrain_update()
 		in.built_token = t ? t->vk_view_token() : 0;
 	}
 	if (0 == g_builds)
-		VkLog(ELogCategory::Resource, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: built after %u frames", g_wait);
 	else
-		VkLog(ELogCategory::Resource, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 		    "VK ssfx terrain: rebuilt after %u frames (inputs changed, build %u)", g_wait, g_builds + 1);
 	++g_builds;
 	g_dirty = false;

@@ -1,7 +1,7 @@
 // Shader bus readbacks on R5 (ShaderBus::set_readback / set_readback_rows): an async, timeline fenced
 // ring of host copies of a block of a render target, the back buffer or rows of a buffer lane.
 // Counterpart of dxRenderDeviceRender_bus.cpp's bus_readback_capture / bus_readback_poll /
-// bus_readback_release on dev-mt, with the staging textures and DO_NOT_WAIT maps replaced by:
+// bus_readback_release in R4, with the staging textures and DO_NOT_WAIT maps replaced by:
 //   - per lane a ring of ShaderBus::readback_ring persistently mapped host visible VkBuffers (VMA);
 //   - copies recorded on the frame's command buffer (vkCmdCopyImageToBuffer, or vkCmdCopyBuffer for
 //     buffer rows) and stamped, once the frame has been submitted, with the frame timeline value and
@@ -16,10 +16,10 @@
 //   target      the script target's current image, history the previous frame's copy, and
 //   buffer      rows of a buffer lane, all three with the back buffer at the end of the frame
 // A block is centred on the texel under (x, y), clamped inside the image, and decoded to Fvector4
-// (R, G, B, A in this order): R8G8B8A8, B8G8R8A8 (the swapchain, swizzled), A2B10G10R10, R16F, RG16F,
-// RGBA16F, R32F, RGBA32F and B10G11R11 (the bus's r11g11b10f). reduce none keeps every texel, mean, min
-// and max fold the block per channel (refused for the raw bits of a uint buffer lane). A format or a
-// multisampled source the decode does not cover lands as 'refused'. Capture is off on SVP frames.
+// (R, G, B, A): R8G8B8A8, B8G8R8A8 (the swapchain, swizzled), A2B10G10R10, R16F, RG16F, RGBA16F, R32F,
+// RGBA32F and B10G11R11 (the bus's r11g11b10f). reduce none keeps every texel; mean, min and max fold the
+// block per channel (refused for the raw bits of a uint buffer lane). A format or multisampled source the
+// decode does not cover lands as 'refused'. Capture is off on SVP frames.
 //
 // Everything runs on the render thread. Nothing here is thread safe.
 #pragma once

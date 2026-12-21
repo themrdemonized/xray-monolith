@@ -1,6 +1,6 @@
 // Shader bus texture lanes on R5. Contract in r5_bus_textures.h.
 //
-// Mirrors dxRenderDeviceRender.cpp's bus_textures_update (dev-mt), adapted to
+// Mirrors dxRenderDeviceRender.cpp's bus_textures_update (R4), adapted to
 // R5's texture ownership: a CTexture surface is a refcounted VkImage for file
 // textures (TexturesVK) and a borrowed, unrefcounted handle for render targets
 // (RenderTargetsVK; AddRef/Release on it are no-ops). surface_set() takes the
