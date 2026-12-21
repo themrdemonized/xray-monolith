@@ -478,7 +478,7 @@ void CWeaponMagazinedWGrenade::PerformSwitchSG()
 	m_magazine.swap(m_magazine2);
 	iAmmoElapsed = (int)m_magazine.size();
 	// both counts must follow the swapped magazines so the inactive ammo query stays correct
-	iAmmoElapsed2 = u8(m_magazine2.size());
+	iAmmoElapsed2 = u16(m_magazine2.size());
 	m_set_next_ammoType_on_reload = undefined_ammo_type;
 }
 
@@ -1160,7 +1160,7 @@ void CWeaponMagazinedWGrenade::RestoreShotgunAmmo(const xr_vector<u8>& types)
 	if (m_bShotgunMode)
 		iAmmoElapsed = int(magazine.size());
 	else
-		iAmmoElapsed2 = u8(magazine.size());
+		iAmmoElapsed2 = u16(magazine.size());
 	m_BriefInfo_CalcFrame = 0;
 }
 

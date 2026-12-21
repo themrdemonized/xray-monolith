@@ -244,7 +244,7 @@ public:
 	bool m_bGrenadeMode;
 
 	CCartridge m_DefaultCartridge2;
-	u8 iAmmoElapsed2 = 0;
+	u16 iAmmoElapsed2 = 0;
 
 	virtual void UpdateGrenadeVisibility(bool visibility);
 

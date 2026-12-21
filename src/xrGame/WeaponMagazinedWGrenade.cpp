@@ -265,7 +265,7 @@ void CWeaponMagazinedWGrenade::SetAmmoElapsed2(int ammo_count)
 	if (m_supportsUBSG && !m_bShotgunMode && !m_secondaryIsGrenade)
 		ammo_count = ClampShotgunAmmo(ammo_count);
 
-	iAmmoElapsed2 = ammo_count;
+	iAmmoElapsed2 = u16(clampr(ammo_count, 0, 0xffff));
 
 	u32 uAmmo = u32(iAmmoElapsed2);
 
