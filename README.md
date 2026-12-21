@@ -147,6 +147,20 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 13. A short video demonstration of the entire process: https://youtu.be/MmZwyM2QO38
 
 ## Changelog
+**2026.12.21**
+* DX8:
+  * Fixed https://github.com/themrdemonized/xray-monolith/issues/468
+  * Fixed https://github.com/themrdemonized/xray-monolith/issues/459
+* DX9:
+  * Fixed shader compilation error
+  * Fixed crash after `vid_restart`
+  * Implemented grass shadows for `renderer_r2`
+* Fix actor in db.OnlineStalkers table, thanks to damiansirbu for report
+* `r2_lights_details` now works, it enables grass shadows from other light sources than the sun
+* Setting CPU affinity to not use Intel's E-cores, based on HybridDetect (https://github.com/GameTechDev/HybridDetect)
+* Setting CPU affinity to use only AMD X3D cores if they exist
+* damiansirbu: feat(animation): read the length of an npc motion from lua (https://github.com/themrdemonized/xray-monolith/pull/969)
+
 **2026.12.19**
 * Finished TEST phase for MT branch. MT exes are now the default and only them will be built and released. Single threaded version is moved to `main-legacy` and `dev-legacy` branches
 * Implemented grass instancing based on IXRay version by LVutner and v2v3v4 (https://github.com/ixray-team/ixray-1.6-stcop/commit/a1cbd19449a342f7bec7815cc46306fe8e3dbcc7)
