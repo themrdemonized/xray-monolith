@@ -11,7 +11,9 @@
 // Built in every configuration (the lua_help console command). luabind records the C++ signature of
 // every exported function and constructor overload, and the type of every property, unless
 // LUABIND_NO_SIGNATURES is defined (luabind's config.hpp); without them lua_help lists the names,
-// with "(...)" in place of each overload's parameters.
+// with "(...)" in place of each overload's parameters. luabind writes the types as lua_help prints
+// them (signature_type_text()). Every line is a Msg() of its own: Msg() formats into a fixed buffer,
+// which a class's or a method's whole output could overflow.
 #ifdef LUABIND_SIGNATURES
 #	define LUA_HELP_SIGNATURE(rep, L, str) (rep).get_signature(L, str)
 #	define LUA_HELP_DOC(x) ((x).doc())
@@ -39,15 +41,27 @@ static void append_doc					(xr_string &out, LPCSTR doc, LPCSTR indent)
 	}
 }
 
-// the same, printed to the log
-static void print_doc					(LPCSTR doc, LPCSTR indent)
+// text of several lines printed to the log, a Msg() per line; before: printed before the first line
+static void print_lines					(const xr_string &text, LPCSTR before = "")
+{
+	for (size_t begin = 0; ; ) {
+		const size_t	end = text.find('\n', begin);
+		Msg				("%s%s", begin ? "" : before, text.substr(begin, end == xr_string::npos ? xr_string::npos : end - begin).c_str());
+		if (end == xr_string::npos)
+			break;
+		begin			= end + 1;
+	}
+}
+
+// a doc string printed to the log, above its entry; before: printed before the first line
+static void print_doc					(LPCSTR doc, LPCSTR indent, LPCSTR before = "")
 {
 	if (!doc)
 		return;
 	xr_string		lines;
 	append_doc		(lines, doc, indent);
 	lines.pop_back	(); // the last "\n"
-	Msg				("%s", lines.c_str());
+	print_lines		(lines, before);
 }
 
 #ifndef BOOST_NO_STRINGSTREAM
@@ -80,19 +94,9 @@ void strreplaceall						(xr_string &str, LPCSTR S, LPCSTR N)
 		str.replace(A - str.c_str(),S_len,N);
 }
 
-xr_string &process_signature				(xr_string &str)
-{
-	strreplaceall	(str,"custom [","");
-	strreplaceall	(str,"]","");
-	strreplaceall	(str,"float","number");
-	strreplaceall	(str,"lua_State*, ","");
-	strreplaceall	(str," ,lua_State*","");
-	return			(str);
-}
-
+// a method's overloads, each after its doc lines, "\n" between lines (print_lines())
 xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signature)
 {
-#if 1 || !defined(LUABIND_NO_ERROR_CHECKING)
     using namespace luabind;
 	lua_State* L = e.lua_state();
 
@@ -133,8 +137,9 @@ xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signat
 					s += "\n";
 				append_doc(s, LUA_HELP_DOC(*i), "    ");
 
-				xr_string xr_str(str.c_str());
-				s += function_signature + process_signature(xr_str) + ";";
+				s += function_signature;
+				s += str.c_str();
+				s += ";";
 			}
 		}
 #ifdef BOOST_NO_STRINGSTREAM
@@ -144,9 +149,6 @@ xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signat
 	}
 
     return to_string(e);
-#else
-    return "";
-#endif
 }
 
 void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
@@ -210,7 +212,6 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 				::luabind::internal_string	luaS;
 				(*I).second.sig(L, luaS);
 				type.assign			(luaS.c_str());
-				process_signature	(type);
 				type.append			(" ");
 			}
 #endif
@@ -233,13 +234,7 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 			print_doc	(LUA_HELP_DOC(*I), "    ");
 			::luabind::internal_string luaS;
 			LUA_HELP_SIGNATURE(*I, L, luaS);
-			xr_string S(luaS.c_str());
-			strreplaceall	(S,"custom [","");
-			strreplaceall	(S,"]","");
-			strreplaceall	(S,"float","number");
-			strreplaceall	(S,"lua_State*, ","");
-			strreplaceall	(S," ,lua_State*","");
-			Msg		("    %s %s;",crep->name(),S.c_str());
+			Msg		("    %s %s;",crep->name(),luaS.c_str());
 		}
 		if (!constructors.empty())
 			Msg		("    ");
@@ -265,7 +260,7 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 			strreplaceall	(S,"function __gt","operator >");
 			strreplaceall	(S,"function __ge","operator >=");
 			strreplaceall	(S,"function __eq","operator ==");
-			Msg			("%s",member_to_string(object,S.c_str()).c_str());
+			print_lines	(member_to_string(object,S.c_str()));
 		}
 	}
 	Msg			("};\n");
@@ -335,8 +330,21 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 				{
 					if (lua_getupvalue(L, -2, 1) != 0)
 					{
-						if (!count)
-							Msg("\n%snamespace %s {",indent.c_str(),header);
+						if (!count) {
+#ifdef LUABIND_SIGNATURES
+							object.pushvalue();
+							LPCSTR	doc = ::luabind::get_namespace_doc(L, -1); // namespace_::doc(), module_::doc()
+							lua_pop	(L, 1);
+#else
+							LPCSTR	doc = nullptr;
+#endif
+							if (doc) {
+								print_doc	(doc, indent.c_str(), "\n");
+								Msg			("%snamespace %s {",indent.c_str(),header);
+							}
+							else
+								Msg			("\n%snamespace %s {",indent.c_str(),header);
+						}
 						++count;
 						rep = static_cast<::luabind::detail::free_functions::function_rep*>(lua_touserdata(L, -1));
 						std::vector<::luabind::detail::free_functions::overload_rep>::const_iterator	i = rep->overloads().begin();
@@ -345,8 +353,7 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 							print_doc(LUA_HELP_DOC(*i), (indent + "    ").c_str());
 							::luabind::internal_string luaS;
 							LUA_HELP_SIGNATURE(*i, L, luaS);
-							xr_string	S(luaS.c_str());
-							Msg("    %sfunction %s%s;",indent.c_str(),rep->name(),process_signature(S).c_str());
+							Msg("    %sfunction %s%s;",indent.c_str(),rep->name(),luaS.c_str());
 						}
 						lua_pop(L, 1);
 					}

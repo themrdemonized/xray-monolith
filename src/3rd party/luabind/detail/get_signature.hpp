@@ -170,8 +170,13 @@ namespace luabind { namespace detail
 	//                      what the result is instead of the C++ return value
 	// Results are the C++ return value (unless void or replaced), then the out values in
 	// parameter order, as luabind pushes them. A result's type is printed without reference,
-	// pointer and const: a Lua value. A function with a raw lua_State* and no C++ result may push
-	// its own results, so its result is printed as "...".
+	// pointer and const: a Lua value. A function returning void has no result, also one with a
+	// raw lua_State* that pushes values itself (its doc can say what it pushes).
+	//
+	// A method bound to a free function (Self, the class it's exported in, not void) gets self
+	// as its first Lua argument: the first C++ parameter that isn't a raw lua_State*. Like a
+	// member function's, it isn't printed, and " const" follows the parameters when it is a
+	// const pointer or reference.
 	//
 	// arg_names (.args() at the registration, may be null): comma-separated names of the
 	// parameters Lua passes, in order, self excluded; each is printed after its parameter's type.
@@ -210,7 +215,6 @@ namespace luabind { namespace detail
 		static constexpr bool is_out(int i) { return ((signature_policy<Policies>::out == i) || ...); }
 		static constexpr bool is_pure_out(int i) { return ((signature_policy<Policies>::pure_out == i) || ...); }
 		static constexpr bool is_raw(int i) { return ((signature_policy<Policies>::raw == i) || ...); }
-		static constexpr bool has_raw = ((signature_policy<Policies>::raw >= 0) || ...);
 		static constexpr bool discard = (signature_policy<Policies>::discard || ...);
 		static constexpr bool iterator = (signature_policy<Policies>::iterator || ...);
 
@@ -219,6 +223,14 @@ namespace luabind { namespace detail
 			int n = -1;
 			((n = signature_policy<Policies>::returns_arg >= 0 ? signature_policy<Policies>::returns_arg : n), ...);
 			return n;
+		}
+
+		// the first of the indices [first, first + count) that isn't a raw lua_State*, or -1
+		static constexpr int first_lua_arg(int first, int count)
+		{
+			for (int i = first; i < first + count; ++i)
+				if (!is_raw(i)) return i;
+			return -1;
 		}
 	};
 
@@ -236,6 +248,10 @@ namespace luabind { namespace detail
 		using type = std::conditional_t<std::is_pointer_v<value> && !std::is_same_v<pointee, char>, pointee, value>;
 	};
 
+	// A type's name as signatures and property types print it: a type that isn't exported
+	// (get_class_name()'s "custom [<C++ name>]") as its C++ name, float as number.
+	LUABIND_API string_class signature_type_text(string_class name);
+
 	// a type's name: one function per type, shared by every signature that has it
 	using signature_type_name = string_class(*)(lua_State*);
 
@@ -249,7 +265,7 @@ namespace luabind { namespace detail
 	// signature function is only a few calls with its types' name functions.
 	struct LUABIND_API signature_builder
 	{
-		signature_builder(lua_State* L, const char* names, bool self_is_param);
+		signature_builder(lua_State* L, const char* names);
 		~signature_builder();
 		signature_builder(const signature_builder&) = delete;
 		signature_builder& operator= (const signature_builder&) = delete;
@@ -263,16 +279,20 @@ namespace luabind { namespace detail
 	private:
 		lua_State* m_L;
 		const char* m_names;
-		int m_unnamed; // leading parameters without a name: 1 when self is printed as a parameter
 		int m_visible; // parameters so far
 		string_class m_params, m_results, m_outs;
 	};
 
-	template<int Index, typename A, typename... Policies>
+	// SelfIndex: the index of a method's self when it is a C++ parameter (a method bound to a
+	// free function), or -1
+	template<int Index, int SelfIndex, typename A, typename... Policies>
 	void add_signature_param(signature_builder& b)
 	{
 		using policies = signature_policies<Policies...>;
-		if constexpr (policies::is_pure_out(Index))
+		if constexpr (Index == SelfIndex)
+		{
+		}
+		else if constexpr (policies::is_pure_out(Index))
 			b.out(&result_type_name<A>);
 		else if constexpr (!policies::is_raw(Index))
 		{
@@ -282,21 +302,21 @@ namespace luabind { namespace detail
 		}
 	}
 
-	template<int Offset, typename Self, typename Result, typename R, typename... Args, typename... Policies, size_t... I>
-	void write_function_signature(lua_State* L, string_class& s, const char* names, bool self_is_param, const char* qualifier,
+	template<int Offset, int SelfIndex, typename Self, typename Result, typename R, typename... Args, typename... Policies, size_t... I>
+	void write_function_signature(lua_State* L, string_class& s, const char* names, const char* qualifier,
 		signature_types<Args...>, policy_cons<Policies...>, std::index_sequence<I...>)
 	{
 		using policies = signature_policies<Policies...>;
-		signature_builder b(L, names, self_is_param);
-		(add_signature_param<int(I) + Offset, Args, Policies...>(b), ...);
+		signature_builder b(L, names);
+		(add_signature_param<int(I) + Offset, SelfIndex, Args, Policies...>(b), ...);
 
-		if constexpr (!std::is_same_v<Result, use_cpp_result>)
+		if constexpr (policies::discard)
+		{
+		}
+		else if constexpr (!std::is_same_v<Result, use_cpp_result>)
 		{
 			if constexpr (!std::is_void_v<Result>)
 				b.result(&result_type_name<Result>);
-		}
-		else if constexpr (policies::discard)
-		{
 		}
 		else if constexpr (policies::iterator)
 			b.result("iterator");
@@ -310,37 +330,49 @@ namespace luabind { namespace detail
 			else
 				b.result("...");
 		}
-		else if constexpr (std::is_void_v<R>)
-		{
-			if constexpr (policies::has_raw)
-				b.result("...");
-		}
-		else
+		else if constexpr (!std::is_void_v<R>)
 			b.result(&result_type_name<R>);
 
 		b.write(s, qualifier);
 	}
 
+	// " const" when a method's self, C++ parameter SelfIndex (counted from 1), is a const
+	// pointer or reference
+	template<int SelfIndex, typename... Args>
+	constexpr const char* self_qualifier()
+	{
+		if constexpr (SelfIndex < 1)
+			return "";
+		else
+		{
+			using A = typename signature_type_at<size_t(SelfIndex - 1), Args...>::type;
+			return std::is_const_v<std::remove_pointer_t<std::remove_reference_t<A>>> ? " const" : "";
+		}
+	}
+
 	template<typename Self, typename Result, typename R, typename C, typename... Args, typename... Policies>
 	void function_signature(R(C::*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s, const char* names)
 	{
-		write_function_signature<2, Self, Result, R>(L, s, names, false, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+		write_function_signature<2, -1, Self, Result, R>(L, s, names, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
 	}
 
 	template<typename Self, typename Result, typename R, typename C, typename... Args, typename... Policies>
 	void function_signature(R(C::*)(Args...) const, policy_cons<Policies...> p, lua_State* L, string_class& s, const char* names)
 	{
-		write_function_signature<2, Self, Result, R>(L, s, names, false, " const", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+		write_function_signature<2, -1, Self, Result, R>(L, s, names, " const", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
 	}
 
 	template<typename Self, typename Result, typename R, typename... Args, typename... Policies>
 	void function_signature(R(*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s, const char* names)
 	{
-		write_function_signature<1, Self, Result, R>(L, s, names, !std::is_void_v<Self>, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+		constexpr int self_index = std::is_void_v<Self> ? -1 : signature_policies<Policies...>::first_lua_arg(1, int(sizeof...(Args)));
+		write_function_signature<1, self_index, Self, Result, R>(L, s, names, self_qualifier<self_index, Args...>(),
+			signature_types<Args...>(), p, std::index_sequence_for<Args...>());
 	}
 
-	// F: a member function (Self, the class it's exported in, is index 1) or a free function
-	// (Self void; a method's self is its first parameter, printed with the others but not named)
+	// F: a member function (Self, the class it's exported in, is index 1), a method bound to a
+	// free function (Self: the class; self is a C++ parameter, not printed) or a free function
+	// (Self void, also for an operator: every parameter is printed, both operands)
 	template<typename F, typename Self, typename Result, typename... Policies>
 	struct get_function_signature
 	{
@@ -356,7 +388,7 @@ namespace luabind { namespace detail
 	{
 		static void apply(lua_State* L, string_class& s, const char* names)
 		{
-			signature_builder b(L, names, false);
+			signature_builder b(L, names);
 			const int expander [] = { 0, (add_constructor_param<Args>(b), 0)... };
 			(void) expander;
 			b.write(s, "");
@@ -370,6 +402,7 @@ namespace luabind { namespace detail
 				b.param(&param_type_name<T>);
 		}
 	};
+
 	template<typename T>
 	struct get_setter_signature
 	{
@@ -388,7 +421,7 @@ namespace luabind { namespace detail
 	{
 		static void apply(lua_State* L, string_class& s)
 		{
-			s += name_of_type(LUABIND_DECORATE_TYPE(std::remove_cv_t<std::remove_reference_t<T>>), L, 0L);
+			s += signature_type_text(name_of_type(LUABIND_DECORATE_TYPE(std::remove_cv_t<std::remove_reference_t<T>>), L, 0L));
 		}
 	};
 

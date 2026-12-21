@@ -62,7 +62,8 @@ void CScriptGameObject::script_register(lua_State* L)
 			script_register_game_object1(
 				script_register_game_object_trader(std::move(instance).doc(
 					"An online object on the level, as scripts see it: the actor, NPCs, monsters, items, physics objects\n"
-					"and so on. Methods for one kind of object log a script error when called on another kind."))
+					"and so on. Methods for one kind of object usually log a script error when called on another kind (some\n"
+					"do nothing or return a default, some crash)."))
 			)
 		),
 
