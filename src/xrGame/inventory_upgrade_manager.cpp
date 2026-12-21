@@ -374,10 +374,8 @@ void Manager::test_all_upgrades( CInventoryItem& item )
 
 			if (res == result_ok)
 			{
-				if (!loading)
-				{
-					item.pre_install_upgrade();
-				}
+				if (!loading && !item.pre_install_upgrade())
+					return false;
 
 				if (item.install_upgrade(upgrade->section()))
 				{

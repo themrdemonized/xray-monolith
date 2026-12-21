@@ -257,14 +257,23 @@ bool CInventoryItem::install_upgrade_ui(LPCSTR section, bool test)
 	return result;
 }
 
-void CInventoryItem::pre_install_upgrade()
+bool CInventoryItem::pre_install_upgrade()
 {
+	CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(this);
+	if (wg && wg->get_ShotgunStatus() != ALife::eAddonDisabled)
+	{
+		// Check before unloading either magazine or removing other addons.
+		if (wg->ShotgunAttachable() && wg->IsShotgunAttached() && !wg->CanDetach(wg->GetShotgunName().c_str()))
+			return false;
+		if (wg->GrenadeLauncherAttachable() && wg->IsGrenadeLauncherAttached() && !wg->CanDetach(wg->GetGrenadeLauncherName().c_str()))
+			return false;
+	}
+
 	CWeaponMagazined* wm = smart_cast<CWeaponMagazined*>(this);
 	if (wm)
 	{
 		wm->UnloadMagazine();
 
-		CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(this);
 		if (wg && wg->HasUnderbarrel())
 		{
 			// Rifle upgrades must run with the rifle's firing parameters active.
@@ -289,11 +298,13 @@ void CInventoryItem::pre_install_upgrade()
 		}
 		if (weapon->GrenadeLauncherAttachable() && weapon->IsGrenadeLauncherAttached())
 		{
-			weapon->Detach(weapon->GetGrenadeLauncherName().c_str(), true);
+			if (!weapon->Detach(weapon->GetGrenadeLauncherName().c_str(), true) && weapon->get_ShotgunStatus() != ALife::eAddonDisabled)
+				return false;
 		}
 		if (weapon->ShotgunAttachable() && weapon->IsShotgunAttached())
 		{
-			weapon->Detach(weapon->GetShotgunName().c_str(), true);
+			return weapon->Detach(weapon->GetShotgunName().c_str(), true);
 		}
 	}
+	return true;
 }

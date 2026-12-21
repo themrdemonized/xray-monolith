@@ -416,8 +416,6 @@ bool CWeaponMagazinedWGrenade::ubsg_SwitchMode(bool force)
 
 	PlayAnimModeSwitch();
 
-	m_BriefInfo_CalcFrame = 0;
-
 	return true;
 }
 
@@ -447,6 +445,12 @@ void CWeaponMagazinedWGrenade::PerformSwitchSG()
 	m_bGrenadeMode = GetGrenadeLauncherMode();
 	// only use shell-by-shell reload when the non-mag-fed UBSG is selected, not for the rifle
 	m_bTriStateReload = GetShotgunMode() && !m_bUBSGIsMagFed;
+	m_BriefInfo_CalcFrame = 0;
+
+	if (GetShotgunMode())
+		ResetSilencerKoeffs();
+	else if (!m_secondaryIsGrenade && IsSilencerAttached())
+		ApplySilencerKoeffs();
 
 	if (useSeparateUBGLKeybind) {
 		u8 newzoomtype = 0;
@@ -501,7 +505,10 @@ bool CWeaponMagazinedWGrenade::ubsg_Action(u16 cmd, u32 flags)
 		return true;
 	}
 
-	return CWeaponShellReload::Action(cmd, flags);
+	if (GetShotgunMode())
+		return CWeaponShellReload::Action(cmd, flags);
+
+	return CWeaponMagazined::Action(cmd, flags);
 }
 
 void CWeaponMagazinedWGrenade::ubsg_state_Fire(float dt)
@@ -815,6 +822,9 @@ bool CWeaponMagazinedWGrenade::ubsg_Detach(LPCSTR section, bool spawnItem)
 void CWeaponMagazinedWGrenade::ubsg_InitAddons()
 {
 	CWeaponShellReload::InitAddons();
+	if (GetShotgunMode())
+		ResetSilencerKoeffs();
+
 	R_ASSERT2(!(IsShotgunAttached() && IsGrenadeLauncherAttached()), "Only one underbarrel can be attached");
 	RefreshSecondaryAmmo(IsGrenadeLauncherAttached());
 	if (IsGrenadeLauncherAttached())
@@ -1406,17 +1416,25 @@ bool CWeaponMagazinedWGrenade::ubsg_GetBriefInfo(II_BriefInfo& info)
 		info.icon._set(ammo_type);
 	}
 
-	if (!IsGrenadeLauncherAttached())
+	if (!HasUnderbarrel())
 	{
 		info.grenade = "";
 		return false;
 	}
 
-	int total2 = m_bShotgunMode ? GetAmmoCount(0) : GetAmmoCount2(0);
 	if (unlimited_ammo())
 		xr_sprintf(int_str, "--");
 	else
 	{
+		int total2 = 0;
+		if (IsShotgunAttached())
+		{
+			for (const shared_str& ammo : m_shotgunAmmoTypes)
+				total2 += GetAmmoCount_forType(ammo);
+		}
+		else
+			total2 = m_bShotgunMode ? GetAmmoCount(0) : GetAmmoCount2(0);
+
 		if (total2)
 			xr_sprintf(int_str, "%d", total2);
 		else

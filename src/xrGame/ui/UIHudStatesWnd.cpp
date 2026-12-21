@@ -400,13 +400,14 @@ void CUIHudStatesWnd::UpdateActiveItemInfo(CActor* actor)
 		m_ui_weapon_third_ammo->SetTextColor(color_rgba(238, 155, 23, 150));
 
 		CWeaponMagazinedWGrenade* wpn = smart_cast<CWeaponMagazinedWGrenade*>(item);
-		if (wpn && wpn->m_bGrenadeMode)
+		const bool shotgunMode = wpn && wpn->GetShotgunMode();
+		if (shotgunMode || (wpn && wpn->m_bGrenadeMode))
 			m_ui_grenade->SetTextColor(color_rgba(238, 155, 23, 255));
 		else
 			m_ui_grenade->SetTextColor(color_rgba(238, 155, 23, 150));
 
 		CWeaponMagazined* wpnm = smart_cast<CWeaponMagazined*>(item);
-		if (wpnm)
+		if (wpnm && !shotgunMode)
 		{
 			if (wpnm->m_ammoType == 0)
 				m_ui_weapon_fmj_ammo->SetTextColor(color_rgba(238, 155, 23, 255));
