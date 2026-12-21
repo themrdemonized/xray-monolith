@@ -915,6 +915,7 @@ u32 attachable_hud_item::add_anim_play(const shared_str &anm_name_b, BOOL bMixIn
         for (u16 pid = 0; pid < pc; ++pid)
             {
                 CBlend *B = ka->PlayCycle(pid, M2, (!!bMixIn && bMixIn2), 0, 0, 2, speed);
+                u16 Add_ID = B ? B->Add_ID : 0;
                 temp->Item_BlendID.push_back(B->Add_ID);
                 //Msg("adding blend id [%d], new size of vec is [%d]", B->Add_ID, temp->Item_BlendID.size());
             }
@@ -978,6 +979,7 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
     // clear blends for each partition
     anim_play_returns *ret = returns;
     bool empty = false;
+    anim_play_returns temp;
     if (ret == nullptr)
     {
         IntVec item_id;
@@ -986,7 +988,7 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
         m_model_id.resize(g_player_hud->m_model->partitions().count());
         IntVec m_model_2_id;
         m_model_2_id.resize(g_player_hud->m_model_2->partitions().count());
-        anim_play_returns temp = {0, 0, m_model_id, m_model_2_id, item_id, 0};
+        temp = {0, 0, m_model_id, m_model_2_id, item_id, 0};
         ret = &temp;
         empty = true;
     }
@@ -1036,13 +1038,13 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
     {
         // not too sure if this is the best idea for this but oh well
         u16 blend_id = 0;
-        if ((pid+1) > (ret->m_model_blend_id.size()))
+        if ((pid+1) > (ret->m_model_2_blend_id.size()))
             if (empty)
                 blend_id = 0;
             else
                 break;
         else
-            blend_id = ret->m_model_blend_id[pid];
+            blend_id = ret->m_model_2_blend_id[pid];
 
         if (ret->mode != 2)
             g_player_hud->m_model_2->CloseAddCycles(pid, blend_id); // left arm
@@ -2997,12 +2999,17 @@ void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, flo
             return;
 
         returns->m_model_2_blend_id.resize(MAX_PARTS);
-
-        returns->m_model_2_blend_id[0] = (hud->m_model_2->PlayCycle(0, M, bMixIn, 0, 0, 2, speed)->Add_ID);
-        returns->m_model_2_blend_id[1] = (hud->m_model_2->PlayCycle(1, M, bMixIn, 0, 0, 2, speed)->Add_ID);
-        returns->m_model_2_blend_id[2] = (hud->m_model_2->PlayCycle(2, M, bMixIn, 0, 0, 2, speed)->Add_ID);
+        CBlend* B0 = hud->m_model_2->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
+        CBlend* B1 = hud->m_model_2->PlayCycle(1, M, bMixIn, 0, 0, 2, speed);
+        CBlend* B2 = hud->m_model_2->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[0] = B0 ? B0->Add_ID : 0;
+        returns->m_model_2_blend_id[1] = B1 ? B1->Add_ID : 0;
+        returns->m_model_2_blend_id[2] = B2 ? B2->Add_ID : 0;
         if (!hud->override_hand_pose[0] || g_player_hud->attached_item(1))
-             returns->m_model_2_blend_id[3] = (hud->m_model_2->PlayCycle(3, M, bMixIn, 0, 0, 2, speed)->Add_ID);
+        {
+            CBlend* B3 = hud->m_model_2->PlayCycle(3, M, bMixIn, 0, 0, 2, speed);
+            returns->m_model_2_blend_id[3] = B3 ? B3->Add_ID : 0;
+        }
         hud->m_model_2->dcast_PKinematics()->CalculateBones_Invalidate();
         break;
     case 2:
@@ -3010,8 +3017,11 @@ void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, flo
             return;
         returns->m_model_blend_id.resize(MAX_PARTS);
 
-        returns->m_model_blend_id[0] = ( hud->m_model->PlayCycle(0, M, bMixIn, 0, 0, 2, speed)->Add_ID);
-        returns->m_model_blend_id[2] = (hud->m_model->PlayCycle(2, M, bMixIn, 0, 0, 2, speed)->Add_ID);
+        CBlend *B20 = hud->m_model->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
+        CBlend *B22 = hud->m_model->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
+
+        returns->m_model_blend_id[0] = B20 ? B20->Add_ID : 0;
+        returns->m_model_blend_id[2] = B22 ? B22->Add_ID : 0;
         if (!hud->override_hand_pose[1] || g_player_hud->attached_item(1))
         {
             // special guard for this since some hand models dont have a fourth partition apparently(??)

@@ -1458,7 +1458,7 @@
 
         function play_hud_motion_add(LPCSTR M, bool bMixIn, float speed, u16 mode)
         // same as play_hud_motion but acts as an additive animation, returns a table with various information about blend IDs that can be passed to
-        // clear_specific_blends to stop playing the animation started by calling this
+        // clear_specific_add_blends to stop playing the animation started by calling this
 
         // the table contains this information
         {
