@@ -224,7 +224,8 @@ public:
 	xr_task_group rain_render_task;
 	bool m_sun_render_task_started = false;
 	bool m_rain_render_task_started = false;
-	bool m_sun_details_pending[light::DirectionalDataCount]{};
+	xr_concurrency_event m_scene_pass_complete;
+	xr_atomic_bool m_cancel_sun_details{ false };
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;

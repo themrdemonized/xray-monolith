@@ -81,6 +81,12 @@ void CRender::wait_calculation_tasks()
 
 void CRender::discard_calculations()
 {
+#if RENDER == R_R4
+	// A skipped scene never reaches phase_scene_end(). Release the cascade
+	// workers before joining them and discard their unfinished command lists.
+	m_cancel_sun_details.store(true, std::memory_order_release);
+	m_scene_pass_complete.set();
+#endif
 	wait_calculation_tasks();
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -97,14 +103,10 @@ void CRender::discard_calculations()
 
 	if (m_sun_pending)
 	{
-#if RENDER == R_R4
-		wait_sun_render_task();
-#endif
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 		{
 #if RENDER == R_R4
 			// A discarded recording never updated the shadow map on the GPU.
-			m_sun_details_pending[cascade_ind] = false;
 			m_sun_frame[cascade_ind] = 0;
 #endif
 			CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
@@ -145,6 +147,8 @@ void CRender::Calculate()
 #if RENDER == R_R4
 	VERIFY(!m_sun_render_task_started);
 	VERIFY(!m_rain_render_task_started);
+	m_cancel_sun_details.store(false, std::memory_order_release);
+	m_scene_pass_complete.reset();
 #endif
 #if RENDER == R_R3 || RENDER == R_R4
 	VERIFY(!m_rain_pending);

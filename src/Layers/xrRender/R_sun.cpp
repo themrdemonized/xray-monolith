@@ -206,22 +206,7 @@ void CRender::sync_sun_cascades()
 
 #if RENDER == R_R4
 	if (m_sun_render_task_started)
-	{
 		wait_sun_render_task();
-
-		// Record grass at the same point as the non-task path. The cascade still
-		// owns its deferred context, shadow target and transforms until accumulation.
-		for (u32 i = 0; i < m_sun_cascades.size(); ++i)
-		{
-			if (!m_sun_details_pending[i])
-				continue;
-
-			CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[i]);
-			VERIFY(dsgraph.cmd_list.context_id == i);
-			finish_sun_shadow_map(*this, i, dsgraph, true, has_forward_sun_shadows(dsgraph));
-			m_sun_details_pending[i] = false;
-		}
-	}
 	else
 #endif
 	{
@@ -476,7 +461,6 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 #if RENDER == R_R4
-	m_sun_details_pending[cascade_ind] = false;
 	if (o.ssfx_core)
 	{
 		const bool update_shadow = m_sun_frame[cascade_ind] == 0 || Device.dwFrame > m_sun_frame[cascade_ind];
@@ -523,12 +507,14 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 dsgraph.r_dsgraph_render_graph(0);
 
 #if RENDER == R_R4
-				// Leave the list open after opaque geometry. Grass must precede the
-				// translucent pass, which changes the shadow render state.
-				if (bGrassShadows && m_sun_render_task_started && o.support_rt_arrays)
+				// Keep opaque recording early, then resume on this same cascade
+				// context before the translucent pass changes the shadow state.
+				if (bGrassShadows && m_sun_render_task_started)
 				{
-					m_sun_details_pending[cascade_ind] = true;
-					return;
+					PROF_EVENT("Sun grass: wait for scene end", PROF_CAT(Rendering));
+					m_scene_pass_complete.wait();
+					if (m_cancel_sun_details.load(std::memory_order_acquire))
+						return;
 				}
 #endif
 				finish_sun_shadow_map(*this, cascade_ind, dsgraph, bGrassShadows, bForward_Shadows);
