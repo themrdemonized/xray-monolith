@@ -638,26 +638,28 @@ void CWeaponMagazinedWGrenade::ubsg_LaunchGrenade()
 #endif
 		VERIFY2(_valid(launch_matrix), "CWeaponMagazinedWGrenade::SwitchState. Invalid launch_matrix!");
 		R_ASSERT2(_valid(d) && d.square_magnitude() > EPS_S, "UBSG invalid grenade velocity after ballistic aiming");
-		CRocketLauncher::LaunchRocket(launch_matrix, d, zero_vel);
-
 		CExplosiveRocket* pGrenade = smart_cast<CExplosiveRocket*>(getCurrentRocket());
 		VERIFY(pGrenade);
 		pGrenade->SetInitiator(H_Parent()->ID());
-		// LaunchRocket keeps the rocket for the launch event.
-		dropCurrentRocket();
 
-		if (Local() && OnServer())
+		if (!Local() || !OnServer())
 		{
-			VERIFY(m_magazine.size());
-			m_magazine.pop_back();
-			--iAmmoElapsed;
-			VERIFY((u32) iAmmoElapsed == m_magazine.size());
+			// Keep the rocket selectable until the server confirms the launch.
+			getCurrentRocket()->SetLaunchParams(launch_matrix, d, zero_vel);
+			return;
+		}
 
-			NET_Packet P;
-			u_EventGen(P, GE_LAUNCH_ROCKET, ID());
-			P.w_u16(pGrenade->ID());
-			u_EventSend(P);
-		};
+		CRocketLauncher::LaunchRocket(launch_matrix, d, zero_vel);
+		dropCurrentRocket();
+		VERIFY(m_magazine.size());
+		m_magazine.pop_back();
+		--iAmmoElapsed;
+		VERIFY((u32) iAmmoElapsed == m_magazine.size());
+
+		NET_Packet P;
+		u_EventGen(P, GE_LAUNCH_ROCKET, ID());
+		P.w_u16(pGrenade->ID());
+		u_EventSend(P);
 	}
 }
 
