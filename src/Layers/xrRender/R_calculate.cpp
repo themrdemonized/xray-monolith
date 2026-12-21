@@ -14,6 +14,9 @@ extern float r_ssaGLOD_start, r_ssaGLOD_end;
 
 extern int ps_r2_mt_calculate;
 extern int ps_r2_mt_render;
+#if RENDER == R_R4
+extern int ps_r2_mt_render_sun_task;
+#endif
 
 void CRender::calculate_main()
 {
@@ -34,19 +37,11 @@ void CRender::wait_main_calculation()
 
 void CRender::wait_sun_calculation()
 {
+	PROF_EVENT("Sun: join task", PROF_CAT(Rendering));
 	sun_calculate_task.wait();
 }
 
 #if RENDER == R_R4
-void CRender::wait_sun_render_task()
-{
-	if (!m_sun_render_task_started)
-		return;
-
-	sun_render_task.wait();
-	m_sun_render_task_started = false;
-}
-
 void CRender::wait_rain_render_task()
 {
 	if (!m_rain_render_task_started)
@@ -68,9 +63,6 @@ void CRender::wait_calculation_tasks()
 {
 	wait_main_calculation();
 	wait_sun_calculation();
-#if RENDER == R_R4
-	wait_sun_render_task();
-#endif
 #if RENDER == R_R3 || RENDER == R_R4
 	wait_rain_calculation();
 #endif
@@ -88,6 +80,9 @@ void CRender::discard_calculations()
 	m_scene_pass_complete.set();
 #endif
 	wait_calculation_tasks();
+#if RENDER == R_R4
+	m_sun_render_async = false;
+#endif
 
 #if RENDER == R_R3 || RENDER == R_R4
 	if (m_rain_pending)
@@ -145,7 +140,7 @@ void CRender::Calculate()
 	VERIFY(!m_sun_pending);
 	m_sun_pending = false;
 #if RENDER == R_R4
-	VERIFY(!m_sun_render_task_started);
+	VERIFY(!m_sun_render_async);
 	VERIFY(!m_rain_render_task_started);
 	m_cancel_sun_details.store(false, std::memory_order_release);
 	m_scene_pass_complete.reset();
@@ -228,25 +223,28 @@ void CRender::Calculate()
 	if (calculate_sun)
 	{
 		m_sun_pending = true;
-        if (o.mt_calculate)
-        {
-            static DWORD this_thread_id = 0;
-            this_thread_id = GetCurrentThreadId();
-            sun_calculate_task.run([this]
-            {
-                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-                calculate_sun_cascades();
 #if RENDER == R_R4
-				start_sun_render_task();
+		const bool record_async = o.mt_render && ps_r2_mt_render_sun_task;
+		m_sun_render_async = record_async;
+#else
+		const bool record_async = false;
 #endif
-            });
-        }
-		else
-		{
+		const bool calculate_async = o.mt_calculate;
+		if (!calculate_async)
 			calculate_sun_cascades();
-#if RENDER == R_R4
-			start_sun_render_task();
-#endif
+
+		// Submit and join the persistent PPL group on the main thread. Submitting
+		// a second group from changing worker contexts makes its wait grow over time.
+		if (calculate_async || record_async)
+		{
+			sun_calculate_task.run([this, calculate_async, record_async, caller = GetCurrentThreadId()]
+			{
+				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+				if (calculate_async)
+					calculate_sun_cascades();
+				if (record_async)
+					render_sun_cascades();
+			});
 		}
 	}
 
