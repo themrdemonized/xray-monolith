@@ -48,8 +48,10 @@ struct ShadowLightBatchEntry
 
 bool check_grass_shadow(light* L, CFrustum VB)
 {
-	// Grass shadows are allowed?
-	if (ps_ssfx_grass_shadows.x < 1 || !psDeviceFlags2.test(rsGrassShadow) ||
+	// A zero cascade count also disables local-light grass shadows.
+	if (ps_ssfx_grass_shadows.x < 1)
+		return false;
+	if (!psDeviceFlags2.test(rsGrassShadow) ||
 		!ps_r2_ls_flags.test(R2FLAG_LIGHTS_DETAILS))
 		return false;
 
@@ -250,7 +252,13 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 						dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
 						dsgraph.RGraph.mapDynamicSorted.Sorted.size();
 
+					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
+						L->flags.bShadow && !entry.decorative;
+#if RENDER == R_R2
+					if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+#else
 					if (bDeffered_Shadows || bForward_Shadows)
+#endif
 					{
 						stats.s_merged++;
 						L_spot_s.push_back(L);
@@ -261,8 +269,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 						dsgraph.r_dsgraph_render_static(0, false);
 						dsgraph.r_dsgraph_render_dynamic(0, true);
 
-						if (Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
-							L->flags.bShadow && !entry.decorative)
+						if (bGrassShadows)
 						{
 							Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
 						}

@@ -208,6 +208,8 @@ void CLightR_Manager::render_point(u32 _priority)
 		CFrustum F;
 		F.CreateFromMatrix(L_combine, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
 
+		// Each priority rebuilds visibility; old packets may reference pre-reset state blocks.
+		L->GMLight.RGraph.clear<false>();
 		L->GMLight.traverse((CSector*)L->SpatialComponent->spatial.sector, F, L_pos, L_combine);
 		L->GMLight.r_dsgraph_capture(false,true);
 
@@ -297,6 +299,8 @@ void CLightR_Manager::render_spot(u32 _priority)
 
 		CFrustum F;
 		F.CreateFromMatrix(L_combine, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
+		// Each priority rebuilds visibility; old packets may reference pre-reset state blocks.
+		L->GMLight.RGraph.clear<false>();
 		L->GMLight.traverse((CSector*)L->SpatialComponent->spatial.sector, F, L_pos, L_combine);
 		L->GMLight.r_dsgraph_capture(false, true);
 

@@ -196,6 +196,10 @@ void CDetailManager::hw_Load_Shaders()
 void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
+#if RENDER==R_R2
+	if (phase == CRender::PHASE_SMAP && !psDeviceFlags2.test(rsGrassShadow))
+		return;
+#endif
 	// Render-prepare
 	//	Update timer
 	//	Can't use RDEVICE.fTimeDelta since it is smoothed! Don't know why, but smoothed value looks more choppy!
@@ -249,6 +253,15 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
 	blender_mode.w = 1.f;
 
+#if RENDER==R_R2
+	const bool isShadowPass = phase == CRender::PHASE_SMAP;
+	const u32 shaderPass = isShadowPass ? 1 : 0;
+	const bool isLocalShadow = isShadowPass && L;
+	const float lightRangeSqr = isLocalShadow ? _sqr(L->range) : 0.f;
+#else
+	const u32 shaderPass = 0;
+#endif
+
 	RDEVICE.Statistic->RenderDUMP_DT_Count = 0;
 
 	// Matrices and offsets
@@ -267,7 +280,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 		if (!vis.empty())
 		{
 			// Setup matrices + colors (and flush it as nesessary)
-			cmd_list.set_Element(Object.shader->E[lod_id]);
+			cmd_list.set_Element(Object.shader->E[lod_id], shaderPass);
 			cmd_list.apply_lmaterial();
 			cmd_list.set_c(strBlenderMode, blender_mode);
 			u32 c_base = x_array->vs.index;
@@ -290,18 +303,32 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 						continue;
 
 #if RENDER==R_R2
-					if (phase == CRender::PHASE_SMAP && L)
+					if (isLocalShadow)
 					{
 						CDSGraphManager& light_graph = shadow_graph ? *shadow_graph : L->GMLight;
 						if (!light_graph.is_sector_visible(RImplementation.pOutdoorSector))
 							continue;
 
-						if (L->position.distance_to_sqr(Instance.pos) >= _sqr(L->range))
+						if (L->position.distance_to_sqr(Instance.pos) >= lightRangeSqr)
 							continue;
 					}
 #endif
 
-					c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated, Instance.pos, Instance.c_hemi};
+					float scale = Instance.scale_calculated;
+#if RENDER==R_R2
+					if (isShadowPass)
+					{
+						float shadowScale = 1.f;
+						if (fade_distance <= -1.f)
+							shadowScale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
+						else if (Instance.distance > fade_distance)
+							shadowScale -= (Instance.distance - fade_distance) * 0.005f;
+						if (shadowScale <= 0.f)
+							continue;
+						scale *= shadowScale;
+					}
+#endif
+					c_storage[dwBatch] = {Instance.hpb, scale, Instance.pos, Instance.c_hemi};
 
 					dwBatch ++;
 					if (dwBatch == hw_BatchSize)
@@ -331,12 +358,10 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 				cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
 				cmd_list.stat.r.s_details.add(dwCNT_verts);
 			}
-			// Clean up
-			// KD: we must not clear vis on r2 since we want details shadows
-#if RENDER==R_R2
-			if (!psDeviceFlags2.test(rsGrassShadow) || phase == CRender::PHASE_NORMAL) // phase normal without shadows
-#endif
+			// R2 reuses visibility for sun and local-light shadows, then clears it at frame end.
+#if RENDER!=R_R2
 			vis.clear_not_free();
+#endif
 		}
 		vOffset += hw_BatchSize * Object.number_vertices;
 		iOffset += hw_BatchSize * Object.number_indices;

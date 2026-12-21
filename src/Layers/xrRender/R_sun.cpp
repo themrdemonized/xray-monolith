@@ -449,7 +449,13 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         {
             bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
             bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
+            const bool bGrassShadows = Details && Details->dtSlots && psDeviceFlags2.test(rsGrassShadow) &&
+                cascade_ind < ps_ssfx_grass_shadows.x;
+#if RENDER == R_R2
+            if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+#else
             if (bDeffered_Shadows || bForward_Shadows)
+#endif
             {
 #if RENDER == R_R4
                 begin_smap_pass(cascade_ind, false);
@@ -464,11 +470,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 dsgraph.cmd_list.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
                 dsgraph.r_dsgraph_render_graph(0);
 
-				// A zero cascade setting disables grass shadows. The old condition still
-				// admitted cascade 0 and only appeared disabled when the main detail pass
-				// happened to clear its visibility lists before serial sun rendering.
-				if (psDeviceFlags2.test(rsGrassShadow) && ps_ssfx_grass_shadows.x > 0.f &&
-					cascade_ind <= ps_ssfx_grass_shadows.x)
+				if (bGrassShadows)
                 {
 					bool render_sun_details = true;
 					#if RENDER == R_R4

@@ -8,8 +8,41 @@
 	#include "../../Include/xrAPI/xrAPI.h"
 #endif
 
+#if !defined(USE_DX10) && !defined(USE_DX11)
+bool g_dx9_reset_in_progress = false;
+extern xr_task_group textures_load_tasks;
+#endif
+
 void CResourceManager::reset_begin()
 {
+#if !defined(USE_DX10) && !defined(USE_DX11)
+	g_dx9_reset_in_progress = true;
+	// Finish background texture creation before the device enters its lost/reset state.
+	textures_load_tasks.wait();
+	// Drop device-owned references before checking which resources survive teardown.
+	// A lost device only permits Reset, TestCooperativeLevel and Release calls.
+	if (HW.pDevice->TestCooperativeLevel() == D3D_OK)
+	{
+		for (u32 stage = 0; stage < CBackend::mtMaxPixelShaderTextures; ++stage)
+			HW.pDevice->SetTexture(stage, nullptr);
+		if (HW.Caps.geometry_major >= 3)
+			for (u32 stage = 0; stage < CBackend::mtMaxVertexShaderTextures; ++stage)
+				HW.pDevice->SetTexture(D3DVERTEXTEXTURESAMPLER0 + stage, nullptr);
+		D3DCAPS9 caps = {};
+		if (SUCCEEDED(HW.pDevice->GetDeviceCaps(&caps)))
+		{
+			for (u32 stream = 0; stream < caps.MaxStreams; ++stream)
+				HW.pDevice->SetStreamSource(stream, nullptr, 0, 0);
+			for (u32 target = 1; target < caps.NumSimultaneousRTs; ++target)
+				HW.pDevice->SetRenderTarget(target, nullptr);
+		}
+		HW.pDevice->SetIndices(nullptr);
+		HW.pDevice->SetDepthStencilSurface(nullptr);
+		HW.pDevice->SetRenderTarget(0, HW.pBaseRT);
+		RCache.OnFrameEnd();
+	}
+#endif
+
 	// destroy state-blocks
 	for (u32 _it = 0; _it < v_states.size(); _it++)
 	_RELEASE(v_states[_it]->state);
@@ -23,10 +56,53 @@ void CResourceManager::reset_begin()
 	// destroy DStreams
 	dxRenderDeviceRender::Instance().old_QuadIB = dxRenderDeviceRender::Instance().QuadIB;
 	HW.stats_manager.decrement_stats_ib(dxRenderDeviceRender::Instance().QuadIB);
+#if !defined(USE_DX10) && !defined(USE_DX11)
+	dx9_release_reset_resource(dxRenderDeviceRender::Instance().QuadIB, "quad index buffer");
+#else
 	_RELEASE(dxRenderDeviceRender::Instance().QuadIB);
+#endif
 
 	dxRenderDeviceRender::Instance().Index.reset_begin();
 	dxRenderDeviceRender::Instance().Vertex.reset_begin();
+
+#if !defined(USE_DX10) && !defined(USE_DX11)
+	// Aliases can keep a default-pool texture alive after its CRT owner was destroyed.
+	for (const auto& entry : m_textures)
+	{
+		ID3DBaseTexture* surface = entry.second->surface_get();
+		if (!surface)
+			continue;
+		D3DPOOL pool = D3DPOOL_MANAGED;
+		HRESULT result = E_FAIL;
+		switch (surface->GetType())
+		{
+		case D3DRTYPE_TEXTURE:
+		{
+			D3DSURFACE_DESC desc = {};
+			result = static_cast<IDirect3DTexture9*>(surface)->GetLevelDesc(0, &desc);
+			pool = desc.Pool;
+			break;
+		}
+		case D3DRTYPE_CUBETEXTURE:
+		{
+			D3DSURFACE_DESC desc = {};
+			result = static_cast<IDirect3DCubeTexture9*>(surface)->GetLevelDesc(0, &desc);
+			pool = desc.Pool;
+			break;
+		}
+		case D3DRTYPE_VOLUMETEXTURE:
+		{
+			D3DVOLUME_DESC desc = {};
+			result = static_cast<IDirect3DVolumeTexture9*>(surface)->GetLevelDesc(0, &desc);
+			pool = desc.Pool;
+			break;
+		}
+		}
+		if (SUCCEEDED(result) && pool == D3DPOOL_DEFAULT)
+			Msg("! DX9 reset: default-pool texture remains: %s (%p)", entry.first, surface);
+		surface->Release();
+	}
+#endif
 }
 
 bool cmp_rt(const CRT* A, const CRT* B) { return A->_order < B->_order; }
@@ -34,6 +110,9 @@ bool cmp_rt(const CRT* A, const CRT* B) { return A->_order < B->_order; }
 
 void CResourceManager::reset_end()
 {
+#if !defined(USE_DX10) && !defined(USE_DX11)
+	g_dx9_reset_in_progress = false;
+#endif
 	// create RDStreams
 	dxRenderDeviceRender::Instance().Vertex.reset_end();
 	dxRenderDeviceRender::Instance().Index.reset_end();

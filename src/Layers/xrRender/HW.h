@@ -169,4 +169,20 @@ private:
 
 extern ECORE_API CHW HW;
 
+#if !defined(USE_DX10) && !defined(USE_DX11)
+extern bool g_dx9_reset_in_progress;
+extern bool g_dx9_scene_active;
+
+template <typename T>
+void dx9_release_reset_resource(T*& resource, LPCSTR name)
+{
+	if (!resource)
+		return;
+	const ULONG references = resource->Release();
+	resource = nullptr;
+	if (g_dx9_reset_in_progress && references)
+		Msg("! DX9 reset: resource still referenced: %s (%lu)", name, references);
+}
+#endif
+
 #endif // !defined(AFX_HW_H__0E25CF4A_FFEC_11D3_B4E3_4854E82A090D__INCLUDED_)

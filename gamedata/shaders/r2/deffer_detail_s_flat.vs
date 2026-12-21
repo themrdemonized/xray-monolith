@@ -1,7 +1,14 @@
 #include "common.h"
 
+// Matches the detail vertex buffer's packed SHORT4 TEXCOORD0 input.
+struct v_detail_packed
+{
+	float4 pos : POSITION;
+	float4 misc : TEXCOORD0;
+};
+
 uniform float4 		consts; // {1/quant,1/quant,diffusescale,ambient}
-uniform float4 		float2x4 array[50] : register(c12);
+uniform float2x4 array[50] : register(c12);
 
 float3x3 setMatrix (float3 hpb)
 {		
@@ -18,7 +25,7 @@ float3x3 setMatrix (float3 hpb)
 				_sp*_cs+_sc, _ss-_sp*_cc, _cp*_ch);
 };
 
-p_flat 	main (v_detail v)
+p_flat 	main (v_detail_packed v)
 {
 	p_flat 		O;
 	// index

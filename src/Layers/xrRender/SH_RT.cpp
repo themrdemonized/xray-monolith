@@ -95,10 +95,11 @@ void CRT::destroy()
 		pTexture = nullptr;	 
 	}
 
+	// The texture itself owns a surface reference until pSurface is released below.
 	_RELEASE(pRT);
 
 	HW.stats_manager.decrement_stats_rtarget(pSurface);
-	_RELEASE(pSurface);
+	dx9_release_reset_resource(pSurface, cName.c_str());
 }
 
 void CRT::reset_begin()
