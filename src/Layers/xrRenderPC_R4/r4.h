@@ -217,12 +217,10 @@ public:
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
 	xr_task_group main_calculate_task;
-	// The sun worker also records the cascades when early recording is enabled.
+	// Each shadow worker can record its pass immediately after calculation.
 	xr_task_group sun_calculate_task;
 	xr_task_group rain_calculate_task;
-	xr_task_group rain_render_task;
 	bool m_sun_render_async = false;
-	bool m_rain_render_task_started = false;
 	xr_concurrency_event m_scene_pass_complete;
 	xr_atomic_bool m_cancel_sun_details{ false };
 
@@ -250,12 +248,10 @@ public:
 	void wait_main_calculation();
 	void wait_sun_calculation();
 	void wait_rain_calculation();
-	void wait_rain_render_task();
 	void wait_calculation_tasks();
 	void discard_calculations();
 	void calculate_rain();
 	void render_rain();
-	void start_rain_render_task();
 	void sync_rain();
 	void flush_rain();
 
