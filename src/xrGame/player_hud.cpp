@@ -1025,8 +1025,10 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
         u16 blend_id = 0;
 
         if ((pid+1) > (ret->m_model_blend_id.size()))
+        {
             if (!empty)
                 break;
+        }
         else
             blend_id = ret->m_model_blend_id[pid];
 
@@ -1045,8 +1047,10 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
         // not too sure if this is the best idea for this but oh well
         u16 blend_id = 0;
         if ((pid+1) > (ret->m_model_2_blend_id.size()))
+        {
             if (!empty)
                 break;
+        }
         else
             blend_id = ret->m_model_2_blend_id[pid];
 
