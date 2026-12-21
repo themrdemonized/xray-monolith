@@ -2584,7 +2584,7 @@ u32 CScriptGameObject::PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float spe
 	return itm->PlayHUDMotion(M, bMixIn, itm, state, speed, end);
 }
 
-::luabind::object CScriptGameObject::PlayHUDMotion_Add(LPCSTR M, bool bMixIn, u32 state, float speed, float end, u16 mode)
+::luabind::object CScriptGameObject::PlayHUDMotion_Add(LPCSTR M, bool bMixIn, float speed, u16 mode)
 {
     CWeapon *Weapon = object().cast_weapon();
     if (Weapon)
@@ -2592,7 +2592,7 @@ u32 CScriptGameObject::PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float spe
         if (!Weapon->HudAnimationExist(M))
             return ::luabind::newtable(ai().script_engine().lua());
 
-        return Weapon->PlayHUDMotion_Additive(M, bMixIn, Weapon, state, speed, end, true, mode);
+        return Weapon->PlayHUDMotion_Additive(M, bMixIn, Weapon, speed, true, mode);
     }
 
     CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
@@ -2602,7 +2602,7 @@ u32 CScriptGameObject::PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float spe
     if (!itm->HudAnimationExist(M))
         return ::luabind::newtable(ai().script_engine().lua());
 
-    return itm->PlayHUDMotion_Additive(M, bMixIn, itm, state, speed, end, true, mode);
+    return itm->PlayHUDMotion_Additive(M, bMixIn, itm, speed, true, mode);
 }
 
 void CScriptGameObject::ClearAddBlends()
@@ -2626,38 +2626,59 @@ void CScriptGameObject::ClearSpecificAddBlends(::luabind::object table)
     anim_play_returns returns;
     if (table && table.type() == LUA_TTABLE)
     {
-        //returns.anim_time = ::luabind::object_cast<u32>(table["anim_time"]);
         returns.mode = ::luabind::object_cast<u16>(table["mode"]);
 
-        for (int i = 0; i < MAX_PARTS; i++)
+        if (returns.mode != 3)
         {
-            u16 item_ID = ::luabind::object_cast<u16>(table["item_model_ID_" + std::to_string(i)]);
-            if (!(item_ID))
+            for (int i = 0; i < MAX_PARTS; i++)
             {
-                break;
+                string256 index;
+                LPCSTR start = "item_model_ID_";
+                std::string foo = std::to_string(i);
+                LPCSTR id = foo.c_str();
+                strconcat(sizeof(index), index, start, id);
+                u16 item_ID = ::luabind::object_cast<u16>(table[index]);
+                if (!(item_ID))
+                {
+                    break;
+                }
+                returns.Item_BlendID.push_back(item_ID);
             }
-            returns.Item_BlendID.push_back(item_ID);
         }
 
-        for (int i = 0; i < MAX_PARTS; i++)
+        if (returns.mode != 2)
         {
-            u16 m_model_ID = ::luabind::object_cast<u16>(table["m_model_ID_" + std::to_string(i)]);
-            if (!(m_model_ID))
+            for (int i = 0; i < MAX_PARTS; i++)
             {
-                break;
+                string256 index;
+                LPCSTR start = "m_model_ID_";
+                std::string foo = std::to_string(i);
+                LPCSTR id = foo.c_str();
+                strconcat(sizeof(index), index, start, id);
+                u16 m_model_ID = ::luabind::object_cast<u16>(table[index]);
+                if (!(m_model_ID))
+                {
+                    break;
+                }
+                returns.m_model_blend_id.push_back(m_model_ID);
             }
-            returns.m_model_blend_id.push_back(m_model_ID);
+
+            for (int i = 0; i < MAX_PARTS; i++)
+            {
+                string256 index;
+                LPCSTR start = "m_model_2_ID_";
+                std::string foo = std::to_string(i);
+                LPCSTR id = foo.c_str();
+                strconcat(sizeof(index), index, start, id);
+                u16 m_model_2_ID = ::luabind::object_cast<u16>(table[index]);
+                if (!(m_model_2_ID))
+                {
+                    break;
+                }
+                returns.m_model_2_blend_id.push_back(m_model_2_ID);
+            }
         }
 
-        for (int i = 0; i < MAX_PARTS; i++)
-        {
-            u16 m_model_2_ID = ::luabind::object_cast<u16>(table["m_model_2_ID_" + std::to_string(i)]);
-            if (!(m_model_2_ID))
-            {
-                break;
-            }
-            returns.m_model_2_blend_id.push_back(m_model_2_ID);
-        }
         CWeapon *Weapon = object().cast_weapon();
         if (Weapon)
         {
@@ -2673,22 +2694,22 @@ void CScriptGameObject::ClearSpecificAddBlends(::luabind::object table)
     }
 }
 
-BOOL CScriptGameObject::load_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim)
+bool CScriptGameObject::load_motion(LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim)
 {
     CWeapon *Weapon = object().cast_weapon();
     if (Weapon)
     {
-        return Weapon->load_one_motion(sect_name, alias, hand_anim, item_anim);
+        return Weapon->load_one_motion(alias, hand_anim, item_anim);
     }
 
     CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
     if (!itm)
         return FALSE;
 
-    return itm->load_one_motion(sect_name, alias, hand_anim, item_anim);
+    return itm->load_one_motion(alias, hand_anim, item_anim);
 }
 
-u16 CScriptGameObject::get_motion_flag_script(const shared_str &anm_name_b)
+u16 CScriptGameObject::get_motion_flag_script(LPCSTR anm_name_b)
 {
     CWeapon *Weapon = object().cast_weapon();
     if (Weapon)
@@ -2703,7 +2724,7 @@ u16 CScriptGameObject::get_motion_flag_script(const shared_str &anm_name_b)
     return itm->get_motion_flag(anm_name_b);
 }
 
-BOOL CScriptGameObject::set_motion_flag_script(const shared_str &anm_name_b, u16 fl, BOOL Override)
+bool CScriptGameObject::set_motion_flag_script(LPCSTR anm_name_b, u16 fl, bool Override)
 {
     CWeapon *Weapon = object().cast_weapon();
     if (Weapon)
@@ -2716,6 +2737,22 @@ BOOL CScriptGameObject::set_motion_flag_script(const shared_str &anm_name_b, u16
         return FALSE;
 
     return itm->set_motion_flag(anm_name_b, fl, Override);
+}
+
+::luabind::object CScriptGameObject::ListMotions()
+{
+    CWeapon *Weapon = object().cast_weapon();
+    if (Weapon)
+    {
+        return Weapon->List_Motions();
+    }
+
+    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    if (!itm)
+        return ::luabind::newtable(ai().script_engine().lua());
+    ;
+
+    return itm->List_Motions();
 }
 
 void CScriptGameObject::SwitchState(u32 state)

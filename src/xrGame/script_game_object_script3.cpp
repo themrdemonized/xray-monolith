@@ -586,6 +586,7 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
         .def("clear_specific_add_blends", SAFE_WRAP(&CScriptGameObject::ClearSpecificAddBlends))
         .def("get_motion_flags", SAFE_WRAP(&CScriptGameObject::get_motion_flag_script))
         .def("set_motion_flags", SAFE_WRAP(&CScriptGameObject::set_motion_flag_script))
+        .def("list_motions", SAFE_WRAP(&CScriptGameObject::ListMotions))
 
 		.def("switch_state", SAFE_WRAP(&CScriptGameObject::SwitchState))
 		.def("get_current_motion", SAFE_WRAP(&CScriptGameObject::GetCurrentMotion))

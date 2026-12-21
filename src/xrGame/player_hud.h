@@ -485,9 +485,10 @@ struct attachable_hud_item
     u32 add_anim_play(const shared_str &anim_name, BOOL bMixIn, const CMotionDef *&md, u8 &rnd, float &speed, bool bMixIn2 = true, anim_play_returns* returns = nullptr);
     void ClearAddBlends(anim_play_returns *returns = nullptr);
     // verdatim
-    BOOL load_single_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim);
+    BOOL load_single_motion(shared_str sect_name, shared_str alias, shared_str hand_anim, shared_str item_anim);
     u16 get_motion_flag(const shared_str &anm_name_b);
     BOOL set_motion_flag(const shared_str &anm_name_b, u16 fl, BOOL Override);
+    xr_vector<shared_str> ListMotions();
 };
 
 class player_hud
@@ -517,7 +518,7 @@ public:
 	u32 anim_play(u16 part, const MotionID& M, BOOL bMixIn, const CMotionDef*& md, float speed, u16 override_part = u16(-1));
     // additive animations
     u32 add_anim_play(u16 part, const MotionID &M, BOOL bMixIn, const CMotionDef *&md, float speed, u16 override_part, anim_play_returns *returns);
-    BOOL create_hand_motion(LPCSTR section, LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim);
+    BOOL create_hand_motion(shared_str section, shared_str alias, shared_str hand_anim, shared_str item_anim);
 
 	u32 script_anim_play(u8 hand, LPCSTR itm_name, LPCSTR anm_name, bool bMixIn = true, float speed = 1.f);
 	const shared_str& section_name() const { return m_sect_name; }

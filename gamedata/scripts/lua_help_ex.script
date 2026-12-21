@@ -223,12 +223,14 @@
         void clear_hand_pose(number hand, number accrue, number falloff)
 
         table list_hand_motions(string section)
+        table list_hand_motions_total() // lists ALL hand motions loaded in the hand model (specifically m_model) as shown in the OMFs
 
         table get_hand_motion_marks(string animation)
         void set_hand_motion_marks(string animation, table marks)
 
         u16 get_hand_motion_flags(LPCSTR name)
-        BOOL get_hand_motion_flags(LPCSTR name, u16 fl, BOOL Override)
+        bool set_hand_motion_flags(LPCSTR name, u16 fl, bool Override)
+        bool load_motion(LPCSTR sect_name, LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim) // sect_name refers to the hud section. refer to game_object load_motion
         // Override determines whether the flag is replaced or bitor'ed by fl
 
         // part = 0 item and both arms, 1 left arm/hand, 2 right arm/hand.
@@ -1453,7 +1455,7 @@
         // Additive animations by verdatim
         // additive animations start
 
-        function play_hud_motion_add(LPCSTR M, bool bMixIn, u32 state, float speed, float end, u16 mode)
+        function play_hud_motion_add(LPCSTR M, bool bMixIn, float speed, u16 mode)
         // same as play_hud_motion but acts as an additive animation, returns a table with various information about blend IDs that can be passed to
         // clear_specific_blends to stop playing the animation started by calling this
 
@@ -1479,19 +1481,21 @@
         function clear_add_blends()
         // clears all additive animations
 
-        function load_motion(const shared_str& sect_name, const shared_str& alias, const shared_str& hand_anim, const shared_str& item_anim)
-        // arguments are the hud section name of the weapon (like [wpn_pm_hud]), an alias, like "anm_reload_extra", hand anim name and item anim name (gotten from omf)
+        function load_motion(LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim)
+        // arguments are the alias, like "anm_reload_extra", hand anim name and item anim name (gotten from omf)
         // NOTE: any value in a hud section with a key that has the prefix "anm_" ALREADY gets loaded. this function exists for creating dynamic motions with hand anims and item anims 
         // definable in script. something like mix and matching different hand anims and items anims without having to separately define it in the ltx.
 
         function clear_specific_add_blends(::luabind::object table)
         // takes a table as an argument. give the table received from play_hud_motion_add to clear that specific animation (assuming the animation does not end by itself)
 
-        function get_motion_flags(const shared_str &anm_name_b)
+        function get_motion_flags(LPCSTR anm_name_b)
         // returns motion flags (StopAtEnd, NoMix, SkipFirstFrame and the like) as a u16
 
-        function set_motion_flags(const shared_str &anm_name_b, u16 fl, BOOL Override)
+        function set_motion_flags(LPCSTR anm_name_b, u16 fl, bool Override)
         // sets motion flags, Override determines whether the motion flags is replaced by fl or bitor'ed by fl.
+            
+        function list_motions() // returns all the motions' names loaded into the current model (as shown in omf or stored in ogf motions)
         
         // additive animations end
     }
@@ -1965,6 +1969,7 @@
         function clear_add_blends() // refer to additive animations in Class game_object
         function get_motion_flags(string) // motion name, refer to additive animations in Class game_object
         function set_motion_flags(string, u16 number, boolean)  // motion name, flags, Override, refer to additve animations in Class game_object
+        function list_motions() // lists all motions' names loaded in the model which can then in turn be used in play_motion or play_motion_add
 
 
         -- Script 3D UI

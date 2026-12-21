@@ -293,6 +293,24 @@ MotionID CKinematicsAnimated::ID_Cycle_Safe(shared_str N)
 	return motion_ID;
 }
 
+xr_vector<shared_str> CKinematicsAnimated::ListCycles()
+{
+    xr_vector<shared_str> ret;
+    for (int k = int(m_Motions.size()) - 1; k >= 0; --k)
+    {
+        shared_motions *s_mots = &m_Motions[k].motions;
+
+        accel_map::iterator S = s_mots->cycle()->begin();
+        accel_map::iterator E = s_mots->cycle()->end();
+        for (; S != E; S++)
+        {
+            std::pair<const shared_str, unsigned short> map = (*S);
+            ret.push_back(map.first);
+        }
+    }
+    return ret;
+}
+
 MotionID CKinematicsAnimated::ID_Cycle(LPCSTR N)
 {
 	MotionID motion_ID = ID_Cycle_Safe(N);
@@ -467,7 +485,7 @@ void CKinematicsAnimated::IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID 
                 continue;
             if (*(&b.Add_ID) == u16(65535))
             {
-                blend_additives[cnt] = &B;
+                blend_additives[cnt-1] = &B;
                 B.Add_ID = cnt;
                 return;
             }
@@ -703,6 +721,10 @@ void CKinematicsAnimated::LL_UpdateTracks(float dt, bool b_force, bool leave_ble
 				blend_cycles[part].erase(I);
 				E = blend_cycles[part].end();
 				I--;
+
+                // for additive animations, set value of blend id to 65535 when the blend is destroyed
+                if (B.channel == 2)
+                    B.Add_ID = u16(65535);
 			}
 			//else{
 			//	CMotionDef* m_def						= m_Motions[B.motionID.slot].motions.motion_def(B.motionID.idx);

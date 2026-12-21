@@ -103,6 +103,7 @@ public:
 	                          LPVOID CallbackParam = 0, u8 channel = 0, float speed = 1.f) = 0;
     // additive anims
     virtual void CloseAddCycles(u16 partition = 0, u16 BlendID = 0) = 0;
+    virtual xr_vector<shared_str> ListCycles() = 0;
 	// fx'es
 	virtual MotionID ID_FX(LPCSTR N) = 0;
 	virtual MotionID ID_FX_Safe(LPCSTR N) = 0;

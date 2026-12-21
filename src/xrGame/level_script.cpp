@@ -3030,6 +3030,23 @@ void clear_hand_pose(u8 hand, float accrue = 0.f, float falloff = 0.f)
 	return table;
 }
 
+::luabind::object list_hand_motions_total()
+{
+    xr_vector<shared_str> ret = g_player_hud->m_model->ListCycles();
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+    xr_vector<shared_str>::iterator I = ret.begin();
+    xr_vector<shared_str>::iterator E = ret.end();
+    int i = 0;
+    for (; I != E; I++)
+    {
+        LPCSTR ret = (*I).c_str();
+        table[i] = ret;
+        i++;
+    }
+
+    return table;
+}
+
 ::luabind::object get_hand_motion_marks(LPCSTR name)
 {
 	::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -3131,7 +3148,12 @@ u16 get_hand_motion_flags(LPCSTR name)
     return fl;
 }
 
-BOOL set_hand_motion_flags(LPCSTR name, u16 flags, BOOL Override)
+bool load_motion(LPCSTR sect_name, LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim)
+{
+    return g_player_hud -> create_hand_motion(sect_name, alias, hand_anim, item_anim);
+}
+
+bool set_hand_motion_flags(LPCSTR name, u16 flags, bool Override)
 {
     MotionID mid = g_player_hud->m_model->ID_Cycle_Safe(name);
 
@@ -3686,10 +3708,12 @@ void CLevel::script_register(lua_State* L)
 		def("force_set_hand_pose", force_set_hand_pose),
 		def("clear_hand_pose", clear_hand_pose),
 		def("list_hand_motions", list_hand_motions),
+        def("list_hand_motions_total", list_hand_motions_total),
 		def("get_hand_motion_marks", get_hand_motion_marks),
 		def("set_hand_motion_marks", set_hand_motion_marks),
         def("get_hand_motion_flags", get_hand_motion_flags),
         def("set_hand_motion_flags", set_hand_motion_flags),
+        def("load_motion", load_motion),
 		def("set_part_cycle_time", set_part_cycle_time),
 		def("play_hud_motion", PlayHudMotion),
 		def("set_hud_motion_freelook", SetHudMotionFreelook),

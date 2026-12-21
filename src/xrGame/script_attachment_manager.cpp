@@ -1426,7 +1426,7 @@ u32 script_attachment::PlayMotion(LPCSTR name, bool mixin, float speed)
 
     MotionID M2 = k->ID_Cycle_Safe(name);
     if (!M2.valid())
-        M2 = k->ID_Cycle_Safe("idle");
+        return ::luabind::newtable(ai().script_engine().lua());
 
     if (!M2.valid())
         return ::luabind::newtable(ai().script_engine().lua());
@@ -1436,13 +1436,31 @@ u32 script_attachment::PlayMotion(LPCSTR name, bool mixin, float speed)
     u16 pc = k->partitions().count();
     for (u16 pid = 0; pid < pc; ++pid)
     {
-        CBlend *B = k->PlayCycle(pid, M2, bMixIn, 0, 0, 0, speed);
+        CBlend *B = k->PlayCycle(pid, M2, bMixIn, 0, 0, 2, speed);
         table[pid] = B->Add_ID;
     }
 
     k->UpdateTracks();
     Kinematics()->CalculateBones_Invalidate();
     Kinematics()->CalculateBones(true);
+
+    return table;
+}
+
+::luabind::object script_attachment::List_Motions()
+{
+    IKinematicsAnimated *k = renderable.visual->dcast_PKinematicsAnimated();
+    xr_vector<shared_str> ret = k->ListCycles();
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+    xr_vector<shared_str>::iterator I = ret.begin();
+    xr_vector<shared_str>::iterator E = ret.end();
+    int i = 0;
+    for (; I != E; I++)
+    {
+        LPCSTR ret = (*I).c_str();
+        table[i] = ret;
+        i++;
+    }
 
     return table;
 }
@@ -1478,7 +1496,7 @@ void script_attachment::ClearAddBlends()
     }
 }
 
-u16 script_attachment::GetMotionFlag(const shared_str &anm_name_b)
+u16 script_attachment::GetMotionFlag(LPCSTR anm_name_b)
 {
     IKinematicsAnimated *k = renderable.visual->dcast_PKinematicsAnimated();
 
@@ -1492,7 +1510,7 @@ u16 script_attachment::GetMotionFlag(const shared_str &anm_name_b)
     return m_def->flags;
 }
 
-bool script_attachment::SetMotionFlag(const shared_str &anm_name_b, u16 fl, bool Override)
+bool script_attachment::SetMotionFlag(LPCSTR anm_name_b, u16 fl, bool Override)
 {
     IKinematicsAnimated *k = renderable.visual->dcast_PKinematicsAnimated();
 

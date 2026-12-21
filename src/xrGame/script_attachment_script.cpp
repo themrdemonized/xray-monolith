@@ -123,6 +123,7 @@ void script_attachment::script_register(lua_State* L)
         .def("clear_add_blends", &script_attachment::ClearAddBlends)
         .def("get_motion_flags", &script_attachment::GetMotionFlag)
         .def("set_motion_flags", &script_attachment::SetMotionFlag)
+        .def("list_motions", &script_attachment::List_Motions)
 
 		.def("get_visbox", &script_attachment::Box)
 		.def("bone_shape", &script_attachment::BoneShape)

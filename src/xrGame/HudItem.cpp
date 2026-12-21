@@ -805,7 +805,7 @@ bool CHudItem::PlayHUDMotion_noCB(const shared_str& motion_name, BOOL bMixIn, fl
 }
 
 // additive animations
-::luabind::object CHudItem::PlayHUDMotion_Additive(shared_str M, BOOL bMixIn, CHudItem *W, u32 state, float speed, float end, bool bMixIn2, u16 mode)
+::luabind::object CHudItem::PlayHUDMotion_Additive(shared_str M, BOOL bMixIn, CHudItem *W, float speed, bool bMixIn2, u16 mode)
 {
     anim_play_returns returns;
     // 1 is both, 2 is item only, 3 is hands only
@@ -828,16 +828,48 @@ bool CHudItem::PlayHUDMotion_noCB(const shared_str& motion_name, BOOL bMixIn, fl
 
     for (int i = 0; i < returns.m_model_blend_id.size(); i++)
     {
-        table["m_model_ID_" + std::to_string(i)] = returns.m_model_blend_id[i];
+        string256 index;
+        LPCSTR start = "m_model_ID_";
+        std::string foo = std::to_string(i);
+        LPCSTR id = foo.c_str();
+        strconcat(sizeof(index), index, start, id);
+        table[index] = returns.Item_BlendID[i];
     }
     for (int i = 0; i < returns.m_model_2_blend_id.size(); i++)
     {
-        table["m_model_2_ID_" + std::to_string(i)] = returns.m_model_2_blend_id[i];
+        string256 index;
+        LPCSTR start = "m_model_2_ID_";
+        std::string foo = std::to_string(i);
+        LPCSTR id = foo.c_str();
+        strconcat(sizeof(index), index, start, id);
+        table[index] = returns.Item_BlendID[i];
     }
 
     for (int i = 0; i < returns.Item_BlendID.size(); i++)
     {
-        table["item_model_ID_" + std::to_string(i)] = returns.Item_BlendID[i];
+        string256 index;
+        LPCSTR start = "item_model_ID_";
+        std::string foo = std::to_string(i);
+        LPCSTR id = foo.c_str();
+        strconcat(sizeof(index), index, start, id);
+        table[index] = returns.Item_BlendID[i];
+    }
+
+    return table;
+}
+
+::luabind::object CHudItem::List_Motions()
+{
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+    xr_vector<shared_str> ret = HudItemData()->ListMotions();
+    xr_vector<shared_str>::iterator I = ret.begin();
+    xr_vector<shared_str>::iterator E = ret.end();
+    int i = 0;
+    for (; I != E; I++)
+    {
+        LPCSTR ret = (*I).c_str();
+        table[i] = ret;
+        i++;
     }
 
     return table;
@@ -856,12 +888,13 @@ void CHudItem::StopHUDMotion_Additive(anim_play_returns *returns)
 }
 
 
-bool CHudItem::load_one_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim)
+bool CHudItem::load_one_motion(shared_str alias, shared_str hand_anim, shared_str item_anim)
 {
-    if (HudItemData()->load_single_motion(sect_name, alias, hand_anim, item_anim))
+    if (HudItemData()->load_single_motion(hud_sect, alias, hand_anim, item_anim))
         return TRUE;
     return FALSE;
 }
+
 
 u16 CHudItem::get_motion_flag(shared_str M)
 {

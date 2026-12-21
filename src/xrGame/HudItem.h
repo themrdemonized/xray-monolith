@@ -219,9 +219,10 @@ public:
 	bool PlayHUDMotion_noCB(const shared_str& M, BOOL bMixIn, float speed = 1.f, bool bMixIn2 = true);
 	void StopCurrentAnimWithoutCallback();
     // additive animations
-    ::luabind::object PlayHUDMotion_Additive(shared_str M, BOOL bMixIn, CHudItem *W, u32 state, float speed, float end, bool bMixIn2, u16 mode = 1);
+    ::luabind::object PlayHUDMotion_Additive(shared_str M, BOOL bMixIn, CHudItem *W, float speed, bool bMixIn2, u16 mode = 1);
+    ::luabind::object List_Motions();
     void ClearAllAddBlends();
-    bool load_one_motion(const shared_str &sect_name, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim);
+    bool load_one_motion(shared_str alias, shared_str hand_anim, shared_str item_anim);
     void StopHUDMotion_Additive(anim_play_returns *returns = nullptr);
     u16 get_motion_flag(shared_str M);
     bool set_motion_flag(shared_str M, u16 fl, BOOL Override);
