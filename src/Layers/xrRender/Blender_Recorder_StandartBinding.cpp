@@ -144,29 +144,22 @@ static cl_VPtexgen binder_VPtexgen;
 #ifndef _EDITOR
 class cl_fog_plane : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			// Plane
-			Fvector4 plane;
-			Fmatrix& M = Device.mFullTransform;
-			plane.x = -(M._14 + M._13);
-			plane.y = -(M._24 + M._23);
-			plane.z = -(M._34 + M._33);
-			plane.w = -(M._44 + M._43);
-			float denom = -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
-			plane.mul(denom);
+		// Plane
+		Fvector4 plane;
+		Fmatrix& M = Device.mFullTransform;
+		plane.x = -(M._14 + M._13);
+		plane.y = -(M._24 + M._23);
+		plane.z = -(M._34 + M._33);
+		plane.w = -(M._44 + M._43);
+		float denom = -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
+		plane.mul(denom);
 
-			// Near/Far
-			float A = g_pGamePersistent->Environment().CurrentEnv->fog_near;
-			float B = 1 / (g_pGamePersistent->Environment().CurrentEnv->fog_far - A);
-			result.set(-plane.x * B, -plane.y * B, -plane.z * B, 1 - (plane.w - A) * B); // view-plane
-		}
-		cmd_list.set_c(C, result);
+		// Near/Far
+		float A = g_pGamePersistent->Environment().CurrentEnv->fog_near;
+		float B = 1 / (g_pGamePersistent->Environment().CurrentEnv->fog_far - A);
+		cmd_list.set_c(C, -plane.x * B, -plane.y * B, -plane.z * B, 1 - (plane.w - A) * B); // view-plane
 	}
 };
 
@@ -175,20 +168,13 @@ static cl_fog_plane binder_fog_plane;
 // fog-params
 class cl_fog_params : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			// Near/Far
-			float n = g_pGamePersistent->Environment().CurrentEnv->fog_near;
-			float f = g_pGamePersistent->Environment().CurrentEnv->fog_far;
-			float r = 1 / (f - n);
-			result.set(-n * r, n, f, r);
-		}
-		cmd_list.set_c(C, result);
+		// Near/Far
+		float n = g_pGamePersistent->Environment().CurrentEnv->fog_near;
+		float f = g_pGamePersistent->Environment().CurrentEnv->fog_far;
+		float r = 1 / (f - n);
+		cmd_list.set_c(C, -n * r, n, f, r);
 	}
 };
 
@@ -197,17 +183,10 @@ static cl_fog_params binder_fog_params;
 // fog-color
 class cl_fog_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.fog_color.x, desc.fog_color.y, desc.fog_color.z, desc.fog_density);
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.fog_color.x, desc.fog_color.y, desc.fog_color.z, desc.fog_density);
 	}
 };
 
@@ -215,17 +194,10 @@ static cl_fog_color binder_fog_color;
 
 static class cl_wind_params : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(E.wind_direction, E.wind_velocity, 0.0f, 0.0f);
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, E.wind_direction, E.wind_velocity, 0.0f, 0.0f);
 	}
 } binder_wind_params;
 
@@ -505,21 +477,14 @@ static class cl_heatvision_args2 : public R_constant_setup
 // D-Light0
 class cl_sun0_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			#if RENDER==R_R1 //Lumscale control for R1
-				result.set(desc.sun_color.x * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.x, desc.sun_color.y * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.y, desc.sun_color.z * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.z, 0);
-			#else
-				result.set(desc.sun_color.x, desc.sun_color.y, desc.sun_color.z, 0);
-			#endif
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		#if RENDER==R_R1 //Lumscale control for R1
+			cmd_list.set_c(C, desc.sun_color.x * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.x, desc.sun_color.y * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.y, desc.sun_color.z * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.z, 0);
+		#else
+			cmd_list.set_c(C, desc.sun_color.x, desc.sun_color.y, desc.sun_color.z, 0);
+		#endif
 	}
 };
 
@@ -527,17 +492,10 @@ static cl_sun0_color binder_sun0_color;
 
 class cl_sun0_dir_w : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.sun_dir.x, desc.sun_dir.y, desc.sun_dir.z, 0);
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.sun_dir.x, desc.sun_dir.y, desc.sun_dir.z, 0);
 	}
 };
 
@@ -545,20 +503,13 @@ static cl_sun0_dir_w binder_sun0_dir_w;
 
 class cl_sun0_dir_e : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			Fvector D;
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			Device.mView.transform_dir(D, desc.sun_dir);
-			D.normalize();
-			result.set(D.x, D.y, D.z, 0);
-		}
-		cmd_list.set_c(C, result);
+		Fvector D;
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		Device.mView.transform_dir(D, desc.sun_dir);
+		D.normalize();
+		cmd_list.set_c(C, D.x, D.y, D.z, 0);
 	}
 };
 
@@ -567,17 +518,10 @@ static cl_sun0_dir_e binder_sun0_dir_e;
 //
 class cl_amb_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptorMixer& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.ambient.x, desc.ambient.y, desc.ambient.z, desc.weight);
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptorMixer& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.ambient.x, desc.ambient.y, desc.ambient.z, desc.weight);
 	}
 };
 
@@ -585,17 +529,10 @@ static cl_amb_color binder_amb_color;
 
 class cl_hemi_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z, desc.hemi_color.w);
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z, desc.hemi_color.w);
 	}
 };
 
@@ -603,17 +540,10 @@ static cl_hemi_color binder_hemi_color;
 
 class cl_sky_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.sky_color.x, desc.sky_color.y, desc.sky_color.z, desc.sky_rotation);
-		}
-		cmd_list.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.sky_color.x, desc.sky_color.y, desc.sky_color.z, desc.sky_rotation);
 	}
 };
 static cl_sky_color binder_sky_color;
@@ -630,14 +560,11 @@ static class cl_screen_res : public R_constant_setup
 
 static class cl_screen_params : public R_constant_setup
 {
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float fov = float(Device.fFOV);
 		float aspect = float(Device.fASPECT);
-		result.set(fov, aspect, tan(deg2rad(fov) / 2), g_pGamePersistent->Environment().CurrentEnv->far_plane * 0.75f);
-		cmd_list.set_c(C, result);
+		cmd_list.set_c(C, fov, aspect, tan(deg2rad(fov) / 2), g_pGamePersistent->Environment().CurrentEnv->far_plane * 0.75f);
 	}
 };
 
@@ -748,14 +675,11 @@ static class cl_pda_params : public R_constant_setup
 
 static class cl_near_far_plane : public R_constant_setup
 {
-	Fvector4 result;
-
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float nearPlane = float(VIEWPORT_NEAR);
 		float farPlane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
-		result.set(nearPlane, farPlane, 0, 0);
-		cmd_list.set_c(C, result);
+		cmd_list.set_c(C, nearPlane, farPlane, 0, 0);
 	}
 } binder_near_far_plane;
 

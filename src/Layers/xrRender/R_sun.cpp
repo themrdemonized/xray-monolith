@@ -43,8 +43,14 @@ void CRender::calculate_sun_cascades()
     PROF_EVENT("calculate_sun_cascades", PROF_CAT(Rendering))
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
+	const float grass_cascades = Details && Details->dtSlots && psDeviceFlags2.test(rsGrassShadow)
+		? ps_ssfx_grass_shadows.x : 0.f;
+	const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
 	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 	{
+		m_sun_cascades[cascade_ind].draw_grass = cascade_ind < grass_cascades;
+		m_sun_cascades[cascade_ind].grass_shadow_fade = grass_shadow_fade;
+
 		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
 		context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
 			u32(CDSGraphManagerPool::ContextSunCascade0) + cascade_ind);
@@ -170,16 +176,15 @@ bool has_forward_sun_shadows(const CDSGraphManager& dsgraph)
 		graph.mapStaticSorted.Sorted.size() || graph.mapDynamicSorted.Sorted.size();
 }
 
-void finish_sun_shadow_map(CRender& renderer, u32 cascade_ind, CDSGraphManager& dsgraph,
-	bool draw_grass, bool draw_forward)
+void finish_sun_shadow_map(CRender& renderer, u32 cascade_ind, CDSGraphManager& dsgraph, bool draw_forward)
 {
-	if (draw_grass)
+	const sun::cascade& cascade = renderer.m_sun_cascades[cascade_ind];
+	if (cascade.draw_grass)
 	{
 #if defined(USE_DX10) || defined(USE_DX11)
 		PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP_GRASS);
 #endif
-		const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-		renderer.Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
+		renderer.Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), cascade.grass_shadow_fade);
 	}
 
 	light* sun = (light*)renderer.Lights.sun_adapted._get();
@@ -485,10 +490,8 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         {
             bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
             const bool bForward_Shadows = has_forward_sun_shadows(dsgraph);
-            const bool bGrassShadows = Details && Details->dtSlots && psDeviceFlags2.test(rsGrassShadow) &&
-                cascade_ind < ps_ssfx_grass_shadows.x;
 #if RENDER == R_R2
-            if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+            if (bDeffered_Shadows || bForward_Shadows || m_sun_cascades[cascade_ind].draw_grass)
 #else
             if (bDeffered_Shadows || bForward_Shadows)
 #endif
@@ -509,7 +512,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
 				// Keep opaque recording early, then resume on this same cascade
 				// context before the translucent pass changes the shadow state.
-				if (bGrassShadows && m_sun_render_task_started)
+				if (m_sun_cascades[cascade_ind].draw_grass && m_sun_render_task_started)
 				{
 					PROF_EVENT("Sun grass: wait for scene end", PROF_CAT(Rendering));
 					m_scene_pass_complete.wait();
@@ -517,7 +520,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 						return;
 				}
 #endif
-				finish_sun_shadow_map(*this, cascade_ind, dsgraph, bGrassShadows, bForward_Shadows);
+				finish_sun_shadow_map(*this, cascade_ind, dsgraph, bForward_Shadows);
             }
         }
 
