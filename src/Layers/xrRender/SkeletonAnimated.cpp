@@ -475,7 +475,7 @@ void CKinematicsAnimated::IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID 
     if (channel == 2)
     {
 
-        BlendSVecIt I = blend_additives.begin(), E = blend_additives.end();
+        BlendSVecIt I = blend_additives[part].begin(), E = blend_additives[part].end();
         int cnt = 1;
         for (; I != E; I++)
         {
@@ -485,14 +485,14 @@ void CKinematicsAnimated::IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID 
                 continue;
             if (*(&b.Add_ID) == u16(65535))
             {
-                blend_additives[cnt-1] = &B;
+                blend_additives[part][cnt-1] = &B;
                 B.Add_ID = cnt;
                 return;
             }
             cnt++;
         }
         B.Add_ID = cnt;
-        blend_additives.push_back(&B);
+        blend_additives[part].push_back(&B);
     }
 }
 
@@ -925,7 +925,8 @@ void CKinematicsAnimated::IBlend_Startup()
 	for (u32 i = 0; i < MAX_PARTS; i++)
 		blend_cycles[i].clear();
 	blend_fx.clear();
-    blend_additives.clear();
+    for (u32 i = 0; i < MAX_PARTS; i++)
+        blend_additives[i].clear();
 	ChannelFactorsStartup();
 }
 

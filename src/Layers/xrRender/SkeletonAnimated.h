@@ -109,7 +109,7 @@ private:
 	BlendSVec blend_fx;
 	animation::channels channels;
     //additive blends
-    BlendSVec blend_additives;
+    BlendSVec blend_additives[MAX_PARTS];
 
 protected:
 	// internal functions
