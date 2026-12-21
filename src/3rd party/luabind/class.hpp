@@ -1042,12 +1042,14 @@ namespace luabind
             return std::move(*this);
 		}
 
+		// an operator's C++ function pushes its result itself: its signature prints the result's type
 		template<typename Derived, typename... Policies>
 		class_&& def(detail::operator_<Derived>, const detail::policy_cons<Policies...> policies) &&
 		{
-			return std::move(*this).def(
+			using op = typename Derived::template apply<T, Policies...>;
+			return std::move(*this).template def_overload<typename op::result>(
 				Derived::name()
-			  , &Derived::template apply<T, Policies...>::execute
+			  , &op::execute
 			  , raw<1>() + policies
 			);
 		}
@@ -1055,9 +1057,10 @@ namespace luabind
 		template<typename Derived>
 		class_&& def(detail::operator_<Derived>) &&
 		{
-			return std::move(*this).def(
+			using op = typename Derived::template apply<T>;
+			return std::move(*this).template def_overload<typename op::result>(
 				Derived::name()
-			  , &Derived::template apply<T>::execute
+			  , &op::execute
 			  , raw<1>()
 			);
 		}
@@ -1156,13 +1159,20 @@ namespace luabind
 		class_&& virtual_def(char const* name, F const& fn, const detail::policy_cons<Policies...> policies, const detail::policy_cons<>, std::true_type /*is policy_cons*/) &&
 		{
 			// normal def() call
+			return std::move(*this).template def_overload<detail::use_cpp_result>(name, fn, policies);
+		}
+
+		// Result: what the signature prints as the result (detail::use_cpp_result: F's return type after the policies)
+		template<typename Result, typename F, typename... Policies>
+		class_&& def_overload(char const* name, F const& fn, const detail::policy_cons<Policies...> policies) &&
+		{
 			detail::overload_rep o(fn, policies);
 
 			o.set_match_fun(detail::mem_fn_matcher<F, T, Policies...>(fn));
 			o.set_fun(detail::mem_fn_callback<F, T, Policies...>(fn));
 
 #ifdef LUABIND_SIGNATURES
-			o.set_sig_fun(&detail::get_member_signature<F>::apply);
+			o.set_sig_fun(&detail::get_function_signature<F, T, Result, Policies...>::apply);
 #endif
 			this->add_method(name, std::move(o));
             return std::move(*this);
@@ -1184,7 +1194,7 @@ namespace luabind
 				detail::mem_fn_callback<Default, T, Policies...>(default_));
 
 #ifdef LUABIND_SIGNATURES
-			o.set_sig_fun(&detail::get_member_signature<F>::apply);
+			o.set_sig_fun(&detail::get_function_signature<F, T, detail::use_cpp_result, Policies...>::apply);
 #endif
 
 			this->add_method(name, std::move(o));

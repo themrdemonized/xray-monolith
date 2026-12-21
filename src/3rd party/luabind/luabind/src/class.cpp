@@ -429,5 +429,53 @@ namespace luabind { namespace detail {
         return ret;
     };
 
+#ifdef LUABIND_SIGNATURES
+    // -- signature_builder (get_signature.hpp) -----------------------------------------------
+
+    signature_builder::signature_builder(lua_State* L)
+        : m_L(L)
+    {
+    }
+
+    signature_builder::~signature_builder() = default;
+
+    void signature_builder::param(signature_type_name type)
+    {
+        if (!m_params.empty()) m_params += ", ";
+        m_params += type(m_L);
+    }
+
+    void signature_builder::result(signature_type_name type)
+    {
+        m_results = type(m_L);
+    }
+
+    void signature_builder::result(const char* text)
+    {
+        m_results = text;
+    }
+
+    void signature_builder::out(signature_type_name type)
+    {
+        if (!m_outs.empty()) m_outs += ", ";
+        m_outs += type(m_L);
+    }
+
+    void signature_builder::write(string_class& s, const char* qualifier) const
+    {
+        s += "(";
+        s += m_params;
+        s += ")";
+        s += qualifier;
+        if (!m_results.empty() || !m_outs.empty())
+        {
+            s += " -> ";
+            s += m_results;
+            if (!m_results.empty() && !m_outs.empty()) s += ", ";
+            s += m_outs;
+        }
+    }
+#endif
+
 }} // namespace luabind::detail
 
