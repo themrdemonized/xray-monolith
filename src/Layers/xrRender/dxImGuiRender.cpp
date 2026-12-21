@@ -120,7 +120,17 @@ void dxImGuiRender::OnDeviceResetBegin()
 #elif defined(USE_DX10)
     ImGui_ImplDX10_InvalidateDeviceObjects();
 #else
+	// Retain a temporary reference so we can check ownership after backend teardown.
+	IDirect3DTexture9* fontTexture = reinterpret_cast<IDirect3DTexture9*>(ImGui::GetIO().Fonts->TexID);
+	if (fontTexture)
+		fontTexture->AddRef();
     ImGui_ImplDX9_InvalidateDeviceObjects();
+	if (fontTexture)
+	{
+		const ULONG references = fontTexture->Release();
+		if (references)
+			Msg("! DX9 reset: resource still referenced: ImGui font texture (%lu)", references);
+	}
 #endif
 }
 

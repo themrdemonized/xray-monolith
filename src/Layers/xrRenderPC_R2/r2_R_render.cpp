@@ -157,11 +157,12 @@ void CRender::Render()
 	// Lighting, dependant on OCCQ
 	render_lights(cmd_list, LP_pending);
 
+	// All grass shadow passes have finished; release this frame's visibility lists.
+	if (Details)
+		Details->details_clear();
+
 	// Postprocess
 	Target->phase_combine();
-
-	/*if (Details)
-		Details->details_clear();*/
 
 	if (g_hud)
 	{
