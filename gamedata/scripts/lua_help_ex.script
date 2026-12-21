@@ -1462,7 +1462,10 @@
 
         // the table contains this information
         {
-            table["anim_time"] = returns.anim_time;
+
+            table["anim_time_hands"] = returns.anim_time_hands;
+            table["anim_time_item"] = returns.anim_time_item;
+
 
             m_model(left arm) blend IDs from int 0 to int N, variable amount
             table["m_model_ID_" .. 0-N] = returns.m_model_blend_id[i]

@@ -252,8 +252,6 @@ IC void MixInterlerp(CKey &Result, const CKey *R, const CBlend *const BA[MAX_BLE
         CKey tmp = *R;
         for (int cnt = 1; cnt < b_count; cnt++)
         {
-            // multiplying doesnt make sense since the scale is 1 (???) do later: check if this breaks anything
-            //key_mad(Result, tmp, *(R + cnt), 1);
             key_add(Result, *(R + cnt), tmp);
             tmp = Result;
         }

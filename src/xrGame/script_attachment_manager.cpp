@@ -1428,9 +1428,6 @@ u32 script_attachment::PlayMotion(LPCSTR name, bool mixin, float speed)
     if (!M2.valid())
         return ::luabind::newtable(ai().script_engine().lua());
 
-    if (!M2.valid())
-        return ::luabind::newtable(ai().script_engine().lua());
-
     ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
 
     u16 pc = k->partitions().count();

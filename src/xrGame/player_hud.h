@@ -413,8 +413,6 @@ struct anim_play_returns
 {
     u32 anim_time_hands;
     u32 anim_time_item;
-    // y'know considering how some people decide that adding new partitions to the hands is an okay thing to do im just going to make this a vector
-    // *just* in case.
     IntVec m_model_blend_id;
     IntVec m_model_2_blend_id;
     IntVec Item_BlendID;
