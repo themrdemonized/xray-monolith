@@ -18,12 +18,18 @@ BOOL r5_rt_close_scope();
 // is about to arm, 0 for the live one).
 void r5_open_overwrite(const ref_rt& dst, LPCSTR who, BOOL scale_one = TRUE, float vp_w = 0.f, float vp_h = 0.f);
 
-// A blit between two targets of one format whose extents differ, the case
-// VK_RenderTargets::CopyColor declines. Records on FrameLoopVK.current().cmd with no scope open
+// Two-target form: a pass that binds `dst0` and `dst1` as slots 0 and 1 (slots 2..3 and depth
+// null) and writes both in every pixel. Both targets must share one extent, and the discard
+// needs the same coverage as above; otherwise both get the zero clear. Same caller guarantees
+// as r5_open_overwrite, for both targets.
+void r5_open_overwrite_mrt(const ref_rt& dst0, const ref_rt& dst1, LPCSTR who, BOOL scale_one = TRUE, float vp_w = 0.f, float vp_h = 0.f);
+
+// A blit between two targets of one format whose extents differ, the case VK_RenderTargets::CopyColor
+// declines. Defined in r5_rendertarget.cpp. Records on FrameLoopVK.current().cmd with no scope open
 // (r5_rt_close_scope first); the render-target registry supplies both layouts and gets them back at
-// rest. `filter` is VK_FILTER_NEAREST for a target that packs data (rt_Position) and
-// VK_FILTER_LINEAR for colour. FALSE when either image is missing or VK_RenderTargets::BlitColor
-// refuses (format mismatch, undefined source, depth); then nothing was recorded.
+// rest. `filter` is VK_FILTER_NEAREST for a target that packs data (rt_Position) and VK_FILTER_LINEAR for
+// colour. FALSE when either image is missing or VK_RenderTargets::BlitColor refuses (format mismatch,
+// undefined source, depth); then nothing was recorded.
 BOOL r5_rt_copy_scaled(const CRT& src, const CRT& dst, VkFilter filter);
 
 // Regenerates the mip chain of a mip-chained target after a write to level 0.
@@ -39,12 +45,13 @@ void r5_rt_mips(CRT* rt);
 // own targets). A user that never touches anything puts back only the scissor and the override:
 // the render scope is left as it was and no target is re-applied.
 //
-// A touched user must put the scope back applied now, not at the next draw: a scope left open on
-// a pass target would survive until the next draw, which stages nothing of its own (the UI).
-// Nothing staged on entry was the frame target, and a null staging reopens nothing
-// (VK_RenderScope::Set with no attachments only closes), so that case goes through
-// set_RT_present, as r5_ui3d_atlas_finish does. A frame that has not opened its target yet only
-// needs the pass scope closed: its deferred open still comes with the first draw.
+// A touched user must put the scope back applied now, not at the next draw: a scope left open on a pass
+// target would survive until the next draw, which stages nothing of its own (the UI). A null staging
+// reopens nothing (VK_RenderScope::Set with no attachments only closes), so when nothing was staged on
+// entry the frame target is restored through set_RT_present, as r5_ui3d_atlas_finish does. A frame that
+// has not opened its target yet only needs the pass scope closed: its deferred open still comes with the
+// first draw.
+
 class R5StagedTargets
 {
 public:
@@ -60,7 +67,7 @@ private:
 	ID3DRenderTargetView* m_rt[4];
 	ID3DDepthStencilView* m_zb;
 	Irect m_scissor;
-	Fvector2 m_viewport_override;
+	CBackend::ViewportOverride m_viewport_override;
 	LPCSTR m_who_restore;
 	bool m_scissor_on;
 	bool m_staged;

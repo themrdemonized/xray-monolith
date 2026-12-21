@@ -1,29 +1,27 @@
-// r5_debug_render.h : real Vulkan-backed IDebugRender + CDUInterface for R5.
+// r5_debug_render.h : Vulkan-backed IDebugRender + CDUInterface for R5.
 //
-// Reference implementations: shared xrRender/dxDebugRender.{h,cpp} (IDebugRender: line/triangle accumulation, per-color flush)
-// and xrRender/D3DUtils.{h,cpp} (CDUInterface: the debug primitive library). Neither is reusable as-is: both route every draw
-// through RCache.dbg_Draw/dbg_DrawTRI/dbg_DIP/dbg_DP (R_Backend_DBG.cpp), which is NOT in the R5 project (its D3D11 arm reaches
-// for HW.pBaseRT/RImplementation); those symbols are declared in R_Backend.h but never DEFINED for R5, so calling them would
-// fail to link. This file re-derives the same semantics against machinery that IS live on R5: RCache.Vertex/RCache.Index
-// (xrRenderVK/vkDStreams.cpp's shared dynamic streams, VK_DynBuffer-backed - r5_stubs.cpp's CImGuiRenderR5 and dxUIRender draw
-// per-frame geometry through them), R4's two debug materials ("editor\wire" and "editor\selection" - dxRenderDeviceRender.cpp's
-// m_WireShader/m_SelectionShader) bound through RCache.set_Shader, and the standard constant binders those materials carry
-// (Blender_Recorder_StandartBinding.cpp): m_WVP for the transform, tfactor for the per-draw colour, and the hdr10_parameters* set
-// simple_color.ps needs for the UI display transform.
+// References: xrRender/dxDebugRender.{h,cpp} (IDebugRender: line/triangle accumulation, per-colour flush)
+// and xrRender/D3DUtils.{h,cpp} (CDUInterface: the debug primitive library). Neither is reusable as is:
+// both draw through RCache.dbg_Draw/dbg_DrawTRI/dbg_DIP/dbg_DP (R_Backend_DBG.cpp), whose D3D11 arm uses
+// HW.pBaseRT/RImplementation, symbols declared in R_Backend.h but never defined for R5. This file
+// re-derives the same semantics on RCache.Vertex/RCache.Index (the VK_DynBuffer-backed dynamic streams
+// that CImGuiRenderR5 and dxUIRender also draw through), R4's two debug materials ("editor\wire" and
+// "editor\selection", dxRenderDeviceRender's m_WireShader/m_SelectionShader) bound through
+// RCache.set_Shader, and the standard constant binders those materials carry
+// (Blender_Recorder_StandartBinding.cpp): m_WVP for the transform, tfactor for the per-draw colour, and
+// the hdr10_parameters* set simple_color.ps needs for the display transform.
 //
-// CDUInterface's five "Ident" primitives (box/cone/sphere/sphere_part/cylinder, solid + wireframe) reuse the ACTUAL
-// D3DUtils.cpp mesh data - xrRender/du_box.h, du_cone.h, du_sphere.h, du_sphere_part.h, du_cylinder.h - registered into
-// xrRender_R5.vcxproj alongside this file; they are pure POD vertex/index tables with no D3D dependency (R4's
-// r4_rendertarget_accum_point_geom.cpp already feeds du_sphere_vertices into dx10BufferUtils::CreateVertexBuffer as production
-// geometry).
-// dbgDrawPlacement/DrawAxis/DrawObjectAxis/DrawSelectionRect/OutText are ported too (SetColor/DrawScreenSpace below). R4
-// (D3DUtils.cpp) fills those through a SEPARATE FVF::TL "already transformed" vertex format (vs_TL) but binds the SAME two
-// editor materials to draw it, so on DX11 the WVP multiply is never actually bypassed. DrawScreenSpace reproduces the
-// identical final NDC by CPU-projecting through Device.mFullTransform (what R4's _x2real/_y2real pixel math is derived from)
-// and binding an identity view/project for that one draw. Caption text rides CGameFont directly (m_Font's D3DUtils.cpp
-// precedent) via a private "stat_font" instance owned below; the glyph draw rides IFontRender, which the R5 factory satisfies
-// with the shared dxFontRender (r5_stubs.cpp's factory table); SetColor/Out/OnRender here queue and flush correctly
-// regardless.
+// CDUInterface's five "Ident" primitives (box, cone, sphere, sphere_part, cylinder; solid and wireframe)
+// use the D3DUtils.cpp mesh data (xrRender/du_box.h, du_cone.h, du_sphere.h, du_sphere_part.h,
+// du_cylinder.h): plain vertex/index tables with no D3D dependency.
+//
+// dbgDrawPlacement, DrawAxis, DrawObjectAxis, DrawSelectionRect and OutText go through DrawScreenSpace.
+// R4 (D3DUtils.cpp) fills those through a separate FVF::TL "already transformed" format (vs_TL) but binds
+// the same two editor materials, so on DX11 the WVP multiply is never bypassed. DrawScreenSpace
+// reproduces the same final NDC by projecting on the CPU through Device.mFullTransform and binding an
+// identity view/project for that one draw. Caption text uses CGameFont directly (a private "stat_font"
+// instance, as D3DUtils.cpp's m_Font); the glyph draw goes through IFontRender, which the R5 factory
+// satisfies with the shared dxFontRender (factory table in r5_engine_interface.cpp).
 #pragma once
 
 #include "../../Include/xrRender/DebugRender.h"
@@ -33,9 +31,8 @@
 class CGameFont;
 
 // ---------------------------------------------------------------------------
-// IDebugRender - line/triangle accumulation, on-render flush, scene-mode and
-// wireframe controls. dxDebugRender.cpp's own semantics (~180 lines),
-// re-derived directly against RCache's dynamic streams.
+// IDebugRender: line/triangle accumulation, on-render flush, scene-mode and wireframe controls, with
+// dxDebugRender.cpp's semantics on RCache's dynamic streams.
 // ---------------------------------------------------------------------------
 class R5DebugRender : public IDebugRender, public pureRender
 {
@@ -47,48 +44,38 @@ public:
 	virtual void Render();
 	virtual void add_lines(Fvector const* vertices, u32 const& vertex_count, u16 const* pairs,
 	                       u32 const& pair_count, u32 const& color, bool bHud = false);
-	// dxDebugRender.cpp's own body is DX9-only (HW.Caps.SceneMode does not
-	// exist on the DX10/DX11/VK path either - matches the shared reference
-	// 1:1, not a shortcut of it).
+	// dxDebugRender.cpp's body is DX9-only (HW.Caps.SceneMode does not exist on DX10/DX11/VK either).
 	virtual void NextSceneMode() {}
 	virtual void ZEnable(bool bEnable);
 	virtual void OnFrameEnd();
 	virtual void SetShader(const debug_shader& shader);
 	virtual void CacheSetXformWorld(const Fmatrix& M);
 	virtual void CacheSetCullMode(CullMode m);
-	// Matches R4/dxDebugRender.cpp's own USE_DX10/DX11 arm: D3DRS_AMBIENT has
-	// no DX10+ render-state equivalent there either.
+	// As R4/dxDebugRender.cpp's USE_DX10/DX11 arm: D3DRS_AMBIENT has no DX10+ render-state equivalent.
 	virtual void SetAmbient(u32 colour);
 	virtual void SetDebugShader(dbgShaderHandle shdHandle);
 	virtual void DestroyDebugShader(dbgShaderHandle shdHandle);
 	virtual void dbg_DrawTRI(Fmatrix& T, Fvector& p1, Fvector& p2, Fvector& p3, u32 C);
 
-	// pureRender: Device.seqRender flush hook. Same priority dxDebugRender.
-	// cpp's own RDebugRender wrapper registers at (REG_PRIORITY_LOW-100) -
-	// after the scene, before UI.
+	// pureRender: Device.seqRender flush hook, registered at (REG_PRIORITY_LOW-100) like dxDebugRender.cpp's
+	// RDebugRender wrapper: after the scene, before UI.
 	virtual void OnRender() { Render(); }
 
 	// -------------------------------------------------------------------
-	// Concrete-type surface below: NOT part of IDebugRender, reachable only
-	// through this class directly (R5DUInterface in this file, and r5_stubs.cpp's
-	// DUImplR5 hookup).
+	// Concrete-type surface below: not part of IDebugRender; reached through this class directly
+	// (R5DUInterface, and DUImplR5 in r5_engine_interface.cpp).
 	// -------------------------------------------------------------------
 
-	// set_FillMode equivalent: toggles the CBackend
-	// polygon-mode override (VK_PipelineKey::fill_mode, vkPipeline.h) that
-	// every triangle-topology draw issued after this call picks up, until
-	// changed again. A no-op for the LINE-topology draws every other method
-	// here issues - VkPipelineRasterizationStateCreateInfo::polygonMode never
-	// affects VK_PRIMITIVE_TOPOLOGY_LINE_* rasterization, core spec.
+	// set_FillMode equivalent: toggles the CBackend polygon-mode override (VK_PipelineKey::fill_mode,
+	// vkPipeline.h) for every triangle-topology draw after this call, until changed again. No effect on the
+	// LINE-topology draws the other methods issue: polygonMode never affects VK_PRIMITIVE_TOPOLOGY_LINE_*
+	// rasterization.
 	void SetFillMode(bool wireframe);
 
-	// Immediate (non-accumulated) primitive submission: world-space
-	// positions already resolved by the caller, one uniform colour applied
-	// to the whole draw - editor.vs reads the colour from its "tfactor"
-	// uniform and never touches its COLOR0 vertex input. add_lines'
-	// flush and dbg_DrawTRI both fold into this pair; R5DUInterface's
-	// primitives ride it directly for everything but the five static
-	// "Ident" meshes below.
+	// Immediate (non-accumulated) primitive submission: world-space positions, one uniform colour for the
+	// whole draw (editor.vs reads the colour from its "tfactor" uniform, never from its COLOR0 input).
+	// add_lines' flush and dbg_DrawTRI fold into this pair; R5DUInterface's primitives use it for everything
+	// but the five static "Ident" meshes.
 	void DrawImmediate(D3DPRIMITIVETYPE pt, const Fvector* verts, u32 vcount, u32 prim_count, u32 color);
 	void DrawImmediateIndexed(D3DPRIMITIVETYPE pt, const Fvector* verts, u32 vcount, const u16* idx,
 	                          u32 idx_count, u32 prim_count, u32 color);
@@ -102,40 +89,28 @@ public:
 		ShapeCylinder,
 		ShapeCount
 	};
-	// Draws one of the five pre-baked unit meshes (du_box.h/du_sphere.h/...
-	// data, D3DUtils.cpp OnDeviceCreate's own precedent) with whatever world
-	// transform is currently set on RCache (CacheSetXformWorld / direct
-	// RCache.set_xform_world) and a uniform colour.
+	// Draws one of the five pre-baked unit meshes (du_*.h data) with the world transform currently set on
+	// RCache (CacheSetXformWorld / RCache.set_xform_world) and a uniform colour.
 	void DrawStaticMesh(StaticShape shape, bool wire, u32 color);
 
-	// Screen-space overlay primitives: caller supplies NDC (-1..1, y-up,
-	// same convention Device.mFullTransform.transform() already produces
-	// for every other draw's camera projection - see ProjectToNdc, the
-	// free helper in r5_debug_render.cpp's anonymous namespace) positions
-	// directly, bypassing the camera transform for exactly one draw
-	// (identity world/view/project bound around it, then restored to
-	// Device.mView/mProject). This is the VK-side replacement for R4's
-	// separate FVF::TL "already transformed" vertex format (D3DUtils.cpp's
-	// own vs_TL), which editor.vs multiplies by m_WVP anyway on DX11: one
-	// vertex format, projected on the CPU. dbgDrawPlacement/DrawAxis/
-	// DrawObjectAxis/DrawSelectionRect (R5DUInterface) ride these.
+	// Screen-space overlay primitives: the caller supplies NDC positions (-1..1, y-up, the convention
+	// Device.mFullTransform.transform() produces; see ProjectToNdc in r5_debug_render.cpp). The draw binds
+	// identity world/view/project and restores Device.mView/mProject afterwards. This replaces R4's separate
+	// FVF::TL "already transformed" vertex format (which editor.vs multiplies by m_WVP anyway on DX11): one
+	// vertex format, projected on the CPU. R5DUInterface's dbgDrawPlacement, DrawAxis, DrawObjectAxis and
+	// DrawSelectionRect use these.
 	void DrawScreenSpace(D3DPRIMITIVETYPE pt, const Fvector* ndc, u32 vcount, u32 prim_count, u32 color,
 	                     bool blend = false);
 	void DrawScreenSpaceIndexed(D3DPRIMITIVETYPE pt, const Fvector* ndc, u32 vcount, const u16* idx, u32 idx_count,
 	                            u32 prim_count, u32 color, bool blend = false);
 
-	// Lazily-created "stat_font" instance, D3DUtils.cpp's own m_Font
-	// precedent (xr_new<CGameFont>("stat_font")). Flushed once a frame from
-	// Render() below (CDrawUtilities::OnRender's own m_Font->OnRender()
-	// call, folded into this class's existing pureRender hook instead of a
-	// second one on R5DUInterface, which the shared CDUInterface base does
-	// not register as pureRender at all).
+	// Lazily created "stat_font" instance (D3DUtils.cpp's m_Font). Flushed once a frame from Render(), which
+	// is already a pureRender hook; the shared CDUInterface base registers none.
 	CGameFont& Font();
 
 private:
-	// One colour's accumulated line geometry. verts and indices live in one
-	// record so a colour can never have one without the other (the engine is
-	// built without C++ exceptions, so no .at() on a parallel map).
+	// One colour's accumulated line geometry. verts and indices share a record so a colour cannot have one
+	// without the other (the engine builds without C++ exceptions, so no .at() on parallel maps).
 	struct Lines
 	{
 		xr_vector<Fvector> verts;
@@ -153,30 +128,25 @@ private:
 	void FlushBatch(Batch& b);
 	void SetColor(u32 color);
 	void EnsureStaticMeshes();
-	// Shared body behind DrawImmediate/DrawScreenSpace: which of R4's two
-	// debug materials the draw binds is the only thing those two callers
-	// disagree about.
+	// Shared body behind DrawImmediate/DrawScreenSpace; the only difference is which of R4's two debug
+	// materials the draw binds.
 	void DrawImmediateWithShader(D3DPRIMITIVETYPE pt, const Fvector* verts, u32 vcount, u32 prim_count, u32 color,
 	                             ref_shader& shader);
 	void DrawImmediateIndexedWithShader(D3DPRIMITIVETYPE pt, const Fvector* verts, u32 vcount, const u16* idx,
 	                                    u32 idx_count, u32 prim_count, u32 color, ref_shader& shader);
 
 	bool m_pipeline_tried = false, m_pipeline_ready = false;
-	//	R4's own pair (dxRenderDeviceRender.cpp): "editor\wire" carries every
-	//	opaque line/triangle draw, "editor\selection" everywhere R4 reaches
-	//	for m_SelectionShader instead - the alpha-blended Ident solids and the
-	//	editor marquee. Both mount the same editor.vs + simple_color.ps; the
-	//	pass state and the blend mode are the whole difference between them,
-	//	and the blenders own both.
+	//	R4's pair (dxRenderDeviceRender.cpp): "editor\wire" carries every opaque line/triangle draw;
+	//	"editor\selection" is used wherever R4 uses m_SelectionShader: the alpha-blended Ident solids and the
+	//	editor marquee. Both mount the same editor.vs + simple_color.ps; they differ in pass state and blend
+	//	mode, and the blenders own both.
 	ref_shader m_wire, m_selection;
-	CGameFont* m_font = nullptr; // lazily created in Font(), see the header above
+	CGameFont* m_font = nullptr;  // lazily created in Font()
 	ref_geom m_geom; // dynamic-stream geometry (position-only), RCache.Vertex/Index-backed
 
-	//	Device-destroy teardown: releases the two materials, the font, the
-	//	geometry refs and every readiness latch so a vid_restart's next
-	//	EnsurePipeline() rebuilds cleanly instead of handing stale handles to
-	//	a fresh device - the same rule every *_shutdown in
-	//	r5_rendertarget.cpp enforces.
+	//	Device-destroy teardown: releases the two materials, the font, the geometry refs and every readiness
+	//	latch, so the next EnsurePipeline() after a vid_restart rebuilds instead of handing stale handles to a
+	//	new device.
 
 public:
 	void OnDeviceDestroy();
@@ -198,9 +168,8 @@ private:
 	bool m_static_tried = false;
 	StaticMesh m_static[ShapeCount];
 
-	// dbgShaderWindow only (dxDebugRender.cpp's own dbgShaderCount == 1),
-	// live "hud\\default" material path - already proven on R5 by
-	// CImGuiRenderR5/dxUIRender (r5_stubs.cpp).
+	// dbgShaderWindow only (dxDebugRender.cpp's dbgShaderCount == 1): the "hud\\default" material path, as
+	// CImGuiRenderR5/dxUIRender use it (r5_engine_interface.cpp).
 	ref_shader m_dbgShaders[dbgShaderCount];
 };
 
@@ -235,10 +204,8 @@ public:
 	virtual void __stdcall DrawSound(const Fvector& p, float radius, u32 clr);
 	virtual void __stdcall DrawLineSphere(const Fvector& p, float radius, u32 clr, BOOL bCross);
 
-	// dbgDraw*: real cross/line geometry markers, matching the reference's
-	// own DrawCross/DrawLine calls. dbgDrawPlacement's screen-space marker
-	// box and caption are ported too (R5DebugRender::DrawScreenSpace +
-	// Font(), this file's header comment).
+	// dbgDraw*: cross/line markers matching the reference's DrawCross/DrawLine calls. dbgDrawPlacement's
+	// marker box and caption use R5DebugRender::DrawScreenSpace and Font().
 	virtual void __stdcall dbgDrawPlacement(const Fvector&, int, u32, LPCSTR = 0, u32 = 0xffffffff);
 	virtual void __stdcall dbgDrawVert(const Fvector& p0, u32 clr, LPCSTR caption = 0);
 	virtual void __stdcall dbgDrawEdge(const Fvector& p0, const Fvector& p1, u32 clr, LPCSTR caption = 0);
@@ -316,11 +283,7 @@ public:
 	virtual void __stdcall DrawGrid();
 	virtual void __stdcall DrawPivot(const Fvector& pos, float sz = 5.f);
 
-	// DrawAxis/DrawObjectAxis/DrawSelectionRect/OutText are ported (this
-	// file's header comment: R5DebugRender::DrawScreenSpace + Font()).
-	// DrawIndexedPrimitive stays a real no-op below: D3DUtils.cpp's OWN
-	// body is ALREADY empty in the reference, so leaving it empty here is
-	// genuine 1:1 parity, not a shortcut.
+	// DrawIndexedPrimitive is empty: D3DUtils.cpp's body is empty too.
 	virtual void __stdcall DrawAxis(const Fmatrix& T);
 	virtual void __stdcall DrawObjectAxis(const Fmatrix& T, float sz, BOOL sel);
 	virtual void __stdcall DrawSelectionRect(const Ivector2& start, const Ivector2& end);
@@ -331,10 +294,8 @@ public:
 	virtual void __stdcall OutText(const Fvector& pos, LPCSTR text, u32 color = 0xFF000000,
 	                               u32 shadow_color = 0xFF909090);
 
-	// Process-lifetime resources (this file's shader/state/static-mesh
-	// members), same precedent as r5_rendertarget.cpp's g_comp_vs/g_comp_
-	// state/g_comp_table: "Placement-new and never destroyed... one object
-	// for the life of the process." Nothing here is reset-aware either.
+	// R5DUInterface owns no device resources: R5DebugRender::OnDeviceDestroy (called from the device
+	// teardown in r5_device_render.cpp) releases everything its primitives use.
 	virtual void OnDeviceDestroy() {}
 
 private:

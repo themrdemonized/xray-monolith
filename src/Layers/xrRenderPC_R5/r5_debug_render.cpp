@@ -18,25 +18,19 @@
 
 namespace
 {
-	// Vulkan core has no VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN at all (spec
-	// deliberately omits it - see vkPipeline.h's r5_topology(), which has no
-	// D3DPT_TRIANGLEFAN case and would silently misinterpret it as a plain
-	// list). D3DUtils.cpp's own DrawPlane draws its quad as a 4-vertex fan
-	// (tri0 = v0,v1,v2; tri1 = v0,v2,v3) - this is that fan's exact index
-	// decomposition, submitted as an explicit TRIANGLELIST instead.
+	// The backend does not translate D3DPT_TRIANGLEFAN (CBackend::Render drops it; r5_topology has no fan
+	// case). D3DUtils.cpp's DrawPlane draws its quad as a 4-vertex fan (tri0 = v0,v1,v2; tri1 = v0,v2,v3);
+	// this is that fan's index decomposition, submitted as an explicit TRIANGLELIST.
 	const u16* FanQuadIdx()
 	{
 		static const u16 s_idx[6] = {0, 1, 2, 0, 2, 3};
 		return s_idx;
 	}
 
-	// D3DUtils.cpp's own w<0/Device.mFullTransform.transform() cull+project
-	// pair (dbgDrawPlacement/DrawObjectAxis/OutText all open with this exact
-	// check). Device.mFullTransform is Device.mProject*Device.mView
-	// (device.cpp) - the SAME composition RCache's world-identity WVP
-	// binder produces for any ordinary world-space draw - so the NDC this
-	// returns is exactly what R5DebugRender::DrawScreenSpace's identity-VP
-	// passthrough needs to land on the identical screen pixel.
+	// D3DUtils.cpp's w<0 cull + Device.mFullTransform.transform() projection pair that dbgDrawPlacement,
+	// DrawObjectAxis and OutText open with. Device.mFullTransform is Device.mProject*Device.mView, the same
+	// composition RCache's world-identity WVP binder produces for a world-space draw, so the NDC returned
+	// puts DrawScreenSpace's identity-VP draw on the same screen pixel.
 	bool ProjectToNdc(const Fvector& world, Fvector& outNdc)
 	{
 		const float w = world.x * Device.mFullTransform._14 + world.y * Device.mFullTransform._24 +
@@ -47,48 +41,39 @@ namespace
 		return true;
 	}
 
-	// NDC (-1..1, y-up) -> device pixel (0..width/height, y-down), R4's own
-	// _x2real/_y2real(-c.y) pair (D3DUtils.cpp) - CGameFont::Out takes pixel
-	// coordinates, unlike DrawScreenSpace's geometry which stays in NDC.
+	// NDC (-1..1, y-up) to device pixels (y-down), R4's _x2real/_y2real(-c.y) pair (D3DUtils.cpp).
+	// CGameFont::Out takes pixels; DrawScreenSpace geometry stays in NDC.
 	void NdcToPixel(const Fvector& ndc, float& px, float& py)
 	{
 		px = float(iFloor((ndc.x + 1.f) * float(Device.dwWidth) * 0.5f));
 		py = float(iFloor((-ndc.y + 1.f) * float(Device.dwHeight) * 0.5f));
 	}
 
-	// Exact inverse of NdcToPixel - DrawAxis/DrawObjectAxis/DrawSelectionRect
-	// need to do their corner-nudge/rectangle math in pixel space (matching
-	// R4's own _x2real/_y2real-based arithmetic 1:1) and then hand
-	// DrawScreenSpace NDC, which is what its identity-VP passthrough wants.
+	// Inverse of NdcToPixel: DrawAxis/DrawObjectAxis/DrawSelectionRect do their offset and rectangle math in
+	// pixel space (as R4 does) and hand DrawScreenSpace NDC.
 	void PixelToNdc(float px, float py, float& ndcX, float& ndcY)
 	{
 		ndcX = px / (float(Device.dwWidth) * 0.5f) - 1.f;
 		ndcY = 1.f - py / (float(Device.dwHeight) * 0.5f);
 	}
 
-	// Position-only vertex declaration for every debug draw. R4's own
-	// vs_L/vs_TL formats carry a per-vertex colour, but neither editor.vs nor
-	// simple_color.ps ever reads one: the colour arrives as the "tfactor"
-	// uniform, one value per draw (D3DUtils.cpp's own DU_DRAW_SH_C macro,
-	// dxDebugRender.cpp's per-colour flush and R_Backend_DBG.cpp's
-	// dbg_DrawTRI/dbg_DrawOBB/dbg_DrawLINE all upload it that way). editor.vs
-	// declares a COLOR0 input it never touches, so leaving it unfed here is
-	// exactly as visible as R4 leaving it unread.
+	// Position-only vertex declaration for every debug draw. R4's vs_L/vs_TL formats carry a per-vertex
+	// colour, but neither editor.vs nor simple_color.ps reads one: the colour arrives as the "tfactor"
+	// uniform, once per draw (D3DUtils.cpp DU_DRAW_SH_C, dxDebugRender.cpp's per-colour flush and
+	// R_Backend_DBG.cpp's dbg_Draw* all upload it that way). editor.vs declares a COLOR0 input it never
+	// reads, so leaving it unfed changes nothing.
 
 	D3DVERTEXELEMENT9 g_R5DebugDecl[] = {
 		{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
 		D3DDECL_END(),
 	};
 
-	// LINE_DIVISION: D3DUtils.cpp's own constant ("не меньше 6!!!!!" - not
-	// less than 6), used by DrawLineSphere's three great-circle rings and
+	// D3DUtils.cpp's LINE_DIVISION (at least 6), used by DrawLineSphere's three great-circle rings and
 	// DrawSpotLight's cone fan.
 	const u32 LINE_DIVISION = 32;
 
-	// DrawLineSphere's three unit-circle rings (D3DUtils.cpp OnDeviceCreate's
-	// own circledef1/2/3 init loop). CDUInterface has no OnDeviceCreate hook
-	// to precompute these at (DrawUtils.h declares only OnDeviceDestroy), so
-	// this is a function-local static instead - one-time init, same result.
+	// DrawLineSphere's three unit-circle rings (D3DUtils.cpp OnDeviceCreate's circledef1/2/3). CDUInterface
+	// has no OnDeviceCreate hook to precompute them, so they are a function-local static.
 	struct CircleRings
 	{
 		Fvector r1[LINE_DIVISION], r2[LINE_DIVISION], r3[LINE_DIVISION];
@@ -110,9 +95,8 @@ namespace
 		return s_rings;
 	}
 
-	// DrawBox's own wire template (D3DUtils.cpp's file-scope identboxwire[24]
-	// literal, reproduced verbatim - not derived from du_box.h, which is a
-	// SEPARATE, coarser 8-vertex box the "Ident" family uses instead).
+	// DrawBox's wire template: D3DUtils.cpp's identboxwire[24], verbatim. Not du_box.h, whose coarser
+	// 8-vertex box serves the "Ident" family.
 	const Fvector* IdentBoxWire()
 	{
 		static const Fvector s_wire[24] = {
@@ -126,9 +110,8 @@ namespace
 		return s_wire;
 	}
 
-	// DrawSelectionBox's own "jack" template (D3DUtils.cpp OnDeviceCreate's
-	// boxvert[48] build loop - 8 corners x 6 stub verts, each stub running
-	// 0.25 units in from the corner along one axis).
+	// DrawSelectionBox's "jack" template (D3DUtils.cpp OnDeviceCreate's boxvert[48]): 8 corners x 6 stub
+	// vertices, each stub running 0.25 units in from the corner along one axis.
 	IC int SelSign(float x) { return (x < 0) ? -1 : 1; }
 	const Fvector* SelectionBoxTemplate()
 	{
@@ -175,18 +158,15 @@ bool R5DebugRender::EnsurePipeline()
 		return m_pipeline_ready;
 	m_pipeline_tried = true;
 
-	//	R4's own dxRenderDeviceRender::OnDeviceCreate pair, verbatim. The
-	//	blenders behind these two names (both registered in r5_blenders.cpp)
-	//	are what select the mounted editor.vs + simple_color.ps off
-	//	$game_shaders$, record the pass state, and attach the standard
-	//	constant binders - m_WVP, tfactor, and the hdr10_parameters* set
-	//	simple_color.ps reads for its display transform. No part of the debug
-	//	pass is authored in this file.
+	//	R4's dxRenderDeviceRender::OnDeviceCreate pair. The blenders behind these two names (registered in
+	//	r5_blenders.cpp) select the mounted editor.vs + simple_color.ps off $game_shaders$, record the pass
+	//	state and attach the standard constant binders (m_WVP, tfactor, and the hdr10_parameters* set
+	//	simple_color.ps reads for its display transform); no part of the debug pass is authored in this file.
 	m_wire.create("editor\\wire");
 	m_selection.create("editor\\selection");
 	if (!m_wire || !m_selection)
 	{
-		VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK debug render: editor materials unavailable, IDebugRender/CDUInterface draws will be dropped");
 		return false;
 	}
@@ -194,26 +174,22 @@ bool R5DebugRender::EnsurePipeline()
 	m_geom.create(g_R5DebugDecl, RCache.Vertex.Buffer(), RCache.Index.Buffer());
 	m_pipeline_ready = (bool)m_geom;
 	if (!m_pipeline_ready)
-		VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK debug render: geometry creation failed");
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK debug render: geometry creation failed");
 	return m_pipeline_ready;
 }
 
 void R5DebugRender::OnDeviceDestroy()
 {
-	//	The two materials own their VS/PS/state/constant table through the
-	//	resource manager; releasing the refs is the whole retirement.
+	//	The two materials own their VS/PS/state/constant table through the resource manager; releasing the
+	//	refs retires them.
 	m_wire.destroy();
 	m_selection.destroy();
-	//	D3DUtils.cpp's own OnDeviceDestroy/OnDeviceCreate pair: xr_delete's
-	//	the font here, Font() below lazily rebuilds it (RenderFactory-backed
-	//	pFontRender is a per-device resource same as everything else torn
-	//	down in this function).
+	//	xr_delete the font as D3DUtils.cpp's OnDeviceDestroy does; Font() rebuilds it lazily, since the font
+	//	render is a per-device resource.
 	xr_delete(m_font);
-	//	Dynamic-stream geom too, not just the static meshes below: without
-	//	this a full device-recreate cycle leaks one SGeometry dedup entry
-	//	per cycle (CResourceManager::~CResourceManager does not free
-	//	v_geoms contents; only Reset()'s in-place self-heal covers the
-	//	everyday vid_restart).
+	//	The dynamic-stream geometry is released too, not just the static meshes: otherwise each full device
+	//	recreate leaks one SGeometry dedup entry (CResourceManager::~CResourceManager does not free v_geoms
+	//	contents; only Reset()'s in-place self-heal covers vid_restart).
 	m_geom.destroy();
 	for (u32 s = 0; s < ShapeCount; ++s)
 	{
@@ -240,27 +216,26 @@ void R5DebugRender::EnsureStaticMeshes()
 
 	auto build = [](StaticMesh& m, const Fvector* solid_v, u32 solid_vc, const u16* faces, u32 face_idx_c,
 	                const Fvector* wire_v, u32 wire_vc, const u16* lines, u32 line_idx_c, LPCSTR name) {
-		//	Buffers are stored on the mesh as they are created, so a failure
-		//	part-way leaves the earlier ones for OnDeviceDestroy to release
-		//	(m.ready stays false and nothing draws from them).
+		//	Buffers are stored on the mesh as they are created, so a failure part-way leaves the earlier ones for
+		//	OnDeviceDestroy to release (m.ready stays false and nothing draws from them).
 		if (FAILED(dx10BufferUtils::CreateVertexBuffer(&m.vb_solid, solid_v, solid_vc * sizeof(Fvector))))
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK debug render: %s solid VB failed", name);
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK debug render: %s solid VB failed", name);
 			return;
 		}
 		if (FAILED(dx10BufferUtils::CreateIndexBuffer(&m.ib_faces, faces, face_idx_c * sizeof(u16))))
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK debug render: %s face IB failed", name);
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK debug render: %s face IB failed", name);
 			return;
 		}
 		if (FAILED(dx10BufferUtils::CreateVertexBuffer(&m.vb_wire, wire_v, wire_vc * sizeof(Fvector))))
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK debug render: %s wire VB failed", name);
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK debug render: %s wire VB failed", name);
 			return;
 		}
 		if (FAILED(dx10BufferUtils::CreateIndexBuffer(&m.ib_lines, lines, line_idx_c * sizeof(u16))))
 		{
-			VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK debug render: %s line IB failed", name);
+			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK debug render: %s line IB failed", name);
 			return;
 		}
 
@@ -277,9 +252,8 @@ void R5DebugRender::EnsureStaticMeshes()
 	      DU_BOX_NUMVERTEX, du_box_lines, DU_BOX_NUMLINES * 2, "box");
 	build(m_static[ShapeCone], du_cone_vertices, DU_CONE_NUMVERTEX, du_cone_faces, DU_CONE_NUMFACES * 3,
 	      du_cone_vertices, DU_CONE_NUMVERTEX, du_cone_lines, DU_CONE_NUMLINES * 2, "cone");
-	// Sphere alone has a distinct, coarser wire vertex set
-	// (du_sphere_verticesl/du_sphere_lines) - D3DUtils.cpp's own
-	// m_WireSphere.CreateFromData uses it instead of du_sphere_vertices too.
+	// Sphere alone has a coarser wire vertex set (du_sphere_verticesl / du_sphere_lines), as D3DUtils.cpp's
+	// m_WireSphere uses.
 	build(m_static[ShapeSphere], du_sphere_vertices, DU_SPHERE_NUMVERTEX, du_sphere_faces, DU_SPHERE_NUMFACES * 3,
 	      du_sphere_verticesl, DU_SPHERE_NUMVERTEXL, du_sphere_lines, DU_SPHERE_NUMLINES * 2, "sphere");
 	build(m_static[ShapeSpherePart], du_sphere_part_vertices, DU_SPHERE_PART_NUMVERTEX, du_sphere_part_faces,
@@ -303,14 +277,11 @@ void R5DebugRender::SetFillMode(bool wireframe)
 	RCache.set_FillMode((wireframe && HWVK.has_fill_mode_non_solid) ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
 }
 
-// Bind order is load bearing: SetColor(color) is RCache.set_c("tfactor",...)
-// (R_Backend.h), which resolves the name against whatever R_constant_table
-// is CURRENTLY bound (`ctable`) and writes straight into that table's CPU
-// shadow buffer. RCache.set_Shader is what BINDS the pass's own table as
-// `ctable` (its set_Element calls set_Constants, R_Backend_Runtime.h), so
-// SetColor before it would resolve "tfactor" against whatever OTHER
-// shader's table an earlier, unrelated draw had left bound - or none at
-// all. set_Shader first, SetColor second, every time.
+// Bind order matters: SetColor is RCache.set_c("tfactor", ...), which resolves the name against the
+// R_constant_table currently bound as `ctable` and writes into that table's CPU shadow buffer.
+// RCache.set_Shader binds the pass's own table (set_Element calls set_Constants), so SetColor before it
+// would resolve "tfactor" against whatever table an earlier draw left bound, or none. set_Shader first,
+// SetColor second.
 void R5DebugRender::DrawImmediateWithShader(D3DPRIMITIVETYPE pt, const Fvector* verts, u32 vcount, u32 prim_count,
                                             u32 color, ref_shader& shader)
 {
@@ -365,13 +336,10 @@ void R5DebugRender::DrawImmediateIndexed(D3DPRIMITIVETYPE pt, const Fvector* ver
 	DrawImmediateIndexedWithShader(pt, verts, vcount, idx, idx_count, prim_count, color, m_wire);
 }
 
-// See this file's header comment: editor.vs always does mul(m_WVP, i.P), so
-// a screen-space overlay binds an identity world/view/project for exactly
-// this one draw (the caller already supplies NDC, via ProjectToNdc above)
-// and restores Device.mView/mProject immediately after - never left bound
-// across the call, so no other same-frame draw sees it. `blend` picks the
-// material R4 picks for the same draw: "editor\selection" wherever
-// D3DUtils.cpp reaches for m_SelectionShader, "editor\wire" otherwise.
+// editor.vs always multiplies by m_WVP, so a screen-space overlay binds identity world/view/project for
+// this one draw (the caller supplies NDC, see ProjectToNdc) and restores Device.mView/mProject right
+// after, so no other draw sees them. `blend` picks the material R4 picks for the same draw:
+// "editor\selection" where D3DUtils.cpp uses m_SelectionShader, "editor\wire" otherwise.
 void R5DebugRender::DrawScreenSpace(D3DPRIMITIVETYPE pt, const Fvector* ndc, u32 vcount, u32 prim_count, u32 color,
                                     bool blend)
 {
@@ -401,9 +369,8 @@ void R5DebugRender::DrawScreenSpaceIndexed(D3DPRIMITIVETYPE pt, const Fvector* n
 
 CGameFont& R5DebugRender::Font()
 {
-	// D3DUtils.cpp's own m_Font = xr_new<CGameFont>("stat_font"); lazy here
-	// instead of an OnDeviceCreate hook (this class has none - EnsurePipeline
-	// already plays that role for everything else it owns).
+	// D3DUtils.cpp's m_Font = xr_new<CGameFont>("stat_font"), created lazily: this class has no
+	// OnDeviceCreate hook (EnsurePipeline plays that role for the rest).
 	if (!m_font)
 		m_font = xr_new<CGameFont>("stat_font");
 	return *m_font;
@@ -418,9 +385,8 @@ void R5DebugRender::DrawStaticMesh(StaticShape shape, bool wire, u32 color)
 	if (!m.ready)
 		return;
 
-	//	D3DUtils.cpp's own DrawIdent* rule: a wireframe pass is always
-	//	m_WireShader, and a solid pass only drops to the blended
-	//	m_SelectionShader when its colour is actually translucent.
+	//	D3DUtils.cpp's DrawIdent* rule: a wireframe pass is always m_WireShader; a solid pass drops to the
+	//	blended m_SelectionShader only when its colour is translucent.
 	RCache.set_Shader((wire || color_get_A(color) >= 254) ? m_wire : m_selection);
 	SetColor(color);
 	if (wire)
@@ -485,9 +451,8 @@ void R5DebugRender::FlushBatch(Batch& b)
 
 void R5DebugRender::Render()
 {
-	// CDrawUtilities::OnRender()'s own body (D3DUtils.cpp) is literally just
-	// this call - unconditional, no EnsurePipeline gate, since CGameFont's
-	// batching/flush is independent of this class's own materials.
+	// As CDrawUtilities::OnRender() (D3DUtils.cpp): flush the font unconditionally; CGameFont's batching does
+	// not depend on this class's materials.
 	if (m_font)
 		m_font->OnRender();
 
@@ -502,9 +467,8 @@ void R5DebugRender::Render()
 
 	if (!m_hud.empty())
 	{
-		// HUD projection swap only - dxDebugRender.cpp's own Render() leaves
-		// the view matrix untouched too (HUD lines share the camera view,
-		// narrower FOV project only).
+		// HUD projection swap only: HUD lines share the camera view (as in dxDebugRender.cpp's Render()); only
+		// the projection changes.
 		RCache.set_xform_project(Device.mProjectHud);
 		::Render->rmNear();
 		FlushBatch(m_hud);
@@ -531,8 +495,7 @@ void R5DebugRender::CacheSetCullMode(CullMode m) { RCache.set_CullMode(CULL_NONE
 
 void R5DebugRender::SetAmbient(u32)
 {
-	// Matches R4/dxDebugRender.cpp's own USE_DX10 || USE_DX11 arm exactly:
-	// D3DRS_AMBIENT has no DX10+ render-state equivalent.
+	// As R4/dxDebugRender.cpp's USE_DX10/DX11 arm: D3DRS_AMBIENT has no DX10+ equivalent.
 	VERIFY(!"Not implemented for DX10+/VK");
 }
 
@@ -724,15 +687,10 @@ void R5DUInterface::DrawLineSphere(const Fvector& p, float radius, u32 c, BOOL b
 		DrawCross(p, radius, radius, radius, radius, radius, radius, c, FALSE);
 }
 
-// D3DUtils.cpp's own screen-space marker box: a small axis-aligned square
-// outline centred on the projected position, plus an optional caption. R4
-// draws the box by filling the FVF::TL "already transformed" vertex format
-// with pixel coordinates and submitting it without binding any shader of its
-// own, so on DX11 it rides whatever editor material was bound last and gets
-// multiplied by m_WVP regardless. DrawScreenSpace reproduces the identical
-// final position by CPU-computing NDC and binding an identity view/project
-// for the one draw instead (see this file's header comment and ProjectToNdc
-// above).
+// D3DUtils.cpp's screen-space marker box: a small axis-aligned square outline centred on the projected
+// position, plus an optional caption. R4 fills FVF::TL pixel coordinates and binds no shader of its own,
+// so on DX11 the box rides the last editor material and is multiplied by m_WVP regardless.
+// DrawScreenSpace gives the same final position from CPU-computed NDC (see ProjectToNdc).
 void R5DUInterface::dbgDrawPlacement(const Fvector& p, int sz, u32 clr, LPCSTR caption, u32 clr_font)
 {
 	Fvector ndc;
@@ -1116,23 +1074,18 @@ void R5DUInterface::DrawRectangle(const Fvector& o, const Fvector& u, const Fvec
 
 void R5DUInterface::DrawGrid()
 {
-	// UpdateGrid (D3DUtils.h) - the only producer of the point list this
-	// drew - is not part of CDUInterface's abstract surface (DrawUtils.h
-	// declares just DrawGrid()), so no caller reaching this through the
-	// interface pointer can ever populate content for it. Real no-op, not a
-	// silently narrowed feature: the interface gives it nothing to draw.
+	// UpdateGrid (D3DUtils.h), the only producer of the grid's point list, is not part of CDUInterface's
+	// interface (DrawUtils.h declares only DrawGrid()), so nothing reaching this through the interface can
+	// supply content: there is nothing to draw.
 }
 
 void R5DUInterface::DrawPivot(const Fvector& pos, float sz) { DrawCross(pos, sz, sz, sz, sz, sz, sz, 0xFF7FFF7F); }
 
-// D3DUtils.cpp's own screen-locked orientation compass: origin is world-
-// space (T.c + T.k*0.25, for perspective foreshortening of the three
-// .015-unit taps only), but the fixed pixel nudge below (dx/dy) then pins
-// the whole thing to the bottom-left corner regardless of T's translation -
-// only T's rotation (i/j/k) still shows through. R4's per-vertex Gouraud
-// gradient (grey origin -> solid axis colour) has no equivalent here (this
-// renderer's VS is position-only, no vertex-colour attribute) - each leg is
-// one solid-colour draw instead, same three axis colours, same geometry.
+// D3DUtils.cpp's screen-locked orientation compass: the origin is world-space (T.c + T.k*0.25, for
+// foreshortening of the three .015-unit taps), and the fixed pixel offset (dx/dy) then pins it to the
+// bottom-left corner regardless of T's translation; only T's rotation shows. R4's per-vertex gradient
+// (grey origin to axis colour) needs a vertex colour, which this position-only vertex format lacks: each
+// leg is one solid-colour draw.
 void R5DUInterface::DrawAxis(const Fmatrix& T)
 {
 	Fvector origin;
@@ -1178,11 +1131,9 @@ void R5DUInterface::DrawAxis(const Fmatrix& T)
 	}
 }
 
-// D3DUtils.cpp's own object-space gizmo: unlike DrawAxis above, this one
-// stays at the object's actual screen position (no corner nudge) and its
-// leg length scales with `w` (the clip-space w this same projection
-// already computed) so it stays a constant apparent size regardless of
-// distance - R4's own `s = w * sz`.
+// D3DUtils.cpp's object-space gizmo: unlike DrawAxis it stays at the object's screen position (no corner
+// offset), and its leg length scales with `w` (R4's s = w * sz) so the apparent size is constant with
+// distance.
 void R5DUInterface::DrawObjectAxis(const Fmatrix& T, float sz, BOOL sel)
 {
 	const float w = T.c.x * Device.mFullTransform._14 + T.c.y * Device.mFullTransform._24 +
@@ -1227,13 +1178,9 @@ void R5DUInterface::DrawObjectAxis(const Fmatrix& T, float sz, BOOL sel)
 	m_dbg.Font().Out(ddx - 1, ddy - 1, "z");
 }
 
-// D3DUtils.cpp's own editor marquee: a fixed semi-transparent green fill
-// (D3DCOLOR_RGBA(127,255,127,64), its own m_SelectionRect global) over the
-// pixel rectangle between the two corners, drawn as a fan through its own
-// depth-disabled blend shader. Vulkan has no triangle-fan topology (see
-// FanQuadIdx's own header comment) - same quad-as-two-triangles
-// decomposition DrawPlane already uses, through DrawScreenSpaceIndexed's
-// blend state instead of a second draw call.
+// D3DUtils.cpp's editor marquee: a fixed semi-transparent green fill (D3DCOLOR_RGBA(127,255,127,64), R4's
+// m_SelectionRect) over the pixel rectangle between the corners, drawn as two triangles (the
+// decomposition FanQuadIdx documents) through DrawScreenSpaceIndexed's blend state.
 void R5DUInterface::DrawSelectionRect(const Ivector2& start, const Ivector2& end)
 {
 	float x0, y0, x1, y1;
@@ -1246,8 +1193,8 @@ void R5DUInterface::DrawSelectionRect(const Ivector2& start, const Ivector2& end
 	                             true);
 }
 
-// D3DUtils.cpp's own OutText: shadow copy at the exact projected pixel,
-// main text offset -1,-1 so the shadow peeks out - same order, same offset.
+// D3DUtils.cpp's OutText: the shadow copy at the exact projected pixel, the main text offset -1,-1 so
+// the shadow shows.
 void R5DUInterface::OutText(const Fvector& pos, LPCSTR text, u32 color, u32 shadow_color)
 {
 	Fvector ndc;

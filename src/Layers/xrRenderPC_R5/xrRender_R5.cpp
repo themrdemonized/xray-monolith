@@ -2,7 +2,7 @@
 // Mirrors xrRenderPC_R4/xrRender_R4.cpp.
 
 #include "stdafx.h"
-#include "r5_stubs.h"
+#include "r5_engine_interface.h"
 #include "../xrRenderVK/vkLog.h"
 
 BOOL DllMainXrRenderR5(HANDLE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
@@ -17,9 +17,7 @@ BOOL DllMainXrRenderR5(HANDLE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 		DRender = &DebugRenderImplR5;
 		r5_fill_vid_mode_list();
 		r5_initconsole();
-		// TODO: full xrRender_initconsole() once the shared xrRender console
-		// vars compile under USE_VK
-		VkLog(ELogCategory::Control, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "xrRender_R5: Vulkan renderer attached");
+		RendererLog(ELogCategory::Control, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "xrRender_R5: Vulkan renderer attached");
 		break;
 	case DLL_THREAD_ATTACH:
 	case DLL_THREAD_DETACH:

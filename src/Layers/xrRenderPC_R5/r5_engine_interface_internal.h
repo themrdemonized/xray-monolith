@@ -1,6 +1,6 @@
-// r5_stubs_internal.h - declarations shared between the r5_stubs.cpp family of
+// r5_engine_interface_internal.h - declarations shared between the r5_engine_interface.cpp family of
 // translation units (device render, screenshot, factory). Include
-// after stdafx.h; not part of the renderer's public surface (r5_stubs.h).
+// after stdafx.h; not part of the renderer's public surface (r5_engine_interface.h).
 
 #pragma once
 
@@ -14,7 +14,7 @@ void r5_screenshot_mirror_latch_async();
 void r5_screenshot_mirror_commit(BOOL submitted);
 void r5_screenshot_service_pending(BOOL submitted);
 
-// dxRenderFactory product definition; the table is in r5_stubs.cpp, the
+// dxRenderFactory product definition; the table is at the end of r5_engine_interface.cpp, the
 // RenderDeviceRender row lives next to its class in r5_device_render.cpp.
 #define R5_FACTORY_IMPL(Class, R5Class)                                    \
 	I##Class* dxRenderFactory::Create##Class() { return xr_new<R5Class>(); } \

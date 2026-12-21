@@ -1,9 +1,9 @@
 // r5_blenders.cpp : the binary-blender CLSID factory for R5.
 //
-// Same switch as r2_blenders.cpp's CRender::blender_create; a separate file
-// because r2_blenders.cpp names R4-only blenders R5 has no pass for yet. Keep
-// the case list in step with it - a CLSID missing here loads from shaders.xr
-// as a null blender and the shader silently falls back.
+// Same switch as r2_blenders.cpp's CRender::blender_create; a separate file because
+// r2_blenders.cpp names R4-only blenders R5 has no pass for. Keep the case list in step with
+// it: a CLSID missing here loads from shaders.xr as a null blender and the shader silently
+// falls back.
 
 #include "stdafx.h"
 

@@ -68,7 +68,7 @@ inline HRESULT create_shader_vk(
 			{
 				HWVK.DestroyShaderModule(sps->ps);
 				sps->ps = nullptr;
-				VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK: pixel-shader reflection refused %s", file_name);
+				RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK: pixel-shader reflection refused %s", file_name);
 				return E_FAIL;
 			}
 			sps->ps_outputs = stage.output_count;
@@ -106,7 +106,7 @@ inline HRESULT create_shader_vk(
 			{
 				HWVK.DestroyShaderModule(svs->vs);
 				svs->vs = nullptr;
-				VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK: vertex-shader reflection refused %s", file_name);
+				RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK: vertex-shader reflection refused %s", file_name);
 				return E_FAIL;
 			}
 			svs->signature = std::move(stage.inputs);
@@ -124,20 +124,16 @@ inline HRESULT create_shader_vk(
 			{
 				HWVK.DestroyShaderModule(sgs->gs);
 				sgs->gs = nullptr;
-				VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK: geometry-shader reflection refused %s", file_name);
+				RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK: geometry-shader reflection refused %s", file_name);
 				return E_FAIL;
 			}
 		}
 		break;
 
-	//	hs/ds/cs also arrive on this void* path: the typed object was already
-	//	allocated and passed through the void*&, so cast it back to its real
-	//	type and let the template overload fill ->sh and route constants to the
-	//	matching RC_dest_hull/domain/compute slot. These three are live, not
-	//	placeholders: a tessellated pipeline is refused outright unless both the
-	//	hull and domain modules are present alongside patch topology, and the
-	//	compute module is dispatched on its own path, so a case dropped or left
-	//	as a no-op here fails the pipeline rather than degrading quietly.
+	//	hs/ds/cs also arrive on this void* path: cast the typed object back and let the template
+	//	overload fill ->sh and route constants to the RC_dest_hull/domain/compute slot. A tessellated
+	//	pipeline is refused unless both hull and domain modules exist, and compute dispatches on its own
+	//	path, so a case dropped or left as a no-op here fails the pipeline.
 	case 'h':
 		return create_shader_vk(pTarget, spv, spv_size, file_name, (SHS*&)result);
 	case 'd':
@@ -146,7 +142,7 @@ inline HRESULT create_shader_vk(
 		return create_shader_vk(pTarget, spv, spv_size, file_name, (SCS*&)result);
 
 	default:
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK: unexpected shader target '%s' for %s", pTarget, file_name);
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK: unexpected shader target '%s' for %s", pTarget, file_name);
 		return E_FAIL;
 	}
 	return S_OK;
@@ -163,14 +159,14 @@ inline HRESULT create_shader_vk(
 	result->sh = ShaderTypeTraits<T>::CreateHWShader((DWORD const*)spv, spv_size);
 	if (!result->sh)
 	{
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK: shader module failed for %s", file_name);
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK: shader module failed for %s", file_name);
 		return E_FAIL;
 	}
 	if (!result->constants.parse_vk(spv, spv_size, ShaderTypeTraits<T>::GetShaderDest()))
 	{
 		HWVK.DestroyShaderModule(result->sh);
 		result->sh = nullptr;
-		VkLog(ELogCategory::Pipeline, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK: reflection refused %s", file_name);
+		RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK: reflection refused %s", file_name);
 		return E_FAIL;
 	}
 	return S_OK;

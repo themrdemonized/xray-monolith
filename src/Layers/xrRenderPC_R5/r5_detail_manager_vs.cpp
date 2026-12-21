@@ -1,27 +1,30 @@
-// r5_detail_manager_vs.cpp : the detail-object draw path under USE_VK.
-// Counterpart of xrRenderDX10/dx10DetailManager_VS.cpp, the same way
-// vkResourceManager_Resources.cpp is the counterpart of its dx10 file. The
-// geometry half (hw_Load_Geom / hw_Unload) is shared and stays in
+// r5_detail_manager_vs.cpp : the detail-object draw path under USE_VK. Counterpart of
+// xrRenderDX10/dx10DetailManager_VS.cpp, as vkResourceManager_Resources.cpp is of its dx10
+// file. The geometry half (hw_Load_Geom / hw_Unload) is shared and stays in
 // xrRender/DetailManager_VS.cpp; only what talks to the backend lives here.
 //
-// Differences from the dx10 file, all of them things R5 does not have rather than choices:
-//   - apply_lmaterial IS called after the element bind, matching the dx10 twin: details pack the G-buffer material word
-//     from L_material.w.
-//   - the GENERAL (non-shadow-pass) is_sector_visible reject that dx10 applies to every instance has a counterpart here:
-//     GMBase is never populated on R5 (no DSGraphManager walk), so the port reads the camera's own TraverseSectors result,
-//     m_camera_sector_frustums (the same reject render_scene_static's admission test applies to statics), seeded at
-//     pLastSector as GMBase.traverse is on dx10. See hw_Render_dump for the check. The PHASE_SMAP-scoped light_sector_visible
-//     reject has one too (see that field's comment in DetailManager.h). The per-slot HOM test in the shared visibility walk
-//     is separately live on R5.
-//   - no PHASE_SMAP arm of its own: r5_smap.cpp's r5_render_spot_smap_detail sets fade_distance/light_position/light_range
-//     and calls hw_Render(nullptr) from inside render_spot_smap's PHASE_SMAP scope, so this file draws the grass/detail
-//     caster for shadowed spot lights. `L` is always null: no light instance is built for R5. The `fade_distance <= -1`
-//     branch further down is NOT that reject: it shrinks the blade and drops it once the size reaches zero, by a hardcoded
-//     0.005 coefficient against XZ distance only, regardless of the light's range, as dx10 hw_Render_dump's shadow cutoff does.
-//     The DX11-equivalent reject (3D distance_to_sqr against the light's range, `continue` per instance,
-//     matching dx10 hw_Render_dump's range/sector reject, which is not `#if RENDER==R_R2`-gated - that ifdef guards only the
-//     other, non-DX10/DX11/VK copy in DetailManager_VS.cpp) is the separate PHASE_SMAP-gated block next to the fade branch,
-//     driven off light_position/light_range and applied only to light passes (fade_distance == -1), not the sun cascade.
+// Behaviour relative to the dx10 file:
+//   - apply_lmaterial IS called after the element bind, as in the dx10 twin: details pack the
+//     G-buffer material word from L_material.w.
+//   - The general (non-shadow-pass) is_sector_visible reject dx10 applies to every instance
+//     has a counterpart here: GMBase is never populated on R5 (no DSGraphManager walk), so the
+//     port reads the camera's TraverseSectors result, m_camera_sector_frustums (the reject
+//     render_scene_static's admission test applies to statics), seeded at pLastSector as
+//     GMBase.traverse is on dx10. See hw_Render_dump. The PHASE_SMAP-scoped
+//     light_sector_visible reject has one too (see that field in DetailManager.h). The
+//     per-slot HOM test in the shared visibility walk is live on R5.
+//   - No PHASE_SMAP arm of its own: r5_render_spot_smap_detail (r5_smap.cpp) sets
+//     fade_distance/light_position/light_range and calls hw_Render(nullptr) from inside
+//     render_spot_smap's PHASE_SMAP scope, so this file draws the grass/detail caster for
+//     shadowed spot lights. `L` is always null: no light instance is built for R5. The
+//     `fade_distance <= -1` branch below is NOT the light-range reject: it shrinks the blade
+//     and drops it when the size reaches zero, by a hardcoded 0.005 coefficient against XZ
+//     distance only, regardless of the light's range, as dx10 hw_Render_dump's shadow cutoff
+//     does. The DX11-equivalent reject (3D distance_to_sqr against the light's range,
+//     `continue` per instance; not `#if RENDER==R_R2`-gated in dx10 hw_Render_dump, that ifdef
+//     guards only the non-DX10/DX11/VK copy in DetailManager_VS.cpp) is the separate
+//     PHASE_SMAP-gated block next to the fade branch, driven off light_position/light_range
+//     and applied only to light passes (fade_distance == -1), not the sun cascade.
 
 #include "stdafx.h"
 #include "../xrRenderVK/vkDebugGate.h"
@@ -33,12 +36,13 @@
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
 
-//	_mm_prefetch, for the instance walk in hw_Render_dump. DetailManager.cpp
-//	pulls the same header in for the same reason.
+//	_mm_prefetch, for the instance walk in hw_Render_dump (DetailManager.cpp includes the same
+//	header for the same reason).
 #include <xmmintrin.h>
+#include <memory>
 
-// Wind state of the previous frame, for motion vectors. Same file-scope shape
-// the dx10 path uses.
+// Wind state of the previous frame, for motion vectors (same file-scope shape as the dx10
+// path).
 static u32 prev_frame = -1;
 static float prev_time = 0;
 static Fvector4 prev_dir1 = {0, 0, 0}, prev_dir2 = {0, 0, 0};
@@ -79,16 +83,68 @@ struct DetailInstanceBlock
 	u32 offset = 0;
 	u32 count = 0; // blades; zero until the block is allocated
 };
+
+//	Radial buckets of the scene-pass slot order, and the fewest slots worth a sort: below it the listing order is as good.
+constexpr u32 kSlotBuckets = 64;
+constexpr size_t kSlotSortMinSlots = 16;
+
+//	Appends the slots of one object to `out` nearest first, so the scene pass's early-z rejects the grass behind them. A
+//	stable counting sort on linear eye distance (sqrt of SlotItem::distance, which is identical for every blade of a slot),
+//	so it is O(slots) with no comparisons and keeps fine bucket resolution in the near field where grass overdraw is highest.
+//	The buckets span the farthest finite slot actually listed rather than a fixed radius, so any r__detail_radius gets the
+//	full spread. VisibleSlotList::add never lists an empty vector, so [0] is always there. NaN or non-positive distances
+//	land in bucket 0; non-finite large distances clamp to the farthest bucket.
+static void r5_bucket_sort_slots_front_to_back(const CDetailManager::VisibleSlotList& vis,
+                                               xr_vector<const CDetailManager::SlotItemVec*>& out)
+{
+	//	One distance per slot, read once: the slots are scattered in the pool and each read is a cache miss.
+	static xr_vector<float> dist;
+	dist.clear();
+	float max_d = 1.f;
+	for (const CDetailManager::SlotItemVec* items : vis)
+	{
+		const float dsq = (*items)[0]->distance;
+		const float d = (dsq > 0.f) ? _sqrt(dsq) : 0.f;
+		dist.push_back(d);
+		if (d > max_d && std::isfinite(d))
+			max_d = d;
+	}
+	const float inv_max_d = 1.f / max_d;
+
+	u32 counts[kSlotBuckets] = {};
+	auto bucket_of = [&](float d) -> u32
+	{
+		if (!(d > 0.f))
+			return 0u;
+		if (!(d < max_d))
+			return kSlotBuckets - 1;
+		const u32 b = u32(d * inv_max_d * float(kSlotBuckets - 1));
+		return b >= kSlotBuckets ? kSlotBuckets - 1 : b;
+	};
+	for (const float d : dist)
+		++counts[bucket_of(d)];
+
+	const size_t base = out.size();
+	u32 offsets[kSlotBuckets];
+	u32 running = u32(base);
+	for (u32 b = 0; b < kSlotBuckets; ++b)
+	{
+		offsets[b] = running;
+		running += counts[b];
+	}
+	out.resize(running);
+
+	size_t i = 0;
+	for (const CDetailManager::SlotItemVec* items : vis)
+		out[offsets[bucket_of(dist[i++])]++] = items;
+}
 } // namespace
 
 static float GoToValue(float& current, float go_to)
 {
-	//	dx10DetailManager_VS.cpp's GoToValue exactly: 1x fTimeDelta step per frame,
-	//	snapped to go_to (not just zero-returned) once the remaining delta is
-	//	inside that one step. The prior body here scaled the rate by 3x and
-	//	never wrote `current`, which both sped the fade up 3x against R4 and
-	//	left the final ~1-frame's worth of diff permanently unresolved (alpha
-	//	asymptotically approaches alpha_target but never reaches it exactly).
+		//	dx10DetailManager_VS.cpp's GoToValue exactly: a 1x fTimeDelta step per frame, snapped to
+		//	go_to (not just zero-returned) once the remaining delta is inside that one step, so the
+		//	alpha reaches alpha_target exactly instead of approaching it asymptotically.
 	float diff = _abs(current - go_to);
 
 	float r_value = Device.fTimeDelta;
@@ -102,42 +158,37 @@ static float GoToValue(float& current, float go_to)
 	return current < go_to ? r_value : -r_value;
 }
 
-// Every per-draw constant in the dump below is looked up by name, not through a
-// resolved handle, and that is deliberate: the draw loop binds a different
-// element on every object and pass, so the lookup has to re-resolve against
-// whatever table is currently bound. An R_constant records an offset inside one
-// specific table, so a handle resolved off details\set would write at the wrong
-// place once a per-object detail shader is bound. (The hwc_* members are the
-// DX9 path's; dx10 resolves them and then never uses them in its dump.)
+// Every per-draw constant in the dump below is looked up by name, not through a resolved
+// handle, deliberately: the draw loop binds a different element on every object and pass, so
+// the lookup has to re-resolve against whatever table is bound. An R_constant records an
+// offset inside one specific table, so a handle resolved off details\set would write at the
+// wrong place once a per-object detail shader is bound. (The hwc_* members are the DX9 path's;
+// dx10 resolves them and never uses them in its dump.)
 //
-// The cost of by-name is that a miss is silent. On R4 those tables come from
-// the D3D reflection of a shader compiled from the same HLSL, so a miss is not
-// a thing that happens. On R5 they come from SPIR-V reflection of DXC
-// output, where a constant the compiler folded away, or one that landed in a
-// differently-named block, simply is not there - and the failure mode is grass
-// drawn with a zero transform, i.e. no grass, no error and nothing from the
-// validation layer. So the first element R5 binds for details reports every
-// name it did or did not find.
+// The cost of by-name is that a miss is silent. On R4 those tables come from D3D reflection of
+// a shader compiled from the same HLSL, so a miss does not happen. On R5 they come from
+// SPIR-V reflection of DXC output, where a constant the compiler folded away, or one in a
+// differently-named block, is simply absent, and the failure is grass drawn with a zero
+// transform: no grass, no error, nothing from the validation layer. So the first element R5
+// binds for details reports every name it did or did not find.
 //
-// One Msg per constant, and c_str() checked before it is passed anywhere, so
-// the report can never itself be the fault: an empty name is the interesting
-// finding rather than a null handed to a string function.
+// One Msg per constant, with c_str() checked before it is passed anywhere, so the report
+// cannot itself be the fault: an empty name is the finding rather than a null handed to a
+// string function.
 static void report_constant(shared_str& n)
 {
 	LPCSTR name = n.c_str();
-	//	get_c answers null both for "no table bound" and "name not in it", which
-	//	is the same outcome for every setter below, so one word covers both.
+		//	get_c answers null both for "no table bound" and "name not in it", the same outcome for
+		//	every setter below, so one word covers both.
 	RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 		"[DETAILS] %s = %s", name ? name : "<empty>", (name && RCache.get_c(n)) ? "ok" : "MISSING");
 }
 
-//	R4 walks S->E[i]->passes[0]->constants unguarded, and on DX11 that is safe:
-//	a shader that failed to compile never gets this far. On R5 an element whose
-//	single pass failed to build leaves an empty pass list behind, so the same
-//	three dereferences are three ways to take the process down during a level
-//	load. The table is optional here anyway - the draw path sets constants by
-//	name off the bound element, not through these refs - so a missing one is
-//	worth a log line, not a crash.
+//	R4 walks S->E[i]->passes[0]->constants unguarded, safe on DX11 because a shader that failed
+//	to compile never gets this far. On R5 an element whose single pass failed to build leaves an
+//	empty pass list, so the same three dereferences would take the process down during a level
+//	load. The table is optional here (the draw path sets constants by name off the bound
+//	element, not through these refs), so a missing one gets a log line, not a crash.
 static R_constant_table* detail_ctable(ref_shader& S, u32 element)
 {
 	if (!S || !S->E[element] || S->E[element]->passes.empty())
@@ -167,16 +218,15 @@ void CDetailManager::hw_Load_Shaders()
 		hwc_s_array = T1->get("array");
 	}
 
-	// Checked at load rather than at first draw: if details\set itself reflects
-	// none of these, no detail object's shader will either, and the log says so
-	// before a single frame of missing grass has been blamed on the geometry.
+		// Checked at load rather than first draw: if details\set reflects none of these, no detail
+		// object's shader will either, and the log says so before missing grass is blamed on the
+		// geometry.
 	if (!T0 || !T1)
 	{
-		if (RenderDebug::Enabled())
-			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-				"[DETAILS] details\\set has no usable %s element - "
-			    "the detail shader did not build",
-			    T0 ? "still (E[1])" : "wave (E[0])");
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"[DETAILS] details\\set has no usable %s element - "
+		    "the detail shader did not build",
+		    T0 ? "still (E[1])" : "wave (E[0])");
 	}
 	if (RenderDebug::Enabled())
 		RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
@@ -226,18 +276,21 @@ void CDetailManager::hw_Load_Shaders()
 		Msg("* [DETAILS] %u of %u detail shader passes instanced", instanced, passes);
 }
 
-//	Detail census. Device.Statistic->RenderDUMP_DT_Count (see hw_Render's comment for where it resets, and hw_Render_dump's
-//	PHASE_SMAP early-return) is NOT a per-frame total on either backend: it is whatever the LAST hw_Render() episode of the
-//	frame left behind, and that is almost always a per-light PHASE_SMAP shadow pass, not the scene pass (r4_R_render.cpp's
-//	render_lights(LP_pending) runs last; R5's phase_accumulate per-light loop runs after render_scene_smap). Under PHASE_SMAP
-//	the Still dump (var_id 0) early-returns before touching the counter on both backends (`if (phase == PHASE_SMAP && var_id ==
-//	0) return;`), so only the two wave variants contribute, and the backends differ in how much of that survives:
-//	dx10DetailManager_VS.cpp resets `= 0` INSIDE hw_Render_dump, once PER dump call, so only the second wave dump survives;
-//	this file resets once per hw_Render episode, before all three dumps, so both wave variants survive, summed. Same shadow
-//	pass, same admitted set, ~2x the displayed count, unrelated to how much grass is drawn. This census tracks the TRUE
-//	per-frame total (every episode, every variant, never reset mid-frame) alongside the same phase/variant split the two
-//	resets differ on, so one log line shows whether a frame's gap is this artifact or a larger admitted list. Fed from
-//	hw_Render_dump's two `Device.Statistic->RenderDUMP_DT_Count +=` sites.
+//	Detail census. Device.Statistic->RenderDUMP_DT_Count (reset in hw_Render; see also
+//	hw_Render_dump's PHASE_SMAP early-return) is NOT a per-frame total on either backend: it is
+//	whatever the LAST hw_Render() episode of the frame left, almost always a per-light
+//	PHASE_SMAP shadow pass, not the scene pass (r4_R_render.cpp's render_lights(LP_pending) runs
+//	last; R5's phase_accumulate per-light loop runs after render_scene_smap). Under PHASE_SMAP
+//	the Still dump (var_id 0) early-returns before touching the counter on both backends
+//	(`if (phase == PHASE_SMAP && var_id == 0) return;`), so only the two wave variants
+//	contribute, and the backends differ in how much survives: dx10DetailManager_VS.cpp resets
+//	`= 0` INSIDE hw_Render_dump, once PER dump call, so only the second wave dump survives; this
+//	file resets once per hw_Render episode, before all three dumps, so both wave variants
+//	survive, summed. Same shadow pass, same admitted set, ~2x the displayed count, unrelated to
+//	how much grass is drawn. This census tracks the TRUE per-frame total (every episode, every
+//	variant, never reset mid-frame) alongside the phase/variant split the two resets differ on,
+//	so one log line shows whether a frame's gap is this artifact or a larger admitted list. Fed
+//	from hw_Render_dump's two `Device.Statistic->RenderDUMP_DT_Count +=` sites.
 struct SDetailCensusFrame
 {
 	u32 frame = 0xffffffff;
@@ -253,12 +306,8 @@ void CDetailManager::hw_Render(light* L)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 
-	//	Census bookkeeping: frame-boundary snapshot + ~1 Hz throttled log. See
-	//	the census struct's own comment (just above this function) for what
-	//	this proves. File-local throttle rather than r5.h's r5_throttled
-	//	helper: pulling that in would forward-declare a symbol this file
-	//	does not otherwise depend on, for one counter (vkDraw.cpp already
-	//	does that for its own reasons - this file has none).
+		//	Census bookkeeping: frame-boundary snapshot + ~1 Hz throttled log (see the census struct
+		//	above).
 	if (RenderDebug::Enabled())
 	{
 		if (Device.dwFrame != s_detail_census.frame)
@@ -276,10 +325,9 @@ void CDetailManager::hw_Render(light* L)
 				const u32 smap_total = s_detail_census_closed.instances[1][0] +
 				                       s_detail_census_closed.instances[1][1] +
 				                       s_detail_census_closed.instances[1][2];
-				//	Read BEFORE this episode's own reset below touches it: this is
-				//	exactly the value an overlay/-dxdebug capture would have shown
-				//	for the frame that just closed - the "displayed DT_CNT" this
-				//	whole census exists to explain.
+								//	Read BEFORE this episode's own reset below touches it: the value an overlay
+								//	capture would have shown for the frame that just closed, the "displayed DT_CNT"
+								//	this census explains.
 				RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 				    "VK detail census: frame %u closed - %u episodes (%u smap) | TRUE total %u instances, "
 				    "%u batches | scene %u (still %u/wave0 %u/wave1 %u) | smap %u (still %u/wave0 %u/wave1 "
@@ -321,14 +369,11 @@ void CDetailManager::hw_Render(light* L)
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_xform_world(Fidentity);
 
-	//	Zeroed once per hw_Render episode, not per dump. hw_Render_dump runs
-	//	three times a frame (wave0, wave1, still), so a per-dump reset would
-	//	discard what the previous two counted and the DT_Vis/Cnt overlay would
-	//	only ever show the still-LOD's instances - a third of the grass, which
-	//	reads as the detail load being small. This is the number compared
-	//	against D3D11, so it has to mean "instances drawn
-	//	this frame". dx10DetailManager_VS.cpp resets per dump instead; that
-	//	file owns its own counter.
+		//	Zeroed once per hw_Render episode, not per dump. hw_Render_dump runs three times a frame
+		//	(wave0, wave1, still), so a per-dump reset would discard what the previous two counted and
+		//	the DT_Vis/Cnt overlay would show only the still-LOD's instances (a third of the grass).
+		//	This is the number compared against D3D11, so it must mean "instances drawn this frame".
+		//	dx10DetailManager_VS.cpp resets per dump; that file owns its own counter.
 	Device.Statistic->RenderDUMP_DT_Count = 0;
 
 	float scale = 1.f / float(quant);
@@ -385,43 +430,40 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 
-	//	Where the detail frame actually goes. DT_RENDER measures the whole of CDetailManager::Render (shared DetailManager.cpp);
-	//	this narrows it to the dump and divides by batches. A batch is one draw: up to 61 blades for a shader that reads
-	//	`array`, an object's whole run for one that reads `detail_buffer`.
-	//
-	//	No per-batch CTimer pair anywhere in this function, deliberately: CTimer::GetElapsed_sec brackets its arithmetic with
-	//	FPU::m64r()/m24r() - two pipeline-serialising control-word writes - on top of two QueryPerformanceCounter calls. A
-	//	grass-heavy view issues thousands of batches a frame, so a per-batch pair costs on the order of a millisecond of the frame
-	//	it measures. Wall-clock throttled, no switch.
+		//	Where the detail frame goes. DT_RENDER measures the whole of CDetailManager::Render
+		//	(shared DetailManager.cpp); this narrows it to the dump and divides by batches. A batch is
+		//	one draw: up to 61 blades for a shader that reads `array`, an object's whole run for one
+		//	that reads `detail_buffer`.
+		//
+		//	No per-batch CTimer pair anywhere in this function: CTimer::GetElapsed_sec brackets its
+		//	arithmetic with FPU::m64r()/m24r() (two pipeline-serialising control-word writes) on top
+		//	of two QueryPerformanceCounter calls, and a grass-heavy view issues thousands of batches a
+		//	frame, so a per-batch pair costs about a millisecond of the frame it measures.
+		//	Wall-clock throttled, no switch.
 	static float s_t_dump = 0.f;
 	static u32 s_batches = 0, s_last_dump_ms = 0;
 
-	//	DT_RENDER submit-vs-fill split. Submit ticks bracket ONLY the two
-	//	RCache.Render() call sites below - two raw CPU::QPC() reads per batch,
-	//	never CTimer::GetElapsed_sec, for the reason the comment above this one
-	//	gives. Fill is derived (total dump time minus submit), never separately
-	//	timed, so the hot per-instance loop below carries zero added
-	//	instrumentation cost. Gather is read from the existing DX-standard
-	//	DetailManager.cpp timers (RenderDUMP_DT_VIS/DT_Cache - shared code,
-	//	identical cost model on both backends) rather than re-measured here.
+		//	DT_RENDER submit-vs-fill split. Submit ticks bracket ONLY the two RCache.Render() call
+		//	sites below, with two raw CPU::QPC() reads per batch (never CTimer::GetElapsed_sec, see
+		//	above). Fill is derived (total dump time minus submit), so the hot per-instance loop
+		//	carries no added instrumentation. Gather is read from the shared DetailManager.cpp timers
+		//	(RenderDUMP_DT_VIS/DT_Cache; identical cost model on both backends), not re-measured here.
 	static u64 s_probe_submit_ticks = 0;
 	static u32 s_probe_items = 0;
 	static u32 s_probe_batches = 0;
-	//	Timer started only under -dxdebug: its result feeds nothing but the
-	//	dxdebug-gated VK details log below, and Start() is a QPC read.
+		//	Timer started only when RenderDebug::Enabled(): its result feeds only the diagnostic VK
+		//	details log below, and Start() is a QPC read.
 	CTimer t_total;
 	if (RenderDebug::Enabled())
 		t_total.Start();
 
-	//	Function-local rather than file-scope, and that is not a style choice.
-	//	g_pStringContainer is created at runtime, by xrMemory::_initialize, so
-	//	any file-scope shared_str runs its constructor before the container
-	//	exists. _set stores a null in that case rather than faulting, so the
-	//	object is permanently empty and every lookup below misses in silence -
-	//	which draws as grass with no transform, no error, no validation message.
-	//	Linkage is irrelevant: this holds in a DLL exactly as in the exe. A local
-	//	static initialises on first call, long after xrCore is up. Same reason
-	//	dx10DetailManager_VS.cpp declares its copies inside this function.
+		//	Function-local rather than file-scope: g_pStringContainer is created at runtime by
+		//	xrMemory::_initialize, so a file-scope shared_str runs its constructor before the container
+		//	exists. _set then stores a null rather than faulting, the object stays permanently empty
+		//	and every lookup below misses silently, which draws as grass with no transform, no error,
+		//	no validation message. This holds in a DLL as in the exe. A local static initialises on
+		//	first call, long after xrCore is up. dx10DetailManager_VS.cpp declares its copies inside
+		//	this function for the same reason.
 	static shared_str strConsts("consts");
 	static shared_str strWave("wave");
 	static shared_str strDir2D("dir2D");
@@ -455,44 +497,44 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
 	vis_list& list = m_visibles[var_id];
 
-	//	Once per dump: neither operand of the sector-visibility test below, nor light_sector_visible, is written anywhere
-	//	reachable from this function during one hw_Render_dump call - pOutdoorSector/pLastSector only change in
-	//	LoadSectors/UnloadSectors and once per frame in CRender::Calculate; m_camera_sector_frustums is only cleared+refilled by
-	//	render_scene_static (a sibling top-level phase never called from here); light_sector_visible is a caller-set member,
-	//	written only around the caller's own hw_Render(...) call sites (saved/restored there), never in this file. Both are
-	//	hoisted once per dump/light instead of once per instance; the per-instance light-RANGE test, cleanup and offset-advancement
-	//	below are unchanged.
+		//	Once per dump: neither operand of the sector-visibility test below, nor
+		//	light_sector_visible, is written anywhere reachable from this function during one
+		//	hw_Render_dump call. pOutdoorSector/pLastSector change only in LoadSectors/UnloadSectors
+		//	and once per frame in CRender::Calculate; m_camera_sector_frustums is cleared and refilled
+		//	only by render_scene_static (a sibling top-level phase never called from here);
+		//	light_sector_visible is a caller-set member written only around the caller's own
+		//	hw_Render(...) call sites (saved/restored there). Both are hoisted once per dump/light
+		//	instead of once per instance.
 	const bool sector_reject = RImplementation.pOutdoorSector != RImplementation.pLastSector &&
 	    !RImplementation.m_camera_sector_frustums.is_reached(RImplementation.pOutdoorSector);
 	const bool smap_light_visible = light_sector_visible;
 	const bool smap_phase = RImplementation.phase == CRender::PHASE_SMAP;
-	//	Both reject tests are per-dump constants, so when either holds EVERY
-	//	instance of every object would `continue`: skip the pass loop (binds,
-	//	constant maps, blade loop) outright. The per-object `vis.clear_not_free()`
-	//	below still runs - skipping it would leave m_visibles pointing into the
-	//	pool next frame.
+		//	Both reject tests are per-dump constants, so when either holds EVERY instance of every
+		//	object would `continue`: skip the pass loop (binds, constant maps, blade loop) outright.
+		//	The per-object `vis.clear_not_free()` below still runs: skipping it would leave m_visibles
+		//	pointing into the pool next frame.
 	const bool skip_batches = sector_reject || (smap_phase && !smap_light_visible);
 	const float light_range_sq = _sqr(light_range);
-	//	Per-call identity for the invariant stamp. Keyed on the call, not on
-	//	(table, var_id, frame): hw_Render runs several times a frame, and
-	//	prev_wave/prev_wind change between those calls (prev_time advances at the
-	//	end of each frame's first call), so a frame-keyed stamp would keep the
-	//	first call's prev values for the rest of the frame.
+		//	Per-call identity for the invariant stamp. Keyed on the call, not on (table, var_id,
+		//	frame): hw_Render runs several times a frame, and prev_wave/prev_wind change between those
+		//	calls (prev_time advances at the end of each frame's first call), so a frame-keyed stamp
+		//	would keep the first call's prev values for the rest of the frame.
 	const u32 dump_call = ++s_dump_call;
 	//	Hoisted out of the blade loop: fade_distance is not written by anything
 	//	reachable from this dump, so the test is the same for every instance.
 	const bool fade_by_light = fade_distance <= -1;
 
-	//	Whether this dump draws the blade, and the factor its size is multiplied by. A shadow pass shrinks a blade with distance
-	//	and drops it when the factor reaches zero, as the dx10 twin does; the scene pass draws it at its own size, so the
-	//	factor is exactly 1 there.
-	//	A shadow pass rejects by the light's range only when a light supplied a position, as the dx10 twin does only with a
-	//	light pointer. Every light pass sets fade_distance to -1 and the sun cascade sets it to a non-negative distance, so
-	//	fade_by_light tells them apart; the sun pass leaves light_position unset and must not read it. Past that, the pass
-	//	fades by fade_distance: -1 means by distance to light_position, anything else past fade_distance. The sector tests
-	//	that file makes per blade are the same for every blade here and sit in skip_batches. Only the scene pass steps the
-	//	blade's alpha toward its target: the shadow passes run several times a frame and must not speed the fade up. Out of
-	//	the shadow pass no fade applies.
+		//	Whether this dump draws the blade, and the factor its size is multiplied by. A shadow pass
+		//	shrinks a blade with distance and drops it when the factor reaches zero, as the dx10 twin
+		//	does; the scene pass draws it at its own size (factor exactly 1).
+		//	A shadow pass rejects by the light's range only when a light supplied a position, as the
+		//	dx10 twin does only with a light pointer. Every light pass sets fade_distance to -1 and the
+		//	sun cascade sets it non-negative, so fade_by_light tells them apart; the sun pass leaves
+		//	light_position unset and must not read it. Otherwise the pass fades by fade_distance: -1
+		//	means by distance to light_position, anything else past fade_distance. The dx10 file's
+		//	per-blade sector tests are the same for every blade here and sit in skip_batches. Only the
+		//	scene pass steps the blade's alpha toward its target: shadow passes run several times a
+		//	frame and must not speed the fade up. Outside a shadow pass no fade applies.
 	auto blade_visible = [&](SlotItem& Instance, float& fade_scale) -> bool
 	{
 		fade_scale = 1.f;
@@ -515,8 +557,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 		return Instance.alpha > 0;
 	};
 
-	//	One draw and its bookkeeping. The submit time is two raw QPC reads around the draw, under -dxdebug only, for the
-	//	reason the note on s_probe_submit_ticks gives.
+		//	One draw and its bookkeeping. The submit time is two raw QPC reads around the draw, only
+		//	under RenderDebug::Enabled(), for the reason given at s_probe_submit_ticks.
 	auto submit = [&](u32 blades, u32 verts_per_blade, auto&& draw)
 	{
 		Device.Statistic->RenderDUMP_DT_Count += blades;
@@ -536,63 +578,121 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 		RCache.stat.r.s_details.add(blades * verts_per_blade);
 	};
 
-	//	Detail textures reach the screen only through this function, so this is where their demand is stamped: before the
-	//	clear below drops the visible list when grass shadows are off, which the scene pass would otherwise find empty. The
-	//	three dumps of a frame (wave0, wave1, still) each see their own (var_id, lod_id) element and list, so every blade
-	//	is stamped once. The shadow passes draw the same blades and add no demand of their own. SlotItem::distance is already
-	//	squared, so the size proxy has the `radius^2 / distSQ` shape every other demand site uses.
-	if (RImplementation.phase == CRender::PHASE_NORMAL && RImplementation.has_details() && psDeviceFlags.is(rsDetails))
+		//	Detail textures reach the screen only through this function, so their demand is stamped
+		//	here: before the clear below drops the visible list when grass shadows are off, which the
+		//	scene pass would otherwise find empty. The three dumps of a frame (wave0, wave1, still)
+		//	each see their own (var_id, lod_id) element and list, so every blade is stamped once. The
+		//	shadow passes draw the same blades and add no demand. SlotItem::distance is already
+		//	squared, so the size proxy has the `radius^2 / distSQ` shape of every other demand site.
+		//	The size is taken from every listed blade, drawn or not, so it rides on a walk the dump
+		//	makes anyway (the gather for an instanced object, the first completed pass of the batched
+		//	loop otherwise). demand_walk is the standalone walk for paths with no such loop.
+		//
+		//	The size proxy is evaluated once per SlotItemVec, not per blade. Every blade in one
+		//	SlotItemVec belongs to one slot of one object, and UpdateVisibleM is the only writer of
+		//	SlotItem::distance (the slot's squared eye distance), in the loop that fills that slot's
+		//	r_items, so the distance is identical across the vector. Only the scale differs, and
+		//	(R * s)^2 / d is monotonic in |s|, so the vector's maximum is the value at its largest
+		//	|scale|: bit-identical to the maximum of the per-blade values, minus one division per
+		//	blade.
+	const bool stamp_demand =
+		RImplementation.phase == CRender::PHASE_NORMAL && RImplementation.has_details() && psDeviceFlags.is(rsDetails);
+	auto vec_ssa = [](const CDetail& Object, float distance, float max_scale) -> float
 	{
-		for (u32 O = 0; O < objects.size(); ++O)
+		if (distance <= 0.f)
+			return 0.f;
+		const float r = Object.bv_sphere.R * max_scale;
+		return (r * r) / distance;
+	};
+	auto stamp_element = [](const ShaderElement& E, float max_ssa)
+	{
+		if (max_ssa <= 0.f)
+			return;
+		for (u32 iPass = 0; iPass < E.passes.size(); ++iPass)
+			r5_vk_demand_touch_pass(E.passes[iPass]._get(), max_ssa, 0, EVkDemandPath::Details);
+	};
+	//	The same prefetch the staging and batched loops use: the items are pool pointers the hardware prefetcher cannot follow.
+	auto demand_walk = [&](const CDetail& Object, const ShaderElement& E, const VisibleSlotList& vis)
+	{
+		float max_ssa = 0.f;
+		for (const SlotItemVec* items : vis)
 		{
-			const CDetail* Object = objects[O];
-			const ShaderElement* E = Object && Object->shader ? Object->shader->E[lod_id]._get() : nullptr;
-			if (!E)
+			const size_t count = items->size();
+			//	A non-positive distance zeroes every blade of the vector, so its scales are not worth reading.
+			if (!count || (*items)[0]->distance <= 0.f)
 				continue;
-
-			float max_ssa = 0.f;
-			for (const SlotItemVec* items : list[O])
+			float max_scale = 0.f;
+			for (size_t i = 0; i < count; ++i)
 			{
-				for (const SlotItem* item : *items)
-				{
-					if (item->distance <= 0.f)
-						continue;
-					const float r = Object->bv_sphere.R * item->scale;
-					max_ssa = _max(max_ssa, (r * r) / item->distance);
-				}
+				if (count - i > 4)
+					_mm_prefetch((const char*)(*items)[i + 4], _MM_HINT_T0);
+				max_scale = _max(max_scale, _abs((*items)[i]->scale));
 			}
-			if (max_ssa <= 0.f)
-				continue;
-
-			for (u32 iPass = 0; iPass < E->passes.size(); ++iPass)
-				r5_vk_demand_touch_pass(E->passes[iPass]._get(), max_ssa, 0, EVkDemandPath::Details);
+			max_ssa = _max(max_ssa, vec_ssa(Object, (*items)[0]->distance, max_scale));
 		}
-	}
+		stamp_element(E, max_ssa);
+	};
 
 	static shared_str strDetailBuffer("detail_buffer");
 	DetailInstanceBlock block;
 	bool batched_geom_bound = false;
 
-	//	Every instanced object's blades are in the block before the first draw. A draw takes its own uniform block from the
-	//	same ring, and when that lands on a full spill buffer the buffer holding the blades is retired and flushed on the spot,
-	//	so a blade written after the first draw would never reach the device on a non-coherent heap. One allocation per dump
-	//	also means a failed one is reported once, and the instanced objects of the dump are skipped; the objects that read
-	//	`array` do not need the block.
-	//
-	//	The visible blades are staged in ordinary memory first, so the ring is asked for exactly the number that draw: a shadow
-	//	pass culls most of the camera's blades, and a count taken before culling would reserve all of them. Staging also keeps
-	//	blade_visible to one call per blade, which matters because outside the shadow pass it steps the blade's fade alpha.
+		//	Every instanced object's blades are in the block before the first draw. A draw takes its
+		//	own uniform block from the same ring, and when that lands on a full spill buffer the buffer
+		//	holding the blades is retired and flushed on the spot, so a blade written after the first
+		//	draw would never reach the device on a non-coherent heap. One allocation per dump also
+		//	means a failed one is reported once, and the dump's instanced objects are skipped; objects
+		//	that read `array` do not need the block.
+		//
+		//	The visible blades are staged in ordinary memory first, so the ring is asked for exactly
+		//	the number that draw: a shadow pass culls most of the camera's blades, and a count taken
+		//	before culling would reserve all of them. Staging also keeps blade_visible to one call per
+		//	blade, which matters because outside the shadow pass it steps the blade's fade alpha.
+		//
+		//	The gather is the dump's largest CPU cost (a pointer chase over every visible blade), so it
+		//	is split into chunks that worker threads drain. A chunk is a run of whole SlotItemVecs of
+		//	ONE object, about k_gather_chunk_blades blades, so one very common species still splits
+		//	across workers. Each chunk owns a disjoint slice of `staged` sized by its blades' upper
+		//	bound (the sum of its vectors' sizes) and writes only that slice plus its own result
+		//	fields. Blades are disjoint between chunks: a SlotItem is reachable from exactly one
+		//	SlotPart::r_items vector, a slot is listed once per frame, and the dump's three variants
+		//	run one after another, so the alpha step in blade_visible also touches memory only one
+		//	chunk owns. Workers make no Vulkan, RCache, statistics or demand calls; those stay on this
+		//	thread, after the join.
 	struct InstanceRun
 	{
 		u32 first, count; // instances, in the block
 	};
+	struct GatherChunk
+	{
+		u32 object;
+		u32 slot_begin, slot_end; // indices into sorted_slots, inside the object's own run of it
+		u32 out_offset; // first element of this chunk's slice of `staged`
+		u32 out_cap; // size of the slice, the upper bound on what the chunk writes
+		u32 written; // result: blades written, from out_offset
+		float max_ssa; // result: demand size proxy of the chunk's blades (stamp_demand only)
+	};
+	constexpr u32 k_gather_chunk_blades = 2048;
+	constexpr u32 k_gather_parallel_min_blades = 4096;
+	constexpr u32 k_gather_max_workers = 6;
 	static xr_vector<InstanceRun> runs;
-	static xr_vector<DetailInstance> staged;
+	static xr_vector<GatherChunk> chunks;
+	//	Every instanced object's visible slots, one run per object, in the order its blades are gathered: nearest first in the
+	//	scene pass, the listing order in a shadow pass. Filled before any worker starts and only read by them.
+	static xr_vector<const SlotItemVec*> sorted_slots;
+	//	Per object: draws from detail_buffer, so the batched loop below leaves its demand to the gather.
+	static xr_vector<u8> object_instanced;
+	//	Grown on demand and never value-initialised: every element a draw reads is written by a chunk first.
+	static std::unique_ptr<DetailInstance[]> staged;
+	static size_t staged_capacity = 0;
 	if (!skip_batches)
 	{
 		runs.assign(objects.size(), InstanceRun{0, 0});
-		staged.clear();
+		object_instanced.assign(objects.size(), u8(0));
+		chunks.clear();
+		sorted_slots.clear();
 
+		u32 total_max_blades = 0;
 		for (u32 O = 0; O < objects.size(); ++O)
 		{
 			VisibleSlotList& vis = list[O];
@@ -608,11 +708,53 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 			}
 			if (!instanced)
 				continue;
+			object_instanced[O] = 1;
 
-			const u32 first = u32(staged.size());
-			for (const SlotItemVec* items : vis)
+			//	Only the scene pass orders by distance: a shadow pass has no early-z to feed, and its blades are the same set.
+			const u32 object_slot_begin = u32(sorted_slots.size());
+			if (!smap_phase && size_t(vis.end() - vis.begin()) >= kSlotSortMinSlots)
+				r5_bucket_sort_slots_front_to_back(vis, sorted_slots);
+			else
+				sorted_slots.insert(sorted_slots.end(), vis.begin(), vis.end());
+
+			const u32 object_slot_end = u32(sorted_slots.size());
+			u32 slot_begin = object_slot_begin, slot_index = object_slot_begin, cap = 0;
+			while (slot_index < object_slot_end)
 			{
+				cap += u32(sorted_slots[slot_index]->size());
+				++slot_index;
+				if (cap >= k_gather_chunk_blades)
+				{
+					chunks.push_back(GatherChunk{O, slot_begin, slot_index, total_max_blades, cap, 0, 0.f});
+					total_max_blades += cap;
+					slot_begin = slot_index;
+					cap = 0;
+				}
+			}
+			if (slot_index > slot_begin)
+			{
+				chunks.push_back(GatherChunk{O, slot_begin, slot_index, total_max_blades, cap, 0, 0.f});
+				total_max_blades += cap;
+			}
+		}
+
+		if (total_max_blades > staged_capacity)
+		{
+			staged_capacity = size_t(total_max_blades) + size_t(total_max_blades) / 4;
+			staged.reset(new DetailInstance[staged_capacity]);
+		}
+
+		auto gather_chunk = [&](GatherChunk& c)
+		{
+			const CDetail& Object = *objects[c.object];
+			DetailInstance* const first = staged.get() + c.out_offset;
+			DetailInstance* out = first;
+			float max_ssa = 0.f;
+			for (u32 s = c.slot_begin; s < c.slot_end; ++s)
+			{
+				const SlotItemVec* items = sorted_slots[s];
 				const size_t count = items->size();
+				float max_scale = 0.f;
 				for (size_t i = 0; i < count; ++i)
 				{
 					//	The items are pointers into a pool, so the next ones are fetched by hand (see the batched loop).
@@ -620,34 +762,138 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 						_mm_prefetch((const char*)(*items)[i + 4], _MM_HINT_T0);
 
 					SlotItem& Instance = *(*items)[i];
+					//	Before the cull: demand counts blades the dump then drops, and Instance is already in cache here.
+					if (stamp_demand)
+						max_scale = _max(max_scale, _abs(Instance.scale));
 					float fade_scale;
 					if (!blade_visible(Instance, fade_scale))
 						continue;
 
-					DetailInstance& d = staged.emplace_back();
+					DetailInstance& d = *out++;
 					d.hpb = Instance.hpb;
 					d.scale = Instance.scale_calculated * fade_scale;
 					d.pos = Instance.pos;
 					d.hemi = Instance.c_hemi;
 					d.exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);
 				}
+				if (stamp_demand && count)
+					max_ssa = _max(max_ssa, vec_ssa(Object, (*items)[0]->distance, max_scale));
 			}
-			runs[O] = {first, u32(staged.size()) - first};
+			c.written = u32(out - first);
+			VERIFY(c.written <= c.out_cap);
+			c.max_ssa = max_ssa;
+		};
+
+		//	Below the threshold the fork and join cost more than the walk, and a single chunk has nothing to split.
+		const u32 chunk_count = u32(chunks.size());
+		if (total_max_blades >= k_gather_parallel_min_blades && chunk_count >= 2 && CPU::ID.n_threads > 1)
+		{
+			std::atomic<u32> next_chunk{0};
+			auto drain = [&]
+			{
+				for (;;)
+				{
+					const u32 i = next_chunk.fetch_add(1, std::memory_order_relaxed);
+					if (i >= chunk_count)
+						return;
+					gather_chunk(chunks[i]);
+				}
+			};
+
+			const u32 threads = _min(k_gather_max_workers, u32(CPU::ID.n_threads));
+			const u32 helpers = _min(threads, chunk_count) - 1;
+			xr_task_group group;
+			//	The group is waited on every path out of this block: its tasks hold references into this frame.
+			struct Joiner
+			{
+				xr_task_group& g;
+				bool joined = false;
+				~Joiner()
+				{
+					if (!joined)
+						g.wait();
+				}
+				void join()
+				{
+					joined = true;
+					g.wait();
+				}
+			} joiner{group};
+			for (u32 w = 0; w < helpers; ++w)
+				group.run([&drain]()
+				{
+					//	xr_task_group::run already registers the pool thread with the profiler.
+					PROF_EVENT("R5::DetailGatherWorker", PROF_CAT(Rendering));
+					drain();
+				});
+			{
+				PROF_EVENT("R5::DetailGatherMain", PROF_CAT(Rendering));
+				drain();
+			}
+			{
+				PROF_EVENT("R5::DetailGatherWait", PROF_CAT(Wait));
+				joiner.join();
+			}
+		}
+		else
+		{
+			for (GatherChunk& c : chunks)
+				gather_chunk(c);
 		}
 
-		if (!staged.empty())
+		//	Back on this thread: the chunks of one object are adjacent, in the order the slots were sorted.
+		u32 total_written = 0;
+		for (size_t i = 0; i < chunks.size();)
 		{
-			void* rows = ConstantRingVK.Alloc(VkDeviceSize(staged.size()) * sizeof(DetailInstance), block.offset, block.buffer);
+			const u32 O = chunks[i].object;
+			float max_ssa = 0.f;
+			for (; i < chunks.size() && chunks[i].object == O; ++i)
+			{
+				total_written += chunks[i].written;
+				max_ssa = _max(max_ssa, chunks[i].max_ssa);
+			}
+			if (stamp_demand)
+				stamp_element(*objects[O]->shader->E[lod_id]._get(), max_ssa);
+		}
+
+		if (total_written)
+		{
+			PROF_EVENT("R5::DetailUpload", PROF_CAT(Rendering));
+			void* rows = ConstantRingVK.Alloc(VkDeviceSize(total_written) * sizeof(DetailInstance), block.offset, block.buffer);
 			if (rows)
 			{
-				//	One sequential pass over write-combined memory.
-				memcpy(rows, staged.data(), staged.size() * sizeof(DetailInstance));
-				block.count = u32(staged.size());
+				//	Sequential writes into write-combined memory, each object's blades contiguous in sorted slot order.
+				u32 next = 0;
+				u32 last_object = u32(-1);
+				for (const GatherChunk& c : chunks)
+				{
+					if (c.object != last_object)
+					{
+						last_object = c.object;
+						runs[c.object].first = next;
+					}
+					runs[c.object].count += c.written;
+					if (c.written)
+						memcpy((DetailInstance*)rows + next, staged.get() + c.out_offset, size_t(c.written) * sizeof(DetailInstance));
+					next += c.written;
+				}
+				block.count = total_written;
 			}
 		}
 
 		if (!block.count)
 			runs.assign(objects.size(), InstanceRun{0, 0});
+	}
+	else if (stamp_demand)
+	{
+		//	No batch is drawn, but the blades the dump was handed were still in view.
+		for (u32 O = 0; O < objects.size(); ++O)
+		{
+			const CDetail* Object = objects[O];
+			const ShaderElement* E = Object && Object->shader ? Object->shader->E[lod_id]._get() : nullptr;
+			if (E && !list[O].empty())
+				demand_walk(*Object, *E, list[O]);
+		}
 	}
 
 	// Iterate
@@ -657,24 +903,20 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 		VisibleSlotList& vis = list[O];
 		if (!vis.empty())
 		{
-			//	A detail whose shader never produced this LOD element cannot
-			//	draw. The visible list is still cleared below and the VB/IB
-			//	offsets still advance at the bottom of the loop, so one broken
-			//	detail shader costs its own grass and nothing else's.
+						//	A detail whose shader never produced this LOD element cannot draw. The visible list
+						//	is still cleared below and the VB/IB offsets still advance at the bottom of the
+						//	loop, so one broken detail shader costs its own grass and nothing else's.
 			ShaderElement* E = Object.shader ? Object.shader->E[lod_id]._get() : nullptr;
-			//	DX11 dereferences this element unguarded, so it is never null
-			//	there - a null here is R5 failing to build something R4 built,
-			//	and it costs exactly this model's grass everywhere it grows.
-			//	Patchy detail that moves with the view looks identical to
-			//	culling from the outside, so count it rather than infer it.
+						//	DX11 dereferences this element unguarded, so a null here is R5 failing to build
+						//	something R4 built, and it costs exactly this model's grass everywhere it grows.
+						//	Patchy detail that moves with the view looks identical to culling from the outside,
+						//	so it is counted rather than inferred.
 			if (!E)
 			{
 				static u32 reported = 0;
-				//	dxdebug MUST short-circuit first, same reason as
-				//	r5_report_gap (vkLog.cpp): ++reported spends this
-				//	topic's budget, so evaluating it while un-instrumented
-				//	would burn all 4 slots on ordinary play before a
-				//	-dxdebug run ever gets to see one.
+								//	The diagnostic gate MUST short-circuit first, as in r5_report_gap (vkLog.cpp):
+								//	++reported spends this topic's budget, so evaluating it un-instrumented would
+								//	burn all 4 slots on ordinary play before a diagnostic run sees one.
 				if (RenderDebug::Enabled() && reported < 4)
 				{
 					++reported;
@@ -683,18 +925,21 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					    O, lod_id);
 				}
 			}
+			//	An object that reads `array` has no gather to ride on, so its demand is taken by the batched loop below while it
+			//	fills the first pass's batches. If no pass completes that walk (every pass skipped, or the constant block ran
+			//	out partway), demand_walk below stamps it, so the size is never dropped.
+			bool demand_pending = stamp_demand && E && !skip_batches && !object_instanced[O];
+			float demand_max_ssa = 0.f;
 			for (u32 iPass = 0; E && !skip_batches && iPass < E->passes.size(); ++iPass)
 			{
 				RCache.set_Element(E, iPass);
-				//	Same call the dx10 detail manager makes after its bind:
-				//	without it the grass packs whatever material the previous
-				//	walker applied.
+								//	Same call the dx10 detail manager makes after its bind: without it the grass
+								//	packs whatever material the previous walker applied.
 				RImplementation.apply_lmaterial();
-				//	Probed here rather than at shader load because this is the
-				//	element the constants actually go to; details\set reflecting
-				//	a name says nothing about what a detail shader reflected.
-				//	Same dxdebug-first ordering as the reported-count guard
-				//	above: constants_reported is this topic's one-shot budget.
+								//	Probed here rather than at shader load because this is the element the constants
+								//	actually go to; details\set reflecting a name says nothing about what a detail
+								//	shader reflected. Same diagnostic-first ordering as the reported-count guard
+								//	above: constants_reported is this topic's one-shot budget.
 				static bool constants_reported = false;
 				if (RenderDebug::Enabled() && !constants_reported)
 				{
@@ -747,7 +992,9 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					Fvector4* c_grass;
 					{
 						void* GrassData;
-						RCache.get_ConstantDirect(strPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
+						// Rows [0, 16 + BendersQty) are written, so ask for the whole 32-row array
+						// or a shorter declared block would pass the bounds check and be overrun.
+						RCache.get_ConstantDirect(strPos, 32 * sizeof(Fvector4), &GrassData, 0, 0);
 						c_grass = (Fvector4*)GrassData;
 					}
 
@@ -768,7 +1015,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					Fvector4* c_prev_grass;
 					{
 						void* prev_GrassData;
-						RCache.get_ConstantDirect(strPrevPos, BendersQty * sizeof(Fvector4) * 2, &prev_GrassData, 0, 0);
+						// Same 32-row request as strPos above.
+						RCache.get_ConstantDirect(strPrevPos, 32 * sizeof(Fvector4), &prev_GrassData, 0, 0);
 						c_prev_grass = (Fvector4*)prev_GrassData;
 					}
 
@@ -802,17 +1050,15 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					continue;
 				}
 
-				//	`exdata` is an SSFX addition; the stock r3 detail shader does
-				//	not declare it, and then this resolves to null for every batch
-				//	of every object for the whole level. Whether it exists is a
-				//	property of the bound element, not of the batch, so it is
-				//	settled once here and the per-batch remap below is skipped
-				//	when it does not - which is the vanilla shader set.
-				//	The two constants every batch re-arms, resolved ONCE for the table this
-				//	pass bound (set_Element above): the by-name lookup per batch bought the
-				//	same answer every time. Only the R_constant* is cached - the data
-				//	pointers (pVData/pExtraData) are ring memory that changes at every
-				//	batch flush and are re-fetched through these on each one.
+								//	`exdata` is an SSFX addition; the stock r3 detail shader does not declare it, and
+								//	then this resolves to null for every batch of every object for the whole level.
+								//	Whether it exists is a property of the bound element, not of the batch, so it is
+								//	settled once here and the per-batch remap below is skipped when it does not exist
+								//	(the vanilla shader set).
+								//	The two constants every batch re-arms are resolved ONCE for the table this pass
+								//	bound (set_Element above), since a by-name lookup per batch returns the same
+								//	answer. Only the R_constant* is cached: the data pointers (pVData/pExtraData) are
+								//	ring memory that changes at every batch flush and are re-fetched through these.
 				R_constant* const C_exdata = RCache.get_c(strExData);
 				R_constant* const C_array = RCache.get_c(strArray);
 				Fvector4* c_ExData = 0;
@@ -842,11 +1088,9 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				}
 				const u32 array_bytes = hw_BatchSize * hw_array_rows * sizeof(Fvector4);
 
-				//	The per-instance transform array. A null here means the
-				//	whole batch would draw at the origin with a zero matrix, so
-				//	there is nothing to salvage - skip the pass instead of
-				//	filling a null pointer. The resolve report above already
-				//	named it.
+								//	The per-instance transform array. A null here means the whole batch would draw at
+								//	the origin with a zero matrix, so there is nothing to salvage: skip the pass
+								//	instead of filling a null pointer. The resolve report above already named it.
 				void* c_storage = 0;
 				RCache.get_ConstantDirect(C_array, array_bytes, &c_storage, 0, 0);
 				if (!c_storage)
@@ -867,6 +1111,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				};
 
 				u32 dwBatch = 0;
+				const bool track_demand = demand_pending;
 
 				auto _vI = vis.begin();
 				auto _vE = vis.end();
@@ -875,20 +1120,28 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					const SlotItemVec* items = *_vI;
 					auto _iI = items->begin();
 					auto _iE = items->end();
+					float vec_max_scale = 0.f;
 					for (; _iI != _iE; _iI++)
 					{
-						//	The list holds POINTERS into the SlotItem pool, so the hardware prefetcher sees a linear walk of the pointer array and
-						//	nothing about the objects it names. Each iteration reads the blade's transform and hemi and writes alpha, two to
-						//	three cache lines at an address the CPU cannot guess.
-						//
-						//	Prefetch four ahead: at 104 bytes an item that is about 6.5 lines of lookahead, enough to cover a DRAM hit at this loop's issue
-						//	rate without evicting what the current iteration needs. The bound is checked because _mm_prefetch on a wild address is
-						//	defined (it never faults) but the pointer load that feeds it is not. Written as a distance rather than `_iI + 4 < _iE` so a
-						//	debug-iterator build does not trip forming the past-the-end iterator.
+												//	The list holds POINTERS into the SlotItem pool, so the hardware prefetcher sees
+												//	a linear walk of the pointer array and nothing about the objects it names. Each
+												//	iteration reads the blade's transform and hemi and writes alpha, two to three
+												//	cache lines at an address the CPU cannot guess.
+												//
+												//	Prefetch four ahead: at 104 bytes an item that is about 6.5 lines of lookahead,
+												//	enough to cover a DRAM hit at this loop's issue rate without evicting what the
+												//	current iteration needs. The bound is checked because _mm_prefetch on a wild
+												//	address is defined (it never faults) but the pointer load that feeds it is not.
+												//	Written as a distance rather than `_iI + 4 < _iE` so a debug-iterator build
+												//	does not trip forming the past-the-end iterator.
 						if ((_iE - _iI) > 4)
 							_mm_prefetch((const char*)_iI[4], _MM_HINT_T0);
 
 						SlotItem& Instance = **_iI;
+
+						//	Before the cull, as in the gather: demand counts blades the dump then drops.
+						if (track_demand)
+							vec_max_scale = _max(vec_max_scale, _abs(Instance.scale));
 
 						float fade_scale;
 						if (!blade_visible(Instance, fade_scale))
@@ -936,20 +1189,17 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 							// restart
 							dwBatch = 0;
 
-							//	Re-arm the constant block after the flush. On D3D
-							//	this genuinely remapped a buffer the draw had
-							//	consumed; under VK it sets the dirty flag Access()
-							//	raises, without which every batch after the first
-							//	drew with the first batch's transforms. It must
-							//	not be hoisted out of the loop.
+														//	Re-arm the constant block after the flush. On D3D this remapped a buffer
+														//	the draw had consumed; under VK it sets the dirty flag Access() raises,
+														//	without which every batch after the first would draw with the first
+														//	batch's transforms. It must not be hoisted out of the loop.
 							RCache.get_ConstantDirect(C_array, array_bytes, &c_storage, 0, 0);
 							if (!c_storage)
 								break;
 
-							//	Only when the bound element declares it; see the
-							//	note where c_ExData is first resolved. Null stays
-							//	null, so re-asking every batch bought a failed name
-							//	lookup per batch and nothing else.
+														//	Only when the bound element declares it (see where c_ExData is first
+														//	resolved). Null stays null, so re-asking every batch buys only a failed
+														//	name lookup.
 							if (have_exdata)
 							{
 								void* pExtraData;
@@ -960,13 +1210,26 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 						}
 					}
 
+					//	Also reached by the break above, which leaves the tail of this vector unseen; c_storage is
+					//	null then and the walk is not counted as complete.
+					if (track_demand && !items->empty())
+						demand_max_ssa = _max(demand_max_ssa, vec_ssa(Object, (*items)[0]->distance, vec_max_scale));
+
 					if (!c_storage)
 						break;
 				}
-				// flush if nessecary
+								// flush if necessary
 				if (dwBatch && c_storage)
 					flush(dwBatch);
+
+				if (track_demand && c_storage)
+				{
+					stamp_element(*E, demand_max_ssa);
+					demand_pending = false;
+				}
 			}
+			if (demand_pending)
+				demand_walk(Object, *E, vis);
 			// Clean up
 			// KD: we must not clear vis on r2 since we want details shadows
 			if (ps_ssfx_grass_shadows.x <= 0)
@@ -982,15 +1245,13 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	if (block.count)
 		vk_unbind_structured_srv();
 
-	//	Accumulated across every call this frame: hw_Render_dump runs once per
-	//	detail variant and LOD, so one call's numbers would say nothing. One timer
-	//	pair per dump, three a frame - never one per batch, for the reason the
-	//	note at the top of the function gives.
-	//
-	//	Read this ONLY from a run without -dxgi-dbg. Validation cost is
-	//	per-command and this path issues a push-descriptor plus a draw per batch,
-	//	so the layers land almost entirely in here and would frame a validation
-	//	artefact as a draw-path defect.
+		//	Accumulated across every call this frame: hw_Render_dump runs once per detail variant and
+		//	LOD, so one call's numbers would say nothing. One timer pair per dump, three a frame,
+		//	never one per batch (see the note at the top of the function).
+		//
+		//	Read this ONLY from a run without -dxgi-dbg. Validation cost is per-command and this path
+		//	issues a push-descriptor plus a draw per batch, so the layers land almost entirely here
+		//	and would frame a validation artefact as a draw-path defect.
 	if (RenderDebug::Enabled())
 		s_t_dump += t_total.GetElapsed_sec() * 1000.f;
 	if (RenderDebug::Enabled() && RenderDebug::Throttled(s_last_dump_ms, 10000))
@@ -1001,15 +1262,13 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 		    s_batches ? s_t_dump * 1000.f / float(s_batches) : 0.f,
 		    RenderDebug::ValidationEnabled() ? "ON - figures are void" : "off");
 
-		//	The gather/submit/fill split. 'gather' is the shared
-		//	UpdateVisibleM+cache_Update walk (DetailManager.cpp, byte-identical
-		//	code on both backends - printed for context, not itself a
-		//	VK-specific cost). 'submit' is measured directly (see the statics'
-		//	own comment above this function). 'fill' is derived: total dump time
-		//	minus submit, i.e. everything else in the dump (element/pass bind,
-		//	per-instance transform+colour build, constant remaps). Read only from
-		//	a run without -dxgi-dbg - the validation layers tax every vkCmd
-		//	call; -dxdebug alone does not void these figures.
+				//	The gather/submit/fill split. 'gather' is the shared UpdateVisibleM+cache_Update walk
+				//	(DetailManager.cpp, identical on both backends; printed for context, not a VK cost).
+				//	'submit' is measured directly (see the statics above this function). 'fill' is
+				//	derived: total dump time minus submit, i.e. element/pass bind, per-instance
+				//	transform+colour build and constant remaps. Read only from a run without -dxgi-dbg
+				//	(the validation layers tax every vkCmd call); the diagnostic gate alone does not void
+				//	these figures.
 		{
 			const float submit_ms = float(double(s_probe_submit_ticks) * 1000.0 / double(CPU::qpc_freq ? CPU::qpc_freq : 1));
 			const float fill_ms = s_t_dump - submit_ms;

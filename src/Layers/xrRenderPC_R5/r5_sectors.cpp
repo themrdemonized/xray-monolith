@@ -1,19 +1,17 @@
-// r5_sectors.cpp : sector/portal load, store and teardown, R5-native
-// ray-detect, the portal-clipped traverse collector, and the
-// non-recursive volume-touch helpers.
+// r5_sectors.cpp : sector/portal load, store and teardown, R5-native ray-detect, the
+// portal-clipped traverse collector, and the non-recursive volume-touch helpers.
 //
-// Load/store ports R4's own LoadSectors and the sector/portal third of
-// its level_Unload; detect ports shared r__sector_detect.cpp onto the
-// storage below; TraverseSectors is the R5-native replacement for shared
-// CSector::traverse; detectSectorsBox/Frustum port shared
-// detectSectors_sphere/frustum. See r5_sectors.h for the contract every
-// entry point here has to satisfy, and for why the shared CSector/CPortal
-// classes are not reused directly.
+// Load/store ports R4's LoadSectors and the sector/portal third of its level_Unload; detect
+// runs shared r__sector_probe.h's queries over the storage below; TraverseSectors replaces
+// shared CSector::traverse; detectSectorsBox/Frustum are the R5 counterparts of shared
+// detectSectors_sphere/frustum. See r5_sectors.h for the contract of every entry point and
+// for why the shared CSector/CPortal classes are not reused.
 
 #include "stdafx.h"
 #include "r5.h"
 #include "r5_sectors.h"
 #include "../xrRender/FBasicVisual.h"
+#include "../xrRender/r__sector_probe.h"
 #include "../../xrEngine/xrLevel.h"
 #include "../../xrCDB/xrCDB.h"
 #include "../../xrCDB/Frustum.h"
@@ -23,18 +21,16 @@
 //	CEnvDescriptor - fade_portals_render's ambient-tinted alpha read.
 #include "../../xrEngine/environment.h"
 
-//	r5.cpp owns the storage for these (recomputed in Calculate() every
-//	frame); this is the same extern-per-TU pattern r5.cpp itself and shared
-//	r__sector.cpp use for the identical globals. Needed here for
-//	traverse_recurse's portal SSA-discard/SSA-fade gate.
+//	r5.cpp owns the storage for these (recomputed in Calculate() every frame); same
+//	extern-per-TU pattern as r5.cpp and shared r__sector.cpp. Needed for traverse_recurse's
+//	portal SSA-discard/SSA-fade gate.
 extern float r_ssaDISCARD;
 extern float r_ssaLOD_A, r_ssaLOD_B;
 
 namespace
 {
-	// On-disk portal record, fsL_PORTALS. Identical layout to R4's private
-	// b_portal, and kept file-local here too: it describes a wire format,
-	// not an API other code calls.
+		// On-disk portal record, fsL_PORTALS. Identical layout to R4's private b_portal; file-local
+		// because it describes a wire format, not an API.
 	struct b_portal
 	{
 		u16 sector_front;
@@ -55,10 +51,9 @@ void CPortal_R5::Setup(const Fvector* V, u32 vcnt, CSector_R5* sec_front, CSecto
 	front = sec_front;
 	back = sec_back;
 
-	// Plane normal: average of the fan-triangulated face normals, exactly
-	// shared CPortal::Setup's math including its x87 precision bracket -
-	// ported verbatim rather than re-derived, because every portal-clip
-	// test downstream has to agree with R4's geometry here.
+		// Plane normal: average of the fan-triangulated face normals, exactly shared
+		// CPortal::Setup's math including its x87 precision bracket, ported verbatim because every
+		// downstream portal-clip test must agree with R4's geometry.
 	Fvector N, T;
 	N.set(0.f, 0.f, 0.f);
 
@@ -82,11 +77,10 @@ void CPortal_R5::Setup(const Fvector* V, u32 vcnt, CSector_R5* sec_front, CSecto
 
 void CSector_R5::load(IReader& fs)
 {
-	// Portal-ID list, resolved through CRender::getPortal - the same
-	// lookup shape shared CSector::load uses, with the same contract: the
-	// portal shell at that index already exists (LoadSectors sizes
-	// m_portals before any sector is loaded) even though its geometry is
-	// not Setup() until LoadSectors' second pass, after every sector is.
+		// Portal-ID list, resolved through CRender::getPortal (same lookup and contract as shared
+		// CSector::load): the portal shell at that index already exists (LoadSectors sizes
+		// m_portals before any sector loads) though its geometry is not Setup() until
+		// LoadSectors' second pass.
 	u32 size = fs.find_chunk(fsP_Portals);
 	R_ASSERT(0 == (size & 1));
 	u32 count = size / 2;
@@ -98,9 +92,8 @@ void CSector_R5::load(IReader& fs)
 		count--;
 	}
 
-	// Root visual. Gated on g_dedicated_server exactly as shared
-	// CSector::load is: a dedicated server never runs LoadVisuals, so
-	// Visuals[] is empty and there is no visual to resolve.
+		// Root visual. Gated on g_dedicated_server as shared CSector::load is: a dedicated server
+		// never runs LoadVisuals, so Visuals[] is empty.
 	if (g_dedicated_server)
 		root = nullptr;
 	else
@@ -113,12 +106,10 @@ void CSector_R5::load(IReader& fs)
 
 void CRender::LoadSectors(IReader* fs)
 {
-	// Portal shells first. R4 resizes its Portals[] and heap-allocates a
-	// CPortal per slot; R5 owns the shells by value in one allocation
-	// instead. m_portals is sized exactly once, right here, and never
-	// grows again for the level's lifetime, so every pointer taken into it
-	// below (CSector_R5::load's portal-ID lookups, CPortal_R5::front/back)
-	// stays valid without a per-portal xr_new/xr_delete pair.
+		// Portal shells first. R4 heap-allocates a CPortal per slot; R5 owns the shells by value in
+		// one allocation. m_portals is sized exactly once here and never grows for the level's
+		// lifetime, so every pointer taken into it below (CSector_R5::load's portal-ID lookups,
+		// CPortal_R5::front/back) stays valid.
 	u32 portal_bytes = fs->find_chunk(fsL_PORTALS);
 	R_ASSERT2(0 == portal_bytes % sizeof(b_portal),
 	          "level.geom: fsL_PORTALS chunk size is not a multiple of "
@@ -127,20 +118,15 @@ void CRender::LoadSectors(IReader* fs)
 	m_portals.clear();
 	m_portals.resize(portal_count);
 
-	// Sectors: two passes over fsL_SECTORS. R4 push_backs a heap-allocated
-	// CSector as it walks, so its container never needs the count up
-	// front. R5 owns CSector_R5 by value, so the first pass only counts
-	// sub-chunks (open/close, no allocation, no load) to size m_sectors
-	// once and the second pass loads into stable in-place slots.
-	//
-	// Both passes must see the same sub-chunks, and do: each opens a FRESH
-	// IReader over fsL_SECTORS and walks sub-chunk IDs 0..N-1 strictly
-	// ascending, which is exactly the sequential pattern the chunk
-	// finder's next-position cache is built for - the two passes agree
-	// whether that cache hits or falls back to a rewind and full scan.
-	//
-	// Named deviation from R4: the counting pass is R5-only machinery, and
-	// exists solely because these sectors are owned by value.
+		// Sectors: two passes over fsL_SECTORS. R4 push_backs heap-allocated CSectors as it walks;
+		// R5 owns CSector_R5 by value, so the first pass only counts sub-chunks (no allocation, no
+		// load) to size m_sectors once and the second pass loads into stable in-place slots.
+		//
+		// Both passes must see the same sub-chunks, and do: each opens a FRESH IReader over
+		// fsL_SECTORS and walks sub-chunk IDs 0..N-1 strictly ascending, the pattern the chunk
+		// finder's next-position cache is built for, so they agree whether that cache hits or
+		// falls back to a rewind and full scan. The counting pass is the one deviation from R4,
+		// needed only because sectors are owned by value.
 	u32 sector_count = 0;
 	if (IReader* S = fs->open_chunk(fsL_SECTORS))
 	{
@@ -170,9 +156,8 @@ void CRender::LoadSectors(IReader* fs)
 		}
 		S->close();
 
-		//	Flat visited-portal table layout (R5_SectorFrustums::done_portal):
-		//	every sector's portal list is final now, so hand each a contiguous
-		//	slot run.
+				//	Flat visited-portal table layout (R5_SectorFrustums::done_portal): every sector's
+				//	portal list is final now, so hand each a contiguous slot run.
 		u32 slot_base = 0;
 		for (CSector_R5& sec : m_sectors)
 		{
@@ -181,9 +166,9 @@ void CRender::LoadSectors(IReader* fs)
 		}
 	}
 
-	// Portals, second pass: geometry + front/back wiring (m_sectors is
-	// fully populated and stable by now) + triangulation into the CDB
-	// collector rmPortals is built from. R4's shape verbatim.
+		// Portals, second pass: geometry + front/back wiring (m_sectors is fully populated and
+		// stable by now) + triangulation into the CDB collector rmPortals is built from. R4's
+		// shape verbatim.
 	xr_delete(rmPortals);
 	if (portal_count)
 	{
@@ -201,11 +186,9 @@ void CRender::LoadSectors(IReader* fs)
 		}
 		if (CL.getTS() < 2)
 		{
-			// Degenerate fallback, verbatim R4: a portal set triangulating
-			// to fewer than 2 faces (the minimum CDB::MODEL::build
-			// accepts) gets one throwaway triangle far outside any real
-			// level bound so the model still builds; nothing ever tests
-			// against geometry out there.
+						// Degenerate fallback, verbatim R4: a portal set triangulating to fewer than 2 faces
+						// (the minimum CDB::MODEL::build accepts) gets one throwaway triangle far outside any
+						// real level bound so the model still builds; nothing tests against it.
 			Fvector v1, v2, v3;
 			v1.set(-20000.f, -20000.f, -20000.f);
 			v2.set(-20001.f, -20001.f, -20001.f);
@@ -216,14 +199,12 @@ void CRender::LoadSectors(IReader* fs)
 		rmPortals->build(CL.getV(), int(CL.getVS()), CL.getT(), int(CL.getTS()));
 	}
 
-	// Reset BOTH halves of Calculate()'s camera-sector cache at the load
-	// boundary, not just pLastSector: a stale vLastCameraPos from the
-	// previous level could make the first Calculate() after this load see
-	// "camera hasn't moved" and skip detection on a frame it must not.
+		// Reset BOTH halves of Calculate()'s camera-sector cache at the load boundary, not just
+		// pLastSector: a stale vLastCameraPos from the previous level could make the first
+		// Calculate() after this load see "camera hasn't moved" and skip detection.
 	pLastSector = nullptr;
-	//	Bump the generation stamp CLight_R5::resolve_smap_sector's
-	//	cross-transition guard reads - see CRender::m_sectors_generation's
-	//	own comment for the dangling/stale-pointer hazard this closes.
+		//	Bump the generation stamp CLight_R5::resolve_smap_sector's cross-transition guard reads
+		//	(see CRender::m_sectors_generation for the stale-pointer hazard this closes).
 	++m_sectors_generation;
 	vLastCameraPos.set(0.f, 0.f, 0.f);
 
@@ -247,12 +228,9 @@ void CRender::LoadSectors(IReader* fs)
 
 	if (RenderDebug::Enabled())
 	{
-		// Signed so "-1" reads unambiguously as "none" next to a real
-		// index - m_sectors.size() can itself be a valid index-adjacent
-		// number, which an unsigned sentinel would make ambiguous at a
-		// glance.
+				// Signed so -1 reads unambiguously as "none" next to a real index.
 		s32 outdoor_id = pOutdoorSector ? s32(pOutdoorSector - m_sectors.data()) : -1;
-		VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "VK level: %u sectors, %u portals, outdoor sector %d, rmPortals %u tri",
+		RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "VK level: %u sectors, %u portals, outdoor sector %d, rmPortals %u tri",
 		    u32(m_sectors.size()), u32(m_portals.size()), outdoor_id,
 		    rmPortals ? u32(rmPortals->get_tris_count()) : 0u);
 	}
@@ -260,10 +238,9 @@ void CRender::LoadSectors(IReader* fs)
 
 void CRender::UnloadSectors()
 {
-	// Symmetric with LoadSectors, R4's shape verbatim: rmPortals dies
-	// first, then both storage vectors clear. Full teardown between
-	// levels, unlike Details (kept alive and rebuilt on the next load) -
-	// sectors/portals carry no cross-level state worth reusing.
+		// Symmetric with LoadSectors, R4's shape verbatim: rmPortals dies first, then both storage
+		// vectors clear. Full teardown between levels (unlike Details, which is kept and rebuilt):
+		// sectors/portals carry no cross-level state worth reusing.
 	xr_delete(rmPortals);
 	pLastSector = nullptr;
 	vLastCameraPos.set(0.f, 0.f, 0.f);
@@ -282,20 +259,18 @@ IRender_Portal* CRender::getPortal(int id)
 
 CSector_R5* CRender::sector_at(int id)
 {
-	// R4's getSector(int) shape exactly: bounds-checked, nullptr on a miss
-	// rather than an assert. Portal records carry the "no sector on this
-	// side" case as an out-of-range u16 (open air/exterior), so a miss
-	// here is an expected, not exceptional, input.
+		// R4's getSector(int) shape: bounds-checked, nullptr on a miss rather than an assert.
+		// Portal records carry "no sector on this side" as an out-of-range u16 (open air/exterior),
+		// so a miss is expected input.
 	if (id < 0 || id >= int(m_sectors.size()))
 		return nullptr;
 	return &m_sectors[id];
 }
 
-//	R5-native ray-detect, ported from shared r__sector_detect.cpp onto the
-//	storage above. thread_local for the same reason the shared file's
-//	collider is: detect can run off the frame-loop thread - the spatial
-//	sector refresh calls CRender::detectSector(P) directly, not gated to
-//	Calculate().
+//	Ray-detect: the queries are shared with r__sector_detect.cpp (r__sector_probe.h); the
+//	storage lookups below are R5's. thread_local for the same reason as the shared file's
+//	collider: detect can run off the frame-loop thread (the spatial sector refresh calls
+//	CRender::detectSector(P) directly, not gated to Calculate()).
 namespace
 {
 	thread_local xrXRC sector_detect_xrc;
@@ -303,13 +278,11 @@ namespace
 
 int CRender::translateSector(IRender_Sector* pSector)
 {
-	//	Shared CRender::translateSector's contract: null in, -1 out; a
-	//	non-null pointer that isn't one of ours is a caller bug (FATAL
-	//	there). Linear scan by address equality against m_sectors, the same
-	//	O(n) shape as R4's Sectors[] walk - equality is well-defined for an
-	//	arbitrary IRender_Sector* the way relational comparison is not, so
-	//	this never trusts pSector's provenance the way pointer-arithmetic
-	//	indexing would.
+		//	Shared CRender::translateSector's contract: null in, -1 out; a non-null pointer that
+		//	isn't one of ours is a caller bug (FATAL there). Linear scan by address equality
+		//	against m_sectors, R4's O(n) Sectors[] walk shape: equality is well-defined for an
+		//	arbitrary IRender_Sector*, relational comparison and pointer-arithmetic indexing are
+		//	not.
 	if (!pSector)
 		return -1;
 
@@ -323,10 +296,8 @@ int CRender::translateSector(IRender_Sector* pSector)
 	return -1;
 }
 
-//	Two-direction probe shared by detectSector(P) below. Private the way
-//	sector_at is: R4 exposes this overload publicly, but nothing outside
-//	CRender::detectSector(P) calls it in-tree, matching sector_at's own
-//	"load-time-only lookup, not part of the public contract" reasoning.
+//	Two-direction probe shared by detectSector(P) below. Private like sector_at: R4 exposes
+//	this overload publicly but nothing in-tree outside CRender::detectSector(P) calls it.
 IRender_Sector* CRender::detectSector(const Fvector& P, Fvector& dir)
 {
 	//	One-sector fast path, verbatim R4: a level with a single sector (or
@@ -334,136 +305,60 @@ IRender_Sector* CRender::detectSector(const Fvector& P, Fvector& dir)
 	if (SectorsCount() == 1)
 		return pOutdoorSector;
 
-	sector_detect_xrc.ray_options(CDB::OPT_ONLYNEAREST);
-
-	//	Portal model: nearest rmPortals hit, if any.
-	int id1 = -1;
-	float range1 = 500.f;
-	if (rmPortals)
-	{
-		sector_detect_xrc.ray_query(rmPortals, P, dir, range1);
-		if (sector_detect_xrc.r_count())
-		{
-			CDB::RESULT* RP1 = sector_detect_xrc.r_begin();
-			id1 = RP1->id;
-			range1 = RP1->range;
-		}
-	}
-
-	//	Static geometry model: g_pGameLevel->ObjectSpace's Static
-	//	CDB::MODEL, the same collision geometry R4 ray-tests here - shared
-	//	xrEngine state, not anything this renderer loads itself. Its
-	//	CDB::TRI records come straight off level.cform's on-disk layout,
-	//	which already carries the packed sector:16 bitfield the cform
-	//	format has always had, so every renderer ray-tests the identical
-	//	model and tri->sector resolution needs no R5-side tagging.
-	int id2 = -1;
-	float range2 = range1;
-	sector_detect_xrc.ray_query(g_pGameLevel->ObjectSpace.GetStaticModel(), P, dir, range2);
-	if (sector_detect_xrc.r_count())
-	{
-		CDB::RESULT* RP2 = sector_detect_xrc.r_begin();
-		id2 = RP2->id;
-		range2 = RP2->range;
-	}
-
-	//	Nearest of the two models wins; a tie (within EPS) prefers the
-	//	portal hit, verbatim R4.
-	int ID;
-	if (id1 >= 0)
-		ID = (id2 >= 0) ? ((range1 <= range2 + EPS) ? id1 : id2) : id1;
-	else if (id2 >= 0)
-		ID = id2;
-	else
-		return nullptr;
-
-	if (ID == id1)
-	{
-		//	Portal hit: the sector on P's side of the portal plane.
-		//	pTri->dummy is the raw portal index add_face_packed_D took as
-		//	its 4th argument when LoadSectors triangulated rmPortals, not
-		//	the packed material/sector bitfield add_face_packed uses -
-		//	direct portal index, same as R4's Portals[pTri->dummy].
-		CDB::TRI* pTri = rmPortals->get_tris() + ID;
-		return m_portals[pTri->dummy].getSectorFacing(P);
-	}
-	else
-	{
-		//	Static hit: the tri's own packed sector field.
-		CDB::TRI* pTri = g_pGameLevel->ObjectSpace.GetStaticTris() + ID;
-		return sector_at(int(pTri->sector));
-	}
+		//	The static model is g_pGameLevel->ObjectSpace's CDB::MODEL, the collision geometry R4
+		//	ray-tests (shared xrEngine state). Its CDB::TRI records come straight from level.cform,
+		//	which already carries the packed sector:16 bitfield, so every renderer ray-tests the
+		//	identical model and tri->sector resolution needs no R5-side tagging. A portal
+		//	triangle's `dummy` is the raw portal index add_face_packed_D took as its 4th argument
+		//	when LoadSectors triangulated rmPortals, not the packed material/sector bitfield
+		//	add_face_packed uses.
+	return sector_probe::detect_nearest(sector_detect_xrc, rmPortals, g_pGameLevel->ObjectSpace.GetStaticModel(),
+	                                    g_pGameLevel->ObjectSpace.GetStaticTris(), P, dir,
+	                                    [&](u32 portal) { return m_portals[portal].getSectorFacing(P); },
+	                                    [this](int sector) { return sector_at(sector); });
 }
 
 IRender_Sector* CRender::detectSector(const Fvector& P)
 {
-	//	Verbatim R4: straight down first (the common case - most detect
-	//	calls are for something standing on a floor), straight up as the
-	//	fallback for a point below every floor a downward ray would hit
-	//	(underslung geometry, a portal seam at foot level).
-	Fvector dir;
-	dir.set(0.f, -1.f, 0.f);
-	IRender_Sector* S = detectSector(P, dir);
-	if (!S)
-	{
-		dir.set(0.f, 1.f, 0.f);
-		S = detectSector(P, dir);
-	}
-	return S;
+		//	A non-finite point makes COLLIDER::ray_query return before it clears the thread-local
+		//	collider, so the previous query's stale hit would be read back as a portal triangle.
+		//	nullptr is the documented miss every caller handles.
+	if (!_valid(P))
+		return nullptr;
+		//	Straight down first (the common case: something standing on a floor), straight up as
+		//	the fallback for a point below every floor a downward ray would hit (underslung
+		//	geometry, a portal seam at foot level).
+	return sector_probe::down_then_up(P, [this](const Fvector& p, Fvector& dir) { return detectSector(p, dir); });
 }
 
 IRender_Sector* CRender::detectLastSector(const Fvector& P)
 {
-	//	Verbatim R4: the same two-direction probe as detectSector(P), but
-	//	capped to a shorter 1000 m ray and, on a portal hit, an extra
-	//	containment check against the facing sector's root visual bounding
-	//	box - a portal ray can graze a portal whose facing sector's
-	//	geometry P does not actually sit inside (a portal on the far side
-	//	of a thin wall, say). Calculate() drives this call every frame from
-	//	the camera position, so the extra box test is worth paying for on
-	//	the cache-refresh path specifically.
+	//	Non-finite point: see detectSector(P).
+	if (!_valid(P))
+		return nullptr;
+		//	The same two-direction probe as detectSector(P), capped to a 1000 m ray and, on a portal
+		//	hit, with an extra containment check against the facing sector's root visual bounding
+		//	box: a portal ray can graze a portal whose facing sector's geometry P does not sit
+		//	inside (a portal across a thin wall). Calculate() drives this every frame from the
+		//	camera position, so the extra box test is worth paying on this cache-refresh path.
 	if (SectorsCount() == 1)
 		return pOutdoorSector;
 
-	const auto probe = [this](const Fvector& probe_P, Fvector& dir) -> IRender_Sector*
+	return sector_probe::down_then_up(P, [this](const Fvector& probe_P, Fvector& dir) -> IRender_Sector*
 	{
-		sector_detect_xrc.ray_options(CDB::OPT_ONLYNEAREST);
-
-		if (rmPortals)
-		{
-			sector_detect_xrc.ray_query(rmPortals, probe_P, dir, 1000.f);
-			if (sector_detect_xrc.r_count())
-			{
-				CDB::RESULT* RP = sector_detect_xrc.r_begin();
-				CDB::TRI* pTri = rmPortals->get_tris() + RP->id;
-				CSector_R5* S = m_portals[pTri->dummy].getSectorFacing(probe_P);
-				//	front/back can be null - that side opens onto no loaded
-				//	sector, an exterior-facing portal - so S itself, not
-				//	just S->root, needs the guard.
-				if (S && S->root && S->root->vis.box.contains(probe_P))
-					return S;
-			}
-		}
-
-		sector_detect_xrc.ray_query(g_pGameLevel->ObjectSpace.GetStaticModel(), probe_P, dir, 1000.f);
-		if (sector_detect_xrc.r_count())
-		{
-			CDB::RESULT* RP = sector_detect_xrc.r_begin();
-			return sector_at(int(RP->sector));
-		}
-
-		return nullptr;
-	};
-
-	Fvector dir;
-	dir.set(0.f, -1.f, 0.f);
-	IRender_Sector* S = probe(P, dir);
-	if (!S)
-	{
-		dir.set(0.f, 1.f, 0.f);
-		S = probe(P, dir);
-	}
-	return S;
+		return sector_probe::detect_last(
+		    sector_detect_xrc, rmPortals, g_pGameLevel->ObjectSpace.GetStaticModel(), probe_P, dir,
+		    [&](u32 portal) -> IRender_Sector*
+		    {
+			    CSector_R5* S = m_portals[portal].getSectorFacing(probe_P);
+			    		    //	front/back can be null (that side opens onto no loaded sector, an
+			    		    //	exterior-facing portal), so S itself, not just S->root, needs the guard.
+			    if (S && S->root && S->root->vis.box.contains(probe_P))
+				    return S;
+			    return nullptr;
+		    },
+		    [this](int sector) { return sector_at(sector); });
+	});
 }
 
 bool CRender::is_sector_visible(const IRender_Sector* sector) const
@@ -501,16 +396,14 @@ void R5_SectorFrustums::push(const CSector_R5* s, const CFrustum& F)
 	list.push_back(F);
 }
 
-//	Portal-clipped traverse collector. Full contract in r5_sectors.h beside
-//	TraverseSectors' and CPortal_R5::getSector's declarations; this is the
-//	recursion itself.
+//	Portal-clipped traverse collector: the recursion itself. The contract is in r5_sectors.h
+//	beside TraverseSectors' and CPortal_R5::getSector's declarations.
 namespace
 {
-	//	Per-query state. The visited-portal guard and the sector-level dedup
-	//	`visit` needs both live in `fr` (R5_SectorFrustums: dense, indexed by
-	//	CSector_R5::id / portal slot, reusable across walks). External to
-	//	CSector_R5 and scoped to a single TraverseSectors call - the same
-	//	reason CSector_R5 carries no traverse() member.
+		//	Per-query state. The visited-portal guard and the sector-level dedup `visit` needs both
+		//	live in `fr` (R5_SectorFrustums: dense, indexed by CSector_R5::id / portal slot, reusable
+		//	across walks), external to CSector_R5 and scoped to one TraverseSectors call (CSector_R5
+		//	carries no traverse() member for the same reason).
 	struct TraverseState
 	{
 		R5_SectorFrustums* fr = nullptr;
@@ -527,13 +420,11 @@ namespace
 		if (depth > state.counters.max_depth)
 			state.counters.max_depth = depth;
 
-		//	Pushed on EVERY entry into this sector, not just the first,
-		//	verbatim R4: a sector reached through two different portals ends
-		//	up with two accumulated frustums, and the consuming per-leaf
-		//	testSAABB must test against both (union semantics, R4's
-		//	add_Static_MultiFrustum).
-		//	A sector is "seen" exactly when it already holds a frustum, so the
-		//	first-entry test reads the list before the push below.
+				//	Pushed on EVERY entry into this sector, not just the first, as R4: a sector reached
+				//	through two portals ends up with two accumulated frustums, and the consuming per-leaf
+				//	testSAABB must test against both (union semantics, R4's add_Static_MultiFrustum). A
+				//	sector is "seen" exactly when it already holds a frustum, so the first-entry test
+				//	reads the list before the push below.
 		R5_SectorFrustums& fr = *state.fr;
 		const bool first_entry = sector->id < fr.by_sector.size() && fr.by_sector[sector->id].empty();
 		fr.push(sector, F);
@@ -544,9 +435,8 @@ namespace
 			visit(sector);
 		}
 
-		//	cam_pos/test_sphere_r hoisted out of the portal loop the same
-		//	way R4 hoists them out of its own: they are per-traverse-call
-		//	constants, not per-portal.
+				//	cam_pos/test_sphere_r are per-traverse-call constants, hoisted out of the portal loop
+				//	as in R4.
 		const Fvector& cam_pos = Device.vCameraPosition_saved;
 		const float test_sphere_r = VIEWPORT_NEAR + EPS_L;
 
@@ -554,29 +444,26 @@ namespace
 		{
 			CPortal_R5* portal = sector->portals[pi];
 			const u32 done_slot = sector->portal_slot_base + pi;
-			//	Already recursed through this portal from this sector on an
-			//	earlier entry into it - R4's per-sector visited-portal guard.
+						//	Already recursed through this portal from this sector on an earlier entry: R4's
+						//	per-sector visited-portal guard.
 			if (fr.done_portal[done_slot])
 				continue;
 
 			++state.counters.portals_considered;
 
-			//	Early-out sphere, verbatim R4 - pure frustum/bounding-sphere
-			//	geometry, no Device dependency.
+						//	Early-out sphere, verbatim R4: pure frustum/bounding-sphere geometry, no Device
+						//	dependency.
 			if (!F.testSphere_dirty(portal->sphere.P, portal->sphere.R))
 			{
 				++state.counters.portals_rejected_sphere;
 				continue;
 			}
 
-			//	Target sector: R4's exact two-branch gate - getSector(this)
-			//	only when the portal's bounding sphere contains the render
-			//	camera AND the camera sits within test_sphere_r of the
-			//	portal plane (player standing in the doorway); otherwise
-			//	getSectorBack(vBase), the general case. See
-			//	CPortal_R5::getSectorBack's own comment for why the camera
-			//	read is real R4 behaviour even from a per-light walk, not a
-			//	camera-only special case to drop.
+						//	Target sector, R4's exact two-branch gate: getSector(this) only when the portal's
+						//	bounding sphere contains the render camera AND the camera is within test_sphere_r of
+						//	the portal plane (player standing in the doorway); otherwise getSectorBack(vBase).
+						//	The camera read is real R4 behaviour even from a per-light walk (see
+						//	CPortal_R5::getSectorBack), not a camera-only special case to drop.
 			CSector_R5* target =
 			    (portal->sphere.P.distance_to(cam_pos) < portal->sphere.R &&
 			     portal->distance(cam_pos) <= test_sphere_r)
@@ -588,31 +475,24 @@ namespace
 				continue;
 			}
 
-			//	Portal debug-overlay gate. R4 writes
-			//	`i_options & VQ_FADE | VQ_SSA && psDeviceFlags.test(rsDrawPortals)`,
-			//	which with C++ precedence (`&` > `|` > `&&`) parses as
-			//	`((i_options & VQ_FADE) | VQ_SSA) && rsDrawPortals`. VQ_SSA is
-			//	a nonzero compile-time constant, so the left operand is
-			//	always true and the options operand drops out entirely: R4's
-			//	effective condition, for every walk, is
-			//	`psDeviceFlags.test(rsDrawPortals)` alone.
-			//
-			//	Two consequences this arm must preserve. With rsDrawPortals
-			//	off (normal play) it is always false, so every portal falls
-			//	through to the real SSA gate below and R4's else-branch
-			//	exclusivity holds: large/near portals recurse only, tiny/far
-			//	portals fade only, and only the narrow band between
-			//	r_ssaLOD_B and r_ssaLOD_A does both. With rsDrawPortals on it
-			//	fires for every portal any walk considers, but only the
-			//	camera walk passes a non-null out_faded, so only its portals
-			//	reach the green overlay draw - matching R4 draining only its
-			//	main walk's own stash.
+						//	Portal debug-overlay gate. R4 writes
+						//	`i_options & VQ_FADE | VQ_SSA && psDeviceFlags.test(rsDrawPortals)`, which with C++
+						//	precedence parses as `((i_options & VQ_FADE) | VQ_SSA) && rsDrawPortals`. VQ_SSA is
+						//	a nonzero constant, so the left operand is always true and R4's effective
+						//	condition, for every walk, is `psDeviceFlags.test(rsDrawPortals)` alone.
+						//
+						//	Consequences to preserve: with rsDrawPortals off (normal play) it is false, so
+						//	every portal falls through to the real SSA gate below and R4's else-branch
+						//	exclusivity holds (large/near portals recurse only, tiny/far portals fade only,
+						//	and only the band between r_ssaLOD_B and r_ssaLOD_A does both). With it on, it
+						//	fires for every portal any walk considers, but only the camera walk passes a
+						//	non-null out_faded, so only its portals reach the green overlay draw, as R4
+						//	drains only its main walk's stash.
 			if (psDeviceFlags.test(rsDrawPortals))
 			{
 				++state.counters.portals_fade_full;
-				//	R4's fade_portal applies HOM.visible to the portal's
-				//	unclipped bounding SPHERE; applied here before the
-				//	stash rather than inside a member function.
+								//	R4's fade_portal applies HOM.visible to the portal's unclipped bounding SPHERE;
+								//	applied here before the stash.
 				if (state.out_faded && RImplementation.HOM.visible(portal->sphere))
 					state.out_faded->push_back({portal, 1.f});
 			}
@@ -651,10 +531,8 @@ namespace
 				}
 			}
 
-			//	Clip the portal polygon against the CURRENT frustum,
-			//	verbatim R4. A portal polygon is at most 6 verts per the
-			//	on-disk record above - well inside sPoly's FRUSTUM_SAFE
-			//	capacity.
+						//	Clip the portal polygon against the CURRENT frustum, verbatim R4. A portal polygon
+						//	is at most 6 verts (on-disk record above), within sPoly's FRUSTUM_SAFE capacity.
 			sPoly src(portal->poly.data(), int(portal->poly.size()));
 			sPoly dst;
 			sPoly* clipped = F.ClipPoly(src, dst);
@@ -662,11 +540,9 @@ namespace
 			if (!clipped)
 				continue;
 
-			//	Cull by HOM (slower algo), verbatim R4, on the CLIPPED
-			//	polygon: a different HOM overload and argument than the
-			//	fade-stash gate above, which tests the portal's whole
-			//	unclipped bounding sphere. Both are real R4 calls, not
-			//	duplicates of each other.
+						//	Cull by HOM (slower algo), verbatim R4, on the CLIPPED polygon: a different HOM
+						//	overload and argument than the fade-stash gate above (the portal's whole unclipped
+						//	bounding sphere). Both are real R4 calls.
 			if ((state.options & TQ_HOM) && !RImplementation.HOM.visible(*clipped))
 			{
 				++state.counters.portals_rejected_hom;
@@ -678,14 +554,11 @@ namespace
 			fr.done_portal[done_slot] = 1;
 			fr.touched_done.push_back(done_slot);
 
-			//	New frustum from the clipped portal, radiating from the same
-			//	apex (vBase) the top-level call was seeded with.
-			//	CFrustum::CreateFromPortal is the identical math shared
-			//	r__sector.cpp duplicates file-locally, reused directly
-			//	because it already lives in xrCDB with no Device or
-			//	dsgraph-manager dependency. Its vPN parameter is never read
-			//	in that function's body; the zeroed local below exists only
-			//	to satisfy the signature.
+						//	New frustum from the clipped portal, radiating from the apex (vBase) the top-level
+						//	call was seeded with. CFrustum::CreateFromPortal is the math shared r__sector.cpp
+						//	duplicates file-locally, reused directly because it lives in xrCDB with no Device
+						//	or dsgraph-manager dependency. Its vPN parameter is never read; the zeroed local
+						//	below only satisfies the signature.
 			Fvector unusedVPN;
 			unusedVPN.set(0.f, 0.f, 0.f);
 			Fvector base = vBase;
@@ -697,26 +570,23 @@ namespace
 		}
 	}
 
-	//	-dxdebug throttle state (R5_TraverseReport, render thread only), keyed
-	//	per SEED SECTOR. A single global
-	//	next-allowed-time would only ever let the first TraverseSectors call
-	//	of each window through: call order within a frame is deterministic,
-	//	so the same light/face would win every time and every other seed
-	//	would go unsampled. g_traverse_dbg_agg instead accumulates over
-	//	EVERY call regardless of throttle or seed, so "did anything recurse
-	//	in the last window" is never contaminated by which single call the
-	//	per-seed throttle printed - a point light's 6 faces share one seed
-	//	sector and cannot be told apart by seed alone, but the aggregate
-	//	counts all 6.
+		//	Diagnostic throttle state (R5_TraverseReport, render thread only), keyed per SEED
+		//	SECTOR. A single global next-allowed-time would let only the first TraverseSectors call
+		//	of each window through: call order within a frame is deterministic, so the same
+		//	light/face would win every time and every other seed would go unsampled.
+		//	g_traverse_dbg_agg instead accumulates over EVERY call regardless of throttle or seed,
+		//	so "did anything recurse in the last window" is not contaminated by which call the
+		//	per-seed throttle printed (a point light's 6 faces share one seed sector, so seed alone
+		//	cannot tell them apart, but the aggregate counts all 6).
 	struct TraverseDbgAgg
 	{
 		u32 calls = 0; // TraverseSectors invocations since the last print
 		u32 recursed = 0; // of those, how many reached sectors_visited > 1
 		u32 any_clip = 0; // of those, how many had portals_clipped > 0
 	};
-	xr_map<CSector_R5*, u32> g_traverse_dbg_next;
+	xr_map<CSector_R5*, u32> g_traverse_dbg_last;
 	TraverseDbgAgg g_traverse_dbg_agg;
-	u32 g_traverse_dbg_agg_next = 0;
+	u32 g_traverse_dbg_agg_last = 0;
 }
 
 void TraverseSectors(CSector_R5* seed, const CFrustum& frustum, const Fvector& vBase,
@@ -761,7 +631,7 @@ void TraverseSectors(CSector_R5* seed, const CFrustum& frustum, const Fvector& v
 		*stats = state.counters;
 }
 
-//	-dxdebug report, kept out of TraverseSectors itself. Render thread only, fed the stats a
+//	Diagnostic report, kept out of TraverseSectors. Render thread only, fed the stats a
 //	finished walk produced.
 void R5_TraverseReport(CSector_R5* seed, const Fvector& vBase, u32 options, const SectorTraverseStats& counters)
 {
@@ -769,45 +639,38 @@ void R5_TraverseReport(CSector_R5* seed, const Fvector& vBase, u32 options, cons
 		return;
 	if (RenderDebug::Enabled())
 	{
-		//	Aggregate accumulates unconditionally, every call - see the
-		//	TraverseDbgAgg comment above for why this is what makes the
-		//	printed 'recursed'/'any clip' numbers trustworthy where a
-		//	single throttled sample cannot be.
+				//	Aggregate accumulates unconditionally, every call (see the TraverseDbgAgg comment
+				//	above): that is what makes 'recursed'/'any clip' trustworthy where a single throttled
+				//	sample cannot be.
 		++g_traverse_dbg_agg.calls;
 		if (counters.sectors_visited > 1)
 			++g_traverse_dbg_agg.recursed;
 		if (counters.portals_clipped > 0)
 			++g_traverse_dbg_agg.any_clip;
 
-		//	Per-seed sample: one representative call's full breakdown,
-		//	throttled per SEED SECTOR rather than through one shared global
-		//	gate, so distinct seeds print independently instead of a
-		//	deterministic first-call-of-the-window starving every other
-		//	light/face. vBase is printed so a sample can be matched against
-		//	the same frame's spot/point shadow-map lines to identify which
-		//	light and call it came from. The portal SSA/fade/HOM columns
-		//	must stay zero for options=0 walks, proving the gate is inert
-		//	for them exactly as it is for R4's zero-option walks.
-		if (r5_throttled(g_traverse_dbg_next[seed], 2000))
+				//	Per-seed sample: one representative call's full breakdown, throttled per SEED SECTOR
+				//	rather than through one shared gate, so distinct seeds print independently instead of
+				//	the first call of each window starving every other light/face. vBase is printed so a
+				//	sample can be matched against the same frame's spot/point shadow-map lines. The
+				//	portal SSA/fade/HOM columns must stay zero for options=0 walks, proving the gate is
+				//	inert for them as for R4's zero-option walks.
+		if (RenderDebug::Throttled(g_traverse_dbg_last[seed], 2000))
 		{
-			VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "VK sector traverse: seed %p, vBase (%.2f %.2f %.2f), opt %u, %u sectors, %u portals clipped, depth %u, considered %u, rej sphere %u, rej target %u, faded %u, ssa-faded %u, ssa-rej %u, band-rej %u, hom-rej %u",
+			RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "VK sector traverse: seed %p, vBase (%.2f %.2f %.2f), opt %u, %u sectors, %u portals clipped, depth %u, considered %u, rej sphere %u, rej target %u, faded %u, ssa-faded %u, ssa-rej %u, band-rej %u, hom-rej %u",
 			    seed, vBase.x, vBase.y, vBase.z, options, counters.sectors_visited, counters.portals_clipped,
 			    counters.max_depth, counters.portals_considered, counters.portals_rejected_sphere,
 			    counters.portals_rejected_target, counters.portals_fade_full, counters.portals_ssa_faded,
 			    counters.portals_ssa_rejected, counters.portals_rejected_ssa_band, counters.portals_rejected_hom);
 		}
 
-		//	Aggregate report, its own throttle: 'calls' below includes
-		//	every call the per-seed sample above skipped - the one number
-		//	on this line immune to which specific call a throttle let
-		//	through. 'recursed'==0 across a real window near geometry that
-		//	should recurse is the actual proof of a broken walk; a single
-		//	sample's 'rej sphere == considered' is NOT that proof by
-		//	itself - it is also exactly what a light/face whose cone
-		//	legitimately contains no nearby portal looks like.
-		if (r5_throttled(g_traverse_dbg_agg_next, 2000))
+				//	Aggregate report, its own throttle: 'calls' includes every call the per-seed sample
+				//	skipped, the one number on this line immune to which call a throttle let through.
+				//	'recursed'==0 across a real window near geometry that should recurse is the proof of
+				//	a broken walk; a single sample's 'rej sphere == considered' is not (it is also what a
+				//	light/face whose cone contains no nearby portal looks like).
+		if (RenderDebug::Throttled(g_traverse_dbg_agg_last, 2000))
 		{
-			VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly, "VK sector traverse agg: %u calls, %u recursed (sectors>1), %u had a clip",
+			RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly, "VK sector traverse agg: %u calls, %u recursed (sectors>1), %u had a clip",
 			    g_traverse_dbg_agg.calls, g_traverse_dbg_agg.recursed, g_traverse_dbg_agg.any_clip);
 			g_traverse_dbg_agg = TraverseDbgAgg{};
 		}
@@ -815,14 +678,12 @@ void R5_TraverseReport(CSector_R5* seed, const Fvector& vBase, u32 options, cons
 }
 
 //	Non-recursive volume-touch helpers, the R5-native port of shared
-//	detectSectors_sphere/frustum: the direct-portal-touch queries R4's light
-//	callers use instead of a full recursive traverse. Every portal whose
-//	triangle in rmPortals overlaps the query volume contributes its
-//	front/back sector directly - one hop, no further recursion through
-//	those sectors' own portals. Output goes through SectorVisitor rather
-//	than R4's FixedSet out-param, dedup'd locally the same way a FixedSet
-//	already is, so a caller sees each reachable sector exactly once
-//	regardless of how many hit portals reference it.
+//	detectSectors_sphere/frustum: the direct-portal-touch queries R4's light callers use
+//	instead of a full recursive traverse. Every portal whose triangle in rmPortals overlaps
+//	the query volume contributes its front/back sector directly (one hop, no recursion
+//	through those sectors' portals). Output goes through SectorVisitor rather than R4's
+//	FixedSet out-param, dedup'd locally, so a caller sees each reachable sector exactly
+//	once.
 namespace
 {
 	//	First-seen dedupe for one detectSectors query. A light touches a handful of adjacent sectors, so the
@@ -866,19 +727,14 @@ void CRender::detectSectorsBox(CSector_R5* sector, const Fvector& center, const 
 	if (!rmPortals)
 		return;
 
-	//	R4 names this overload detectSectors_sphere even though it is a box
-	//	test - its point-light caller already passes a cube of half-extent
-	//	`range` per axis, not a true sphere. Renamed here for accuracy;
-	//	behaviour (the box_query call and its result walk) is unchanged.
-	sector_detect_xrc.box_options(CDB::OPT_FULL_TEST);
-	sector_detect_xrc.box_query(rmPortals, center, half_dim);
-	for (int k = 0; k < sector_detect_xrc.r_count(); ++k)
-	{
-		CDB::TRI* tri = rmPortals->get_tris() + sector_detect_xrc.r_begin()[k].id;
-		CPortal_R5& portal = m_portals[tri->dummy];
-		emit(portal.front);
-		emit(portal.back);
-	}
+		//	R4 names this overload detectSectors_sphere though it is a box test (its point-light
+		//	caller passes a cube of half-extent `range` per axis); named for what it is here.
+	sector_probe::for_each_portal_in_box(sector_detect_xrc, rmPortals, center, half_dim,
+	                                     [&](u32 portal)
+	                                     {
+		                                     emit(m_portals[portal].front);
+		                                     emit(m_portals[portal].back);
+	                                     });
 }
 
 void CRender::detectSectorsFrustum(CSector_R5* sector, const CFrustum& frustum, const SectorVisitor& visit)
@@ -894,65 +750,47 @@ void CRender::detectSectorsFrustum(CSector_R5* sector, const CFrustum& frustum, 
 	if (!rmPortals)
 		return;
 
-	//	Verbatim R4's frustum overload.
-	sector_detect_xrc.frustum_options(CDB::OPT_FULL_TEST);
-	sector_detect_xrc.frustum_query(rmPortals, frustum);
-	for (int k = 0; k < sector_detect_xrc.r_count(); ++k)
-	{
-		CDB::TRI* tri = rmPortals->get_tris() + sector_detect_xrc.r_begin()[k].id;
-		CPortal_R5& portal = m_portals[tri->dummy];
-		emit(portal.front);
-		emit(portal.back);
-	}
+	sector_probe::for_each_portal_in_frustum(sector_detect_xrc, rmPortals, frustum,
+	                                         [&](u32 portal)
+	                                         {
+		                                         emit(m_portals[portal].front);
+		                                         emit(m_portals[portal].back);
+	                                         });
 }
 
-//	R5's port of light::has_light_visible_from_sectors (xrRender/light.cpp):
+//	R5's port of light::has_light_visible_from_sectors (xrRender/light.cpp). R4 returns true
+//	when RImplementation.SectorsCount() <= 1 (a trivial portal graph has nothing to reject
+//	against; ported verbatim below), else true iff any sector in the light's own sector set
+//	(light::get_sectors()) passes CDSGraphManager::is_sector_visible, else false.
 //
-//		bool light::has_light_visible_from_sectors(CDSGraphManager& DM)
-//		{
-//			if (RImplementation.SectorsCount() <= 1) return true;
-//			xrCriticalSectionGuard guard(&sectors_lc);
-//			if (!m_sectors.size())get_sectors();
-//			for (auto& node : m_sectors)
-//			{
-//				CSector* sector_ = (CSector*)node.key;
-//				if (DM.is_sector_visible(sector_))
-//					return true;
-//			}
-//			return false;
-//		}
+//	is_sector_visible is `sector == i_start` or a non-empty entry in this frame's
+//	traverse-reached frustum map. The map half is the shape m_camera_sector_frustums'
+//	consumers use (r5_scene.cpp's static/dynamic/particle admission). The `i_start` half
+//	needs no branch: TraverseSectors pushes the seed sector's own frustum into out_frustums
+//	unconditionally on first entry, so pLastSector satisfies the membership test.
 //
-//	`SectorsCount() <= 1` is that function's OWN early-true, ported verbatim below: a level whose portal graph is trivial (0
-//	or 1 sector) has nothing this gate can reject against. R4's per-sector visibility test, CDSGraphManager::is_sector_visible
-//	(r__dsgraph_manager.h), is a SEPARATE nested function: `if (sector == i_start) return true;` then a membership-plus-non-empty
-//	lookup into that frame's traverse-reached frustum map (`if (m_sector_frustums.find(sector)) return
-//	!node->val.first.empty()`). The membership-plus-non-empty half is the shape m_camera_sector_frustums' R5 consumers use
-//	(r5_scene.cpp's static/dynamic/particle admission: `auto reached = m_camera_sector_frustums.find(owner); if (reached ==
-//	m_camera_sector_frustums.end()) ...`), reused below. The `sector == i_start` half needs no separate R5 branch:
-//	TraverseSectors pushes the seed sector's own frustum into out_frustums unconditionally on first entry (traverse_recurse's
-//	push at the top of its body, "verbatim R4"), so pLastSector satisfies the membership test like every other reached sector.
+//	R4's `m_sectors` is the light's own detectSectors_sphere/frustum result;
+//	CLight_R5::m_light_sectors (r5.h) is its port, refreshed here through detectSectorsBox
+//	(POINT)/detectSectorsFrustum (SPOT).
 //
-//	R4's `m_sectors` is this light's OWN detectSectors_sphere/frustum result (light::get_sectors(), same file) -
-//	CLight_R5::m_light_sectors (r5.h) is that field's port, refreshed here through detectSectorsBox (POINT)/
-//	detectSectorsFrustum (SPOT) above, the pair get_sectors() itself calls through detectSectors_sphere/frustum.
+//	Deliberate R5 divergence: R4 rejects whenever get_sectors() cannot resolve the light's
+//	seed sector on THIS call, but get_sectors() retries spatial_updatesector() on EVERY call
+//	while the seed is unresolved, so an R4 light only vanishes until its seed settles. This
+//	gate ADMITS while the seed is unresolved (a light this renderer cannot yet place must not
+//	vanish) and keeps R4's RETRY: resolve_smap_sector() clears its own m_smap_sector_dirty
+//	unconditionally once it runs, even on a null result, so a dirty/gen stamp would hand back
+//	the same cached miss without calling detectSector() again. The seed_unresolved branch
+//	therefore re-arms m_smap_sector_dirty directly (CLight_R5's `friend class CRender`) so
+//	the NEXT resolve_smap_sector() call, from this gate or render_spot_smap/render_point_smap,
+//	retries the raw lookup. m_light_sectors_dirty/_gen stay unstamped so this gate also
+//	re-enters the block on every call until a seed resolves. Only a resolved-but-empty walk
+//	(the light's portal touch reached no sector) stamps clean and rejects, matching R4's loop
+//	falling through an empty m_sectors to `return false`.
 //
-//	Deliberate R5 divergence (product direction): R4's loop rejects (returns false) whenever get_sectors() could not resolve
-//	this light's own seed sector on THIS call - but light::get_sectors() retries SpatialComponent->spatial_updatesector() on
-//	EVERY call while the seed stays unresolved (`if(0==sector) spatial_updatesector()`), so an R4 light only vanishes for the
-//	calls before its seed settles, never permanently. This gate ADMITS rather than rejects while the seed is unresolved (a light
-//	this renderer cannot yet place must not simply vanish) but preserves R4's RETRY: resolve_smap_sector() (this file) clears its
-//	OWN m_smap_sector_dirty unconditionally once it runs, even on a null result, so an unconditional dirty/gen stamp would hand
-//	back the same cached miss without ever calling detectSector() again. The seed_unresolved branch below therefore re-arms
-//	m_smap_sector_dirty directly (this class's `friend class CRender` grant, the access render_smap_static_cached uses on
-//	m_static_caster_cache) so the NEXT resolve_smap_sector() call - from this gate, or from render_spot_smap/render_point_smap -
-//	retries the raw lookup. m_light_sectors_dirty/_gen are left unstamped for the same reason, so THIS gate also re-enters the
-//	block on every future call until a seed resolves. A resolved-but-genuinely-empty walk (this light's own portal touch reached
-//	no sector) is the only case that stamps clean and rejects - matching R4's loop falling through an equally empty m_sectors to
-//	`return false`, once "empty because unresolved" and "empty because resolved-and-isolated" are told apart.
-//
-//	Five-branch admission census, printed alongside the admitted/rejected line (r5_rendertarget_accum.cpp): trivial +
-//	seed_unresolved + walk_empty + visible + not_visible must sum to the total number of calls this gate receives, so a zero in
-//	any one branch is decidable rather than assumed.
+//	Five-branch admission census, printed with the admitted/rejected line
+//	(r5_rendertarget_accum.cpp): trivial + seed_unresolved + walk_empty + visible +
+//	not_visible must sum to the number of calls this gate receives, so a zero in any one
+//	branch is decidable rather than assumed.
 u32 g_sector_admission_trivial = 0;
 u32 g_sector_admission_seed_unresolved = 0;
 u32 g_sector_admission_walk_empty = 0;
@@ -973,21 +811,18 @@ bool CRender::light_visible_from_sectors(CLight_R5* L)
 		CSector_R5* seed = L->resolve_smap_sector();
 		if (!seed)
 		{
-			//	Re-arm the seed resolver's own cache so the NEXT call
-			//	retries detectSector() instead of replaying this cached
-			//	miss - see this function's header comment above. Leave
-			//	m_light_sectors_dirty/_gen unstamped too, so this gate
-			//	itself keeps re-entering this block on every future call
-			//	until a seed resolves.
+						//	Re-arm the seed resolver's cache so the NEXT call retries detectSector() instead of
+						//	replaying this cached miss (see the header comment above). Leave
+						//	m_light_sectors_dirty/_gen unstamped so this gate re-enters this block on every
+						//	call until a seed resolves.
 			L->m_smap_sector_dirty = true;
 			++g_sector_admission_seed_unresolved;
 			return true;
 		}
 
-		//	Same-shaped file-local collector as StaticSectorCollector
-		//	(r5_scene.cpp's render_scene_static) - detectSectorsBox/Frustum take
-		//	a SectorVisitor (fastdelegate), which cannot bind a
-		//	capturing lambda directly.
+				//	Same-shaped file-local collector as StaticSectorCollector (r5_scene.cpp's
+				//	render_scene_static): detectSectorsBox/Frustum take a SectorVisitor (fastdelegate),
+				//	which cannot bind a capturing lambda.
 		struct LightSectorCollector
 		{
 			xr_vector<CSector_R5*>* out;
@@ -997,10 +832,8 @@ bool CRender::light_visible_from_sectors(CLight_R5* L)
 
 		if (IRender_Light::SPOT == L->get_type())
 		{
-			//	R4's frustum overload (X.S.frustum, light::get_sectors) -
-			//	build_spot_xform is this light's own shadow-frustum
-			//	builder, the same CFrustum render_spot_smap's own walk
-			//	seeds from.
+						//	R4's frustum overload (X.S.frustum, light::get_sectors): build_spot_xform is this
+						//	light's shadow-frustum builder, the CFrustum render_spot_smap's walk seeds from.
 			Fmatrix xform;
 			CFrustum F;
 			build_spot_xform(L, xform, F);
@@ -1023,13 +856,14 @@ bool CRender::light_visible_from_sectors(CLight_R5* L)
 
 	if (L->m_light_sectors.empty())
 	{
-		//	Structurally unreachable under the current detectSectorsBox/Frustum (this file, above): both unconditionally
-		//	`emit(sector)` - the resolved seed itself - before any portal query, so once `seed` is non-null (the only way this block runs)
-		//	m_light_sectors always contains at least that entry. R4's shared detectSectors_sphere/frustum (r__sector_detect.cpp:156-159,
-		//	183-186) have the same property (`m_sectors.insert(sector)` unconditionally before their portal walk), so this counter reading
-		//	zero is a PROVEN structural fact shared with R4, not an unverified "gate never fires" zero. It is distinct from
-		//	seed_unresolved above (a null seed returns earlier) and is kept as a defensive census branch for the five-branch contract,
-		//	and as a genuine reject path should either collector's seed emission ever stop being unconditional.
+				//	Structurally unreachable under the current detectSectorsBox/Frustum: both
+				//	unconditionally `emit(sector)` (the resolved seed itself) before any portal query, so
+				//	once `seed` is non-null (the only way this block runs) m_light_sectors always holds at
+				//	least that entry. R4's detectSectors_sphere/frustum (r__sector_detect.cpp) have the
+				//	same property (`m_sectors.insert(sector)` before their portal walk), so a zero here is
+				//	a structural fact shared with R4. It is distinct from seed_unresolved (a null seed
+				//	returns earlier) and stays as a defensive census branch for the five-branch contract
+				//	and as a real reject path should seed emission ever stop being unconditional.
 		++g_sector_admission_walk_empty;
 		return false;
 	}
@@ -1046,20 +880,17 @@ bool CRender::light_visible_from_sectors(CLight_R5* L)
 	return false;
 }
 
-//	Drains m_faded_portals - this frame's TQ_FADE stash from the camera
-//	walk - into one back-to-front triangle-fan draw, R4's fade_portal +
-//	fade_render re-derived. Called from render_scene_forward() at R4's exact
-//	slot: after the priority-1 dynamic draw, before the strict-sorted draw.
+//	Drains m_faded_portals (this frame's TQ_FADE stash from the camera walk) into one
+//	back-to-front triangle-fan draw, R4's fade_portal + fade_render re-derived. Called from
+//	render_scene_forward() at R4's slot: after the priority-1 dynamic draw, before the
+//	strict-sorted draw.
 //
-//	R4's HOM.visible gate on the portal's bounding sphere is applied at
-//	COLLECT time, inside TraverseSectors, so every entry reaching
-//	m_faded_portals has already passed it and this drain gates nothing.
+//	R4's HOM.visible gate on the portal's bounding sphere is applied at COLLECT time inside
+//	TraverseSectors, so every entry in m_faded_portals has already passed it.
 //
-//	No critical-section guard, unlike R4's f_portals member, which multiple
-//	threads can push into through the object-set entry points that run off
-//	the main thread under R1's threaded object update: m_faded_portals is
-//	filled synchronously and single-threaded by exactly one TraverseSectors
-//	call per frame, then drained by exactly one call to this function later
+//	No critical-section guard, unlike R4's f_portals member (pushed to from several threads
+//	under R1's threaded object update): m_faded_portals is filled synchronously by exactly
+//	one TraverseSectors call per frame and drained by exactly one call to this function later
 //	the same frame. No second writer may exist.
 void CRender::fade_portals_render()
 {
@@ -1080,9 +911,8 @@ void CRender::fade_portals_render()
 		          });
 	}
 
-	//	Lazy create on first non-empty drain - see m_fade_shader/m_fade_geom
-	//	for the idiom. R4 instead creates its equivalents unconditionally at
-	//	renderer-create time.
+		//	Lazy create on first non-empty drain (see m_fade_shader/m_fade_geom); R4 creates its
+		//	equivalents unconditionally at renderer-create time.
 	if (!m_fade_shader)
 	{
 		m_fade_shader.create("portal");

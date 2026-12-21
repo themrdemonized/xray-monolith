@@ -1,0 +1,181 @@
+R5 frontend source exclusions
+=============================
+
+Which sources of R4's frontend R5 does not build, why, and what stands in for
+each. Keep this file in step with xrRender_R5.vcxproj when a source is added to
+or removed from either renderer.
+
+Compared: ClCompile items of src/Layers/xrRenderPC_R4/xrRender_R4.vcxproj (232)
+against src/Layers/xrRenderPC_R5/xrRender_R5.vcxproj (166). 139 R4 sources are
+not in R5; the other 93 are compiled by both. R5 compiles shared files
+only where they are API neutral or carry a USE_VK arm.
+
+Why R5 excludes them, in short
+------------------------------
+1. R4's scene graph (CDSGraphManager and everything that hangs off it:
+   sectors, portals, light packages, the sun cascade driver) is written against
+   R4's CRenderTarget and RCache/HW.pContext phases. R5 walks the scene with
+   its own collectors (r5_scene.cpp, r5_sectors.cpp, r5_smap.cpp) so the walk
+   can run on worker threads and feed Vulkan command recording.
+2. R4's device, resource and state classes are D3D11 objects (ID3D11*, HW,
+   dx10StateManager). R5 has the same-named interfaces implemented on Vulkan
+   in src/Layers/xrRenderVK/.
+3. R4's render-target phases are CRenderTarget members. R5 declares its own
+   CRenderTarget (r5_rendertarget.h) and expresses the passes through the
+   shader bus.
+
+Pure math that was copied rather than shared is being moved into headers both
+renderers include. Done so far: R_sun_fit.h (sun cascade fit),
+r__sector_probe.h (sector ray/box/frustum queries), sun_direction.h (adapted
+sun direction). Not yet shared: see "Sharing candidates" at the end.
+
+A. Scene graph, sectors, lights (xrRender/)
+-------------------------------------------
+r__dsgraph_build.cpp       R4 static/dynamic collectors (CDSGraphManager).
+                           R5: r5_scene.cpp (scene walk), IDSGraphManager in r5.h.
+r__dsgraph_manager.cpp     CDSGraphManager state, sort and capture. R5: r5_scene.cpp
+                           plus the R5 draw lists in r5.h.
+r__dsgraph_render.cpp      R4 draw-list playback; two direct HW.pContext calls
+                           (a depth clear and a CopyResource).
+                           R5: r5_scene.cpp playback into CBackend/vkDraw.
+r__dsgraph_render_lods.cpp LOD billboard playback. R5: r5_scene.cpp.
+r__sector.cpp              CSector::traverse is entangled with CDSGraphManager.
+                           R5: CSector_R5/CPortal_R5 and TraverseSectors in
+                           r5_sectors.cpp.
+r__sector_detect.cpp       Sector lookup by ray. R5: r5_sectors.cpp; both call the
+                           queries in r__sector_probe.h.
+r__occlusion.cpp           D3D-coupled: QueryHelper.h, D3DQUERYTYPE_OCCLUSION.
+                           R5: occq_* in r5_smap.cpp over VkQueryPool
+                           (vkHW.h occq_pool).
+Light_DB.cpp               CLight_DB: sun light objects, static lights. R5 has no
+                           light database: CLight_R5 (r5.h), LoadStaticLights
+                           (r5_loader.cpp), CRender::GetSunDirection/Position
+                           (r5.cpp).
+Light_Package.cpp          Per-frame light lists (light_Package). R5 keeps CLight_R5
+                           records in r5.h and walks them in r5_scene.cpp.
+light.cpp                  light class, shadow matrices, GI photons. R5: CLight_R5
+                           (r5.h); spot and point matrices in r5_smap.cpp; photons in
+                           CLight_R5::gi_generate (r5_rendertarget_accum.cpp).
+light_vis.cpp              Light occlusion-query scheduling (BeginQuery/EndQuery).
+                           R5: occq_* in r5_smap.cpp.
+lights_render.cpp          CRender::render_lights over a light_Package. R5: the
+                           per-light accumulation loop in r5_rendertarget_accum.cpp.
+R_sun.cpp                  Sun cascade driver. R5: build_sun_xform and
+                           render_scene_smap in r5_smap.cpp; the fit math is in
+                           R_sun_fit.h, used by both.
+R_sun_support.cpp          One-line TU for the header-only R_sun_support.h; R5
+                           includes the header.
+R_calculate.cpp            Per-frame ssa/LOD constants (g_fSCREEN). R5: CRender::
+                           Calculate in r5.cpp.
+r__pixel_calculator.cpp    No callers in the game renderers.
+r2_blenders.cpp            Blender CLSID factory naming R4-only blenders.
+                           R5: r5_blenders.cpp.
+
+B. Device, debug, output (xrRender/)
+------------------------------------
+dxRenderDeviceRender.cpp   R4 device render over HW. R5: CRenderDeviceRenderR5,
+                           r5_device_render.cpp.
+dxRenderDeviceRender_bus.cpp  Shader bus glue to R4 targets. R5: r5_bus_*.cpp.
+dxRenderFactory.cpp        Factory table. R5: R5_FACTORY_IMPL table at the end of
+                           r5_engine_interface.cpp (same shared dx* products).
+dxImGuiRender.cpp          Rides imgui_impl_dx11. R5: CImGuiRenderR5, r5_engine_interface.cpp.
+dxDebugRender.cpp          IDebugRender over R4 CBackend. R5: r5_debug_render.cpp.
+R_Backend_DBG.cpp          CBackend dbg_Draw* on D3D11. R5: empty
+                           InitDebugDraw/DestroyDebugDraw in r5_engine_interface.cpp, real
+                           drawing in r5_debug_render.cpp.
+D3DUtils.cpp               Editor/debug D3D draw helpers (DU). R5: g_r5DUInterface
+                           in r5_debug_render.cpp.
+dxObjectSpaceRender.cpp    DEBUG-only object-space overlay; no R5 counterpart.
+Debug/dxPixEventWrapper.cpp  Empty outside DEBUG PIX markers. R5 uses PROF_* zones and
+                           the GPU phase timers (xrRenderVK/vkGpuPhaseTimer.cpp).
+dxParticleCustom.cpp       Empty translation unit; the header is included by
+                           ParticleEffect.h in both.
+HWCaps.cpp                 D3D device caps. R5: HWVK feature/limit probes, vkDeviceInit.cpp.
+r__screenshot.cpp          R4 screenshot path. R5: r5_screenshot.cpp.
+xr_effgamma.cpp            CGammaControl applied via IDXGIOutput gamma ramp. R5:
+                           per-pixel grade pass, r5_output_grade.cpp.
+R_DStreams.cpp             Dynamic vertex/index streams on D3D buffers. R5:
+                           vkDStreams.cpp (shared R_DStreams.h).
+ColorMapManager.cpp        No callers outside its own files.
+Utils/dxHashHelper.cpp     No callers outside its own files.
+
+C. Post-process phases (xrRender/rendertarget_phase_*.cpp)
+----------------------------------------------------------
+rendertarget_phase_bus.cpp          shader-bus phase of R4's CRenderTarget.
+rendertarget_phase_blur.cpp         }
+rendertarget_phase_dof.cpp          }
+rendertarget_phase_gasmask_drops.cpp}  CRenderTarget members issuing R4 draws.
+rendertarget_phase_gasmask_dudv.cpp }  R5: the same passes in
+rendertarget_phase_lut.cpp          }  r5_rendertarget_pp.cpp and
+rendertarget_phase_nightvision.cpp  }  r5_rendertarget_ssfx.cpp, scheduled
+rendertarget_phase_pp_bloom.cpp     }  through r5_bus_passes.cpp.
+rendertarget_phase_smaa.cpp         }
+rendertarget_phase_sunshafts.cpp    }
+
+D. DX10/11 layer (xrRenderDX10/); replaced by xrRenderVK/
+---------------------------------------------------------
+dx10HW.cpp, dx10r_constants*.cpp, dx10ConstantBuffer.cpp,
+dx10BufferUtils.cpp, dx10StateUtils.cpp, StateManager/*,
+dx10SH_RT.cpp, dx10SH_Texture.cpp, dx10Texture*.cpp,
+dx10ResourceManager_Resources.cpp, dx10EventWrapper.cpp,
+dx10GpuProfiler.cpp, dx10GpuTimeline.cpp
+                           vkHW.cpp, vkDeviceInit.cpp, vkSwapchain.cpp,
+                           vkConstantTable/Buffer/Ring.cpp,
+                           vkR_constants_cache.cpp, vkBufferUtils.cpp,
+                           vkState.cpp, vkSamplerCache.cpp, vkSH_RT.cpp,
+                           vkSH_Texture.cpp, vkTexture.cpp,
+                           vkResourceManager_Resources.cpp,
+                           vkGpuProfiler.cpp, vkGpuPhaseTimer.cpp.
+dx10DetailManager_VS.cpp   R5: r5_detail_manager_vs.cpp.
+3DFluid/*                  R5: r5_fluid.cpp, r5_fluid_sim.cpp.
+DX10 Rain/dx10RainBlender.cpp  R5: rain accumulation in r5_rendertarget_accum.cpp.
+MSAA/dx10MSAABlender.cpp   R5: MSAA targets and variants in r5_rendertarget.cpp.
+
+E. R4 renderer proper (xrRenderPC_R4/)
+--------------------------------------
+r4.cpp, r4_loader.cpp, r4_R_render.cpp, r4_R_rain.cpp, r2_test_hw.cpp,
+stdafx.cpp, xrRender_R4.cpp
+                           r5.cpp, r5_loader.cpp, r5_scene.cpp (+ render entry in
+                           r5.cpp), r5_smap.cpp (render_rain_smap),
+                           vkDeviceInit.cpp (test_hw), stdafx.cpp, xrRender_R5.cpp.
+r4_rendertarget*.cpp, r4_rendertarget_accum_*.cpp, r4_rendertarget_phase_*.cpp,
+r4_rendertarget_create_minmaxSM.cpp, _draw_*.cpp, _enable_scissor.cpp,
+_mark_msaa_edges.cpp, dx11HDAOCSBlender.cpp, dx11MinMaxSMBlender.cpp
+                           r5_rendertarget.cpp, r5_rendertarget_accum.cpp,
+                           r5_rendertarget_pp.cpp, r5_rendertarget_ssfx.cpp,
+                           r5_rt_ops.cpp.
+blender_*.cpp (bloom, blur, combine, dof, gasmask, hdr10, light_*, luminance,
+lut, nightvision, pp_bloom, smaa, ss_sunshafts, ssao)
+                           Per-pass blenders. R5: r5_blenders.cpp builds the
+                           blender table; pass bodies in the r5_rendertarget*
+                           files. blender_deffer_{flat,model,aref}.cpp are
+                           compiled by both.
+light_GI.cpp               light::gi_generate on D3D light objects. R5:
+                           CLight_R5::gi_generate, r5_rendertarget_accum.cpp.
+ComputeShader.cpp, CSCompiler.cpp
+                           D3D compute compile/dispatch. R5: vkShaderCompiler.cpp
+                           (DXC to SPIR-V) and RCache.set_CS in
+                           r5_rendertarget_accum.cpp.
+FSR3Wrapper.cpp            R5: vkUpscalerFsr.cpp.
+NGXWrapper.cpp             R5: vkStreamline.cpp.
+R_Backend_LOD.cpp          R5: R_LOD curve ported into r5.cpp (set_LOD).
+
+F. Not frontend
+---------------
+../xrEngine/ai_script_lua_debug.cpp, ../xrEngine/ai_script_lua_extension.cpp
+                           xrEngine sources that R1 to R4 also compile because
+                           ResourceManager_Scripting references them. R5's
+                           project does not list them.
+
+Sharing candidates still open
+-----------------------------
+- Spot and point shadow matrices: light.cpp (R4) against build_spot_xform and
+  build_point_xform in r5_smap.cpp. Needs light.cpp's owner to extract.
+- Sun accumulation hull: r4_rendertarget_accum_direct.cpp against
+  g_sun_hull_corners in r5_rendertarget_accum.cpp (same corner and face table
+  as R_sun_fit.h's clip_corners/clip_facetable).
+- Rain shadow fit: r4_R_rain.cpp against render_rain_smap in r5_smap.cpp
+  (the same wform/cuboid pattern as the sun).
+- Visibility traversal (CSector::traverse against TraverseSectors): shares the
+  portal gates (HOM, SSA, fade) but not storage; needs a policy-based
+  extraction and a DX11 A/B before it is worth the risk.

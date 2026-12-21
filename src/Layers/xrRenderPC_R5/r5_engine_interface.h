@@ -1,4 +1,4 @@
-// r5_stubs.h : R5 engine-facing surface.
+// r5_engine_interface.h : R5 engine-facing surface.
 //
 // The Vulkan device render (CRenderDeviceRenderR5), which owns the one
 // CResourceManager (DEV resolves to it), plus the engine-facing interface
@@ -28,7 +28,3 @@ void r5_initconsole();
 void r5_setup_shader_options();
 // fills `defines` with the full R4 define set and `sh_name` with the variant id
 void r5_build_shader_defines(xr_vector<std::pair<shared_str, shared_str>>& defines, string_path& sh_name);
-
-// The thread CRenderDeviceRenderR5::Create ran on, which is the engine's main thread. Zero before
-// the device exists.
-extern std::atomic<DWORD> g_r5_engine_thread_id;
