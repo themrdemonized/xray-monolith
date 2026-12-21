@@ -28,6 +28,7 @@
 #include <luabind/detail/signature_match.hpp>
 #include <luabind/detail/call_function.hpp>
 #include <luabind/detail/get_overload_signature.hpp>
+#include <luabind/detail/get_signature.hpp>
 #include <luabind/detail/overload_rep_base.hpp>
 
 #include <luabind/scope.hpp>
@@ -269,7 +270,7 @@ namespace luabind
 				o.set_fun(&detail::free_functions::function_callback_s<F, Policies...>::apply);
 
 #ifdef LUABIND_SIGNATURES
-				o.set_sig_fun(&detail::get_free_function_signature<F>::apply);
+				o.set_sig_fun(&detail::get_function_signature<F, void, detail::use_cpp_result, Policies...>::apply);
 #endif
 
 				lua_pushstring(L, m_name);

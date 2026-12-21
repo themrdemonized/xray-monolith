@@ -20,12 +20,23 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
 // OR OTHER DEALINGS IN THE SOFTWARE.
 
-#include <luabind/config.hpp>
-
-#ifdef LUABIND_SIGNATURES
 #pragma once
 
+#include <luabind/config.hpp>
+
+namespace luabind { namespace detail
+{
+	// what a function's signature prints as its result (get_function_signature's Result): the
+	// default, its C++ return type after the policies; otherwise the result's type (an
+	// operator's, whose C++ function pushes the result itself)
+	struct use_cpp_result {};
+}}
+
+#ifdef LUABIND_SIGNATURES
+
 #include <type_traits>
+#include <utility>
+#include <luabind/detail/policy_cons.hpp>
 #include <luabind/detail/signature_match.hpp>
 
 namespace luabind { namespace detail
@@ -137,22 +148,6 @@ namespace luabind { namespace detail
         s += ")";
     }
 
-    template<typename T>
-    void get_free_function_signature_impl(T(*f)(), lua_State*, luabind::internal_string& s)
-    {
-        s += "()";
-    }
-
-    template<typename T, typename A, typename... Args>
-    void get_free_function_signature_impl(T(*f)(A, Args...), lua_State* L, luabind::internal_string& s)
-    {
-        s += "(";
-        s += name_of_type(luabind::detail::decorated_type<A>::get(), L, 0L);
-        const int expander [] = { 0, (type_name_unless_void<Args>::apply(s, L, false), 0)... };
-        (void) expander;
-        s += ")";
-    }
-
 	template<typename F>
 	struct get_member_signature
 	{
@@ -162,15 +157,191 @@ namespace luabind { namespace detail
 		}
 	};
 
-	template<typename F>
-	struct get_free_function_signature
+	// -- signatures of exported functions as Lua sees them --------------------------------------
+	//
+	// "(<parameters>)[ const][ -> <results>]": the parameters Lua passes and the values it gets
+	// back, after the policies. Policy indices count Lua's view of the call: 0 is the result,
+	// 1 the first argument, which is self for a member function (so a member function's first
+	// C++ parameter is index 2, a free function's index 1). The policies that matter here:
+	//   pure_out_value<N>  argument N isn't passed; it is an extra result
+	//   out_value<N>       argument N is passed and is also an extra result
+	//   raw<N>             argument N (lua_State*) isn't passed
+	//   return_reference_to<N>, discard_result, return_stl_iterator, return_stl_pair_iterator:
+	//                      what the result is instead of the C++ return value
+	// Results are the C++ return value (unless void or replaced), then the out values in
+	// parameter order, as luabind pushes them. A result's type is printed without reference,
+	// pointer and const: a Lua value. A function with a raw lua_State* and no C++ result may push
+	// its own results, so its result is printed as "...".
+
+	template<size_t N> struct out_value_policy;
+	template<size_t N> struct pure_out_value_policy;
+	template<int N> struct return_reference_to_policy;
+	template<int N> struct raw_policy;
+	struct discard_result_policy;
+	struct iterator_policy;
+	struct iterator_pair_policy;
+
+	template<typename P>
+	struct signature_policy
 	{
-		static void apply(lua_State* L, string_class& s)
+		static constexpr int out = -1;          // out_value<N>
+		static constexpr int pure_out = -1;     // pure_out_value<N>
+		static constexpr int raw = -1;          // raw<N>
+		static constexpr int returns_arg = -1;  // return_reference_to<N>
+		static constexpr bool discard = false;  // discard_result
+		static constexpr bool iterator = false; // return_stl_iterator, return_stl_pair_iterator
+	};
+
+	template<size_t N> struct signature_policy<out_value_policy<N>> : signature_policy<void> { static constexpr int out = int(N); };
+	template<size_t N> struct signature_policy<pure_out_value_policy<N>> : signature_policy<void> { static constexpr int pure_out = int(N); };
+	template<int N> struct signature_policy<raw_policy<N>> : signature_policy<void> { static constexpr int raw = N; };
+	template<int N> struct signature_policy<return_reference_to_policy<N>> : signature_policy<void> { static constexpr int returns_arg = N; };
+	template<> struct signature_policy<discard_result_policy> : signature_policy<void> { static constexpr bool discard = true; };
+	template<> struct signature_policy<iterator_policy> : signature_policy<void> { static constexpr bool iterator = true; };
+	template<> struct signature_policy<iterator_pair_policy> : signature_policy<void> { static constexpr bool iterator = true; };
+
+	template<typename... Policies>
+	struct signature_policies
+	{
+		static constexpr bool is_out(int i) { return ((signature_policy<Policies>::out == i) || ...); }
+		static constexpr bool is_pure_out(int i) { return ((signature_policy<Policies>::pure_out == i) || ...); }
+		static constexpr bool is_raw(int i) { return ((signature_policy<Policies>::raw == i) || ...); }
+		static constexpr bool has_raw = ((signature_policy<Policies>::raw >= 0) || ...);
+		static constexpr bool discard = (signature_policy<Policies>::discard || ...);
+		static constexpr bool iterator = (signature_policy<Policies>::iterator || ...);
+
+		static constexpr int returns_arg()
 		{
-			get_free_function_signature_impl(static_cast<F>(nullptr), L, s);
+			int n = -1;
+			((n = signature_policy<Policies>::returns_arg >= 0 ? signature_policy<Policies>::returns_arg : n), ...);
+			return n;
 		}
 	};
 
+	template<typename... Ts> struct signature_types {};
+
+	template<size_t I, typename T, typename... Ts> struct signature_type_at : signature_type_at<I - 1, Ts...> {};
+	template<typename T, typename... Ts> struct signature_type_at<0, T, Ts...> { using type = T; };
+
+	// a value as Lua gets it: no reference, no const, no pointer (except a C string's)
+	template<typename T>
+	struct lua_result_type
+	{
+		using value = std::remove_cv_t<std::remove_reference_t<T>>;
+		using pointee = std::remove_cv_t<std::remove_pointer_t<value>>;
+		using type = std::conditional_t<std::is_pointer_v<value> && !std::is_same_v<pointee, char>, pointee, value>;
+	};
+
+	// a type's name: one function per type, shared by every signature that has it
+	using signature_type_name = string_class(*)(lua_State*);
+
+	template<typename T>
+	string_class param_type_name(lua_State* L) { return name_of_type(LUABIND_DECORATE_TYPE(T), L, 0L); }
+
+	template<typename T>
+	string_class result_type_name(lua_State* L) { return name_of_type(LUABIND_DECORATE_TYPE(typename lua_result_type<T>::type), L, 0L); }
+
+	// Builds "(<params>)<qualifier>[ -> <results>]". Not a template (class.cpp), so that each
+	// signature function is only a few calls with its types' name functions.
+	struct LUABIND_API signature_builder
+	{
+		explicit signature_builder(lua_State* L);
+		~signature_builder();
+		signature_builder(const signature_builder&) = delete;
+		signature_builder& operator= (const signature_builder&) = delete;
+
+		void param(signature_type_name type);  // a parameter Lua passes
+		void result(signature_type_name type); // the result
+		void result(const char* text);         // the result, as text ("iterator", "...")
+		void out(signature_type_name type);    // an out value (an extra result, after the result)
+		void write(string_class& s, const char* qualifier) const;
+
+	private:
+		lua_State* m_L;
+		string_class m_params, m_results, m_outs;
+	};
+
+	template<int Index, typename A, typename... Policies>
+	void add_signature_param(signature_builder& b)
+	{
+		using policies = signature_policies<Policies...>;
+		if constexpr (policies::is_pure_out(Index))
+			b.out(&result_type_name<A>);
+		else if constexpr (!policies::is_raw(Index))
+		{
+			b.param(&param_type_name<A>);
+			if constexpr (policies::is_out(Index))
+				b.out(&result_type_name<A>);
+		}
+	}
+
+	template<int Offset, typename Self, typename Result, typename R, typename... Args, typename... Policies, size_t... I>
+	void write_function_signature(lua_State* L, string_class& s, const char* qualifier,
+		signature_types<Args...>, policy_cons<Policies...>, std::index_sequence<I...>)
+	{
+		using policies = signature_policies<Policies...>;
+		signature_builder b(L);
+		(add_signature_param<int(I) + Offset, Args, Policies...>(b), ...);
+
+		if constexpr (!std::is_same_v<Result, use_cpp_result>)
+		{
+			if constexpr (!std::is_void_v<Result>)
+				b.result(&result_type_name<Result>);
+		}
+		else if constexpr (policies::discard)
+		{
+		}
+		else if constexpr (policies::iterator)
+			b.result("iterator");
+		else if constexpr (policies::returns_arg() >= 0)
+		{
+			constexpr int n = policies::returns_arg();
+			if constexpr (n < Offset)
+				b.result(&result_type_name<Self>); // self, of a member function
+			else if constexpr (size_t(n - Offset) < sizeof...(Args))
+				b.result(&result_type_name<typename signature_type_at<size_t(n - Offset), Args...>::type>);
+			else
+				b.result("...");
+		}
+		else if constexpr (std::is_void_v<R>)
+		{
+			if constexpr (policies::has_raw)
+				b.result("...");
+		}
+		else
+			b.result(&result_type_name<R>);
+
+		b.write(s, qualifier);
+	}
+
+	template<typename Self, typename Result, typename R, typename C, typename... Args, typename... Policies>
+	void function_signature(R(C::*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s)
+	{
+		write_function_signature<2, Self, Result, R>(L, s, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+	}
+
+	template<typename Self, typename Result, typename R, typename C, typename... Args, typename... Policies>
+	void function_signature(R(C::*)(Args...) const, policy_cons<Policies...> p, lua_State* L, string_class& s)
+	{
+		write_function_signature<2, Self, Result, R>(L, s, " const", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+	}
+
+	template<typename Self, typename Result, typename R, typename... Args, typename... Policies>
+	void function_signature(R(*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s)
+	{
+		write_function_signature<1, Self, Result, R>(L, s, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+	}
+
+	// F: a member function (Self, the class it's exported in, is index 1) or a free function
+	// (a method's self is its first parameter, printed with the others)
+	template<typename F, typename Self, typename Result, typename... Policies>
+	struct get_function_signature
+	{
+		static void apply(lua_State* L, string_class& s)
+		{
+			function_signature<Self, Result>(static_cast<F>(nullptr), policy_cons<Policies...>(), L, s);
+		}
+	};
     template<typename... Args>
     struct get_signature;
 
