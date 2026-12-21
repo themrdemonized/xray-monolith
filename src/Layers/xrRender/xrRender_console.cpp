@@ -17,10 +17,8 @@
 //	the whole translation unit.
 #include "../xrRenderVK/vkHW.h"
 #include "../xrRenderVK/vkSamplerCache.h"
-#include "../xrRenderVK/vkDraw.h"
-#include "../xrRenderVK/vkResidency.h"
-#include "../xrRenderPC_R5/r5_upscaler.h"
-#include "../xrRenderPC_R5/r5_latency.h"
+#include "../xrRenderVK/vkRenderTarget.h"
+#include "../xrRenderVK/vkTexture.h"
 #endif
 
 u32 ps_Preset = 2;
@@ -210,10 +208,6 @@ float ps_r__ssaHZBvsTEX = 96.f; //RO
 
 int ps_r__tf_Anisotropic = 8;
 float ps_r__tf_Mipbias = 0.0f;
-#if defined(USE_VK)
-//	0 disables ambient occlusion, 1 is the R4 level, above 1 exaggerates it.
-float ps_r__ssao_strength = 1.f;
-#endif
 // R1
 float ps_r1_ssaLOD_A = 64.f;
 float ps_r1_ssaLOD_B = 48.f;
@@ -416,27 +410,6 @@ float ps_r4_hdr10_sun_dawn_begin   = 4.5f;  // r4-only, 24 hour format
 float ps_r4_hdr10_sun_dawn_end     = 6.0f;  // r4-only, 24 hour format
 float ps_r4_hdr10_sun_dusk_begin   = 18.5f; // r4-only, 24 hour format
 float ps_r4_hdr10_sun_dusk_end     = 21.0f; // r4-only, 24 hour format
-#if defined(USE_VK)
-//	Buffer visualiser mode read by the composite pass; 0 shows the lit scene.
-//	Modes 1-5, 9, 10, 12-15 pick a buffer, the others draw a magenta hatch.
-int r__vkdebug_gbuffer = 0;
-//	Automatic residency controller (vkResidency.cpp); 0 leaves only the manual vk_residency command.
-int r__vk_residency_auto = 1;
-//	Skin bone block latches. r__vk_skin_bone_ubo feeds the R5_SKIN_BONE_UBO shader define and is
-//	read at shader compile time, so a change needs a restart. r__vk_skin_bone_cache is read live.
-int r__vk_skin_bone_ubo = 1;
-int r__vk_skin_bone_cache = 1;
-//	1 also applies the output grade in windowed and borderless mode (r5_output_grade.cpp).
-int r__vk_grade_windowed = 0;
-//	Ceiling for the residency controller's streaming target, as a fraction of the
-//	physical device-local heap (VK_HW::DeviceLocalStreamingBudget, vkHW.cpp).
-float r__vk_streaming_budget = 0.80f;
-//	Level-load budget in milliseconds for building pipelines ahead of use (r5_loader.cpp); 0 = off.
-int r__vk_prewarm_ms = 1500;
-//	Cap in MB on decoded DDS payloads held in system memory before first bind (vkSH_Texture.cpp); 0 = no cap.
-int r__vk_ram_payload_mb = 1536;
-#endif
-
 float ps_r2_img_exposure = 1.0f; // r2-only
 float ps_r2_img_gamma = 1.0f; // r2-only
 float ps_r2_img_saturation = 1.0f; // r2-only
@@ -758,14 +731,14 @@ public:
 		//	immutable objects owned by the sampler cache and referenced by the
 		//	vkStates that resolved them, so they are never destroyed on a
 		//	change. Instead the cache folds the value into its lookup key and
-		//	bumps a generation: the next draw or dispatch
+		//	bumps a generation: the next frame begin
 		//	(r5_sync_sampler_generation, vkDraw.cpp) re-resolves every live
 		//	vkState against the new value and retires the superseded samplers
 		//	once the GPU is past them, so the change is live without a restart.
 		int val = *value;
 		clamp(val, 1, 16);
 		if (SamplerCacheVK.SetMaxAnisotropy(val))
-			Msg("* VK: r__tf_aniso=%d; applied to every live sampler state on the next draw", val);
+			Msg("* VK: r__tf_aniso=%d; applied to every live sampler state on the next frame", val);
 		return;
 #else
 		if (0 == HW.pDevice) return;
@@ -804,7 +777,7 @@ public:
 	{
 #if defined(USE_VK)
 		//	Same contract as the anisotropy handler above: a generation bump
-		//	makes the next draw or dispatch re-resolve every live vkState
+		//	makes the next frame begin re-resolve every live vkState
 		//	against the new bias, so the change is live without a restart.
 		//	The upscaler's automatic bias wins over the console value, as on DX11.
 		r5_upscaler_apply_mip_bias();
@@ -916,69 +889,6 @@ public:
 	}
 };
 
-#if defined(USE_VK)
-//	Manual residency demotion/promotion, plus the automatic controller's status
-//	line (r__vk_residency_auto is the control - a cvar, not a command
-//	argument; this grammar only adds a read-only report):
-//	  vk_residency <texture_name> <skip>   - request exact resident top-mip skip
-//	  vk_residency status <texture_name>   - report requested/wanted/resident/pending/state
-//	  vk_residency auto                    - report the automatic controller's status line
-//	Tokenizing and the synchronous admission result only - the whole
-//	demotion/promotion pipeline lives in vkResidency.h/.cpp.
-class CCC_VK_Residency : public IConsole_Command
-{
-public:
-	CCC_VK_Residency(LPCSTR N) : IConsole_Command(N) {};
-
-	virtual void Execute(LPCSTR args)
-	{
-		string256 tok1, tok2;
-		tok1[0] = 0;
-		tok2[0] = 0;
-		sscanf(args, "%255s %255s", tok1, tok2);
-
-		if (EQ(tok1, "auto"))
-		{
-			// The status line carries per-pass scan/reject counters and the last
-			// no-action reason (vkResidency.cpp); string256 does not fit it without
-			// truncation.
-			string1024 out;
-			r5_vk_residency_auto_status(out, sizeof(out));
-			Msg("- vk_residency auto: %s", out);
-			return;
-		}
-
-		if (0 == tok1[0] || 0 == tok2[0])
-		{
-			InvalidSyntax();
-			return;
-		}
-
-		if (EQ(tok1, "status"))
-		{
-			string256 out;
-			if (r5_vk_residency_status(tok2, out, sizeof(out)))
-				Msg("- vk_residency status: %s", out);
-			return;
-		}
-
-		u32 skip = 0;
-		if (1 != sscanf(tok2, "%u", &skip))
-		{
-			InvalidSyntax();
-			return;
-		}
-		r5_vk_residency_request(tok1, skip);
-	}
-
-	virtual void Info(TInfo& I)
-	{
-		xr_strcpy(I, "'<texture_name> <skip>', 'status <texture_name>', or 'auto'");
-	}
-};
-
-#endif
-
 class CCC_SSAO_Mode : public CCC_Token
 {
 public:
@@ -988,7 +898,6 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
-#if defined(USE_VK)
 		//	CCC_Token::Execute's own stricmp walk leaves *value untouched
 		//	on an unmatched token and still calls InvalidSyntax, but this
 		//	class's switch below runs unconditionally afterward - on an
@@ -1006,25 +915,6 @@ public:
 			return;
 		}
 		*value = (u32)id;
-#else
-		//	CCC_Token::Execute's own stricmp walk leaves *value untouched
-		//	on an unmatched token and still calls InvalidSyntax, but this
-		//	class's switch below runs unconditionally afterward - on an
-		//	invalid token *value still holds the PREVIOUS mode, so the switch
-		//	silently re-applies it instead of leaving state alone as the
-		//	invalid-syntax report implies. Doing the same stricmp lookup
-		//	(get_token_id, case-insensitive, matching CCC_Token's own walk)
-		//	up front and returning before the switch on a miss keeps state
-		//	untouched on invalid input while still reaching the switch for a
-		//	valid same-value repeat.
-		const int id = get_token_id(tokens, args);
-		if (id < 0)
-		{
-			InvalidSyntax();
-			return;
-		}
-		*value = (u32)id;
-#endif
 
 		switch (*value)
 		{
@@ -1121,15 +1011,38 @@ public :
 		u32 c_base = 0;
 		u32 m_lmaps = 0;
 		u32 c_lmaps = 0;
+
 		Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 
 		Msg("memory usage  mb \t \t video    \t managed      \t system \n");
 
 #if defined(USE_VK)
-		//	No per-pool bookkeeping on R5: VMA owns the budget. Wire
-		//	vmaGetHeapBudgets in here when the numbers matter.
-		float textures_managed = (float)(m_base + m_lmaps) / 1024 / 1024;
-		Msg("textures          	 	 %f 	 %f 	 %f ", 0.f, textures_managed, 0.f);
+		//	Vulkan has no pools: buffers and images are device-local, the textures' managed column is what the loader keeps in RAM.
+		const stats_manager& stats = HWVK.stats_manager;
+		const float mb = 1.f / 1024 / 1024;
+		const float vb_video = stats.memory_usage_summary[enum_stats_buffer_type_vertex][D3DPOOL_DEFAULT] * mb;
+		const float vb_managed = stats.memory_usage_summary[enum_stats_buffer_type_vertex][D3DPOOL_MANAGED] * mb;
+		const float vb_system = stats.memory_usage_summary[enum_stats_buffer_type_vertex][D3DPOOL_SYSTEMMEM] * mb;
+		Msg("vertex buffer      \t \t %f \t %f \t %f ", vb_video, vb_managed, vb_system);
+
+		const float ib_video = stats.memory_usage_summary[enum_stats_buffer_type_index][D3DPOOL_DEFAULT] * mb;
+		const float ib_managed = stats.memory_usage_summary[enum_stats_buffer_type_index][D3DPOOL_MANAGED] * mb;
+		const float ib_system = stats.memory_usage_summary[enum_stats_buffer_type_index][D3DPOOL_SYSTEMMEM] * mb;
+		Msg("index buffer      \t \t %f \t %f \t %f ", ib_video, ib_managed, ib_system);
+
+		const float textures_video = float(TexturesVK.SnapshotMemory().live_bytes) * mb;
+		const float textures_managed = float(m_base + m_lmaps) * mb;
+		Msg("textures          \t \t %f \t %f \t %f ", textures_video, textures_managed, 0.f);
+
+		const float rt_video = float(RenderTargetsVK.SnapshotMemory().live_bytes) * mb;
+		Msg("R-Targets         \t \t %f \t %f \t %f ", rt_video, 0.f, 0.f);
+
+		Msg("\nTotal             \t \t %f \t %f \t %f ", vb_video + ib_video + textures_video + rt_video,
+		    textures_managed + vb_managed + ib_managed, vb_system + ib_system);
+
+		u64 heap_budget = 0, heap_usage = 0;
+		if (HWVK.LargestDeviceLocalHeapBudget(heap_budget, heap_usage))
+			Msg("device-local heap  \t \t usage %f of budget %f ", float(heap_usage) * mb, float(heap_budget) * mb);
 #else
 		float vb_video = (float)HW.stats_manager.memory_usage_summary[enum_stats_buffer_type_vertex][D3DPOOL_DEFAULT] /
 			1024 / 1024;
@@ -1233,8 +1146,10 @@ public:
             {
                 Msg("! AMD FSR isn't available in your system.");
 
+#if !defined(USE_VK)
                 if (ps_r3_msaa)
                     Msg("! Disable MSAA if you want to use upscaling.");
+#endif
 
                 return;
             }
@@ -1263,8 +1178,10 @@ public:
             {
                 Msg("! NVIDIA DLSS isn't available in your system.");
 
+#if !defined(USE_VK)
                 if (ps_r3_msaa)
                     Msg("! Disable MSAA if you want to use upscaling.");
+#endif
 
                 return;
             }
@@ -1637,17 +1554,6 @@ public:
 	}
 };
 
-#if defined(USE_VK)
-//	Integer diagnostic that is never written to user.ltx.
-class CCC_IntegerNoSave : public CCC_Integer
-{
-public:
-	CCC_IntegerNoSave(LPCSTR N, int* V, int _min = 0, int _max = 999) :
-		CCC_Integer(N, V, _min, _max) { ; }
-	virtual void Save(IWriter* F) { ; }
-};
-#endif
-
 class CCC_DumpResources : public IConsole_Command
 {
 public:
@@ -1868,7 +1774,7 @@ public:
 	virtual void Info(TInfo& I) { xr_strcpy(I, "lane id"); }
 };
 
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 #include "GpuTimeline.h"
 
 class CCC_GpuTimeline : public IConsole_Command
@@ -1956,7 +1862,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Float,		"r__wallmark_shift_v",	&ps_r__WallmarkSHIFT_V,		0.0f,	1.f		);
 #endif // DEBUG
 	CMD1(CCC_ModelPoolStat,"stat_models"		);
-#ifdef USE_DX11
+#if defined(USE_DX11) || defined(USE_VK)
 	CMD2(CCC_GpuTimelineRecord, "r__gpu_timeline", &ps_r__gpu_timeline);
 	CMD1(CCC_GpuTimeline, "gpu_timeline");
 #endif
@@ -1997,19 +1903,6 @@ void xrRender_initconsole()
 	CMD3(CCC_Mask, "r__hom_dynamic", &ps_r__common_flags, RFLAG_HOM_DYNAMIC);
 	CMD2(CCC_tf_Aniso, "r__tf_aniso", &ps_r__tf_Anisotropic); //	{1..16}
 	CMD2(CCC_tf_MipBias, "r__tf_mipbias", &ps_r__tf_Mipbias); // {-3 +3}
-#if defined(USE_VK)
-	CMD4(CCC_Float, "r__ssao_strength", &ps_r__ssao_strength, 0.f, 2.f);
-	CMD4(CCC_IntegerNoSave, "r__vkdebug_gbuffer", &r__vkdebug_gbuffer, 0, 15);
-	CMD1(CCC_VK_Residency, "vk_residency");
-	CMD4(CCC_IntegerNoSave, "r__vk_residency_auto", &r__vk_residency_auto, 0, 1); // r5-only: demand-aware residency controller, default ON (0 = A/B diagnostic)
-	CMD4(CCC_IntegerNoSave, "r__vk_skin_bone_ubo", &r__vk_skin_bone_ubo, 0, 1);
-	CMD4(CCC_IntegerNoSave, "r__vk_skin_bone_cache", &r__vk_skin_bone_cache, 0, 1);
-	CMD4(CCC_Integer, "r__vk_grade_windowed", &r__vk_grade_windowed, 0, 1); // r5-only: 1 = also grade windowed/borderless (0 = DX11 parity, SetGammaControl is fullscreen-only)
-	CMD4(CCC_Float, "r__vk_streaming_budget", &r__vk_streaming_budget, 0.10f, 1.00f); // r5-only: ceiling as a fraction of PHYSICAL device-local heap - see r__vk_streaming_budget's own definition comment
-	CMD4(CCC_Integer, "r__vk_prewarm_ms", &r__vk_prewarm_ms, 0, 10000); // r5-only: level-load pipeline pre-warm budget in ms, 0 = off
-	CMD4(CCC_Integer, "r__vk_ram_payload_mb", &r__vk_ram_payload_mb, 0, 65536); // r5-only: cap on parked decoded-DDS payloads in MB (default 1536), 0 = no byte cap
-#endif
-
 	CMD4(CCC_Integer, "r__blood_decals_on_objects", &r_blood_decals_on_objects, 0, 1);
 
 	// R1
@@ -2389,7 +2282,9 @@ void xrRender_initconsole()
 	// Geometry optimization
 	CMD4(CCC_Integer, "r__optimize_static_geom", &opt_static, 0, 4);
 	CMD4(CCC_Integer, "r__optimize_dynamic_geom", &opt_dynamic, 0, 4);
+#if !defined(USE_VK)
 	CMD4(CCC_Integer, "r__portal_traverse_stats", &ps_r__portal_traverse_stats, 0, 1);
+#endif
 	psDeviceFlags2.set(rsOptShadowGeom, TRUE);
 	CMD3(CCC_Mask, "r__optimize_shadow_geom", &psDeviceFlags2, rsOptShadowGeom);
 

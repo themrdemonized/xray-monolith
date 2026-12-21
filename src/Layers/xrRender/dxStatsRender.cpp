@@ -85,7 +85,6 @@ void dxStatsRender::GuardDrawCalls(CGameFont& F)
 
 void dxStatsRender::SetDrawParams(IRenderDeviceRender* pRender)
 {
-
 	RCache.set_xform_world(Fidentity);
 	pRender->BindDebugSelectionShader();
 	RCache.set_c("tfactor", 1, 1, 1, 1);

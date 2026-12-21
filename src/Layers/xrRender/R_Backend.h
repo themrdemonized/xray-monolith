@@ -451,6 +451,12 @@ public:
 	//	pipeline could be built. Defined in xrRenderVK/vkDraw.cpp.
 	BOOL PrepareDrawVK(BOOL indexed);
 	friend struct R5_DrawPrep; // PrepareDrawVK's steps (xrRenderVK/vkDraw.cpp)
+
+	//	set_ZB binds depth for writing. This binds it for depth tests only: the scope may keep the target in a
+	//	read-only depth layout (VK_RenderScope::Set, vkDepthLayoutPlan.h), and a draw that writes depth there
+	//	reopens it writable. Every set_ZB resets the flag, so a restore through set_ZB is always the writable bind.
+	IC void set_ZB_Read(ID3DDepthStencilView* ZB);
+	IC bool get_ZB_Read() const { return m_zb_read; }
 #endif
 
 	IC void set_RT(ID3DRenderTargetView* RT, u32 ID = 0);
@@ -568,8 +574,49 @@ public:
 	//	See m_viewport_size_override's own declaration for the full
 	//	citation and the one-shot-then-clear contract.
 	IC void set_ViewportSizeOverride(float w, float h) { m_viewport_size_override.set(w, h); }
-	IC void reset_ViewportSizeOverride() { m_viewport_size_override.set(0.f, 0.f); }
+	//	Clears the whole override, origin and clip included, so a size-only reset can never leave a stale tile origin.
+	IC void reset_ViewportSizeOverride() { reset_ViewportRectOverride(); }
+	//	Tile form of the override: a w x h viewport at (x, y) of the bound target, with the scissor clipped to
+	//	the same rect. Pair with reset_ViewportRectOverride when the tile's draws end.
+	IC void set_ViewportRectOverride(float x, float y, float w, float h)
+	{
+		m_viewport_origin_override.set(x, y);
+		m_viewport_size_override.set(w, h);
+		m_viewport_clip_override = true;
+	}
+	IC void reset_ViewportRectOverride()
+	{
+		m_viewport_origin_override.set(0.f, 0.f);
+		m_viewport_size_override.set(0.f, 0.f);
+		m_viewport_clip_override = false;
+	}
 	IC const Fvector2& get_ViewportSizeOverride() const { return m_viewport_size_override; }
+	//	The whole override (origin, size, clip) for a helper that suspends it around its own draws and
+	//	must hand back exactly what it found, a spot-shadow tile included.
+	struct ViewportOverride
+	{
+		Fvector2 origin = {0.f, 0.f};
+		Fvector2 size = {0.f, 0.f};
+		bool clip = false;
+		//	The draw path treats the override as armed only when both sides are positive.
+		bool active() const { return size.x > 0.f && size.y > 0.f; }
+	};
+	IC ViewportOverride get_ViewportOverride() const
+	{
+		return {m_viewport_origin_override, m_viewport_size_override, m_viewport_clip_override};
+	}
+	//	An inactive value restores the reset state.
+	IC void set_ViewportOverride(const ViewportOverride& v)
+	{
+		if (!v.active())
+		{
+			reset_ViewportRectOverride();
+			return;
+		}
+		m_viewport_origin_override = v.origin;
+		m_viewport_size_override = v.size;
+		m_viewport_clip_override = v.clip;
+	}
 #endif
 
 #if defined(USE_VK)
@@ -788,6 +835,12 @@ public:
 	//	nothing here for two tables to alias.
 	VK_ConstantBufferShadow* m_aStageConstants[R_constants::BT_COUNT][MaxCBuffers];
 
+	//	Bit i of [bt] is set when set_Constants seated m_aStageConstants[bt][i].
+	//	A table switch nulls exactly the seated slots the new table does not
+	//	redeclare. Never cleared with the array on Invalidate(): a stale bit only
+	//	nulls a slot that is already null.
+	u16 m_VKSeatedMask[R_constants::BT_COUNT] = {};
+
 	//	Reflected inputs of the bound VS, borrowed from SVS::signature. D3D11
 	//	keeps an ID3DBlob here (m_pInputSignature) and hands it to
 	//	CreateInputLayout; the VK pipeline builder matches semantics instead.
@@ -818,6 +871,10 @@ public:
 	//	same one-shot-then-clear discipline rmNear/rmNormal use for depth
 	//	range.
 	Fvector2 m_viewport_size_override = {0.f, 0.f};
+	//	Top-left corner of the override rect and whether the scissor follows it
+	//	(set_ViewportRectOverride); zero/false for the size-only override above.
+	Fvector2 m_viewport_origin_override = {0.f, 0.f};
+	bool m_viewport_clip_override = false;
 
 private:
 	//	Both backends defer the attachment and topology switch to the next draw.
@@ -851,6 +908,8 @@ private:
 	//	Staged counterpart of pRT/pZB for the rendering scope's layer count -
 	//	see set_RT_Layers. Reset to 1 by Invalidate() alongside pRT.
 	u32 m_rt_layers = 1;
+	//	Staged with pZB: the depth is bound for tests only (set_ZB_Read). Reset by every set_ZB and Invalidate().
+	bool m_zb_read = false;
 #endif
 };
 #pragma warning(pop)

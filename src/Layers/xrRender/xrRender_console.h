@@ -410,8 +410,20 @@ extern ECORE_API int ps_r__tex_evict_batch_size;
 extern ECORE_API int ps_r__tex_evict_interval;
 
 #if defined(USE_VK)
-// R5 buffer visualiser mode, 0 = the lit scene; not saved to user.ltx.
-extern int r__vkdebug_gbuffer;
+// What shared code asks of the R5 renderer. R5 defines these (r5_upscaler.cpp, r5_latency.cpp, r5.cpp); they are
+// declared here so no shared file has to include an R5 header. r5_console.cpp and the definitions' own files see
+// the R5 headers' declarations of the same names, so a signature that drifts fails to compile there.
+// Console side:
+bool r5_upscaler_device_ready();
+bool r5_upscaler_available(u32 mode);
+LPCSTR r5_upscaler_blocker();
+void r5_upscaler_apply_mip_bias();
+void r5_upscaler_dlss_preset_changed();
+void r5_latency_set_reflex(u32 mode);
+// Frame side, for the shader-constant binders and the wallmark pass. The targets decide, not the console mode.
+bool r5_target_upscaling();
+Fvector2 r5_target_upscale_jitter(u32 frames_back);
+void r5_target_phase_wallmarks_level();
 #endif
 
 extern void xrRender_initconsole();

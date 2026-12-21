@@ -93,7 +93,7 @@ bool CGIFAnimationPlayer::Load(const char* fname)
         if (VK_NULL_HANDLE == texture)
         {
             m_Frames.pop_back();
-            VkLog(ELogCategory::Resource, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated, "VK textures: gif '%s' frame %u could not be created", fname, i);
+            RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: gif '%s' frame %u could not be created", fname, i);
             return false;
         }
 #elif (defined(USE_DX10) || defined(USE_DX11))

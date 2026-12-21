@@ -47,7 +47,10 @@ public:
 #if defined(USE_VK)
 	// Borrowed bind accessor. Unlike surface_get_raw(), this may materialize
 	// a staged normal texture; unlike surface_get(), it takes no reference.
-	ID3DBaseTexture* surface_get_for_bind();
+	// refresh_desc = false is for callers off the render thread: the image is
+	// published without touching desc/desc_cache, which the render thread
+	// refreshes itself on its next get_Width()/get_Height().
+	ID3DBaseTexture* surface_get_for_bind(bool refresh_desc = true);
 #endif
 
 	IC BOOL isUser() { return flags.bUser; }
@@ -80,12 +83,12 @@ public:
 	// accessor deliberately; it never materializes a staged payload.
 	ID3DBaseTexture* surface_get_raw() const { return pSurface; }
 
-	//	RES-01 vk_residency helpers (vkResidency.h/.cpp) - read private
-	//	members no free function outside this class can reach.
+	//	Residency helpers: read private members no free function outside
+	//	this class can reach.
 	bool is_seq() const { return !seqDATA.empty(); }
 	bool is_gif() const { return nullptr != gifPlayer; }
 
-	// RES-01 publish helper (vkResidency.cpp): explicitly forces the next
+	// Residency publish helper: explicitly forces the next
 	// get_Width()/get_Height() (desc_enshure -> desc_valid) to recompute
 	// against whatever surface_set() just published, rather than rely on
 	// desc_update()'s own eager refresh (surface_set calls it already) as
@@ -93,14 +96,14 @@ public:
 	// effect of another call.
 	void invalidate_desc_cache() { desc_cache = nullptr; }
 
-	//	RES-01 manual mip-residency state (`vk_residency` console command,
-	//	vkResidency.cpp). Lives on the CTexture object itself rather than a
+	//	Mip-residency state (`vk_residency` console command and the automatic
+	//	controller). Lives on the CTexture object itself rather than a
 	//	keyed sidecar so vk_residency_generation survives an Unload()/reload
 	//	cycle on the SAME object - a sidecar entry erased and recreated on
 	//	reload could let a stale worker completion's captured generation
 	//	collide with a fresh entry's restarted counter (ABA). Every field in
 	//	SVkResidency, including vk_residency_generation below, is read and
-	//	written EXCLUSIVELY under vkResidency.cpp's own critical section -
+	//	written EXCLUSIVELY under the residency module's own critical section -
 	//	never from a draw, and never as a bare unguarded load/increment. A
 	//	plain u32 is correct specifically because that lock is what gives it
 	//	its atomicity here; every write pairs the generation bump with the
@@ -115,18 +118,18 @@ public:
 		// A normal load records this separately from resident_skip below
 		// specifically so a texture whose load-time skip was inflated by
 		// heap pressure starts life already eligible for the automatic
-		// controller's recovery pass (vkResidency.cpp's own header comment) -
-		// the controller (wanted_skip below) never promotes past this floor.
+		// controller's recovery pass - the controller (wanted_skip below)
+		// never promotes past this floor.
 		u32 requested_skip = 0;
-		// RES-01 automatic controller's current target: manual command sets
-		// this to its own explicit skip; the controller (auto tick,
-		// vkResidency.cpp) recomputes it from on-screen demand, clamped to
+		// Automatic controller's current target: the manual command sets
+		// this to its own explicit skip; the controller (auto tick)
+		// recomputes it from on-screen demand, clamped to
 		// [requested_skip, original_mips-1]. Idle/auto-off default mirrors
 		// requested_skip.
 		u32 wanted_skip = 0;
 		u32 resident_skip = 0;   // skip actually published on pSurface - content+pressure at load time, or the last published candidate's to_skip
 		u32 pending_skip = 0;    // skip an in-flight Building candidate targets
-		// RES-01 automatic controller dwell timer: Device.dwFrame of this
+		// Automatic controller dwell timer: Device.dwFrame of this
 		// texture's last AUTO-initiated transition (promote or demote), 0 =
 		// never. A manual vk_residency command does not touch this - dwell
 		// only throttles the controller's own repeated action on one
@@ -134,9 +137,9 @@ public:
 		// whenever the rest of this struct resets (Unload, stop_and_wait
 		// drain) - dwell has no meaning carried across an unrelated reload.
 		u32 auto_last_transition_frame = 0;
-		// Unloading: held for CTexture::Unload's ENTIRE body (vkSH_Texture.cpp
-		// brackets it with r5_vk_residency_unload_begin/_end), not just at one
-		// instant - a request's admission decision (vkResidency.cpp) checks
+		// Unloading: held for CTexture::Unload's ENTIRE body (bracketed by
+		// r5_vk_residency_unload_begin/_end), not just at one
+		// instant - a request's admission decision checks
 		// this under the same lock right before it would bump the generation,
 		// so a request whose EARLIER, unguarded flags.bLoaded/pSurface read
 		// happened to land before Unload reached those fields still gets
@@ -146,53 +149,52 @@ public:
 	} vk_residency;
 	u32 vk_residency_generation = 0;
 
-	// RES-01 automatic controller prerequisite (xrRenderPC_R5/r5_vk_demand.h/
-	// .cpp writes; vkResidency.cpp's r5_vk_residency_auto_scan reads and
+	// Automatic controller prerequisite (r5_vk_demand writes;
+	// r5_vk_residency_auto_scan reads and
 	// rolls): render-thread-owned draw-demand signal, PLAIN fields - not
 	// SVkResidency above, and no lock. SVkResidency's lock exists because
-	// vkResidency.cpp's worker thread genuinely writes it off the render
+	// the residency worker thread genuinely writes it off the render
 	// thread (a Building candidate's completion callback); these three
 	// fields have no such writer - r5_vk_demand_touch_pass, called only
-	// from r5.cpp's own draw call sites, is the per-frame writer, and the
-	// automatic controller's own throttled scan (vkResidency.cpp, called
-	// from r5_vk_residency_tick at CRender::Begin, BEFORE this frame's
-	// draws) is both the reader AND the one that rolls these back to zero
+	// from the R5 draw paths, is the per-frame writer, and the
+	// automatic controller's own throttled scan (called from
+	// r5_vk_residency_tick in CRenderDeviceRenderR5::Begin(), BEFORE this
+	// frame's draws) is both the reader AND the one that rolls these back to zero
 	// once consumed, so the next controller window starts clean instead of
 	// a stale running max/flag set answering forever. Same thread as the
 	// writer, strictly ordered (roll happens before this frame's draws can
 	// write again), so no lock is correct here, unlike the residency
 	// struct above.
 	//
-	// vk_demand_flags' bit meanings (EVkDemandFlags) live in r5_vk_demand.h,
-	// not here: this shared xrRender header cannot include an
-	// xrRenderPC_R5-local file, so the field itself stays an opaque u32 -
-	// only that R5-local writer and vkResidency.cpp's own duplicated bit
-	// constants (its own comment explains why duplicated, not included)
-	// need to agree on what the bits mean.
+	// vk_demand_flags' bit meanings (EVkDemandFlags) live in
+	// xrRenderVK/vkResidency.h, not here: this shared xrRender header stays
+	// free of renderer-layer includes, so the field itself is an opaque u32.
+	// The R5 writer (r5_vk_demand.h) and the residency controller both use
+	// that one enum.
 	u32 vk_demand_frame = 0;              // Device.dwFrame of the last admitted draw that sampled this texture
 	float vk_projected_pixels_max = 0.f;  // largest projected size (see r5_vk_demand.cpp's formula comment) among this frame's admitted draws - stale once vk_demand_frame != Device.dwFrame
 	u32 vk_demand_flags = 0;              // EVkDemandFlags bits OR'd across this frame's touches
 
-	// RES-01 automatic controller (vkResidency.cpp) emergency cold-eviction
+	// Automatic controller emergency cold-eviction
 	// guard: Device.dwFrame + 1 (NOT the bare frame number - Device.dwFrame
 	// can legitimately BE 0 early in a run, which a bare stamp could not
 	// tell apart from "never") stamped by r5_vk_residency_auto_scan's own
 	// cold-eviction step, immediately after it calls this texture's
 	// Unload() to manufacture headroom under free=0 pressure - 0 = never
 	// emergency-evicted (or the stamp was already consumed, see below).
-	// Read and written EXCLUSIVELY under vkResidency.cpp's own
+	// Read and written EXCLUSIVELY under the residency module's own
 	// s_vk_residency_guard, same requirement as SVkResidency above and for
 	// the same reason: the stamp (r5_vk_residency_auto_scan, render
 	// thread) and its clear (r5_vk_residency_note_normal_load, a
 	// textures_load_tasks WORKER thread) are genuinely cross-thread, and
-	// apply_load's own read (vkSH_Texture.cpp, render thread) is
+	// apply_load's own read (render thread) is
 	// concurrent with that worker-thread clear - a bare unguarded touch
 	// anywhere would be a real race, not a theoretical one. apply_load
 	// never reads this field directly; it calls
-	// r5_vk_residency_emergency_evicted_this_frame(this) (vkResidency.h),
+	// r5_vk_residency_emergency_evicted_this_frame(this),
 	// which takes the lock, to refuse admitting a reload task for the
-	// SAME frame the eviction ran in ("no same-tick reload/request" -
-	// RES-01 contract item 5/6): a real bind landing later in that
+	// SAME frame the eviction ran in (no same-tick reload/request):
+	// a real bind landing later in that
 	// identical frame still resolves through the fallback view for the
 	// one frame, and rebinds normally starting next frame, once
 	// Device.dwFrame has moved on and the comparison no longer matches -
@@ -201,8 +203,7 @@ public:
 	// above) - r5_vk_residency_note_normal_load clears it back to 0 the
 	// one time a normal reload actually consumes it, at the same point it
 	// stamps vk_residency.auto_last_transition_frame so the controller's
-	// own dwell timer covers the freshly-reloaded texture too (contract
-	// item 6: "controller dwell applies after normal reload").
+	// own dwell timer covers the freshly-reloaded texture too.
 	u32 vk_emergency_evicted_frame = 0;
 
 	//	Resolved-view cache for the descriptor walk (vkDraw.cpp PrepareDrawVK):
@@ -352,7 +353,7 @@ private:
 #if defined(USE_VK)
 	// surface_get_for_bind with an optionally pre-claimed payload (see
 	// vkSH_Texture.cpp); releases m_ram_materializing on every exit path.
-	ID3DBaseTexture* surface_get_for_bind_impl(VK_TexturePayload* preclaimed);
+	ID3DBaseTexture* surface_get_for_bind_impl(VK_TexturePayload* preclaimed, bool refresh_desc);
 #endif
 #if defined(USE_DX10) || defined(USE_DX11)
 	void								Apply			(u32 dwStage);
@@ -425,6 +426,10 @@ public: //	Public class members (must be encapsulated furthur)
 	//	m_ram_payload and the eviction set; read without it so a bind of a
 	//	surface-less texture with nothing parked skips the global lock.
 	std::atomic<u8> m_ram_state{0};
+	//	Created for a HUD model: its image is made when it loads, not at first
+	//	bind. Set by CResourceManager::_CreateTexture while the creating thread
+	//	has hud_loading set; CTexture::Load then skips the RAM-first park.
+	std::atomic<bool> m_vk_eager{false};
 #endif
 
 private:

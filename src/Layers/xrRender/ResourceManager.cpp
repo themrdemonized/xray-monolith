@@ -556,7 +556,7 @@ void CResourceManager::Evict()
 }
 
 #if defined(USE_VK)
-//	RES-01 automatic controller prerequisite - see the declaration
+//	Automatic residency controller snapshot - see the declaration
 //	(ResourceManager.h) for the full contract. Same cursor/lower_bound/
 //	batch_size shape as EvictStalledTextures' own walk just below, but
 //	creationGuard is released the instant the batch is copied - nothing

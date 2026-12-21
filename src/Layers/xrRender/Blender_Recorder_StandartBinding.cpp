@@ -16,10 +16,6 @@
 
 #include "dxRenderDeviceRender.h"
 
-#if defined(USE_VK)
-#include "../xrRenderPC_R5/r5_rendertarget.h"
-#endif
-
 // matrices
 #define	BIND_DECLARE(xf)	\
 class cl_xform_##xf	: public R_constant_setup {	virtual void setup (R_constant* C) { RCache.xforms.set_c_##xf (C); } }; \
@@ -906,7 +902,10 @@ static class ssfx_wpn_dof_2 : public R_constant_setup
 	virtual void setup(R_constant* C)
 	{
 #if defined(USE_VK)
-		// scalar constant (RC_1x1): a 4-float write is dropped on R5
+		// scalar constant (RC_1x1): the scalar overload writes exactly its 4
+		// bytes. R5's 4-float overload would also store only .x for an RC_1x1
+		// slot (the same bytes), whereas the D3D11 path below writes 16 bytes
+		// into it.
 		RCache.set_c(C, ps_ssfx_wpn_dof_2);
 #else
 		RCache.set_c(C, ps_ssfx_wpn_dof_2, 0, 0, 0);
@@ -1194,10 +1193,10 @@ static class ssfx_jitter : public R_constant_setup
 #if defined(USE_VK)
 		// Follows the targets that were built, not the console value: a refused restart leaves the two apart.
 		// The jitter is indexed by the main-frame sequence, with none on a second-viewport frame.
-		if (RImplementation.Target && RImplementation.Target->upscaling())
+		if (r5_target_upscaling())
 		{
-			const Fvector2 Halton = RImplementation.Target->upscale_jitter(0);
-			const Fvector2 Halton_Prev = RImplementation.Target->upscale_jitter(1);
+			const Fvector2 Halton = r5_target_upscale_jitter(0);
+			const Fvector2 Halton_Prev = r5_target_upscale_jitter(1);
 			Jitter.x = (Halton.x * 2) / Device.Real_Width;
 			Jitter.y = (Halton.y * 2) / Device.Real_Height;
 
@@ -1330,7 +1329,7 @@ static class ssfx_upscaling_setup : public R_constant_setup
     {
 #if defined(USE_VK)
         // The mode of the targets that were built, see ssfx_jitter.
-        const float Mode = (RImplementation.Target && RImplementation.Target->upscaling()) ? (float)ps_ssfx_upscaler : 0.f;
+        const float Mode = r5_target_upscaling() ? (float)ps_ssfx_upscaler : 0.f;
         RCache.set_c(C, Mode, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
 #else
         RCache.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
@@ -1973,5 +1972,7 @@ void CBlender_Compile::ApplyStandardMapping(R_constant_table& t)
 
 	borrowed_entries borrow(c.ctable.table, t.table);
 	c.SetMapping();
+	// Handlers changed in place, which neither vk_uid nor the plan's size stamps can see
+	t.vk_invalidate_plan();
 }
 #endif	//	USE_VK

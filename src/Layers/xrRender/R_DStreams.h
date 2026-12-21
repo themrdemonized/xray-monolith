@@ -66,8 +66,7 @@ public:
 	//	mSize and perpetuate the mPosition==mSize sentinel this flag
 	//	replaces - then the frame-start flag arms for the next Lock.
 	//	NoteFrameHighWater(mPosition) is FIRST: mPosition still reads how
-	//	full last frame's slice got here - after it, that fact is gone
-	//	(PERF-03a).
+	//	full last frame's slice got here - after it, that fact is gone.
 	IC void vk_frame_begin() { vk.NoteFrameHighWater(mPosition); mSize = vk.SliceSize(); mPosition = 0; vk_frame_start = TRUE; }
 #endif
 

@@ -167,7 +167,7 @@ public:
 	//	generation behind the live one, and the cached result fails its next check.
 	u64 TextureRegistryGen() const { return m_texture_registry_gen.load(std::memory_order_acquire); }
 
-	//	RES-01 automatic controller (vkResidency.cpp, USE_VK): a bounded,
+	//	Automatic residency controller (USE_VK): a bounded,
 	//	cursor-resumed batch of STRONG refs into `out`, snapshotted under
 	//	creationGuard exactly like EvictStalledTextures' own cursor/batch
 	//	walk (ResourceManager.cpp) - held only long enough to copy pointers

@@ -9,9 +9,6 @@
 #include "../../xrEngine/x_ray.h"
 #include "../../xrEngine/GameFont.h"
 #include "SkeletonCustom.h"
-#if defined(USE_VK)
-#include "../xrRenderPC_R5/r5_rendertarget.h"
-#endif
 
 float wallmark_range_static = 100.f;
 float wallmark_range_skeleton = 50.f;
@@ -619,7 +616,7 @@ void CWallmarksEngine::Render()
 	
 	// Level-wmarks
 #if defined(USE_VK)
-	RImplementation.Target->phase_wallmarks_level();
+	r5_target_phase_wallmarks_level();
 #else
 	RImplementation.GMBase.r_dsgraph_render_wmarks();
 #endif

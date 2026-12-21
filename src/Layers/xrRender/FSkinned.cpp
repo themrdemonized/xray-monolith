@@ -34,11 +34,11 @@ static HRESULT r5_create_skinned_vertex_buffer(Fvisual& visual, u32 render_mode,
 	const HRESULT hr = dx10BufferUtils::CreateVertexBuffer(out, data, bytes);
 	if (FAILED(hr))
 	{
-		// Evidence before R_CHK opens its modal fatal: VkLog is asynchronous,
+		// Evidence before R_CHK opens its modal fatal: RendererLog is asynchronous,
 		// so flush or the crash log ends before this record is drained. Do not
 		// suppress the failure or special-case the asset - the allocator's own
 		// lines name the Vulkan layer that refused, this line names its input.
-		VkLog(ELogCategory::Memory, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Memory, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		      "VK skinned VB: model '%s', mode %u, vCount %u, stride %u, bytes64 %llu (passed %u), source %p, HRESULT %08X",
 		      visual.dbg_name.size() ? visual.dbg_name.c_str() : "?", render_mode, visual.vCount, stride,
 		      bytes64, bytes, data, u32(hr));

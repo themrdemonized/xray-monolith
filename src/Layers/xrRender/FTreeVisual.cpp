@@ -152,17 +152,19 @@ struct FTreeVisual_setup
 //	R_constant handles for the tree draw, resolved against the table RCache
 //	has bound. An R_constant records an offset inside one specific table, so a
 //	handle is valid only for the table it was resolved from; tree_vk_bind()
-//	re-resolves all of them whenever CBackend::get_ctable() changes.
+//	re-resolves all of them whenever the bound table changes.
 //
-//	The table is held by reference: a freed table's address can be handed to
-//	the next one, and a bare pointer compare would then accept handles into
-//	freed storage. The holder is allocated once and never destroyed, because a
-//	file-scope resptr would release the table during exit, after the shared_str
+//	The table's address alone cannot say that: a freed table's address is
+//	handed to the next one, and a table cleared and refilled in place keeps its
+//	address while its constants are replaced. R_constant_table::vk_uid is
+//	renewed on copy, clear and refill, so (address, vk_uid) names one table
+//	state without holding a reference to it. No table is kept alive here, which
+//	matters at exit: a file-scope resptr would release it after the shared_str
 //	pool its constant names live in may already be gone.
 struct FTreeVisual_VKHandles
 {
-	ref_ctable* hold = nullptr;
 	R_constant_table* table = nullptr;
+	u64 table_uid = 0; // 0 for no table; a live table's vk_uid is never 0
 	//	Frame whose invariant constants (consts, wave, wind, prev_wave,
 	//	prev_wind, benders_*) are already in `table`'s shadows. Reset on every
 	//	re-resolve, so a table switch always rewrites them.
@@ -185,12 +187,11 @@ static FTreeVisual_VKHandles& tree_vk_bind()
 {
 	FTreeVisual_VKHandles& H = s_tree_vk;
 	R_constant_table* table = RCache.get_ctable();
-	if (H.table == table && H.hold)
+	const u64 table_uid = table ? table->vk_uid.value : 0;
+	if (H.table == table && H.table_uid == table_uid)
 		return H;
-	if (!H.hold)
-		H.hold = xr_new<ref_ctable>();
-	*H.hold = ref_ctable(table);
 	H.table = table;
+	H.table_uid = table_uid;
 	H.invariant_frame = u32(-1);
 	H.h_m_xform_v = RCache.get_c(m_xform_v);
 	H.h_m_xform = RCache.get_c(m_xform);

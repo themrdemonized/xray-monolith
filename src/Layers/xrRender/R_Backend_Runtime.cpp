@@ -212,6 +212,9 @@ void CBackend::Invalidate()
 	//	Same reset as pRT/pZB above: a layered phase that raised this must not
 	//	leak the raised count into the next frame's first scope.
 	m_rt_layers = 1;
+	m_zb_read = false;
+	//	A viewport override belongs to the walk that set it; a device reset or level load must not inherit one.
+	reset_ViewportRectOverride();
 #endif
 
 	//	Since constant buffers are unmapped (for DirecX 10)

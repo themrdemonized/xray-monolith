@@ -273,6 +273,59 @@ public:
 		}
 		void renew() { value = r5_next_object_uid(); }
 	} vk_uid;
+
+	// Everything CBackend::set_Constants derives from this table on a switch,
+	// computed once and kept with the table (built lazily by the backend on
+	// the first bind, because merge/_copy/binder attachment all finish before
+	// a table is ever bound). It holds raw pointers into THIS table's
+	// m_VKBlocks and table, so a copy starts with none (copying the pointers
+	// would aim the copy at the original's shadows), and any change to the
+	// blocks or the constant list makes it stale (vk_switch_plan_current).
+	struct vk_switch_plan
+	{
+		static constexpr u32 k_stages = 6; // == R_constants::BT_COUNT, asserted where it is built
+
+		struct seat
+		{
+			VK_ConstantBufferShadow* shadow;
+			u32 stage;
+			u32 index;
+		};
+		xr_vector<seat> seats;          // m_VKBlocks order; a repeated (stage, index) lets the later record win
+		xr_vector<R_constant*> handlers; // table order, only constants with a handler
+		u16 declared_mask[k_stages] = {};
+
+		// stamp of what the lists were built from
+		bool built = false;
+		u64 uid = 0;
+		const void* blocks_data = nullptr;
+		size_t blocks_size = 0;
+		size_t table_size = 0;
+
+		vk_switch_plan() = default;
+		vk_switch_plan(const vk_switch_plan&) {}
+		vk_switch_plan& operator=(const vk_switch_plan&)
+		{
+			seats.clear();
+			handlers.clear();
+			for (u16& m : declared_mask)
+				m = 0;
+			built = false;
+			return *this;
+		}
+	} vk_plan;
+
+	IC bool vk_switch_plan_current() const
+	{
+		return vk_plan.built && vk_plan.uid == vk_uid.value && vk_plan.blocks_data == m_VKBlocks.data() &&
+			vk_plan.blocks_size == m_VKBlocks.size() && vk_plan.table_size == table.size();
+	}
+
+	// For a change the stamp above cannot see: R_constant::handler assigned in place on an existing
+	// entry (CBlender_Compile::ApplyStandardMapping). The plan alone is dropped, not vk_uid, because
+	// the descriptor and draw memos in vkDraw.cpp key on vk_uid and nothing they cache depends on a
+	// handler. A table that is bound right now keeps its old handler list until the next switch to it.
+	IC void vk_invalidate_plan() { vk_plan.built = false; }
 #endif	//	USE_VK
 
 private:
@@ -320,6 +373,28 @@ public:
 };
 
 typedef resptr_core<R_constant_table, resptr_base<R_constant_table>> ref_ctable;
+
+#if defined(USE_VK)
+#include "../../xrCore/profiler.h" // XR_PROFILER_ENABLED, same value in every including TU
+#if XR_PROFILER_ENABLED
+// Per-frame accounting of CBackend::set_Constants table switches, for the
+// profiler. Render thread only; take() reads and zeroes it once per frame.
+struct R5_ConstantSwitchCounters
+{
+	u32 switches = 0;        // table switches (an unchanged table returns before counting)
+	u32 handlers_run = 0;    // R_constant_setup::setup calls made on those switches
+	u32 entries_skipped = 0; // table entries a full walk would have visited that carry no handler
+	u32 plan_builds = 0;     // switches that had to (re)build the table's plan
+};
+inline R5_ConstantSwitchCounters g_r5_constant_switch_counters;
+inline R5_ConstantSwitchCounters r5_take_constant_switch_counters()
+{
+	const R5_ConstantSwitchCounters out = g_r5_constant_switch_counters;
+	g_r5_constant_switch_counters = R5_ConstantSwitchCounters{};
+	return out;
+}
+#endif	//	XR_PROFILER_ENABLED
+#endif	//	USE_VK
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/dx10ConstantBuffer_impl.h"
