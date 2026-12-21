@@ -206,7 +206,6 @@ void CRender::Render()
 		// level
 		Target->phase_scene_begin();
 		if (Details) Details->Render(cmd_list, GMBase.get_phase());
-		signal_main_detail_pass_complete();
 		if (o.ssfx_core) HW.get_context(CHW::IMM_CTX_ID)->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Position->pSurface);
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
