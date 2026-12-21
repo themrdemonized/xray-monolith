@@ -1434,7 +1434,7 @@ u32 script_attachment::PlayMotion(LPCSTR name, bool mixin, float speed)
     for (u16 pid = 0; pid < pc; ++pid)
     {
         CBlend *B = k->PlayCycle(pid, M2, bMixIn, 0, 0, 2, speed);
-        table[pid] = B->Add_ID;
+        table[pid] = B ? B->Add_ID : 0;
     }
 
     k->UpdateTracks();

@@ -880,7 +880,7 @@ u32 attachable_hud_item::add_anim_play(const shared_str &anm_name_b, BOOL bMixIn
     if (m_attach_place_idx != SCOPE_ATTACH_IDX)
     {
         if (mode != 2)
-            temp->anim_time_hands = g_player_hud->add_anim_play(m_attach_place_idx, M.mid, bMixIn, md, speed, u16(-1), returns);
+            temp->anim_time_hands = g_player_hud->add_anim_play(m_attach_place_idx, M.mid, bMixIn, md, speed, u16(-1), temp);
     }
 
     if (m_model->dcast_PKinematicsAnimated() && (mode != 3))
@@ -3001,7 +3001,7 @@ void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, flo
             // special guard for this since some hand models dont have a fourth partition apparently(??)
             // doesnt affect the PlayCycle call though, just how the result is interpreted
             CBlend* temp = hud->m_model->PlayCycle(4, M, bMixIn, 0, 0, 2, speed);
-            if (temp == 0 || temp == nullptr)
+            if (temp == nullptr)
                 returns->m_model_blend_id[4] = 0;
             else
                 returns->m_model_blend_id[4] = temp->Add_ID;
