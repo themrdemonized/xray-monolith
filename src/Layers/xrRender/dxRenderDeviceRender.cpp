@@ -476,7 +476,10 @@ u32 dxRenderDeviceRender::GetCacheStatPolys()
 void dxRenderDeviceRender::Begin()
 {
 #if !defined(USE_DX10) && !defined(USE_DX11)
-	CHK_DX(HW.pDevice->BeginScene());
+	const HRESULT sceneResult = HW.pDevice->BeginScene();
+	if (SUCCEEDED(sceneResult))
+		g_dx9_scene_active = true;
+	CHK_DX(sceneResult);
 #endif	//	USE_DX10
 
 #if defined(USE_DX11)
@@ -571,7 +574,10 @@ void dxRenderDeviceRender::End()
 	if (record)
 		record->present[1] = CPU::QPC();
 #else //!USE_DX10 || USE_DX11
-	CHK_DX(HW.pDevice->EndScene());
+	const HRESULT sceneResult = HW.pDevice->EndScene();
+	if (SUCCEEDED(sceneResult))
+		g_dx9_scene_active = false;
+	CHK_DX(sceneResult);
 
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady)
     {

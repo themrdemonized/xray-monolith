@@ -327,7 +327,12 @@ void CRender::render_sun_cascade(u32 cascade_ind)
             {
                 bool bDeffered_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[0][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[0][0].size();
                 bool bForward_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[1][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[1][0].size() || cascade.GMCascade.RGraph.mapStaticSorted.Sorted.size() || cascade.GMCascade.RGraph.mapDynamicSorted.Sorted.size();
+                const bool bGrassShadows = Details && Details->dtSlots && psDeviceFlags2.test(rsGrassShadow) && cascade_ind < ps_ssfx_grass_shadows.x;
+#if RENDER==R_R2
+                if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+#else
                 if (bDeffered_Shadows || bForward_Shadows)
+#endif
                 {
     #if defined(USE_DX10) || defined(USE_DX11)
                     PIX_EVENT(SE_SUN_SMAP);
@@ -342,7 +347,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                     RCache.set_xform_project(fuckingsun->X.D.combine);
                     cascade.GMCascade.r_dsgraph_render_graph(0);
 
-                    if (psDeviceFlags2.test(rsGrassShadow) && cascade_ind <= ps_ssfx_grass_shadows.x)
+                    if (bGrassShadows)
                     {
     #if defined(USE_DX10) || defined(USE_DX11)
                         PIX_EVENT(SE_SUN_SMAP_GRASS);

@@ -26,7 +26,7 @@ void CBackend::OnFrameEnd()
 #else	//	USE_DX10
 
 		for (u32 stage = 0; stage < HW.Caps.raster.dwStages; stage++)
-			CHK_DX(HW.pDevice->SetTexture(0,0));
+			CHK_DX(HW.pDevice->SetTexture(stage,0));
 		CHK_DX(HW.pDevice->SetStreamSource (0,0,0,0));
 		CHK_DX(HW.pDevice->SetIndices (0));
 		CHK_DX(HW.pDevice->SetVertexShader (0));
