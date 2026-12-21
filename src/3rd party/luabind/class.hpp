@@ -111,6 +111,30 @@ namespace luabind
 	namespace detail
 	{
 		template<class Derived> struct operator_;
+
+		// What a property's getter records for its type (class_rep::callback::sig): the type's
+		// name as Lua sees it, or nothing when signatures aren't recorded (LUABIND_NO_SIGNATURES).
+		using property_type_ptr = void(*)(lua_State*, string_class&);
+
+		template<typename Getter>
+		constexpr property_type_ptr getter_type()
+		{
+#ifdef LUABIND_SIGNATURES
+			return &get_getter_type<Getter>::apply;
+#else
+			return nullptr;
+#endif
+		}
+
+		template<typename D>
+		constexpr property_type_ptr member_type()
+		{
+#ifdef LUABIND_SIGNATURES
+			return &get_property_type<D>::apply;
+#else
+			return nullptr;
+#endif
+		}
 	}
 
 	using detail::type;
@@ -709,7 +733,7 @@ namespace luabind
 				, int holder_size
 				, int holder_alignment);
 
-			void add_getter(const char* name, std::function<int(lua_State*, ptrdiff_t)> g);
+			void add_getter(const char* name, std::function<int(lua_State*, ptrdiff_t)> g, detail::property_type_ptr type);
 
 #ifdef LUABIND_NO_ERROR_CHECKING
 			void add_setter(
@@ -903,7 +927,7 @@ namespace luabind
 		class_&& property(const char* name, Getter g) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::get_caller<T, Getter>(), _1, _2, g));
+			add_getter(name, std::bind(detail::get_caller<T, Getter>(), _1, _2, g), detail::getter_type<Getter>());
             return std::move(*this);
 		}
 
@@ -918,7 +942,7 @@ namespace luabind
 		{
             using namespace std::placeholders;
 
-			add_getter(name, std::bind(detail::get_caller<T, Getter, GetPolicies...>(), _1, _2, g));
+			add_getter(name, std::bind(detail::get_caller<T, Getter, GetPolicies...>(), _1, _2, g), detail::getter_type<Getter>());
 #ifndef LUABIND_NO_ERROR_CHECKING
 			add_setter(
 				name
@@ -938,7 +962,7 @@ namespace luabind
 		{
             using namespace std::placeholders;
 
-			add_getter(name, std::bind(detail::get_caller<T, Getter, GetPolicies...>(), _1, _2, g));
+			add_getter(name, std::bind(detail::get_caller<T, Getter, GetPolicies...>(), _1, _2, g), detail::getter_type<Getter>());
 #ifndef LUABIND_NO_ERROR_CHECKING
 			add_setter(
 				name
@@ -955,7 +979,7 @@ namespace luabind
 		class_&& def_readonly(const char* name, D T::*member_ptr) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::auto_get<T,D>(), _1, _2, member_ptr));
+			add_getter(name, std::bind(detail::auto_get<T,D>(), _1, _2, member_ptr), detail::member_type<D>());
 			return std::move(*this);
 		}
 
@@ -963,7 +987,7 @@ namespace luabind
 		class_&& def_readonly(const char* name, D T::*member_ptr, const detail::policy_cons<Policies...>) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::auto_get<T, D, Policies...>(), _1, _2, member_ptr));
+			add_getter(name, std::bind(detail::auto_get<T, D, Policies...>(), _1, _2, member_ptr), detail::member_type<D>());
             return std::move(*this);
 		}
 
@@ -971,7 +995,7 @@ namespace luabind
 		class_&& def_readwrite(const char* name, D T::*member_ptr) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::auto_get<T, D>(), _1, _2, member_ptr));
+			add_getter(name, std::bind(detail::auto_get<T, D>(), _1, _2, member_ptr), detail::member_type<D>());
 #ifndef LUABIND_NO_ERROR_CHECKING
 			add_setter(
 				name
@@ -988,7 +1012,7 @@ namespace luabind
 		class_&& def_readwrite(const char* name, D T::*member_ptr, const detail::policy_cons<GetPolicies...>) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::auto_get<T, D, GetPolicies...>(), _1, _2, member_ptr));
+			add_getter(name, std::bind(detail::auto_get<T, D, GetPolicies...>(), _1, _2, member_ptr), detail::member_type<D>());
 #ifndef LUABIND_NO_ERROR_CHECKING
 			add_setter(
 				name
@@ -1005,7 +1029,7 @@ namespace luabind
 		class_&& def_readwrite(const char* name, D T::*member_ptr, const detail::policy_cons<GetPolicies...>, const detail::policy_cons<SetPolicies...>) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::auto_get<T, D, GetPolicies...>(), _1, _2, member_ptr));
+			add_getter(name, std::bind(detail::auto_get<T, D, GetPolicies...>(), _1, _2, member_ptr), detail::member_type<D>());
 #ifndef LUABIND_NO_ERROR_CHECKING
 			add_setter(
 				name
@@ -1102,7 +1126,7 @@ namespace luabind
 									 std::true_type /*is policy_cons*/) &&
 		{
             using namespace std::placeholders;
-			add_getter(name, std::bind(detail::get_caller<T, Getter, GetPolicies...>(), _1, _2, g));
+			add_getter(name, std::bind(detail::get_caller<T, Getter, GetPolicies...>(), _1, _2, g), detail::getter_type<Getter>());
 			return std::move(*this);
 		}
 
@@ -1114,7 +1138,7 @@ namespace luabind
 		{
             using namespace std::placeholders;
 
-			add_getter(name, std::bind(detail::get_caller<T, Getter>(), _1, _2, g));
+			add_getter(name, std::bind(detail::get_caller<T, Getter>(), _1, _2, g), detail::getter_type<Getter>());
 #ifndef LUABIND_NO_ERROR_CHECKING
 			add_setter(
 				name
@@ -1137,7 +1161,7 @@ namespace luabind
 			o.set_match_fun(detail::mem_fn_matcher<F, T, Policies...>(fn));
 			o.set_fun(detail::mem_fn_callback<F, T, Policies...>(fn));
 
-#ifndef LUABIND_NO_ERROR_CHECKING
+#ifdef LUABIND_SIGNATURES
 			o.set_sig_fun(&detail::get_member_signature<F>::apply);
 #endif
 			this->add_method(name, std::move(o));
@@ -1159,7 +1183,7 @@ namespace luabind
 			o.set_fun_static(
 				detail::mem_fn_callback<Default, T, Policies...>(default_));
 
-#ifndef LUABIND_NO_ERROR_CHECKING
+#ifdef LUABIND_SIGNATURES
 			o.set_sig_fun(&detail::get_member_signature<F>::apply);
 #endif
 
@@ -1179,7 +1203,7 @@ namespace luabind
 			o.set_constructor(&detail::construct_class<T, Policies...>::template apply<Ts...>);
 			o.set_match_fun(&detail::constructor_match<2, Ts...>::template apply<Policies...>);
 
-#ifndef LUABIND_NO_ERROR_CHECKING
+#ifdef LUABIND_SIGNATURES
 			o.set_sig_fun(&detail::get_signature<Ts...>::apply);
 #endif
 			o.set_arity(detail::calc_arity<sizeof...(Ts)>::template apply<Policies...>());
@@ -1198,7 +1222,7 @@ namespace luabind
 			o.set_constructor(&detail::construct_wrapped_class<T, WrappedType, Policies...>::template apply<Ts...>);
 			o.set_match_fun(&detail::constructor_match<2, Ts...>::template apply<Ts...>);
 
-#ifndef LUABIND_NO_ERROR_CHECKING
+#ifdef LUABIND_SIGNATURES
 			o.set_sig_fun(&detail::get_signature<Ts...>::apply);
 #endif
 			o.set_arity(detail::calc_arity<sizeof...(Ts)>::template apply<Policies...>());

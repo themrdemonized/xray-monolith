@@ -265,11 +265,17 @@ namespace luabind { namespace detail {
         m_registration->m_holder_alignment = holder_alignment;
     }
 
-    void class_base::add_getter(const char* name, std::function<int(lua_State*, ptrdiff_t)> g)
+    void class_base::add_getter(
+        const char* name
+        , std::function<int(lua_State*, ptrdiff_t)> g
+        , [[maybe_unused]] detail::property_type_ptr type_ptr)
     {
         detail::class_rep::callback c;
         c.func = std::move(g);
         c.pointer_offset = 0;
+#ifdef LUABIND_SIGNATURES
+        c.sig = type_ptr;
+#endif
 
         const char* key = name;
         m_registration->m_getters[key] = std::move(c);

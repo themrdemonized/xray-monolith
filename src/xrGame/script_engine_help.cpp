@@ -8,11 +8,11 @@
 
 #include "pch_script.h"
 
-// Built in every configuration (the lua_help console command). luabind records the C++ signatures
-// of exported functions only with error checking on, i.e. when LUA_DEBUG is defined (luabind's
-// config.hpp; no build configuration defines it). Otherwise lua_help lists the names, with "(...)"
-// in place of each overload's parameters.
-#ifndef LUABIND_NO_ERROR_CHECKING
+// Built in every configuration (the lua_help console command). luabind records the C++ signature of
+// every exported function and constructor overload, and the type of every property, unless
+// LUABIND_NO_SIGNATURES is defined (luabind's config.hpp); without them lua_help lists the names,
+// with "(...)" in place of each overload's parameters.
+#ifdef LUABIND_SIGNATURES
 #	define LUA_HELP_SIGNATURE(rep, L, str) (rep).get_signature(L, str)
 #else
 #	define LUA_HELP_SIGNATURE(rep, L, str) ((str) = "(...)")
@@ -157,15 +157,28 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 #else
 		typedef ::luabind::detail::class_rep::callback_map PROPERTIES;
 #endif
+		// properties() are the getters; a property without a setter is read-only
 		const PROPERTIES &properties = crep->properties();
 		PROPERTIES::const_iterator	I = properties.begin();
 		PROPERTIES::const_iterator	E = properties.end();
-		for ( ; I != E; ++I)
-#ifndef USE_NATIVE_LUA_STRINGS
-			Msg	("    property %s;",(*I).first);
-#else
-			Msg	("    property %s;",getstr((*I).first.m_object));
+		for ( ; I != E; ++I) {
+			LPCSTR		readonly = (crep->m_setters.find((*I).first) == crep->m_setters.end()) ? "readonly " : "";
+			xr_string	type;
+#ifdef LUABIND_SIGNATURES
+			if ((*I).second.sig) {
+				::luabind::internal_string	luaS;
+				(*I).second.sig(L, luaS);
+				type.assign			(luaS.c_str());
+				process_signature	(type);
+				type.append			(" ");
+			}
 #endif
+#ifndef USE_NATIVE_LUA_STRINGS
+			Msg	("    %sproperty %s%s;",readonly,type.c_str(),(*I).first);
+#else
+			Msg	("    %sproperty %s%s;",readonly,type.c_str(),getstr((*I).first.m_object));
+#endif
+		}
 		if (!properties.empty())
 			Msg		("    ");
 	}

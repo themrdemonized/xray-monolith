@@ -209,6 +209,8 @@ namespace luabind { namespace detail
             callback(): func(),
 #ifndef LUABIND_NO_ERROR_CHECKING
                   match(nullptr),
+#endif
+#ifdef LUABIND_SIGNATURES
                   sig(nullptr),
 #endif
                   pointer_offset(0)
@@ -221,12 +223,16 @@ namespace luabind { namespace detail
                   func(std::move(that.func)),
 #ifndef LUABIND_NO_ERROR_CHECKING
                   match(that.match),
+#endif
+#ifdef LUABIND_SIGNATURES
                   sig(that.sig),
 #endif
                   pointer_offset(that.pointer_offset)
             {
 #ifndef LUABIND_NO_ERROR_CHECKING
                 that.match = nullptr;
+#endif
+#ifdef LUABIND_SIGNATURES
                 that.sig = nullptr;
 #endif
                 that.pointer_offset = 0;
@@ -240,6 +246,8 @@ namespace luabind { namespace detail
 #ifndef LUABIND_NO_ERROR_CHECKING
                 match = that.match;
                 that.match = nullptr;
+#endif
+#ifdef LUABIND_SIGNATURES
                 sig = that.sig;
                 that.sig = nullptr;
 #endif
@@ -253,7 +261,10 @@ namespace luabind { namespace detail
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 			int (*match)(lua_State*, int);
+#endif
 
+#ifdef LUABIND_SIGNATURES
+			// a setter: its signature (error checking's messages); a getter: the property's type (lua_help)
 			typedef void(*get_sig_ptr)(lua_State*, string_class&);
 			get_sig_ptr sig;
 #endif
