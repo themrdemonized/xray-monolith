@@ -436,6 +436,8 @@ namespace luabind { namespace detail {
     {
         m_registration->m_static_constants[name] = val;
 #ifdef LUABIND_SIGNATURES
+        // a value registered again: its old doc doesn't describe it (the doc overload sets the new one)
+        m_registration->m_static_constant_docs.erase(name);
         // an enum value (enum_()[...]): a following class_::doc() documents nothing
         m_registration->m_doc_target = class_registration::doc_target::none;
 #endif

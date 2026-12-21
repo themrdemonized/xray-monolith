@@ -94,6 +94,59 @@ void strreplaceall						(xr_string &str, LPCSTR S, LPCSTR N)
 		str.replace(A - str.c_str(),S_len,N);
 }
 
+// A Lua class field's value as lua_help prints it after "name = ": a string quoted, with '"', '\' and
+// control characters escaped Lua style (\n, \r, \t, other ones as \ddd), so that it stays on one line
+// and none of it reads as another line of lua_help output; cut after max_value_chars characters, with
+// "..." after the closing quote, so one field can't flood the log. A boolean as true/false, anything
+// else as to_string() does.
+static const size_t max_value_chars		= 200;
+static xr_string value_to_string			(::luabind::object const& o)
+{
+	if (o.type() == LUA_TBOOLEAN)
+		return				::luabind::object_cast<bool>(o) ? "true" : "false";
+	if (o.type() != LUA_TSTRING)
+		return				to_string(o);
+	lua_State*				L = o.lua_state();
+	o.pushvalue				();
+	size_t					length = 0;
+	LPCSTR					str = lua_tolstring(L, -1, &length);
+	xr_string				s = "\"";
+	for (size_t i = 0; i < length && i < max_value_chars; ++i) {
+		const unsigned char	c = (unsigned char)str[i];
+		switch (c) {
+		case '"':	s.append("\\\""); break;
+		case '\\':	s.append("\\\\"); break;
+		case '\n':	s.append("\\n"); break;
+		case '\r':	s.append("\\r"); break;
+		case '\t':	s.append("\\t"); break;
+		default:
+			if (c < 0x20 || c == 0x7f) {
+				string16	code;
+				xr_sprintf	(code, "\\%03u", u32(c));
+				s.append	(code);
+			}
+			else
+				s.push_back	(char(c));
+		}
+	}
+	s.append				(length > max_value_chars ? "\"..." : "\"");
+	lua_pop					(L, 1);
+	return					s;
+}
+
+// a member that isn't a luabind method: a Lua function (a Lua class's method) as "    function name(...);",
+// any other value as "    name = value;" (value_to_string())
+static xr_string other_member_to_string	(::luabind::object const& e, LPCSTR function_signature)
+{
+	xr_string	s = function_signature;
+	if (e.type() == LUA_TFUNCTION)
+		return	s + "(...);";
+	const xr_string::size_type	f = s.find("function ");
+	if (f != xr_string::npos)
+		s.erase	(f, xr_strlen("function "));
+	return		s + " = " + value_to_string(e) + ";";
+}
+
 // a method's overloads, each after its doc lines, "\n" between lines (print_lines())
 xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signature)
 {
@@ -106,9 +159,9 @@ xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signat
 		detail::stack_pop p(L, 1);
 
 		{
-			if (lua_getupvalue(L, -1, 3) == 0) return to_string(e);
+			if (lua_getupvalue(L, -1, 3) == 0) return other_member_to_string(e, function_signature);
 			detail::stack_pop p2(L, 1);
-			if (lua_touserdata(L, -1) != reinterpret_cast<void*>(0x1337)) return to_string(e);
+			if (lua_touserdata(L, -1) != reinterpret_cast<void*>(0x1337)) return other_member_to_string(e, function_signature);
 		}
 
 // #ifdef BOOST_NO_STRINGSTREAM
@@ -148,7 +201,7 @@ xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signat
 		return s;
 	}
 
-    return to_string(e);
+    return other_member_to_string(e, function_signature);
 }
 
 void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
@@ -313,7 +366,29 @@ static void find_namespaces				(lua_State *L, const ::luabind::object &globals, 
 
 void print_free_functions				(lua_State *L, const ::luabind::object &object, LPCSTR header, const xr_string &indent, const namespace_children &children)
 {
-	u32							count = 0;
+	// the header: before the first own function, or up front for a documented namespace (one that
+	// holds only child namespaces or classes too); a namespace without either prints only its children
+#ifdef LUABIND_SIGNATURES
+	object.pushvalue();
+	LPCSTR						doc = ::luabind::get_namespace_doc(L, -1); // namespace_::doc(), module_::doc()
+	lua_pop						(L, 1);
+#else
+	LPCSTR						doc = nullptr;
+#endif
+	bool						opened = false;
+	auto						open_header = [&]() {
+		if (opened)
+			return;
+		opened					= true;
+		if (doc) {
+			print_doc			(doc, indent.c_str(), "\n");
+			Msg					("%snamespace %s {",indent.c_str(),header);
+		}
+		else
+			Msg					("\n%snamespace %s {",indent.c_str(),header);
+	};
+	if (doc)
+		open_header			();
 	::luabind::object::iterator	I = object.begin();
 	::luabind::object::iterator	E = object.end();
 	for ( ; I != E; ++I) {
@@ -330,22 +405,7 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 				{
 					if (lua_getupvalue(L, -2, 1) != 0)
 					{
-						if (!count) {
-#ifdef LUABIND_SIGNATURES
-							object.pushvalue();
-							LPCSTR	doc = ::luabind::get_namespace_doc(L, -1); // namespace_::doc(), module_::doc()
-							lua_pop	(L, 1);
-#else
-							LPCSTR	doc = nullptr;
-#endif
-							if (doc) {
-								print_doc	(doc, indent.c_str(), "\n");
-								Msg			("%snamespace %s {",indent.c_str(),header);
-							}
-							else
-								Msg			("\n%snamespace %s {",indent.c_str(),header);
-						}
-						++count;
+						open_header();
 						rep = static_cast<::luabind::detail::free_functions::function_rep*>(lua_touserdata(L, -1));
 						std::vector<::luabind::detail::free_functions::overload_rep>::const_iterator	i = rep->overloads().begin();
 						std::vector<::luabind::detail::free_functions::overload_rep>::const_iterator	e = rep->overloads().end();
@@ -374,7 +434,7 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 				print_free_functions(L,child.second,child.first.c_str(),_indent,children);
 		}
 	}
-	if (count)
+	if (opened)
 		Msg("%s};",indent.c_str());
 }
 
