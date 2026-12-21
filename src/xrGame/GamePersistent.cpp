@@ -613,6 +613,9 @@ void CGamePersistent::game_loaded()
             {
                 funct();
             }
+
+            // demonized: Hack, allow mt render only after loading screen, shitty fix for occasional crashes
+			Render->set_mt_render_allowed(true);
 		}
 
 		m_intro_event = 0;
@@ -635,6 +638,9 @@ void CGamePersistent::update_game_loaded()
 	{
 		funct();
 	}
+
+	// demonized: Hack, allow mt render only after loading screen, shitty fix for occasional crashes
+    Render->set_mt_render_allowed(true);
 }
 
 void CGamePersistent::start_game_intro()
