@@ -3394,215 +3394,104 @@ void CLevel::script_register(lua_State* L)
                   value("DXT5", int(IRender_interface::eDXE_DXT5)),
                   value("BC7", int(IRender_interface::eDXE_BC7))]];
 
-    module(L, "level")
-        [
+    module(L, "level").doc("The level the actor is on: its online objects (object_by_id, nearest_object), game time and weather,\n"
+                           "AI graph vertices and covers, camera and post-process effectors, map spots, input and HUD indicators,\n"
+                           "delayed calls (add_call). level.present() tells whether a level is loaded.")[
     //Alundaio: Extend level namespace exports
 #ifdef NAMESPACE_LEVEL_EXPORTS
-            def("send", &g_send), //allow the ability to send netpacket to level
+        def("send", &g_send), //allow the ability to send netpacket to level
 
-            def("get_target_obj", ((CScriptGameObject * (*)()) & g_get_target_obj)),             //intentionally named to what is in xray extensions
-            def("get_target_obj", ((CScriptGameObject * (*)(ETraceTarget)) & g_get_target_obj)), //intentionally named to what is in xray extensions
+        def("get_target_obj", ((CScriptGameObject * (*)()) & g_get_target_obj)),             //intentionally named to what is in xray extensions
+        def("get_target_obj", ((CScriptGameObject * (*)(ETraceTarget)) & g_get_target_obj)), //intentionally named to what is in xray extensions
 
-            def("get_target_dist", ((float (*)())&g_get_target_dist)),
-            def("get_target_dist", ((float (*)(ETraceTarget))&g_get_target_dist)),
+        def("get_target_dist", ((float (*)())&g_get_target_dist)), def("get_target_dist", ((float (*)(ETraceTarget))&g_get_target_dist)),
 
-            def("get_target_element", ((u32 (*)())&g_get_target_element)),             //Can get bone cursor is targetting
-            def("get_target_element", ((u32 (*)(ETraceTarget))&g_get_target_element)), //Can get bone cursor is targetting
+        def("get_target_element", ((u32 (*)())&g_get_target_element)),             //Can get bone cursor is targetting
+        def("get_target_element", ((u32 (*)(ETraceTarget))&g_get_target_element)), //Can get bone cursor is targetting
 
-            // demonized: get world position under crosshair
-            def("get_target_pos", ((Fvector (*)())&g_get_target_pos)),
-            def("get_target_pos", ((Fvector (*)(ETraceTarget))&g_get_target_pos)),
-            // antglobes: Get Sun Position in World Space
-            def("get_sun_pos", ((Fvector (*)())&get_sun_pos)),
-            // antglobes: Get the float represenation of the sun's color in rgb format
-            def("get_sun_color", ((Fcolor (*)())&get_sun_color)),
-            // antglobes: Get the sun's brightness
-            def("get_sun_intensity", ((float (*)())&get_sun_intensity)),
-            // antglobes: Check if the weather is clear
-            def("is_sun_visible", ((bool (*)())&is_sun_visible)),
-            // Antglobes: Export Screenshot Func + variable resolution & encoding
-            def("take_screenshot", ((void (*)(LPCSTR, Fvector2, IRender_interface::DxEncoding))&take_screenshot)),
-            // def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR))&add_cam_effector)),
+        // demonized: get world position under crosshair
+        def("get_target_pos", ((Fvector (*)())&g_get_target_pos)), def("get_target_pos", ((Fvector (*)(ETraceTarget))&g_get_target_pos)),
+        // antglobes: Get Sun Position in World Space
+        def("get_sun_pos", ((Fvector (*)())&get_sun_pos)),
+        // antglobes: Get the float represenation of the sun's color in rgb format
+        def("get_sun_color", ((Fcolor (*)())&get_sun_color)),
+        // antglobes: Get the sun's brightness
+        def("get_sun_intensity", ((float (*)())&get_sun_intensity)),
+        // antglobes: Check if the weather is clear
+        def("is_sun_visible", ((bool (*)())&is_sun_visible)),
+        // Antglobes: Export Screenshot Func + variable resolution & encoding
+        def("take_screenshot", ((void (*)(LPCSTR, Fvector2, IRender_interface::DxEncoding))&take_screenshot)),
+        // def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR))&add_cam_effector)),
 
-            // demonized: get result of crosshair ray query
-            def("get_target_result", ((script_rq_result (*)())&g_get_target_result)),
-            def("get_target_result", ((script_rq_result (*)(ETraceTarget))&g_get_target_result)),
+        // demonized: get result of crosshair ray query
+        def("get_target_result", ((script_rq_result (*)())&g_get_target_result)), def("get_target_result", ((script_rq_result (*)(ETraceTarget))&g_get_target_result)),
 
-            def("spawn_item", &spawn_section),
-            def("get_active_cam", &get_active_cam),
-            def("set_active_cam", &set_active_cam),
-            def("get_start_time", &get_start_time),
-            def("get_view_entity", &get_view_entity_script),
-            def("set_view_entity", &set_view_entity_script),
+        def("spawn_item", &spawn_section), def("get_active_cam", &get_active_cam), def("set_active_cam", &set_active_cam), def("get_start_time", &get_start_time), def("get_view_entity", &get_view_entity_script), def("set_view_entity", &set_view_entity_script),
 #endif
-            //Alundaio: END
-            // obsolete\deprecated
-            // demonized: add u16 override for better performance
-            def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)).args("id").doc("The online object with this id, or nil when there is none on the level (offline or no such id)."),
-            def("object_by_id", ((CScriptGameObject * (*)()) & get_object_by_id)),
-            def("object_by_id", ((CScriptGameObject * (*)(const ::luabind::object&)) & get_object_by_id)),
+        //Alundaio: END
+        // obsolete\deprecated
+        // demonized: add u16 override for better performance
+        def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)).args("id").doc("The online object with this id, or nil when there is none on the level (offline or no such id)."), def("object_by_id", ((CScriptGameObject * (*)()) & get_object_by_id)), def("object_by_id", ((CScriptGameObject * (*)(const ::luabind::object&)) & get_object_by_id)),
 #ifdef DEBUG
-            def("debug_object", get_object_by_name),
-            def("debug_actor", tpfGetActor),
-            def("check_object", check_object),
+        def("debug_object", get_object_by_name), def("debug_actor", tpfGetActor), def("check_object", check_object),
 #endif
 
-            def("get_weather", get_weather),
-            def("set_weather", set_weather),
-            def("set_weather_fx", set_weather_fx),
-            def("start_weather_fx_from_time", start_weather_fx_from_time),
-            def("is_wfx_playing", is_wfx_playing),
-            def("get_wfx_time", get_wfx_time),
-            def("stop_weather_fx", stop_weather_fx),
+        def("get_weather", get_weather), def("set_weather", set_weather), def("set_weather_fx", set_weather_fx), def("start_weather_fx_from_time", start_weather_fx_from_time), def("is_wfx_playing", is_wfx_playing), def("get_wfx_time", get_wfx_time), def("stop_weather_fx", stop_weather_fx),
 
-            def("get_weather_weight", get_weather_weight),
-            def("set_weather_weight", set_weather_weight),
-            def("set_weather_smooth", set_weather_smooth),
+        def("get_weather_weight", get_weather_weight), def("set_weather_weight", set_weather_weight), def("set_weather_smooth", set_weather_smooth),
 
-            def("environment", environment),
+        def("environment", environment),
 
-            def("set_time_factor", set_time_factor),
-            def("get_time_factor", get_time_factor),
+        def("set_time_factor", set_time_factor), def("get_time_factor", get_time_factor),
 
-            def("set_game_difficulty", set_game_difficulty),
-            def("get_game_difficulty", get_game_difficulty),
+        def("set_game_difficulty", set_game_difficulty), def("get_game_difficulty", get_game_difficulty),
 
-            def("get_time_days", get_time_days),
-            def("get_time_hours", get_time_hours),
-            def("get_time_minutes", get_time_minutes),
-            def("change_game_time", change_game_time),
+        def("get_time_days", get_time_days), def("get_time_hours", get_time_hours), def("get_time_minutes", get_time_minutes), def("change_game_time", change_game_time),
 
-            def("get_nearby_covers", get_nearby_covers),
-            def("vertex_link", vertex_link),
-            def("high_cover_in_direction", high_cover_in_direction),
-            def("low_cover_in_direction", low_cover_in_direction),
-            def("vertex_in_direction", vertex_in_direction),
-            def("rain_factor", rain_factor),
-            def("rain_wetness", rain_wetness),
-            def("set_rain_wetness", set_rain_wetness),
-            def("rain_hemi", rain_hemi),
-            def("patrol_path_exists", patrol_path_exists),
-            def("vertex_position", vertex_position),
-            def("name", get_name),
-            def("prefetch_sound", prefetch_sound),
+        def("get_nearby_covers", get_nearby_covers), def("vertex_link", vertex_link), def("high_cover_in_direction", high_cover_in_direction), def("low_cover_in_direction", low_cover_in_direction), def("vertex_in_direction", vertex_in_direction), def("rain_factor", rain_factor), def("rain_wetness", rain_wetness), def("set_rain_wetness", set_rain_wetness), def("rain_hemi", rain_hemi), def("patrol_path_exists", patrol_path_exists), def("vertex_position", vertex_position), def("name", get_name), def("prefetch_sound", prefetch_sound),
 
-            def("client_spawn_manager", get_client_spawn_manager),
+        def("client_spawn_manager", get_client_spawn_manager),
 
-            def("map_add_object_spot_ser", map_add_object_spot_ser),
-            def("map_add_object_spot", map_add_object_spot),
-            def("map_remove_object_spot", map_remove_object_spot),
-            def("map_has_object_spot", map_has_object_spot),
-            def("map_change_spot_hint", map_change_spot_hint),
-            def("map_manager", get_map_manager),
+        def("map_add_object_spot_ser", map_add_object_spot_ser), def("map_add_object_spot", map_add_object_spot), def("map_remove_object_spot", map_remove_object_spot), def("map_has_object_spot", map_has_object_spot), def("map_change_spot_hint", map_change_spot_hint), def("map_manager", get_map_manager),
 
-            // demonized: remove all map object spots by id
-            def("map_remove_all_object_spots", map_remove_all_object_spots),
-            def("map_get_object_spot_static", map_get_spot_static),
-            def("map_get_object_minimap_spot_static", map_get_minimap_spot_static),
-            def("map_get_object_spots_by_id", map_get_object_spots_by_id),
-            def("map_get_all_object_spots", map_get_all_object_spots),
-            def("map_get_spot_declaration", map_get_spot_declaration),
+        // demonized: remove all map object spots by id
+        def("map_remove_all_object_spots", map_remove_all_object_spots), def("map_get_object_spot_static", map_get_spot_static), def("map_get_object_minimap_spot_static", map_get_minimap_spot_static), def("map_get_object_spots_by_id", map_get_object_spots_by_id), def("map_get_all_object_spots", map_get_all_object_spots), def("map_get_spot_declaration", map_get_spot_declaration),
 
-            def("map_pan_to", &map_pan_to),
-            def("map_pan_to_level", &map_pan_to_level),
+        def("map_pan_to", &map_pan_to), def("map_pan_to_level", &map_pan_to_level),
 
-            def("add_dialog_to_render", add_dialog_to_render),
-            def("remove_dialog_to_render", remove_dialog_to_render),
-            def("hide_indicators", hide_indicators),
-            def("hide_indicators_safe", hide_indicators_safe),
+        def("add_dialog_to_render", add_dialog_to_render), def("remove_dialog_to_render", remove_dialog_to_render), def("hide_indicators", hide_indicators), def("hide_indicators_safe", hide_indicators_safe),
 
-            def("show_indicators", show_indicators),
-            def("show_weapon", show_weapon),
-            def("add_call", ((void (*)(const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&add_call)),
-            def("add_call", ((void (*)(const ::luabind::object&, const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&add_call)),
-            def("add_call", ((void (*)(const ::luabind::object&, LPCSTR, LPCSTR))&add_call)),
-            def("remove_call", ((void (*)(const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&remove_call)),
-            def("remove_call", ((void (*)(const ::luabind::object&, const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&remove_call)),
-            def("remove_call", ((void (*)(const ::luabind::object&, LPCSTR, LPCSTR))&remove_call)),
-            def("remove_calls_for_object", remove_calls_for_object),
-            def("present", is_level_present),
-            def("disable_input", disable_input),
-            def("enable_input", enable_input),
-            def("is_input_captured", is_input_captured),
-            def("spawn_phantom", spawn_phantom),
+        def("show_indicators", show_indicators), def("show_weapon", show_weapon), def("add_call", ((void (*)(const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&add_call)), def("add_call", ((void (*)(const ::luabind::object&, const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&add_call)), def("add_call", ((void (*)(const ::luabind::object&, LPCSTR, LPCSTR))&add_call)), def("remove_call", ((void (*)(const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&remove_call)), def("remove_call", ((void (*)(const ::luabind::object&, const ::luabind::functor<bool>&, const ::luabind::functor<void>&))&remove_call)), def("remove_call", ((void (*)(const ::luabind::object&, LPCSTR, LPCSTR))&remove_call)), def("remove_calls_for_object", remove_calls_for_object), def("present", is_level_present), def("disable_input", disable_input), def("enable_input", enable_input), def("is_input_captured", is_input_captured), def("spawn_phantom", spawn_phantom),
 
-            def("scheduler_flush", scheduler_flush),
+        def("scheduler_flush", scheduler_flush),
 
-            def("get_bounding_volume", get_bounding_volume),
+        def("get_bounding_volume", get_bounding_volume),
 
-            def("iterate_sounds", &iterate_sounds1),
-            def("iterate_sounds", &iterate_sounds2),
-            def("physics_world", &physics_world_scripted),
-            def("get_snd_volume", &get_snd_volume),
-            def("get_rain_volume", &get_rain_volume),
-            def("set_snd_volume", &set_snd_volume),
-            def("get_music_volume", &get_music_volume),
-            def("set_music_volume", &set_music_volume),
-            def("get_output_loudness", &get_output_loudness, pure_out_value<1>() + pure_out_value<2>() + pure_out_value<3>()),
+        def("iterate_sounds", &iterate_sounds1), def("iterate_sounds", &iterate_sounds2), def("physics_world", &physics_world_scripted), def("get_snd_volume", &get_snd_volume), def("get_rain_volume", &get_rain_volume), def("set_snd_volume", &set_snd_volume), def("get_music_volume", &get_music_volume), def("set_music_volume", &set_music_volume), def("get_output_loudness", &get_output_loudness, pure_out_value<1>() + pure_out_value<2>() + pure_out_value<3>()),
 
-            // demonized: Set custom camera position and direction with movement smoothing (for cutscenes, etc)
-            def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&, unsigned int, bool, bool))&set_cam_position_direction)),
-            def("remove_hud_motion_cam_effectors", &remove_hud_motion_cam_effectors),
-            def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&, unsigned int, bool))&set_cam_position_direction)),
-            def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&, unsigned int))&set_cam_position_direction)),
-            def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&))&set_cam_position_direction)),
-            def("remove_cam_custom_position_direction", &remove_cam_position_direction),
+        // demonized: Set custom camera position and direction with movement smoothing (for cutscenes, etc)
+        def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&, unsigned int, bool, bool))&set_cam_position_direction)), def("remove_hud_motion_cam_effectors", &remove_hud_motion_cam_effectors), def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&, unsigned int, bool))&set_cam_position_direction)), def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&, unsigned int))&set_cam_position_direction)), def("set_cam_custom_position_direction", ((void (*)(Fvector&, Fvector&))&set_cam_position_direction)), def("remove_cam_custom_position_direction", &remove_cam_position_direction),
 
-            def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR))&add_cam_effector)),
-            def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float))&add_cam_effector)),
-            def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float, bool))&add_cam_effector)),
-            def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float, bool, float))&add_cam_effector)),
-            // ver; allow changing the speed of cam effectors
-            def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float, bool, float, float))&add_cam_effector)),
-            def("remove_cam_effector", &remove_cam_effector),
-            def("set_cam_effector_factor", &set_cam_effector_factor),
-            def("get_cam_effector_factor", &get_cam_effector_factor),
-            def("get_cam_effector_length", &get_cam_effector_length),
-            def("check_cam_effector", &check_cam_effector),
+        def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR))&add_cam_effector)), def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float))&add_cam_effector)), def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float, bool))&add_cam_effector)), def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float, bool, float))&add_cam_effector)),
+        // ver; allow changing the speed of cam effectors
+        def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR, float, bool, float, float))&add_cam_effector)), def("remove_cam_effector", &remove_cam_effector), def("set_cam_effector_factor", &set_cam_effector_factor), def("get_cam_effector_factor", &get_cam_effector_factor), def("get_cam_effector_length", &get_cam_effector_length), def("check_cam_effector", &check_cam_effector),
 
-            def("add_pp_effector", &add_pp_effector),
-            def("remove_pp_effector", &remove_pp_effector),
-            def("set_pp_effector_factor", &set_pp_effector_factor),
-            def("set_pp_effector_factor", &set_pp_effector_factor2),
-            def("get_pp_effector_factor", &get_pp_effector_factor),
-            def("get_pp_effector_length", &get_pp_effector_length),
-            def("check_pp_effector", &check_pp_effector),
-            def("is_demo_record", &is_demo_record),
+        def("add_pp_effector", &add_pp_effector), def("remove_pp_effector", &remove_pp_effector), def("set_pp_effector_factor", &set_pp_effector_factor), def("set_pp_effector_factor", &set_pp_effector_factor2), def("get_pp_effector_factor", &get_pp_effector_factor), def("get_pp_effector_length", &get_pp_effector_length), def("check_pp_effector", &check_pp_effector), def("is_demo_record", &is_demo_record),
 
-            def("add_complex_effector", &add_complex_effector),
-            def("remove_complex_effector", &remove_complex_effector),
+        def("add_complex_effector", &add_complex_effector), def("remove_complex_effector", &remove_complex_effector),
 
-            def("vertex_id", &vertex_id),
-            def("get_nearby_vertices", &get_nearby_vertices),
+        def("vertex_id", &vertex_id), def("get_nearby_vertices", &get_nearby_vertices),
 
-            def("game_id", &GameID),
-            def("ray_pick", &ray_pick),
+        def("game_id", &GameID), def("ray_pick", &ray_pick),
 
-            def("press_action", &LevelPressAction),
-            def("release_action", &LevelReleaseAction),
-            def("hold_action", &LevelHoldAction),
+        def("press_action", &LevelPressAction), def("release_action", &LevelReleaseAction), def("hold_action", &LevelHoldAction),
 
-            def("actor_moving_state", &ActorMovingState),
-            def("actor_freelook_state", &ActorFreelookState),
-            def("actor_freelook_yaw_split", &ActorFreelookYawSplit),
-            def("get_env_rads", &get_env_rads),
-            def("get_texture_size", &get_texture_size),
-            def("iterate_nearest", &iterate_nearest),
-            def("nearest_object", &nearest_object, pure_out_value<3>()),
-            def("nearest_object", &nearest_object_of_class, pure_out_value<4>()),
-            def("pick_material", &PickMaterial),
-            def("add_bullet", ((void (*)(Fvector, Fvector, float, float, float, u16, ALife::EHitType, float, LPCSTR, float))&AddBullet)),
-            def("add_bullet", ((void (*)(::luabind::object))&AddBullet)),
+        def("actor_moving_state", &ActorMovingState), def("actor_freelook_state", &ActorFreelookState), def("actor_freelook_yaw_split", &ActorFreelookYawSplit), def("get_env_rads", &get_env_rads), def("get_texture_size", &get_texture_size), def("iterate_nearest", &iterate_nearest), def("nearest_object", &nearest_object, pure_out_value<3>()), def("nearest_object", &nearest_object_of_class, pure_out_value<4>()), def("pick_material", &PickMaterial), def("add_bullet", ((void (*)(Fvector, Fvector, float, float, float, u16, ALife::EHitType, float, LPCSTR, float))&AddBullet)), def("add_bullet", ((void (*)(::luabind::object))&AddBullet)),
 
-            // Lucy: Script Attachments
-            def("add_attachment", &AddAttachment),
-            def("get_attachment", &GetAttachment),
-            def("remove_attachment", (void (*)(LPCSTR))&RemoveAttachment),
-            def("remove_attachment", (void (*)(script_attachment*))&RemoveAttachment),
-            def("iterate_attachments", &IterateAttachments),
+        // Lucy: Script Attachments
+        def("add_attachment", &AddAttachment), def("get_attachment", &GetAttachment), def("remove_attachment", (void (*)(LPCSTR))&RemoveAttachment), def("remove_attachment", (void (*)(script_attachment*))&RemoveAttachment), def("iterate_attachments", &IterateAttachments),
 
-            def("patrol_path_add", &patrol_path_add),
-            def("patrol_path_remove", &patrol_path_remove)],
+        def("patrol_path_add", &patrol_path_add), def("patrol_path_remove", &patrol_path_remove)],
 
         module(L, "actor_stats")
             [def("add_points", &add_actor_points),
@@ -3699,7 +3588,9 @@ void CLevel::script_register(lua_State* L)
          def("community_relation", &g_get_community_relation),
          def("set_community_relation", &g_set_community_relation),
          def("get_general_goodwill_between", &g_get_general_goodwill_between)];
-    module(L, "game")
+    module(L, "game").doc(
+        "Game-wide functions: game time (get_game_time, time; the CTime class), string table texts (translate_string),\n"
+        "tutorials, HUD animations and motions, hand poses, world/UI coordinate conversion, resource prefetching.")
         [class_<xrTime>("CTime")
              .enum_("date_format")
                  [value("DateToDay", int(InventoryUtilities::edpDateToDay)),
@@ -3743,7 +3634,9 @@ void CLevel::script_register(lua_State* L)
          def("stop_tutorial", &stop_tutorial),
          def("has_active_tutorial", &has_active_tutotial),
          def("active_tutorial_name", &tutorial_name),
-         def("translate_string", &translate_string).args("string_id").doc("The string table's text for an id, in the current language; the id itself when there is none."),
+         def("translate_string", &translate_string).args("string_id").doc("The string table's text for an id in the current language. Without an entry there, the English text\n"
+                                                                          "when use_english_text_for_missing_translations was on (default) as the table was loaded (English\n"
+                                                                          "files are loaded first, then the current language's over them); the id itself when no entry exists."),
          def("reload_language", &reload_language),
          def("get_resolutions", &vid_modes_string),
          def("set_hand_pose", set_hand_pose),

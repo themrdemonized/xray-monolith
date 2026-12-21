@@ -140,7 +140,70 @@ namespace luabind {
             }
         }
 		else { lua_pushvalue(m_state, LUA_GLOBALSINDEX); }
+
+#ifdef LUABIND_SIGNATURES
+        if (m_name && m_doc)
+            detail::set_namespace_doc(m_state, -1, m_doc);
+#endif
 	}
+
+#ifdef LUABIND_SIGNATURES
+    namespace
+    {
+        // its address keys the table of namespace docs in the registry: { [namespace table] = doc }
+        char namespace_docs_key;
+
+        // pushes the table of namespace docs (nil if there is none and create is false)
+        void push_namespace_docs(lua_State* L, bool create)
+        {
+            lua_pushlightuserdata(L, &namespace_docs_key);
+            lua_rawget(L, LUA_REGISTRYINDEX);
+            if (lua_istable(L, -1) || !create)
+                return;
+            lua_pop(L, 1);
+            lua_newtable(L);
+            lua_newtable(L); // weak keys: a doc doesn't keep its namespace table alive
+            lua_pushstring(L, "__mode");
+            lua_pushstring(L, "k");
+            lua_rawset(L, -3);
+            lua_setmetatable(L, -2);
+            lua_pushlightuserdata(L, &namespace_docs_key);
+            lua_pushvalue(L, -2);
+            lua_rawset(L, LUA_REGISTRYINDEX);
+        }
+
+        int absolute_index(lua_State* L, int index)
+        {
+            return (index < 0 && index > LUA_REGISTRYINDEX) ? lua_gettop(L) + index + 1 : index;
+        }
+    }
+
+    void detail::set_namespace_doc(lua_State* L, int index, const char* doc)
+    {
+        index = absolute_index(L, index);
+        push_namespace_docs(L, true);
+        lua_pushvalue(L, index);
+        lua_pushlightuserdata(L, const_cast<char*>(doc));
+        lua_rawset(L, -3);
+        lua_pop(L, 1);
+    }
+
+    const char* get_namespace_doc(lua_State* L, int index)
+    {
+        index = absolute_index(L, index);
+        push_namespace_docs(L, false);
+        const char* doc = nullptr;
+        if (lua_istable(L, -1))
+        {
+            lua_pushvalue(L, index);
+            lua_rawget(L, -2);
+            doc = static_cast<const char*>(lua_touserdata(L, -1));
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+        return doc;
+    }
+#endif
 
     struct namespace_::registration_ : detail::registration
     {
@@ -168,8 +231,18 @@ namespace luabind {
                 lua_settable(L, -4);
             }
 
+#ifdef LUABIND_SIGNATURES
+            if (m_doc)
+                detail::set_namespace_doc(L, -1, m_doc);
+#endif
+
             m_scope.register_(L);
         }
+
+#ifdef LUABIND_SIGNATURES
+        void set_doc(const char* text) override { m_doc = text; }
+        const char* m_doc = nullptr;
+#endif
 
         char const* m_name;
         scope m_scope;
@@ -189,6 +262,14 @@ namespace luabind {
     namespace_&& namespace_::operator[](scope&& s) &&
     {
         m_registration->m_scope = std::move(m_registration->m_scope).operator,(std::move(s));
+        return std::move(*this);
+    }
+
+    namespace_&& namespace_::doc([[maybe_unused]] const char* text) &&
+    {
+#ifdef LUABIND_SIGNATURES
+        m_registration->set_doc(text);
+#endif
         return std::move(*this);
     }
 

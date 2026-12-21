@@ -69,9 +69,9 @@ namespace luabind { namespace operators {
         template<typename T, typename... Policies>
         struct apply
         {
-            // what execute() pushes (the result lua_help prints)
-            using result = decltype(std::declval<typename detail::unwrap_parameter_type<T, Self>::type>()(
-                std::declval<typename detail::unwrap_parameter_type<T, Args>::type>()...));
+            // what execute() pushes (the result lua_help prints); its parameters are lvalues there
+            using result = decltype(std::declval<typename detail::unwrap_parameter_type<T, Self>::type&>()(
+                std::declval<typename detail::unwrap_parameter_type<T, Args>::type&>()...));
 
             static void execute(lua_State* L,
                                 typename detail::unwrap_parameter_type<T, Self>::type self,
@@ -177,7 +177,7 @@ namespace luabind {
             template<typename T0, typename T1, typename... Policies> \
             struct apply \
             { \
-                using result = decltype(std::declval<T0>() op std::declval<T1>()); \
+                using result = decltype(std::declval<T0&>() op std::declval<T1&>()); \
                 static void execute(lua_State* L, T0 _0, T1 _1) \
                 { \
                     detail::operator_result(L, _0 op _1, detail::policy_cons<Policies...>()); \
@@ -276,7 +276,7 @@ namespace luabind {
             template<typename T, typename... Policies> \
             struct apply \
             { \
-                using result = decltype(op(std::declval<T>())); \
+                using result = decltype(op(std::declval<T&>())); \
                 static void execute(lua_State* L, T x) \
                 { \
                     detail::operator_result(L, op(x), detail::policy_cons<Policies...>()); \

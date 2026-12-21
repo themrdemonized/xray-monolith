@@ -777,8 +777,8 @@ namespace luabind
 			// an enum value with its doc string (value(...).doc())
 			void add_static_constant(const char* name, int val, const char* doc);
 
-			// documentation of the member registered last (the class itself before any):
-			// class_::doc() and class_::args()
+			// documentation of the member registered last (the class itself before any, nothing
+			// after an enum or inner scope block): class_::doc() and class_::args()
 			void set_doc(const char* doc);
 			void set_args(const char* names);
 #endif
@@ -1051,12 +1051,13 @@ namespace luabind
             return std::move(*this);
 		}
 
-		// an operator's C++ function pushes its result itself: its signature prints the result's type
+		// an operator's C++ function pushes its result itself: its signature prints the result's
+		// type, and both operands (Self void: printed like a free function's parameters)
 		template<typename Derived, typename... Policies>
 		class_&& def(detail::operator_<Derived>, const detail::policy_cons<Policies...> policies) &&
 		{
 			using op = typename Derived::template apply<T, Policies...>;
-			return std::move(*this).template def_overload<typename op::result>(
+			return std::move(*this).template def_overload<typename op::result, void>(
 				Derived::name()
 			  , &op::execute
 			  , raw<1>() + policies
@@ -1067,7 +1068,7 @@ namespace luabind
 		class_&& def(detail::operator_<Derived>) &&
 		{
 			using op = typename Derived::template apply<T>;
-			return std::move(*this).template def_overload<typename op::result>(
+			return std::move(*this).template def_overload<typename op::result, void>(
 				Derived::name()
 			  , &op::execute
 			  , raw<1>()
@@ -1075,12 +1076,14 @@ namespace luabind
 		}
 
 		// Documentation for lua_help, of the member registered last: a method or constructor
-		// overload, a property or an enum value, or the class itself when nothing is registered
-		// yet. doc: a description, "\n" between lines. args: the names of the parameters Lua
-		// passes, comma-separated, self excluded ("bone_id, hud"); for functions and
-		// constructors. Both must outlive the Lua state (string literals). Stored at registration
-		// and only with LUABIND_SIGNATURES (without, they are accepted and ignored); calls don't
-		// look at them.
+		// overload or a property, or the class itself when nothing is registered yet. After an
+		// enum_()[...] or scope[...] block they apply to nothing and are dropped: an enum value
+		// takes value(...).doc(), and a member of an inner scope its own .doc() inside the block.
+		// doc: a description, "\n" between lines. args: the names of the parameters Lua passes,
+		// comma-separated, self excluded ("bone_id, hud"); for functions and constructors (ignored
+		// on a property). Both must outlive the Lua state (string literals). Stored at
+		// registration and only with LUABIND_SIGNATURES (without, they are accepted and ignored);
+		// calls don't look at them.
 		class_&& doc([[maybe_unused]] const char* text) &&
 		{
 #ifdef LUABIND_SIGNATURES
@@ -1191,11 +1194,12 @@ namespace luabind
 		class_&& virtual_def(char const* name, F const& fn, const detail::policy_cons<Policies...> policies, const detail::policy_cons<>, std::true_type /*is policy_cons*/) &&
 		{
 			// normal def() call
-			return std::move(*this).template def_overload<detail::use_cpp_result>(name, fn, policies);
+			return std::move(*this).template def_overload<detail::use_cpp_result, T>(name, fn, policies);
 		}
 
 		// Result: what the signature prints as the result (detail::use_cpp_result: F's return type after the policies)
-		template<typename Result, typename F, typename... Policies>
+		// SigSelf: the class the signature takes self from (T; void for an operator, see def(operator_))
+		template<typename Result, typename SigSelf, typename F, typename... Policies>
 		class_&& def_overload(char const* name, F const& fn, const detail::policy_cons<Policies...> policies) &&
 		{
 			detail::overload_rep o(fn, policies);
@@ -1204,7 +1208,7 @@ namespace luabind
 			o.set_fun(detail::mem_fn_callback<F, T, Policies...>(fn));
 
 #ifdef LUABIND_SIGNATURES
-			o.set_sig_fun(&detail::get_function_signature<F, T, Result, Policies...>::apply);
+			o.set_sig_fun(&detail::get_function_signature<F, SigSelf, Result, Policies...>::apply);
 #endif
 			this->add_method(name, std::move(o));
             return std::move(*this);
