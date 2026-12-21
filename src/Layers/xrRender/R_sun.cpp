@@ -368,7 +368,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
     }
 #endif
 	// Accumulate
-	PROF_EVENT("Render Cascade: Accumulate", PROF_CAT(Rendering));
+	PROF_EVENT_AUX("Render Cascade: Accumulate", PROF_CAT(Rendering));
 	Target->phase_accumulator();
 
 #if defined(USE_DX10) || defined(USE_DX11)

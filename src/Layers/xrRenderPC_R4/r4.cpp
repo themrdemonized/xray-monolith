@@ -991,7 +991,7 @@ CRender::~CRender()
 
 #include "../../xrEngine/GameFont.h"
 
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 // Render counters at the last profiler tag, copied again after the stats screen zeroes them
 CRender::_stats g_prof_stats_tagged = {};
 #endif
@@ -1039,7 +1039,7 @@ void CRender::Statistics(CGameFont* _F)
 #ifdef DEBUG
 	HOM.stats	();
 #endif
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 	g_prof_stats_tagged = stats;
 #endif
 }

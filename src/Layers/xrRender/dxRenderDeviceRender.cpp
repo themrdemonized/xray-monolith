@@ -5,6 +5,7 @@
 #include "../../xrEngine/shader_bus.h"
 #if defined(USE_DX11)
 #include "../xrRenderDX10/dx10GpuTimeline.h"
+#include "../xrRenderDX10/dx10GpuProfiler.h"
 #endif
 
 // the $user$ name of a bus lane's texture or target, or of its float or uint buffer view
@@ -525,8 +526,8 @@ void dxRenderDeviceRender::End()
 	if (HW.Caps.SceneMode) overdrawEnd();
 
 	// Draw calls and polys this frame
-	PROF_TAG("draws", RCache.stat.calls);
-	PROF_TAG("polys", RCache.stat.polys);
+	PROF_PLOT("draws", RCache.stat.calls);
+	PROF_PLOT("polys", RCache.stat.polys);
 	RCache.OnFrameEnd();
 	Memory.dbg_check();
 
@@ -549,6 +550,8 @@ void dxRenderDeviceRender::End()
 
 	if (ps_r__gpu_timeline)
 		gpu_timeline::frame_end();
+
+	dx10GpuProfiler::Collect();
 # endif
 
 	CRenderDevice::FrameRecord* const record = Device.frame_record_on ? &Device.frame_record : nullptr;

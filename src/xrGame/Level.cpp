@@ -1041,7 +1041,7 @@ void CLevel::SkipMusicTrack()
 
 BOOL mt_ph_commander = FALSE;
 BOOL mt_TaskManager = FALSE;
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 extern std::atomic<u32> g_prof_stalker_updates;
 extern std::atomic<u32> g_prof_binder_updates;
 #endif
@@ -1123,9 +1123,9 @@ void CLevel::OnFrame()
 
 	// Inherited update
 	inherited::OnFrame();
-#if XRCORE_PROFILER == PROFILER_OPTICK
-	PROF_TAG("stalker UpdateCL", g_prof_stalker_updates.exchange(0));
-	PROF_TAG("binder updates", g_prof_binder_updates.exchange(0));
+#if XR_PROFILER_ENABLED
+	PROF_PLOT("stalker UpdateCL", g_prof_stalker_updates.exchange(0));
+	PROF_PLOT("binder updates", g_prof_binder_updates.exchange(0));
 #endif
 	// Draw client/server stats
 	if (!g_dedicated_server && psDeviceFlags.test(rsStatistic))
@@ -1279,7 +1279,7 @@ extern BOOL psLua_ParallelGC_debug;
 
 void CLevel::script_gc()
 {
-	PROF_TAG("lua KB", lua_gc(ai().script_engine().lua(), LUA_GCCOUNT, 0));
+	PROF_PLOT("lua KB", lua_gc(ai().script_engine().lua(), LUA_GCCOUNT, 0));
 	if (mt_ph_commander)
 	{
 		PROF_EVENT("m_ph_commander", PROF_CAT(Script));

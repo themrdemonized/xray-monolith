@@ -1362,8 +1362,8 @@ if errorlevel 1 exit /b 1</Command>
     <ProjectReference Include="..\3rd party\OpenAL-new\OpenAL-new.vcxproj">
       <Project>{10d13331-3282-43f9-bea0-150d80388b52}</Project>
     </ProjectReference>
-    <ProjectReference Include="..\3rd party\optick\optick.vcxproj">
-      <Project>{4ddc8f7a-3b57-4250-9404-d2ee1991be78}</Project>
+    <ProjectReference Include="..\3rd party\tracy-proj\tracy.vcxproj">
+      <Project>{8f4eb115-11a1-4c9e-bc87-6c487e3757c5}</Project>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Verified|x64'">

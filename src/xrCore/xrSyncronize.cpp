@@ -64,7 +64,7 @@ void xrCriticalSection::Enter()
 # endif // DEBUG
     profiler temp(m_id);
 #endif // PROFILE_CRITICAL_SECTIONS
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 	// Zones only the contended path
 	if (TryEnterCriticalSection((CRITICAL_SECTION*)pmutex))
 		return;
@@ -104,7 +104,7 @@ xrSRWLock::xrSRWLock()
 
 void xrSRWLock::AcquireExclusive()
 {
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 	// Zones only the contended path
 	if (TryAcquireSRWLockExclusive(&smutex))
 		return;
@@ -120,7 +120,7 @@ void xrSRWLock::ReleaseExclusive()
 
 void xrSRWLock::AcquireShared()
 {
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 	if (TryAcquireSRWLockShared(&smutex))
 		return;
 	PROF_EVENT("xrSRWLock::AcquireShared", PROF_CAT(Wait));

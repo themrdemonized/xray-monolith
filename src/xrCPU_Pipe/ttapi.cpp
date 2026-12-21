@@ -34,7 +34,7 @@ DWORD WINAPI ttapiThreadProc(LPVOID lpParameter)
 	LPTTAPI_WORKER_PARAMS pParams = (LPTTAPI_WORKER_PARAMS)lpParameter;
 	DWORD i, dwFastIter = ttapi_dwFastIter, dwSlowIter = ttapi_dwSlowIter;
 
-#if defined(XRCORE_PROFILER) && defined(PROFILER_OPTICK) && XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 	char szThreadName[32];
 	sprintf_s(szThreadName, "Helper Thread #%u", u32(pParams - ttapi_worker_params));
 	PROF_THREAD(szThreadName);
@@ -223,7 +223,7 @@ VOID ttapi_RunAllWorkers()
 
 		// Waiting task queue to become empty
 		//Start = __rdtsc();
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 		// One zone around the spin, only when a worker is still running
 		if (ttapi_queue_size.size)
 		{

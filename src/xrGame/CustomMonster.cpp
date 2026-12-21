@@ -700,7 +700,7 @@ void CCustomMonster::eye_pp_s2()
 	this_thread_id = GetCurrentThreadId();
 	Device.secondary_tasks.run([=]()
 	{
-		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread"); }
 		feel_vision_update(eye_matrix.c,float(dwDT)/1000.f,memory().visual().transparency_threshold());
 
 	});
@@ -713,19 +713,21 @@ void CCustomMonster::Exec_Visibility()
 	//if (0==Sector())				return;
 	if (!g_Alive()) return;
 
-	PROF_EVENT("stalker/schedule_update/vision/Exec_Visibility", PROF_CAT(AI))
-
-	Device.Statistic->AI_Vis.Begin();
-	switch (eye_pp_stage % 2)
 	{
-	case 0:
-		eye_pp_s1();
-		break;
-	case 1: eye_pp_s2();
-		break;
+		PROF_EVENT("stalker/schedule_update/vision/Exec_Visibility", PROF_CAT(AI));
+
+		Device.Statistic->AI_Vis.Begin();
+		switch (eye_pp_stage % 2)
+		{
+		case 0:
+			eye_pp_s1();
+			break;
+		case 1: eye_pp_s2();
+			break;
+		}
+		++eye_pp_stage;
+		Device.Statistic->AI_Vis.End();
 	}
-	++eye_pp_stage;
-	Device.Statistic->AI_Vis.End();
 }
 
 void CCustomMonster::UpdateCamera()

@@ -208,7 +208,8 @@ namespace xr_imgui
                 if (ImGui::MenuItem("Stats", nullptr, psDeviceFlags.test(rsStatistic)))
                     psDeviceFlags.set(rsStatistic, !psDeviceFlags.test(rsStatistic));
 
-                if (ImGui::MenuItem("Performance"))
+                // Only the D3D11 and Vulkan renderers register the command
+                if (Console->Commands.count("gpu_timeline") && ImGui::MenuItem("Performance"))
                     Console->Execute("gpu_timeline");
 
                 g_pGamePersistent->ImGui_OnRender("MenuFile");

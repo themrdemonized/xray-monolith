@@ -85,7 +85,7 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 		}
 	}
 
-	PROF_TAG("sound emitters", s_emitters.size());
+	PROF_PLOT("sound emitters", s_emitters.size());
 
 	// Get currently rendering emitters
 	//Msg	("! update: targets");

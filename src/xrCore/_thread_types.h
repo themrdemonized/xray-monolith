@@ -15,8 +15,8 @@ using xr_atomic_s32 = std::atomic_int;
 using xr_atomic_bool = std::atomic_bool;
 
 // Tasks Redefinition
-#if defined(XRCORE_PROFILER) && defined(PROFILER_OPTICK) && XRCORE_PROFILER == PROFILER_OPTICK
 #include "profiler.h"
+#if XR_PROFILER_ENABLED
 #define XR_PROFILER_WORKERS
 
 // Registers each pool worker with the profiler before it runs an engine task

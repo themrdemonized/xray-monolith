@@ -21,7 +21,7 @@ void fix_texture_name(LPSTR fn);
 #define		PRIORITY_NORMAL	8
 #define		PRIORITY_LOW	4
 
-#if XRCORE_PROFILER == PROFILER_OPTICK
+#if XR_PROFILER_ENABLED
 // Waits out a running async load inside a zone, so the zone fires only when the thread blocks
 #define		PROF_WAIT_LOADING()	\
 	if (flags.bLoading) \
@@ -207,7 +207,7 @@ void CTexture::apply_load(u32 dwStage)
             this_thread_id = GetCurrentThreadId();
             textures_load_tasks.run([self]()
             {
-                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread"); }
                 self->Load();
             });
         }

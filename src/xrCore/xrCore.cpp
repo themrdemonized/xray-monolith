@@ -44,10 +44,8 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 	xr_strcpy(ApplicationName, _ApplicationName);
 	if (0 == init_counter)
 	{
-#if XRCORE_PROFILER == PROFILER_OPTICK
-		// Keeps the worker wrappers from registering the main thread as a worker when it runs pool tasks before the first frame
-		::xrProfiler::MainThread();
-#endif
+		// Names the main thread first, so the worker wrappers do not take it for a pool worker when it runs pool tasks before the first frame
+		PROF_THREAD("Main Thread");
 #ifdef XRCORE_STATIC
 		_clear87();
 		_control87(_PC_53, MCW_PC);

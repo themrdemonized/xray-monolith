@@ -7,6 +7,8 @@ void bus_readback_capture(u32 source, ID3D11Resource* res);
 
 #include "NGXWrapper.h"
 
+#include "../xrRenderDX10/dx10GpuProfiler.h" // R4_GPU_SUBZONE
+
 #define STENCIL_CULL 0
 
 void CRenderTarget::DoAsyncScreenshot()
@@ -590,6 +592,7 @@ void CRenderTarget::phase_combine()
         //if (!Device.m_SecondViewport.IsSVPFrame()) // Temp fix for blur buffer and SVP
         {
             PIX_EVENT(phase_blur);
+            R4_GPU_SUBZONE("pp/blur");
             phase_blur();
         }
 
@@ -604,17 +607,20 @@ void CRenderTarget::phase_combine()
         else*/
         {
             PIX_EVENT(phase_pp_bloom);
+            R4_GPU_SUBZONE("pp/bloom");
             phase_pp_bloom();
         }
 
         if (ps_r2_ls_flags.test(R2FLAG_DOF))
         {
             PIX_EVENT(phase_dof);
+            R4_GPU_SUBZONE("pp/dof");
             phase_dof();
         }
 
         {
             PIX_EVENT(phase_lut);
+            R4_GPU_SUBZONE("pp/lut");
             phase_lut();
         }
 
@@ -622,11 +628,13 @@ void CRenderTarget::phase_combine()
         {
             {
                 PIX_EVENT(phase_gasmask_dudv);
+                R4_GPU_SUBZONE("pp/gasmask dudv");
                 phase_gasmask_dudv();
             }
             if (ps_r2_drops_control.x > 0)
             {
                 PIX_EVENT(phase_gasmask_drops);
+                R4_GPU_SUBZONE("pp/gasmask drops");
                 phase_gasmask_drops();
             }
         }
@@ -634,6 +642,7 @@ void CRenderTarget::phase_combine()
         if(ps_r2_nightvision > 0)
         {
             PIX_EVENT(phase_nightvision);
+            R4_GPU_SUBZONE("pp/nightvision");
             phase_nightvision();
         }
 
@@ -641,6 +650,7 @@ void CRenderTarget::phase_combine()
         if (ps_r2_heatvision > 0)
         {
             PIX_EVENT(phase_heatvision);
+            R4_GPU_SUBZONE("pp/heatvision");
             phase_heatvision();
         }
         //--DSR-- HeatVision_end
@@ -648,6 +658,7 @@ void CRenderTarget::phase_combine()
         if (scope_fake_enabled)
         {
             PIX_EVENT(phase_fakescope);
+            R4_GPU_SUBZONE("pp/fakescope");
             phase_fakescope(); //crookr
         }
 
@@ -683,7 +694,11 @@ void CRenderTarget::phase_combine()
             // Update rt_tempzb
             ID3D11Resource *zbuffer_res;
             HW.pBaseZB->GetResource(&zbuffer_res);
-            HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+            {
+                // Depth copy the upscaler reads
+                R4_GPU_SUBZONE("upscale/depth copy");
+                HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+            }
 
             //phase_ssfx_upscale_prepare();
 
@@ -705,20 +720,29 @@ void CRenderTarget::phase_combine()
         {
             // Full res HUD stencil & Depth without jitter ( Useful for multiple effects )
             PIX_EVENT(SSFX_FULLRES_STENCIL);
+            R4_GPU_SUBZONE("3dss/hudfull");
             FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            HW.pContext->ClearRenderTargetView(rt_ssfx_taa_data->pRT, ColorRGBA); // Repurpose the 16b TAA data buffer
+            {
+                R4_GPU_SUBZONE("3dss/hudfull clear");
+                HW.pContext->ClearRenderTargetView(rt_ssfx_taa_data->pRT, ColorRGBA); // Repurpose the 16b TAA data buffer
 
-            HW.pContext->ClearDepthStencilView(rt_tempzb->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0);
-            u_setrt(rt_ssfx_taa_data, NULL, NULL, NULL, rt_tempzb->pZRT);
-            RImplementation.GMBase.r_dsgraph_render_hudfull();
+                HW.pContext->ClearDepthStencilView(rt_tempzb->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0);
+            }
+            {
+                // The target bind is part of this zone
+                R4_GPU_SUBZONE("3dss/hudfull draw");
+                u_setrt(rt_ssfx_taa_data, NULL, NULL, NULL, rt_tempzb->pZRT);
+                RImplementation.GMBase.r_dsgraph_render_hudfull();
 
-            if (scope_3D_fake_enabled)
-                RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // 3DSS Scope
+                if (scope_3D_fake_enabled)
+                    RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // 3DSS Scope
+            }
         }
 
         // Upscale position buffer & heat buffer ( Compatibility for 3DSS, NV and HV )
         {
             PIX_EVENT(SSFX_POS_UPSCALE);
+            R4_GPU_SUBZONE("3dss/upscale_pos");
             phase_ssfx_upscale_pos();
         }
 
@@ -757,6 +781,7 @@ void CRenderTarget::phase_combine()
         // Render stuff after upscaling
         if (!RImplementation.GMBase.RGraph.afterUpscaling.empty())
         {
+            R4_GPU_SUBZONE("3dss/afterupscaling");
             u_setrt(rt_sceneAA, 0, 0, rt_tempzb->pZRT);
             RImplementation.GMBase.r_dsgraph_render_afterupscaling();
         }
@@ -767,13 +792,17 @@ void CRenderTarget::phase_combine()
             Device.dwHeight = Device.Real_Height;
             set_viewport_size(HW.pContext, Device.Real_Width, Device.Real_Height);
 
-            phase_blur();
+            {
+                R4_GPU_SUBZONE("pp/blur");
+                phase_blur();
+            }
 
             if (RImplementation.o.ssfx_bloom)
             {
                 if (!Device.m_SecondViewport.IsSVPFrame())
                 {
                     PIX_EVENT(SSFX_BLOOM);
+                    R4_GPU_SUBZONE("pp/ssfx bloom");
                     phase_ssfx_bloom();
                 }
                 else
@@ -785,32 +814,54 @@ void CRenderTarget::phase_combine()
             set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
 
             if (!RImplementation.o.ssfx_bloom) // Vanilla Bloom after resolution restore
+            {
+                R4_GPU_SUBZONE("pp/bloom");
                 phase_pp_bloom();
+            }
         }
 
         if (ps_r2_ls_flags.test(R2FLAG_DOF))
         {
+            R4_GPU_SUBZONE("pp/dof");
             phase_dof();
         }
 
-        phase_lut();
+        {
+            R4_GPU_SUBZONE("pp/lut");
+            phase_lut();
+        }
 
         if (ps_r2_mask_control.x > 0)
         {
-            phase_gasmask_dudv();
+            {
+                R4_GPU_SUBZONE("pp/gasmask dudv");
+                phase_gasmask_dudv();
+            }
 
             if (ps_r2_drops_control.x > 0)
+            {
+                R4_GPU_SUBZONE("pp/gasmask drops");
                 phase_gasmask_drops();
+            }
         }
 
         if (ps_r2_nightvision > 0)
+        {
+            R4_GPU_SUBZONE("pp/nightvision");
             phase_nightvision();
+        }
 
         if (ps_r2_heatvision > 0)
+        {
+            R4_GPU_SUBZONE("pp/heatvision");
             phase_heatvision();
+        }
 
         if (scope_fake_enabled)
+        {
+            R4_GPU_SUBZONE("pp/fakescope");
             phase_fakescope(); //crookr
+        }
     }
 
 	// PP enabled ?

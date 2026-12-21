@@ -1,5 +1,8 @@
 #include "stdafx.h"
 
+#if defined(USE_DX11)
+#include "../xrRenderDX10/dx10GpuProfiler.h" // R4_GPU_SUBZONE
+#endif
 
 void CRenderTarget::phase_smaa()
 {
@@ -196,29 +199,34 @@ void CRenderTarget::phase_ssfx_upscale_pos()
 
       //  HVFrameLimit = Device.dwTimeGlobal + (heat_vision_hertz > 0 ? (1000 / heat_vision_hertz) : 0);
 
+        FVF::TL* pv;
+
         // Build --
-        u_setrt(rt_upscaled_pos, rt_upscaled_heat, nullptr, nullptr);
+        {
+            R4_GPU_SUBZONE("3dss/upscale_pos draw");
+            u_setrt(rt_upscaled_pos, rt_upscaled_heat, nullptr, nullptr);
 
-        RCache.set_CullMode(CULL_NONE);
-        RCache.set_Stencil(FALSE);
+            RCache.set_CullMode(CULL_NONE);
+            RCache.set_Stencil(FALSE);
 
-        //Fill vertex buffer
-        FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-        pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
-        pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
-        pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
-        pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-        RCache.Vertex.Unlock(4, g_combine->vb_stride);
+            //Fill vertex buffer
+            pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+            pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
+            pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
+            pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
+            pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
+            RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
-        //Set pass
-        RCache.set_Element(s_ssfx_dlss->E[3]);
+            //Set pass
+            RCache.set_Element(s_ssfx_dlss->E[3]);
 
-        //Set geometry
-        RCache.set_Geometry(g_combine);
-        RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
-
+            //Set geometry
+            RCache.set_Geometry(g_combine);
+            RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+        }
 
         // Save and Pack temporal data --
+        R4_GPU_SUBZONE("3dss/upscale_pos pack");
         u_setrt(rt_upscaled_pos_pv, rt_upscaled_data_pv, nullptr, nullptr);
 
 	    RCache.set_CullMode(CULL_NONE);

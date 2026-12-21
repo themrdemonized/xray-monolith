@@ -2,6 +2,7 @@
 #pragma hdrstop
 #include "dx10EventWrapper.h"
 #include "dx10GpuTimeline.h"
+#include "dx10GpuProfiler.h"
 #include "../xrRender/HW.h"
 #include "../../xrEngine/renderdoc_integration.h"
 
@@ -69,7 +70,8 @@ namespace
 }
 
 dxPixEventWrapper::dxPixEventWrapper(LPCWSTR wszName, u32 color) : annotation(nullptr), perf_event(false),
-    gpu_scope(ps_r__gpu_timeline ? gpu_timeline::scope_begin(wszName) : gpu_timeline::no_scope)
+    gpu_scope(ps_r__gpu_timeline ? gpu_timeline::scope_begin(wszName) : gpu_timeline::no_scope),
+    prof_scope(dx10GpuProfiler::BeginScope(wszName, color))
 {
     ID3DUserDefinedAnnotation* const listener = HW.pAnnotation;
     if (!listener)
@@ -89,12 +91,29 @@ dxPixEventWrapper::dxPixEventWrapper(LPCWSTR wszName, u32 color) : annotation(nu
         annotation = listener;
 }
 
+bool dx10_event_begin(LPCWSTR name)
+{
+    ID3DUserDefinedAnnotation* const listener = HW.pAnnotation;
+    if (!listener || dx10_sink(listener) == dx10_sink_none)
+        return false;
+
+    return listener->BeginEvent(name) >= 0;
+}
+
+void dx10_event_end()
+{
+    if (HW.pAnnotation)
+        HW.pAnnotation->EndEvent();
+}
+
 dxPixEventWrapper::~dxPixEventWrapper()
 {
     if (perf_event)
         dx10_perf().end();
     else if (annotation)
         annotation->EndEvent();
+
+    dx10GpuProfiler::EndScope(prof_scope);
 
     if (gpu_scope != gpu_timeline::no_scope)
         gpu_timeline::scope_end(gpu_scope);

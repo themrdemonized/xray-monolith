@@ -1854,7 +1854,7 @@ public:
 };
 
 #ifdef USE_DX11
-#include "../xrRenderDX10/dx10GpuTimeline.h"
+#include "GpuTimeline.h"
 
 class CCC_GpuTimeline : public IConsole_Command
 {

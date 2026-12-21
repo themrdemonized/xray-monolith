@@ -1,9 +1,27 @@
 <Project>
-  <!-- /p:XrProfiler=true builds the Optick profiler into any configuration and leaves its other settings as they are -->
-  <!-- PROFILER_OPTICK carries the same body as profiler.h so its define there is no redefinition -->
-  <ItemDefinitionGroup Condition="'$(XrProfiler)'=='true'">
+  <!-- Tracy profiler (3rd party\tracy, client built by 3rd party\tracy-proj\tracy.vcxproj) is switched on for:
+         - any configuration when /p:XrProfiler=true is passed;
+         - the profiled / verified PROJECT configurations. These are the names after the solution mapping in
+           engine-vs2026.sln: ProfiledDX11 / ProfiledVK for engine and render layers, Profiled (luabind) and
+           ProfiledNew (xrPhysics) for projects with their own profiled configuration, Verified for libraries and
+           VerifiedDX11 / VerifiedDX8 / VerifiedDX9 for xrEngine.
+       VerifiedDX11ASAN stays Tracy-free unless /p:XrProfiler=true is given. Every other configuration compiles no Tracy code.
+       /p:TracyRemote=true lifts the localhost-only restriction of the Tracy listener. -->
+  <PropertyGroup>
+    <XrTracyActive Condition="'$(XrProfiler)'=='true'">true</XrTracyActive>
+    <XrTracyActive Condition="'$(XrTracyActive)'=='' and ('$(Configuration)'=='ProfiledDX11' or '$(Configuration)'=='ProfiledVK' or '$(Configuration)'=='Profiled' or '$(Configuration)'=='ProfiledNew' or '$(Configuration)'=='Verified' or '$(Configuration)'=='VerifiedDX11' or '$(Configuration)'=='VerifiedDX8' or '$(Configuration)'=='VerifiedDX9')">true</XrTracyActive>
+    <XrTracyDefines>XRCORE_PROFILER=1;TRACY_ENABLE;TRACY_ON_DEMAND</XrTracyDefines>
+    <XrTracyDefines Condition="'$(TracyRemote)'!='true'">$(XrTracyDefines);TRACY_ONLY_LOCALHOST</XrTracyDefines>
+  </PropertyGroup>
+  <!-- XRCORE_PROFILER=1 equals the value a bare /DXRCORE_PROFILER yields, so projects that still define it bare see no redefinition -->
+  <ItemDefinitionGroup Condition="'$(XrTracyActive)'=='true'">
     <ClCompile>
-      <PreprocessorDefinitions>XRCORE_PROFILER;PROFILER_OPTICK=(1);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(SolutionDir)3rd party\tracy\public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(XrTracyDefines);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <OmitFramePointers>false</OmitFramePointers>
     </ClCompile>
+    <Link>
+      <AdditionalDependencies>ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
   </ItemDefinitionGroup>
 </Project>

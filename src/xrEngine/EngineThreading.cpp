@@ -147,7 +147,7 @@ extern BOOL psLua_ParallelGC;
 int psLua_ParallelGC_CallAmount = 25;
 void XRay::Engine::GameThread()
 {
-	PROF_THREAD("Secondary Task 2")
+	PROF_THREAD("Secondary Task 2");
 	task_stamp stamp(CRenderDevice::FrameRecord::task_game);
 		
 	// we has granted permission to execute
