@@ -210,6 +210,8 @@ void CRender::Render()
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
 		Target->phase_scene_end();
+		// Sun grass may overlap the remaining passes once HUD, LOD and scene state are finished.
+		m_scene_pass_complete.set();
 		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_render_bus_mask();
 	}
 
