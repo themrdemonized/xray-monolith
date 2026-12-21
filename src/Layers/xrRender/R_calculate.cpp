@@ -38,29 +38,6 @@ void CRender::wait_sun_calculation()
 }
 
 #if RENDER == R_R4
-void CRender::reset_main_detail_pass_sync()
-{
-	m_cancel_sun_detail_pass.store(false, std::memory_order_release);
-	m_main_detail_pass_completed.reset();
-}
-
-void CRender::signal_main_detail_pass_complete()
-{
-	m_main_detail_pass_completed.set();
-}
-
-void CRender::cancel_main_detail_pass_wait()
-{
-	m_cancel_sun_detail_pass.store(true, std::memory_order_release);
-	m_main_detail_pass_completed.set();
-}
-
-bool CRender::wait_main_detail_pass()
-{
-	m_main_detail_pass_completed.wait();
-	return !m_cancel_sun_detail_pass.load(std::memory_order_acquire);
-}
-
 void CRender::wait_sun_render_task()
 {
 	if (!m_sun_render_task_started)
@@ -104,11 +81,6 @@ void CRender::wait_calculation_tasks()
 
 void CRender::discard_calculations()
 {
-#if RENDER == R_R4
-	// A sun task may be waiting to append its detail draw. Scene teardown skips
-	// the main detail pass, so release the waiters and make them omit that draw.
-	cancel_main_detail_pass_wait();
-#endif
 	wait_calculation_tasks();
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -130,6 +102,11 @@ void CRender::discard_calculations()
 #endif
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 		{
+#if RENDER == R_R4
+			// A discarded recording never updated the shadow map on the GPU.
+			m_sun_details_pending[cascade_ind] = false;
+			m_sun_frame[cascade_ind] = 0;
+#endif
 			CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
 			if (context_id != CDSGraphManagerPool::ContextInvalid)
 			{
@@ -168,7 +145,6 @@ void CRender::Calculate()
 #if RENDER == R_R4
 	VERIFY(!m_sun_render_task_started);
 	VERIFY(!m_rain_render_task_started);
-	reset_main_detail_pass_sync();
 #endif
 #if RENDER == R_R3 || RENDER == R_R4
 	VERIFY(!m_rain_pending);

@@ -161,6 +161,42 @@ void CRender::start_sun_render_task()
 }
 #endif
 
+namespace
+{
+bool has_forward_sun_shadows(const CDSGraphManager& dsgraph)
+{
+	const auto& graph = dsgraph.RGraph;
+	return graph.mapStaticPasses[1][0].size() || graph.mapDynamicPasses[1][0].size() ||
+		graph.mapStaticSorted.Sorted.size() || graph.mapDynamicSorted.Sorted.size();
+}
+
+void finish_sun_shadow_map(CRender& renderer, u32 cascade_ind, CDSGraphManager& dsgraph,
+	bool draw_grass, bool draw_forward)
+{
+	if (draw_grass)
+	{
+#if defined(USE_DX10) || defined(USE_DX11)
+		PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP_GRASS);
+#endif
+		const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+		renderer.Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
+	}
+
+	light* sun = (light*)renderer.Lights.sun_adapted._get();
+	sun->X.D[cascade_ind].transluent = draw_forward;
+	if (draw_forward)
+	{
+#if RENDER == R_R4
+		renderer.begin_smap_pass(cascade_ind, true);
+#else
+		renderer.Target->phase_smap_direct_tsh(dsgraph.cmd_list, sun, cascade_ind);
+#endif
+		dsgraph.r_dsgraph_render_graph(1);
+		dsgraph.r_dsgraph_render_sorted();
+	}
+}
+}
+
 void CRender::sync_sun_cascades()
 {
 	wait_sun_calculation();
@@ -170,7 +206,22 @@ void CRender::sync_sun_cascades()
 
 #if RENDER == R_R4
 	if (m_sun_render_task_started)
+	{
 		wait_sun_render_task();
+
+		// Record grass at the same point as the non-task path. The cascade still
+		// owns its deferred context, shadow target and transforms until accumulation.
+		for (u32 i = 0; i < m_sun_cascades.size(); ++i)
+		{
+			if (!m_sun_details_pending[i])
+				continue;
+
+			CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[i]);
+			VERIFY(dsgraph.cmd_list.context_id == i);
+			finish_sun_shadow_map(*this, i, dsgraph, true, has_forward_sun_shadows(dsgraph));
+			m_sun_details_pending[i] = false;
+		}
+	}
 	else
 #endif
 	{
@@ -425,6 +476,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 #if RENDER == R_R4
+	m_sun_details_pending[cascade_ind] = false;
 	if (o.ssfx_core)
 	{
 		const bool update_shadow = m_sun_frame[cascade_ind] == 0 || Device.dwFrame > m_sun_frame[cascade_ind];
@@ -448,7 +500,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         //. !!! We should clip based on shrinked frustum (again)
         {
             bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
-            bool bForward_Shadows = dsgraph.RGraph.mapStaticPasses[1][0].size() || dsgraph.RGraph.mapDynamicPasses[1][0].size() || dsgraph.RGraph.mapStaticSorted.Sorted.size() || dsgraph.RGraph.mapDynamicSorted.Sorted.size();
+            const bool bForward_Shadows = has_forward_sun_shadows(dsgraph);
             const bool bGrassShadows = Details && Details->dtSlots && psDeviceFlags2.test(rsGrassShadow) &&
                 cascade_ind < ps_ssfx_grass_shadows.x;
 #if RENDER == R_R2
@@ -470,37 +522,16 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 dsgraph.cmd_list.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
                 dsgraph.r_dsgraph_render_graph(0);
 
-				if (bGrassShadows)
-                {
-					bool render_sun_details = true;
-					#if RENDER == R_R4
-					// Keep ordinary cascade geometry recording asynchronous, but preserve
-					// the serial renderer's main-details-before-sun-details ordering.
-					render_sun_details = wait_main_detail_pass();
-					#endif
-
-					if (render_sun_details)
-					{
-#if defined(USE_DX10) || defined(USE_DX11)
-                        PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP_GRASS);
-#endif
-						const float grass_shadow_fade = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
-						Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), grass_shadow_fade);
-					}
-                }
-
-                fuckingsun->X.D[cascade_ind].transluent = FALSE;
-                if (bForward_Shadows)
-                {
-                    fuckingsun->X.D[cascade_ind].transluent = TRUE;
 #if RENDER == R_R4
-                    begin_smap_pass(cascade_ind, true);
-#else
-                    Target->phase_smap_direct_tsh(dsgraph.cmd_list, fuckingsun, cascade_ind);
+				// Leave the list open after opaque geometry. Grass must precede the
+				// translucent pass, which changes the shadow render state.
+				if (bGrassShadows && m_sun_render_task_started && o.support_rt_arrays)
+				{
+					m_sun_details_pending[cascade_ind] = true;
+					return;
+				}
 #endif
-                    dsgraph.r_dsgraph_render_graph(1);			// normal level, secondary priority
-                    dsgraph.r_dsgraph_render_sorted();			// strict-sorted geoms
-                }
+				finish_sun_shadow_map(*this, cascade_ind, dsgraph, bGrassShadows, bForward_Shadows);
             }
         }
 
