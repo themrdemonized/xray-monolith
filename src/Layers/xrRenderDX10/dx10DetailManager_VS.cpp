@@ -28,17 +28,7 @@ struct vertHW
 #pragma pack(pop)
 #endif
 
-#ifdef USE_DX11
-struct InstanceData
-{
-	Fvector hpb;
-	float scale;
-	Fvector pos;
-	float hemi;
-    Fvector4 exdata;
-};
-static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the shader structured-buffer stride");
-#else
+#ifndef USE_DX11
 // Matches one float2x4 entry in the DX10 detail shaders' array constant.
 struct InstanceDataDX10
 {
@@ -103,14 +93,8 @@ void CDetailManager::hw_Load_Shaders()
 #endif
 }
 
-void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
+void CDetailManager::UpdateWind()
 {
-	PROF_EVENT("CDetailManager::hw_Render", PROF_CAT(Rendering));
-	PROF_TAG("Grass render phase", phase);
-	PROF_TAG("Grass local light", static_cast<u32>(L != nullptr));
-	// Advance shared animation state exactly once per frame. Sun cascades and the
-	// main pass may record in either order, but they must use identical current
-	// and previous-frame constants.
 	if (m_detail_animation_frame != Device.dwFrame)
 	{
 		m_detail_prev_time = m_time_pos;
@@ -128,7 +112,112 @@ void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraph
 		m_time_pos += fDelta * swing_current.speed;
 		m_detail_animation_frame = Device.dwFrame;
 	}
+}
 
+#ifdef USE_DX11
+void CDetailManager::PrepareFrame()
+{
+	PROF_EVENT("Prepare grass frame", PROF_CAT(Rendering));
+	auto& frame = m_detail_frame;
+	frame.outdoor_visible = false;
+	Device.Statistic->RenderDUMP_DT_Count = 0;
+	if (!dtSlots || !psDeviceFlags.is(rsDetails))
+		return;
+
+	// Join visibility preparation once. Only the main view advances frame state.
+	MT_CALC();
+	m_frame_rendered.store(Device.dwFrame, std::memory_order_release);
+	if (m_frame_calc != Device.dwFrame)
+		return;
+
+	swing_current.lerp(swing_desc[0], swing_desc[1], m_detail_wind_strength);
+	UpdateWind();
+	frame.wind[0].set(_sin(m_time_rot_1), 0, _cos(m_time_rot_1), 0).normalize().mul(swing_current.amp1);
+	frame.wind[1].set(_sin(m_time_rot_2), 0, _cos(m_time_rot_2), 0).normalize().mul(swing_current.amp2);
+	frame.wave[0].set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos).div(PI_MUL_2);
+	frame.wave[1].set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos).div(PI_MUL_2);
+	frame.prev_wave[0].set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_detail_prev_time).div(PI_MUL_2);
+	frame.prev_wave[1].set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_detail_prev_time).div(PI_MUL_2);
+
+	constexpr float scale = 1.f / quant;
+	frame.wave_consts.set(scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient);
+	frame.blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
+	frame.blender_mode.w = 1.f;
+	const auto& env = g_pGamePersistent->Environment();
+	frame.wind_anim = env.wind_anim;
+	frame.wind_anim_prev = Device.wind_anim_prev;
+	frame.wind_setup = ps_ssfx_wind_grass;
+	frame.wind_params.set(env.CurrentEnv->wind_direction, env.CurrentEnv->wind_velocity, 0.f, 0.f);
+	frame.grass_align = ps_ssfx_terrain_grass_align;
+	frame.bender_setup = ps_ssfx_int_grass_params_1;
+	frame.outdoor_visible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
+}
+
+void CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
+	light* L, CDSGraphManager* shadow_graph) const
+{
+	PROF_EVENT("Render details", PROF_CAT(Rendering));
+	PROF_TAG("Grass render phase", phase);
+	PROF_TAG("Grass local light", static_cast<u32>(L != nullptr));
+	const auto& frame = m_detail_frame;
+	if (!frame.outdoor_visible || objects.empty())
+		return;
+
+	DetailPass pass{};
+	pass.shadow = phase == CRender::PHASE_SMAP;
+	pass.local_light = pass.shadow && L;
+	pass.fade_distance = fade_distance;
+	if (pass.local_light)
+	{
+		if (!(shadow_graph ? *shadow_graph : L->GMLight).is_sector_visible(RImplementation.pOutdoorSector))
+			return;
+		pass.light_position = L->position;
+		pass.range_sqr = _sqr(L->range);
+	}
+
+	// The engine timer and visibility count belong to the main view. Each
+	// deferred backend accounts for its own draws in cmd_list.stat.
+	if (!pass.shadow)
+		Device.Statistic->RenderDUMP_DT_Render.Begin();
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_xform_world(Fidentity);
+	u32 submitted = 0;
+	{
+		PROF_EVENT("Grass waving 1", PROF_CAT(Rendering));
+		submitted += hw_Render_dump(cmd_list, frame.wave_consts, frame.wave[0], frame.wind[0],
+			frame.prev_wave[0], m_detail_prev_dir1, 1, 0, pass);
+	}
+	{
+		PROF_EVENT("Grass waving 2", PROF_CAT(Rendering));
+		submitted += hw_Render_dump(cmd_list, frame.wave_consts, frame.wave[1], frame.wind[1],
+			frame.prev_wave[1], m_detail_prev_dir2, 2, 0, pass);
+	}
+	{
+		PROF_EVENT("Grass still", PROF_CAT(Rendering));
+		constexpr float scale = 1.f / quant;
+		const Fvector4 consts = {scale, scale, scale, 1.f};
+		// Preserve the still shader's second wave normalization.
+		Fvector4 wave = frame.wave[1], prev_wave = frame.prev_wave[1];
+		submitted += hw_Render_dump(cmd_list, consts, wave.div(PI_MUL_2), frame.wind[1],
+			prev_wave.div(PI_MUL_2), m_detail_prev_dir2, 0, 1, pass);
+	}
+	cmd_list.set_CullMode(CULL_CCW);
+	if (!pass.shadow)
+	{
+		Device.Statistic->RenderDUMP_DT_Count = submitted;
+		Device.Statistic->RenderDUMP_DT_Render.End();
+	}
+}
+
+u32 CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
+	const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, const DetailPass& pass) const
+#else
+void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
+{
+	PROF_EVENT("CDetailManager::hw_Render", PROF_CAT(Rendering));
+	PROF_TAG("Grass render phase", phase);
+	PROF_TAG("Grass local light", static_cast<u32>(L != nullptr));
+	UpdateWind();
 	//float		tm_rot1		= (PI_MUL_2*Device.fTimeGlobal/swing_current.rot1);
 	//float		tm_rot2		= (PI_MUL_2*Device.fTimeGlobal/swing_current.rot2);
 	float tm_rot1 = m_time_rot_1;
@@ -190,6 +279,7 @@ void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraph
 void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
 									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id,
 									u32 phase, light* L, CDSGraphManager* shadow_graph)
+#endif
 {
 	static shared_str strConsts("consts");
 	static shared_str strWave("wave");
@@ -209,40 +299,17 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 	static shared_str strGrassAlign("grass_align");
 	static shared_str strBlenderMode("m_blender_mode");
 
-	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
-	blender_mode.w = 1.f;
-
-	const int BendersQty = m_detail_benders_count;
-	Device.Statistic->RenderDUMP_DT_Count = 0;
-
 #ifdef USE_DX11
-    const bool clearVisibilityAfterRender = ps_ssfx_grass_shadows.x <= 0 &&
-        (!psDeviceFlags2.test(rsGrassShadow) || phase == CRender::PHASE_NORMAL);
+    static shared_str strWindAnim("ssfx_wind_anim");
+    static shared_str strWindAnimPrev("ssfx_wind_anim_prev");
+    static shared_str strWindSetup("ssfx_wsetup_grass");
+    static shared_str strWindParams("wind_params");
+    const auto& frame = m_detail_frame;
+    const auto& models = frame.models[var_id];
+    if (models.empty())
+        return 0;
 
-    {
-        PROF_EVENT("Grass sector visibility", PROF_CAT(Rendering));
-        bool sectorVisible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
-
-        if (sectorVisible && phase == CRender::PHASE_SMAP && L)
-            sectorVisible = (shadow_graph ? *shadow_graph : L->GMLight).is_sector_visible(RImplementation.pOutdoorSector);
-
-        if (!sectorVisible)
-        {
-            // Visibility updates append every frame, even when this pass skips drawing.
-            // Apply the usual cleanup so hidden sectors cannot accumulate duplicate slots.
-            if (clearVisibilityAfterRender)
-            {
-                PROF_EVENT("Grass visibility clear", PROF_CAT(Rendering));
-                for (VisibleSlotList& vis : m_visibles[var_id])
-                    vis.clear_not_free();
-            }
-            return;
-        }
-    }
-
-    if (objects.empty())
-        return;
-
+    const int BendersQty = m_detail_benders_count;
     //Render state, shaders & so on [only 1st pass]
     {
         PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
@@ -254,13 +321,17 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     {
         PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
         cmd_list.apply_lmaterial(); //Material ID
-        cmd_list.set_c(strBlenderMode, blender_mode);
+        cmd_list.set_c(strBlenderMode, frame.blender_mode);
 
         cmd_list.set_c(strConsts, consts);
         cmd_list.set_c(strWave, wave);
         cmd_list.set_c(strDir2D, wind);
         cmd_list.set_c(strXForm, m_detail_full_transform);
-        cmd_list.set_c(strGrassAlign, ps_ssfx_terrain_grass_align);
+        cmd_list.set_c(strGrassAlign, frame.grass_align);
+        cmd_list.set_c(strWindAnim, frame.wind_anim);
+        cmd_list.set_c(strWindAnimPrev, frame.wind_anim_prev);
+        cmd_list.set_c(strWindSetup, frame.wind_setup);
+        cmd_list.set_c(strWindParams, frame.wind_params);
 
         cmd_list.set_c(strWavePrev, prev_wave);
         cmd_list.set_c(strDir2DPrev, prev_wind);
@@ -269,7 +340,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     if (BendersQty > 1)
     {
         PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
-        cmd_list.set_c(strGrassSetup, ps_ssfx_int_grass_params_1);
+        cmd_list.set_c(strGrassSetup, frame.bender_setup);
 
         Fvector4* c_grass;
         {
@@ -309,32 +380,19 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         }
     }
 
-    vis_list& list = m_visibles[var_id];
-
-    const u32 largestBufferSize = detailBuffer_map[cmd_list.context_id].rbegin()->first;
-
-    // Pre-calculate SMAP culling variables outside the loop
-    const bool isShadowPass = phase == CRender::PHASE_SMAP;
-    bool bIsSMAP = (isShadowPass && L != nullptr);
-    float cull_sqr_range = bIsSMAP ? _sqr(L->range) : 0.0f;
-    Fvector L_pos = bIsSMAP ? L->position : Fvector();
-
-    // Iterate
-    for (u32 O = 0; O < objects.size(); O++)
+    const auto& buffers = detailBuffer_map[cmd_list.context_id];
+    const u32 largestBufferSize = buffers.rbegin()->first;
+    u32 submitted = 0;
+    for (const ModelRange& model : models)
     {
-        CDetail& Object = *objects[O];
-        VisibleSlotList& vis = list[O];
-        if (vis.empty())
-            continue;
-
+        CDetail& Object = *objects[model.model];
         PROF_EVENT("Grass model", PROF_CAT(Rendering));
-        PROF_TAG("Grass model index", O);
-        PROF_TAG("Grass candidates", vis.total_items());
-        PROF_TAG("Grass slot lists", static_cast<u32>(vis.end() - vis.begin()));
+        PROF_TAG("Grass model index", model.model);
+        PROF_TAG("Grass candidates", model.count);
+        PROF_TAG("Grass slot lists", model.slots);
 
-        // Visibility construction already counted the candidate blades.
-        const u32 candidates = _min(vis.total_items(), largestBufferSize);
-        const auto buffer = detailBuffer_map[cmd_list.context_id].lower_bound(candidates);
+        const u32 candidates = _min(model.count, largestBufferSize);
+        const auto buffer = buffers.lower_bound(candidates);
         const u32 currentSize = buffer->first;
         ID3D11Buffer* currentBuffer = buffer->second;
         PROF_TAG("Grass buffer capacity", currentSize);
@@ -348,91 +406,9 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         }
 
         u32 instanceCount = 0;
-#if XRCORE_PROFILER == PROFILER_OPTICK
-        u32 submittedInstances = 0;
-        u32 batchCount = 0;
-#endif
-
-        D3D11_MAPPED_SUBRESOURCE pSubRes = {};
-        InstanceData* c_storage = nullptr;
-        bool uploadFailed = false;
-
-        {
-            // Nested upload/draw scopes separate driver time from CPU traversal.
-            PROF_EVENT("Grass cull and fill", PROF_CAT(Rendering));
-            for (const SlotItemVec* items : vis)
-            {
-                if (uploadFailed)
-                    break;
-                for (SlotItem* pInstance : *items)
-                {
-                    SlotItem& Instance = *pInstance;
-
-                    if (bIsSMAP && L_pos.distance_to_sqr(Instance.pos) >= cull_sqr_range)
-                        continue;
-
-                    float shadow_scale = 1.f;
-                    if (isShadowPass)
-                    {
-                        // Shadow cutoff using fade_distance
-                        if (fade_distance <= -1.f)
-                            shadow_scale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
-                        else if (Instance.distance > fade_distance)
-                            shadow_scale -= (Instance.distance - fade_distance) * 0.005f;
-
-                        // Later blades in this list can still be inside a local light's cutoff.
-                        if (shadow_scale <= 0.f)
-                            continue;
-                    }
-
-                    if (instanceCount == 0)
-                    {
-                        PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
-                        const HRESULT result = HW.get_context(cmd_list.context_id)->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
-                        if (FAILED(result))
-                        {
-                            Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
-                            PROF_TAG("Grass Map failure", static_cast<u32>(result));
-                            uploadFailed = true;
-                            break;
-                        }
-                        c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
-                    }
-
-                    c_storage[instanceCount].hpb = Instance.hpb;
-                    c_storage[instanceCount].scale = Instance.scale_calculated * shadow_scale;
-                    c_storage[instanceCount].pos = Instance.pos;
-                    c_storage[instanceCount].hemi = Instance.c_hemi;
-                    c_storage[instanceCount].exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, 1);
-
-                    //Increment
-                    instanceCount++;
-
-                    if (instanceCount == currentSize)
-                    {
-                        {
-                            PROF_EVENT("Grass instance Unmap", PROF_CAT(Rendering));
-                            HW.get_context(cmd_list.context_id)->Unmap(currentBuffer, 0);
-                        }
-                        {
-                            PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
-                            cmd_list.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
-                            cmd_list.stat.r.s_details.add(Object.number_vertices * instanceCount);
-                            Device.Statistic->RenderDUMP_DT_Count += instanceCount;
-                        }
-#if XRCORE_PROFILER == PROFILER_OPTICK
-                        submittedInstances += instanceCount;
-                        ++batchCount;
-#endif
-                        instanceCount = 0; //Reset
-                        c_storage = nullptr;
-                    }
-                }
-            }
-        }
-
-        //Render remaining instances
-        if (instanceCount > 0)
+        [[maybe_unused]] const u32 before = submitted;
+        InstanceData* storage = nullptr;
+        const auto flush = [&]()
         {
             {
                 PROF_EVENT("Grass instance Unmap", PROF_CAT(Rendering));
@@ -440,26 +416,69 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
             }
             {
                 PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
-                cmd_list.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
+                cmd_list.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices,
+                    0, Object.number_indices / 3, instanceCount, 0);
                 cmd_list.stat.r.s_details.add(Object.number_vertices * instanceCount);
-                Device.Statistic->RenderDUMP_DT_Count += instanceCount;
             }
-#if XRCORE_PROFILER == PROFILER_OPTICK
-            submittedInstances += instanceCount;
-            ++batchCount;
-#endif
-        }
+            submitted += instanceCount;
+            instanceCount = 0;
+            storage = nullptr;
+        };
 
-        PROF_TAG("Grass submitted instances", submittedInstances);
-        PROF_TAG("Grass batches", batchCount);
-
-        if (clearVisibilityAfterRender)
         {
-            PROF_EVENT("Grass visibility clear", PROF_CAT(Rendering));
-            vis.clear_not_free();
+            PROF_EVENT("Grass cull and fill", PROF_CAT(Rendering));
+            for (u32 i = model.first; i < model.first + model.count; ++i)
+            {
+                const VisibleInstance& instance = frame.instances[i];
+                float shadow_scale = 1.f;
+                if (pass.local_light)
+                {
+                    if (pass.light_position.distance_to_sqr(instance.data.pos) >= pass.range_sqr)
+                        continue;
+                    shadow_scale -= instance.data.pos.distance_to_xz_sqr(pass.light_position) * 0.005f;
+                }
+                else if (pass.shadow && instance.distance > pass.fade_distance)
+                    shadow_scale -= (instance.distance - pass.fade_distance) * 0.005f;
+
+                if (shadow_scale <= 0.f)
+                    continue;
+
+                if (!storage)
+                {
+                    PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
+                    D3D11_MAPPED_SUBRESOURCE mapped = {};
+                    const HRESULT result = HW.get_context(cmd_list.context_id)->Map(currentBuffer, 0,
+                        D3D_MAP_WRITE_DISCARD, 0, &mapped);
+                    if (FAILED(result))
+                    {
+                        Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
+                        PROF_TAG("Grass Map failure", static_cast<u32>(result));
+                        break;
+                    }
+                    storage = static_cast<InstanceData*>(mapped.pData);
+                }
+
+                InstanceData data = instance.data;
+                data.scale *= shadow_scale;
+                storage[instanceCount++] = data;
+                if (instanceCount == currentSize)
+                    flush();
+            }
         }
+        if (instanceCount)
+            flush();
+
+        PROF_TAG("Grass submitted instances", submitted - before);
+        PROF_TAG("Grass batches", (submitted - before + currentSize - 1) / currentSize);
     }
+    return submitted;
 #else
+	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
+	blender_mode.w = 1.f;
+
+	const int BendersQty = m_detail_benders_count;
+	Device.Statistic->RenderDUMP_DT_Count = 0;
+
 	static shared_str strExData("exdata");
 
 	// Matrices and offsets

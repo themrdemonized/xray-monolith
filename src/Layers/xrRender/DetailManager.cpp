@@ -298,8 +298,11 @@ void CDetailManager::Unload()
 	FS.r_close(dtFS);
 	dtFS = 0;
 
-    //LVutner: Release buffers
 #if defined(USE_DX11)
+	m_detail_frame.instances.clear();
+	for (auto& models : m_detail_frame.models)
+		models.clear();
+	m_detail_frame.outdoor_visible = false;
     for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
     {
         for (auto& entry : detailSRV_map[context_id])
@@ -502,14 +505,31 @@ void CDetailManager::UpdateVisibleM()
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
 }
 
-void CDetailManager::UpdateVisibleAlpha()
+void CDetailManager::FinalizeVisibleDetails()
 {
 	const float step = RDEVICE.fTimeDelta;
 
-	for (vis_list& list : m_visibles)
+#ifdef USE_DX11
+	PROF_EVENT("Pack grass instances", PROF_CAT(Visibility));
+	auto& instances = m_detail_frame.instances;
+	instances.clear_not_free();
+#endif
+	for (u32 variant = 0; variant < 3; ++variant)
 	{
-		for (VisibleSlotList& visible_object : list)
+		vis_list& list = m_visibles[variant];
+#ifdef USE_DX11
+		auto& models = m_detail_frame.models[variant];
+		models.clear_not_free();
+#endif
+		for (u32 model = 0; model < list.size(); ++model)
 		{
+			VisibleSlotList& visible_object = list[model];
+			if (visible_object.empty())
+				continue;
+#ifdef USE_DX11
+			models.push_back({model, u32(instances.size()), visible_object.total_items(),
+				u32(visible_object.end() - visible_object.begin())});
+#endif
 			for (const SlotItemVec* items : visible_object)
 			{
 				for (SlotItem* item : *items)
@@ -519,12 +539,22 @@ void CDetailManager::UpdateVisibleAlpha()
 						item->alpha = item->alpha_target;
 					else
 						item->alpha += item->alpha < item->alpha_target ? step : -step;
+#ifdef USE_DX11
+					// Keep the DX11 shader's opaque exdata.w and the unfaded scale.
+					instances.push_back({{item->hpb, item->scale_calculated, item->pos, item->c_hemi,
+						{item->normal.x, item->normal.y, item->normal.z, 1.f}}, item->distance});
+#endif
 				}
 			}
+#ifdef USE_DX11
+			// No draw retains pointers into the decompression cache.
+			visible_object.clear_not_free();
+#endif
 		}
 	}
 }
 
+#ifndef USE_DX11
 void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_distance,
 	light* L, CDSGraphManager* shadow_graph)
 {
@@ -563,6 +593,7 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_dista
 	RDEVICE.Statistic->RenderDUMP_DT_Render.End();
 	m_frame_rendered.store(RDEVICE.dwFrame, std::memory_order_release);
 }
+#endif
 
 void __stdcall CDetailManager::MT_CALC()
 {
@@ -626,11 +657,12 @@ void __stdcall CDetailManager::MT_CALC()
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
 
 		UpdateVisibleM();
-		UpdateVisibleAlpha();
+		FinalizeVisibleDetails();
 		m_frame_calc = current_frame;
 	}
 }
 
+#ifndef USE_DX11
 void CDetailManager::details_clear()
 {
     PROF_EVENT("details_clear", PROF_CAT(Rendering));
@@ -659,3 +691,4 @@ void CDetailManager::details_clear()
 		}
 	}
 }
+#endif

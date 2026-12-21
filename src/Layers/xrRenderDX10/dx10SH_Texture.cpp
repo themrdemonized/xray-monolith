@@ -396,7 +396,7 @@ void CTexture::Apply(CBackend& cmd_list, u32 dwStage)
 	{
 		SwitchToThread();
 	}
-	dwLastUsedFrame = RDEVICE.dwFrame;
+	dwLastUsedFrame.store(RDEVICE.dwFrame, std::memory_order_relaxed);
 
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();

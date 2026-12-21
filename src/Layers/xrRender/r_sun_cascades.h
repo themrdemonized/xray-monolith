@@ -30,6 +30,8 @@ namespace sun
 		float size;
 		float bias;
 		bool reset_chain;
+		bool draw_grass = false;
+		float grass_shadow_fade = 0.f;
 
 		CFrustum cull_frustum;
 		Fvector3 cull_COP;

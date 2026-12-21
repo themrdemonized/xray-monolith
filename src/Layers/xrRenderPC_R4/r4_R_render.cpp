@@ -205,7 +205,11 @@ void CRender::Render()
 		PIX_EVENT_C(DEFER_PART1_SPLIT, dx10_marker_gbuffer);
 		// level
 		Target->phase_scene_begin();
-		if (Details) Details->Render(cmd_list, GMBase.get_phase());
+		if (Details)
+		{
+			Details->PrepareFrame();
+			Details->Render(cmd_list, GMBase.get_phase());
+		}
 		if (o.ssfx_core) HW.get_context(CHW::IMM_CTX_ID)->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Position->pSurface);
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
@@ -379,9 +383,6 @@ void CRender::Render()
 		PIX_EVENT_C(DEFER_LIGHT_COMBINE, dx10_marker_lights);
 		Target->phase_combine();
 	}
-
-	if (Details)
-		Details->details_clear();
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	// Counts since the last tag, the stats screen zeroes these counters
