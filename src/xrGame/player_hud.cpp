@@ -918,7 +918,7 @@ u32 attachable_hud_item::add_anim_play(const shared_str &anm_name_b, BOOL bMixIn
             {
                 CBlend *B = ka->PlayCycle(pid, M2, (!!bMixIn && bMixIn2), 0, 0, 2, speed);
                 u16 Add_ID = B ? B->Add_ID : 0;
-                temp->Item_BlendID.push_back(B->Add_ID);
+                temp->Item_BlendID.push_back(Add_ID);
                 //Msg("adding blend id [%d], new size of vec is [%d]", B->Add_ID, temp->Item_BlendID.size());
             }
 
