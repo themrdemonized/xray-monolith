@@ -851,11 +851,13 @@ BOOL attachable_hud_item::set_motion_flag(const shared_str &anm_name_b, u16 fl, 
 
 xr_vector<shared_str> attachable_hud_item::ListMotions()
 {
+    xr_vector<shared_str> ret = {};
     if (m_model->dcast_PKinematicsAnimated())
     {
         IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
-        return ka->ListCycles();
+        ret = ka->ListCycles();
     }
+    return ret;
 }
 
 u32 attachable_hud_item::add_anim_play(const shared_str &anm_name_b, BOOL bMixIn, const CMotionDef *&md, u8 &rnd_idx,

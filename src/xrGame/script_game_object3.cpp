@@ -2738,7 +2738,6 @@ bool CScriptGameObject::set_motion_flag_script(LPCSTR anm_name_b, u16 fl, bool O
     CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return ::luabind::newtable(ai().script_engine().lua());
-    ;
 
     return itm->List_Motions();
 }
