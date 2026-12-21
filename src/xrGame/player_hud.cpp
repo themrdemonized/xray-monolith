@@ -996,20 +996,21 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
     for (u16 pid = 0; pid < pcI; ++pid)
     {
         u16 blend_id = 0;
-        if (ret->Item_BlendID.size() == 0)
+        if ((ret->Item_BlendID.size() == 0) && !empty)
         {
-            blend_id = 0;
+            break;
         }
         else
         {
             if (pid < ret->Item_BlendID.size())
                 blend_id = ret->Item_BlendID[pid];
             else
-                if (empty)
-                    blend_id = 0;
-                else
+                if (!empty)
                     break;
         }
+
+        if (!blend_id && !empty)
+            continue;
 
         if (ret->mode != 3)
             ka->CloseAddCycles(pid, blend_id); // visual model
@@ -1018,16 +1019,19 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
     u16 pcR = g_player_hud->m_model->partitions().count();
     for (u16 pid = 0; pid < pcR; ++pid)
     {
+        if ((ret->m_model_blend_id.size() == 0) && !empty)
+            break;
         // not too sure if this is the best idea for this but oh well
-        u16 blend_id;
+        u16 blend_id = 0;
 
         if ((pid+1) > (ret->m_model_blend_id.size()))
-            if (empty)
-                blend_id = 0;
-            else
+            if (!empty)
                 break;
         else
             blend_id = ret->m_model_blend_id[pid];
+
+        if (!blend_id && !empty)
+            continue;
 
         if (ret->mode != 2)
             g_player_hud->m_model->CloseAddCycles(pid, blend_id); // right arm
@@ -1036,15 +1040,18 @@ void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
     u16 pcL = g_player_hud->m_model_2->partitions().count();
     for (u16 pid = 0; pid < pcL; ++pid)
     {
+        if ((ret->m_model_2_blend_id.size() == 0) && !empty)
+            break;
         // not too sure if this is the best idea for this but oh well
         u16 blend_id = 0;
         if ((pid+1) > (ret->m_model_2_blend_id.size()))
-            if (empty)
-                blend_id = 0;
-            else
+            if (!empty)
                 break;
         else
             blend_id = ret->m_model_2_blend_id[pid];
+
+        if (!blend_id && !empty)
+            continue;
 
         if (ret->mode != 2)
             g_player_hud->m_model_2->CloseAddCycles(pid, blend_id); // left arm
@@ -2985,6 +2992,7 @@ void play_blend(player_hud* hud, u8 pid, const MotionID& M, BOOL bMixIn, float s
 // additive animations
 void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, float speed, bool script_anim, anim_play_returns* returns)
 {
+    CBlend *B;
     switch (pid)
     {
     case 0: {
@@ -2999,16 +3007,16 @@ void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, flo
             return;
 
         returns->m_model_2_blend_id.resize(MAX_PARTS);
-        CBlend* B0 = hud->m_model_2->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
-        CBlend* B1 = hud->m_model_2->PlayCycle(1, M, bMixIn, 0, 0, 2, speed);
-        CBlend* B2 = hud->m_model_2->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
-        returns->m_model_2_blend_id[0] = B0 ? B0->Add_ID : 0;
-        returns->m_model_2_blend_id[1] = B1 ? B1->Add_ID : 0;
-        returns->m_model_2_blend_id[2] = B2 ? B2->Add_ID : 0;
+        B = hud->m_model_2->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[0] = B ? B->Add_ID : 0;
+        B = hud->m_model_2->PlayCycle(1, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[1] = B ? B->Add_ID : 0;
+        B = hud->m_model_2->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[2] = B ? B->Add_ID : 0;
         if (!hud->override_hand_pose[0] || g_player_hud->attached_item(1))
         {
-            CBlend* B3 = hud->m_model_2->PlayCycle(3, M, bMixIn, 0, 0, 2, speed);
-            returns->m_model_2_blend_id[3] = B3 ? B3->Add_ID : 0;
+            B = hud->m_model_2->PlayCycle(3, M, bMixIn, 0, 0, 2, speed);
+            returns->m_model_2_blend_id[3] = B ? B->Add_ID : 0;
         }
         hud->m_model_2->dcast_PKinematics()->CalculateBones_Invalidate();
         break;
@@ -3017,11 +3025,10 @@ void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, flo
             return;
         returns->m_model_blend_id.resize(MAX_PARTS);
 
-        CBlend *B20 = hud->m_model->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
-        CBlend *B22 = hud->m_model->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
-
-        returns->m_model_blend_id[0] = B20 ? B20->Add_ID : 0;
-        returns->m_model_blend_id[2] = B22 ? B22->Add_ID : 0;
+        B = hud->m_model->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_blend_id[0] = B ? B->Add_ID : 0;
+        B = hud->m_model->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_blend_id[2] = B ? B->Add_ID : 0;
         if (!hud->override_hand_pose[1] || g_player_hud->attached_item(1))
         {
             // special guard for this since some hand models dont have a fourth partition apparently(??)
