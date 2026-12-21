@@ -758,8 +758,7 @@ namespace luabind
 				int op_id
 				,  int(*func)(lua_State*)
 				, int(*matcher)(lua_State*)
-				, void(*sig)(lua_State*
-				, string_class&)
+				, overload_rep_base::get_sig_ptr sig
 				, int arity);
 #else
 			void add_operator(
@@ -773,6 +772,16 @@ namespace luabind
 
 			void add_static_constant(const char* name, int val);
 			void add_inner_scope(scope&& s);
+
+#ifdef LUABIND_SIGNATURES
+			// an enum value with its doc string (value(...).doc())
+			void add_static_constant(const char* name, int val, const char* doc);
+
+			// documentation of the member registered last (the class itself before any):
+			// class_::doc() and class_::args()
+			void set_doc(const char* doc);
+			void set_args(const char* names);
+#endif
 
 		private:
             class_base(class_registration*);
@@ -1063,6 +1072,29 @@ namespace luabind
 			  , &op::execute
 			  , raw<1>()
 			);
+		}
+
+		// Documentation for lua_help, of the member registered last: a method or constructor
+		// overload, a property or an enum value, or the class itself when nothing is registered
+		// yet. doc: a description, "\n" between lines. args: the names of the parameters Lua
+		// passes, comma-separated, self excluded ("bone_id, hud"); for functions and
+		// constructors. Both must outlive the Lua state (string literals). Stored at registration
+		// and only with LUABIND_SIGNATURES (without, they are accepted and ignored); calls don't
+		// look at them.
+		class_&& doc([[maybe_unused]] const char* text) &&
+		{
+#ifdef LUABIND_SIGNATURES
+			set_doc(text);
+#endif
+			return std::move(*this);
+		}
+
+		class_&& args([[maybe_unused]] const char* names) &&
+		{
+#ifdef LUABIND_SIGNATURES
+			set_args(names);
+#endif
+			return std::move(*this);
 		}
 
 		detail::enum_maker<self_t> enum_(const char*) &&

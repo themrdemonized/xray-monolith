@@ -3328,7 +3328,8 @@ void CLevel::script_register(lua_State* L)
 			//Alundaio: END
 			// obsolete\deprecated
 			// demonized: add u16 override for better performance
-			def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)),
+			def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)).args("id")
+				.doc("The online object with this id, or nil when there is none on the level (offline or no such id)."),
 			def("object_by_id", ((CScriptGameObject* (*)()) & get_object_by_id)),
 			def("object_by_id", ((CScriptGameObject* (*)(const ::luabind::object&)) & get_object_by_id)),
 #ifdef DEBUG
@@ -3653,7 +3654,8 @@ void CLevel::script_register(lua_State* L)
 		def("stop_tutorial", &stop_tutorial),
 		def("has_active_tutorial", &has_active_tutotial),
 		def("active_tutorial_name", &tutorial_name),
-		def("translate_string", &translate_string),
+		def("translate_string", &translate_string).args("string_id")
+			.doc("The string table's text for an id, in the current language; the id itself when there is none."),
 		def("reload_language", &reload_language),
 		def("get_resolutions", &vid_modes_string),
 		def("set_hand_pose", set_hand_pose),

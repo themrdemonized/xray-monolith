@@ -822,6 +822,7 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 #endif
 #ifdef LUABIND_SIGNATURES
 		m.sig = i->second.sig;
+		m.doc = i->second.doc;
 #endif
 	}
 
@@ -848,6 +849,11 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 		int& v = m_static_constants[i->first];
 		v = i->second;
 	}
+
+#ifdef LUABIND_SIGNATURES
+	for (const auto& d : bcrep->m_static_constant_docs)
+		m_static_constant_docs[d.first] = d.second;
+#endif
 
 	// import all operators
 	for (int i = 0; i < number_of_operators; ++i)

@@ -14,9 +14,41 @@
 // with "(...)" in place of each overload's parameters.
 #ifdef LUABIND_SIGNATURES
 #	define LUA_HELP_SIGNATURE(rep, L, str) (rep).get_signature(L, str)
+#	define LUA_HELP_DOC(x) ((x).doc())
 #else
 #	define LUA_HELP_SIGNATURE(rep, L, str) ((str) = "(...)")
+#	define LUA_HELP_DOC(x) ((LPCSTR)nullptr)
 #endif
+
+// A doc string given at registration (luabind's .doc()), as "// <line>" lines above the entry it
+// documents, at its indentation: appended to out, each line followed by "\n".
+static void append_doc					(xr_string &out, LPCSTR doc, LPCSTR indent)
+{
+	if (!doc)
+		return;
+	for (LPCSTR line = doc; ; ) {
+		LPCSTR		end = strchr(line, '\n');
+		const size_t length = end ? size_t(end - line) : xr_strlen(line);
+		out.append	(indent);
+		out.append	(length ? "// " : "//");
+		out.append	(line, length);
+		out.append	("\n");
+		if (!end)
+			break;
+		line		= end + 1;
+	}
+}
+
+// the same, printed to the log
+static void print_doc					(LPCSTR doc, LPCSTR indent)
+{
+	if (!doc)
+		return;
+	xr_string		lines;
+	append_doc		(lines, doc, indent);
+	lines.pop_back	(); // the last "\n"
+	Msg				("%s", lines.c_str());
+}
 
 #ifndef BOOST_NO_STRINGSTREAM
 //#	include <sstream>
@@ -99,6 +131,7 @@ xr_string member_to_string			(::luabind::object const& e, LPCSTR function_signat
 				LUA_HELP_SIGNATURE(*i, L, str);
 				if (i != m->overloads().begin())
 					s += "\n";
+				append_doc(s, LUA_HELP_DOC(*i), "    ");
 
 				xr_string xr_str(str.c_str());
 				s += function_signature + process_signature(xr_str) + ";";
@@ -121,6 +154,7 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 	xr_string			S;
 	// print class and bases
 	{
+		print_doc		(LUA_HELP_DOC(*crep), "");
 		S				= (crep->get_class_type() != ::luabind::detail::class_rep::cpp_class) ? "LUA class " : "C++ class ";
 		S.append		(crep->name());
 		typedef ::luabind::internal_vector<::luabind::detail::class_rep::base_info> BASES;
@@ -141,12 +175,18 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 		const ::luabind::detail::class_rep::STATIC_CONSTANTS	&constants = crep->static_constants();
 		::luabind::detail::class_rep::STATIC_CONSTANTS::const_iterator	I = constants.begin();
 		::luabind::detail::class_rep::STATIC_CONSTANTS::const_iterator	E = constants.end();
-		for ( ; I != E; ++I)
+		for ( ; I != E; ++I) {
+#if defined(LUABIND_SIGNATURES) && !defined(USE_NATIVE_LUA_STRINGS)
+			const auto	doc = crep->static_constant_docs().find((*I).first);
+			if (doc != crep->static_constant_docs().end())
+				print_doc	(doc->second, "    ");
+#endif
 #ifndef USE_NATIVE_LUA_STRINGS
 			Msg		("    const %s = %d;",(*I).first,(*I).second);
 #else
 			Msg		("    const %s = %d;",getstr((*I).first.m_object),(*I).second);
 #endif
+		}
 		if (!constants.empty())
 			Msg		("    ");
 	}
@@ -165,6 +205,7 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 			LPCSTR		readonly = (crep->m_setters.find((*I).first) == crep->m_setters.end()) ? "readonly " : "";
 			xr_string	type;
 #ifdef LUABIND_SIGNATURES
+			print_doc	((*I).second.doc, "    ");
 			if ((*I).second.sig) {
 				::luabind::internal_string	luaS;
 				(*I).second.sig(L, luaS);
@@ -189,6 +230,7 @@ void print_class						(lua_State *L, ::luabind::detail::class_rep *crep)
 		Constructors::const_iterator	I = constructors.begin();
 		Constructors::const_iterator	E = constructors.end();
 		for ( ; I != E; ++I) {
+			print_doc	(LUA_HELP_DOC(*I), "    ");
 			::luabind::internal_string luaS;
 			LUA_HELP_SIGNATURE(*I, L, luaS);
 			xr_string S(luaS.c_str());
@@ -300,6 +342,7 @@ void print_free_functions				(lua_State *L, const ::luabind::object &object, LPC
 						std::vector<::luabind::detail::free_functions::overload_rep>::const_iterator	i = rep->overloads().begin();
 						std::vector<::luabind::detail::free_functions::overload_rep>::const_iterator	e = rep->overloads().end();
 						for ( ; i != e; ++i) {
+							print_doc(LUA_HELP_DOC(*i), (indent + "    ").c_str());
 							::luabind::internal_string luaS;
 							LUA_HELP_SIGNATURE(*i, L, luaS);
 							xr_string	S(luaS.c_str());

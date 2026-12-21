@@ -78,6 +78,30 @@ namespace luabind { namespace detail {
         return std::move(*this);
     }
 
+    scope&& scope::doc([[maybe_unused]] const char* text) &&
+    {
+#ifdef LUABIND_SIGNATURES
+        if (detail::registration* last = m_chain)
+        {
+            while (last->m_next) last = last->m_next;
+            last->set_doc(text);
+        }
+#endif
+        return std::move(*this);
+    }
+
+    scope&& scope::args([[maybe_unused]] const char* names) &&
+    {
+#ifdef LUABIND_SIGNATURES
+        if (detail::registration* last = m_chain)
+        {
+            while (last->m_next) last = last->m_next;
+            last->set_args(names);
+        }
+#endif
+        return std::move(*this);
+    }
+
     void scope::register_(lua_State* L) const
     {
 		if (::luabind::get_pregister_callback()) ::luabind::get_pregister_callback()(L, true);

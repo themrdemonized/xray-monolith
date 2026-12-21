@@ -172,6 +172,10 @@ namespace luabind { namespace detail
 	// parameter order, as luabind pushes them. A result's type is printed without reference,
 	// pointer and const: a Lua value. A function with a raw lua_State* and no C++ result may push
 	// its own results, so its result is printed as "...".
+	//
+	// arg_names (.args() at the registration, may be null): comma-separated names of the
+	// parameters Lua passes, in order, self excluded; each is printed after its parameter's type.
+	// Missing names are left out, extra ones ignored.
 
 	template<size_t N> struct out_value_policy;
 	template<size_t N> struct pure_out_value_policy;
@@ -245,7 +249,7 @@ namespace luabind { namespace detail
 	// signature function is only a few calls with its types' name functions.
 	struct LUABIND_API signature_builder
 	{
-		explicit signature_builder(lua_State* L);
+		signature_builder(lua_State* L, const char* names, bool self_is_param);
 		~signature_builder();
 		signature_builder(const signature_builder&) = delete;
 		signature_builder& operator= (const signature_builder&) = delete;
@@ -258,6 +262,9 @@ namespace luabind { namespace detail
 
 	private:
 		lua_State* m_L;
+		const char* m_names;
+		int m_unnamed; // leading parameters without a name: 1 when self is printed as a parameter
+		int m_visible; // parameters so far
 		string_class m_params, m_results, m_outs;
 	};
 
@@ -276,11 +283,11 @@ namespace luabind { namespace detail
 	}
 
 	template<int Offset, typename Self, typename Result, typename R, typename... Args, typename... Policies, size_t... I>
-	void write_function_signature(lua_State* L, string_class& s, const char* qualifier,
+	void write_function_signature(lua_State* L, string_class& s, const char* names, bool self_is_param, const char* qualifier,
 		signature_types<Args...>, policy_cons<Policies...>, std::index_sequence<I...>)
 	{
 		using policies = signature_policies<Policies...>;
-		signature_builder b(L);
+		signature_builder b(L, names, self_is_param);
 		(add_signature_param<int(I) + Offset, Args, Policies...>(b), ...);
 
 		if constexpr (!std::is_same_v<Result, use_cpp_result>)
@@ -315,69 +322,54 @@ namespace luabind { namespace detail
 	}
 
 	template<typename Self, typename Result, typename R, typename C, typename... Args, typename... Policies>
-	void function_signature(R(C::*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s)
+	void function_signature(R(C::*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s, const char* names)
 	{
-		write_function_signature<2, Self, Result, R>(L, s, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+		write_function_signature<2, Self, Result, R>(L, s, names, false, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
 	}
 
 	template<typename Self, typename Result, typename R, typename C, typename... Args, typename... Policies>
-	void function_signature(R(C::*)(Args...) const, policy_cons<Policies...> p, lua_State* L, string_class& s)
+	void function_signature(R(C::*)(Args...) const, policy_cons<Policies...> p, lua_State* L, string_class& s, const char* names)
 	{
-		write_function_signature<2, Self, Result, R>(L, s, " const", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+		write_function_signature<2, Self, Result, R>(L, s, names, false, " const", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
 	}
 
 	template<typename Self, typename Result, typename R, typename... Args, typename... Policies>
-	void function_signature(R(*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s)
+	void function_signature(R(*)(Args...), policy_cons<Policies...> p, lua_State* L, string_class& s, const char* names)
 	{
-		write_function_signature<1, Self, Result, R>(L, s, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
+		write_function_signature<1, Self, Result, R>(L, s, names, !std::is_void_v<Self>, "", signature_types<Args...>(), p, std::index_sequence_for<Args...>());
 	}
 
 	// F: a member function (Self, the class it's exported in, is index 1) or a free function
-	// (a method's self is its first parameter, printed with the others)
+	// (Self void; a method's self is its first parameter, printed with the others but not named)
 	template<typename F, typename Self, typename Result, typename... Policies>
 	struct get_function_signature
 	{
-		static void apply(lua_State* L, string_class& s)
+		static void apply(lua_State* L, string_class& s, const char* names)
 		{
-			function_signature<Self, Result>(static_cast<F>(nullptr), policy_cons<Policies...>(), L, s);
+			function_signature<Self, Result>(static_cast<F>(nullptr), policy_cons<Policies...>(), L, s, names);
 		}
 	};
-    template<typename... Args>
-    struct get_signature;
 
-	template<typename T, typename... Args>
-	struct get_signature<T, Args...>
+	// a constructor's parameters (void ones skipped)
+	template<typename... Args>
+	struct get_signature
 	{
-		static void apply(lua_State* L, string_class& s)
+		static void apply(lua_State* L, string_class& s, const char* names)
 		{
-            s += "(";
-            type_name_unless_void<T>::apply(s, L, true);
-            const int expander [] = { 0, (type_name_unless_void<Args>::apply(s, L, false), 0)... };
-            (void) expander;
-            s += ")";
+			signature_builder b(L, names, false);
+			const int expander [] = { 0, (add_constructor_param<Args>(b), 0)... };
+			(void) expander;
+			b.write(s, "");
+		}
+
+	private:
+		template<typename T>
+		static void add_constructor_param(signature_builder& b)
+		{
+			if constexpr (!std::is_void_v<T>)
+				b.param(&param_type_name<T>);
 		}
 	};
-
-    template <typename T>
-    struct get_signature<T>
-    {
-        static void apply(lua_State* L, string_class& s)
-        {
-            s += "(";
-            type_name_unless_void<T>::apply(s, L, true);
-            s += ")";
-        }
-    };
-
-    template <>
-    struct get_signature<>
-    {
-        static void apply(lua_State*, string_class& s)
-        {
-            s += "()";
-        }
-    };
-
 	template<typename T>
 	struct get_setter_signature
 	{
