@@ -220,8 +220,14 @@ private:
 	// Render-thread retries for slots whose view was not ready at binding time.
 	xr_vector<u32> pending_texture_stages;
 	void bind_texture(CTexture* texture, u32 stage);
-	bool retry_pending_textures(bool compute);
+	bool retry_pending_textures(bool compute, bool wait);
+	IC bool RenderInternal(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, bool wait);
+	IC bool RenderInternal(D3DPRIMITIVETYPE T, u32 startV, u32 PC, bool wait);
 #	ifdef USE_DX11
+	IC bool RenderInstancedIndexedInternal(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC,
+	    u32 instanceCount, u32 startInstanceLocation, bool wait);
+	IC bool ComputeInternal(UINT x, UINT y, UINT z, bool wait);
+	IC bool ComputeIndirectInternal(ID3D11Buffer* args, UINT offset, bool wait);
 	CTexture* textures_hs [mtMaxHullShaderTextures]; // 4 vs
 	CTexture* textures_ds [mtMaxDomainShaderTextures]; // 4 vs
 	CTexture* textures_cs [mtMaxComputeShaderTextures]; // 4 vs
@@ -464,11 +470,21 @@ public:
 
 	ICF void Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC);
 	ICF void Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC);
+	// Ordinary submissions preserve delivery. Explicit try calls never wait for
+	// texture workers and report whether the command was submitted to the GPU.
+#if defined(USE_DX10) || defined(USE_DX11)
+	IC bool TryRender(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC);
+	IC bool TryRender(D3DPRIMITIVETYPE T, u32 startV, u32 PC);
+#endif
 
 #ifdef USE_DX11
     ICF void RenderInstancedIndexed(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation);
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
+	IC bool TryCompute(UINT x, UINT y, UINT z);
+	IC bool TryComputeIndirect(ID3D11Buffer* args, UINT offset);
+	IC bool TryRenderInstancedIndexed(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC,
+	    u32 instanceCount, u32 startInstanceLocation);
 #endif
 
 	// Device create / destroy / frame signaling

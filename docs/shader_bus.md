@@ -1232,6 +1232,12 @@ the log, and it draws nothing. The reasons are:
 There is no stage for the world. Passes in a stage run by `order`, then `owner`, then id. A
 second viewport frame runs only the passes registered with `svp = true`.
 
+A pass whose texture inputs are still loading waits until a later frame. Its run counters and
+output history do not advance. Later passes that read its current outputs, including indirect
+dispatch arguments, also wait; this propagates through the chain for the rest of that frame.
+History reads (`<id>_prev`) remain available. Disabled producers do not invalidate their saved
+outputs. A run is counted only after its draw or dispatch has been submitted.
+
 A `gbuffer` pass that writes `albedo` changes the colour every light and the combine read, the
 player's hands and weapon included, since they are in the G-buffer too.
 

@@ -76,7 +76,7 @@ void CBackend::bind_texture(CTexture* texture, u32 stage)
     }
 }
 
-bool CBackend::retry_pending_textures(bool compute)
+bool CBackend::retry_pending_textures(bool compute, bool wait)
 {
     bool ready = true;
     for (auto pending = pending_texture_stages.begin(); pending != pending_texture_stages.end();)
@@ -95,17 +95,27 @@ bool CBackend::retry_pending_textures(bool compute)
             continue;
         }
         CTexture* texture = nullptr;
-        if (stage < CTexture::rstVertex) texture = textures_ps[stage];
-        else if (stage < CTexture::rstGeometry) texture = textures_vs[stage - CTexture::rstVertex];
-        else if (stage < CTexture::rstHull) texture = textures_gs[stage - CTexture::rstGeometry];
-#ifdef USE_DX11
-        else if (stage < CTexture::rstDomain) texture = textures_hs[stage - CTexture::rstHull];
-        else if (stage < CTexture::rstCompute) texture = textures_ds[stage - CTexture::rstDomain];
-        else if (stage < CTexture::rstInvalid) texture = textures_cs[stage - CTexture::rstCompute];
-#endif
-        // Consult the current slot: it may have been cleared or replaced since
-        // the failed bind. Workers never touch the backend or its pending list.
-        if (!texture || texture->apply_if_loaded(stage))
+        if (T)
+            for (const auto& input : *T)
+                if (input.first == stage)
+                {
+                    texture = input.second ? &*input.second : nullptr;
+                    break;
+                }
+        // The expanded cache retains holes in a texture list. Only a declared
+        // input can veto this pass, and its owning list keeps the texture alive.
+        // Retain other pending entries for a later pass that declares them again.
+        if (!texture)
+        {
+            ++pending;
+            continue;
+        }
+        if (wait)
+        {
+            texture->apply_wait(stage);
+            pending = pending_texture_stages.erase(pending);
+        }
+        else if (texture->apply_if_loaded(stage))
             pending = pending_texture_stages.erase(pending);
         else
         {

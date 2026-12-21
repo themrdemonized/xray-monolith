@@ -50,6 +50,7 @@ public:
 	bool surface_get_if_loaded(ID3DBaseTexture*& surface);
 	bool surface_set_if_loaded(ID3DBaseTexture* surface);
 	bool surface_copy_if_loaded(CTexture* source);
+	static bool surface_copy_pair_if_loaded(CTexture* target0, CTexture* target1, CTexture* source0, CTexture* source1);
 
 	IC BOOL isUser() { return flags.bUser; }
 	IC u32 get_Width()
@@ -75,6 +76,7 @@ public:
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	bool apply_if_loaded(u32 stage);
+	void apply_wait(u32 stage);
 	ID3DShaderResourceView*				get_SRView() {return m_pSRView;}
 	void								view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view);
 #endif	//	USE_DX10

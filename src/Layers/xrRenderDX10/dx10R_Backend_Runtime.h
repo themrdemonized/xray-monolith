@@ -268,7 +268,17 @@ IC void CBackend::ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology)
 #ifdef USE_DX11
 IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ)
 {
-	if (!retry_pending_textures(true)) return;
+    ComputeInternal(ThreadGroupCountX, ThreadGroupCountY, ThreadGroupCountZ, true);
+}
+
+IC bool CBackend::TryCompute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ)
+{
+    return ComputeInternal(ThreadGroupCountX, ThreadGroupCountY, ThreadGroupCountZ, false);
+}
+
+IC bool CBackend::ComputeInternal(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ, bool wait)
+{
+	if (!retry_pending_textures(true, wait)) return false;
 
 	stat.calls++;
 
@@ -277,11 +287,22 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 	//	State manager may alter constants
 	constants.flush();
 	HW.pContext->Dispatch(ThreadGroupCountX,ThreadGroupCountY,ThreadGroupCountZ);
+	return true;
 }
 
 IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
 {
-	if (!retry_pending_textures(true)) return;
+    ComputeIndirectInternal(args, offset, true);
+}
+
+IC bool CBackend::TryComputeIndirect(ID3D11Buffer* args, UINT offset)
+{
+    return ComputeIndirectInternal(args, offset, false);
+}
+
+IC bool CBackend::ComputeIndirectInternal(ID3D11Buffer* args, UINT offset, bool wait)
+{
+	if (!retry_pending_textures(true, wait)) return false;
 
 	stat.calls++;
 
@@ -290,13 +311,24 @@ IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
 	//	State manager may alter constants
 	constants.flush();
 	HW.pContext->DispatchIndirect(args, offset);
+	return true;
 }
 #endif
 
 #ifdef USE_DX11
 IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation)
 {
-	if (!retry_pending_textures(false)) return;
+    RenderInstancedIndexedInternal(T_, baseV, startV, countV, startI, PC, instanceCount, startInstanceLocation, true);
+}
+
+IC bool CBackend::TryRenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation)
+{
+    return RenderInstancedIndexedInternal(T_, baseV, startV, countV, startI, PC, instanceCount, startInstanceLocation, false);
+}
+
+IC bool CBackend::RenderInstancedIndexedInternal(D3DPRIMITIVETYPE T_, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation, bool wait)
+{
+	if (!retry_pending_textures(false, wait)) return false;
 
 	D3D_PRIMITIVE_TOPOLOGY Topology = TranslateTopology(T_);
 	u32	iIndexCount = GetIndexCount(T_, PC);
@@ -345,12 +377,23 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 	}
 
 	PGO(Msg("PGO:DIP:%dv/%df",countV,PC));
+	return true;
 }
 #endif
 
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC)
 {
-	if (!retry_pending_textures(false)) return;
+    RenderInternal(T, baseV, startV, countV, startI, PC, true);
+}
+
+IC bool CBackend::TryRender(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC)
+{
+    return RenderInternal(T, baseV, startV, countV, startI, PC, false);
+}
+
+IC bool CBackend::RenderInternal(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, bool wait)
+{
+	if (!retry_pending_textures(false, wait)) return false;
 
 	//VERIFY(vs);
 	//HW.pDevice->VSSetShader(vs);
@@ -397,15 +440,26 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	//	Msg("DrawIndexed: End\n");
 
 	PGO(Msg("PGO:DIP:%dv/%df",countV,PC));
+	return true;
 }
 
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 {
-	if (!retry_pending_textures(false)) return;
+    RenderInternal(T, startV, PC, true);
+}
+
+IC bool CBackend::TryRender(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
+{
+    return RenderInternal(T, startV, PC, false);
+}
+
+IC bool CBackend::RenderInternal(D3DPRIMITIVETYPE T, u32 startV, u32 PC, bool wait)
+{
+	if (!retry_pending_textures(false, wait)) return false;
 
 	//	TODO: DX10: Remove triangle fan usage from the engine
 	if (T == D3DPT_TRIANGLEFAN)
-		return;
+		return false;
 
 	//VERIFY(vs);
 	//HW.pDevice->VSSetShader(vs);
@@ -430,6 +484,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	HW.pContext->Draw(iVertexCount, startV);
 	//	Msg("Draw: End\n");
 	PGO(Msg("PGO:DIP:%dv/%df",3*PC,PC));
+	return true;
 }
 
 IC void CBackend::set_Geometry(SGeometry* _geom)

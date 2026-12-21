@@ -161,6 +161,11 @@ static u32 bus_runs_serial = u32(-1);
 static bool bus_runs_any = false;
 static double bus_clock = 0.0;
 static ref_rt bus_scene_copy;
+// Current outputs of an enabled producer that could not run this frame. History
+// aliases and intentionally disabled producers retain their existing semantics.
+static xr_vector<shared_str> bus_unavailable_textures[2];
+static u32 bus_output_frame[2] = {u32(-1), u32(-1)};
+static bool bus_output_svp = false;
 // the failed passes by id and enable count, so each failure logs once
 static xr_vector<std::pair<shared_str, u32>> bus_failed;
 
@@ -343,6 +348,8 @@ static void bus_pass_check(const bus_pass_run& r, const ShaderBus::lane* l, cons
 // drops every pass shader and the scene scratch so none outlives a reset or the device, the next Begin rebuilds them
 void bus_passes_release()
 {
+	for (auto& unavailable : bus_unavailable_textures) unavailable.clear();
+	bus_output_frame[0] = bus_output_frame[1] = u32(-1);
 	bus_scene_copy.destroy();
 	for (u32 s = 0; s < ShaderBus::stage_count; ++s)
 		bus_runs[s].clear();
@@ -502,25 +509,99 @@ static bool bus_pass_textures_ready(const bus_pass_run& r)
 	return ready;
 }
 
-// moves the run counters of a pass, gives its pass_time and notes it for get_pass_time when note is set
-static void bus_pass_time(bus_pass_run& r, Fvector4& t, bool note = true)
+static void bus_pass_begin_frame(u32 frame, bool svp)
+{
+	const u32 view = svp ? 1 : 0;
+	if (bus_output_frame[view] != frame)
+	{
+		bus_unavailable_textures[view].clear();
+		bus_output_frame[view] = frame;
+	}
+	bus_output_svp = svp;
+}
+
+static bool bus_texture_available(const shared_str& name)
+{
+	const auto& unavailable = bus_unavailable_textures[bus_output_svp ? 1 : 0];
+	return std::find(unavailable.begin(), unavailable.end(), name) == unavailable.end();
+}
+
+static void bus_block_texture(LPCSTR name)
+{
+	const shared_str key(name);
+	if (bus_texture_available(key)) bus_unavailable_textures[bus_output_svp ? 1 : 0].push_back(key);
+}
+
+static bool bus_pass_dependencies_ready(const bus_pass_run& r)
+{
+	const bool compute = r.spec.cs.size() != 0;
+	const u32 elements = r.spec.pingpong.size() && r.spec.runs > 1 ? 2 : 1;
+	for (u32 e = 0; e < elements; ++e)
+		for (const auto& pass : r.shader->E[e]->passes)
+			for (const auto& input : *pass->T)
+				if ((input.first >= CTexture::rstCompute) == compute && input.second && !bus_texture_available(input.second->cName))
+					return false;
+	if (r.spec.indirect.size())
+	{
+		string_path name;
+		bus_alias(name, sizeof(name), r.spec.indirect.c_str(), true, true);
+		if (!bus_texture_available(shared_str(name))) return false;
+	}
+	CRT* scene = r.reads_image ? bus_scene_target(r.spec.stage) : nullptr;
+	return !scene || !scene->pTexture || bus_texture_available(scene->pTexture->cName);
+}
+
+static void bus_pass_block_outputs(const bus_pass_run& r)
+{
+	if (r.writes_scene)
+	{
+		CRT* rt = r.writes_heat ? RImplementation.Target->rt_Heat._get() : bus_scene_target(r.spec.stage);
+		if (rt && rt->pTexture) bus_block_texture(rt->pTexture->cName.c_str());
+		string64 id, name;
+		xr_sprintf(id, "engine_%s", r.spec.outputs[0].c_str());
+		bus_alias(name, sizeof(name), id, false, false);
+		bus_block_texture(name);
+		return;
+	}
+	for (u32 o = 0; o < r.spec.output_count; ++o)
+	{
+		string_path name;
+		bus_alias(name, sizeof(name), r.spec.outputs[o].c_str(), r.writes_buffer, false);
+		bus_block_texture(name);
+		if (r.writes_buffer)
+		{
+			bus_alias(name, sizeof(name), r.spec.outputs[o].c_str(), true, true);
+			bus_block_texture(name);
+		}
+	}
+	if (r.spec.pingpong.size())
+	{
+		string_path name;
+		bus_alias(name, sizeof(name), r.spec.pingpong.c_str(), false, false);
+		bus_block_texture(name);
+	}
+}
+
+// Prepare constants without changing the state of a command that might not run.
+static void bus_pass_time(const bus_pass_run& r, Fvector4& t)
 {
 	const u32 clears = r.writes_scene ? 0 : bus_target_clears(r.spec.outputs[0]);
-	if (clears != r.clears)
-	{
-		r.clears = clears;
-		r.runs = 0;
-	}
-	const bool first = !r.runs || r.enables != r.spec.enables;
+	const u32 runs = clears != r.clears ? 0 : r.runs;
+	const bool first = !runs || r.enables != r.spec.enables;
 	const float dt = first ? Device.fTimeDelta : float(bus_clock - r.last_clock);
 	const float frames = first ? 1.f : float(Device.dwFrame - r.last_frame);
-	const float runs_since = float(r.runs);
-	const float seed = r.runs ? 0.f : 1.f;
+	t.set(dt, frames, float(runs), runs ? 0.f : 1.f);
+}
+
+static void bus_pass_ran(bus_pass_run& r, const Fvector4& t, bool note)
+{
+	const u32 clears = r.writes_scene ? 0 : bus_target_clears(r.spec.outputs[0]);
+	if (clears != r.clears) r.runs = 0;
+	r.clears = clears;
 	r.enables = r.spec.enables;
 	r.last_clock = bus_clock;
 	r.last_frame = Device.dwFrame;
 	++r.runs;
-	t.set(dt, frames, runs_since, seed);
 	if (note)
 		ShaderBus::set_pass_time(r.spec.id, t, Device.dwFrame);
 }
@@ -538,7 +619,7 @@ static void bus_pass_mips(const bus_pass_run& r, CRT* const* out)
 
 #ifdef USE_DX11
 // runs one compute pass into its UAV targets or buffer and leaves no compute view bound
-static void bus_pass_compute(bus_pass_run& r)
+static bool bus_pass_compute(bus_pass_run& r)
 {
 	ID3D11UnorderedAccessView* uav = nullptr;
 	u32 rows = 0;
@@ -546,11 +627,11 @@ static void bus_pass_compute(bus_pass_run& r)
 	// a buffer without its compute view yet, or with more row groups than one dispatch takes, skips the run
 	if (r.writes_buffer && (!bus_buffer_uav(r.spec.outputs[0], r.scalar, uav, rows, alias) || !uav ||
 		(!r.spec.grid && !r.spec.indirect.size() && (rows + r.spec.group_x - 1) / r.spec.group_x > D3D11_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION)))
-		return;
+		return false;
 	// a pass whose args lane has no buffer or no such row yet skips the run
 	ID3D11Buffer* args = r.spec.indirect.size() ? bus_buffer_args(r.spec.indirect, r.spec.owner, r.spec.indirect_row) : nullptr;
 	if (r.spec.indirect.size() && !args)
-		return;
+		return false;
 
 	for (u32 o = 0; o < 4; ++o)
 		RCache.set_RT(nullptr, o);
@@ -568,53 +649,56 @@ static void bus_pass_compute(bus_pass_run& r)
 	}
 
 	Fvector4 t;
-	bus_pass_time(r, t);
 	SPass& P = *r.shader->E[0]->passes[0];
 	RCache.set_States(P.state);
 	RCache.set_Constants(P.constants);
 	RCache.set_Textures(P.T);
 	RCache.set_CS(P.cs);
-	RCache.set_c("pass_time", t.x, t.y, t.z, t.w);
 
 	for (u32 o = 0; o < r.spec.output_count; ++o)
 		HW.pContext->CSSetUnorderedAccessViews(r.uav_slots[o], 1, r.writes_buffer ? &uav : &out[o]->pUAView, nullptr);
 	const u32 gx = r.spec.group_x;
 	const u32 gy = r.spec.group_y;
+	u32 completed = 0;
 	// each dispatch sees what the one before wrote
 	for (u32 k = 0; k < r.spec.runs; ++k)
 	{
-		if (k)
-		{
-			bus_pass_time(r, t, false);
-			RCache.set_c("pass_time", t.x, t.y, t.z, t.w);
-		}
+		bus_pass_time(r, t);
+		RCache.set_c("pass_time", t.x, t.y, t.z, t.w);
+		bool ran;
 		if (args)
-			RCache.ComputeIndirect(args, r.spec.indirect_row * 16);
+			ran = RCache.TryComputeIndirect(args, r.spec.indirect_row * 16);
 		else if (r.spec.grid)
 		{
 			// the grid follows the target size rule
 			u32 w = r.spec.grid_w, h = r.spec.grid_h;
 			ShaderBus::target_extent(r.spec.grid_size, w, h);
-			RCache.Compute((w + gx - 1) / gx, (h + gy - 1) / gy, 1);
+			ran = RCache.TryCompute((w + gx - 1) / gx, (h + gy - 1) / gy, 1);
 		}
 		else if (r.writes_buffer)
-			RCache.Compute((rows + gx - 1) / gx, 1, 1);
+			ran = RCache.TryCompute((rows + gx - 1) / gx, 1, 1);
 		else
-			RCache.Compute((out[0]->dwWidth + gx - 1) / gx, (out[0]->dwHeight + gy - 1) / gy, 1);
+			ran = RCache.TryCompute((out[0]->dwWidth + gx - 1) / gx, (out[0]->dwHeight + gy - 1) / gy, 1);
+		if (!ran) break;
+		bus_pass_ran(r, t, completed == 0);
+		++completed;
 	}
 
 	ID3D11UnorderedAccessView* none = nullptr;
 	for (u32 o = 0; o < r.spec.output_count; ++o)
 		HW.pContext->CSSetUnorderedAccessViews(r.uav_slots[o], 1, &none, nullptr);
 	RCache.clear_cs_resources();
-	if (r.mips)
+	if (completed && r.mips)
 		bus_pass_mips(r, out);
+	return completed == r.spec.runs;
 }
 #endif
 
 // draws the enabled passes of one stage into their targets and puts the engine state back
 void CRenderTarget::phase_bus(u32 stage)
 {
+	const bool svp = Device.m_SecondViewport.IsSVPFrame();
+	bus_pass_begin_frame(Device.dwFrame, svp);
 	if (stage == ShaderBus::stage_frame && bus_runs_any)
 		bus_clock += Device.fTimeDelta;
 
@@ -623,7 +707,6 @@ void CRenderTarget::phase_bus(u32 stage)
 		return;
 
 	PIX_EVENT(phase_bus);
-	const bool svp = Device.m_SecondViewport.IsSVPFrame();
 	CRT* scene = bus_scene_target(stage);
 
 	ID3DRenderTargetView* saved_rt[4];
@@ -639,8 +722,11 @@ void CRenderTarget::phase_bus(u32 stage)
 		bus_pass_run& r = runs[i];
 		if (!r.spec.enabled || (svp && !r.spec.svp))
 			continue;
-		if (!bus_pass_textures_ready(r))
+		if (!bus_pass_textures_ready(r) || !bus_pass_dependencies_ready(r))
+		{
+			bus_pass_block_outputs(r);
 			continue;
+		}
 
 		if (r.reads_image)
 		{
@@ -652,7 +738,7 @@ void CRenderTarget::phase_bus(u32 stage)
 #ifdef USE_DX11
 		if (r.spec.cs.size())
 		{
-			bus_pass_compute(r);
+			if (!bus_pass_compute(r)) bus_pass_block_outputs(r);
 			continue;
 		}
 #endif
@@ -678,7 +764,10 @@ void CRenderTarget::phase_bus(u32 stage)
 			bus_target_rotate(r.spec.pingpong);
 			pong = bus_target_rt(r.spec.pingpong, false);
 			if (!pong)
+			{
+				bus_pass_block_outputs(r);
 				continue;
+			}
 			if (r.spec.runs & 1)
 			{
 				RCache.set_RT(nullptr);
@@ -705,7 +794,6 @@ void CRenderTarget::phase_bus(u32 stage)
 		HW.pContext->RSSetViewports(1, &vp);
 
 		Fvector4 t;
-		bus_pass_time(r, t);
 
 		// the quad covers the pass's rectangle in screen pixels, the viewport scales it to the target
 		u32 offset = 0;
@@ -734,13 +822,17 @@ void CRenderTarget::phase_bus(u32 stage)
 			if (pong || k)
 				for (u32 o = 0; o < 4; ++o)
 					RCache.set_RT(out[o] ? out[o]->pRT : nullptr, o);
-			if (k)
-				bus_pass_time(r, t, false);
+			bus_pass_time(r, t);
 			RCache.set_Element(r.shader->E[e]);
 			RCache.set_CullMode(CULL_NONE);
 			RCache.set_c("pass_time", t.x, t.y, t.z, t.w);
 			RCache.set_Geometry(g_combine);
-			RCache.Render(D3DPT_TRIANGLELIST, offset, 0, 4, 0, 2);
+			if (!RCache.TryRender(D3DPT_TRIANGLELIST, offset, 0, 4, 0, 2))
+			{
+				bus_pass_block_outputs(r);
+				break;
+			}
+			bus_pass_ran(r, t, k == 0);
 			if (r.mips)
 			{
 				for (u32 o = 0; o < 4; ++o)

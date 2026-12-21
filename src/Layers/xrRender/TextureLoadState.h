@@ -4,6 +4,7 @@
 #include "../../xrCore/xrSyncronize.h"
 
 #include <condition_variable>
+#include <functional>
 #include <memory>
 
 // One claim covers the time spent in the queue as well as the actual load.
@@ -97,6 +98,20 @@ public:
             state.store(State::Unloading, std::memory_order_release);
         }
         Completion completion{*this};
+        operation();
+        return true;
+    }
+
+    template <typename Operation>
+    bool with_loaded_pair(TextureLoadState& other, Operation operation)
+    {
+        if (this == &other) return with_loaded(operation);
+        if (!loaded() || !other.loaded()) return false;
+        // All paired acquisitions use the same order; SRW locks are not recursive.
+        const bool first = std::less<const TextureLoadState*>{}(this, &other);
+        xrSRWLockGuard first_lock(first ? mutex : other.mutex);
+        xrSRWLockGuard second_lock(first ? other.mutex : mutex);
+        if (!loaded() || !other.loaded()) return false;
         operation();
         return true;
     }

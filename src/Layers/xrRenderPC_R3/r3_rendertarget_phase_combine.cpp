@@ -224,8 +224,9 @@ void CRenderTarget::phase_combine()
 		dxEnvDescriptorMixerRender& envdescren = *(dxEnvDescriptorMixerRender*)(&*envdesc.m_pDescriptorMixer);
 
 		// Keep the previous environment surfaces until their replacements are ready.
-		t_envmap_0->surface_copy_if_loaded(_menu_pp ? nullptr : envdescren.sky_r_textures_env[0].second._get());
-		t_envmap_1->surface_copy_if_loaded(_menu_pp ? nullptr : envdescren.sky_r_textures_env[1].second._get());
+		CTexture::surface_copy_pair_if_loaded(t_envmap_0._get(), t_envmap_1._get(),
+		    _menu_pp ? nullptr : envdescren.sky_r_textures_env[0].second._get(),
+		    _menu_pp ? nullptr : envdescren.sky_r_textures_env[1].second._get());
 
 		// Draw
 		RCache.set_Element(s_combine->E[0]);

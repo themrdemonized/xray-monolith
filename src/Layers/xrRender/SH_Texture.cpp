@@ -110,6 +110,29 @@ bool CTexture::surface_copy_if_loaded(CTexture* source)
     return copied;
 }
 
+bool CTexture::surface_copy_pair_if_loaded(CTexture* target0, CTexture* target1, CTexture* source0, CTexture* source1)
+{
+    if (!target0 || !target1 || target0 == target1) return false;
+    target0->QueueLoad();
+    target1->QueueLoad();
+    ID3DBaseTexture* surface0 = nullptr;
+    ID3DBaseTexture* surface1 = nullptr;
+    const bool ready0 = !source0 || source0->surface_get_if_loaded(surface0);
+    const bool ready1 = !source1 || source1->surface_get_if_loaded(surface1);
+    if (!ready0) source0->QueueLoad();
+    if (!ready1) source1->QueueLoad();
+    bool copied = false;
+    if (ready0 && ready1)
+        copied = target0->load_state.with_loaded_pair(target1->load_state, [&]()
+        {
+            target0->surface_set_impl(surface0);
+            target1->surface_set_impl(surface1);
+        });
+    _RELEASE(surface0);
+    _RELEASE(surface1);
+    return copied;
+}
+
 void CTexture::PostLoad()
 {
 	if (pTheora) bind = xr_make_delegate(this, &CTexture::apply_theora);

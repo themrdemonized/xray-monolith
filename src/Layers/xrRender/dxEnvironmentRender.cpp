@@ -246,8 +246,8 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 	}
 
 	//. Setup skybox textures, somewhat ugly
-	tsky0->surface_copy_if_loaded(mixRen.sky_r_textures[0].second._get());
-	tsky1->surface_copy_if_loaded(mixRen.sky_r_textures[1].second._get());
+	CTexture::surface_copy_pair_if_loaded(tsky0._get(), tsky1._get(),
+	    mixRen.sky_r_textures[0].second._get(), mixRen.sky_r_textures[1].second._get());
 
 	// ******************** Environment params (setting)
 #if defined(USE_DX10) || defined(USE_DX11)
