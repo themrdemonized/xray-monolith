@@ -471,9 +471,9 @@ void CKinematicsAnimated::IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID 
 	B.fall_at_end = B.stop_at_end && (channel > 1);
 
         // verdatim, additive animation blend defs, use separate vector for additive blends. if empty space exists, use it. Otherwise push back.
+    B.SkipFirstFrame = SkipFirstFrame;
     if (channel == 2)
     {
-        B.SkipFirstFrame = SkipFirstFrame;
 
         BlendSVecIt I = blend_additives.begin(), E = blend_additives.end();
         int cnt = 1;
@@ -520,6 +520,8 @@ void CKinematicsAnimated::IFXBlendSetup(CBlend& B, MotionID motion_ID, float ble
 
 	B.channel = 0;
 	B.fall_at_end = FALSE;
+
+    B.SkipFirstFrame = 0;
 }
 
 CBlend* CKinematicsAnimated::LL_PlayCycle(u16 part, MotionID motion_ID, BOOL bMixing, float blendAccrue,
@@ -923,6 +925,7 @@ void CKinematicsAnimated::IBlend_Startup()
 	for (u32 i = 0; i < MAX_PARTS; i++)
 		blend_cycles[i].clear();
 	blend_fx.clear();
+    blend_additives.clear();
 	ChannelFactorsStartup();
 }
 

@@ -2574,7 +2574,7 @@ u32 CScriptGameObject::PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float spe
 		return Weapon->PlayHUDMotion(M, bMixIn, Weapon, state, speed, end);
 	}
 
-	CHudItem* itm = object().cast_inventory_item()->cast_hud_item();
+	CHudItem *itm = object().cast_hud_item();
 	if (!itm)
 		return 0;
 
@@ -2595,7 +2595,7 @@ u32 CScriptGameObject::PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float spe
         return Weapon->PlayHUDMotion_Additive(M, bMixIn, Weapon, speed, true, mode);
     }
 
-    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return ::luabind::newtable(ai().script_engine().lua());
 
@@ -2614,7 +2614,7 @@ void CScriptGameObject::ClearAddBlends()
         return;
     }
 
-    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return;
 
@@ -2686,7 +2686,7 @@ void CScriptGameObject::ClearSpecificAddBlends(::luabind::object table)
             return;
         }
 
-        CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+        CHudItem *itm = object().cast_hud_item();
         if (!itm)
             return;
 
@@ -2702,7 +2702,7 @@ bool CScriptGameObject::load_motion(LPCSTR alias, LPCSTR hand_anim, LPCSTR item_
         return Weapon->load_one_motion(alias, hand_anim, item_anim);
     }
 
-    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return FALSE;
 
@@ -2717,7 +2717,7 @@ u16 CScriptGameObject::get_motion_flag_script(LPCSTR anm_name_b)
         return Weapon->get_motion_flag(anm_name_b);
     }
 
-    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return 65535;
 
@@ -2732,7 +2732,7 @@ bool CScriptGameObject::set_motion_flag_script(LPCSTR anm_name_b, u16 fl, bool O
         return Weapon->set_motion_flag(anm_name_b, fl, Override); 
     }
 
-    CHudItem *itm = object().cast_inventory_item()->cast_hud_item();
+    CHudItem *itm = object().cast_hud_item();
     if (!itm)
         return FALSE;
 

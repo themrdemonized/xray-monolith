@@ -411,8 +411,8 @@ struct hud_sway
 // additive animations struct to hold blend IDs
 struct anim_play_returns
 {
-    u32 anim_time_hands;
-    u32 anim_time_item;
+    u32 anim_time_hands = 0;
+    u32 anim_time_item = 0;
     IntVec m_model_blend_id;
     IntVec m_model_2_blend_id;
     IntVec Item_BlendID;

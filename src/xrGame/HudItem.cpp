@@ -813,7 +813,10 @@ bool CHudItem::PlayHUDMotion_noCB(const shared_str& motion_name, BOOL bMixIn, fl
 
     if (IsAttachedToHUD())
     {
-        HudItemData()->add_anim_play(M, bMixIn, m_current_motion_def, m_started_rnd_anim_idx, speed, bMixIn2, &returns);
+        CMotionDef temp_motion_def = *m_current_motion_def;
+        CMotionDef * temp_ptr = &temp_motion_def;
+        u8 idx = m_started_rnd_anim_idx;
+        HudItemData()->add_anim_play(M, bMixIn, temp_ptr, idx, speed, bMixIn2, &returns);
     }
     else
     {
