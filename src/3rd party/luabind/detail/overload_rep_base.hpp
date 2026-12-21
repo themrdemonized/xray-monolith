@@ -34,8 +34,8 @@ namespace luabind::detail
 	// this class represents a specific overload of a member-function.
 	struct LUABIND_API overload_rep_base
 	{
-#if !defined(LUABIND_NO_ERROR_CHECKING)
-		overload_rep_base(): m_get_signature_fun(nullptr), m_arity(-1), m_match_fun(nullptr) 
+#ifdef LUABIND_SIGNATURES
+		overload_rep_base(): m_get_signature_fun(nullptr), m_arity(-1), m_match_fun(nullptr)
         {
         }
 #else
@@ -63,10 +63,11 @@ namespace luabind::detail
 			m_match_fun = std::forward<T>(fn);
 		}
 
-#ifndef LUABIND_NO_ERROR_CHECKING
-		void get_signature(lua_State* L, string_class& s) const 
-		{ 
-			m_get_signature_fun(L, s); 
+#ifdef LUABIND_SIGNATURES
+		void get_signature(lua_State* L, string_class& s) const
+		{
+			if (m_get_signature_fun) m_get_signature_fun(L, s);
+			else s += "(...)";
 		}
 
 		void set_sig_fun(get_sig_ptr f) 

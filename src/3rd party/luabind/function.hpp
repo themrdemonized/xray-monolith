@@ -268,7 +268,7 @@ namespace luabind
 				o.set_match_fun(&detail::free_functions::match_function_callback_s<F, Policies...>::apply);
 				o.set_fun(&detail::free_functions::function_callback_s<F, Policies...>::apply);
 
-#ifndef LUABIND_NO_ERROR_CHECKING
+#ifdef LUABIND_SIGNATURES
 				o.set_sig_fun(&detail::get_free_function_signature<F>::apply);
 #endif
 

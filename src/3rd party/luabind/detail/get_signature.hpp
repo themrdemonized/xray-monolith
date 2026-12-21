@@ -20,10 +20,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
 // OR OTHER DEALINGS IN THE SOFTWARE.
 
-#ifndef LUABIND_NO_ERROR_CHECKING
+#include <luabind/config.hpp>
+
+#ifdef LUABIND_SIGNATURES
 #pragma once
 
-#include <luabind/config.hpp>
+#include <type_traits>
 #include <luabind/detail/signature_match.hpp>
 
 namespace luabind { namespace detail
@@ -215,6 +217,33 @@ namespace luabind { namespace detail
 			s += ")";
 		}
 	};
+
+	// The type a property holds, as Lua sees it (references and top-level const dropped):
+	// D for a data member, the getter's return type for a getter function.
+	template<typename T>
+	struct get_property_type
+	{
+		static void apply(lua_State* L, string_class& s)
+		{
+			s += name_of_type(LUABIND_DECORATE_TYPE(std::remove_cv_t<std::remove_reference_t<T>>), L, 0L);
+		}
+	};
+
+	// the two getter shapes property.hpp's get() accepts
+	template<typename R, typename C>
+	constexpr auto getter_type_fun(R(C::*)() const) { return &get_property_type<R>::apply; }
+
+	template<typename R, typename T>
+	constexpr auto getter_type_fun(R(*)(T)) { return &get_property_type<R>::apply; }
+
+	template<typename Getter>
+	struct get_getter_type
+	{
+		static void apply(lua_State* L, string_class& s)
+		{
+			getter_type_fun(static_cast<Getter>(nullptr))(L, s);
+		}
+	};
 }}
 
-#endif // LUABIND_NO_ERROR_CHECKING
+#endif // LUABIND_SIGNATURES

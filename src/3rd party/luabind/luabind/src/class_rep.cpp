@@ -819,6 +819,8 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 		m.match = i->second.match;
+#endif
+#ifdef LUABIND_SIGNATURES
 		m.sig = i->second.sig;
 #endif
 	}
@@ -833,6 +835,8 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 		m.match = i->second.match;
+#endif
+#ifdef LUABIND_SIGNATURES
 		m.sig = i->second.sig;
 #endif
 	}

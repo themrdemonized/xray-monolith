@@ -48,6 +48,19 @@
 // exceptions will still be catched when there's
 // no error checking.
 
+// LUABIND_NO_SIGNATURES
+// define this to stop recording the C++ signature of every
+// exported function, constructor and property (the engine's
+// lua_help console command prints them). Recording costs a
+// pointer per overload and property, set at registration,
+// and nothing per call. It is independent of error checking,
+// except that error checking needs the signatures for its
+// messages: with error checking on they are always recorded.
+// LUABIND_SIGNATURES is defined when they are recorded.
+#if !defined(LUABIND_NO_SIGNATURES) || !defined(LUABIND_NO_ERROR_CHECKING)
+#	define LUABIND_SIGNATURES
+#endif
+
 // LUABIND_NOT_THREADSAFE
 // this define will make luabind non-thread safe. That is,
 // it will rely on a static variable. You can still have
