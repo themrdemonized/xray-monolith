@@ -1,21 +1,25 @@
-// vkResourceManager_Resources.cpp : CResourceManager's per-API resource
-// factories under USE_VK. Counterpart of dx10ResourceManager_Resources.cpp,
-// following the house pattern of one such file per API rather than arms in the
-// shared one - the D3D9 flavour lives in xrRender/ResourceManager_Resources.cpp
-// and neither builds into R5.
+// vkResourceManager_Resources.cpp : CResourceManager's per-API resource factories under
+// USE_VK. Counterpart of dx10ResourceManager_Resources.cpp, following the house pattern of
+// one such file per API rather than arms in the shared one (the D3D9 flavour lives in
+// xrRender/ResourceManager_Resources.cpp and neither builds into R5).
+//
+// The API-neutral factories (matrices, constants, the texture/matrix/constant lists, texture
+// lookup and removal) are shared with the D3D files through
+// xrRender/ResourceManagerFactories.h; what is left here is VK-specific.
 //
 // Differences from the dx10 file, all forced:
 //  - the D3DX9 declaration helpers (D3DXGetDeclLength / GetDeclVertexSize /
 //    DeclaratorFromFVF) are reimplemented locally; R5 links no d3dx9
-//  - _CreateDecl stores only dcl_code: the input layout is baked into the
-//    pipeline (SDeclaration's VK arm, SH_Atomic.h)
-//  - no _CreateConstantBuffer / _CreateInputSignature: both are D3D constructs
-//    with no VK counterpart (constant ring and reflected semantics instead)
+//  - _CreateDecl stores only dcl_code: the input layout is baked into the pipeline
+//    (SDeclaration's VK arm, SH_Atomic.h)
+//  - no _CreateConstantBuffer / _CreateInputSignature: both are D3D constructs with no VK
+//    counterpart (constant ring and reflected semantics instead)
 
 #include "stdafx.h"
 #pragma hdrstop
 
 #include "../xrRender/ResourceManager.h"
+#include "../xrRender/ResourceManagerFactories.h"
 #include "../xrRender/tss.h"
 #include "../xrRender/blenders/blender.h"
 #include "../xrRender/blenders/blender_recorder.h"
@@ -67,19 +71,21 @@ void CResourceManager::_DeleteCS(const SCS* CS)
 }
 
 //--------------------------------------------------------------------------------------------------------------
-template <class C>
-static BOOL reclaim(xr_vector<C*>& vec, const C* ptr)
+using resource_factory::reclaim;
+
+struct FactoryLog
 {
-	auto it = vec.begin();
-	auto end = vec.end();
-	for (; it != end; it++)
-		if (*it == ptr)
-		{
-			vec.erase(it);
-			return TRUE;
-		}
-	return FALSE;
-}
+	static void NotFound(const char* kind)
+	{
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"ERROR: Failed to find %s", kind);
+	}
+	static void NotFound(const char* kind, const char* name)
+	{
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"ERROR: Failed to find %s '%s'", kind, name);
+	}
+};
 
 //--------------------------------------------------------------------------------------------------------------
 // Shutdown-only sweep; see the declaration. The maps stay populated - only the
@@ -218,18 +224,16 @@ void CResourceManager::_DeletePass(const SPass* P)
 }
 
 //--------------------------------------------------------------------------------------------------------------
-// _CreateVS/_CreatePS/_CreateGS hold creationGuard only for the map lookup and
-// the insertion, never across shader_compile (DXC, the disk cache and module
-// creation), so shader workers compile different shaders in parallel. The
-// object being built is private to its creating thread until it is inserted,
-// so nothing can observe it half-built. Two threads that miss on the same name
-// both compile; the first to re-take the lock inserts, the other finds the
-// winner under the lock, returns it and destroys its own duplicate (after
-// dropping the lock - the destructor retires the module through
-// VK_HW::DestroyShaderModule, which takes its own locks). One VkShaderModule
-// per name therefore stays registered, and the loser's is destroyed exactly
-// once by its owner. The "null" placeholder never compiles and is inserted
-// under the first lock.
+// _CreateVS/_CreatePS/_CreateGS hold creationGuard only for the map lookup and the
+// insertion, never across shader_compile (DXC, the disk cache and module creation), so
+// shader workers compile different shaders in parallel. The object being built is private
+// to its creating thread until inserted, so nothing observes it half-built. Two threads that
+// miss on the same name both compile; the first to re-take the lock inserts, the other finds
+// the winner under the lock, returns it and destroys its own duplicate after dropping the
+// lock (the destructor retires the module through VK_HW::DestroyShaderModule, which takes
+// its own locks). One VkShaderModule per name stays registered, and the loser's is destroyed
+// exactly once by its owner. The "null" placeholder never compiles and is inserted under
+// the first lock.
 SVS* CResourceManager::_CreateVS(LPCSTR _name)
 {
 	xr_string res_name = _name;
@@ -288,10 +292,10 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 	data[size] = 0;
 	FS.r_close(file);
 
-	// Entry point only, exactly as the DX11 loader sniffs it: legacy shaders
-	// name it main_vs_1_1 / main_vs_2_0 instead of main (the later match wins).
-	// The D3D9-era TARGET sniffing stays gone - R5's shader_compile keys on
-	// target[0] only and always compiles vs_5_0 through DXC.
+		// Entry point only, exactly as the DX11 loader sniffs it: legacy shaders name it
+		// main_vs_1_1 / main_vs_2_0 instead of main (the later match wins). There is no D3D9-era
+		// TARGET sniffing: R5's shader_compile keys on target[0] only and always compiles vs_5_0
+		// through DXC.
 	LPCSTR c_entry = "main";
 	if (strstr(data, "main_vs_1_1"))
 		c_entry = "main_vs_1_1";
@@ -667,7 +671,8 @@ SDeclaration* CResourceManager::_CreateDecl(D3DVERTEXELEMENT9* dcl)
 	}
 
 	// Create _new. dcl_code alone: the vertex-input state built from it lives
-	// inside each pipeline, keyed by this object's pointer.
+	// inside each pipeline, keyed on its vk_uid (the address is reused once the
+	// declaration is freed).
 	SDeclaration* D = xr_new<SDeclaration>();
 	const u32 dcl_elements = r5_decl_length(dcl);
 	R_ASSERT2(dcl_elements < R5_DECL_CAPACITY, "vertex declaration has no D3DDECL_END");
@@ -804,29 +809,168 @@ xr_task_group textures_load_tasks;
 
 namespace
 {
-	// Dedicated admission lock - never creationGuard. Guards all three of
-	// the fields below AND the decision-plus-enqueue sequence in
-	// r5_texture_task_admit_load, so a `stop_and_wait` that has not yet
-	// flipped s_texture_tasks_admitted can never observe an admission that
-	// happens after it, and one that already flipped it can never be
-	// raced by an admission still reading the old value - the two either
-	// fully precede or fully follow each other under this lock, closing
-	// the "admits after wait() already returned" race a bare check-then-
-	// run would leave open. Released before textures_load_tasks.wait() is
-	// ever called (r5_texture_tasks_stop_and_wait below) - PPL workers run
-	// independently of this lock, so holding it across the wait would only
-	// block admission callers for no benefit, and creationGuard is never
-	// involved at all.
+		// Dedicated admission lock, never creationGuard. Guards all three fields below AND the
+		// decision-plus-enqueue sequence in r5_texture_task_admit_load, so a `stop_and_wait` that
+		// has not yet flipped s_texture_tasks_admitted never observes a later admission, and one
+		// that already flipped it is never raced by an admission still reading the old value: the
+		// two fully precede or fully follow each other under this lock, closing the "admits after
+		// wait() already returned" race a bare check-then-run would leave open. Released before
+		// textures_load_tasks.wait() is called (r5_texture_tasks_stop_and_wait): PPL workers run
+		// independently of this lock, so holding it across the wait would only block admission
+		// callers.
 	xrCriticalSection s_texture_task_guard;
 	BOOL s_texture_tasks_admitted = TRUE;
 	LONG s_texture_task_epoch = 0;
+
+	// One admission's life cycle, all transitions under s_texture_task_guard:
+	//   Queued  -> Running  a worker dequeued the task and owns the entry
+	//   Queued  -> Inline   a thread that must wait for the texture ran its
+	//                       Load itself (r5_texture_task_steal); the queued
+	//                       task is now a no-op
+	// The thread that moved the entry out of Queued is the only one that ever
+	// erases it, after Load() returned.
+	enum class TaskState : u8 { Queued, Running, Inline };
+
+	struct PendingTask
+	{
+		ref_texture owner;
+		LONG epoch = 0; // s_texture_task_epoch at admission; a stale one never runs Load
+		TaskState state = TaskState::Queued;
+#if XR_PROFILER_ENABLED
+		bool evicted_reload = false;
+#endif
+	};
 
 	// Tasks admitted but not yet finished. The map covers both the queued and
 	// running windows and owns one strong reference for that whole lifetime.
 	// bLoading remains Load()'s "worker is inside Load" bit; setting it during
 	// admission would make Load() return immediately without clearing it.
-	xr_unordered_map<CTexture*, ref_texture> s_pending_tasks;
+	xr_unordered_map<CTexture*, PendingTask> s_pending_tasks;
+
+	// Loads running on waiting threads (state Inline). They are not part of
+	// textures_load_tasks, so stop_and_wait drains them separately.
+	LONG s_inline_loads = 0;
+
+	// A thread that needs `t` now takes over its load when no worker has
+	// started it: the task still waits in the pool queue behind every earlier
+	// load, and spinning until a worker reaches it only adds that wait to the
+	// frame. Returns true when this call ran Load() and released the entry.
+	// Never claims under a stale epoch or a closed gate - those tasks must
+	// reach their worker, which skips Load and releases the entry.
+	bool r5_texture_task_steal(CTexture* t)
+	{
+		{
+			xrCriticalSectionGuard guard(s_texture_task_guard);
+			if (!s_texture_tasks_admitted)
+				return false;
+			const auto it = s_pending_tasks.find(t);
+			if (it == s_pending_tasks.end() || it->second.state != TaskState::Queued ||
+				it->second.epoch != s_texture_task_epoch)
+				return false;
+			it->second.state = TaskState::Inline;
+			++s_inline_loads;
+		}
+
+		t->Load();
+
+		ref_texture release_after_unlock;
+		{
+			xrCriticalSectionGuard guard(s_texture_task_guard);
+			const auto it = s_pending_tasks.find(t);
+			release_after_unlock = it->second.owner;
+			s_pending_tasks.erase(it);
+			--s_inline_loads;
+		}
+		return true;
+	}
 }
+
+#if XR_PROFILER_ENABLED
+namespace
+{
+	// Waits of at least this long are counted and summarised per session.
+	constexpr float k_texture_wait_report_ms = 4.0f;
+
+	struct TextureWaitName
+	{
+		u32 count = 0;
+		float total_ms = 0.f;
+	};
+
+	xrCriticalSection s_texture_wait_guard;
+	u32 s_texture_wait_count = 0;
+	u32 s_texture_wait_queued = 0;
+	u32 s_texture_wait_stolen = 0;
+	float s_texture_wait_total_ms = 0.f;
+	float s_texture_wait_max_ms = 0.f;
+	xr_map<xr_string, TextureWaitName> s_texture_wait_names;
+
+	void r5_texture_wait_note(LPCSTR name, float ms, bool queued, bool stolen)
+	{
+		xrCriticalSectionGuard guard(s_texture_wait_guard);
+		++s_texture_wait_count;
+		s_texture_wait_queued += queued ? 1 : 0;
+		s_texture_wait_stolen += stolen ? 1 : 0;
+		s_texture_wait_total_ms += ms;
+		if (ms > s_texture_wait_max_ms)
+			s_texture_wait_max_ms = ms;
+		TextureWaitName& n = s_texture_wait_names[xr_string(name)];
+		++n.count;
+		n.total_ms += ms;
+	}
+
+	// One line per stop_and_wait (level unload, device shutdown, vid_restart),
+	// then the window restarts.
+	void r5_texture_wait_report()
+	{
+		xrCriticalSectionGuard guard(s_texture_wait_guard);
+		if (0 == s_texture_wait_count)
+			return;
+
+		const TextureWaitName* top[3] = {};
+		const xr_string* top_name[3] = {};
+		for (const auto& e : s_texture_wait_names)
+		{
+			for (int i = 0; i < 3; ++i)
+			{
+				if (top[i] && top[i]->total_ms >= e.second.total_ms)
+					continue;
+				for (int j = 2; j > i; --j)
+				{
+					top[j] = top[j - 1];
+					top_name[j] = top_name[j - 1];
+				}
+				top[i] = &e.second;
+				top_name[i] = &e.first;
+				break;
+			}
+		}
+		char names[384];
+		names[0] = 0;
+		size_t used = 0;
+		for (int i = 0; i < 3 && top[i]; ++i)
+		{
+			const int n = xr_sprintf(names + used, sizeof(names) - used, "%s%.100s %.1f ms x%u",
+				i ? ", " : "", top_name[i]->c_str(), top[i]->total_ms, top[i]->count);
+			if (n <= 0 || size_t(n) >= sizeof(names) - used)
+				break;
+			used += size_t(n);
+		}
+
+		RendererLog(ELogCategory::Resource, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
+			"VK texture waits >= %.0f ms: %u (%u queued behind other loads, %u loaded inline), total %.1f ms, max %.1f ms | top: %s",
+			k_texture_wait_report_ms, s_texture_wait_count, s_texture_wait_queued, s_texture_wait_stolen,
+			s_texture_wait_total_ms, s_texture_wait_max_ms, names);
+
+		s_texture_wait_count = 0;
+		s_texture_wait_queued = 0;
+		s_texture_wait_stolen = 0;
+		s_texture_wait_total_ms = 0.f;
+		s_texture_wait_max_ms = 0.f;
+		s_texture_wait_names.clear();
+	}
+}
+#endif
 
 void r5_texture_tasks_resume()
 {
@@ -845,6 +989,21 @@ void r5_texture_tasks_stop_and_wait()
 	// threads finishing whatever they are already doing, never on a
 	// render frame or another render-thread lock.
 	textures_load_tasks.wait();
+
+	// Loads a waiting thread took over run outside the task group. The gate
+	// is already closed, so no further one can start and this drains.
+	for (;;)
+	{
+		{
+			xrCriticalSectionGuard guard(s_texture_task_guard);
+			if (0 == s_inline_loads)
+				break;
+		}
+		SwitchToThread();
+	}
+#if XR_PROFILER_ENABLED
+	r5_texture_wait_report();
+#endif
 }
 
 bool r5_texture_task_pending(CTexture* t)
@@ -866,7 +1025,7 @@ bool r5_texture_task_pending(CTexture* t)
 // merely not erased its entry yet, so it cannot be assumed to cover this
 // request). A caller that consumed state to make this request (the evicted
 // marker in CTexture::surface_get_for_bind) must restore it on false.
-bool r5_texture_task_admit_load(CTexture* t)
+bool r5_texture_task_admit_load(CTexture* t, [[maybe_unused]] bool evicted_reload)
 {
 	if (!t || !Device.b_is_Ready)
 		return false;
@@ -879,17 +1038,37 @@ bool r5_texture_task_admit_load(CTexture* t)
 	xrCriticalSectionGuard guard(s_texture_task_guard);
 	if (!s_texture_tasks_admitted)
 		return false;
-	if (!s_pending_tasks.emplace(t, pending_owner).second)
+	PendingTask task;
+	task.owner = pending_owner;
+	task.epoch = s_texture_task_epoch;
+#if XR_PROFILER_ENABLED
+	task.evicted_reload = evicted_reload;
+#endif
+	if (!s_pending_tasks.emplace(t, task).second)
 		return false;
 
-	const LONG epoch = s_texture_task_epoch;
 	const DWORD this_thread_id = GetCurrentThreadId();
-	//	No try/catch: the renderer builds with C++ exceptions off engine-wide, so
-	//	a submission failure cannot unwind here; run() either enqueues or the
-	//	process is already past recovery.
-	textures_load_tasks.run([t, this_thread_id, epoch]()
+		//	No try/catch: the renderer builds with C++ exceptions off engine-wide, so a submission
+		//	failure cannot unwind here; run() either enqueues or the process is already past
+		//	recovery.
+		//	The callable names no admission: if a waiting thread already ran this texture's Load
+		//	(r5_texture_task_steal), it finds no Queued entry and returns. Should the texture have
+		//	been admitted again meanwhile, the entry it finds is Queued too and running that one is
+		//	equally correct: each entry is claimed by exactly one of its task, a thief and nobody
+		//	else.
+	textures_load_tasks.run([t, this_thread_id]()
 	{
-		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread"); }
+
+		bool still_current;
+		{
+			xrCriticalSectionGuard g(s_texture_task_guard);
+			const auto it = s_pending_tasks.find(t);
+			if (it == s_pending_tasks.end() || it->second.state != TaskState::Queued)
+				return;
+			it->second.state = TaskState::Running;
+			still_current = (it->second.epoch == s_texture_task_epoch);
+		}
 
 		struct PendingGuard
 		{
@@ -902,22 +1081,75 @@ bool r5_texture_task_admit_load(CTexture* t)
 					const auto it = s_pending_tasks.find(t);
 					if (it != s_pending_tasks.end())
 					{
-						release_after_unlock = it->second;
+						release_after_unlock = it->second.owner;
 						s_pending_tasks.erase(it);
 					}
 				}
 			}
 		} pending_guard{t};
 
-		bool still_current;
-		{
-			xrCriticalSectionGuard g(s_texture_task_guard);
-			still_current = (epoch == s_texture_task_epoch);
-		}
 		if (still_current)
 			t->Load();
 	});
 	return true;
+}
+
+// Blocks until `t` has no load running or queued. A load no worker has started
+// is run on this thread (r5_texture_task_steal); one already running is waited
+// out. The caller owns a reference to `t` (surface_get pins one, the others
+// hold it through their shader's texture list), so releasing the task's own
+// reference inside the steal cannot destroy it.
+void r5_texture_wait_loading(CTexture* t, bool allow_inline_load)
+{
+	if (!t->flags.bLoading && !r5_texture_task_pending(t))
+		return;
+
+#if XR_PROFILER_ENABLED
+	// The zone opens only when this thread actually has to block.
+	PROF_EVENT("CTexture wait for load", PROF_CAT(Wait));
+	LPCSTR name = t->cName.c_str() ? t->cName.c_str() : "?";
+	bool queued = false;
+	bool evicted_reload = false;
+	{
+		xrCriticalSectionGuard guard(s_texture_task_guard);
+		const auto it = s_pending_tasks.find(t);
+		if (it != s_pending_tasks.end())
+		{
+			queued = it->second.state == TaskState::Queued;
+			evicted_reload = it->second.evicted_reload;
+		}
+	}
+	ZoneTextF("%s [%s%s]", name, queued ? "queued" : "loading", evicted_reload ? ", evicted-reload" : "");
+	CTimer timer;
+	timer.Start();
+	bool stolen = false;
+#endif
+
+	for (;;)
+	{
+		// A stolen Load can still leave bLoading set when another thread
+		// was inside Load() already (it returns at once then); the check
+		// below keeps waiting for that thread.
+		if (allow_inline_load)
+		{
+#if XR_PROFILER_ENABLED
+			stolen |= r5_texture_task_steal(t);
+#else
+			(void)r5_texture_task_steal(t);
+#endif
+		}
+		if (!t->flags.bLoading && !r5_texture_task_pending(t))
+			break;
+		SwitchToThread();
+	}
+
+#if XR_PROFILER_ENABLED
+	if (stolen)
+		ZoneText("Load ran on the waiting thread", sizeof("Load ran on the waiting thread") - 1);
+	const float ms = timer.GetElapsed_ms_f();
+	if (ms >= k_texture_wait_report_ms)
+		r5_texture_wait_note(name, ms, queued, stolen);
+#endif
 }
 
 // Prefetch set ownership stage - see vkSH_Texture.h for contract. The stage
@@ -979,35 +1211,31 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	xr_strcpy(Name, _Name);
 	xrCriticalSectionGuard guard(creationGuard);
 	fix_texture_name(Name);
-	//	NO xr_strlwr here - deliberately, and this matches HEAD. The removed
-	//	fold rewrote the REGISTERED KEY and therefore CTexture::cName, and
-	//	cName is the material lookup key: vkSH_Texture.cpp:350-351 calls
-	//	GetMaterial(cName)/GetBumpName(cName), which bottom out in a
-	//	case-sensitive map_TD::find (TextureDescrManager.cpp:183) whose keys
-	//	come from on-disk THM filenames via fix_texture_thm_name (:25-36) -
-	//	and that function strips the extension WITHOUT lowercasing. This
-	//	install carries 1,205 THM files with uppercase names
-	//	(act\BlackBloodsucker.thm, act\PseudogigantFur.thm, ...), so folding
-	//	the stored key made every one of them miss and silently fall back to
-	//	the constructor default m_material = 1.0f. Reverted on both backends;
-	//	the DX twin is dx10ResourceManager_Resources.cpp's _CreateTexture.
-	//
-	//	The concern the fold was written for is REAL and is not solved by
-	//	this revert: _ParseList lowercases shader-declared names, so a
-	//	mixed-case spelling of the same asset can still register a second
-	//	CTexture and a second GPU image. That must be fixed WITHOUT rewriting
-	//	the stored key - e.g. a case-insensitive comparator on m_textures, or
-	//	folding only the lookup while preserving cName - because cName has a
-	//	second consumer that needs the on-disk spelling intact. Left as-is
-	//	rather than half-fixed: duplicate registrations cost memory, a wrong
-	//	material changes shading, and only one of those was actually observed.
+		//	NO xr_strlwr here: the registered key becomes CTexture::cName, which CTexture::Load
+		//	passes to TextureDescrManager's GetMaterial/GetBumpName, a case-sensitive lookup keyed
+		//	by on-disk THM filenames. Folding it would lose the material of every mixed-case asset.
+		//	Same as the DX twin (dx10ResourceManager_Resources.cpp's _CreateTexture). Cost:
+		//	_ParseList lowercases shader-declared names, so a mixed-case spelling of one asset can
+		//	register a duplicate CTexture; fix that without rewriting the stored key.
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
+	//	The HUD-loading flag is per thread, read on the creating thread: a texture created
+	//	for a HUD model loads its image with the load (CTexture::m_vk_eager).
+	const bool hud = IRender_interface::HudLoadingGet();
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
+	if (I != m_textures.end())
+	{
+		CTexture* T = I->second;
+		if (hud && !T->m_vk_eager.load(std::memory_order_relaxed))
+			T->m_vk_eager.store(true, std::memory_order_relaxed);
+		return T;
+	}
 	else
 	{
 		CTexture* T = xr_new<CTexture>();
+		//	Before the insert: a loader that finds the texture in the map sees the flag.
+		if (hud)
+			T->m_vk_eager.store(true, std::memory_order_relaxed);
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		m_texture_registry_gen.fetch_add(1, std::memory_order_release);
@@ -1018,222 +1246,112 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 
 void CResourceManager::_DeleteTexture(const CTexture* T)
 {
-	if (0 == (T->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(*T->cName);
-	map_Texture::iterator I = m_textures.find(N);
-	if (I != m_textures.end())
-	{
-		m_textures.erase(I);
-		m_texture_registry_gen.fetch_add(1, std::memory_order_release);
-		return;
-	}
-	RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-		"ERROR: Failed to find texture surface '%s'", *T->cName);
+	resource_factory::DeleteRegistered<FactoryLog>(m_textures, creationGuard, T, "texture surface",
+		[this] { m_texture_registry_gen.fetch_add(1, std::memory_order_release); });
 }
 
-//	Lookup only: unlike _CreateTexture it never registers or loads anything.
-//	Same semantics as the DX twins (ResourceManager_Resources.cpp,
-//	dx10ResourceManager_Resources.cpp): null/empty/"null" -> nullptr, the name
-//	is normalised exactly as _CreateTexture normalises its key, and the lookup
-//	runs under creationGuard (_CreateTexture inserts and _DeleteTexture erases
-//	under it). The returned pointer is borrowed and unreferenced; callers
-//	(dxUIRender::GetTextureResolution, dxRenderDeviceRender bus code) use it
-//	immediately on the render/UI thread.
 CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 {
-	if (!_Name || !_Name[0]) return nullptr;
-	if (0 == xr_strcmp(_Name, "null")) return nullptr;
-
-	string_path Name;
-	xr_strcpy(Name, _Name);
-	fix_texture_name(Name);
-
-	xrCriticalSectionGuard guard(creationGuard);
-	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : nullptr;
+	return resource_factory::FindTexture(m_textures, creationGuard, _Name);
 }
 
 #ifdef DEBUG
 void CResourceManager::DBG_VerifyTextures()
 {
-	map_Texture::iterator I = m_textures.begin();
-	map_Texture::iterator E = m_textures.end();
-	for (; I != E; I++)
-	{
-		R_ASSERT(I->first);
-		R_ASSERT(I->second);
-		R_ASSERT(I->second->cName);
-		R_ASSERT(0==xr_strcmp(I->first,*I->second->cName));
-	}
+	resource_factory::VerifyTextures(m_textures);
 }
 #endif
 
 //--------------------------------------------------------------------------------------------------------------
 CMatrix* CResourceManager::_CreateMatrix(LPCSTR Name)
 {
-	R_ASSERT(Name && Name[0]);
-	if (0 == stricmp(Name, "$null")) return NULL;
-
-	LPSTR N = LPSTR(Name);
-	xrCriticalSectionGuard guard(creationGuard);
-	map_Matrix::iterator I = m_matrices.find(N);
-	if (I != m_matrices.end()) return I->second;
-	else
-	{
-		CMatrix* M = xr_new<CMatrix>();
-		M->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		M->dwReference.store(1, std::memory_order_relaxed);
-		m_matrices.insert(mk_pair(M->set_name(Name), M));
-		return M;
-	}
+	return resource_factory::CreateRegistered<CMatrix>(m_matrices, creationGuard, Name);
 }
 
 void CResourceManager::_DeleteMatrix(const CMatrix* M)
 {
-	if (0 == (M->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(*M->cName);
-	map_Matrix::iterator I = m_matrices.find(N);
-	if (I != m_matrices.end())
-	{
-		m_matrices.erase(I);
-		return;
-	}
-	RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-		"ERROR: Failed to find xform-def '%s'", *M->cName);
+	resource_factory::DeleteRegistered<FactoryLog>(m_matrices, creationGuard, M, "xform-def");
 }
 
 //--------------------------------------------------------------------------------------------------------------
 CConstant* CResourceManager::_CreateConstant(LPCSTR Name)
 {
-	R_ASSERT(Name && Name[0]);
-	if (0 == stricmp(Name, "$null")) return NULL;
-
-	LPSTR N = LPSTR(Name);
-	xrCriticalSectionGuard guard(creationGuard);
-	map_Constant::iterator I = m_constants.find(N);
-	if (I != m_constants.end()) return I->second;
-	else
-	{
-		CConstant* C = xr_new<CConstant>();
-		C->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		C->dwReference.store(1, std::memory_order_relaxed);
-		m_constants.insert(mk_pair(C->set_name(Name), C));
-		return C;
-	}
+	return resource_factory::CreateRegistered<CConstant>(m_constants, creationGuard, Name);
 }
 
 void CResourceManager::_DeleteConstant(const CConstant* C)
 {
-	if (0 == (C->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	LPSTR N = LPSTR(*C->cName);
-	map_Constant::iterator I = m_constants.find(N);
-	if (I != m_constants.end())
-	{
-		m_constants.erase(I);
-		return;
-	}
-	RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-		"ERROR: Failed to find R1-constant-def '%s'", *C->cName);
+	resource_factory::DeleteRegistered<FactoryLog>(m_constants, creationGuard, C, "R1-constant-def");
 }
 
 //--------------------------------------------------------------------------------------------------------------
-static bool cmp_tl(const std::pair<u32, ref_texture>& _1, const std::pair<u32, ref_texture>& _2)
-{
-	return _1.first < _2.first;
-}
-
 STextureList* CResourceManager::_CreateTextureList(STextureList& L)
 {
-	xrCriticalSectionGuard guard(creationGuard);
-	std::sort(L.begin(), L.end(), cmp_tl);
-	for (u32 it = 0; it < lst_textures.size(); it++)
-	{
-		STextureList* base = lst_textures[it];
-		if (L.equal(*base)) return base;
-	}
-	STextureList* lst = xr_new<STextureList>(L);
-	lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+	//	Registration holds creationGuard only for the list lookup; the admission
+	//	below runs outside it.
+	STextureList* result = resource_factory::RegisterTextureList(lst_textures, creationGuard, L);
 
-	lst_textures.push_back(lst);
-	return lst;
+	//	A HUD model's textures (m_vk_eager, set by _CreateTexture) are loaded now,
+	//	on a loader worker, so their images exist before the first draw. Nothing
+	//	else admits them: blenders build the list from plain ref_texture(
+	//	_CreateTexture(..)), which only registers. Outside creationGuard, so the
+	//	only lock order is s_texture_task_guard alone. `L` is the caller's list
+	//	and holds a strong reference per entry for the whole call, which is what
+	//	lets admission's own reference be released safely. Level loading
+	//	(bDeferredLoad) leaves it to the DeferredUpload bulk pass.
+	if (!bDeferredLoad)
+	{
+		xr_vector<CTexture*> admitted;
+		for (const auto& entry : L)
+		{
+			CTexture* t = entry.second._get();
+			if (!t || !t->m_vk_eager.load(std::memory_order_relaxed) ||
+				std::find(admitted.begin(), admitted.end(), t) != admitted.end())
+				continue;
+			admitted.push_back(t);
+			//	Returns true at once for a loaded/loading texture; a dropped
+			//	request is retried by the first bind via apply_load.
+			(void)r5_texture_task_admit_load(t);
+			//	A texture the world model already loaded RAM-first is bLoaded, so
+			//	admission above did nothing: make its image now. A parked payload
+			//	(m_ram_state 1) is materialised on this thread; an evicted one
+			//	(state 2) queues a reload, which creates the image directly for an
+			//	eager texture; a texture with a surface or nothing parked returns
+			//	at once. Not under creationGuard. The bind-time materialiser is safe
+			//	off the render thread: m_ram_materializing excludes a concurrent
+			//	bind and Unload, and r5_create_prepared is the loader workers' path.
+			//	This thread may not be the render thread, which owns desc/desc_cache:
+			//	publish the image only and let the render thread refresh them.
+			if (t->flags.bLoaded.load(std::memory_order_acquire))
+				(void)t->surface_get_for_bind(/*refresh_desc=*/false);
+		}
+	}
+	return result;
 }
 
 void CResourceManager::_DeleteTextureList(const STextureList* L)
 {
-	if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(lst_textures, L)) return;
-	RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-		"ERROR: Failed to find compiled list of textures");
+	resource_factory::DeleteList<FactoryLog>(lst_textures, creationGuard, L, "compiled list of textures");
 }
 
 //--------------------------------------------------------------------------------------------------------------
 SMatrixList* CResourceManager::_CreateMatrixList(SMatrixList& L)
 {
-	BOOL bEmpty = TRUE;
-	for (u32 i = 0; i < L.size(); i++)
-		if (L[i])
-		{
-			bEmpty = FALSE;
-			break;
-		}
-	if (bEmpty) return NULL;
-
-	xrCriticalSectionGuard guard(creationGuard);
-
-	for (u32 it = 0; it < lst_matrices.size(); it++)
-	{
-		SMatrixList* base = lst_matrices[it];
-		if (L.equal(*base)) return base;
-	}
-	SMatrixList* lst = xr_new<SMatrixList>(L);
-	lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	lst_matrices.push_back(lst);
-	return lst;
+	return resource_factory::CreateNonEmptyList(lst_matrices, creationGuard, L);
 }
 
 void CResourceManager::_DeleteMatrixList(const SMatrixList* L)
 {
-	if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(lst_matrices, L)) return;
-	RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-		"ERROR: Failed to find compiled list of xform-defs");
+	resource_factory::DeleteList<FactoryLog>(lst_matrices, creationGuard, L, "compiled list of xform-defs");
 }
 
 //--------------------------------------------------------------------------------------------------------------
 SConstantList* CResourceManager::_CreateConstantList(SConstantList& L)
 {
-	BOOL bEmpty = TRUE;
-	for (u32 i = 0; i < L.size(); i++)
-		if (L[i])
-		{
-			bEmpty = FALSE;
-			break;
-		}
-	if (bEmpty) return NULL;
-
-	xrCriticalSectionGuard guard(creationGuard);
-
-	for (u32 it = 0; it < lst_constants.size(); it++)
-	{
-		SConstantList* base = lst_constants[it];
-		if (L.equal(*base)) return base;
-	}
-	SConstantList* lst = xr_new<SConstantList>(L);
-	lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	lst_constants.push_back(lst);
-	return lst;
+	return resource_factory::CreateNonEmptyList(lst_constants, creationGuard, L);
 }
 
 void CResourceManager::_DeleteConstantList(const SConstantList* L)
 {
-	if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
-	xrCriticalSectionGuard guard(creationGuard);
-	if (reclaim(lst_constants, L)) return;
-	RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-		"ERROR: Failed to find compiled list of r1-constant-defs");
+	resource_factory::DeleteList<FactoryLog>(lst_constants, creationGuard, L, "compiled list of r1-constant-defs");
 }

@@ -24,11 +24,19 @@ BOOL VK_IndirectRing::Create(VkDeviceSize per_frame_bytes)
 	VmaAllocationCreateInfo aci{};
 	aci.usage = VMA_MEMORY_USAGE_AUTO;
 	aci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+	// Dedicated so VMA honours the priority (it ignores it for pooled blocks);
+	// read by the GPU every frame, so 1.0 like the main render targets rather
+	// than the default 0 that is demoted first under VRAM pressure.
+	if (HWVK.ext_memory_priority)
+	{
+		aci.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+		aci.priority = 1.0f;
+	}
 
 	VmaAllocationInfo ai;
 	if (vmaCreateBuffer(HWVK.vma_allocator, &bci, &aci, &buffer, &allocation, &ai) != VK_SUCCESS)
 	{
-		VkLog(ELogCategory::Memory, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Memory, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		    "VK_IndirectRing: vmaCreateBuffer failed - multi-draw-indirect groups fall back to direct draws");
 		buffer = VK_NULL_HANDLE;
 		allocation = VK_NULL_HANDLE;
@@ -36,17 +44,18 @@ BOOL VK_IndirectRing::Create(VkDeviceSize per_frame_bytes)
 		return FALSE;
 	}
 	mapped = (u8*)ai.pMappedData;
+	HWVK.SetObjectName(VK_OBJECT_TYPE_BUFFER, u64(uintptr_t(buffer)), "indirect ring");
 
 	VkMemoryPropertyFlags props = 0;
 	vmaGetAllocationMemoryProperties(HWVK.vma_allocator, allocation, &props);
 	coherent = (props & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) ? TRUE : FALSE;
 	if (!coherent)
-		VkLog(ELogCategory::Memory, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+		RendererLog(ELogCategory::Memory, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 		    "VK_IndirectRing: heap is not HOST_COHERENT - flushing explicitly before every submit");
 
 	cursor = 0;
 	slice_base = 0;
-	VkLog(ELogCategory::Descriptor, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+	RendererLog(ELogCategory::Descriptor, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 	    "VK_IndirectRing: %llu KB per frame, coherent %d", slice_size / 1024, coherent);
 	return TRUE;
 }
@@ -63,12 +72,13 @@ void VK_IndirectRing::Destroy()
 	cursor = 0;
 	slice_base = 0;
 	dropped = 0;
+	grow_failed = false;
 }
 
 void VK_IndirectRing::Grow()
 {
 	const VkDeviceSize ceiling = grow_ceiling();
-	if (!buffer || slice_size >= ceiling)
+	if (!buffer || grow_failed || slice_size >= ceiling)
 		return;
 
 	// At least double, and large enough for what last frame asked for.
@@ -98,15 +108,17 @@ void VK_IndirectRing::Grow()
 		mapped = old_mapped;
 		slice_size = old_slice;
 		coherent = old_coherent;
-		VkLog(ELogCategory::Memory, ELogSeverity::Warning, EVkLogVisibility::DedicatedOnly,
-		    "VK_IndirectRing: grow to %llu KB failed - keeping %llu KB", want / 1024, old_slice / 1024);
+		grow_failed = true;
+		RendererLog(ELogCategory::Memory, ELogSeverity::Warning, ERendererLogVisibility::DedicatedOnly,
+		    "VK_IndirectRing: grow to %llu KB failed - keeping %llu KB, further growth disabled for this device",
+		    want / 1024, old_slice / 1024);
 		return;
 	}
 
 	HWVK.RegisterStaticBuffer(old_buffer, old_alloc);
 	HWVK.DestroyStaticBuffer(old_buffer);
 	++grows;
-	VkLog(ELogCategory::Descriptor, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+	RendererLog(ELogCategory::Descriptor, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 	    "VK_IndirectRing: grew %llu KB -> %llu KB per frame (last frame needed %u cmds, %u fell back to direct draws)",
 	    old_slice / 1024, slice_size / 1024, frame_peak, dropped);
 }
@@ -126,7 +138,7 @@ void VK_IndirectRing::OnFrameBegin(u32 frame_index)
 
 	if (RenderDebug::Enabled() && mapped && RenderDebug::Throttled(report_ms, 10000))
 	{
-		VkLog(ELogCategory::Stats, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+		RendererLog(ELogCategory::Stats, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 		    "VK_IndirectRing: peak %u cmds last 10 s (run max %u at frame %u), last frame %u cmds (%u fell back to direct draws), slice %llu KB = %llu cmds, grows %u",
 		    interval_peak, frame_peak_max, frame_peak_max_frame, frame_peak, dropped, slice_size / 1024, slice_size / cmd_size, grows);
 		interval_peak = 0;

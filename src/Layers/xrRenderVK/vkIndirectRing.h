@@ -1,24 +1,23 @@
 // vkIndirectRing.h : per-frame ring of VkDrawIndexedIndirectCommand records.
 //
-// Design: the 5B shadow multi-draw-indirect path writes one command per
-// logical draw of an (SPass*, SGeometry*) group into this ring and issues the
-// group with a single vkCmdDrawIndexedIndirect. The buffer is split into
-// R5_FRAMES_IN_FLIGHT slices exactly like VK_ConstantRing; OnFrameBegin runs
-// only after BeginFrame returned, i.e. after the timeline wait on this slot's
-// previous submit, so rewriting the slice is safe.
+// The shadow multi-draw-indirect path writes one command per logical draw of an
+// (SPass*, SGeometry*) group into this ring and issues the group with a single
+// vkCmdDrawIndexedIndirect. The buffer is split into R5_FRAMES_IN_FLIGHT slices like
+// VK_ConstantRing; OnFrameBegin runs after BeginFrame returned, i.e. after the timeline
+// wait on this slot's previous submit, so rewriting the slice is safe.
 //
 // No barrier is recorded: every host write lands before the frame's single
-// vkQueueSubmit2, and submission makes host writes visible to the whole
-// submission (non-coherent memory additionally needs Flush()). The ring is an
-// optimisation only: Alloc() returning nullptr means "issue the draws with
-// the direct vkCmdDrawIndexed loop", never "drop the draws". A frame that hit
-// that fallback makes OnFrameBegin double the slice (up to grow_ceiling) for the
-// frames after it, the way VK_ConstantRing::Grow does; the slice identity only
-// ever changes between frames, so no offset handed out earlier in a frame can
-// outlive its buffer.
+// vkQueueSubmit2, and submission makes host writes visible to the whole submission
+// (non-coherent memory additionally needs Flush()).
 //
-// The ring is created only when HWVK.has_multi_draw_indirect; otherwise
-// `buffer` stays null and Alloc() always returns nullptr.
+// The ring is an optimisation only: Alloc() returning nullptr means "issue the draws
+// with the direct vkCmdDrawIndexed loop", never "drop the draws". A frame that hit that
+// fallback makes OnFrameBegin double the slice (up to grow_ceiling) for the frames
+// after it, as VK_ConstantRing::Grow does. The slice identity changes only between
+// frames, so no offset handed out earlier in a frame outlives its buffer.
+//
+// The ring is created only when HWVK.has_multi_draw_indirect; otherwise `buffer` stays
+// null and Alloc() always returns nullptr.
 
 #pragma once
 
@@ -41,8 +40,7 @@ public:
 
 	// Growth cap per frame slice (the buffer is host-visible and times
 	// R5_FRAMES_IN_FLIGHT). 8 MiB is ~419k commands, far beyond any frame's
-	// draw count; a frame that still falls back at the ceiling keeps working
-	// through the direct-draw loop.
+	// draw count; a frame that still falls back at the ceiling uses the direct-draw loop.
 	static constexpr VkDeviceSize grow_ceiling() { return 8ull * 1024 * 1024; }
 
 	// Commands that did not fit this frame (summed over failed Alloc calls),
@@ -55,6 +53,11 @@ public:
 	u32 interval_peak = 0; // max frame_peak since the last -vkdebug report
 	u32 grows = 0;
 	u32 report_ms = 0;
+
+	// Set when a grow attempt's allocation fails, so frames that keep dropping
+	// commands do not retry (and log) a host-visible allocation every frame.
+	// Cleared by Destroy(), so a recreated device gets a fresh attempt.
+	bool grow_failed = false;
 
 	// Creates the buffer when HWVK.has_multi_draw_indirect; no-op returning
 	// TRUE when the feature is absent. Returns FALSE only when the
@@ -92,8 +95,7 @@ public:
 	u32 CmdsThisFrame() const { return u32(cursor / cmd_size); }
 
 	// One flush for the slice range this frame wrote, called from
-	// VK_FrameLoop::EndFrame right before vkEndCommandBuffer. No-op when
-	// coherent (the desktop-GPU common case).
+	// VK_FrameLoop::EndFrame before vkEndCommandBuffer. No-op when coherent.
 	void Flush() const;
 };
 

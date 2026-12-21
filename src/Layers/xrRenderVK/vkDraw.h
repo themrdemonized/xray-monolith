@@ -1,23 +1,18 @@
 // vkDraw.h : the seam between CBackend's recorded state and the command buffer.
 //
-// CBackend::Render records topology, buffers, shaders and constants and then
-// calls one of these. CBackend::PrepareDrawVK turns that record into a bound
-// pipeline, a pushed descriptor set and dynamic state; these submit the draw
-// itself. CBackend::Compute does the equivalent for dispatch, minus the
-// per-draw elision cache below - PrepareDrawVK earns that back over thousands
-// of draws a frame, dispatch is nowhere near that frequency.
+// CBackend::Render records topology, buffers, shaders and constants and then calls one of these.
+// CBackend::PrepareDrawVK turns that record into a bound pipeline, a pushed descriptor set and dynamic
+// state; these submit the draw itself. CBackend::Compute does the equivalent for dispatch, without the
+// per-draw elision cache (vkDraw.cpp): a dispatch is nowhere near the draw frequency that earns it back.
 //
-// Texture and sampler descriptors are written every draw, not left unbound:
-// PrepareDrawVK assembles a VkDescriptorImageInfo per binding (image view +
-// sampler) and falls back to a stand-in view/sampler whenever CTexture has no
-// surface or the blender left the slot unbound, rather than skipping the write.
+// Every texture and sampler binding gets a descriptor: a stand-in view/sampler is used when CTexture has
+// no surface or the blender left the slot unbound, never a skipped write.
 //
-// A draw or dispatch with no rendering scope open is also dropped: recording
-// outside vkCmdBeginRendering is invalid, and the render-target layer is what
-// opens one for anything other than the swapchain image. Dispatch runs the
-// other way - vkCmdDispatch is illegal INSIDE one - so vk_submit_dispatch
-// closes any open scope itself rather than asserting; the next set_RT/
-// ApplyRTandZB reopens whatever it needs, same as set_RT_present already does.
+// A draw or dispatch with no rendering scope open is dropped: recording outside vkCmdBeginRendering is
+// invalid, and the render-target layer opens a scope for anything other than the swapchain image.
+// Dispatch runs the other way (vkCmdDispatch is illegal inside a scope), so vk_submit_dispatch closes any
+// open scope itself rather than asserting; the next set_RT/ApplyRTandZB reopens whatever it needs, as
+// set_RT_present does.
 
 #pragma once
 
@@ -51,7 +46,7 @@ void vk_unbind_structured_srv();
 // generation). Owned by the renderer layer above: set once it exists, nullptr before it is destroyed.
 void VK_SetResourceManager(CResourceManager* rm);
 
-// 5B: n >= 1 indexed TRIANGLELIST draws that share one (SPass*, SGeometry*) and
+// n >= 1 indexed TRIANGLELIST draws that share one (SPass*, SGeometry*) and
 // one RenderScopeVK. One PrepareDrawVK, then one vkCmdDrawIndexedIndirect per
 // chunk out of IndirectRingVK (n >= 2 and the multi-draw-indirect feature) or a
 // vkCmdDrawIndexed loop. Logical DrawStatsVK.draws advances by n draws' worth
@@ -59,27 +54,22 @@ void VK_SetResourceManager(CResourceManager* rm);
 struct VkDrawArgs;
 void vk_submit_draw_group(const VkDrawArgs* a, u32 n);
 
-// CBackend::Compute's only VK-side call. Takes what PrepareDrawVK reads off
-// `this` directly, as explicit arguments instead - this is a free function in
-// a file CBackend does not grant friendship to, and Compute()
-// (vkR_Backend_Runtime.h) already has the private access to hand them over.
-//   cs               - the bound compute shader, cast the same way PrepareDrawVK
-//                       casts vs/ps/gs/hs/ds.
-//   ctable           - the compute shader's reflected constant table (CBackend's
-//                       single shared ctable field; set_CS + set_Constants leave
-//                       it naming the compute shader by the time Compute() runs).
-//   textures_cs      - CBackend::textures_cs, mtMaxComputeShaderTextures wide.
-//                       Sampled images (t#) only.
-//   uav_cs           - CBackend::textures_uav[R5_VK_STAGE_COMPUTE], same width.
-//                       Storage images (u#) only. A separate array because the
-//                       two classes share the local slot numbering: a kernel's
-//                       t0 and u0 are different resources at the same slot.
-//   state            - CBackend::state, cast to vkState* (samplers live here).
-//   compute_constants - CBackend::m_aStageConstants[R_constants::BT_Compute],
-//                       MaxCBuffers wide - active POINTERS into the bound
-//                       compute table's own owned shadows (r_constants.h),
-//                       reseated by set_Constants; a null entry means that
-//                       block index is not declared by the bound table.
+// CBackend::Compute's only VK-side call. It takes what PrepareDrawVK reads off `this` as explicit
+// arguments: this is a free function in a file CBackend does not befriend, and Compute()
+// (vkR_Backend_Runtime.h) has the private access to hand them over.
+//   cs                - the bound compute shader.
+//   ctable            - the compute shader's reflected constant table (CBackend's single shared ctable
+//                       field; set_CS + set_Constants leave it naming the compute shader by the time
+//                       Compute() runs).
+//   textures_cs       - CBackend::textures_cs, mtMaxComputeShaderTextures wide. Sampled images (t#) only.
+//   uav_cs            - CBackend::textures_uav[R5_VK_STAGE_COMPUTE], same width. Storage images (u#)
+//                       only. A separate array because the two classes share the local slot numbering: a
+//                       kernel's t0 and u0 are different resources at the same slot.
+//   state             - CBackend::state, cast to vkState* (samplers live here).
+//   compute_constants - CBackend::m_aStageConstants[R_constants::BT_Compute], MaxCBuffers wide: active
+//                       pointers into the bound compute table's own owned shadows (r_constants.h),
+//                       reseated by set_Constants; a null entry means that block index is not declared
+//                       by the bound table.
 void vk_submit_dispatch(VkShaderModule cs, const R_constant_table* ctable,
                         CTexture* const* textures_cs, CTexture* const* uav_cs,
                         const vkState* state,
@@ -147,11 +137,14 @@ void r5_set_blend_constants(const float rgba[4]);
 // Back to {0,0,0,0}. Call at the end of a replay and from RCache.Invalidate-style resets.
 void r5_blend_constants_reset();
 
-// Re-resolves every live vkState's samplers if the console aniso/bias changed since the last draw
-// (the sweep PrepareDrawVK runs first). For a caller that copies another state's sampler handles
-// before its draw (the shader bus object masks' derived states), so it never copies handles the
-// sweep is about to retire. Render thread only.
-void vk_sync_sampler_generation();
+// Re-resolves every live vkState's samplers if the console aniso/bias changed since the last
+// sweep, and frees retired samplers the GPU has passed. CRenderDeviceRenderR5::Begin runs it once
+// per frame; draws and dispatches do not poll. Render thread only.
+void r5_sync_sampler_generation();
+
+// The sampler-cache generation the last r5_sync_sampler_generation sweep re-resolved every live vkState's
+// samplers against. A copy of a state's samplers is current while it was taken at this generation.
+u32 r5_sampler_sweep_generation();
 
 // Makes the next draw rebind pipeline, dynamic state, vertex/index buffers and descriptors on its
 // command buffer. For a caller that lets foreign code (a vendor SDK) record into the buffer, which

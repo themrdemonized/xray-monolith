@@ -1,41 +1,34 @@
 // vkSkinBones.h : bone-palette slices for skinned draws. VK-only.
 //
-// A skinned palette is a cbuffer block (R5_SkeletonBones / R5_SkeletonBonesPrev,
-// Rule 6 of vkShaderShim.cpp) when the shader was built with R5_SKIN_BONE_UBO. The
-// legacy path copies the rows into the table's CPU shadow and the shadow into the
-// ring for every draw: 3,744 B per palette, 7,648 B per draw with the unused prev
-// array. Here the rows go straight into a ring slice of the block's declared size,
-// once per (skeleton, frame), and every draw of that skeleton in the frame binds the
-// slice instead of the shadow.
+// A skinned palette is a cbuffer block (R5_SkeletonBones / R5_SkeletonBonesPrev, Rule 6 of
+// vkShaderShim.cpp) when the shim found the bone arrays. The legacy path copies the rows into the
+// table's CPU shadow and the shadow into the ring for every draw. Here the rows go straight into a ring
+// slice of the block's declared size, once per (skeleton, frame), and every draw of that skeleton in the
+// frame binds the slice instead of the shadow.
 //
-// Validity. The ring is rewound once per frame, so an entry is live only in the frame
-// that wrote it (its stamp is Device.dwFrame + 1). Within that frame the current
-// palette is keyed by (ucalc_time, visimask), and the previous palette by the frame
-// alone: it is written once, in CSkeletonX::_Render's first call of the frame.
-// A slice that holds fewer bones than a later draw needs is extended in place while its
-// buffer is still one the ring flushes at frame end; the bones it already holds are never
-// rewritten. A slice in a spill buffer the ring has since retired is abandoned for a fresh
-// one: the retiring flush ran before the extension's rows were written.
+// Validity: the ring is rewound once per frame, so an entry is live only in the frame that wrote it (its
+// stamp is Device.dwFrame + 1). Within that frame the current palette is keyed by (ucalc_time,
+// visimask) and the previous palette by the frame alone: it is written once, in CSkeletonX::_Render's
+// first call of the frame. A slice holding fewer bones than a later draw needs is extended in place
+// while its buffer is still one the ring flushes at frame end; bones already written are never
+// rewritten. A slice in a spill buffer the ring has since retired is abandoned for a fresh one, because
+// the retiring flush ran before the extension's rows were written.
 //
-// Header-only on purpose: vkSkinBones state is one function-local object, shared by
-// vkDraw.cpp (which binds it) and SkeletonX.cpp (which packs into it), and no new
-// translation unit has to join the project.
+// Header-only: the state is one function-local object shared by vkDraw.cpp (binds it) and SkeletonX.cpp
+// (packs into it).
 #pragma once
 #if defined(USE_VK)
 #include "vkConstantRing.h"
 #include "vkConstantBuffer.h"
 #include "../xrRender/r_constants.h"
 
-extern int r__vk_skin_bone_ubo;   // xrRender_console.cpp: startup latch, feeds R5_SKIN_BONE_UBO
-extern int r__vk_skin_bone_cache; // xrRender_console.cpp: live, 0 = per-draw shadow path
-
 // sbones_array[256-22] float4: 234 rows of 16 bytes = 3,744 B, three rows a bone.
 static constexpr u32 R5_SKIN_BLOCK_ROWS = 256 - 22;
 static constexpr u32 R5_SKIN_BLOCK_BYTES = R5_SKIN_BLOCK_ROWS * 16;
 static constexpr u32 R5_SKIN_MAX_BONES = R5_SKIN_BLOCK_ROWS / 3;
 
-// Bits returned by vk_skin_bones_begin. A kind with neither bit takes the legacy
-// shadow path (set_ca_rows), exactly as without this path.
+// Bits returned by vk_skin_bones_begin. A kind with neither bit takes the legacy shadow path
+// (set_ca_rows).
 enum : u32
 {
 	VKSKIN_CUR_HIT = 1,
@@ -187,7 +180,7 @@ inline u32 vk_skin_bones_begin(const void* parent, u32 ucalc_time, u64 visimask,
 	st.pending[1] = VK_SkinBind();
 	*cur_dst = *prev_dst = nullptr;
 	*cur_from = *prev_from = 0;
-	if (!r__vk_skin_bone_ubo || !r__vk_skin_bone_cache || bone_count == 0 || bone_count > R5_SKIN_MAX_BONES)
+	if (bone_count == 0 || bone_count > R5_SKIN_MAX_BONES)
 		return 0;
 
 	u32 cur_index = 0, prev_index = 0;
@@ -228,9 +221,9 @@ inline u32 vk_skin_bones_begin(const void* parent, u32 ucalc_time, u64 visimask,
 			st.pending[1] = VK_SkinBind{prev_shadow, e->prev.buffer, e->prev.offset};
 		}
 	}
-	//	Allocating the previous palette can retire the spill buffer that holds the current
-	//	palette's fresh slice before its rows are written. Take a new slice, which lands in
-	//	the spill buffer just made and has room: a spill buffer is created with headroom.
+	//	Allocating the previous palette can retire the spill buffer that holds the current palette's
+	//	fresh slice before its rows are written. Take a new slice, which lands in the spill buffer just
+	//	made; a spill buffer is created with headroom.
 	if ((bits & VKSKIN_CUR_FILL) && !vk_skin_slice_flushable(e->cur))
 	{
 		bits &= ~u32(VKSKIN_CUR_FILL);

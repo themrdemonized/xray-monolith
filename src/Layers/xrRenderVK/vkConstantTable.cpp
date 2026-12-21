@@ -5,7 +5,6 @@
 #include "vkConstantTable.h"
 #include "vkHW.h"
 #include "vkLog.h"
-#include "vkSamplerCache.h" // r5_canon_sampler_name/binding
 
 
 // ---------------------------------------------------------------------------
@@ -14,17 +13,15 @@
 u16 VK_ConstantTable::MapSpvType(const SpvReflectTypeDescription& type, const char* name)
 {
     const SpvReflectTypeFlags type_flags = type.type_flags;
-    // BOOL (0x02) and INT (0x04) are separate type flags: OpTypeBool carries
-    // only BOOL, so testing it inside the INT branch could never be reached and
-    // every bool reflected as RC_float.
+    // BOOL (0x02) and INT (0x04) are separate type flags: OpTypeBool carries only BOOL, so testing it inside the
+        // INT branch would be unreachable and every bool would reflect as RC_float.
     if (type_flags & SPV_REFLECT_TYPE_FLAG_BOOL)
         return RC_bool;
     if (type_flags & SPV_REFLECT_TYPE_FLAG_INT)
     {
-        // Shader bus lanes take raw unsigned values (the byte copy delivers the
-        // bits unchanged); every other unsigned member stays RC_int as before.
-        // signedness is 0 for OpTypeInt width 32 signedness 0; spirv-reflect
-        // copies a vector's/array's component scalar traits onto the type.
+        // Shader bus lanes take raw unsigned values (the byte copy delivers the bits unchanged); every other
+                // unsigned member is RC_int. signedness is 0 for OpTypeInt width 32 signedness 0; spirv-reflect copies a
+                // vector's/array's component scalar traits onto the type.
         if (0 == type.traits.numeric.scalar.signedness && name && 0 == strncmp(name, "bus_", 4))
             return RC_uint;
         return RC_int;
@@ -33,21 +30,18 @@ u16 VK_ConstantTable::MapSpvType(const SpvReflectTypeDescription& type, const ch
 }
 
 // ---------------------------------------------------------------------------
-// R_constant::dimension / return_type carry the d3dcommon.h numbering on every
-// backend (dx10r_constants.cpp stores ResDesc verbatim). The D3D_SRV_DIMENSION_* and
-// D3D_RETURN_TYPE_* names come from vkCommonTypes.h; a return type of 0 means none.
+// R_constant::dimension / return_type carry the d3dcommon.h numbering on every backend (dx10r_constants.cpp
+// stores ResDesc verbatim). The D3D_SRV_DIMENSION_* and D3D_RETURN_TYPE_* names come from vkCommonTypes.h;
+// a return type of 0 means none.
 // ---------------------------------------------------------------------------
 
-// What dx10r_constants.cpp stores from ResDesc for a resource entry, derived from
-// the SPIR-V binding: dimension (buffers of every kind are BUFFER, an image is its
-// Dim/arrayed/ms), return_type (the sampled element class of an image or texel
-// buffer; a structured buffer has none, as in D3D) and components. SPIR-V does
-// not record how many components a Texture2D<T>/Buffer<T> declared, so typed
-// resources report 4 - the HLSL default (float4/uint4), which is also the only
-// width the shader bus accepts for its buffer lanes - and a structured buffer
-// reports 1, what D3D_SIF_TEXTURE_COMPONENTS == 0 decodes to. A storage image or
-// storage texel buffer is the exception: its SPIR-V image format names the
-// channel count, so a RWBuffer<uint> or RWTexture2D<float2> reports what it declared.
+// What dx10r_constants.cpp stores from ResDesc for a resource entry, derived from the SPIR-V binding:
+// dimension (buffers of every kind are BUFFER, an image is its Dim/arrayed/ms), return_type (the sampled
+// element class of an image or texel buffer; a structured buffer has none, as in D3D) and components. SPIR-V
+// does not record how many components a Texture2D<T>/Buffer<T> declared, so typed resources report 4 (the HLSL
+// default, and the only width the shader bus accepts for its buffer lanes) and a structured buffer reports 1
+// (what D3D_SIF_TEXTURE_COMPONENTS == 0 decodes to). A storage image or storage texel buffer is the exception:
+// its SPIR-V image format names the channel count.
 struct R5_ResourceTraits
 {
     u8 dimension = D3D_SRV_DIMENSION_UNKNOWN;
@@ -55,8 +49,8 @@ struct R5_ResourceTraits
     u8 components = 0;
 };
 
-// Channel count of a storage image format; 4 for Unknown (no format declared)
-// and for every format that is not a plain 1-, 2- or 3-channel one.
+// Channel count of a storage image format; 4 for Unknown and for every format that is not a plain 1-, 2- or
+// 3-channel one.
 static u8 r5_storage_format_components(SpvImageFormat format)
 {
     switch (format)
@@ -165,9 +159,7 @@ static R5_ResourceTraits r5_resource_traits(const SpvReflectDescriptorBinding& b
     return traits;
 }
 
-// ---------------------------------------------------------------------------
 // Map spirv-reflect numeric traits to RC_1x1 / RC_1x4 / RC_4x4 / etc.
-// ---------------------------------------------------------------------------
 u16 VK_ConstantTable::MapSpvClass(SpvReflectNumericTraits numeric)
 {
     u32 rows = numeric.matrix.row_count;
@@ -175,12 +167,9 @@ u16 VK_ConstantTable::MapSpvClass(SpvReflectNumericTraits numeric)
 
     if (rows == 0)
     {
-        // Vector or scalar. spirv-reflect writes component_count only for
-        // OpTypeVector; OpTypeFloat/OpTypeInt fill in scalar.width alone and
-        // the type description is zero-initialised, so a plain `float` arrives
-        // with component_count == 0. Treating that as the switch default
-        // (RC_1x4) would make every scalar flush as a 4-float write and stomp
-        // the three floats behind it. D3D maps a scalar to RC_1x1; match it.
+        // Vector or scalar. spirv-reflect writes component_count only for OpTypeVector; a plain `float` arrives
+                // with component_count == 0. Treating that as the switch default (RC_1x4) would make every scalar flush
+                // as a 4-float write and stomp the three floats behind it. D3D maps a scalar to RC_1x1.
         u32 width = numeric.vector.component_count;
         switch (width)
         {
@@ -194,21 +183,17 @@ u16 VK_ConstantTable::MapSpvClass(SpvReflectNumericTraits numeric)
     }
     else
     {
-        // Matrix. DXC transposes on the way to SPIR-V, so spv column_count is
-        // the HLSL *row* count and spv row_count is the HLSL column count:
-        //   HLSL float4x4 -> spv cols 4, rows 4
-        //   HLSL float3x4 -> spv cols 3, rows 4
-        //   HLSL float4x3 -> spv cols 4, rows 3
-        // Decoration-independent: -Zpr and -Zpc emit identical OpTypeMatrix
-        // and differ only in ColMajor/RowMajor, so a shader declaring
-        // column_major does not invert it. Switching on spv `cols` therefore
-        // reproduces the D3D parse (Columns pinned to 4, class picked from
-        // Rows). Switching on rows instead would classify every float3x4 as
-        // RC_1x4.
+        // Matrix. DXC transposes on the way to SPIR-V, so spv column_count is the HLSL row count and spv
+                // row_count is the HLSL column count:
+                //   HLSL float4x4 -> spv cols 4, rows 4
+                //   HLSL float3x4 -> spv cols 3, rows 4
+                //   HLSL float4x3 -> spv cols 4, rows 3
+                // -Zpr and -Zpc emit identical OpTypeMatrix and differ only in ColMajor/RowMajor, so a shader declaring
+                // column_major does not invert it. Switching on spv `cols` reproduces the D3D parse (Columns pinned to 4,
+                // class picked from Rows); switching on rows would classify every float3x4 as RC_1x4.
         if (numeric.matrix.row_count != 4)
         {
-            // D3D treats this as fatal. RC_4x4 is the least-wrong fallback
-            // here; log so the substitution is never silent.
+            // D3D treats this as fatal. RC_4x4 is the least-wrong fallback; log so the substitution is never silent.
             RendererLog(ELogCategory::Pipeline, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
             	"VK Reflect: matrix with %u rows (HLSL float%ux%u) has no R_constant class, using RC_4x4",
                 numeric.matrix.row_count, cols, numeric.matrix.row_count);
@@ -223,8 +208,8 @@ u16 VK_ConstantTable::MapSpvClass(SpvReflectNumericTraits numeric)
     }
 }
 
-// stage flag (RC_dest_*) -> the CB_Buffer* tag R_constant_table::m_VKBlocks
-// keys with, matching how m_CBTable is keyed on the D3D path.
+// stage flag (RC_dest_*) -> the CB_Buffer* tag R_constant_table::m_VKBlocks keys with, as m_CBTable is keyed on
+// the D3D path.
 static u32 r5_stage_to_cb_type(u32 stageFlag)
 {
     switch (stageFlag & 0xFF)
@@ -239,8 +224,7 @@ static u32 r5_stage_to_cb_type(u32 stageFlag)
     }
 }
 
-// constant-buffer index shift for this stage, mirroring the D3D
-// dest_to_shift_value
+// constant-buffer index shift for this stage, mirroring the D3D dest_to_shift_value
 static u32 r5_dest_to_cb_shift(u32 stageFlag)
 {
     switch (stageFlag & 0xFF)
@@ -256,24 +240,20 @@ static u32 r5_dest_to_cb_shift(u32 stageFlag)
 }
 
 // ---------------------------------------------------------------------------
-// Parse cbuffer members and populate R_constant_table.
-// Handles DXC-stripped cbuffers as silent no-ops.
+// Parse cbuffer members and populate R_constant_table. DXC-stripped cbuffers are silent no-ops.
 // ---------------------------------------------------------------------------
-//	r5_vk_b_base spells the CB_Buffer*Shader nibbles as literals to keep the
-//	header free of r_constants.h; if the enum ever moves, fail the build here.
+//	r5_vk_b_base spells the CB_Buffer*Shader nibbles as literals to keep the header free of r_constants.h;
+//	the assert fails the build if the enum moves.
 static_assert(CB_BufferPixelShader == 0x10 && CB_BufferVertexShader == 0x20 &&
               CB_BufferGeometryShader == 0x30 && CB_BufferHullShader == 0x40 &&
               CB_BufferDomainShader == 0x50 && CB_BufferComputeShader == 0x60,
               "r5_vk_b_base literals no longer match r_constants.h");
 
-// Name lookup for Parse's writes. R_constant_table::get() is a lower_bound, and
-// the table is sorted only between Parse calls: ParseMembers/ParseResources
-// append new constants unsorted and Parse re-sorts once at the end. A
-// lower_bound over that half-appended table can miss a constant this same call
-// added a moment ago (the same name in two cbuffers, or a resource named like a
-// member), which creates a second R_constant for one name and leaves the
-// stages' views of it split across two records. Names are interned shared_str,
-// so the scan is a pointer compare.
+// Name lookup for Parse's writes. R_constant_table::get() is a lower_bound, and the table is sorted only
+// between Parse calls: ParseMembers/ParseResources append unsorted and Parse re-sorts once at the end. A
+// lower_bound over the half-appended table can miss a constant this same call added (the same name in two
+// cbuffers, or a resource named like a member), creating a second R_constant for one name. Names are interned
+// shared_str, so the scan is a pointer compare.
 static R_constant* r5_find_constant(R_constant_table& table, const shared_str& name)
 {
     for (const ref_constant& c : table.table)
@@ -294,13 +274,10 @@ void VK_ConstantTable::ParseMembers(SpvReflectShaderModule& module, u32 stageFla
     xr_vector<SpvReflectDescriptorBinding*> bindings(descCount);
     spvReflectEnumerateDescriptorBindings(&module, &descCount, bindings.data());
 
-    // Every uniform block, not just the first one found. X-Ray shaders declare
-    // several: $Globals (where DXC folds the loose `uniform float4 foo;`
-    // declarations) plus named blocks like dynamic_transforms and
-    // static_globals, and the engine sets members of all of them by name.
-    // R4 loops over its own ConstantBuffers the same way and encodes the
-    // buffer index into `destination` so two blocks' member offsets cannot be
-    // confused.
+    // Every uniform block, not just the first. X-Ray shaders declare several: $Globals (where DXC folds the
+        // loose `uniform float4 foo;` declarations) plus named blocks like dynamic_transforms and static_globals,
+        // and the engine sets members of all of them by name. R4 loops over its ConstantBuffers the same way and
+        // encodes the buffer index into `destination` so two blocks' member offsets cannot be confused.
     const u32 cb_shift = r5_dest_to_cb_shift(stageFlag);
 
     for (u32 i = 0; i < descCount; ++i)
@@ -310,9 +287,8 @@ void VK_ConstantTable::ParseMembers(SpvReflectShaderModule& module, u32 stageFla
             ubo->block.member_count == 0)
             continue;
 
-        //	Validate against this STAGE's window: the compiler bakes a
-        //	per-stage -fvk-b-shift, so a block outside the window means the
-        //	compile and reflect sides disagree.
+        //	Validate against this stage's window: the compiler bakes a per-stage -fvk-b-shift, so a block outside
+        //	the window means the compile and reflect sides disagree.
         const u32 b_base = r5_vk_b_binding_base(stageOrdinal);
         if (ubo->binding < b_base || ubo->binding >= b_base + R5_VK_SHIFT_B_STRIDE)
         {
@@ -342,10 +318,9 @@ void VK_ConstantTable::ParseMembers(SpvReflectShaderModule& module, u32 stageFla
         if (0 == xr_strcmp(blk.name.c_str(), "$Globals"))
             stage.cbuffer_size = blk.size;
 
-        // Record it on the table too, and size the persistent CPU shadow
-        // this table now owns for it - CBackend::set_Constants only ever
-        // reseats a pointer into it, never sizes it, so this is the one
-        // place a VK block's shadow gets Reserve()'d.
+        // Record it on the table too, and size the persistent CPU shadow the table owns for it:
+                // CBackend::set_Constants only reseats a pointer into it, so this is the one place a VK block's shadow
+                // is Reserve()'d.
         {
             R_constant_table::vk_block_record rec;
             rec.key = r5_stage_to_cb_type(stageFlag) | blk.index;
@@ -388,13 +363,10 @@ void VK_ConstantTable::ParseMembers(SpvReflectShaderModule& module, u32 stageFla
             R_constant_load& load = C->get_load(stageFlag);
             load.index = cm.offset;
             load.cls = cm.cls_type;
-            //	Declared size in bytes of the whole member, array included - D3D's
-            //	VarDesc.Size. The shader bus reads it to size a lane (rows, "fits a
-            //	float4") and R_constant_load::equal compares it. SPIR-V `size` is the
-            //	member's own extent; padded_size also covers the gap to the next
-            //	member, so it is only the fallback when the reflector left size 0.
-            //	Taken from the reflector directly, not from cm.size (u16): a
-            //	4096-row lane is 64 KiB.
+            //	Declared size in bytes of the whole member, array included (D3D's VarDesc.Size). The shader bus reads
+            //	it to size a lane and R_constant_load::equal compares it. SPIR-V `size` is the member's own extent;
+            //	padded_size also covers the gap to the next member, so it is only the fallback when the reflector left
+            //	size 0. Taken from the reflector, not from cm.size (u16): a 4096-row lane is 64 KiB.
             load.size = m.size ? m.size : m.padded_size;
         }
     }
@@ -403,18 +375,16 @@ void VK_ConstantTable::ParseMembers(SpvReflectShaderModule& module, u32 stageFla
 // ---------------------------------------------------------------------------
 // The unbound-slot view type for an image's declared Dim, as R_constant::VK_DIM_*.
 //
-// R_constant::VK_DIM_* only names 2D, cube and 3D, and the texture registry
-// behind it (VK_TextureRegistry::ViewFor) answers 2D - including 2D array, which
-// View() already serves - or treats the slot as cube/3D. So:
+// R_constant::VK_DIM_* names only 2D, cube and 3D, and the texture registry behind it
+// (VK_TextureRegistry::ViewFor) answers 2D (including 2D array, which View() serves) or treats the slot as
+// cube/3D:
 //   2D, 2DArray    -> VK_DIM_2D    (View() covers arrayed 2D images)
 //   Cube           -> VK_DIM_CUBE
 //   3D             -> VK_DIM_3D
 //   CubeArray      -> VK_DIM_CUBE  (nearest; no cube-array view exists)
 //   1D, 1DArray    -> VK_DIM_2D    (nearest; no 1D view exists)
-// The last two are substitutions, not matches, and are reported rather than
-// happening silently (a descriptor of that kind would be bound with the wrong
-// view type). The exact shape stays in
-// VK_ResourceBinding::image_dim/image_arrayed.
+// The last two are substitutions and are reported, since a descriptor of that kind is bound with the wrong
+// view type. The exact shape stays in VK_ResourceBinding::image_dim/image_arrayed.
 // ---------------------------------------------------------------------------
 static u16 r5_map_image_dim(const SpvReflectDescriptorBinding& b)
 {
@@ -450,15 +420,75 @@ static u16 r5_map_image_dim(const SpvReflectDescriptorBinding& b)
     return dim;
 }
 
+// Optional device features a module can declare as a SPIR-V capability. Using one the device did not enable is
+// undefined behaviour (and a validation error), so a module that declares one is refused unless the matching
+// feature was enabled at device creation. DXC emits a *WithoutFormat capability only for the access it
+// lowers, so a write-only kernel needs the write feature alone.
+namespace
+{
+struct R5_OptionalCapability
+{
+    SpvCapability capability;
+    const char* feature;
+    BOOL VK_HW::* enabled;
+};
+
+const R5_OptionalCapability k_optional_capabilities[] = {
+    {SpvCapabilityStorageImageReadWithoutFormat, "shaderStorageImageReadWithoutFormat",
+        &VK_HW::has_storage_image_read_without_format},
+    {SpvCapabilityStorageImageWriteWithoutFormat, "shaderStorageImageWriteWithoutFormat",
+        &VK_HW::has_storage_image_write_without_format},
+    {SpvCapabilityFloat64, "shaderFloat64", &VK_HW::has_shader_float64},
+    {SpvCapabilityInt64, "shaderInt64", &VK_HW::has_shader_int64},
+    {SpvCapabilityMinLod, "shaderResourceMinLod", &VK_HW::has_shader_resource_min_lod},
+    {SpvCapabilityCullDistance, "shaderCullDistance", &VK_HW::has_shader_cull_distance},
+    // Enabled at device creation (VK_HW::CreateDevice) only when the adapter reports them.
+        // has_storage_ext_formats is also cleared when R16F has no storage support, which the spec rules out once
+        // the feature is on, so it tracks the feature itself.
+    {SpvCapabilityStorageImageExtendedFormats, "shaderStorageImageExtendedFormats", &VK_HW::has_storage_ext_formats},
+    {SpvCapabilityTessellation, "tessellationShader", &VK_HW::has_tessellation},
+    {SpvCapabilityImageCubeArray, "imageCubeArray", &VK_HW::has_image_cube_array},
+    {SpvCapabilitySampledCubeArray, "imageCubeArray", &VK_HW::has_image_cube_array},
+    {SpvCapabilityClipDistance, "shaderClipDistance", &VK_HW::has_shader_clip_distance},
+    {SpvCapabilitySampleRateShading, "sampleRateShading", &VK_HW::has_sample_rate_shading},
+    {SpvCapabilityImageGatherExtended, "shaderImageGatherExtended", &VK_HW::has_shader_image_gather_extended},
+};
+
+// Each missing feature is reported once, not once per refused module.
+BOOL r5_module_capabilities_supported(const SpvReflectShaderModule& module)
+{
+    static volatile LONG s_reported = 0;
+    BOOL ok = TRUE;
+    for (u32 c = 0; c < module.capability_count; ++c)
+    {
+        for (size_t i = 0; i < sizeof(k_optional_capabilities) / sizeof(k_optional_capabilities[0]); ++i)
+        {
+            const R5_OptionalCapability& cap = k_optional_capabilities[i];
+            if (module.capabilities[c].value != cap.capability || HWVK.*cap.enabled)
+                continue;
+            ok = FALSE;
+            r5_note_hard_failure("VK Reflect: module declares a capability the device does not enable");
+            if (0 == (::InterlockedOr(&s_reported, LONG(1) << i) & (LONG(1) << i)))
+                RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+                    "VK Reflect: a shader declares a capability that needs %s, which this device does not "
+                    "report - the shader is refused rather than run with undefined behaviour",
+                    cap.feature);
+        }
+    }
+    return ok;
+}
+}
+
 // ---------------------------------------------------------------------------
-// FALSE means the module cannot be used on this device at all: a storage image
-// whose OpTypeImage names no format needs shaderStorageImage*WithoutFormat,
-// and a device without it has no correct descriptor to bind - the only honest
-// answer is to refuse the shader, not to push a wrong-format view.
+// FALSE means the module cannot be used on this device at all: it declares a SPIR-V capability whose device
+// feature is not enabled (see above), so the shader is refused.
 // ---------------------------------------------------------------------------
 BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
     R5_VK_StageOrdinal stageOrdinal, VK_StageReflection& stage, R_constant_table& table)
 {
+    if (!r5_module_capabilities_supported(module))
+        return FALSE;
+
     u32 descCount = 0;
     SpvReflectResult sr = spvReflectEnumerateDescriptorBindings(&module, &descCount, nullptr);
     if (sr != SPV_REFLECT_RESULT_SUCCESS || descCount == 0)
@@ -479,13 +509,10 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
         rb.binding = b->binding;
         rb.spirv_id = b->spirv_id;
 
-        // Class matters twice over. The blender recorder's r_dx10Sampler
-        // asserts C->type == RC_sampler, so folding samplers into
-        // RC_dx10texture is a hard assert rather than mere aliasing; and the
-        // class is half of the engine resource index, which is what keeps a t#
-        // and a u# on the same stage-local register apart. Standalone
-        // `sampler`/`SamplerComparisonState` objects all reflect as
-        // SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER.
+        // Class matters twice: the blender recorder's r_dx10Sampler asserts C->type == RC_sampler, so folding
+                // samplers into RC_dx10texture is a hard assert; and the class is half of the engine resource index, which
+                // keeps a t# and a u# on the same stage-local register apart. Standalone `sampler` /
+                // `SamplerComparisonState` objects all reflect as SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER.
         u16 rcType;
         R5_VK_ResourceClass resourceClass;
         switch (b->descriptor_type)
@@ -512,12 +539,10 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
             resourceClass = R5_VK_RESOURCE_UAV;
             break;
         case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER:
-            // Vulkan has one descriptor type for both: DXC emits StructuredBuffer
-            // (an SRV, t#) and RWStructuredBuffer (a UAV, u#) as STORAGE_BUFFER,
-            // and spirv-reflect tells them apart by NonWritable, reported as
-            // SPV_REFLECT_RESOURCE_FLAG_SRV. The register class decides which
-            // binding window DXC put it in, so getting this wrong binds the
-            // descriptor in the wrong window.
+            // One descriptor type for both: DXC emits StructuredBuffer (an SRV, t#) and RWStructuredBuffer (a UAV,
+                        // u#) as STORAGE_BUFFER, and spirv-reflect tells them apart by NonWritable, reported as
+                        // SPV_REFLECT_RESOURCE_FLAG_SRV. The class decides which binding window DXC put it in; a wrong
+                        // class binds the descriptor in the wrong window.
             if (b->resource_type & SPV_REFLECT_RESOURCE_FLAG_SRV)
             {
                 rcType = RC_dx10texture;
@@ -539,18 +564,15 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
         rb.type = rcType;
         rb.desc_type = u32(b->descriptor_type);
 
-        // R_constant has no descriptor-type field and the class (RC_dx10texture
-        // / RC_dx11UAV) only says image, so a buffer rides on vk_dim: see
-        // r5_vk_dim_buffer. Without it the layout would declare the binding as a
-        // sampled or storage IMAGE while the shader uses a buffer.
+        // R_constant has no descriptor-type field and the class (RC_dx10texture / RC_dx11UAV) only says image, so a
+                // buffer rides on vk_dim (r5_vk_dim_buffer); otherwise the layout would declare the binding as an image
+                // while the shader uses a buffer.
         if (SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER == b->descriptor_type ||
             SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER == b->descriptor_type ||
             SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER == b->descriptor_type)
         {
-            //	A texel buffer's element class is the sampled type of its
-            //	OpTypeImage, which spirv-reflect folds into the binding's type
-            //	description (INT/FLOAT flag, scalar signedness). Anything it
-            //	cannot name stays float, the class before this existed.
+            //	A texel buffer's element class is the sampled type of its OpTypeImage, which spirv-reflect folds into
+            //	the binding's type description (INT/FLOAT flag, scalar signedness). Anything it cannot name stays float.
             u32 elem = R5_VK_ELEM_FLOAT;
             if ((SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER == b->descriptor_type ||
                  SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER == b->descriptor_type) &&
@@ -559,8 +581,7 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
             rb.dim = r5_vk_dim_buffer(rb.desc_type, elem);
         }
 
-        // Cube and 3D sampled images need a matching view type when nothing is
-        // bound; 2D is the common case and the default.
+        // Cube and 3D sampled images need a matching view type when nothing is bound; 2D is the default.
         if (SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLED_IMAGE == b->descriptor_type ||
             SPV_REFLECT_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER == b->descriptor_type)
         {
@@ -571,39 +592,21 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
 
         if (SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_IMAGE == b->descriptor_type)
         {
-            //	A storage image's view type must match its declared Dim just as
-            //	a sampled image's does: binding a mounted RWTexture3D through
-            //	the 2D stand-in view is an invalid descriptor write.
+            //	A storage image's view type must match its declared Dim as a sampled image's does: binding a mounted
+            //	RWTexture3D through the 2D stand-in view is an invalid descriptor write.
             rb.dim = r5_map_image_dim(*b);
             rb.image_dim = u32(b->image.dim);
             rb.image_arrayed = b->image.arrayed;
         }
 
-        // RWBuffer<T> with no format needs the same device features as an
-        // unformatted storage image (it is a storage TEXEL buffer), so it takes
-        // the same refusal.
+        // RWBuffer<T> is a storage TEXEL buffer; its Unknown format is gated by the same module capabilities as an
+                // unformatted storage image.
         if (SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_IMAGE == b->descriptor_type ||
             SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER == b->descriptor_type)
-        {
             rb.image_format = u32(b->image.image_format);
-            if (SpvImageFormatUnknown == b->image.image_format && !HWVK.has_unformatted_storage_images)
-            {
-                r5_note_hard_failure("VK Reflect: unformatted storage image, device lacks the feature");
-                static volatile LONG s_reported_unformatted = 0;
-                if (0 == ::InterlockedExchange(&s_reported_unformatted, 1))
-                    RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
-                        "VK Reflect: '%s' is a storage image or buffer with no declared format, and this device reports "
-                        "shaderStorageImageReadWithoutFormat %s / shaderStorageImageWriteWithoutFormat %s - "
-                        "the shader is refused rather than bound with a guessed format",
-                        b->name,
-                        HWVK.has_storage_image_read_without_format ? "yes" : "no",
-                        HWVK.has_storage_image_write_without_format ? "yes" : "no");
-                return FALSE;
-            }
-        }
 
-        // Invert Compile's class-and-stage window, then restore the engine
-        // resource index. Exact inverse of r5_vk_resource_index_decompose.
+        // Invert Compile's class-and-stage window to restore the engine resource index (the exact inverse of
+                // r5_vk_resource_index_decompose).
         const u32 bindingBase = r5_vk_resource_binding_base(resourceClass, stageOrdinal);
         if (b->binding < bindingBase || b->binding >= bindingBase + R5_VK_RESOURCE_SLOT_COUNT)
         {
@@ -637,29 +640,19 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
         else if ((C->destination & RC_dest_sampler) &&
                  (C->samp.index != rb.index || C->samp.cls != rb.type))
         {
-            // One R_constant carries ONE resource slot (samp), and the index
-            // encodes the stage, so a name that two stages of a pass both
-            // declare cannot be held for both: letting the second stage
-            // overwrite the first stage's slot would bind the first stage's
-            // descriptor against the wrong stage's texture, so the first
-            // declaration keeps the slot and nothing is clobbered. But
-            // GetLayoutEntry builds the VkDescriptorSetLayout
-            // and the draw-time descriptor writes from the table's one slot
-            // per name, so the IGNORED stage's binding is neither declared nor
-            // written: a pipeline built from this pair has a shader binding
-            // missing from its layout. The engine contract is the same one R4
-            // enforces (R_constant_table::merge: "Can't have samplers or
-            // textures with the same name for PS, VS and GS", then FATALs in
-            // get_load on the sampler destination), and no shipped GAMMA
-            // VS/PS pair violates it (s_tonemap is sampled by the VS alone in
-            // sky2/combine_1/clouds; clouds.ps reads it only without
-            // USE_VTF, which R5 defines). So this is reported, not served:
-            // rename the resource in one stage.
-            //
-            // A shader-bus resource (`bus_` prefix) is the one exception: the bus
-            // contract (r_constants.cpp merge, ShaderBus::refuse) is that the first
-            // stage keeps the binding and later stages are skipped with a log, so
-            // that is a diagnostic here, not a failed shader.
+            // One R_constant carries one resource slot (samp), and the index encodes the stage, so a name that two
+                        // stages of a pass both declare cannot be held for both. The first declaration keeps the slot: letting
+                        // the second overwrite it would bind the first stage's descriptor against the wrong stage's texture.
+                        // GetLayoutEntry builds the VkDescriptorSetLayout and the draw-time descriptor writes from the table's
+                        // one slot per name, so the ignored stage's binding is neither declared nor written and the pipeline
+                        // is invalid. R4 enforces the same contract (R_constant_table::merge: "Can't have samplers or
+                        // textures with the same name for PS, VS and GS", then FATALs in get_load on the sampler
+                        // destination), and no shipped GAMMA VS/PS pair violates it. So this is reported, not served: rename
+                        // the resource in one stage.
+                        //
+                        // A shader-bus resource (`bus_` prefix) is the exception: the bus contract (R_constant_table::merge,
+                        // ShaderBus::refuse) is that the first stage keeps the binding and later stages are skipped with a
+                        // log, so it is a diagnostic here, not a failed shader.
             const bool bus_resource = 0 == strncmp(rb.name.c_str(), "bus_", 4);
             if (!bus_resource)
                 r5_note_hard_failure("VK Reflect: resource name shared by two stages with different bindings");
@@ -693,10 +686,8 @@ BOOL VK_ConstantTable::ParseResources(SpvReflectShaderModule& module,
 
 
 // ---------------------------------------------------------------------------
-// Vertex-shader inputs. Copies the semantic string out of the module: the
-// SpvReflectInterfaceVariable array dies with the module a few lines below, so
-// keeping pointers into it would leave the vertex-layout builder reading freed
-// memory the first time a pipeline is built.
+// Vertex-shader inputs. The semantic string is copied out of the module: the SpvReflectInterfaceVariable array
+// dies with the module, so keeping pointers into it would leave the vertex-layout builder reading freed memory.
 // ---------------------------------------------------------------------------
 void VK_ConstantTable::ParseInputs(SpvReflectShaderModule& module, VK_StageReflection& stage)
 {
@@ -712,8 +703,7 @@ void VK_ConstantTable::ParseInputs(SpvReflectShaderModule& module, VK_StageRefle
     for (u32 i = 0; i < count; ++i)
     {
         const SpvReflectInterfaceVariable* v = vars[i];
-        // Built-ins (SV_VertexID and friends) carry no semantic and are fed by
-        // the driver, not by a vertex buffer.
+        // Built-ins (SV_VertexID and friends) carry no semantic and are fed by the driver, not a vertex buffer.
         if (!v || !v->semantic || v->built_in != (SpvBuiltIn)-1)
             continue;
         VK_VertexInput in;
@@ -735,12 +725,10 @@ void VK_ConstantTable::ParseOutputs(SpvReflectShaderModule& module, VK_StageRefl
     if (spvReflectEnumerateOutputVariables(&module, &count, vars.data()) != SPV_REFLECT_RESULT_SUCCESS)
         return;
 
-    // Colour attachments the shader needs: highest SV_Target slot + 1, not the
-    // number of outputs. A PS writing SV_Target0 and SV_Target3 still needs four
-    // attachments (the scope's attachment index IS the location), and counting
-    // two would route it into a scope that has no attachment 3. Built-ins
-    // (SV_Coverage and friends) are driver-fed, not attachments, and carry no
-    // location in the render pass - the same filter ParseInputs applies.
+    // Colour attachments the shader needs: highest SV_Target slot + 1, not the number of outputs. A PS writing
+        // SV_Target0 and SV_Target3 needs four attachments (the scope's attachment index is the location); counting
+        // two would route it into a scope with no attachment 3. Built-ins (SV_Coverage and friends) are
+        // driver-fed, not attachments, the same filter ParseInputs applies.
     u32 attachments = 0;
     for (u32 i = 0; i < count; ++i)
     {
@@ -753,10 +741,9 @@ void VK_ConstantTable::ParseOutputs(SpvReflectShaderModule& module, VK_StageRefl
 }
 
 // ---------------------------------------------------------------------------
-// Vertex-shader outputs. Only one fact is kept: whether the output at location 0 is the base
-// uv, TEXCOORD0 of two or more components. The shader bus object mask for cutout and blended
-// meshes samples the base texture with it, and only trusts a vertex shader that gives it there
-// (the same test R4 reads off the D3D signature).
+// Vertex-shader outputs. Only one fact is kept: whether the output at location 0 is the base uv, TEXCOORD0 of
+// two or more components. The shader bus object mask for cutout and blended meshes samples the base texture
+// with it, and trusts only a vertex shader that gives it there (the test R4 reads off the D3D signature).
 // ---------------------------------------------------------------------------
 void VK_ConstantTable::ParseVertexOutputs(SpvReflectShaderModule& module, VK_StageReflection& stage)
 {
@@ -783,16 +770,12 @@ void VK_ConstantTable::ParseVertexOutputs(SpvReflectShaderModule& module, VK_Sta
 // ---------------------------------------------------------------------------
 // Undo log for one Parse call.
 //
-// One R_constant_table carries every stage of a pass on purpose - a vertex and
-// a pixel stage that share a constant name are compiled into the same table so
-// the two views of that name merge into one R_constant - and Parse writes into
-// that table as it walks. So a refused module cannot be paid for by clearing
-// the table: the stages that already parsed cleanly are still live in it. The
-// refusal path restores instead, which is also what keeps
-// R_constant_table::get() honest. get() is a lower_bound over `table` and
-// Parse re-sorts only on the success path, so a refusal that left its appended
-// constants behind would leave a permanently unsorted table that get()
-// silently mis-searches.
+// One R_constant_table carries every stage of a pass on purpose (a vertex and a pixel stage that share a
+// constant name are compiled into the same table so the two views merge into one R_constant), and Parse writes
+// into it as it walks. A refused module therefore cannot be undone by clearing the table: stages that already
+// parsed cleanly are live in it. The refusal path restores instead. R_constant_table::get() is a lower_bound
+// and Parse re-sorts only on success, so a refusal that left appended constants behind would leave a
+// permanently unsorted table that get() mis-searches.
 // ---------------------------------------------------------------------------
 namespace
 {
@@ -855,15 +838,14 @@ struct r5_parse_undo
 // ---------------------------------------------------------------------------
 // Public entry point.
 //
-// FALSE refuses the module outright. The caller MUST destroy the shader module
-// it created from this SPIR-V and report failure rather than publish it: a
-// refused module has no reflection, so there is nothing to build its descriptor
-// set layout, its vertex input or its output-count check from. On FALSE the
-// table comes out exactly as it went in and outStage is left untouched, so a
-// caller that keeps the table for its other stages loses nothing.
+// FALSE refuses the module outright. The caller must destroy the shader module it created from this SPIR-V and
+// report failure rather than publish it: a refused module has no reflection to build its descriptor set
+// layout, vertex input or output-count check from. On FALSE the table is exactly as it went in and outStage is
+// untouched.
 // ---------------------------------------------------------------------------
 R5_SpvModulePtr r5_spv_module_create(const void* spvData, size_t spvSize, SpvReflectResult* outResult)
 {
+    PROF_EVENT("VK::ReflectSPIRV", PROF_CAT(Rendering));
     R5_SpvModulePtr module(new SpvReflectShaderModule{});
     const SpvReflectResult sr = spvReflectCreateShaderModule(spvSize, spvData, module.get());
     if (outResult)
@@ -875,8 +857,7 @@ R5_SpvModulePtr r5_spv_module_create(const void* spvData, size_t spvSize, SpvRef
 
 namespace
 {
-//	One parked module per thread (see VK_ConstantTable::StashModule). The
-//	thread's exit destroys whatever is left.
+//	One parked module per thread (see VK_ConstantTable::StashModule); thread exit destroys what is left.
 thread_local R5_SpvModulePtr s_stashed_module;
 }
 
@@ -920,9 +901,8 @@ BOOL VK_ConstantTable::ParseModule(
     R_constant_table& table,
     VK_StageReflection* outStage)
 {
-    //	Resolved before anything is touched: every stage-keyed write below - the
-    //	b window, the resource windows, R_constant::get_load - is addressed by
-    //	this flag, and get_load FATALs on a flag it cannot name.
+    //	Resolved before anything is touched: every stage-keyed write below (the b window, the resource windows,
+    //	R_constant::get_load) is addressed by this flag, and get_load FATALs on a flag it cannot name.
     R5_VK_StageOrdinal stageOrdinal;
     if (!r5_vk_stage_from_dest(stageFlag, stageOrdinal))
     {
@@ -936,10 +916,9 @@ BOOL VK_ConstantTable::ParseModule(
 
     VK_StageReflection stage;
     ParseMembers(module, stageFlag, stageOrdinal, stage, table);
-    //	A refused resource is a refused module: the table is rolled back to its
-    //	pre-call state, so no pipeline is ever built from a module whose storage
-    //	image has no legal descriptor on this device, and nothing this call
-    //	half-wrote survives to be read by get().
+    //	A refused resource is a refused module: the table is rolled back to its pre-call state, so no pipeline is
+    //	built from a module whose storage image has no legal descriptor on this device and nothing half-written
+    //	survives to be read by get().
     if (!ParseResources(module, stageOrdinal, stage, table))
     {
         undo.rollback();
@@ -953,9 +932,8 @@ BOOL VK_ConstantTable::ParseModule(
     if (stageFlag == RC_dest_pixel)
         ParseOutputs(module, stage);
 
-    // R_constant_table::get() is a lower_bound over the table, so the table
-    // must stay sorted by name; R4 sorts at the end of its parse for the same
-    // reason.
+    // R_constant_table::get() is a lower_bound, so the table must stay sorted by name; R4 sorts at the end of its
+        // parse for the same reason.
     std::sort(table.table.begin(), table.table.end(),
         [](const ref_constant& a, const ref_constant& b) noexcept { return a->name < b->name; });
 
@@ -974,111 +952,19 @@ BOOL VK_ConstantTable::ParseModule(
 }
 
 // ---------------------------------------------------------------------------
-// Graphics descriptor-set split, applied to the copy of the
-// words the driver gets (see the declaration in vkConstantTable.h for the
-// layout contract). Pure word patching, no reflection parse: every X-Ray
-// resource DXC emits is a global OpVariable decorated `DescriptorSet 0` and
-// `Binding b` (the stage windows above), named by an OpName, so
-//   - a variable named in the canonical table (r5_canon_sampler_name) keeps
-//     set 0 and takes its table index as its Binding;
-//   - every other `DescriptorSet 0` decoration becomes `DescriptorSet 1`, the
-//     Binding untouched - the per-draw push set the layout builder derives
-//     from the reflected (unmoved) module.
-// Decorations are patched in place (same word count, so the id bound and every
-// other instruction stay valid); a decoration naming another set (HLSL
-// `space N`, which no corpus shader declares) is left alone.
+// Graphics descriptor-set split, applied to the copy of the words the driver gets. The numbering and the word pass
+// are in vkSpvSetRemap.h, shared with the offline validator.
 // ---------------------------------------------------------------------------
-R5_SetRemap VK_ConstantTable::RemapGraphicsSets(const void* spvData, size_t spvSize, xr_vector<u32>& out)
+R5_SetRemap VK_ConstantTable::RemapGraphicsSets(const void* spvData, size_t spvSize, xr_vector<u32>& out, u32 cb_cap)
 {
-    constexpr u32 k_spv_magic = 0x07230203u;
-    constexpr size_t k_header_words = 5; // magic, version, generator, bound, schema
-    constexpr u32 k_op_name = 5, k_op_entry_point = 15, k_op_decorate = 71;
-    constexpr u32 k_dec_binding = 33, k_dec_descriptor_set = 34;
-    constexpr u32 k_model_gl_compute = 5;
-
-    if (!spvData || spvSize < 20)
-        return R5_SETREMAP_NONE;
-    const u32* words = static_cast<const u32*>(spvData);
-    const size_t count = spvSize / sizeof(u32);
-    if (k_spv_magic != words[0])
-        return R5_SETREMAP_FAILED;
-
-    //	Pass 1: the execution model (compute never takes part: GetSigLayout
-    //	builds a compute layout with its one set at 0) and the ids of the
-    //	canonical samplers. OpName precedes every OpDecorate in a valid module,
-    //	but both passes are independent walks so the order is not relied on.
-    u32 canon_ids[R5_CANON_SAMPLER_COUNT] = {};
-    for (size_t i = k_header_words; i < count;)
-    {
-        const u32 op = words[i] & 0xFFFFu;
-        const u32 n = words[i] >> 16;
-        if (0 == n || n > count - i)
-            return R5_SETREMAP_FAILED; // malformed stream: refuse rather than guess
-        if (k_op_entry_point == op && n >= 2)
-        {
-            if (k_model_gl_compute == words[i + 1])
-                return R5_SETREMAP_NONE;
-        }
-        else if (k_op_name == op && n >= 3)
-        {
-            //	OpName <target> <literal string>: NUL-terminated, word padded.
-            const char* str = reinterpret_cast<const char*>(words + i + 2);
-            const size_t max_len = size_t(n - 2) * sizeof(u32);
-            for (u32 c = 0; c < R5_CANON_SAMPLER_COUNT; ++c)
-            {
-                const char* name = r5_canon_sampler_name(c);
-                const size_t len = strlen(name);
-                if (len < max_len && 0 == memcmp(str, name, len + 1))
-                    canon_ids[c] = words[i + 1];
-            }
-        }
-        i += n;
-    }
-
-    //	Pass 2: patch a copy.
-    bool patched = false;
-    for (size_t i = k_header_words; i < count;)
-    {
-        const u32 op = words[i] & 0xFFFFu;
-        const u32 n = words[i] >> 16;
-        if (k_op_decorate == op && n >= 4)
-        {
-            const u32 target = words[i + 1];
-            const u32 decoration = words[i + 2];
-            int canon = -1;
-            for (u32 c = 0; c < R5_CANON_SAMPLER_COUNT; ++c)
-                if (canon_ids[c] && canon_ids[c] == target)
-                    canon = int(c);
-
-            if (k_dec_descriptor_set == decoration && 0 == words[i + 3])
-            {
-                if (canon < 0)
-                {
-                    if (!patched)
-                        out.assign(words, words + count);
-                    out[i + 3] = R5_SET_GRAPHICS_DRAW;
-                    patched = true;
-                }
-            }
-            else if (k_dec_binding == decoration && canon >= 0 && u32(canon) != words[i + 3])
-            {
-                if (!patched)
-                    out.assign(words, words + count);
-                out[i + 3] = u32(canon);
-                patched = true;
-            }
-        }
-        i += n;
-    }
-    return patched ? R5_SETREMAP_DONE : R5_SETREMAP_NONE;
+    return r5_spv_remap_graphics_sets(spvData, spvSize, out, cb_cap);
 }
 
 // ---------------------------------------------------------------------------
 // R_constant_table::parse_vk
 //
-// Lives here rather than in r_constants.cpp so that the spirv-reflect include
-// stays inside the VK layer: r_constants.cpp is shared with the D3D renderers
-// and only its USE_VK arms know anything about SPIR-V.
+// Lives here rather than in r_constants.cpp so the spirv-reflect include stays inside the VK layer:
+// r_constants.cpp is shared with the D3D renderers and only its USE_VK arms know anything about SPIR-V.
 // ---------------------------------------------------------------------------
 BOOL R_constant_table::parse_vk(const void* spv_data, u32 spv_size, u32 destination,
                                 VK_StageReflection* outStage)

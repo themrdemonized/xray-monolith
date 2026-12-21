@@ -1,17 +1,15 @@
 // vkState.h : the ID3DState the shared layer hands around, Vulkan flavour.
 //
-// Counterpart of xrRenderDX10/StateManager/dx10State.h. dx10State resolves the
-// blender's tokens into three ID3D11*State objects and pushes them at
-// set_States; a VkPipeline has no such objects to push, so this one only
-// carries the values. The pipeline builder reads them at draw, once the shader
-// set and attachment formats are known too.
+// Counterpart of xrRenderDX10/StateManager/dx10State.h. dx10State resolves the blender's
+// tokens into three ID3D11*State objects and pushes them at set_States; a VkPipeline has no
+// such objects to push, so this one only carries the values, which the pipeline builder reads
+// at draw once the shader set and attachment formats are known too.
 //
-// The values stay in D3D9 token form (D3DCMP_*, D3DBLEND_*, D3DCULL_*) rather
-// than being converted here. CBackend's override setters - set_ZFunc,
-// set_CullMode, set_Stencil - speak the same tokens, so a state and an override
-// merge by plain assignment, and the single conversion to Vulkan enums lives in
-// vkPipeline.cpp. dx10State converts eagerly because D3D11 needs a state object
-// to exist before it can be bound; nothing here needs that.
+// The values stay in D3D9 token form (D3DCMP_*, D3DBLEND_*, D3DCULL_*): CBackend's override
+// setters (set_ZFunc, set_CullMode, set_Stencil) speak the same tokens, so a state and an
+// override merge by plain assignment, and the single conversion to Vulkan enums lives in
+// vkPipeline.cpp. dx10State converts eagerly only because D3D11 needs a state object to exist
+// before it can be bound.
 
 #pragma once
 
@@ -96,17 +94,21 @@ public:
 	u32 alpha_ref;
 
 	// --- blend --------------------------------------------------------------
-	// One token set for every attachment, per-attachment write masks. That is
-	// the shape SimulatorStates::UpdateDesc produces: it writes SrcBlend and
-	// friends to all eight D3D11 render targets in a loop and only the write
-	// masks per index (tss_def.cpp).
+		// One token set for every attachment, per-attachment write masks: the shape
+		// SimulatorStates::UpdateDesc produces (it writes SrcBlend and friends to all eight D3D11
+		// render targets in a loop and only the write masks per index, tss_def.cpp). Only
+		// write_mask[0] reaches a pipeline (VK_PipelineKey::SetBlend): R4's blend descs keep
+		// IndependentBlendEnable FALSE (dx10StateUtils.cpp ResetDescription), so D3D11 applies
+		// RenderTarget[0] to every attachment and ignores [1..3]; using them here would move R5
+		// away from R4's image. The only writer of [1..3] is r_ColorWriteEnable, which stamps all
+		// four with one value.
 	u32 a2c;                 // alpha to coverage; consumed by vkPipeline.cpp's
-	                          // ms.alphaToCoverageEnable (OUT-03: gated there on
+	                          // ms.alphaToCoverageEnable (gated there on
 	                          // rasterizationSamples>1, see that site's comment)
 	u32 blend_enable;
 	u32 blend_src, blend_dst, blend_op;             // D3DBLEND / D3DBLENDOP
 	u32 blend_src_a, blend_dst_a, blend_op_a;
-	u32 write_mask[4];       // D3DCOLORWRITEENABLE bits per attachment
+	u32 write_mask[4];       // D3DCOLORWRITEENABLE bits, one per COLORWRITEENABLE[0..3] token
 
 	// --- samplers -----------------------------------------------------------
 	// Resolved to handles here rather than kept as descriptions: samplers are

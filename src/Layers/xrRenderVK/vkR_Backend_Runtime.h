@@ -1,18 +1,13 @@
 // vkR_Backend_Runtime.h : USE_VK counterpart of dx10R_Backend_Runtime.h.
 //
-// Out-of-line definitions of CBackend's methods, and nothing else. CBackend
-// itself is declared once in shared R_Backend.h and instantiated once as
-// RCache in the shared R_Backend.cpp. Do not re-declare either here: the
-// types collide with the real ones the moment a shared source file is compiled
-// under USE_VK.
+// Out-of-line definitions of CBackend's methods, and nothing else. CBackend itself is declared once in
+// shared R_Backend.h and instantiated once as RCache in the shared R_Backend.cpp. Do not re-declare either
+// here: the types collide with the real ones once a shared source file is compiled under USE_VK.
 //
-// The split against D3D11: every setter here records state and returns. D3D11
-// can push a shader or a vertex buffer at the instant it is set, because those
-// are independent pieces of context. In Vulkan almost all of it - shaders,
-// blend, depth, raster, vertex input, attachment formats - is immutable inside
-// one VkPipeline, so the only correct moment to act is the draw, once the whole
-// set is known. That makes these setters cheap and Render() the place where
-// work happens.
+// Difference from D3D11: every setter here records state and returns. D3D11 can push a shader or vertex
+// buffer when it is set; in Vulkan nearly all of that state (shaders, blend, depth, raster, vertex input,
+// attachment formats) is immutable inside one VkPipeline, so the only correct moment to act is the draw,
+// once the whole set is known. Setters stay cheap and Render() does the work.
 
 #pragma once
 
@@ -24,14 +19,12 @@
 #include "vkRenderTarget.h"
 #include "../xrRenderVK/vkDebugGate.h"
 
-// Shared xrRender spells the device layer `HW` and uses it as an object
-// (`HW.pDevice`, `HW.Caps`), because on the D3D path it is `extern CHW HW`.
-// R5's instance is HWVK, declared in vkHW.h. An INLINE variable (C++17): one
-// entity program-wide with external linkage, constant-initialised to the
-// address of HWVK, so unlike a plain namespace-scope reference in a header it
-// neither multiply-defines nor gets per-TU internal linkage. It is a real
-// symbol (debugger-visible, usable as `&HW`) instead of a token substitution.
-// No R5 translation unit declares its own `HW` (xrRender/HW.h is DX-only).
+// Shared xrRender spells the device layer `HW` and uses it as an object (`HW.pDevice`, `HW.Caps`),
+// because on the D3D path it is `extern CHW HW`. R5's instance is HWVK (vkHW.h). An INLINE variable
+// (C++17) gives one entity program-wide with external linkage, constant-initialised to HWVK's address,
+// so unlike a namespace-scope reference in a header it neither multiply-defines nor gets per-TU internal
+// linkage, and it is a real symbol (debugger-visible, usable as `&HW`). No R5 translation unit declares
+// its own `HW` (xrRender/HW.h is DX-only).
 inline VK_HW& HW = HWVK;
 
 IC void CBackend::set_xform(u32 ID, const Fmatrix& M)
@@ -53,10 +46,22 @@ IC void CBackend::set_RT(ID3DRenderTargetView* RT, u32 ID)
 
 IC void CBackend::set_ZB(ID3DDepthStencilView* ZB)
 {
-	if (ZB != pZB)
+	if (ZB != pZB || m_zb_read)
 	{
 		stat.target_zb++;
 		pZB = ZB;
+		m_zb_read = false;
+		m_bChangedRTorZB = true;
+	}
+}
+
+IC void CBackend::set_ZB_Read(ID3DDepthStencilView* ZB)
+{
+	if (ZB != pZB || !m_zb_read)
+	{
+		stat.target_zb++;
+		pZB = ZB;
+		m_zb_read = true;
 		m_bChangedRTorZB = true;
 	}
 }
@@ -83,14 +88,14 @@ ICF void CBackend::set_Format(SDeclaration* _decl)
 
 ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n)
 {
-	//	Raw binds carry no SPS, so they are never a rejected shader; set_PS(ref_ps&)
-	//	sets the flag again after this returns.
+	//	Raw binds carry no SPS, so they are never a rejected shader; set_PS(ref_ps&) sets the flag again
+	//	after this returns.
 	ps_compile_failed = false;
 	if (ps != _ps)
 	{
 		stat.ps++;
 		ps = _ps;
-		//	Unconditional under VK - see the note on the members in R_Backend.h.
+		//	Unconditional under VK: the names feed release-build diagnostics (see the members in R_Backend.h).
 		ps_name = _n;
 	}
 }
@@ -141,10 +146,9 @@ ICF void CBackend::set_CS(ID3D11ComputeShader* _cs, LPCSTR _n)
 
 ICF bool CBackend::is_TessEnabled()
 {
-	// Tessellation is an OPTIONAL Vulkan feature (tessellationShader): a
-	// bound hs/ds on a device without it can never be a patch draw, so report
-	// "tessellation off" there (vkCreateDevice only enables the feature when
-	// HWVK.has_tessellation, VUID-VkGraphicsPipelineCreateInfo-pStages-00705).
+	// Tessellation is an OPTIONAL Vulkan feature (tessellationShader): a bound hs/ds on a device without it
+	// can never be a patch draw, so report "tessellation off" there (vkCreateDevice enables the feature
+	// only when HWVK.has_tessellation, VUID-VkGraphicsPipelineCreateInfo-pStages-00705).
 	return HWVK.has_tessellation && (ds != 0 || hs != 0);
 }
 
@@ -154,7 +158,7 @@ ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n)
 	{
 		stat.vs++;
 		vs = _vs;
-		//	Unconditional under VK - see the note on the members in R_Backend.h.
+		//	Unconditional under VK: the names feed release-build diagnostics (see the members in R_Backend.h).
 		vs_name = _n;
 	}
 }
@@ -180,9 +184,7 @@ ICF void CBackend::set_Vertices(ID3DVertexBuffer* _vb, u32 _vb_stride)
 #endif
 		vb = _vb;
 		vb_stride = _vb_stride;
-		// Bound at draw: the stride belongs to the pipeline's vertex input
-		// state, so binding the buffer before that state is known would just
-		// have to be redone.
+		// Bound at draw: the stride belongs to the pipeline's vertex input state, which is not known yet.
 	}
 }
 
@@ -236,8 +238,7 @@ IC u32 GetIndexCount(D3DPRIMITIVETYPE T, u32 iPrimitiveCount)
 
 IC void CBackend::ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology)
 {
-	// Recorded, not applied: topology is part of the pipeline, and the pipeline
-	// is selected at draw.
+	// Recorded, not applied: topology is part of the pipeline, selected at draw.
 	m_PrimitiveTopology = Topology;
 }
 
@@ -246,36 +247,29 @@ ICF void CBackend::set_RT_present()
 	if (!FrameLoopVK.m_frame_valid)
 		return;
 
-	//	Drop the target binding first so a later set_RT still sees a change, then
-	//	let ApplyRTandZB close the scope - that is what transitions the targets
-	//	just written to shader-read, which the composite pass is about to sample.
+	//	Drop the target binding first so a later set_RT still sees a change, then let ApplyRTandZB close the
+	//	scope: that transitions the targets just written to shader-read, which the composite pass is about
+	//	to sample.
 	for (u32 i = 0; i < 4; ++i)
 		set_RT(nullptr, i);
 	set_ZB(nullptr);
 	ApplyRTandZB();
 
 	VK_FrameLoop::Frame& f = FrameLoopVK.current();
-	//	No clear of its own: whatever already drew this frame stays. The frame's
-	//	one clear is DEFERRED by BeginFrame (lazy open) until the first
-	//	scope open on the frame target; when this is that first open the clear
-	//	is taken here (TakePendingFrameClear), otherwise it was already taken
-	//	and this reopen LOADs.
-	//	ActiveColorView() rather than a direct swapchain read: on a
-	//	presentation-suppressed (SVP) frame this is the offscreen final-frame
-	//	target, and set_RT_present's whole job - returning to the frame's
-	//	base target for the composite/UI passes that follow - must land on
-	//	whichever image the frame is actually recording into.
+	//	No clear of its own: whatever already drew this frame stays. The frame's one clear is DEFERRED by
+	//	BeginFrame (lazy open) until the first scope open on the frame target; SetFrameTarget resolves that
+	//	pending clear against any armed DiscardNextOpen latch, and otherwise reopens LOAD.
+	//	ActiveColorView() rather than a direct swapchain read: on a presentation-suppressed (SVP) frame it
+	//	is the offscreen final-frame target, and the return to the frame's base target must land on the
+	//	image the frame is recording into.
 	const VkImageView frame_view = FrameLoopVK.ActiveColorView();
-	float cr = 0.f, cg = 0.f, cb = 0.f;
-	const BOOL first_open = FrameLoopVK.TakePendingFrameClear(frame_view, cr, cg, cb);
-	RenderScopeVK.SetFrameTarget(f.cmd, frame_view, RenderTargetsVK.ExtentOf(frame_view), cr, cg, cb, first_open);
+	RenderScopeVK.SetFrameTarget(f.cmd, frame_view, RenderTargetsVK.ExtentOf(frame_view), 0.f, 0.f, 0.f, FALSE);
 }
 
-//	The public door onto the draw-driven switch below, for a phase that must
-//	not depend on issuing a draw. ApplyRTandZB no-ops when nothing changed and
-//	no clear is armed, so calling this after the set_RT run of a phase costs
-//	nothing when the phase rebound what was already there; with a clear armed
-//	it reopens the scope so the clear lands on the set just bound.
+//	The public door onto the draw-driven switch below, for a phase that must not depend on issuing a draw.
+//	ApplyRTandZB no-ops when nothing changed and no clear is armed, so this costs nothing after a phase
+//	that rebound what was already there; with a clear armed it reopens the scope so the clear lands on the
+//	set just bound.
 ICF void CBackend::set_RT_apply()
 {
 	ApplyRTandZB();
@@ -288,13 +282,11 @@ ICF void CBackend::invalidate_RT()
 
 ICF void CBackend::ApplyRTandZB()
 {
-	//	An armed clear is a load op that only a scope open can carry, and
-	//	set_RT/set_ZB leave the dirty flag alone when a phase rebinds the handle
-	//	that is already bound. Without this a clear armed for that set would be
-	//	skipped here and land on whatever opens next; R4 clears the named target
-	//	at the call. Only with something bound: with nothing bound the frame
-	//	target scope (set_RT_present) is live, and Set() on a null set closes it
-	//	without consuming the latch, which would then do so again on every draw.
+	//	An armed clear is a load op that only a scope open can carry, and set_RT/set_ZB leave the dirty flag
+	//	alone when a phase rebinds the handle that is already bound. Without this a clear armed for that set
+	//	would be skipped here and land on whatever opens next; R4 clears the named target at the call. Only
+	//	with something bound: with nothing bound the frame-target scope (set_RT_present) is live, and Set()
+	//	on a null set closes it without consuming the latch, which would then do so again on every draw.
 	const bool clear_pending = RenderScopeVK.HasArmedClear() &&
 		(pRT[0] || pRT[1] || pRT[2] || pRT[3] || pZB);
 	if (!m_bChangedRTorZB && !clear_pending)
@@ -304,23 +296,19 @@ ICF void CBackend::ApplyRTandZB()
 	if (!FrameLoopVK.m_frame_valid)
 		return;
 
-	// With dynamic rendering the attachment set *is* the rendering scope, so a
-	// target change is a scope restart - and that is also the only legal place
-	// to move the outgoing targets to shader-read and the incoming ones to
-	// attachment layout. VK_RenderScope::Set does both, and no-ops when the
-	// set is unchanged and no clear is armed (the common case: passes rebind
-	// what is already there).
+	// With dynamic rendering the attachment set *is* the rendering scope, so a target change is a scope
+	// restart, and the only legal place to move the outgoing targets to shader-read and the incoming ones
+	// to attachment layout. VK_RenderScope::Set does both, and no-ops when the set is unchanged and no
+	// clear is armed (passes usually rebind what is already there).
 	VkImageView views[4] =
 	{
 		(VkImageView)pRT[0], (VkImageView)pRT[1], (VkImageView)pRT[2], (VkImageView)pRT[3]
 	};
 
-	//	Extent follows the first bound target, never a hardcoded swapchain size:
-	//	that is fine while every target is screen-sized and wrong the moment one
-	//	is not - a 2048 shadow map would have rendered into
-	//	the top-left corner of a swapchain-sized area, and a target smaller than
-	//	the swapchain puts renderArea outside the image. Colour first, falling
-	//	back to depth for a pass that binds none.
+	//	Extent follows the first bound target, never a hardcoded swapchain size: a shadow map would
+	//	otherwise render into the top-left corner of a swapchain-sized area, and a target smaller than the
+	//	swapchain would put renderArea outside the image. Colour first, falling back to depth for a pass
+	//	that binds none.
 	VkImageView extent_src = VK_NULL_HANDLE;
 	for (int i = 0; i < 4 && VK_NULL_HANDLE == extent_src; ++i)
 		extent_src = views[i];
@@ -328,11 +316,9 @@ ICF void CBackend::ApplyRTandZB()
 		extent_src = (VkImageView)pZB; // depth-only pass binds no colour
 
 	VkExtent2D e = RenderTargetsVK.ExtentOf(extent_src);
-	//	renderArea must fit EVERY attachment, not just the first colour
-	//	(VUID-VkRenderingInfo-pNext-06079 family). The one live mismatch is the
-	//	no-bloom fallback under borderless render-scale: swapchain colour at
-	//	monitor size, rt_Depth at the vid_mode - clamping to the smaller keeps
-	//	the draw legal at the cost of letterboxing that already-degraded path.
+	//	renderArea must fit EVERY attachment, not just the first colour (VUID-VkRenderingInfo-pNext-06079
+	//	family). The live mismatch is the no-bloom fallback under borderless render-scale: swapchain colour
+	//	at monitor size, rt_Depth at the vid_mode. Clamping to the smaller keeps the draw legal.
 	if (pZB && extent_src != (VkImageView)pZB)
 	{
 		const VkExtent2D ze = RenderTargetsVK.ExtentOf((VkImageView)pZB);
@@ -345,9 +331,10 @@ ICF void CBackend::ApplyRTandZB()
 	const u32 w = e.width;
 	const u32 h = e.height;
 
-	//	The staged layer count travels with the target set, so the scope's own
-	//	same-set early-out sees a layer-only change and restarts.
-	RenderScopeVK.Set(FrameLoopVK.current().cmd, views, (VkImageView)pZB, w, h, m_rt_layers);
+	//	The staged layer count travels with the target set, so the scope's same-set early-out sees a
+	//	layer-only change and restarts.
+	RenderScopeVK.Set(FrameLoopVK.current().cmd, views, (VkImageView)pZB, w, h, m_rt_layers,
+	                  m_zb_read ? VK_DepthUse::Read : VK_DepthUse::Write);
 }
 
 IC void CBackend::set_Geometry(SGeometry* _geom)
@@ -374,11 +361,9 @@ IC void CBackend::set_Scissor(Irect* R, LPCSTR who)
 IC void CBackend::set_Stencil(u32 _enable, u32 _func, u32 _ref, u32 _mask, u32 _writemask, u32 _fail, u32 _pass,
                               u32 _zfail)
 {
-	// Straight into CBackend's own fields, which the draw path pushes as
-	// dynamic stencil state. D3D11 routes the same call through
-	// dx10StateManager::SetStencil, and this mirrors its one non-obvious
-	// behaviour: with the test disabled it updates nothing but the enable, so
-	// the ops and masks of the last enabled state survive.
+	// Straight into CBackend's own fields, which the draw path pushes as dynamic stencil state. D3D11 routes
+	// the same call through dx10StateManager::SetStencil; this mirrors its one non-obvious behaviour: with
+	// the test disabled only the enable is updated, so the ops and masks of the last enabled state survive.
 	stencil_enable = _enable;
 	if (!stencil_enable)
 		return;
@@ -398,107 +383,160 @@ IC void CBackend::set_AlphaRef(u32 _value) { alpha_ref = _value; }
 IC void CBackend::set_ColorWriteEnable(u32 _mask)
 {
 	colorwrite_mask = _mask;
-	//	Explicit override, marked as such: set_States seeds the mask from the
-	//	state and clears this, so the pipeline builder applies the override to
-	//	every attachment only while this flag is set.
+	//	Explicit override: set_States seeds the mask from the state and clears this, so the pipeline
+	//	builder applies the override to every attachment only while this flag is set.
 	colorwrite_override = 1;
 }
 ICF void CBackend::set_FillMode(u32 _mode) { fill_mode = _mode; }
 ICF void CBackend::set_CullMode(u32 _mode) { cull_mode = _mode; }
 
+//	Everything set_Constants needs from a table, resolved once: which shadow goes in which (stage, index)
+//	slot, which slots are declared, and which constants carry a handler. A table is complete before it is
+//	first bound (merge, copy and binder attachment all precede it), so this runs on the first switch to it
+//	and again only if vk_switch_plan_current() says the table changed underneath.
+inline void r5_build_switch_plan(R_constant_table& C)
+{
+	static_assert(R_constant_table::vk_switch_plan::k_stages == R_constants::BT_COUNT,
+		"vk_switch_plan carries one declared mask per stage");
+	//	One bit per declared slot; MaxCBuffers fits a u16 per stage.
+	static_assert(CBackend::MaxCBuffers <= 16, "declared_mask holds one u16 per stage");
+
+	R_constant_table::vk_switch_plan& plan = C.vk_plan;
+	plan.seats.clear();
+	plan.handlers.clear();
+	for (u16& m : plan.declared_mask)
+		m = 0;
+
+	plan.seats.reserve(C.m_VKBlocks.size());
+	for (R_constant_table::vk_block_record& b : C.m_VKBlocks)
+	{
+		const u32 index = b.key & CB_BufferIndexMask;
+		if (index >= CBackend::MaxCBuffers)
+			continue;
+
+		R_constants::BufferType bt;
+		switch (b.key & CB_BufferTypeMask)
+		{
+		case CB_BufferPixelShader: bt = R_constants::BT_PixelBuffer; break;
+		case CB_BufferVertexShader: bt = R_constants::BT_VertexBuffer; break;
+		case CB_BufferGeometryShader: bt = R_constants::BT_GeometryBuffer; break;
+		case CB_BufferHullShader: bt = R_constants::BT_HullBuffer; break;
+		case CB_BufferDomainShader: bt = R_constants::BT_DomainBuffer; break;
+		case CB_BufferComputeShader: bt = R_constants::BT_Compute; break;
+		default: continue;
+		}
+		plan.seats.push_back({&b.shadow, u32(bt), index});
+		plan.declared_mask[bt] |= u16(1u << index);
+	}
+
+	for (ref_constant& rc : C.table)
+	{
+		R_constant* Cs = &*rc;
+		if (Cs && Cs->handler)
+			plan.handlers.push_back(Cs);
+	}
+
+	plan.uid = C.vk_uid.value;
+	plan.blocks_data = C.m_VKBlocks.data();
+	plan.blocks_size = C.m_VKBlocks.size();
+	plan.table_size = C.table.size();
+	plan.built = true;
+#if XR_PROFILER_ENABLED
+	++g_r5_constant_switch_counters.plan_builds;
+#endif
+}
+
 IC void CBackend::set_Constants(R_constant_table* C)
 {
 	// caching
 	if (ctable == C) return;
+	PROF_EVENT("R5::SetConstants");
 	R_constant_table* prev = ctable;
 	ctable = C;
 	xforms.unmap();
 	hemi.unmap();
-	//	The shader bus's obj_ lanes belong to the outgoing table: the constants
-	//	they point at carry that table's block offsets (dx10R_Backend_Runtime.h).
+	//	The shader bus's obj_ lanes belong to the outgoing table: the constants they point at carry that
+	//	table's block offsets (dx10R_Backend_Runtime.h).
 	bus_object.unmap();
 	tree.unmap();
 	lod_constant = nullptr;
 
-	// Reseat every (stage, index) slot the new table declares onto ITS OWN
-	// persistent shadow, then null whatever the outgoing table left behind
-	// that C does not redeclare. A table switch is the only place this runs -
-	// the early return above skips it for every draw that keeps redrawing
-	// the same shader - so this is pointer bookkeeping on a table swap, not
-	// per-draw cost.
-	//	One bit per declared slot; MaxCBuffers fits a u16 per stage.
-	static_assert(MaxCBuffers <= 16, "declared_mask holds one u16 per stage");
-	u16 declared_mask[R_constants::BT_COUNT] = {};
+	// Reseat every (stage, index) slot the new table declares onto ITS OWN persistent shadow, then null
+	// whatever the outgoing table left behind that C does not redeclare. This runs only on a table switch
+	// (the early return above skips it for draws that keep the same shader), so it is pointer bookkeeping,
+	// not per-draw cost. The seat list and declared masks come from the table's plan
+	// (r5_build_switch_plan); m_VKSeatedMask names the slots the outgoing table seated, so only those can
+	// need nulling.
+	const R_constant_table::vk_switch_plan* plan = nullptr;
 	if (C)
 	{
-		for (R_constant_table::vk_block_record& b : C->m_VKBlocks)
+		if (!C->vk_switch_plan_current())
+			r5_build_switch_plan(*C);
+		plan = &C->vk_plan;
+#ifdef DEBUG
 		{
-			const u32 index = b.key & CB_BufferIndexMask;
-			if (index >= MaxCBuffers)
-				continue;
-
-			R_constants::BufferType bt;
-			switch (b.key & CB_BufferTypeMask)
+			// A handler attached after the plan was built must have gone through vk_invalidate_plan()
+			size_t with_handler = 0;
+			for (ref_constant& rc : C->table)
 			{
-			case CB_BufferPixelShader: bt = R_constants::BT_PixelBuffer; break;
-			case CB_BufferVertexShader: bt = R_constants::BT_VertexBuffer; break;
-			case CB_BufferGeometryShader: bt = R_constants::BT_GeometryBuffer; break;
-			case CB_BufferHullShader: bt = R_constants::BT_HullBuffer; break;
-			case CB_BufferDomainShader: bt = R_constants::BT_DomainBuffer; break;
-			case CB_BufferComputeShader: bt = R_constants::BT_Compute; break;
-			default: continue;
+				R_constant* Cs = &*rc;
+				if (Cs && Cs->handler)
+					++with_handler;
 			}
+			VERIFY(with_handler == plan->handlers.size());
+		}
+#endif
 
-			//	-dxdebug isolation invariant: two DIFFERENT tables sharing a
-			//	physical (stage, index) slot - e.g. two shaders both using
-			//	pixel block 2 - must never hand this draw the OTHER table's
-			//	bytes. With table-owned shadows that is structurally true
-			//	(the pointer below always lands on C's own `b.shadow`), so
-			//	this only ever confirms the invariant rather than guarding
-			//	against a real failure mode; it fires on a genuine
-			//	non-similar transition (sizes disagree), never per draw,
-			//	and is budget-throttled on top of that.
+		for (const R_constant_table::vk_switch_plan::seat& s : plan->seats)
+		{
+			//	-dxdebug isolation invariant: two DIFFERENT tables sharing a physical (stage, index) slot
+			//	must never hand this draw the OTHER table's bytes. Table-owned shadows make that
+			//	structurally true (the pointer below always lands on C's own shadow); this only confirms
+			//	it, firing on a non-similar transition (sizes disagree), budget-throttled.
 			if (RenderDebug::Enabled())
 			{
-				VK_ConstantBufferShadow* outgoing = m_aStageConstants[bt][index];
-				if (outgoing && outgoing != &b.shadow && outgoing->Size() != b.shadow.Size())
+				VK_ConstantBufferShadow* outgoing = m_aStageConstants[s.stage][s.index];
+				if (outgoing && outgoing != s.shadow && outgoing->Size() != s.shadow->Size())
 				{
 					if (r5_report_once("VK constants: table switch crossed non-similar same-slot blocks", 16))
 						RendererLog(ELogCategory::Resource, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 							"VK constants: stage %u block %u swapped table %p -> %p (%u -> %u B) - isolated, no bytes carried over",
-						    bt, index, (void*)prev, (void*)C, outgoing->Size(), b.shadow.Size());
+						    s.stage, s.index, (void*)prev, (void*)C, outgoing->Size(), s.shadow->Size());
 				}
 			}
 
-			m_aStageConstants[bt][index] = &b.shadow;
-			declared_mask[bt] |= u16(1u << index);
+			m_aStageConstants[s.stage][s.index] = s.shadow;
 		}
 	}
 	for (u32 bt = 0; bt < R_constants::BT_COUNT; ++bt)
-		for (u32 i = 0; i < MaxCBuffers; ++i)
-			if (!(declared_mask[bt] & (1u << i)))
+	{
+		const u16 declared = plan ? plan->declared_mask[bt] : u16(0);
+		u16 stale = u16(m_VKSeatedMask[bt] & ~declared);
+		for (u32 i = 0; stale; ++i, stale >>= 1)
+			if (stale & 1u)
 				m_aStageConstants[bt][i] = nullptr;
+		m_VKSeatedMask[bt] = declared;
+	}
 
+#if XR_PROFILER_ENABLED
+	++g_r5_constant_switch_counters.switches;
+#endif
 	if (0 == C) return;
 
-	// Constant handlers (fog, sun direction, ...) compute their value on bind
-	// rather than being set by name. Same loop D3D11 runs at the end of its
-	// set_Constants.
-	R_constant_table::c_table::iterator it = C->table.begin();
-	R_constant_table::c_table::iterator end = C->table.end();
-	for (; it != end; it++)
-	{
-		R_constant* Cs = &**it;
-		VERIFY(Cs);
-		if (Cs && Cs->handler)
+	// Constant handlers (fog, sun direction, ...) compute their value on bind rather than being set by
+	// name. Same walk D3D11 runs at the end of its set_Constants, over the constants that have one, in order.
+	for (R_constant* Cs : plan->handlers)
+		if (Cs->handler)
 			Cs->handler->setup(Cs);
-	}
+#if XR_PROFILER_ENABLED
+	g_r5_constant_switch_counters.handlers_run += u32(plan->handlers.size());
+	g_r5_constant_switch_counters.entries_skipped += u32(C->table.size() - plan->handlers.size());
+#endif
 }
 
-//	Descriptor sets are pushed from the textures_* / textures_uav arrays at draw
-//	and dispatch time, so dropping a slot (array entry and occupancy bit) is the
-//	whole unbind. `T = nullptr` makes the next set_Textures rebind an equal list,
-//	which it would otherwise skip.
+//	Descriptor sets are pushed from the textures_* / textures_uav arrays at draw and dispatch time, so
+//	dropping a slot (array entry and occupancy bit) is the whole unbind. `T = nullptr` makes the next
+//	set_Textures rebind an equal list, which it would otherwise skip.
 IC void CBackend::unbind_texture(CTexture* t)
 {
 	if (!t)
@@ -550,12 +588,10 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	ApplyPrimitieTopology(Topology);
 	ApplyRTandZB();
 
-	// Nothing to push here. On D3D11 this is where each dirty ID3D11Buffer is
-	// mapped and re-uploaded; R5 has no per-slot GPU buffer - the dirty shadows
-	// are copied into a VK_ConstantRing slice inside CBackend::Render, which is
-	// also where the descriptor that names that slice is pushed. Splitting the
-	// upload from the push would let a draw bind a slice written by the next
-	// draw's constants.
+	// Nothing to push here. On D3D11 this is where each dirty ID3D11Buffer is mapped and re-uploaded; R5 has
+	// no per-slot GPU buffer: the dirty shadows are copied into a VK_ConstantRing slice inside
+	// CBackend::Render, which also pushes the descriptor naming that slice. Splitting the upload from the
+	// push would let a draw bind a slice written by the next draw's constants.
 	vk_submit_draw(iIndexCount, startI, baseV, TRUE);
 }
 
@@ -591,7 +627,7 @@ IC void CBackend::RenderGroupVK(const VkDrawArgs* a, u32 n)
 
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 {
-	//	TODO: DX10: Remove triangle fan usage from the engine
+	//	Core Vulkan has no triangle-fan topology; drop unported fan calls.
 	if (T == D3DPT_TRIANGLEFAN)
 		return;
 
@@ -610,14 +646,12 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ)
 {
 	stat.calls++;
-	//	Private members handed over explicitly: vk_submit_dispatch is a free
-	//	function in xrRenderVK (R_Backend.h is shared code and grants it no
-	//	friendship), and this member function is the one place that already
-	//	has access to them.
-	//	R5_SS_COMPUTE (vkState.h) rather than R5_VK_STAGE_COMPUTE: the two are
-	//	asserted equal in vkPipeline.cpp, and naming the one already declared
-	//	here keeps spirv-reflect out of every translation unit that includes
-	//	the backend runtime.
+	//	Private members handed over explicitly: vk_submit_dispatch is a free function in xrRenderVK
+	//	(R_Backend.h is shared code and grants it no friendship), and this member function already has
+	//	access. R5_SS_COMPUTE (vkState.h) rather than R5_VK_STAGE_COMPUTE: the two are asserted equal in
+	//	vkPipeline.cpp, and naming the one already declared here keeps spirv-reflect out of every
+	//	translation unit that includes the backend runtime.
+
 	vk_submit_dispatch((VkShaderModule)cs, ctable, textures_cs,
 	                   textures_uav[R5_SS_COMPUTE], (const vkState*)state,
 	                   m_aStageConstants[R_constants::BT_Compute],
