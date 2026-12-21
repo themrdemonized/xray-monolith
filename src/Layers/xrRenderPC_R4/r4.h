@@ -216,13 +216,12 @@ public:
 		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
-	// Sun and rain use separate calculation and deferred-recording task groups.
 	xr_task_group main_calculate_task;
+	// The sun worker also records the cascades when early recording is enabled.
 	xr_task_group sun_calculate_task;
-	xr_task_group sun_render_task;
 	xr_task_group rain_calculate_task;
 	xr_task_group rain_render_task;
-	bool m_sun_render_task_started = false;
+	bool m_sun_render_async = false;
 	bool m_rain_render_task_started = false;
 	xr_concurrency_event m_scene_pass_complete;
 	xr_atomic_bool m_cancel_sun_details{ false };
@@ -250,7 +249,6 @@ public:
 	void calculate_main();
 	void wait_main_calculation();
 	void wait_sun_calculation();
-	void wait_sun_render_task();
 	void wait_rain_calculation();
 	void wait_rain_render_task();
 	void wait_calculation_tasks();
@@ -268,7 +266,6 @@ public:
 	void accumulate_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
-	void start_sun_render_task();
 	void sync_sun_cascades();
 	void flush_sun_cascades();
 
