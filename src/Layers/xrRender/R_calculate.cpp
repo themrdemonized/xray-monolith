@@ -41,20 +41,10 @@ void CRender::wait_sun_calculation()
 	sun_calculate_task.wait();
 }
 
-#if RENDER == R_R4
-void CRender::wait_rain_render_task()
-{
-	if (!m_rain_render_task_started)
-		return;
-
-	rain_render_task.wait();
-	m_rain_render_task_started = false;
-}
-#endif
-
 #if RENDER == R_R3 || RENDER == R_R4
 void CRender::wait_rain_calculation()
 {
+	PROF_EVENT("Rain: join task", PROF_CAT(Rendering));
 	rain_calculate_task.wait();
 }
 #endif
@@ -65,9 +55,6 @@ void CRender::wait_calculation_tasks()
 	wait_sun_calculation();
 #if RENDER == R_R3 || RENDER == R_R4
 	wait_rain_calculation();
-#endif
-#if RENDER == R_R4
-	wait_rain_render_task();
 #endif
 }
 
@@ -141,7 +128,6 @@ void CRender::Calculate()
 	m_sun_pending = false;
 #if RENDER == R_R4
 	VERIFY(!m_sun_render_async);
-	VERIFY(!m_rain_render_task_started);
 	m_cancel_sun_details.store(false, std::memory_order_release);
 	m_scene_pass_complete.reset();
 #endif
@@ -211,6 +197,27 @@ void CRender::Calculate()
 	else
 		calculate_main();
 
+	// Submit and join each persistent PPL group on the main thread. Starting
+	// a second group from changing worker contexts makes its wait grow over time.
+	const auto schedule_shadow = [this](xr_task_group& task, bool record_async, auto calculate, auto record)
+	{
+		const bool calculate_async = o.mt_calculate;
+		if (!calculate_async)
+			calculate();
+
+		if (calculate_async || record_async)
+		{
+			task.run([calculate, record, calculate_async, record_async, caller = GetCurrentThreadId()]
+			{
+				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+				if (calculate_async)
+					calculate();
+				if (record_async)
+					record();
+			});
+		}
+	};
+
 	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
 	bool calculate_sun =
 		ps_r2_ls_flags.test(R2FLAG_SUN) &&
@@ -229,23 +236,8 @@ void CRender::Calculate()
 #else
 		const bool record_async = false;
 #endif
-		const bool calculate_async = o.mt_calculate;
-		if (!calculate_async)
-			calculate_sun_cascades();
-
-		// Submit and join the persistent PPL group on the main thread. Submitting
-		// a second group from changing worker contexts makes its wait grow over time.
-		if (calculate_async || record_async)
-		{
-			sun_calculate_task.run([this, calculate_async, record_async, caller = GetCurrentThreadId()]
-			{
-				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				if (calculate_async)
-					calculate_sun_cascades();
-				if (record_async)
-					render_sun_cascades();
-			});
-		}
+		schedule_shadow(sun_calculate_task, record_async,
+			[this] { calculate_sun_cascades(); }, [this] { render_sun_cascades(); });
 	}
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -269,27 +261,13 @@ void CRender::Calculate()
 				u32(0), u32(STYPE_RENDERABLE),
 				{ true, false, false, false, true, false, false }, PHASE_SMAP, alloc_rain_cmd_list);
 			m_rain_pending = true;
-            if (o.mt_calculate)
-            {
-                static DWORD this_thread_id = 0;
-                this_thread_id = GetCurrentThreadId();
-                rain_calculate_task.run([this]
-                {
-                    if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-                    calculate_rain();
 #if RENDER == R_R4
-					start_rain_render_task();
+			const bool record_async = o.mt_render;
+#else
+			const bool record_async = false;
 #endif
-                });
-            }
-				
-			else
-			{
-				calculate_rain();
-#if RENDER == R_R4
-				start_rain_render_task();
-#endif
-			}
+			schedule_shadow(rain_calculate_task, record_async,
+				[this] { calculate_rain(); }, [this] { render_rain(); });
 		}
 	}
 #endif
