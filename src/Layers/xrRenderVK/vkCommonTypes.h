@@ -10,9 +10,8 @@
 // resolve to VkShaderModule with no edit at the use site. The handles here are
 // all non-dispatchable, hence the pointer-width assert.
 //
-// Add an alias when a shared file needs one. A name that no shared file mentions
-// does not belong here - DXCommonTypes.h carries 500 lines because R4 grew into
-// them one at a time.
+// Add an alias when a shared file needs one. A name no shared file mentions does not belong
+// here.
 
 #pragma once
 
@@ -154,8 +153,7 @@ enum D3D_RESOURCE_RETURN_TYPE
 };
 
 // --- state ------------------------------------------------------------------
-// The pipeline-state bundle CBackend hands around. dx10State plays the same
-// role for R3/R4 (DXCommonTypes.h); the VK definition arrives with the
-// PSO cache.
+// The pipeline-state bundle CBackend hands around; dx10State plays the same role for R3/R4
+// (DXCommonTypes.h). Defined in vkState.h.
 class vkState;
 typedef vkState ID3DState;

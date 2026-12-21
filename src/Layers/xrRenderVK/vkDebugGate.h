@@ -1,6 +1,6 @@
 #pragma once
 //	Diagnostics surface for the Vulkan renderer: cached command-line gates, a
-//	throttle and a (id, scope) validation census.
+//	throttle and a (VUID, scope) validation census.
 //
 //	Every gate is a cached-flag test: the process command line is parsed once,
 //	on first use, and no call below reads a clock, a timer or a parameter string
@@ -8,17 +8,16 @@
 //
 //	The gates are deliberately orthogonal, mirroring the command-line contract:
 //	  Enabled()              -dxdebug, -vkdebug     timing-representative telemetry
-//	  ValidationEnabled()    -dxgi-dbg, -dxgi_dbg,  API validation layers (slow by design)
-//	                         -vkvalidate
+//	  ValidationEnabled()    -dxgi-dbg, -vkvalidate API validation layers (slow by design)
 //	  MarkersEnabled()       -gpu-markers, -gpu_markers, -renderdoc, or any of: dxdebug,
 //	                         dxgi_dbg, a debugger, renderdoc.dll. Says "naming GPU
 //	                         objects is worthwhile".
-//	  Api13Requested()       -vkapi13               cap the instance at Vulkan 1.3
 //	  RobustRequested()      -vkrobust              request robustBufferAccess
 //	  BreadcrumbsRequested() -gpu_breadcrumbs,      GPU crash breadcrumbs
 //	                         -gpu-breadcrumbs
-//	A flag matches a whole command-line token after its leading dashes, so
-//	-flag and --flag both count and -flagx does not.
+//	Flags are matched by xrParams::HasFlag: a whole command-line token after its
+//	leading dashes, '-' and '_' interchangeable, so -flag and --flag both count
+//	and -flagx does not.
 
 #include <atomic>
 #include "vkLog.h"
@@ -31,9 +30,8 @@ namespace RenderDebug
 		kEnabled     = 1u << 0,
 		kValidation  = 1u << 1,
 		kMarkers     = 1u << 2,
-		kApi13       = 1u << 3,
-		kRobust      = 1u << 4,
-		kBreadcrumbs = 1u << 5
+		kRobust      = 1u << 3,
+		kBreadcrumbs = 1u << 4
 	};
 
 	extern std::atomic<u32> g_flags;
@@ -53,7 +51,6 @@ namespace RenderDebug
 	inline bool Enabled()           { return (Flags() & kEnabled) != 0; }
 	inline bool ValidationEnabled() { return (Flags() & kValidation) != 0; }
 	inline bool MarkersEnabled()    { return (Flags() & kMarkers) != 0; }
-	inline bool Api13Requested()    { return (Flags() & kApi13) != 0; }
 	inline bool RobustRequested()   { return (Flags() & kRobust) != 0; }
 	inline bool BreadcrumbsRequested() { return (Flags() & kBreadcrumbs) != 0; }
 
@@ -62,80 +59,68 @@ namespace RenderDebug
 	//	"never fired", so the first call always passes.
 	bool Throttled(u32& last_ms, u32 period_ms);
 
-	//	Validation messages grouped by (id, scope). Each key logs its first
-	//	kCopyCap occurrences, then only counts; the first message of every severity
-	//	bucket is latched for the final report. Thread-safe: backends call Note from
-	//	whichever thread their driver / layer callback runs on.
+	//	Validation messages grouped by (VUID string, scope). Each key counts every occurrence, but callers
+	//	print only its first kCopyCap copies (Note returns the occurrence number); the first message of every
+	//	kind is latched for the final report. Thread-safe: the validation layer calls back from whichever thread
+	//	made the offending call, and the crash handler reads it with a bounded try-lock.
 	class ValidationCensus
 	{
 	public:
-		//	Buckets in decreasing severity.
-		enum Bucket : u32 { Corruption, Error, Warning, Info, Message, kBuckets };
+		//	Mutually exclusive bucket of one message. The caller classifies; the census only counts.
+		enum class Kind : u32 { Pipeline, Descriptor, Vuid, Sync, Other, kCount };
+		static constexpr u32 kKinds   = u32(Kind::kCount);
 		static constexpr u32 kSlots   = 64;
 		static constexpr u32 kCopyCap = 6;
 
-		//	scope == nullptr is recorded as "-". Returns true when the occurrence
-		//	was logged (one of the first kCopyCap copies of its key).
-		//	emit == false counts, dedups and latches exactly the same but prints
-		//	nothing; the return value is then "would have been logged", for callers
-		//	that keep their own per-message line and only feed the shared totals.
-		bool Note(Bucket bucket, u32 id, LPCSTR scope, LPCSTR text, bool emit = true);
+		//	id is the layer's pMessageIdName; a null or empty id and a null scope are recorded as "n/a".
+		//	Returns the 1-based occurrence number of the (id, scope) key. A key that finds no free slot shares
+		//	one overflow count with every other such key, so a full table suppresses instead of flooding.
+		u32 Note(Kind kind, LPCSTR id, LPCSTR scope, LPCSTR text);
 
-		//	final == false: one summary line, only if something changed since the
-		//	last report. final == true: totals, latched firsts and the noisiest keys;
-		//	best-effort lock so it is safe from a crash handler.
-		void Report(bool final);
-
-		u32 Total(Bucket bucket) const { return m_total[bucket]; }
-		u32 Unique() const { return m_used; }
+		//	One summary line, then with `rows` one line pair per (id, scope) key and the first message of every
+		//	kind. device_lost / surface_lost belong to the device and are only printed. crash == true takes a
+		//	bounded try-lock instead of waiting (the crashing thread may hold it) and prints nothing when no
+		//	message was ever noted.
+		void Report(bool rows, bool crash, u32 device_lost, u32 surface_lost);
 
 	private:
 		struct Slot
 		{
-			u32 id;
+			char id[96];
+			char scope[48];
+			char first[192];	//	earliest message text of the key
 			u32 count;
-			u32 bucket;
-			char scope[40];
 		};
 		struct First
 		{
-			u32 id;
-			char scope[40];
-			char text[200];
+			bool seen;
+			char id[96];
+			char scope[48];
+			char text[192];
+		};
+		struct Summary
+		{
+			u32 total[kKinds];
+			u32 used;
+			u32 overflow;
+			u32 suppressed;
 		};
 
 		Slot  m_slots[kSlots] = {};
-		First m_first[kBuckets] = {};
-		u32   m_total[kBuckets] = {};
+		First m_first[kKinds] = {};
+		u32   m_total[kKinds] = {};
 		u32   m_used = 0;
-		u32   m_overflow = 0;		//	occurrences whose key found no free slot
-		u32   m_reported_total = 0;	//	sum of m_total at the last Report()
+		u32   m_overflow = 0;	//	occurrences whose key found no free slot
 		std::atomic<bool> m_lock{ false };
 
-		static constexpr u32 kNoisiest = 3;
-		//	What one Report() prints, copied under the lock so no I/O runs inside it.
-		struct Snapshot
-		{
-			bool due = false;		//	false: nothing new since the last report
-			bool final = false;
-			u32 total[kBuckets] = {};
-			u32 used = 0;
-			u32 overflow = 0;
-			u32 suppressed = 0;
-			First first[kBuckets] = {};		//	final only
-			Slot noisiest[kNoisiest] = {};	//	final only, worst first
-			u32 noisiest_count = 0;
-		};
-
-		void Lock();
-		bool TryLockBounded();
-		void Unlock() { m_lock.store(false, std::memory_order_release); }
-		Snapshot TakeSnapshotLocked(bool final);
-		static void Emit(const Snapshot& snapshot);
+		//	Lock waits; a crash acquire tries for a bounded while. Returns whether the lock is held, which
+		//	is what Release must be given.
+		bool Acquire(bool crash);
+		void Release(bool held) { if (held) m_lock.store(false, std::memory_order_release); }
 	};
 
 	ValidationCensus& Census();
 
 	//	Crash-handler body: prints the final census. Takes no engine locks.
-	void OnCrash();
+	void OnCrash(u32 device_lost, u32 surface_lost);
 }

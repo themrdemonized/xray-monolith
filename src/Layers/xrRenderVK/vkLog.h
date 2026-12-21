@@ -1,9 +1,6 @@
-// vkLog.h : the renderer's logging entry point. Every Vulkan-owned record goes
-// through VkLog / RendererLog, which pick a category, a severity and a
-// destination at the call site and print through xrCore's Msg.
-//
-// One typed, variadic function, no macro family: category, severity and
-// visibility stay explicit and type-checked at every call site.
+// vkLog.h : the renderer's logging entry point. Every Vulkan-owned record goes through RendererLog, which
+// takes category, severity and destination explicitly at the call site and prints through xrCore's Msg.
+// One typed variadic function, no macro family.
 
 #pragma once
 
@@ -35,24 +32,18 @@ enum class ELogCategory : u8
 	Gap,
 };
 
-// DedicatedOnly:     a diagnostic record. Printed only while VkLogSinkEnabled()
-//                      (-dxdebug / -vkdebug); the text is not formatted otherwise.
-// MainAndDedicated:  always printed. Use for anything that must stay visible
-//                      without -dxdebug: instance/device/swapchain failures,
-//                      VK_ERROR_DEVICE_LOST, submit/present failure, validation
-//                      ERROR, allocation failure after every fallback, a
-//                      correctness-degrading fallback, fatal/assert paths, and
-//                      an explicit console-requested report.
-// PreferDedicated:   printed as a diagnostic record while VkLogSinkEnabled(),
-//                      as a main-log record otherwise. Not dropped either way.
+// DedicatedOnly:     a diagnostic record, printed only while VkLogSinkEnabled() (-dxdebug / -vkdebug);
+//                       the text is not formatted otherwise.
+// MainAndDedicated:   always printed: instance/device/swapchain failures, VK_ERROR_DEVICE_LOST,
+//                       submit/present failure, validation ERROR, allocation failure after every fallback,
+//                       a correctness-degrading fallback, fatal/assert paths, an explicit console-requested report.
+// PreferDedicated:    a diagnostic record while VkLogSinkEnabled(), a main-log record otherwise. Never dropped.
 enum class ERendererLogVisibility : u8
 {
 	DedicatedOnly,
 	MainAndDedicated,
 	PreferDedicated,
 };
-
-using EVkLogVisibility = ERendererLogVisibility;
 
 // True while diagnostic records are printed (RenderDebug::Enabled()).
 bool VkLogSinkEnabled();
@@ -66,33 +57,24 @@ bool VkLogSinkEnabled();
 // split at a line break (or at the limit) and every piece carries the same prefix.
 void RendererLogV(ELogCategory category, ELogSeverity severity, ERendererLogVisibility visibility, LPCSTR format, va_list args);
 void RendererLog(ELogCategory category, ELogSeverity severity, ERendererLogVisibility visibility, LPCSTR format, ...);
-void VkLog(ELogCategory category, ELogSeverity severity, EVkLogVisibility visibility, LPCSTR format, ...);
 
-// Writes the single control/context record that opens a -dxdebug session:
-// renderer generation, Vulkan API level, device name/vendor/device id and
-// driver version, then the dxdebug/dxgi_dbg gate states. Paired field-for-field
-// with R4's "R4 context:" record in CHW::CreateDevice (xrRenderDX10/dx10HW.cpp).
-// Called once by VK_HW::SelectPhysicalDevice when -dxdebug is on.
+// Writes the control/context record that opens a diagnostics session: renderer generation, Vulkan API level,
+// device name/vendor/id, driver version and the dxdebug/dxgi_dbg gate states. Called once by
+// VK_HW::SelectPhysicalDevice when diagnostics are enabled.
 void VkLogWriteDeviceContext();
 
 // ---------------------------------------------------------------------------
-// Capped diagnostics: one budget table shared by every topic that reports a
-// few times and then goes silent. A topic is keyed by the message pointer its
-// caller passes (string literals have static storage, so identity is pointer
-// equality) and reports at most `limit` times per level. One frame issues
-// thousands of draws; a per-draw message would cost more than the draw did,
-// and the first occurrences carry the information.
+// Capped diagnostics: one budget table for every topic that reports a few times and then goes silent. A topic
+// is keyed by the message pointer the caller passes (string literals have static storage) and reports at most
+// `limit` times per level. A frame issues thousands of draws; a per-draw message would cost more than the
+// draw, and the first occurrences carry the information.
 //
-// Budgets are per level, not per process: the first rendered frames are the
-// spawn/loading view, and a budget spent there silences the instrument for
-// the gameplay a reader actually cares about. r5_report_reset() is that
-// per-level tick, called at level load next to TexturesVK.ResetProbes()
-// (r5_loader.cpp), for the same reason the texture registry resets its own.
+// Budgets are per level: the first frames are the loading view, and a budget spent there would silence the
+// instrument for gameplay. r5_report_reset() is the per-level tick, called at level load next to
+// TexturesVK.ResetProbes().
 //
-// r5_report_once answers "should I emit now?" and leaves the message to the
-// caller - for text with runtime content (texture names, multi-line dumps).
-// r5_report_gap takes a constant message and emits it itself as "~ VK: %s",
-// so a one-shot draw-drop site is a single call with no local state.
+// r5_report_once answers "should I emit now?" and leaves the message to the caller (text with runtime
+// content). r5_report_gap takes a constant message and emits it itself as "~ VK: %s".
 // ---------------------------------------------------------------------------
 bool r5_report_once(LPCSTR what, u32 limit = 1);
 void r5_report_gap(LPCSTR what);

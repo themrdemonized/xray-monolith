@@ -5,44 +5,11 @@ namespace RenderDebug
 {
 	std::atomic<u32> g_flags{ 0 };
 
-	static bool IsSeparator(char c)
-	{
-		return c == ' ' || c == '\t';
-	}
-
-	//	True when `params` holds a token that is `name` once its leading dashes
-	//	are stripped. Both are lowercase: Core.Params is lowercased at startup.
-	static bool HasFlag(const char* params, const char* name)
-	{
-		const size_t length = xr_strlen(name);
-		const char* p = params;
-		while (*p)
-		{
-			while (IsSeparator(*p))
-				++p;
-			const char* end = p;
-			while (*end && !IsSeparator(*end))
-				++end;
-			if (*p == '-')
-			{
-				const char* word = p;
-				while (word < end && *word == '-')
-					++word;
-				if (size_t(end - word) == length && strncmp(word, name, length) == 0)
-					return true;
-			}
-			p = end;
-		}
-		return false;
-	}
-
 	void Init()
 	{
 		const auto& p = Core.ParamsData;
-		const char* params = Core.Params ? Core.Params : "";
-		const bool debug = p.test(ECoreParams::dxdebug) || HasFlag(params, "dxdebug") || HasFlag(params, "vkdebug");
-		const bool validate = p.test(ECoreParams::dxgi_dbg) || HasFlag(params, "dxgi-dbg") ||
-			HasFlag(params, "dxgi_dbg") || HasFlag(params, "vkvalidate");
+		const bool debug = p.test(ECoreParams::dxdebug) || xrParams::HasFlag("vkdebug");
+		const bool validate = p.test(ECoreParams::dxgi_dbg) || xrParams::HasFlag("vkvalidate");
 
 		u32 f = kInit;
 		if (debug)
@@ -51,14 +18,12 @@ namespace RenderDebug
 			f |= kValidation;
 		//	Any reason to believe a human or a capture tool is looking at the GPU
 		//	timeline makes naming worthwhile; none of these reads happen again.
-		if (debug || validate || HasFlag(params, "gpu-markers") || HasFlag(params, "gpu_markers") ||
+		if (debug || validate || xrParams::HasFlag("gpu_markers") ||
 			p.test(ECoreParams::renderdoc) || IsDebuggerPresent() || GetModuleHandleA("renderdoc.dll") != nullptr)
 			f |= kMarkers;
-		if (HasFlag(params, "vkapi13"))
-			f |= kApi13;
-		if (HasFlag(params, "vkrobust"))
+		if (xrParams::HasFlag("vkrobust"))
 			f |= kRobust;
-		if (HasFlag(params, "gpu_breadcrumbs") || HasFlag(params, "gpu-breadcrumbs"))
+		if (xrParams::HasFlag("gpu_breadcrumbs"))
 			f |= kBreadcrumbs;
 
 		g_flags.fetch_or(f, std::memory_order_relaxed);
@@ -78,14 +43,15 @@ namespace RenderDebug
 	//	-----------------------------------------------------------------------
 	//	ValidationCensus
 	//	-----------------------------------------------------------------------
-	void ValidationCensus::Lock()
+	bool ValidationCensus::Acquire(bool crash)
 	{
-		while (m_lock.exchange(true, std::memory_order_acquire))
-			YieldProcessor();
-	}
-
-	bool ValidationCensus::TryLockBounded()
-	{
+		if (!crash)
+		{
+			while (m_lock.exchange(true, std::memory_order_acquire))
+				YieldProcessor();
+			return true;
+		}
+		//	A torn read of a text buffer is better than no crash report.
 		for (int i = 0; i < 200; ++i)
 		{
 			if (!m_lock.exchange(true, std::memory_order_acquire))
@@ -95,44 +61,37 @@ namespace RenderDebug
 		return false;
 	}
 
-	static const char* BucketName(u32 b)
+	static const char* KindName(ValidationCensus::Kind kind)
 	{
-		static const char* const names[ValidationCensus::kBuckets] =
-			{ "corruption", "error", "warning", "info", "message" };
-		return b < ValidationCensus::kBuckets ? names[b] : "?";
-	}
-
-	static ELogSeverity BucketSeverity(u32 b)
-	{
-		switch (b)
+		switch (kind)
 		{
-		case ValidationCensus::Corruption:
-		case ValidationCensus::Error: return ELogSeverity::Error;
-		case ValidationCensus::Warning: return ELogSeverity::Warning;
-		case ValidationCensus::Info: return ELogSeverity::Info;
-		default: return ELogSeverity::Trace;
+		case ValidationCensus::Kind::Pipeline:   return "pipeline";
+		case ValidationCensus::Kind::Descriptor: return "descriptor";
+		case ValidationCensus::Kind::Vuid:       return "vuid";
+		case ValidationCensus::Kind::Sync:       return "sync";
+		default:                                 return "other";
 		}
 	}
 
-	bool ValidationCensus::Note(Bucket bucket, u32 id, LPCSTR scope, LPCSTR text, bool emit)
+	u32 ValidationCensus::Note(Kind kind, LPCSTR id, LPCSTR scope, LPCSTR text)
 	{
-		if (bucket >= kBuckets)
-			bucket = Message;
-		if (!scope)
-			scope = "-";
+		if (!id || !*id)
+			id = "n/a";
+		if (!scope || !*scope)
+			scope = "n/a";
 		if (!text)
 			text = "";
 
-		bool log_it = false;
-		u32 copy = 0;
-		Lock();
+		u32 copy;
+		const bool held = Acquire(false);
 		{
-			++m_total[bucket];
+			++m_total[u32(kind)];
 
 			Slot* slot = nullptr;
 			for (u32 i = 0; i < m_used; ++i)
 			{
-				if (m_slots[i].id == id && strncmp(m_slots[i].scope, scope, sizeof(m_slots[i].scope) - 1) == 0)
+				if (0 == strncmp(m_slots[i].id, id, sizeof(m_slots[i].id) - 1) &&
+				    0 == strncmp(m_slots[i].scope, scope, sizeof(m_slots[i].scope) - 1))
 				{
 					slot = &m_slots[i];
 					break;
@@ -141,153 +100,104 @@ namespace RenderDebug
 			if (!slot && m_used < kSlots)
 			{
 				slot = &m_slots[m_used++];
-				slot->id = id;
-				slot->count = 0;
-				slot->bucket = bucket;
+				strncpy_s(slot->id, sizeof(slot->id), id, _TRUNCATE);
 				strncpy_s(slot->scope, sizeof(slot->scope), scope, _TRUNCATE);
+				strncpy_s(slot->first, sizeof(slot->first), text, _TRUNCATE);
+				slot->count = 0;
 			}
+			copy = slot ? ++slot->count : ++m_overflow;
 
-			if (slot)
+			First& first = m_first[u32(kind)];
+			if (!first.seen)
 			{
-				copy = ++slot->count;
-			}
-			else
-			{
-				//	Table full: unseen keys share one budget instead of each getting six.
-				copy = ++m_overflow;
-			}
-			log_it = copy <= kCopyCap;
-
-			First& first = m_first[bucket];
-			if (m_total[bucket] == 1)
-			{
-				first.id = id;
+				first.seen = true;
+				strncpy_s(first.id, sizeof(first.id), id, _TRUNCATE);
 				strncpy_s(first.scope, sizeof(first.scope), scope, _TRUNCATE);
 				strncpy_s(first.text, sizeof(first.text), text, _TRUNCATE);
 			}
 		}
-		Unlock();
-
-		if (log_it && emit)
-		{
-			//	PreferDedicated: -dxgi-dbg does not imply -dxdebug, so diagnostic
-			//	records may be off; a validation message must still be printed.
-			VkLog(ELogCategory::Validation, BucketSeverity(bucket), ERendererLogVisibility::PreferDedicated,
-				"validation %s id=%u scope=\"%s\" copy %u/%u: %s",
-				BucketName(bucket), id, scope, copy, kCopyCap, text);
-		}
-		return log_it;
+		Release(held);
+		return copy;
 	}
 
-	void ValidationCensus::Report(bool final)
+	void ValidationCensus::Report(bool rows, bool crash, u32 device_lost, u32 surface_lost)
 	{
-		//	Logging may do synchronous I/O and re-enter Note() through the info queue,
-		//	so the lock only covers the copy; the log lines are written after it.
-		Snapshot snapshot;
-		if (final)
+		//	Logging may do synchronous I/O, so every read below copies under the lock and prints after it.
+		Summary sum = {};
 		{
-			//	Crash handlers cannot wait on a lock the crashing thread may hold:
-			//	try for a bounded while, then read unlocked. A torn read of a text
-			//	buffer is better than no report.
-			const bool locked = TryLockBounded();
-			snapshot = TakeSnapshotLocked(true);
-			if (locked)
-				Unlock();
-		}
-		else
-		{
-			Lock();
-			snapshot = TakeSnapshotLocked(false);
-			Unlock();
-		}
-		Emit(snapshot);
-	}
-
-	ValidationCensus::Snapshot ValidationCensus::TakeSnapshotLocked(bool final)
-	{
-		Snapshot snapshot;
-		snapshot.final = final;
-
-		u32 total = 0;
-		for (u32 b = 0; b < kBuckets; ++b)
-		{
-			snapshot.total[b] = m_total[b];
-			total += m_total[b];
-		}
-		if (total == m_reported_total && !(final && total))
-			return snapshot;
-		m_reported_total = total;
-		snapshot.due = true;
-
-		snapshot.used = m_used;
-		snapshot.overflow = m_overflow;
-		for (u32 i = 0; i < m_used; ++i)
-			if (m_slots[i].count > kCopyCap)
-				snapshot.suppressed += m_slots[i].count - kCopyCap;
-		if (m_overflow > kCopyCap)
-			snapshot.suppressed += m_overflow - kCopyCap;
-
-		if (!final)
-			return snapshot;
-
-		for (u32 b = 0; b < kBuckets; ++b)
-			snapshot.first[b] = m_first[b];
-
-		//	The noisiest keys, worst first; three is enough to name the culprit.
-		const Slot* ranked[kNoisiest] = {};
-		for (u32 rank = 0; rank < kNoisiest; ++rank)
-		{
-			const Slot* worst = nullptr;
+			const bool held = Acquire(crash);
+			for (u32 k = 0; k < kKinds; ++k)
+				sum.total[k] = m_total[k];
+			sum.used = m_used;
+			sum.overflow = m_overflow;
 			for (u32 i = 0; i < m_used; ++i)
-			{
-				const Slot& s = m_slots[i];
-				if (s.count <= kCopyCap || (worst && s.count <= worst->count))
-					continue;
-				bool taken = false;
-				for (u32 r = 0; r < rank; ++r)
-					taken |= (&s == ranked[r]);
-				if (!taken)
-					worst = &s;
-			}
-			if (!worst)
-				break;
-			ranked[rank] = worst;
-			snapshot.noisiest[rank] = *worst;
-			++snapshot.noisiest_count;
+				if (m_slots[i].count > kCopyCap)
+					sum.suppressed += m_slots[i].count - kCopyCap;
+			if (m_overflow > kCopyCap)
+				sum.suppressed += m_overflow - kCopyCap;
+			Release(held);
 		}
-		return snapshot;
-	}
-
-	void ValidationCensus::Emit(const Snapshot& snapshot)
-	{
-		if (!snapshot.due)
+		const u32 total = sum.total[u32(Kind::Pipeline)] + sum.total[u32(Kind::Descriptor)] +
+			sum.total[u32(Kind::Vuid)] + sum.total[u32(Kind::Sync)] + sum.total[u32(Kind::Other)];
+		if (crash && !total && !device_lost && !surface_lost)
 			return;
 
-		VkLog(ELogCategory::Validation, ELogSeverity::Info, ERendererLogVisibility::PreferDedicated,
-			"validation census%s: corruption %u error %u warning %u info %u message %u | unique %u/%u"
-			" | suppressed %u | table_overflow %u",
-			snapshot.final ? " (final)" : "",
-			snapshot.total[Corruption], snapshot.total[Error], snapshot.total[Warning], snapshot.total[Info],
-			snapshot.total[Message], snapshot.used, kSlots, snapshot.suppressed, snapshot.overflow);
-
-		if (!snapshot.final)
+		//	Visibility follows VkLogSinkEnabled(), not whether validation was requested: a validation-only run
+		//	has diagnostic records off, and RendererLog drops a DedicatedOnly record then, yet that run is the one
+		//	that produces validation data. Bounded: the exit summary plus its census rows, never a per-message record.
+		const ERendererLogVisibility vis = VkLogSinkEnabled() ? ERendererLogVisibility::DedicatedOnly
+		                                                : ERendererLogVisibility::MainAndDedicated;
+		RendererLog(ELogCategory::Validation, ELogSeverity::Info, vis,
+			"VK validation: %u total | %u vuid, %u sync, %u pipeline, %u descriptor, %u device_lost, %u other"
+			" | %u surface_lost (WSI, surface+swapchain recovery attempted, not necessarily successful)",
+			total, sum.total[u32(Kind::Vuid)], sum.total[u32(Kind::Sync)], sum.total[u32(Kind::Pipeline)],
+			sum.total[u32(Kind::Descriptor)], device_lost, sum.total[u32(Kind::Other)], surface_lost);
+		if (!rows)
 			return;
 
-		for (u32 b = 0; b < kBuckets; ++b)
+		RendererLog(ELogCategory::Validation, ELogSeverity::Info, vis,
+			"VK vuid census totals: unique %u/%u | printed copies suppressed %u | table_overflow %u",
+			sum.used, kSlots, sum.suppressed, sum.overflow);
+
+		//	A crash-path snapshot may have been taken without the lock, so m_used is not trusted as an index bound.
+		if (sum.used > kSlots)
+			sum.used = kSlots;
+
+		//	One row per (VUID, scope) pair with its own count, then that row's first message. A bare per-VUID
+		//	total cannot say which pass owns a class; these are whole-run occurrence totals for the pair, not
+		//	rates, and they sum per id to what a per-VUID census would have printed.
+		for (u32 i = 0; i < sum.used; ++i)
 		{
-			if (!snapshot.total[b])
+			Slot row;
+			const bool held = Acquire(crash);
+			row = m_slots[i];
+			Release(held);
+			//	The crash path copies without the lock, so the text may be torn: keep it terminated.
+			row.id[sizeof(row.id) - 1] = 0;
+			row.scope[sizeof(row.scope) - 1] = 0;
+			row.first[sizeof(row.first) - 1] = 0;
+			RendererLog(ELogCategory::Validation, ELogSeverity::Info, vis,
+				"VK vuid census: %s [%s] x%u", row.id, row.scope, row.count);
+			RendererLog(ELogCategory::Validation, ELogSeverity::Info, vis,
+				"VK vuid first: %s [%s] %s", row.id, row.scope, row.first[0] ? row.first : "n/a");
+		}
+
+		//	One example per kind: what the (id, scope) rows cannot say, since they are ordered by first
+		//	appearance of the pair and carry no kind.
+		for (u32 k = 0; k < kKinds; ++k)
+		{
+			First first;
+			const bool held = Acquire(crash);
+			first = m_first[k];
+			Release(held);
+			if (!first.seen)
 				continue;
-			const First& f = snapshot.first[b];
-			VkLog(ELogCategory::Validation, BucketSeverity(b), ERendererLogVisibility::PreferDedicated,
-				"validation first %s: id=%u scope=\"%s\": %s", BucketName(b), f.id, f.scope, f.text);
-		}
-
-		for (u32 rank = 0; rank < snapshot.noisiest_count; ++rank)
-		{
-			const Slot& worst = snapshot.noisiest[rank];
-			VkLog(ELogCategory::Validation, ELogSeverity::Info, ERendererLogVisibility::PreferDedicated,
-				"validation noisiest #%u: %s id=%u scope=\"%s\" x%u",
-				rank + 1, BucketName(worst.bucket), worst.id, worst.scope, worst.count);
+			first.id[sizeof(first.id) - 1] = 0;
+			first.scope[sizeof(first.scope) - 1] = 0;
+			first.text[sizeof(first.text) - 1] = 0;
+			RendererLog(ELogCategory::Validation, ELogSeverity::Info, vis,
+				"VK validation first: %s | %s [%s] %s", KindName(Kind(k)), first.id, first.scope,
+				first.text[0] ? first.text : "n/a");
 		}
 	}
 
@@ -297,8 +207,8 @@ namespace RenderDebug
 		return census;
 	}
 
-	void OnCrash()
+	void OnCrash(u32 device_lost, u32 surface_lost)
 	{
-		Census().Report(true);
+		Census().Report(true, true, device_lost, surface_lost);
 	}
 }

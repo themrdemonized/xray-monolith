@@ -1,7 +1,6 @@
-// vkLog.cpp : see vkLog.h. Formats a record and prints it through Msg. The only
-// state kept here is the report-dedupe tables below (r5_report_once /
-// r5_slot_once). Records come from the render thread and from loader and
-// residency workers, so nothing below holds shared formatting state.
+// vkLog.cpp : see vkLog.h. Formats a record and prints it through Msg. The only state is the report-dedupe
+// tables below. Records come from the render thread and from loader and residency workers, so nothing here
+// holds shared formatting state.
 
 #include "stdafx.h"
 #include "vkLog.h"
@@ -12,8 +11,8 @@
 
 namespace
 {
-	//	Msg formats into a 4096-byte buffer and drops a record of 4095 characters
-	//	or more. A piece, with its prefix, stays well below that.
+	//	Msg formats into a 4096-byte buffer and drops a record of 4095 characters or more; a piece with its
+	//	prefix stays well below that.
 	constexpr size_t kMsgPieceMax = 3800;
 
 	char SeverityMark(ELogSeverity severity)
@@ -34,9 +33,8 @@ namespace
 		return i < sizeof(names) / sizeof(names[0]) ? names[i] : "?";
 	}
 
-	//	Prints `body` as one record, or as several when it does not fit a Msg call:
-	//	each piece ends at the last line break in its second half, else at the limit.
-	//	`category` is null for a main record, which carries no tag.
+	//	Prints `body` as one record, or as several when it does not fit a Msg call: each piece ends at the
+	//	last line break in its second half, else at the limit. `category` is null for a main record (no tag).
 	void PrintRecord(char mark, const char* category, const char* body, size_t len)
 	{
 		char prefix[64];
@@ -130,27 +128,11 @@ void RendererLog(ELogCategory category, ELogSeverity severity, ERendererLogVisib
 	va_end(args);
 }
 
-void VkLog(ELogCategory category, ELogSeverity severity, EVkLogVisibility visibility, LPCSTR format, ...)
-{
-	va_list args;
-	va_start(args, format);
-	RendererLogV(category, severity, visibility, format, args);
-	va_end(args);
-}
-
 void VkLogWriteDeviceContext()
 {
-	//	A session marker for -dxdebug runs, not something a user asked to see
-	//	without it: diagnostic only.
-	//
-	//	R5's half of the paired session/context record. The R4 half is in
-	//	CHW::CreateDevice (xrRenderDX10/dx10HW.cpp, "R4 context: ..."); the
-	//	leading renderer/api/gpu/vendor/device/driver run is identical in field
-	//	order, units and meaning on both sides. The gate tail is deliberately
-	//	NOT shared: each renderer names its own tail. The gate switches are the
-	//	unified -dxdebug / -dxgi-dbg pair, spelled `dxdebug=`/`dxgi_dbg=`. The
-	//	`gpu=`/`driver=` tokens keep their spelling.
-	VkLog(ELogCategory::Control, ELogSeverity::Info, EVkLogVisibility::DedicatedOnly,
+	//	A session marker for diagnostic runs; printed only while diagnostics are enabled. The gate switches are
+	//	spelled `dxdebug=` / `dxgi_dbg=`.
+	RendererLog(ELogCategory::Control, ELogSeverity::Info, ERendererLogVisibility::DedicatedOnly,
 	    "VK context: renderer=\"r5\" api=\"Vulkan %u.%u.%u\" gpu=\"%s\" vendor=%04X device=%04X"
 	    " driver=\"%s\" dxdebug=%d dxgi_dbg=%d",
 	    VK_VERSION_MAJOR(HWVK.physical_device_props.apiVersion),
@@ -164,19 +146,17 @@ void VkLogWriteDeviceContext()
 	    RenderDebug::ValidationEnabled() ? 1 : 0);
 }
 
-// One budget table for every capped diagnostic, keyed by the message pointer
-// (all keys are string literals with static storage). Counts the occurrences
-// actually reported, so "report at most N times" is one mechanism for both the
-// one-shot draw gaps (limit 1) and the probe budgets (limit 8).
+// One budget table for every capped diagnostic, keyed by the message pointer (all keys are string literals).
+// Counts the occurrences, so "report at most N times" is one mechanism for the one-shot draw gaps (limit 1)
+// and the probe budgets.
 struct R5_ReportEntry
 {
 	LPCSTR what = nullptr;
 	u32 count = 0;
 };
 static R5_ReportEntry s_reports[32];
-//	Both dedupe tables are reached from the render thread and from loader and
-//	residency workers; the find-or-insert and the reset are not atomic on their
-//	own. Only diagnostic paths land here, so one uncontended lock is enough.
+//	Both dedupe tables are reached from the render thread and from loader and residency workers; find-or-insert
+//	and reset are not atomic on their own. Only diagnostic paths land here, so one uncontended lock suffices.
 static std::mutex s_report_guard;
 
 bool r5_report_once(LPCSTR what, u32 limit)
@@ -186,10 +166,8 @@ bool r5_report_once(LPCSTR what, u32 limit)
 	{
 		if (e.what == what)
 		{
-			//	Count EVERY occurrence and gate only the printing. A count that
-			//	froze at the limit would make a fault firing once and one firing
-			//	every frame produce byte-identical logs, so a gap happening 60
-			//	times a second would read exactly like a one-off at boot.
+			//	Count every occurrence and gate only the printing: a count frozen at the limit would make a fault
+			//	firing once and one firing every frame produce identical logs.
 			++e.count;
 			return e.count <= limit;
 		}
@@ -200,19 +178,15 @@ bool r5_report_once(LPCSTR what, u32 limit)
 			return true;
 		}
 	}
-	//	32 topics is far past what the renderer knows; reaching here is a
-	//	wiring bug. Report rather than drop - silence is the failure mode this
-	//	table exists to prevent.
+	//	The table is full (32 topics is far past what the renderer uses): report rather than drop, since
+	//	silence is the failure this table exists to prevent.
 	return true;
 }
 
-//	The budget above counts OCCURRENCES against one key, so a slot that misses
-//	every frame starves the rest: a 12-report budget spent entirely on two
-//	recurring slots hides however many others miss once. These diagnostics want
-//	one line per distinct slot instead, so they dedupe on the constant name -
-//	a shared_str, whose c_str() pointer is stable for the constant's lifetime.
-//	Cleared by r5_report_reset with everything else, so a level transition
-//	re-arms it rather than reporting the first level's slots forever.
+//	r5_report_once counts occurrences against one key, so a slot that misses every frame would starve the
+//	rest of a shared budget. These diagnostics want one line per distinct slot, so they dedupe on the constant
+//	name (a shared_str whose c_str() pointer is stable for the constant's lifetime). Cleared by
+//	r5_report_reset so a level transition re-arms it.
 static LPCSTR s_slot_seen[64];
 
 bool r5_slot_once(LPCSTR name)
@@ -233,11 +207,8 @@ bool r5_slot_once(LPCSTR name)
 
 void r5_report_gap(LPCSTR what)
 {
-	//	dxdebug MUST short-circuit first: r5_report_once() has the side
-	//	effect of marking `what` as seen and spending its budget slot, so
-	//	evaluating it while un-instrumented would silently consume the
-	//	first occurrence and leave a later -dxdebug run permanently
-	//	suppressed for that topic.
+	//	RenderDebug::Enabled() first: r5_report_once spends the topic's budget slot, so it must not run
+	//	while diagnostics are off.
 	if (RenderDebug::Enabled() && r5_report_once(what))
 		RendererLog(ELogCategory::Gap, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			"VK: %s", what);
@@ -251,8 +222,7 @@ void r5_report_reset()
 		e.what = nullptr;
 		e.count = 0;
 	}
-	//	The per-slot set is capped; without this it fills during the loading
-	//	screen and goes permanently silent, which reads as "no problem".
+	//	The per-slot set is capped; without this reset it fills during the loading screen and goes silent.
 	for (LPCSTR& e : s_slot_seen)
 		e = nullptr;
 }

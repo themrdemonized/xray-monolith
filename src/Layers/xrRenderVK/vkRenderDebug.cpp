@@ -48,10 +48,10 @@ void VK_HW::InitDebugUtils()
 	s_du.insert_label = (PFN_vkCmdInsertDebugUtilsLabelEXT)
 		vkGetInstanceProcAddr(instance, "vkCmdInsertDebugUtilsLabelEXT");
 	//	All or nothing: a begin without its end is an unbalanced region, and the
-	//	inline gates in vkHW.h test only ext_debug_utils.
+	//	inline gates in vkHW.h test ext_debug_utils and RenderDebug::MarkersEnabled().
 	if (!s_du.set_name || !s_du.begin_label || !s_du.end_label || !s_du.insert_label)
 	{
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			"VK: VK_EXT_debug_utils enabled but an entry point did not resolve - labels and names off");
 		s_du = DebugUtilsFns{};
 		ext_debug_utils = false;
@@ -60,8 +60,7 @@ void VK_HW::InitDebugUtils()
 
 void VK_HW::SetObjectName(VkObjectType type, uint64_t handle, const char* name)
 {
-	if (!ext_debug_utils || !s_du.set_name || VK_NULL_HANDLE == device || !handle || !name ||
-	    !RenderDebug::MarkersEnabled())
+	if (!LabelsActive() || !s_du.set_name || VK_NULL_HANDLE == device || !handle || !name)
 		return;
 	VkDebugUtilsObjectNameInfoEXT ni{VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT};
 	ni.objectType = type;
@@ -184,11 +183,11 @@ void VK_HW::InitBreadcrumbs()
 
 	if (EGpuBreadcrumbs::Off == breadcrumb_mode)
 	{
-		VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 			"VK: -gpu_breadcrumbs requested but the breadcrumb entry points/buffer could not be set up - off");
 		return;
 	}
-	VkLog(ELogCategory::Device, ELogSeverity::Warning, EVkLogVisibility::MainAndDedicated,
+	RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::MainAndDedicated,
 		"VK: GPU breadcrumbs ACTIVE via %s (-gpu_breadcrumbs) - one marker per render pass; "
 		"timings are not representative, do not quote perf from this run.",
 		BreadcrumbModeName(breadcrumb_mode));
@@ -245,7 +244,7 @@ void VK_HW::ReportBreadcrumbs(bool query_driver)
 	{
 		if (!query_driver || !s_bc.get_checkpoints || VK_NULL_HANDLE == queue_graphics)
 		{
-			VkLog(ELogCategory::Device, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Device, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 				"VK breadcrumbs: NV checkpoints are read back through the queue and only on a "
 				"VK_ERROR_DEVICE_LOST path (r5_wsi_fatal); not queried from here");
 			return;
@@ -262,12 +261,12 @@ void VK_HW::ReportBreadcrumbs(bool query_driver)
 		}
 		s_bc.get_checkpoints(queue_graphics, &n, data);
 		if (0 == n)
-			VkLog(ELogCategory::Device, ELogSeverity::Info, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Device, ELogSeverity::Info, ERendererLogVisibility::MainAndDedicated,
 				"VK breadcrumbs: the driver returned no checkpoint data");
 		for (u32 i = 0; i < n; ++i)
 		{
 			const char* const nm = (const char*)data[i].pCheckpointMarker;
-			VkLog(ELogCategory::Device, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 				"VK breadcrumbs: NV checkpoint %u/%u stage 0x%X reached '%s'",
 				i + 1, n, u32(data[i].stage), nm ? nm : "?");
 		}
@@ -290,7 +289,7 @@ void VK_HW::ReportBreadcrumbs(bool query_driver)
 		}
 		if (!best)
 		{
-			VkLog(ELogCategory::Device, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+			RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 				"VK breadcrumbs: slot %u recorded %u, no marker was reached - the GPU never got past "
 				"the start of this slot's work", slot, recorded);
 			continue;
@@ -303,12 +302,118 @@ void VK_HW::ReportBreadcrumbs(bool query_driver)
 		const char* const reached_name = name_valid ? s_bc.names[slot][reached % k_bc_ring] : nullptr;
 		const char* const next_name = (best < recorded && (recorded - best) <= k_bc_ring)
 			? s_bc.names[slot][best % k_bc_ring] : nullptr;
-		VkLog(ELogCategory::Device, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+		RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 			"VK breadcrumbs: slot %u recorded %u, last marker reached before '%s' (#%u); the following "
 			"point recorded was '%s' - the fault is in the work recorded after the first",
 			slot, recorded, reached_name ? reached_name : "n/a (ring wrapped)", reached,
 			next_name ? next_name : "n/a");
 	}
+}
+
+//--------------------------------------------------------------------------------------------------------------
+// VK_EXT_device_fault. The fault report is read once, after VK_ERROR_DEVICE_LOST, from r5_wsi_fatal. It calls the
+// driver, so the unhandled-exception crash handler never uses it.
+
+namespace
+{
+	PFN_vkGetDeviceFaultInfoEXT s_get_device_fault_info = nullptr;
+
+	//	Records the report prints per kind. The report runs inside a fatal, so
+	//	its storage is fixed-size on the stack; a device that has more records
+	//	than this still reports the first ones and the true counts.
+	constexpr u32 k_fault_records = 64;
+
+	const char* DeviceFaultAddressTypeName(VkDeviceFaultAddressTypeEXT t)
+	{
+		switch (t)
+		{
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_NONE_EXT: return "none";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT: return "read of an invalid address";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT: return "write to an invalid address";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT: return "execute from an invalid address";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT: return "instruction pointer (unknown validity)";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_INVALID_EXT: return "instruction pointer (invalid)";
+		case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT: return "instruction pointer (faulting instruction)";
+		default: return "unrecognised";
+		}
+	}
+}
+
+void VK_HW::InitDeviceFault()
+{
+	s_get_device_fault_info = nullptr;
+	if (!ext_device_fault)
+		return;
+	s_get_device_fault_info = (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(device, "vkGetDeviceFaultInfoEXT");
+	if (!s_get_device_fault_info)
+	{
+		ext_device_fault = FALSE;
+		ext_device_fault_vendor_binary = FALSE;
+		RendererLog(ELogCategory::Device, ELogSeverity::Warning, ERendererLogVisibility::DedicatedOnly,
+			"VK: VK_EXT_device_fault enabled but vkGetDeviceFaultInfoEXT did not resolve - fault report off");
+	}
+}
+
+void VK_HW::ShutdownDeviceFault()
+{
+	s_get_device_fault_info = nullptr;
+}
+
+void VK_HW::ReportDeviceFault()
+{
+	if (!ext_device_fault || !s_get_device_fault_info || VK_NULL_HANDLE == device)
+		return;
+
+	VkDeviceFaultCountsEXT counts{VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT};
+	VkResult res = s_get_device_fault_info(device, &counts, nullptr);
+	if (VK_SUCCESS != res && VK_INCOMPLETE != res)
+	{
+		RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"VK device fault: vkGetDeviceFaultInfoEXT (counts) returned VkResult %d - no fault report", int(res));
+		return;
+	}
+	const u32 reported_addresses = counts.addressInfoCount;
+	const u32 reported_vendors = counts.vendorInfoCount;
+	const u64 reported_binary = u64(counts.vendorBinarySize);
+	counts.addressInfoCount = _min(counts.addressInfoCount, k_fault_records);
+	counts.vendorInfoCount = _min(counts.vendorInfoCount, k_fault_records);
+	//	The vendor binary is never fetched (pVendorBinaryData stays null), so
+	//	its size is zero for this call; the reported size is only logged.
+	counts.vendorBinarySize = 0;
+
+	VkDeviceFaultAddressInfoEXT addresses[k_fault_records] = {};
+	VkDeviceFaultVendorInfoEXT vendors[k_fault_records] = {};
+	VkDeviceFaultInfoEXT info{VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT};
+	info.pAddressInfos = counts.addressInfoCount ? addresses : nullptr;
+	info.pVendorInfos = counts.vendorInfoCount ? vendors : nullptr;
+	info.pVendorBinaryData = nullptr;
+	res = s_get_device_fault_info(device, &counts, &info);
+	if (VK_SUCCESS != res && VK_INCOMPLETE != res)
+	{
+		RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"VK device fault: vkGetDeviceFaultInfoEXT (records) returned VkResult %d - no fault report", int(res));
+		return;
+	}
+
+	RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+		"VK device fault: '%.*s' (address records %u, vendor records %u, vendor binary %llu bytes "
+		"- reported only, not fetched)",
+		int(strnlen(info.description, VK_MAX_DESCRIPTION_SIZE)), info.description,
+		reported_addresses, reported_vendors, (unsigned long long)reported_binary);
+	const u32 na = _min(counts.addressInfoCount, k_fault_records);
+	for (u32 i = 0; i < na; ++i)
+		RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"VK device fault: address %u/%u %s (type %d) at 0x%016llX, precision 0x%llX",
+			i + 1, reported_addresses, DeviceFaultAddressTypeName(addresses[i].addressType),
+			int(addresses[i].addressType), (unsigned long long)addresses[i].reportedAddress,
+			(unsigned long long)addresses[i].addressPrecision);
+	const u32 nv = _min(counts.vendorInfoCount, k_fault_records);
+	for (u32 i = 0; i < nv; ++i)
+		RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
+			"VK device fault: vendor record %u/%u '%.*s' code 0x%016llX data 0x%016llX",
+			i + 1, reported_vendors, int(strnlen(vendors[i].description, VK_MAX_DESCRIPTION_SIZE)),
+			vendors[i].description, (unsigned long long)vendors[i].vendorFaultCode,
+			(unsigned long long)vendors[i].vendorFaultData);
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -328,7 +433,7 @@ void r5_log_gpu_state(LPCSTR why, bool query_driver)
 		else
 			xr_sprintf(completed_text, sizeof(completed_text), "n/a (VkResult %d)", int(res));
 	}
-	VkLog(ELogCategory::Device, ELogSeverity::Error, EVkLogVisibility::MainAndDedicated,
+	RendererLog(ELogCategory::Device, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 		"VK gpu state (%s): active pass '%s' frame_slot %u frame_valid %d submitted_timeline %llu "
 		"completed_timeline %s device_lost %u surface_lost %u",
 		why ? why : "?", pass ? pass : "none", FrameLoopVK.frame_index, int(FrameLoopVK.m_frame_valid),
@@ -361,7 +466,8 @@ static void r5_crash_handler()
 	//	A crash before a device exists says nothing GPU-side worth a record.
 	if (VK_NULL_HANDLE != HWVK.device)
 	{
-		RenderDebug::OnCrash();
+		RenderDebug::OnCrash(HWVK.device_lost.load(std::memory_order_relaxed),
+			HWVK.surface_lost.load(std::memory_order_relaxed));
 		r5_log_gpu_state("crash handler", false);
 		HWVK.ReportBreadcrumbs(false);
 	}
