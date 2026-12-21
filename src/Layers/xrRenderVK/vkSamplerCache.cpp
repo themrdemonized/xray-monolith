@@ -11,16 +11,13 @@ VK_SamplerCache SamplerCacheVK;
 
 VK_SamplerCache::VK_SamplerCache()
 {
-	// R4 applies the console default at device setup
-	// (dxRenderDeviceRender.cpp SetupStates); the cache is the one place R5
-	// can read it once at startup, because every VkSampler in the renderer is
-	// created through here. Constant-initialized, so safe to read from this
-	// constructor no matter the static-init order.
+	// R4 applies the console default at device setup (dxRenderDeviceRender.cpp SetupStates); R5 reads it
+	// once here because every VkSampler is created through this cache. The console variable is
+	// constant-initialized, so the read is safe whatever the static-init order.
 	int aniso = ps_r__tf_Anisotropic;
 	clamp(aniso, 1, 16);
 	m_maxAnisotropy = aniso;
-	//	The console clamps r__tf_mipbias to +-3; the device clamp happens in
-	//	GetOrCreate where the limit is known.
+	//	The console clamps r__tf_mipbias to +-3; the device limit is applied in GetOrCreate.
 	m_mipLodBias = ps_r__tf_Mipbias;
 }
 
@@ -152,24 +149,17 @@ static VkSamplerAddressMode r5_map_address(u32 mode)
     }
 }
 
-// D3DSAMP_BORDERCOLOR is a packed 0xAARRGGBB value (tss_def.cpp decode at
-// UpdateDesc(D3D_SAMPLER_DESC&) case D3DSAMP_BORDERCOLOR). VkSamplerCreateInfo
-// only takes an enum, not an arbitrary colour, without VK_EXT_custom_border_color
-// (optional), so without it only the three built-ins below are expressible and
-// any other value snaps to the nearest one:
-// alpha below 0.5 -> TRANSPARENT_BLACK (so pure 0x00000000, the D3D border
-// default, and every other alpha-0 border stay alpha 0), otherwise OPAQUE_WHITE
-// when the luma is at least mid-grey and OPAQUE_BLACK below it. Every
-// blender-authored D3DSAMP_BORDERCOLOR in the r3 corpus is pure opaque white or
-// pure opaque black, which map exactly. The cache key holds the raw 0xAARRGGBB
-// value, so two samplers differing only in border colour never share a
-// VkSampler entry.
+// D3DSAMP_BORDERCOLOR is a packed 0xAARRGGBB value (decoded in SimulatorStates::UpdateDesc for
+// D3D_SAMPLER_DESC, tss_def.cpp). Without VK_EXT_custom_border_color a VkSampler takes only an enum, so
+// the three built-ins are the only expressible colours and any other value snaps to the nearest:
+// alpha below 0.5 -> TRANSPARENT_BLACK (keeps every alpha-0 border, including the D3D default
+// 0x00000000, at alpha 0); otherwise OPAQUE_WHITE when luma is at least mid-grey, else OPAQUE_BLACK.
+// The blenders' borders are pure opaque white or black, which map exactly. The cache key holds the raw
+// value, so samplers differing only in border colour never share an entry.
 //
-// With VK_EXT_custom_border_color (HWVK.has_custom_border_color, and the
-// without-format variant because a sampler is not tied to one image format) a
-// colour that is not one of the three exact built-ins is created as a custom
-// border colour instead, up to HWVK.max_custom_border_color_samplers live
-// samplers; past the limit it snaps as above.
+// With VK_EXT_custom_border_color (HWVK.has_custom_border_color; the without-format variant, because a
+// sampler is not tied to one image format) a colour outside the three built-ins is created as a custom
+// border colour, up to HWVK.max_custom_border_color_samplers live samplers; past the limit it snaps.
 static bool r5_border_is_builtin(u32 argb)
 {
     return argb == 0x00000000u || argb == 0xFFFFFFFFu || argb == 0xFF000000u;
@@ -186,65 +176,37 @@ static VkBorderColor r5_map_border_color(u32 argb)
 }
 
 // ---------------------------------------------------------------------------
-// Set 0 of every graphics pipeline layout: the canonical samplers that live in
-// one persistent descriptor set, bound once per command buffer instead of
-// being pushed with every draw. The one set every layout shares stays valid
-// across layout changes; the per-draw push set is set 1, R5_SET_GRAPHICS_DRAW.
+// Set 0 of every graphics pipeline layout: the canonical samplers, held in one persistent descriptor set
+// bound once per command buffer instead of pushed with every draw. The cbuffers and the per-draw push set
+// follow it (R5_SET_GRAPHICS_CB, r5_set_graphics_draw).
 //
-// WHICH SAMPLERS. Only a name that NO .s / Lua / C++ path can make diverge
-// from one fixed state. That is exactly smp_nofilter and smp_rtlinear: CLAMP
-// on all three axes already, so the only override the Lua wrappers expose
-// (adopt_dx10sampler::_clamp, dx10ResourceManager_Scripting.cpp) is a no-op on
-// them, and no C++ caller overrides the returned slot (table below). The other
-// names that could be canonicalised (smp_material, smp_jitter, smp_linear2)
-// are WRAP on at least one axis, so a modpack `.s` calling :clamp() on one of
-// them DOES change the state DX11 samples with; they are pushed per draw from
-// the draw's vkState like every other sampler, which keeps DX11 .s override
-// parity exact without a per-state override mask and a cache of override sets.
-// Cost: up to three extra sampler writes in the per-draw set of the shaders
-// that use them, elided by the descriptor memo when unchanged.
+// Which samplers: only a name that no .s / Lua / C++ path can make diverge from one fixed state. That
+// is smp_nofilter and smp_rtlinear: CLAMP on all three axes, so the only override the Lua wrappers
+// expose (adopt_dx10sampler::_clamp, dx10ResourceManager_Scripting.cpp) is a no-op on them, and no C++
+// caller overrides the returned slot. Every other name is pushed per draw from the draw's vkState,
+// which keeps DX11 .s override parity exact without an override mask or a cache of override sets:
+//   smp_material, smp_jitter, smp_linear2   WRAP on at least one axis, so a modpack :clamp() changes
+//                                           the state DX11 samples with
+//   smp_smap, smp_linear, smp_point,        R5 or a blender reprograms the returned slot (BORDER on
+//   smp_base                                the sun accumulator, W axis, anisotropy), so the state is
+//                                           not fixed
+// Cost: up to three extra sampler writes in the per-draw set of shaders using the pushed names, elided
+// by the descriptor memo when unchanged.
 //
-// Provenance of the table, from a grep over src/Layers of every
-// CBlender_Compile::r_dx10Sampler caller, every post-call override (i_Address,
-// i_Filter, i_Filter_Min/Mip/Mag, i_BorderColor, i_dx10Address, i_dx10Filter*,
-// i_dx10FilterAnizo, i_dx10BorderColor), the Lua wrappers (adopt_sampler,
-// adopt_dx10sampler) and every R5 set_SAMP / r5_set_sampler /
-// r5_pp_prog_samplers / r5_prog_smp_material site in xrRenderPC_R5:
+// Lua-scripted .s blenders shipped by a modpack cannot be audited statically; for the two canonical
+// names _clamp is a no-op by construction. The audit under RenderDebug::Enabled() in vkDraw.cpp
+// (r5_audit_canon_samplers) compares each canonical sampler a shader declares with the state the draw
+// actually programmed, so a divergence is reported by shader name instead of silently replaced.
 //
-//   name          blender default (Blender_Recorder_R3.cpp)   override of the returned slot   R5-programmed state (r5_rendertarget.cpp, r5_output_grade.cpp)   verdict
-//   smp_nofilter  CLAMP x3, POINT/NONE/POINT                  none (every caller drops it)    POINT/NONE, CLAMP U,V, W left at CLAMP default = same         Set 0, binding 0
-//   smp_rtlinear  CLAMP x3, LINEAR/NONE/LINEAR                none                            LINEAR/NONE, CLAMP U,V, W left at CLAMP = same                Set 0, binding 1
-//   smp_material  CLAMP U,V WRAP W, LINEAR/NONE/LINEAR        none                            r5_prog_smp_material: identical                               pushed (:clamp() would diverge)
-//   smp_jitter    WRAP x3, POINT/NONE/POINT                   none                            POINT/NONE, WRAP U,V, W left at CLAMP: W is unobservable      pushed (:clamp() would diverge)
-//                                                                                              (every jitter image is TexturesVK.Create2D, r5_rendertarget.cpp)
-//   smp_linear2   WRAP x3, LINEAR x3                          none (Blender_tree.cpp only)    not programmed by R5 at all                                   pushed (:clamp() would diverge)
-//   smp_smap      CLAMP x3, LINEAR/NONE/LINEAR, LESS_EQUAL    none                            sun accum: BORDER + white border colour when border_smap      Set 0 (R5 mutates it)
-//   smp_linear    WRAP x3, LINEAR x3                          none                            R5 leaves W at CLAMP, blender sets WRAP: two live definitions Set 0 (3D use unproven)
-//   smp_point     WRAP x3, POINT x3                           none                            R5 bank: POINT/NONE/CLAMP: two live definitions               Set 0
-//   smp_base      WRAP x3, anisotropic                        Blender_Particle/Screen_SET/uber_deffer CLAMP, i_dx10FilterAnizo   -                       Set 0 (mutated, anisotropic)
-//
-// Not provable from this tree: Lua-scripted .s blenders shipped by a modpack
-// (adopt_dx10sampler::_clamp is the only override they get, and only for a name
-// they route through r_dx10Sampler). For the two names kept here _clamp is a
-// no-op by construction. The -dxdebug audit in vkDraw.cpp
-// (r5_audit_canon_samplers) still compares each canonical sampler a shader
-// declares with the state the draw's blender/R5 pass actually programmed, so a
-// divergence from a future caller is reported by shader name instead of being
-// silently replaced.
-//
-// R__TF_MIPBIAS. A bias of 0 is NOT identical on these samplers even though no
-// mip level selection happens at maxLod 0 / point-none: D3DTEXF_NONE maps to
-// MIPMAP_MODE_NEAREST with maxLod FLT_MAX (the R4 mapping, tss_def.cpp), so a
-// multi-mip image read through one of these still selects a level from the
-// LOD, and the console bias moves it (R4 applies the bias to every sampler).
-// Rebuilding the layout + Invalidate pipelines on a bias change is not safe
-// mid-recording: Invalidate needs an idle device and pipelines whose layout
-// names the old samplers are in the open command buffer. So the layout carries
-// NO immutable samplers - it is the same VkDescriptorSetLayout for the life of
-// the device, which keeps every pipeline layout valid - and the sampler
-// descriptors live in a SET that is allocated anew whenever
-// SamplerCacheVK.Generation() moves, written once before it is ever bound, and
-// retired against the timeline like a superseded sampler.
+// r__tf_mipbias: a bias of 0 is not neutral on these samplers. D3DTEXF_NONE maps to
+// MIPMAP_MODE_NEAREST with maxLod FLT_MAX (the R4 mapping, tss_def.cpp), so a multi-mip image read
+// through one still selects a level from the LOD, and the console bias moves it (R4 applies the bias to
+// every sampler). Rebuilding the layout and invalidating pipelines on a bias change is not safe
+// mid-recording: Invalidate needs an idle device and the open command buffer holds pipelines whose
+// layout names the old samplers. So the layout carries no immutable samplers and stays one
+// VkDescriptorSetLayout for the life of the device, keeping every pipeline layout valid; the sampler
+// descriptors live in a set allocated anew whenever SamplerCacheVK.Generation() moves, written once
+// before it is first bound, and retired against the timeline like a superseded sampler.
 // ---------------------------------------------------------------------------
 namespace
 {
@@ -255,18 +217,13 @@ struct R5_CanonEntry
 };
 
 const R5_CanonEntry k_canon_samplers[R5_CANON_SAMPLER_COUNT] = {
-    {"smp_nofilter", D3D_FILTER_MIN_MAG_MIP_POINT,        D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP},
-    {"smp_rtlinear", D3D_FILTER_MIN_MAG_LINEAR_MIP_POINT, D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP},
+    {R5_SPV_CANON_SAMPLER_NAMES[0], D3D_FILTER_MIN_MAG_MIP_POINT,        D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP},
+    {R5_SPV_CANON_SAMPLER_NAMES[1], D3D_FILTER_MIN_MAG_LINEAR_MIP_POINT, D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP, D3D_ADDRESS_CLAMP},
 };
 
-//	Sets per pool. One is live, the rest are retired sets waiting for the GPU;
-//	console changes are rare, so a second pool is a fault path, not a tuning knob.
+//	Sets per pool. One is live, the rest are retired sets waiting for the GPU; a second pool only
+//	appears on a fault path, since console changes are rare.
 enum { R5_CANON_POOL_SETS = 8 };
-}
-
-const char* r5_canon_sampler_name(u32 binding)
-{
-    return binding < R5_CANON_SAMPLER_COUNT ? k_canon_samplers[binding].name : nullptr;
 }
 
 int r5_canon_sampler_binding(const char* name)
@@ -366,20 +323,18 @@ void VK_SamplerCache::SyncCanonSlow(u32 generation)
     if (VK_NULL_HANDLE == layout)
         return;
 
-    //	Resolved before the guard: GetOrCreate takes m_guard, and Destroy takes
-    //	the two in sequence, never nested. `generation` was read by the caller
-    //	before this, so a console change landing mid-resolve leaves this set one
-    //	generation behind and the next draw rebuilds it - the vkState::Create rule.
+    //	Resolved before the guard: GetOrCreate takes m_guard, and Destroy takes the two in sequence,
+    //	never nested. `generation` was read by the caller first, so a console change landing mid-resolve
+    //	leaves this set one generation behind and the next draw rebuilds it (the vkState::Create rule).
     VkSampler samplers[R5_CANON_SAMPLER_COUNT];
     for (u32 i = 0; i < R5_CANON_SAMPLER_COUNT; ++i)
     {
         samplers[i] = GetOrCreate(r5_canon_sampler_desc(i));
         if (VK_NULL_HANDLE == samplers[i])
         {
-            //	GetOrCreate already logged. The set still current predates this
-            //	generation: retire it so the draw path skips draws and the next
-            //	bind retries, instead of binding stale samplers. Taken after
-            //	GetOrCreate returned, so m_guard and m_canon_guard never nest.
+            //	GetOrCreate already logged. The current set predates this generation: retire it so the
+            //	draw path skips draws and the next bind retries rather than binding stale samplers. Taken
+            //	after GetOrCreate returned, so m_guard and m_canon_guard never nest.
             xrCriticalSectionGuard fail_guard(m_canon_guard);
             RetireCurrentCanonLocked();
             return;
@@ -484,13 +439,10 @@ VkSampler VK_SamplerCache::GetOrCreate(const VK_SamplerDesc& desc)
     BOOL anisotropic;
     r5_map_filter(desc.filter, magFilter, minFilter, mipMode, anisotropic);
 
-    // Effective anisotropy, R4 policy (dx10StateUtils::ValidateState): the
-    // console value applies only to samplers whose filter is anisotropic;
-    // every other filter samples at 1x. Clamped to the device limit, because
-    // requesting more than maxSamplerAnisotropy is invalid. Folded into a key
-    // copy BEFORE the lookup so the cache key carries the value: an entry
-    // built with an older value can never satisfy a newer lookup, and a
-    // lookup after a console change always builds a fresh sampler.
+    // Effective anisotropy, R4 policy (dx10StateUtils::ValidateState): the console value applies only to
+    // samplers whose filter is anisotropic; every other filter samples at 1x. Clamped to the device
+    // limit (a larger request is invalid). Folded into a key copy before the lookup so an entry built
+    // with an older value can never satisfy a newer lookup.
     VK_SamplerDesc key = desc;
     key.maxAnisotropy = 1;
     if (anisotropic && m_maxAnisotropy > 1)
@@ -510,14 +462,10 @@ VkSampler VK_SamplerCache::GetOrCreate(const VK_SamplerDesc& desc)
             key.maxAnisotropy = aniso;
     }
 
-    // Mip bias, R4 semantics (dx10SamplerStateCache::SetMipLODBias): the
-    // console value overwrites every sampler's bias with the sign unchanged -
-    // D3D11 and Vulkan both ADD the bias to the computed LOD, so a positive
-    // value selects blurrier mips and a negative one sharper ones in both
-    // APIs, and no sign flip belongs here. maxSamplerLodBias is an absolute
-    // limit, so the clamp is symmetric. Folded into the key copy before the
-    // lookup, like anisotropy, so a console change can never hit a sampler
-    // built with an older bias.
+    // Mip bias, R4 semantics (dx10SamplerStateCache::SetMipLODBias): the console value overwrites every
+    // sampler's bias, sign unchanged (D3D11 and Vulkan both add the bias to the computed LOD, so no sign
+    // flip). maxSamplerLodBias is an absolute limit, so the clamp is symmetric. Folded into the key copy
+    // before the lookup, like anisotropy.
     key.mipLodBias = m_mipLodBias;
     const float biasMax = HWVK.physical_device_props.limits.maxSamplerLodBias;
     if (biasMax >= 2.0f)

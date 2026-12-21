@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <vulkan/vulkan.h>
+#include "vkSpvSetRemap.h"
 
 // Simple sampler description struct (mirrors D3D11_SAMPLER_DESC semantics)
 struct VK_SamplerDesc
@@ -18,19 +19,14 @@ struct VK_SamplerDesc
     u32 comparisonFunc = 0; // 0 = never (disabled)
     float minLod = 0;
     float maxLod = 3.402823466e+38F; // FLT_MAX
-    // D3DSAMP_BORDERCOLOR, packed 0xAARRGGBB (tss_def.cpp UpdateDesc(D3D_SAMPLER_DESC&)
-    // decodes the same packing into BorderColor[0..3]). Default 0xFFFFFFFF
-    // (opaque white) is the D3D11 default (dx10StateUtils::ResetDescription
-    // sets BorderColor to 1,1,1,1), so a BORDER address mode with no explicit
-    // colour samples the same border on both backends. Part of the cache key
-    // like every other field here, except that GetOrCreate resets it to the
-    // default when no axis uses BORDER (the value is unobservable then).
+    // D3DSAMP_BORDERCOLOR, packed 0xAARRGGBB (tss_def.cpp UpdateDesc(D3D_SAMPLER_DESC&) decodes the same
+    // packing). The default 0xFFFFFFFF (opaque white) is the D3D11 default, so a BORDER address mode
+    // with no explicit colour samples the same border on both backends. Part of the cache key, except
+    // that GetOrCreate resets it to the default when no axis uses BORDER (unobservable then).
     u32 borderColor = 0xFFFFFFFF;
 
-    // Field-wise, not memcmp: the struct has padding-free u32/float members
-    // today, but memcmp on floats distinguishes -0.0f from 0.0f and never
-    // matches a NaN bit pattern against a differently-encoded NaN.
-    // GetOrCreate sanitises the three float fields before it compares.
+    // Field-wise, not memcmp: memcmp on floats distinguishes -0.0f from 0.0f and never matches a NaN
+    // against a differently encoded NaN. GetOrCreate sanitises the three float fields before comparing.
     bool operator==(const VK_SamplerDesc& o) const
     {
         return filter == o.filter && addressU == o.addressU && addressV == o.addressV &&
@@ -40,20 +36,17 @@ struct VK_SamplerDesc
     }
 };
 
-// Set 0: the canonical samplers the first descriptor set
-// of every graphics pipeline layout carries, bound once per command buffer. A
-// shader's `smp_*` variable whose name is in the table keeps (set 0, binding N)
-// with N its table index, and every other resource of a graphics module moves
-// to set 1, the per-draw push set (VK_ConstantTable::RemapGraphicsSets, run at
-// module creation); the canonical samplers are left out of the pushed set.
-// The provenance of the table is the comment above it in vkSamplerCache.cpp.
-static constexpr u32 R5_CANON_SAMPLER_COUNT = 2;
-// Name of the sampler at a canonical binding, or nullptr past the table.
-const char* r5_canon_sampler_name(u32 binding);
+// Set 0: the canonical samplers the first descriptor set of every graphics pipeline layout carries,
+// bound once per command buffer. A shader's `smp_*` variable whose name is in the table keeps
+// (set 0, binding N) with N its table index; every other resource of a graphics module moves to the cbuffer
+// or per-draw set (VK_ConstantTable::RemapGraphicsSets, run at module creation). The names are
+// R5_SPV_CANON_SAMPLER_NAMES (vkSpvSetRemap.h), which the module remap and the offline validator share. Why
+// these names: see the comment above R5_CanonEntry in vkSamplerCache.cpp.
+static constexpr u32 R5_CANON_SAMPLER_COUNT = R5_SPV_CANON_SAMPLER_COUNT;
 // Canonical binding of a sampler name, or -1 when the name is pushed per draw.
 int r5_canon_sampler_binding(const char* name);
-// The state a canonical binding must reproduce. mipLodBias is left at 0: the
-// cache folds the console value in when it builds the sampler.
+// The state a canonical binding must reproduce. mipLodBias is left at 0: the cache folds the console
+// value in when it builds the sampler.
 VK_SamplerDesc r5_canon_sampler_desc(u32 binding);
 
 class VK_SamplerCache
@@ -65,37 +58,29 @@ public:
     // thread sweeps them after a console change.
     VkSampler GetOrCreate(const VK_SamplerDesc& desc);
     // Reverse lookup: the desc a live sampler was created from, for the
-    // env-cube state dump (r5_rendertarget.cpp). False when the handle is
+    // env-cube state dump (CRenderTarget). False when the handle is
     // not from this cache (e.g. the fallback sampler).
     bool Find(VkSampler sampler, VK_SamplerDesc& out) const;
 
-    // Console r__tf_aniso, R4 parity (dx10SamplerStateCache::SetMaxAnisotropy):
-    // the value reaches every sampler whose filter is anisotropic; point and
-    // linear filters stay at 1x. The value is folded into the lookup key, so
-    // a change can never return a sampler built with an older value. A change
-    // bumps Generation(); the draw path then re-resolves every live vkState
-    // (VK_RefreshStateSamplers) and retires the superseded samplers, so the new
-    // value reaches active states without a restart. True when the value
-    // actually changed.
+    // Console r__tf_aniso, R4 parity (dx10SamplerStateCache::SetMaxAnisotropy): the value reaches every
+    // sampler whose filter is anisotropic; point and linear filters stay at 1x. It is folded into the
+    // lookup key, so a change never returns a sampler built with an older value. A change bumps
+    // Generation(); the draw path then re-resolves every live vkState (VK_RefreshStateSamplers) and
+    // retires the superseded samplers. True when the value changed.
     bool SetMaxAnisotropy(u32 max_aniso);
 
-    // Console r__tf_mipbias, same contract as SetMaxAnisotropy: R4 parity
-    // (dx10SamplerStateCache::SetMipLODBias) - the value overwrites every
-    // sampler's bias with the sign unchanged, folded into the lookup key so
-    // a change can never return a sampler built with an older bias, and
-    // clamped to the device's maxSamplerLodBias in GetOrCreate. Same
-    // Generation() bump as SetMaxAnisotropy. True when the value actually
-    // changed.
+    // Console r__tf_mipbias, same contract as SetMaxAnisotropy (R4: dx10SamplerStateCache::SetMipLODBias):
+    // overwrites every sampler's bias, sign unchanged, folded into the lookup key and clamped to the
+    // device's maxSamplerLodBias in GetOrCreate. Bumps Generation(). True when the value changed.
     bool SetMipLodBias(float bias);
 
     // Bumped by every effective SetMaxAnisotropy/SetMipLodBias. The draw path
     // compares it with the generation it last swept states for.
     u32 Generation() const { return m_generation.load(std::memory_order_acquire); }
 
-    // Samplers that no live state references any more, after a sweep. Removed
-    // from the lookup immediately and destroyed once the GPU timeline passes
-    // the frame that may still have recorded them (timeline_next + 1, the same
-    // contract as VK_TextureRegistry::Release). Handles not owned by this cache
+    // Samplers that no live state references any more, after a sweep. Removed from the lookup
+    // immediately and destroyed once the GPU timeline passes the frame that may still have recorded them
+    // (timeline_next + 1, the contract of VK_TextureRegistry::Release). Handles not owned by this cache
     // are ignored.
     void RetireSuperseded(const VkSampler* samplers, u32 count);
 
@@ -109,11 +94,10 @@ public:
     // Live (non-retired) VkSampler count, for diagnostics.
     u32 LiveCount() const;
 
-    // The one layout of Set 0: R5_CANON_SAMPLER_COUNT plain SAMPLER bindings, all
-    // graphics stages, no immutable samplers (so it never changes for the life
-    // of the device and every pipeline layout built from it stays valid across a
-    // console bias change - see the note above the table). Created on first use
-    // from any thread; VK_NULL_HANDLE if the device refused it.
+    // The one layout of Set 0: R5_CANON_SAMPLER_COUNT plain SAMPLER bindings, all graphics stages, no
+    // immutable samplers, so it never changes for the life of the device and every pipeline layout built
+    // from it stays valid across a console bias change. Created on first use from any thread;
+    // VK_NULL_HANDLE if the device refused it.
     VkDescriptorSetLayout CanonLayout();
 
     // The set holding the canonical samplers for the current Generation(), or
@@ -131,13 +115,10 @@ public:
             SyncCanonSlow(generation);
     }
 
-    // The values GetOrCreate folds into EVERY sampler it builds, as the cache
-    // currently holds them (post the setters' own change filter, pre the
-    // per-device clamp GetOrCreate applies). Lets a diagnostic state the
-    // anisotropy and mip bias the next created sampler actually carries, rather
-    // than re-reading ps_r__tf_Anisotropic/ps_r__tf_Mipbias and inferring that the
-    // cache agrees. R4's dx10SamplerStateCache exposes the identical pair.
-    //	Under m_guard, like the setters that write them.
+    // The values GetOrCreate folds into every sampler it builds, as the cache holds them (after the
+    // setters' change filter, before the per-device clamp). Lets a diagnostic state the anisotropy and
+    // mip bias the next created sampler carries without re-reading the console variables. R4's
+    // dx10SamplerStateCache exposes the same pair. Under m_guard, like the setters.
     u32 GetMaxAnisotropy() const;
     float GetMipLodBias() const;
 
@@ -149,9 +130,8 @@ private:
     void RetireCurrentCanonLocked();
     void DestroyCanon();
 
-    // Startup values come from ps_r__tf_Anisotropic / ps_r__tf_Mipbias;
-    // runtime changes via the setters. Applied in GetOrCreate, clamped to
-    // the device limits.
+    // Startup values come from ps_r__tf_Anisotropic / ps_r__tf_Mipbias; runtime changes via the setters.
+    // Applied in GetOrCreate, clamped to the device limits.
     u32 m_maxAnisotropy = 1;
     float m_mipLodBias = 0.0f;
     std::atomic<u32> m_generation{0};
@@ -164,10 +144,9 @@ private:
     {
         VkSampler sampler = VK_NULL_HANDLE;
         u64 timeline_value = 0;
-        // FrameLoopVK.timeline_epoch the value belongs to. A swapchain reset
-        // replaces the timeline semaphore, so a value from an older epoch is
-        // not comparable with the new timeline: such an entry is destroyed
-        // (the reset idles the device first), never waited on forever.
+        // FrameLoopVK.timeline_epoch the value belongs to. A swapchain reset replaces the timeline
+        // semaphore, so a value from an older epoch is not comparable with the new timeline: such an
+        // entry is destroyed (the reset idles the device first), never waited on forever.
         u64 epoch = 0;
     };
     // Guards every member below plus the two settings above.
@@ -176,9 +155,9 @@ private:
     xr_vector<Retired> m_retired;
     std::atomic<u32> m_retired_count{0};
 
-    // Canonical set. m_canon_guard covers the layout and the pools; the set, its
-    // generation and the retire list are render-thread state like the sweep that
-    // drives them, but Destroy runs on the same thread and takes the guard anyway.
+    // Canonical set. m_canon_guard covers the layout and the pools; the set, its generation and the
+    // retire list are render-thread state like the sweep that drives them, but Destroy runs on the same
+    // thread and takes the guard anyway.
     struct RetiredSet
     {
         VkDescriptorSet set = VK_NULL_HANDLE;

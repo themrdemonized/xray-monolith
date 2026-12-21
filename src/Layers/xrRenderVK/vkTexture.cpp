@@ -3,12 +3,14 @@
 #include "stdafx.h"
 #include "../xrRenderVK/vkDebugGate.h"
 #include "vkTexture.h"
+#include "vkBarrier.h"
+#include "vkHash.h"
 #include "vkRenderTarget.h"
 #include "vkSamplerCache.h"
 #include "vkLog.h"
 
-// Content-sniffed PNG payloads use Windows Imaging Component directly from
-// the MO2-owned memory buffer; no extracted/converted files are ever written.
+// Content-sniffed PNG payloads decode through Windows Imaging Component directly from the MO2-owned
+// memory buffer; no extracted or converted files are written.
 #include <wincodec.h>
 #include <new>
 #include <atomic>
@@ -18,36 +20,25 @@
 
 VK_TextureRegistry TexturesVK;
 
-// Uploads run from the texture-load task pool as well as the main thread.
-// Everything an upload touches is externally synchronized: the command POOL
-// (allocate, begin, record, free - not just submit) and the queue. Guarding
-// only the submit is a real race (the validation layer reports THREADING ERROR
-// on VkCommandPool).
+// Uploads run from the texture-load task pool as well as the main thread, so everything an upload
+// touches is externally synchronized: the command pool (allocate, begin, record, free, not just submit)
+// and the queue. Guarding only the submit is a real race (THREADING ERROR on VkCommandPool).
 //
-// Copies are recorded into ONE shared batch command buffer, submitted once per
-// batch (HWVK's upload-batch API, vkHW.h). The pool (and so the recording) is
-// serialized by HWVK's upload-batch guard, which AllocateUploadCmd takes and
-// SubmitUploadCmdAsync/SubmitUploadCmd release as one span - NOT by
-// HWVK.queue_guard, which a flush takes only for the vkQueueSubmit2 itself
-// (the queue is still externally synchronized: on hardware without a
-// dedicated transfer family it IS the graphics queue, shared with the buffer
-// uploads and the frame loop; unsynchronized use is a THREADING ERROR on
-// VkQueue).
+// Copies are recorded into one shared batch command buffer, submitted once per batch (HWVK's
+// upload-batch API, vkHW.h). The pool, and so the recording, is serialized by HWVK's upload-batch
+// guard, which AllocateUploadCmd takes and SubmitUploadCmdAsync/SubmitUploadCmd release as one span.
+// HWVK.queue_guard is not that guard: a flush takes it only for the vkQueueSubmit2 itself, and the queue
+// stays externally synchronized (on hardware without a dedicated transfer family it is the graphics
+// queue, shared with the buffer uploads and the frame loop).
 //
-// Every one-shot upload in this file (Upload, UploadPayload,
-// TransitionToShaderRead, CreateStorageFallback) takes its staging from
-// HWVK's persistent staging ring (StagingAcquire, BEFORE the upload span - it
-// may wait on the GPU) and submits through AllocateUploadCmd/
-// SubmitUploadCmdAsync. There is no host wait at all, so nothing holds a lock
-// across a GPU wait: the images are consumed by later graphics-queue
-// submissions (the batch is flushed at every frame boundary before any draw
-// that could read the image is submitted), which the upload's final barrier
-// (destination scope HWVK.UploadConsumerStages()) orders after the copy, and
-// the staging bytes / batch command buffer recycle once the upload timeline
-// passes the batch's value. The command-pool external-synchronization rule
-// above still holds - allocate, record and submit are one held span.
-// DemoteMips follows the same span (AllocateUploadCmd ... SubmitUploadCmdAsync)
-// and likewise never waits; see its own comments for the old image's lifetime.
+// Every one-shot upload here (Upload, UploadPayload, TransitionToShaderRead, CreateStorageFallback)
+// takes its staging from HWVK's persistent ring (StagingAcquire, before the upload span because it may
+// wait on the GPU) and submits through a VK_UploadBatchScope (AllocateUploadCmd ... SubmitUploadCmdAsync,
+// vkHW.h). Nothing host-waits, so no lock is held across a GPU wait: the images are consumed by later
+// graphics-queue submissions (the batch is flushed at every frame boundary before any draw that could
+// read the image), which the upload's final barrier (destination scope HWVK.UploadConsumerStages())
+// orders after the copy, and the staging bytes / batch command buffer recycle once the upload timeline
+// passes the batch's value. DemoteMips follows the same span and likewise never waits.
 
 static u32 r5_texel_size(VkFormat f)
 {
@@ -55,8 +46,8 @@ static u32 r5_texel_size(VkFormat f)
 	{
 	case VK_FORMAT_R8G8B8A8_UNORM:
 	case VK_FORMAT_R8G8B8A8_SRGB:
-	//	The sun jitter texture (r5_sun_jitter_ensure) uploads
-	//	R8G8B8A8_SNORM - same 4 bytes/texel as the UNORM/SRGB pairs.
+	//	The sun jitter texture (r5_sun_jitter_ensure) uploads R8G8B8A8_SNORM: 4 bytes/texel, like the
+	//	UNORM/SRGB pairs.
 	case VK_FORMAT_R8G8B8A8_SNORM:
 	case VK_FORMAT_B8G8R8A8_UNORM:
 	case VK_FORMAT_B8G8R8A8_SRGB:
@@ -142,15 +133,11 @@ static size_t r5_mip_bytes(VkFormat f, u32 w, u32 h)
 	return size_t(bytes);
 }
 
-// Checked per-mip byte total for a candidate image shape - halves width/
-// height/depth each level, source-format texel/block math only (no
-// tiling/alignment/allocator padding), saturating to u64(-1) on overflow
-// rather than wrapping. Shared by r5_create_image's own dedicated-
-// allocation threshold decision (below) and CreateFromDDS's pre-create
-// target-admission candidate estimate (this file's own vkTexture.h
-// contract comment on CreateFromDDS has the full rationale for why that
-// estimate is analytic rather than a real vkGetDeviceImageMemoryRequirements
-// query) - one formula, not two independently-drifting copies.
+// Checked per-mip byte total for a candidate image shape: halves width/height/depth each level,
+// source-format texel/block math only (no tiling, alignment or allocator padding), saturating to
+// u64(-1) on overflow. Shared by r5_create_image's dedicated-allocation threshold and CreateFromDDS's
+// pre-create target-admission estimate (rationale for the analytic estimate: CreateFromDDS in
+// vkTexture.h), so there is one formula.
 static u64 r5_estimated_image_bytes(VkFormat format, u32 width, u32 height, u32 depth, u32 layers, u32 samples, u32 mips)
 {
 	const u64 max = u64(-1);
@@ -181,79 +168,44 @@ static u64 r5_estimated_image_bytes(VkFormat format, u32 width, u32 height, u32 
 // ---------------------------------------------------------------------------
 // Image allocation with the WDDM-parity fallback.
 //
-// D3D11 never fails a texture create on VRAM pressure: WDDM virtualizes
-// device memory and pages it behind the driver, which is the only reason
-// GAMMA at texture_lod 0 (~13 GB of texture content) runs on a 16 GB card
-// under DX11/DXVK. Vulkan reports the heap budget honestly and fails the
-// allocation instead. So on failure the create is retried host-preferred:
-// resident in system RAM, sampled over the bus. Slower, never wrong. If the
-// driver refuses optimal-tiling images in host memory (memoryTypeBits is the
-// driver's call), the retry fails too and the caller falls back to the 1x1
-// stand-in exactly as before.
+// D3D11 never fails a texture create on VRAM pressure: WDDM virtualizes device memory and pages it
+// behind the driver. Vulkan reports the heap budget and fails the allocation instead. So on failure
+// the create is retried host-preferred: resident in system RAM, sampled over the bus (slower, never
+// wrong). If the driver refuses optimal-tiling images in host memory (memoryTypeBits is its call), the
+// retry fails too and the caller falls back to the 1x1 stand-in.
 // ---------------------------------------------------------------------------
-// Atomic: r5_create_image runs on texture-load worker threads
-// (textures_load_tasks may run several loads concurrently), while
-// DemotedStats() is read from the render thread (r5_vk_residency_tick's
-// alloc-attribution log, vkResidency.cpp) - plain u32/u64 read/write
-// across that thread boundary would be a data race. Relaxed ordering is
-// enough: these are independent monotonic counters, never used to
-// synchronize access to anything else.
+// Atomic: r5_create_image runs on texture-load worker threads (several loads concurrently) while
+// DemotedStats() is read from the render thread (the alloc-attribution log in vkResidency.cpp).
+// Relaxed ordering suffices: independent monotonic counters that synchronize nothing else.
 static std::atomic<u32> s_demoted_images{0};
 static std::atomic<u64> s_demoted_image_bytes{0};
 
-// Relative priority for VK_EXT_memory_priority (VmaAllocationCreateInfo::
-// priority - vk_mem_alloc.h says it "is used only when
-// VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT flag was used ... and this
-// allocation ends up as dedicated or is explicitly forced as dedicated ...
-// Otherwise, it has the priority of a memory block where it is placed and
-// this variable is ignored"; the propagation itself is in vk_mem_alloc.h,
-// chaining VkMemoryPriorityAllocateInfoEXT only on that
-// dedicated path). A SHARED block's own fixed priority - always 0.5, set
-// once at pool creation - is what every non-dedicated
-// suballocation actually gets, regardless of what is written here.
+// Relative priority for VK_EXT_memory_priority (VmaAllocationCreateInfo::priority). VMA uses it only
+// when VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT is set and the allocation is dedicated (or forced
+// dedicated); a suballocation in a shared block gets the block's own fixed priority (0.5, set at pool
+// creation) whatever is written here.
 //
-// TIERS (float, and why):
-//  - Streamed (0.5, VMA's own default): ordinary demand-streamed scene
-//    content from CreateFromDDS/Create - the overwhelming majority of
-//    images this registry creates. Left at the neutral default: nothing
-//    at creation time knows more about a streamed texture's importance
-//    than the residency controller that will size-rank it later, and
-//    nudging every one of them would just move the neutral point, not
-//    add signal.
-//  - PressureRecovered (0.6): DemoteMips' own output only - a texture the
-//    residency controller (manual or automatic) has just shrunk. It has
-//    already paid this session's one quality cost; pushing it to system
-//    memory on top of that adds a bandwidth/latency penalty to an asset
-//    that is already the worst-looking version of itself in the scene.
-//    Only slightly above Streamed, not Utility: under sustained pressure
-//    there can be thousands of these, and giving all of them near-Critical
-//    priority would flatten the exact signal the driver needs to
-//    discriminate anything. NOTE: DemoteMips always SHRINKS a texture, so
-//    its candidate's estimated_bytes is by construction smaller than the
-//    image it replaces - the one tier this file most wants to protect is
-//    therefore also the tier structurally LEAST likely to ever cross
-//    k_dedicated_texture_bytes and actually receive this value.
-//  - Utility (0.75): this file's own procedural/UI surfaces - Create2D's
-//    call sites are jitter/tonemap LUTs sampled every frame, AO jitter
-//    packs and the ImGui font atlas (r5_stubs.cpp's $user$imgui_font),
-//    all of which draws read every frame the same way they read a render
-//    target. Higher than a streamed texture because losing one breaks an
-//    always-on effect or all UI text, not one wall's worth of resolution.
-//  - Critical (1.0): the six 1x1 fallback stand-ins - CreateStorageFallback's
-//    storage-image/cube/3d trio plus Init()'s own sampled "$fallback$"/
-//    "$fallback_cube$"/"$fallback_3d$" trio (Create2D/Create, exact-name
-//    matched - see r5_create2d_tier) - the ONLY tier this function also
-//    forces VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT for regardless of
-//    size (see prefer_dedicated below). Losing one of these is not
-//    degraded quality, it is a wrong Vulkan bind on every draw that
-//    touches an unbound slot. All six are created exactly once, only from
-//    Init(), so forcing dedicated here is bounded and cheap (6 extra
-//    allocations for the process lifetime).
-//    Utility is deliberately NOT forced the same way: its public callers
-//    include gifPlayer's one-texture-per-decoded-GIF-frame loop and an AO
-//    jitter generator, neither with a proven call-count bound - forcing an
-//    unverifiable-count tier dedicated is exactly the allocation-count risk
-//    k_dedicated_texture_bytes below exists to avoid elsewhere in this file.
+// Tiers:
+//  - Streamed (0.5, VMA's default): ordinary demand-streamed content from CreateFromDDS/Create, the
+//    overwhelming majority of images. Nothing at creation time knows more about its importance than
+//    the residency controller that size-ranks it later.
+//  - PressureRecovered (0.6): DemoteMips output only, a texture the residency controller has just
+//    shrunk; pushing it to system memory would add a bandwidth/latency penalty to an asset already at
+//    its worst quality. Only slightly above Streamed: under sustained pressure there can be thousands,
+//    and near-Critical priority for all would flatten the signal the driver needs. DemoteMips always
+//    shrinks, so its candidate is by construction smaller than what it replaces and structurally
+//    least likely to cross k_dedicated_texture_bytes and receive this value.
+//  - Utility (0.75): this file's procedural/UI surfaces (Create2D callers: jitter/tonemap LUTs, AO
+//    jitter packs, the ImGui font atlas), read every frame like a render target. Losing one breaks an
+//    always-on effect or all UI text.
+//  - Critical (1.0): the six 1x1 fallback stand-ins (CreateStorageFallback's storage-image/cube/3d trio
+//    and Init()'s sampled "$fallback$"/"$fallback_cube$"/"$fallback_3d$" trio, matched by exact name in
+//    r5_create2d_tier). The only tier forced to VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT regardless of
+//    size (see prefer_dedicated); losing one is a wrong Vulkan bind on every draw touching an unbound
+//    slot. All six are created once from Init(), so forcing dedicated costs 6 allocations. Utility is
+//    not forced: its callers include gifPlayer's one-texture-per-GIF-frame loop and an AO jitter
+//    generator with no bound on call count, the allocation-count risk k_dedicated_texture_bytes exists
+//    to avoid.
 static float r5_priority_for_tier(VK_TextureRegistry::ETexturePriority tier)
 {
 	switch (tier)
@@ -266,10 +218,9 @@ static float r5_priority_for_tier(VK_TextureRegistry::ETexturePriority tier)
 	}
 }
 
-//	Debug names for a freshly created image and its view (RenderDoc / Nsight,
-//	validation messages). HWVK.SetObjectName is a no-op unless markers are on, so
-//	the suffix formatting below is guarded the same way. Name each object once,
-//	right after creation.
+//	Debug names for a freshly created image and its view (RenderDoc / Nsight, validation messages).
+//	HWVK.SetObjectName is a no-op unless markers are on, so the suffix formatting below is guarded the
+//	same way. Name each object once, right after creation.
 static void r5_name_image(VkImage image, VkImageView view, LPCSTR debug_name)
 {
 	if (!debug_name || !RenderDebug::MarkersEnabled())
@@ -295,27 +246,26 @@ static VkResult r5_create_image(const VkImageCreateInfo& ici, LPCSTR debug_name,
 		return VK_ERROR_INITIALIZATION_FAILED;
 	VmaAllocationCreateInfo aci{};
 	aci.usage = VMA_MEMORY_USAGE_AUTO;
-	// Large texture images must return committed VkDeviceMemory when a
-	// residency demotion replaces them. Shared VMA blocks stay committed
-	// until their last mixed allocation dies, so per-texture demotion only
-	// turns usage into trapped slack. Dedicated allocations cross that
-	// ownership boundary cleanly; every replacement also comes through here.
+	// Large texture images must return committed VkDeviceMemory when a residency demotion replaces them.
+	// Shared VMA blocks stay committed until their last mixed allocation dies, so per-texture demotion
+	// would only turn usage into trapped slack. Dedicated allocations cross that ownership boundary
+	// cleanly; every replacement also comes through here.
 	static const u64 k_dedicated_texture_bytes = []()
 	{
 		VkPhysicalDeviceProperties props{};
 		VkPhysicalDeviceMemoryProperties memory{};
 		vkGetPhysicalDeviceProperties(HWVK.physical_device, &props);
 		vkGetPhysicalDeviceMemoryProperties(HWVK.physical_device, &memory);
-		u64 heap_bytes = 0;
-		for (u32 heap = 0; heap < memory.memoryHeapCount; ++heap)
+		//	The heap the allocator was created with.
+		u64 heap_bytes = HWVK.device_local_heap_size;
+		for (u32 heap = 0; 0 == HWVK.device_local_heap_size && heap < memory.memoryHeapCount; ++heap)
 			if ((memory.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) &&
 				memory.memoryHeaps[heap].size > heap_bytes)
 				heap_bytes = memory.memoryHeaps[heap].size;
 
-		// Reserve half the driver's allocation-count limit for shared VMA
-		// blocks, buffers, render targets and replacement overlap. The 8 MiB
-		// floor keeps a 16 GiB heap below 2048 dedicated texture allocations
-		// even on the Vulkan minimum 4096-allocation implementation.
+		// Reserve half the driver's allocation-count limit for shared VMA blocks, buffers, render
+		// targets and replacement overlap. The 8 MiB floor keeps a 16 GiB heap below 2048 dedicated
+		// texture allocations even on the Vulkan minimum 4096-allocation implementation.
 		const u64 dedicated_limit = props.limits.maxMemoryAllocationCount > 1 ?
 			u64(props.limits.maxMemoryAllocationCount) / 2 : 1;
 		const u64 count_safe_threshold = heap_bytes / dedicated_limit +
@@ -329,21 +279,13 @@ static VkResult r5_create_image(const VkImageCreateInfo& ici, LPCSTR debug_name,
 	}();
 	const u64 estimated_bytes = r5_estimated_image_bytes(ici.format, ici.extent.width, ici.extent.height,
 	                                                      ici.extent.depth, ici.arrayLayers, ici.samples, ici.mipLevels);
-	// Guarded on the extension so a driver without it gets the exact
-	// literal 0.5f this function always wrote before tiers existed - VMA
-	// already ignores the field once VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT
-	// is unset on the allocator (vk_mem_alloc.h:460-465, only set when
-	// HWVK.ext_memory_priority is TRUE, vkHW.cpp:984), but this guard makes
-	// that guarantee provable from this file alone.
+	// Guarded on the extension so a driver without it gets the literal 0.5f. VMA already ignores the
+	// field when VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT is unset on the allocator (set only when
+	// HWVK.ext_memory_priority is TRUE, see VK_HW::CreateDevice); the guard makes that provable here.
 	aci.priority = HWVK.ext_memory_priority ? r5_priority_for_tier(tier) : 0.5f;
-	// Critical is the six 1x1 fallback stand-ins' tier alone (see
-	// r5_priority_for_tier's comment for the full list) and is forced
-	// dedicated whenever the extension is on, so its priority is never
-	// silently absorbed into a shared block; without the extension this OR
-	// clause is false for every tier, so allocation strategy - not just
-	// the ignored priority float - is also byte-identical to before tiers
-	// existed. Every other tier keeps the original byte-size-only rule,
-	// unchanged and unconditional.
+	// Critical is forced dedicated whenever the extension is on, so its priority is never absorbed into a
+	// shared block; without the extension the OR clause is false for every tier, leaving the allocation
+	// strategy byte-size-only. Every other tier keeps the byte-size-only rule.
 	const bool prefer_dedicated = estimated_bytes >= k_dedicated_texture_bytes ||
 		(HWVK.ext_memory_priority && VK_TextureRegistry::ETexturePriority::Critical == tier);
 	if (prefer_dedicated)
@@ -355,9 +297,8 @@ static VkResult r5_create_image(const VkImageCreateInfo& ici, LPCSTR debug_name,
 	if (VK_SUCCESS == res)
 		return res;
 
-	// A forced dedicated allocation bypasses VMA's shared-block fallback.
-	// Retry device-local suballocation before interpreting the failure as
-	// true heap exhaustion and considering host memory.
+	// A forced dedicated allocation bypasses VMA's shared-block fallback. Retry device-local
+	// suballocation before treating the failure as true heap exhaustion and trying host memory.
 	if (prefer_dedicated)
 	{
 		aci.flags &= ~VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
@@ -366,15 +307,13 @@ static VkResult r5_create_image(const VkImageCreateInfo& ici, LPCSTR debug_name,
 			return res;
 	}
 
-	// The budget bit refuses an allocation that would pass the driver's
-	// reported budget, but that figure is an estimate and the OS can page
-	// other device-local memory out to make room. Utility surfaces (UI text,
-	// procedural masks) are small and drawn every frame, so retry them in
-	// device-local memory without the guard before the host fallback, which
-	// would pin them in system memory or, for OPTIMAL tiling, find no host
-	// type at all. Streamed content keeps the guard: its failure is
-	// recoverable (the RAM payload is kept and retried) and the guard is what
-	// stops a burst of streaming from squeezing out everything else.
+	// The budget bit refuses an allocation that would pass the driver's reported budget, but that figure
+	// is an estimate and the OS can page other device-local memory out to make room. Utility surfaces
+	// (UI text, procedural masks) are small and drawn every frame, so retry them device-local without
+	// the guard before the host fallback, which would pin them in system memory or, for OPTIMAL tiling,
+	// find no host type at all. Streamed content keeps the guard: its failure is recoverable (the RAM
+	// payload is kept and retried) and the guard stops a burst of streaming from squeezing out
+	// everything else.
 	if (VK_ERROR_OUT_OF_DEVICE_MEMORY == res && VK_TextureRegistry::ETexturePriority::Utility == tier)
 	{
 		aci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
@@ -390,32 +329,20 @@ static VkResult r5_create_image(const VkImageCreateInfo& ici, LPCSTR debug_name,
 	const VkResult host_res = vmaCreateImage(HWVK.vma_allocator, &ici, &host, image, alloc, &ai);
 	if (VK_SUCCESS != host_res)
 	{
-		//	Both placements refused by the allocator: the ONE failure mode
-		//	that speaks to memory capacity rather than to a bad asset, and it
-		//	is what a r__vk_pressure_skip=0 run must be judged on. `res` (the
-		//	device-local attempt above) is the diagnostically important
-		//	VkResult - it is the call VK_EXT_pageable_device_local_memory is
-		//	supposed to rescue, and OUT_OF_DEVICE_MEMORY there versus
-		//	anything else is the whole question that experiment asks.
-		//	`host_res` is expected-and-uninformative on its own (see the next
-		//	comment) but logged too, so neither VkResult is a guess.
-		//	Expected on desktop drivers: an OPTIMAL-tiling image usually
-		//	reports only DEVICE_LOCAL types in memoryTypeBits, so there is no
-		//	host type to fall back to and the image is simply lost. The
-		//	caller leaves CTexture::pSurface null (vkSH_Texture.cpp's Load
-		//	tail) and the descriptor path resolves null through
-		//	FallbackViewFor - TRANSPARENT BLACK, not a 1x1 stand-in.
-		//	Logged once with the evidence, because it is the reason the
-		//	pressure policy in HeapPressureSkip has to prevent the situation
-		//	rather than recover from it. That premise is now suspect: see
-		//	r__vk_pressure_skip.
-		//	Interlocked, not a plain static bool: r5_create_image runs on the
-		//	textures_load_tasks workers, several at once, so a bare flag can
-		//	let two threads both pass the test and double-log - or interleave
-		//	the probe below. This line is an instrument for the
-		//	r__vk_pressure_skip=0 experiment, so it has to be exactly-once.
-		//	Same idiom as every other one-shot in this layer
-		//	(vkPipeline.cpp's s_reported_*).
+		//	Both placements refused: the one failure that speaks to memory capacity rather than a bad
+		//	asset. HeapPressureSkip's load-time gate (vkHW.cpp) raises a texture's top-mip skip when raw
+		//	free memory is short precisely so this allocation is not attempted at a size the heap cannot
+		//	take, so a line here means the gate let through an allocation the driver then refused (see
+		//	HeapPressureSkip's raw-budget contract in vkHW.h). `res` (the device-local attempt) is the
+		//	diagnostic VkResult: OUT_OF_DEVICE_MEMORY there says the gate's budget estimate was too
+		//	optimistic, and it is the call VK_EXT_pageable_device_local_memory is meant to rescue.
+		//	`host_res` is expected on desktop drivers (an OPTIMAL-tiling image usually reports only
+		//	DEVICE_LOCAL types in memoryTypeBits, so there is no host type) but is logged too. The image is
+		//	lost: the caller leaves CTexture::pSurface null (vkSH_Texture.cpp's Load tail) and the
+		//	descriptor path resolves null through FallbackViewFor (transparent black, not a 1x1 stand-in).
+		//	Interlocked, not a plain static bool: r5_create_image runs on several textures_load_tasks
+		//	workers at once, and this line must be exactly-once (a bare flag could double-log or interleave
+		//	the probe below). Same idiom as the one-shots in vkPipeline.cpp (s_reported_*).
 		static volatile LONG s_reported_refused_both = 0;
 		if (0 == ::InterlockedExchange(&s_reported_refused_both, 1))
 		{
@@ -452,47 +379,9 @@ void VK_TextureRegistry::DemotedStats(u32& images, u64& bytes) const
 	bytes = s_demoted_image_bytes;
 }
 
-//	One colour-aspect image barrier, single layer by default, mips
-//	[base_mip, base_mip + mips). Returned by value so callers can batch several
-//	into one vkCmdPipelineBarrier2.
-static VkImageMemoryBarrier2 r5_make_image_barrier2(VkImage image, u32 base_mip, u32 mips,
-                                                    VkImageLayout from, VkImageLayout to,
-                                                    VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
-                                                    VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access,
-                                                    u32 layers = 1)
-{
-	VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-	b.srcStageMask = src_stage;
-	b.srcAccessMask = src_access;
-	b.dstStageMask = dst_stage;
-	b.dstAccessMask = dst_access;
-	b.oldLayout = from;
-	b.newLayout = to;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.image = image;
-	b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, base_mip, mips, 0, layers};
-	return b;
-}
-
-static void r5_image_barrier2(VkCommandBuffer cmd, VkImage image, u32 mips,
-                              VkImageLayout from, VkImageLayout to,
-                              VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
-                              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access,
-                              u32 layers = 1)
-{
-	VkImageMemoryBarrier2 b = r5_make_image_barrier2(image, 0, mips, from, to, src_stage, src_access,
-	                                                 dst_stage, dst_access, layers);
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.imageMemoryBarrierCount = 1;
-	di.pImageMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
-}
-
 BOOL VK_TextureRegistry::Init()
 {
-	// The unbound-SRV stand-in: 1x1 transparent black, what D3D11 returns for
-	// a slot nothing was bound to.
+	// The unbound-SRV stand-in: 1x1 transparent black, what D3D11 returns for an unbound slot.
 	const u32 black = 0;
 	const void* mip0 = &black;
 	m_fallback_image = Create2D("$fallback$", 1, 1, VK_FORMAT_R8G8B8A8_UNORM, 1, &mip0);
@@ -504,10 +393,9 @@ BOOL VK_TextureRegistry::Init()
 		m_fallback_alloc = m_records[m_fallback_image].alloc;
 	}
 
-	// The same stand-in as a cube, for slots the sky shaders declare as
-	// TextureCube and leave unbound (s_env0/s_env1 on every frame with no
-	// environment phase). Vulkan matches the view type against the shader's
-	// OpTypeImage Dim, so the flat one is a draw-time error there.
+	// The same stand-in as a cube, for slots the sky shaders declare as TextureCube and leave unbound
+	// (s_env0/s_env1 on every frame with no environment phase). Vulkan matches the view type against the
+	// shader's OpTypeImage Dim, so the flat one is a draw-time error there.
 	{
 		Desc cd;
 		cd.width = cd.height = 1;
@@ -524,9 +412,8 @@ BOOL VK_TextureRegistry::Init()
 		m_fallback_cube_alloc = m_records[m_fallback_cube].alloc;
 	}
 
-	// And as a volume, for Texture3D declarations left unbound (the rain
-	// splash volume when its asset is absent). Same Dim-match rule: a 3D
-	// sampler needs a 3D view or the draw is a validation error.
+	// And as a volume, for Texture3D declarations left unbound (the rain splash volume when its asset is
+	// absent). Same Dim-match rule.
 	{
 		Desc vd;
 		vd.width = vd.height = 1;
@@ -542,11 +429,9 @@ BOOL VK_TextureRegistry::Init()
 		m_fallback_3d_alloc = m_records[m_fallback_3d].alloc;
 	}
 
-	// STORAGE_IMAGE-only stand-ins for an unbound compute UAV slot (see
-	// FallbackViewForStorage). R8G8B8A8_UNORM storage-image support is in
-	// Vulkan's core-mandatory format set, but this layer checks and logs
-	// every format assumption rather than trusting the spec table blind -
-	// same idiom as the rt_ssao R16_SFLOAT probe in vkHW.cpp.
+	// STORAGE_IMAGE-only stand-ins for an unbound compute UAV slot (see FallbackViewForStorage).
+	// R8G8B8A8_UNORM storage-image support is in Vulkan's core-mandatory set, but every format
+	// assumption is checked and logged, as for the rt_ssao R16_SFLOAT probe in vkDeviceInit.cpp.
 	VkFormatProperties storage_fmt{};
 	vkGetPhysicalDeviceFormatProperties(HWVK.physical_device, VK_FORMAT_R8G8B8A8_UNORM, &storage_fmt);
 	if (!(storage_fmt.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT))
@@ -577,11 +462,10 @@ BOOL VK_TextureRegistry::Init()
 	return VK_NULL_HANDLE != m_fallback_sampler;
 }
 
-// Backs FallbackViewForStorage. Clears to zero then transitions straight to
-// GENERAL and leaves it there permanently - nothing ever samples this image,
-// so unlike every other Record there is no shader-read resting layout to
-// come back to. layers means arrayLayers for a 2D/cube image, depth for a
-// 3D one (TYPE_3D images always have exactly one array layer).
+// Backs FallbackViewForStorage. Clears to zero then transitions straight to GENERAL and stays there:
+// nothing samples this image, so unlike every other Record there is no shader-read resting layout.
+// `layers` is arrayLayers for a 2D/cube image and depth for a 3D one (TYPE_3D images have exactly one
+// array layer).
 BOOL VK_TextureRegistry::CreateStorageFallback(LPCSTR debug_name, VkImageType type, u32 layers, BOOL cube,
                                                VkImage& out_image, VmaAllocation& out_alloc,
                                                VkImageView& out_view)
@@ -623,35 +507,36 @@ BOOL VK_TextureRegistry::CreateStorageFallback(LPCSTR debug_name, VkImageType ty
 	}
 	r5_name_image(out_image, out_view, debug_name);
 
-	// One-shot clear + transition on the shared upload pool, submitted with no
-	// host wait (see the file banner). The final barrier's destination scope
-	// is every shader stage, not just compute: with no wait, that scope alone
-	// orders whichever stage first binds this as a storage image after the
-	// clear.
+	// One-shot clear + transition on the shared upload pool, submitted with no host wait (see the file
+	// banner). The final barrier's destination scope is every shader stage, not just compute: with no
+	// wait, that scope alone orders whichever stage first binds this as a storage image after the clear.
 	BOOL ok = TRUE;
 	{
-		VkCommandBuffer cmd = VK_NULL_HANDLE;
-		if (!HWVK.AllocateUploadCmd(cmd))
+		VK_UploadBatchScope span;
+		if (!span.valid())
 		{
 			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload command buffer unavailable for '%s' (storage fallback)", debug_name);
 			ok = FALSE;
 		}
 		else
 		{
-			r5_image_barrier2(cmd, out_image, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-			                  VK_PIPELINE_STAGE_2_NONE, 0,
-			                  VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, array_layers);
+			const VkCommandBuffer cmd = span.cmd();
+			vk_barrier::Record(cmd, vk_barrier::Image(out_image, vk_barrier::ColorRange(0, 1, 0, array_layers),
+			                                          VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			                                          VK_PIPELINE_STAGE_2_NONE, 0,
+			                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT));
 
 			const VkClearColorValue clear{};
 			const VkImageSubresourceRange clear_range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, array_layers};
 			vkCmdClearColorImage(cmd, out_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &clear_range);
 
-			r5_image_barrier2(cmd, out_image, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-			                  VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-			                  HWVK.UploadConsumerStages(),
-			                  VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, array_layers);
+			vk_barrier::Record(cmd, vk_barrier::Image(out_image, vk_barrier::ColorRange(0, 1, 0, array_layers),
+			                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+			                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			                                          HWVK.UploadConsumerStages(),
+			                                          VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT));
 
-			if (!HWVK.SubmitUploadCmdAsync(cmd, nullptr))
+			if (!span.SubmitAsync(nullptr))
 			{
 				RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: storage-fallback clear submit failed for '%s'", debug_name);
 				ok = FALSE;
@@ -669,36 +554,30 @@ BOOL VK_TextureRegistry::CreateStorageFallback(LPCSTR debug_name, VkImageType ty
 	return ok;
 }
 
-// Create2D's callers span two very different populations: a small, fixed
-// set of session-lifetime procedural/UI/fallback surfaces this file can
-// name exactly (this registry's own unbound-SRV stand-in, jitter/tonemap
-// LUTs, the ImGui font atlas), and gifPlayer's one-texture-per-decoded-
-// frame loop, whose count is however many frames THAT GIF happens to have -
-// unbounded and unverifiable from here. Exact-name match (not substring,
-// not "every Create2D caller") is the only signal available at this call
-// site that cannot misclassify the second population as the first - same
-// idiom as r5_texture_content_skip's reduce_lod_texture_list lookup
-// (vkSH_Texture.cpp), just literal instead of substring. Anything not on
-// this list (gif frames included) gets Streamed - i.e. exactly the single
-// uniform 0.5f every Create2D image had before tiers existed.
+// Create2D's callers are two populations: a small fixed set of session-lifetime procedural/UI/fallback
+// surfaces this file can name (the unbound-SRV stand-in, jitter/tonemap LUTs, the ImGui font atlas),
+// and gifPlayer's one-texture-per-decoded-frame loop, whose count is unbounded. An exact-name match
+// (not substring, not "every Create2D caller") is the only signal at this call site that cannot
+// misclassify the second as the first (same idiom as reduce_lod_texture_list in r5_texture_content_skip,
+// vkSH_Texture.cpp, but literal). Anything not listed (gif frames included) gets Streamed, the single
+// uniform 0.5f.
 static VK_TextureRegistry::ETexturePriority r5_create2d_tier(LPCSTR name)
 {
-	// "$fallback$" - Init()'s unbound-SRV 1x1 stand-in, the sampled analog
-	// of CreateStorageFallback's storage-image fallbacks and, unlike those,
-	// the one every ordinary unbound 2D slot in the renderer resolves to.
-	// Same Critical reasoning, same one-call-from-Init() bound.
+	// "$fallback$": Init()'s unbound-SRV 1x1 stand-in, the sampled analog of CreateStorageFallback's
+	// storage-image fallbacks and the one every ordinary unbound 2D slot resolves to. Critical for the
+	// same reason, with the same one-call-from-Init() bound.
 	if (0 == std::strcmp(name, "$fallback$"))
 		return VK_TextureRegistry::ETexturePriority::Critical;
 
 	static const LPCSTR k_utility_names[] =
 	{
 		"$tonemap_fallback",   // dxEnvironmentRender.cpp
-		"$user$r5_white",      // r5_rendertarget.cpp
-		"$user$r5_black",      // r5_rendertarget.cpp
+		"$user$r5_white",      // CRenderTarget
+		"$user$r5_black",      // CRenderTarget
 		"$user$fluid_jitter",  // r5_fluid.cpp
-		"$user$sun_jitter_0",  // r5_rendertarget.cpp
-		"$user$ssfx_jitter_0", // r5_rendertarget.cpp (SSFX)
-		"$user$imgui_font",    // r5_stubs.cpp
+		"$user$sun_jitter_0",  // CRenderTarget
+		"$user$jitter_0",      // CRenderTarget (SSAO and SSFX AO/IL/SSS, R4's jitter0)
+		"$user$imgui_font",    // ImGui font atlas
 	};
 	for (LPCSTR candidate : k_utility_names)
 		if (0 == std::strcmp(name, candidate))
@@ -781,12 +660,10 @@ BOOL VK_TextureRegistry::Upload(Record& rec, const void* const* mips_data)
 		h = h > 1 ? h >> 1 : 1;
 	}
 
-	//	Staging comes from HWVK's persistent ring, reserved before the upload
-	//	span opens (the reservation may wait for the GPU). PREFER_HOST memory:
-	//	with resizable BAR the whole device heap is host-visible, so plain AUTO
-	//	can land staging in VRAM and die when it is full (seen live: staging
-	//	failures with 39 GB of system RAM free). A transfer source wants system
-	//	memory anyway.
+	//	Staging comes from HWVK's persistent ring, reserved before the upload span opens (the reservation
+	//	may wait for the GPU). PREFER_HOST memory: with resizable BAR the whole device heap is
+	//	host-visible, so plain AUTO can land staging in VRAM and fail when it is full while system RAM is
+	//	free. A transfer source wants system memory anyway.
 	VK_HW::StagingSlice slice;
 	if (!HWVK.StagingAcquire(total, slice))
 	{
@@ -802,19 +679,17 @@ BOOL VK_TextureRegistry::Upload(Record& rec, const void* const* mips_data)
 		w = w > 1 ? w >> 1 : 1;
 		h = h > 1 ? h >> 1 : 1;
 	}
-	// VMA's AUTO staging memory may be non-coherent on some devices; flushing a
-	// coherent heap is a no-op, so flush unconditionally.
+	// VMA's AUTO staging memory may be non-coherent on some devices; flushing a coherent heap is a
+	// no-op, so flush unconditionally.
 	HWVK.StagingFlush(slice);
 
 	BOOL ok = TRUE;
 	{
-		//	Allocate, record and submit are ONE upload-batch span - see the
-		//	file header comment above and the batched API comment (vkHW.h):
-		//	recording into the shared batch command buffer is serialized by the
-		//	batch guard AllocateUploadCmd takes and SubmitUploadCmdAsync
-		//	releases, with no queue_guard held.
-		VkCommandBuffer cmd = VK_NULL_HANDLE;
-		if (!HWVK.AllocateUploadCmd(cmd))
+		//	Allocate, record and submit are one upload-batch span (see the file header and the batched API
+		//	comment in vkHW.h): recording into the shared batch command buffer is serialized by the batch
+		//	guard the scope holds until SubmitAsync, with no queue_guard held.
+		VK_UploadBatchScope span;
+		if (!span.valid())
 		{
 			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload command buffer unavailable");
 			HWVK.StagingAbandon(slice);
@@ -822,10 +697,11 @@ BOOL VK_TextureRegistry::Upload(Record& rec, const void* const* mips_data)
 		}
 		else
 		{
-			r5_image_barrier2(cmd, rec.image, rec.mips,
-			                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-			                  VK_PIPELINE_STAGE_2_NONE, 0,
-			                  VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+			const VkCommandBuffer cmd = span.cmd();
+			vk_barrier::Record(cmd, vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, rec.mips),
+			                                          VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			                                          VK_PIPELINE_STAGE_2_NONE, 0,
+			                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT));
 
 			w = rec.width;
 			h = rec.height;
@@ -840,18 +716,17 @@ BOOL VK_TextureRegistry::Upload(Record& rec, const void* const* mips_data)
 				h = h > 1 ? h >> 1 : 1;
 			}
 
-			//	Shader-readable rest layout, with the copy made visible to
-			//	every stage that can consume the image. Nothing waits on this
-			//	submit, so this barrier's destination scope is the whole
+			//	Shader-readable rest layout, with the copy made visible to every stage that can consume the
+			//	image. Nothing waits on this submit, so this barrier's destination scope is the whole
 			//	ordering guarantee for later graphics-queue work.
-			r5_image_barrier2(cmd, rec.image, rec.mips,
-			                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			                  VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-			                  HWVK.UploadConsumerStages(),
-			                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+			vk_barrier::Record(cmd, vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, rec.mips),
+			                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			                                          HWVK.UploadConsumerStages(),
+			                                          VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT));
 
 			//	Owns cmd and slice from here on, success or failure.
-			if (!HWVK.SubmitUploadCmdAsync(cmd, &slice))
+			if (!span.SubmitAsync(&slice))
 			{
 				RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload submit failed");
 				ok = FALSE;
@@ -882,9 +757,8 @@ VkImage VK_TextureRegistry::Create(LPCSTR debug_name, const Desc& desc, const vo
 	rec.layers = desc.layers;
 	rec.depth = desc.depth;
 
-	//	A cube DDS with arraySize > 1 carries 6 * arraySize layers and needs a
-	//	CUBE_ARRAY view; a CUBE view over more than 6 layers is invalid. The
-	//	array view type is only legal with the imageCubeArray device feature.
+	//	A cube DDS with arraySize > 1 carries 6 * arraySize layers and needs a CUBE_ARRAY view; a CUBE
+	//	view over more than 6 layers is invalid. The array view type needs the imageCubeArray feature.
 	if (desc.cube && (desc.layers < 6 || 0 != desc.layers % 6))
 	{
 		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
@@ -908,12 +782,9 @@ VkImage VK_TextureRegistry::Create(LPCSTR debug_name, const Desc& desc, const vo
 	ici.arrayLayers = desc.layers;
 	ici.samples = VK_SAMPLE_COUNT_1_BIT;
 	ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-	// TRANSFER_SRC_BIT: DemoteMips (below) reads a live texture's
-	// surviving mips via vkCmdCopyImage, which requires the SOURCE image to
-	// have been created with this bit - retrofitting it after creation is
-	// not possible. Every image this function produces may later become a
-	// demotion source, so the bit is unconditional here rather than plumbed
-	// through Desc as an opt-in.
+	// TRANSFER_SRC_BIT: DemoteMips reads a live texture's surviving mips via vkCmdCopyImage, which needs
+	// the source image created with this bit (it cannot be added later). Every image may become a
+	// demotion source, so the bit is unconditional rather than a Desc opt-in.
 	ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 	ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	if (desc.cube)
@@ -945,14 +816,15 @@ VkImage VK_TextureRegistry::Create(LPCSTR debug_name, const Desc& desc, const vo
 	}
 	r5_name_image(rec.image, rec.view, debug_name);
 
-	//	A payload-less image is still a bindable texture: video surfaces exist
-	//	for a frame or more before the first decoded frame arrives, and the
-	//	descriptor naming one has to name a legal layout. UploadPayload leaves
-	//	the image shader-readable; without a payload nothing would, and the
-	//	image would sit at UNDEFINED until its first upload - a draw-time error
-	//	on every frame in between.
-	if (!payload)
-		TransitionToShaderRead(rec);
+	//	A payload-less image is still a bindable texture (video surfaces exist for frames before the
+	//	first decode), so the descriptor naming it needs a legal layout. UploadPayload leaves the image
+	//	shader-readable; without a payload nothing would, and it would sit at UNDEFINED, a draw-time
+	//	error on every frame until its first upload.
+	if (!payload && !TransitionToShaderRead(rec))
+	{
+		FreeRecord(rec);
+		return VK_NULL_HANDLE;
+	}
 
 	if (payload && !UploadPayload(rec, payload, payload_size))
 	{
@@ -965,38 +837,35 @@ VkImage VK_TextureRegistry::Create(LPCSTR debug_name, const Desc& desc, const vo
 	return rec.image;
 }
 
-// Puts a freshly created image into the shader-read resting layout with no
-// contents. Same one-shot pool and upload span the uploads use; submitted
-// without a host wait (see the file banner).
-void VK_TextureRegistry::TransitionToShaderRead(Record& rec)
+// Puts a freshly created image into the shader-read resting layout with no contents. Same one-shot pool
+// and upload span the uploads use; submitted without a host wait (see the file banner).
+//
+// FALSE when the transition did not reach the batch: the image would stay at UNDEFINED, which no
+// descriptor may name, so Create fails instead of registering it.
+BOOL VK_TextureRegistry::TransitionToShaderRead(Record& rec)
 {
-	VkCommandBuffer cmd = VK_NULL_HANDLE;
-	if (!HWVK.AllocateUploadCmd(cmd))
+	VK_UploadBatchScope span;
+	if (!span.valid())
 	{
-		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload command buffer unavailable - shader-read transition skipped");
-		return;
+		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload command buffer unavailable - shader-read transition failed");
+		return FALSE;
 	}
+	const VkCommandBuffer cmd = span.cmd();
 
-	VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-	b.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
-	b.srcAccessMask = 0;
 	//	Rest layout, visible to the stages that sample it.
-	b.dstStageMask = HWVK.UploadConsumerStages();
-	b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT;
-	b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.image = rec.image;
-	b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, rec.mips, 0, rec.layers};
+	vk_barrier::Record(cmd, vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, rec.mips, 0, rec.layers),
+	                                          VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+	                                          VK_PIPELINE_STAGE_2_NONE, 0, HWVK.UploadConsumerStages(),
+	                                          VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT));
 
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.imageMemoryBarrierCount = 1;
-	di.pImageMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
-
-	if (!HWVK.SubmitUploadCmdAsync(cmd, nullptr))
+	if (!span.SubmitAsync(nullptr))
+	{
 		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: shader-read transition submit failed");
+		return FALSE;
+	}
+	//	rec is Create's local, registered after this returns: the record carries the layout the image rests in.
+	rec.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	return TRUE;
 }
 
 // One staging buffer holding the payload verbatim; one copy region per
@@ -1022,8 +891,8 @@ BOOL VK_TextureRegistry::UploadPayload(Record& rec, const void* payload, size_t 
 		return FALSE;
 	}
 
-	//	Staging comes from HWVK's persistent ring (see Upload's note), reserved
-	//	BEFORE the upload span opens because the reservation may wait for the GPU.
+	//	Staging comes from HWVK's persistent ring (see Upload), reserved before the upload span opens
+	//	because the reservation may wait for the GPU.
 	VK_HW::StagingSlice slice;
 	if (!HWVK.StagingAcquire(total, slice))
 	{
@@ -1054,47 +923,35 @@ BOOL VK_TextureRegistry::UploadPayload(Record& rec, const void* payload, size_t 
 		}
 	}
 
-	//	Allocate, record and submit are ONE upload-batch span - see the note at
-	//	the top of the file. Nothing waits, so nothing ends it early.
-	VkCommandBuffer cmd = VK_NULL_HANDLE;
-	if (!HWVK.AllocateUploadCmd(cmd))
+	//	Allocate, record and submit are one upload-batch span (see the file header). Nothing waits.
+	VK_UploadBatchScope span;
+	if (!span.valid())
 	{
 		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload command buffer unavailable");
 		HWVK.StagingAbandon(slice);
 		return FALSE;
 	}
+	const VkCommandBuffer cmd = span.cmd();
 
-	VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-	b.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
-	b.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-	b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-	b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.image = rec.image;
-	b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, rec.mips, 0, rec.layers};
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.imageMemoryBarrierCount = 1;
-	di.pImageMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
+	const VkImageSubresourceRange whole = vk_barrier::ColorRange(0, rec.mips, 0, rec.layers);
+	vk_barrier::Record(cmd, vk_barrier::Image(rec.image, whole,
+	                                          VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+	                                          VK_PIPELINE_STAGE_2_NONE, 0,
+	                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT));
 
 	vkCmdCopyBufferToImage(cmd, slice.buffer, rec.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 	                       u32(regions.size()), regions.data());
 
-	//	Rest layout, made visible to every stage that can consume the image.
-	//	Nothing waits on this submit, so this destination scope is the whole
-	//	ordering guarantee for later graphics-queue work.
-	b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-	b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-	b.dstStageMask = HWVK.UploadConsumerStages();
-	b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT;
-	b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-	b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	vkCmdPipelineBarrier2(cmd, &di);
+	//	Rest layout, made visible to every stage that can consume the image. Nothing waits on this
+	//	submit, so this destination scope is the whole ordering guarantee for later graphics-queue work.
+	vk_barrier::Record(cmd, vk_barrier::Image(rec.image, whole,
+	                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+	                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+	                                          HWVK.UploadConsumerStages(),
+	                                          VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT));
 
 	//	Owns cmd and slice from here on, success or failure.
-	if (!HWVK.SubmitUploadCmdAsync(cmd, &slice))
+	if (!span.SubmitAsync(&slice))
 	{
 		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated, "VK textures: upload submit failed");
 		return FALSE;
@@ -1140,11 +997,10 @@ enum
 
 #define R5_FOURCC(a,b,c,d) (u32(a) | (u32(b) << 8) | (u32(c) << 16) | (u32(d) << 24))
 
-// The DXGI codes the r3 texture set and its mods actually ship, plus the
-// typeless and X8/A8/16-bit-packed families. Values are DXGI_FORMAT's; no D3D
-// header needed for a number. Typeless codes map to their UNORM sibling; the
-// 32-bit and BC6H typeless families have none and stay unsupported. 85, 86 and
-// 115 store as R8G8B8A8_UNORM and are expanded on the CPU (see CreateFromDDS).
+// The DXGI codes the r3 texture set and its mods ship, plus the typeless and X8/A8/16-bit-packed
+// families. Values are DXGI_FORMAT's (no D3D header needed). Typeless codes map to their UNORM
+// sibling; the 32-bit and BC6H typeless families have none and stay unsupported. 85, 86 and 115 store
+// as R8G8B8A8_UNORM and are expanded on the CPU (see CreateFromDDS).
 static VkFormat r5_dxgi_to_vk(u32 dxgi)
 {
 	switch (dxgi)
@@ -1229,10 +1085,9 @@ static VkComponentMapping r5_dxgi_swizzle(u32 dxgi)
 	return m;
 }
 
-// Component remap for the alpha-carrying formats Vulkan has no direct match
-// for. Identity for everything else.
-// P7 compatibility signatures are deliberately exact: broadening either one
-// would make an arbitrary malformed 16-bit DDS look loadable.
+// Component remap for the alpha-carrying formats Vulkan has no direct match for; identity for
+// everything else. The compatibility signatures are exact: broadening either would make an arbitrary
+// malformed 16-bit DDS look loadable.
 static bool r5_ddspf_is_r5g6b5(const DDS_PIXELFORMAT& pf)
 {
 	return (pf.flags & DDPF_RGB) && 16 == pf.rgbBitCount &&
@@ -1245,11 +1100,10 @@ static bool r5_ddspf_is_repeated_la8(const DDS_PIXELFORMAT& pf)
 		0x00FF == pf.rMask && 0x00FF == pf.gMask && 0x00FF == pf.bMask && 0xFF00 == pf.aMask;
 }
 
-// R4 loads A1R5G5B5, X1R5G5B5, A4R4G4B4 and X4R4G4B4 the same as it loads
-// R5G6B5; r5_ddspf_to_vk has no Vulkan format for any of the four, so they
-// are expanded on the CPU to R8G8B8A8_UNORM (see r5_expand_legacy16). Kept as
-// its own classifier, matching r5_ddspf_is_r5g6b5 above; the masks are exact
-// so an arbitrary malformed 16-bit DDS is still rejected.
+// R4 loads A1R5G5B5, X1R5G5B5, A4R4G4B4 and X4R4G4B4 as it loads R5G6B5; r5_ddspf_to_vk has no Vulkan
+// format for any of the four, so they are expanded on the CPU to R8G8B8A8_UNORM (see
+// r5_expand_legacy16). Its own classifier like r5_ddspf_is_r5g6b5, with exact masks so an arbitrary
+// malformed 16-bit DDS is still rejected.
 enum class R5Legacy16 : u8 { A1R5G5B5, X1R5G5B5, A4R4G4B4, X4R4G4B4 };
 
 static bool r5_ddspf_legacy16_kind(const DDS_PIXELFORMAT& pf, R5Legacy16& kind)
@@ -1284,21 +1138,26 @@ static bool r5_checked_mul_size(size_t a, size_t b, size_t& out)
 	return true;
 }
 
-// The engine builds with C++ exceptions off and its xr_vector allocator hands
-// back nullptr on exhaustion instead of throwing std::bad_alloc, so a
-// try/catch around resize() can never fire - a failed allocation would be
-// written through. Probe the allocation first (a reserve-only block: the
-// engine's own allocation call minus the zero fill, so no page is touched) and
-// only then let the vector allocate. FALSE = the caller reports and fails.
+// The engine builds with C++ exceptions off and its xr_vector allocator returns nullptr on exhaustion
+// instead of throwing, so a try/catch around resize() can never fire and a failed allocation would be
+// written through. reserve() allocates and, on an empty vector, copies nothing, so a null data()
+// afterwards is the failure signal with nothing written. FALSE = the caller reports and fails; v is
+// left empty.
+static bool r5_try_reserve(xr_vector<u8>& v, size_t n)
+{
+	v.reserve(n);
+	if (n && !v.data())
+	{
+		xr_vector<u8>().swap(v);
+		return false;
+	}
+	return true;
+}
+
 static bool r5_try_resize(xr_vector<u8>& v, size_t n)
 {
-	if (n)
-	{
-		void* probe = _aligned_malloc(n, 16);
-		if (!probe)
-			return false;
-		_aligned_free(probe);
-	}
+	if (!r5_try_reserve(v, n))
+		return false;
 	v.resize(n);
 	return true;
 }
@@ -1309,9 +1168,8 @@ static bool r5_tight_rgba_bytes(u32 width, u32 height, size_t& stride, size_t& b
 		r5_checked_mul_size(stride, height, bytes);
 }
 
-// DirectXTex's B5G6R5 -> RGBA8 expansion is a packed little-endian RGBA
-// value. Store its bytes explicitly below so the payload is identical on all
-// host endiannesses instead of depending on a uint32_t store.
+// DirectXTex's B5G6R5 -> RGBA8 expansion is a packed little-endian RGBA value. Store its bytes
+// explicitly below so the payload is identical on all host endiannesses.
 static constexpr u32 r5_expand_r5g6b5(u16 value)
 {
 	return ((u32(value & 0xF800) >> 8) | (u32(value & 0xE000) >> 13)) |
@@ -1338,8 +1196,7 @@ static constexpr u32 r5_expand_legacy16(R5Legacy16 kind, u16 v)
 		r5_pack_rgba8(r5_widen4((v >> 8) & 0xF), r5_widen4((v >> 4) & 0xF), r5_widen4(v & 0xF),
 			R5Legacy16::X4R4G4B4 == kind ? 0xFFu : r5_widen4((v >> 12) & 0xF));
 }
-// Known pixel patterns for all four masks. These are compile-time checks: the
-// reflection selftest harness (r5_stubs.cpp) is not part of this file.
+// Known pixel patterns for all four masks, checked at compile time.
 static_assert(0xFF0000FF == r5_expand_legacy16(R5Legacy16::A1R5G5B5, 0xFC00), "A1R5G5B5 opaque red");
 static_assert(0x0000FF00 == r5_expand_legacy16(R5Legacy16::A1R5G5B5, 0x03E0), "A1R5G5B5 transparent green");
 static_assert(0xFFFF0000 == r5_expand_legacy16(R5Legacy16::X1R5G5B5, 0x001F), "X1R5G5B5 blue, alpha forced");
@@ -1474,9 +1331,8 @@ static BOOL r5_decode_png(LPCSTR debug_name, const void* png, size_t png_size, R
 	desc.width = width;
 	desc.height = height;
 	desc.mips = 1; // R4 copies D3DX's PNG IMG.MipLevels; PNG supplies one level.
-	// R4 parity (PA-12): D3DX11CreateTextureFromMemory is called without
-	// D3DX11_FILTER_SRGB_IN, so R4 loads PNGs as R8G8B8A8_UNORM. Keep UNORM
-	// (no inferred sRGB/gamma transform); only flip on a proven A/B mismatch.
+	// R4 parity: D3DX11CreateTextureFromMemory is called without D3DX11_FILTER_SRGB_IN, so R4 loads PNGs
+	// as R8G8B8A8_UNORM. Keep UNORM: no inferred sRGB/gamma transform.
 	desc.format = VK_FORMAT_R8G8B8A8_UNORM;
 	out.desc = desc;
 	out.owned_bytes.swap(pixels);
@@ -1492,11 +1348,10 @@ static VkComponentMapping r5_ddspf_swizzle(const DDS_PIXELFORMAT& pf)
 	VkComponentMapping m{VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
 	                     VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY};
 
-	//	A8: alpha only. Vulkan core has no A8 (VK_FORMAT_A8_UNORM_KHR needs
-	//	maintenance5), so the bytes go in as R8 and the view presents them as
-	//	(0,0,0,R). R4's D3DX11 loader maps a legacy 8-bit DDPF_ALPHA file to
-	//	DXGI_FORMAT_A8_UNORM, which samples exactly that; it is also what the
-	//	DX10-header A8 path (r5_dxgi_swizzle) already produces.
+	//	A8: alpha only. Vulkan core has no A8 (VK_FORMAT_A8_UNORM_KHR needs maintenance5), so the bytes go
+	//	in as R8 and the view presents them as (0,0,0,R). R4's D3DX11 loader maps a legacy 8-bit
+	//	DDPF_ALPHA file to DXGI_FORMAT_A8_UNORM, which samples exactly that, as does the DX10-header A8
+	//	path (r5_dxgi_swizzle).
 	if ((pf.flags & DDPF_ALPHA) && !(pf.flags & DDPF_RGB) && 8 == pf.rgbBitCount)
 	{
 		m.r = m.g = m.b = VK_COMPONENT_SWIZZLE_ZERO;
@@ -1512,9 +1367,8 @@ static VkComponentMapping r5_ddspf_swizzle(const DDS_PIXELFORMAT& pf)
 		return m;
 	}
 
-	//	Some legacy sun masks spell A8L8 as repeated RGB masks rather than
-	//	DDPF_LUMINANCE. Their bytes remain exactly (L,A) in R8G8; only this
-	//	narrow signature receives the D3D luminance-alpha view swizzle.
+	//	Some legacy sun masks spell A8L8 as repeated RGB masks rather than DDPF_LUMINANCE. Their bytes
+	//	are still (L,A) in R8G8; only this narrow signature gets the D3D luminance-alpha view swizzle.
 	if (r5_ddspf_is_repeated_la8(pf))
 	{
 		m.r = m.g = m.b = VK_COMPONENT_SWIZZLE_R;
@@ -1531,8 +1385,8 @@ static VkComponentMapping r5_ddspf_swizzle(const DDS_PIXELFORMAT& pf)
 		return m;
 	}
 
-	//	D3D samples the unused X channel of X8R8G8B8/X8B8G8R8 as 1. The
-	//	payload byte must not leak through the BGRA/RGBA Vulkan storage view.
+	//	D3D samples the unused X channel of X8R8G8B8/X8B8G8R8 as 1; the payload byte must not leak
+	//	through the BGRA/RGBA Vulkan storage view.
 	if ((pf.flags & DDPF_RGB) && !(pf.flags & DDPF_ALPHAPIXELS) && 32 == pf.rgbBitCount)
 	{
 		m.a = VK_COMPONENT_SWIZZLE_ONE;
@@ -1573,69 +1427,61 @@ static VkFormat r5_ddspf_to_vk(const DDS_PIXELFORMAT& pf)
 	{
 		if (32 == pf.rgbBitCount)
 		{
-			// A8R8G8B8 / X8R8G8B8 both store BGRA bytes; the view swizzle
-			// above forces X8's unused channel to D3D's sampled value of 1.
+			// A8R8G8B8 / X8R8G8B8 both store BGRA bytes; the view swizzle above forces X8's unused
+			// channel to D3D's sampled value of 1.
 			if (0x00FF0000 == pf.rMask && 0x0000FF00 == pf.gMask && 0x000000FF == pf.bMask)
 				return VK_FORMAT_B8G8R8A8_UNORM;
 			if (0x000000FF == pf.rMask && 0x0000FF00 == pf.gMask && 0x00FF0000 == pf.bMask)
 				return VK_FORMAT_R8G8B8A8_UNORM;
 		}
 	}
-	//	Alpha-only and luminance-alpha go in as R8 / R8G8; the view swizzle
-	//	(r5_ddspf_swizzle) is what makes them read the way D3D presented them.
+	//	Alpha-only and luminance-alpha go in as R8 / R8G8; the view swizzle (r5_ddspf_swizzle) makes
+	//	them read the way D3D presented them.
 	if ((pf.flags & DDPF_ALPHA) && !(pf.flags & DDPF_RGB) && 8 == pf.rgbBitCount)
 		return VK_FORMAT_R8_UNORM;
 	if ((pf.flags & DDPF_LUMINANCE) && (pf.flags & DDPF_ALPHAPIXELS) && 16 == pf.rgbBitCount)
 		return VK_FORMAT_R8G8_UNORM;
-	// Malformed legacy sun masks encode the same two bytes as A8L8 but
-	// declare three identical RGB masks. Keep the narrow layout byte-for-byte.
+	// Malformed legacy sun masks encode the same two bytes as A8L8 but declare three identical RGB
+	// masks; keep the narrow layout byte-for-byte.
 	if (r5_ddspf_is_repeated_la8(pf))
 		return VK_FORMAT_R8G8_UNORM;
 	if ((pf.flags & DDPF_LUMINANCE) && 8 == pf.rgbBitCount)
 		return VK_FORMAT_R8_UNORM;
-	//	16-bit RGB(A) still unmapped; the loader logs the masks so an unknown
-	//	one names itself instead of turning into an invisible texture.
+	//	16-bit RGB(A) not handled above: the loader logs the masks so an unknown one names itself instead
+	//	of becoming an invisible texture.
 	return VK_FORMAT_UNDEFINED;
 }
 
 // ---------------------------------------------------------------------------
 // Bounded pre-create admission for R5's soft device-local streaming target
-// (VK_HW::DeviceLocalStreamingBudget) - CreateFromDDS's own declaration
-// (vkTexture.h) carries the full contract; this is its supporting state,
-// file-local like every other allocation-tracking static above.
+// (VK_HW::DeviceLocalStreamingBudget). The contract is on CreateFromDDS in vkTexture.h; this is its
+// supporting state, file-local like the other allocation-tracking statics above.
 // ---------------------------------------------------------------------------
 static xrCriticalSection s_target_admission_guard;
-// Bytes reserved by in-flight normal loads that passed admission but have
-// not yet finished (or failed) their Create() attempt - folded into every
-// later snapshot's remaining-headroom computation so two workers admitted
-// back-to-back can never spend the same headroom twice. Touched only under
-// s_target_admission_guard; released via VK_TargetReservation's destructor
-// on every CreateFromDDS return path (success, failure, or an exception
-// unwinding through it).
+// Bytes reserved by in-flight normal loads that passed admission but have not finished (or failed)
+// their Create() attempt. Folded into every later snapshot's remaining-headroom computation so two
+// workers admitted back-to-back never spend the same headroom twice. Touched only under
+// s_target_admission_guard; released by VK_TargetReservation's destructor on every CreateFromDDS
+// return path.
 static u64 s_target_reserved_bytes = 0;
 static u64 s_target_peak_reserved_bytes = 0; // session high-water mark, same guard
 
-// Load-time admission telemetry - bounded, DedicatedOnly, no dxdebug gate
-// of its own (DedicatedOnly records print only under -dxdebug, and a shipping
-// run must not write a 5 s heartbeat to the main log). One
-// aggregate line at most every 5s; every admission decision already holds
-// the guard, avoiding a second counter synchronization path.
+// Load-time admission telemetry: bounded, DedicatedOnly (printed only under -dxdebug/-vkdebug, so a
+// shipping run writes no heartbeat to the main log). One aggregate line at most every 5s; every
+// admission decision already holds the guard, so no second counter synchronization path is needed.
 static u32 s_admit_device_total = 0;
 static u32 s_admit_forced_total = 0; // admitted although the shrunk candidate still exceeded target headroom
 static u32 s_admit_skip_hist[3] = {}; // extra mips admission itself added beyond the caller's own skip_mips request: [0]=+0 [1]=+1 [2]=+2
 static u32 s_admit_overrun_total = 0; // snapshots where usage+reservations already met/exceeded the target before this candidate
 static u32 s_admit_last_report_ms = 0;
-// Admission may shed at most this many mips beyond the caller's request; a
-// candidate that still does not fit is admitted anyway and the residency
-// controller's over-target demotion brings usage back, so a load is never
-// refused for target pressure - only VMA's raw-budget guard refuses.
+// Admission may shed at most this many mips beyond the caller's request; a candidate that still does
+// not fit is admitted anyway and the residency controller's over-target demotion brings usage back, so
+// a load is never refused for target pressure; only VMA's raw-budget guard refuses.
 static const u32 k_admit_max_extra_skip = 2;
 
-// RAII: a granted reservation is released exactly once, under
-// s_target_admission_guard, on every CreateFromDDS return path - whichever
-// of Create()'s device-local attempt, its own internal host demotion, or
-// outright failure follows, this image's charge against the shared target
-// never outlives that one attempt.
+// RAII: a granted reservation is released exactly once, under s_target_admission_guard, on every
+// CreateFromDDS return path, so an image's charge against the shared target never outlives its one
+// Create() attempt (device-local, internal host demotion or failure).
 class VK_TargetReservation
 {
 public:
@@ -1643,10 +1489,9 @@ public:
 	explicit VK_TargetReservation(u64 bytes) : m_bytes(bytes) {}
 	VK_TargetReservation(const VK_TargetReservation&) = delete;
 	VK_TargetReservation& operator=(const VK_TargetReservation&) = delete;
-	// User-declared destructor suppresses the implicit move members - one
-	// of each, explicit, so the admission block below can default-construct
-	// an empty holder and reassign it once the candidate is chosen without
-	// ever double-releasing the bytes a copy would.
+	// The user-declared destructor suppresses the implicit move members, so both are explicit: the
+	// admission block default-constructs an empty holder and reassigns it once the candidate is chosen
+	// without ever double-releasing the bytes a copy would.
 	VK_TargetReservation(VK_TargetReservation&& other) noexcept : m_bytes(other.m_bytes) { other.m_bytes = 0; }
 	VK_TargetReservation& operator=(VK_TargetReservation&& other) noexcept
 	{
@@ -1671,9 +1516,8 @@ private:
 	u64 m_bytes = 0;
 };
 
-// Flushes the counters above to one throttled line. Admission decisions
-// update their counters while holding s_target_admission_guard; this helper
-// only snapshots and resets them after that short decision section.
+// Flushes the counters above to one throttled line. Admission decisions update their counters while
+// holding s_target_admission_guard; this only snapshots and resets them after that short section.
 static void r5_flush_admission_telemetry()
 {
 	xrCriticalSectionGuard admission_guard(s_target_admission_guard);
@@ -1713,12 +1557,11 @@ static BOOL r5_decode_dds(LPCSTR debug_name, const void* dds, size_t dds_size, u
 	desc.width = h->width;
 	desc.height = h->height;
 	desc.mips = h->mipMapCount ? h->mipMapCount : 1;
-	// Captured before either skip mechanism below mutates desc.mips - the
-	// DDS-declared top level out_effective_skip (vkTexture.h contract)
-	// measures every skip FROM.
+	// Captured before either skip mechanism below mutates desc.mips: the DDS-declared top level that
+	// out_effective_skip (vkTexture.h) measures every skip from.
 	const u32 top_level_mips = desc.mips;
-	// A u32 dimension cannot express more than 32 halving levels. This also
-	// bounds all subsequent source/target mip walks before they touch bytes.
+	// A u32 dimension cannot express more than 32 halving levels; this also bounds every later
+	// source/target mip walk before it touches bytes.
 	if (!desc.width || !desc.height || desc.mips > 32)
 	{
 		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
@@ -1743,10 +1586,9 @@ static BOOL r5_decode_dds(LPCSTR debug_name, const void* dds, size_t dds_size, u
 		payload_size -= sizeof(DDS_HEADER_DXT10);
 		desc.format = r5_dxgi_to_vk(h10->dxgiFormat);
 		desc.swizzle = r5_dxgi_swizzle(h10->dxgiFormat);
-		//	The 16-bit packed layouts are expanded on the CPU unconditionally:
-		//	no optional VkFormat is relied on. Their bit order is the same as the
-		//	legacy pf masks (B5G5R5A1 is A1R5G5B5, B4G4R4A4 is A4R4G4B4), so the
-		//	existing expanders read them directly.
+		//	The 16-bit packed layouts are expanded on the CPU unconditionally: no optional VkFormat is
+		//	relied on. Their bit order matches the legacy pf masks (B5G5R5A1 is A1R5G5B5, B4G4R4A4 is
+		//	A4R4G4B4), so the existing expanders read them directly.
 		switch (h10->dxgiFormat)
 		{
 		case 85: expansion = EExpand::R5G6B5; break;
@@ -1777,9 +1619,8 @@ static BOOL r5_decode_dds(LPCSTR debug_name, const void* dds, size_t dds_size, u
 		const bool r5g6b5 = r5_ddspf_is_r5g6b5(h->ddspf);
 		desc.format = r5_ddspf_to_vk(h->ddspf);
 		desc.swizzle = r5_ddspf_swizzle(h->ddspf);
-		// R8G8B8 has no sampled desktop Vulkan format, so retain the existing
-		// lossless byte expansion. R5G6B5 stays native if the device accepts
-		// sampled+transfer images; only an unsupported native format expands.
+		// R8G8B8 has no sampled desktop Vulkan format, so it is losslessly byte-expanded. R5G6B5 stays
+		// native if the device accepts sampled+transfer images; only an unsupported native format expands.
 		if (r5g6b5)
 		{
 			if (r5_r5g6b5_native_supported())
@@ -1990,8 +1831,8 @@ BOOL VK_TextureRegistry::PrepareFromDDS(LPCSTR debug_name, const void* dds, size
 	out.skipped_mips = decoded.skipped_mips;
 	if (!decoded.owned_bytes.empty())
 		out.bytes.swap(decoded.owned_bytes);
-	else if (r5_try_resize(out.bytes, decoded.payload_size))
-		std::memcpy(out.bytes.data(), decoded.payload, decoded.payload_size);
+	else if (r5_try_reserve(out.bytes, decoded.payload_size))
+		out.bytes.assign(decoded.payload, decoded.payload + decoded.payload_size);
 	else
 	{
 		RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
@@ -2004,7 +1845,7 @@ BOOL VK_TextureRegistry::PrepareFromDDS(LPCSTR debug_name, const void* dds, size
 
 static VkImage r5_create_prepared(VK_TextureRegistry& registry, LPCSTR debug_name,
 	const VK_TextureRegistry::Desc& source_desc, const u8* source_bytes, size_t source_size,
-	u32 skipped_mips, u32& out_mem_usage, u32 extra_skip, bool bypass_target_admission,
+	u32 skipped_mips, u32& out_mem_usage, u32 extra_skip, VK_TextureRegistry::EAdmission admission,
 	u32* out_effective_skip)
 {
 	out_mem_usage = 0;
@@ -2038,8 +1879,11 @@ static VkImage r5_create_prepared(VK_TextureRegistry& registry, LPCSTR debug_nam
 	while (pressure_skip < requested_skip && drop_level(&pressure_skip))
 		{}
 
+	//	NoShed still charges its bytes (the image is real VRAM) but may not give
+	//	up mips: a HUD reticle's shader reads a fixed mip-0 window.
+	const u32 max_admission_skip = VK_TextureRegistry::EAdmission::Normal == admission ? k_admit_max_extra_skip : 0;
 	VK_TargetReservation reservation;
-	if (!bypass_target_admission)
+	if (VK_TextureRegistry::EAdmission::Bypass != admission)
 	{
 		xrCriticalSectionGuard admission_guard(s_target_admission_guard);
 		u64 budget_target = 0, budget_usage = 0;
@@ -2052,7 +1896,7 @@ static VkImage r5_create_prepared(VK_TextureRegistry& registry, LPCSTR debug_nam
 			const u64 headroom = committed < budget_target ? budget_target - committed : 0;
 			u64 candidate_bytes = r5_estimated_image_bytes(desc.format, desc.width, desc.height,
 				desc.depth, desc.layers, 1, desc.mips);
-			while (candidate_bytes > headroom && shrinkable && desc.mips > 1 && admission_extra < k_admit_max_extra_skip)
+			while (candidate_bytes > headroom && shrinkable && desc.mips > 1 && admission_extra < max_admission_skip)
 			{
 				if (!drop_level(&admission_extra))
 					break;
@@ -2082,7 +1926,7 @@ static VkImage r5_create_prepared(VK_TextureRegistry& registry, LPCSTR debug_nam
 	const VkImage image = registry.Create(debug_name, desc, upload, upload_size);
 	if (image)
 		out_mem_usage = u32(image_bytes);
-	if (!bypass_target_admission)
+	if (VK_TextureRegistry::EAdmission::Bypass != admission)
 		r5_flush_admission_telemetry();
 	if (out_effective_skip)
 		*out_effective_skip = skipped_mips + pressure_skip + admission_extra;
@@ -2090,14 +1934,14 @@ static VkImage r5_create_prepared(VK_TextureRegistry& registry, LPCSTR debug_nam
 }
 
 VkImage VK_TextureRegistry::CreatePrepared(LPCSTR debug_name, const VK_TexturePayload& payload,
-	u32& out_mem_usage, u32 extra_skip, bool bypass_target_admission, u32* out_effective_skip)
+	u32& out_mem_usage, u32 extra_skip, EAdmission admission, u32* out_effective_skip)
 {
 	return r5_create_prepared(*this, debug_name, payload.desc, payload.bytes.data(), payload.bytes.size(),
-		payload.skipped_mips, out_mem_usage, extra_skip, bypass_target_admission, out_effective_skip);
+		payload.skipped_mips, out_mem_usage, extra_skip, admission, out_effective_skip);
 }
 
 VkImage VK_TextureRegistry::CreateFromDDS(LPCSTR debug_name, const void* dds, size_t dds_size,
-	u32& out_mem_usage, u32 skip_mips, bool bypass_target_admission, u32* out_effective_skip)
+	u32& out_mem_usage, u32 skip_mips, EAdmission admission, u32* out_effective_skip)
 {
 	out_mem_usage = 0;
 	if (out_effective_skip)
@@ -2109,27 +1953,23 @@ VkImage VK_TextureRegistry::CreateFromDDS(LPCSTR debug_name, const void* dds, si
 	if (!ok || !decoded.payload || !decoded.payload_size)
 		return VK_NULL_HANDLE;
 	return r5_create_prepared(*this, debug_name, decoded.desc, decoded.payload, decoded.payload_size,
-		decoded.skipped_mips, out_mem_usage, 0, bypass_target_admission, out_effective_skip);
+		decoded.skipped_mips, out_mem_usage, 0, admission, out_effective_skip);
 }
 
-// Header-only peek, no image creation - see the declaration
-// (vkTexture.h) for the contract. It shares CreateFromDDS's PNG signature
-// decision, then duplicates only the DDS magic/header-length check against the
-// same DDS_HEADER type; format/layer/cube/volume decoding is never repeated.
+// Header-only peek, no image creation (contract in vkTexture.h). It shares CreateFromDDS's PNG signature
+// decision, then repeats only the DDS magic/header-length check against the same DDS_HEADER type;
+// format/layer/cube/volume decoding is never repeated.
 u32 VK_TextureRegistry::PeekDDSMips(const void* dds, size_t dds_size, u32* out_width, u32* out_height)
 {
-	// D3DX reports the active PNG payloads as one level. Keeping that answer at
-	// the same parser boundary makes normal loads and explicit reopen/promote
-	// agree without a second filesystem or image decoder path.
+	// D3DX reports the active PNG payloads as one level. Answering that at the same parser boundary
+	// keeps normal loads and explicit reopen/promote in agreement without a second decoder path.
 	if (r5_png_signature(dds, dds_size))
 		return 1;
 	if (!dds || dds_size < 4 + sizeof(DDS_HEADER) || *(const u32*)dds != DDS_MAGIC)
 		return 0;
 	const DDS_HEADER* h = (const DDS_HEADER*)((const u8*)dds + 4);
-	// Two more reads off the SAME header this function already validated and
-	// dereferences - not a second parser, and deliberately not a format
-	// decode: that lives in CreateFromDDS's pixel-format/DX10 branch and is
-	// never duplicated (see this function's declaration comment).
+	// Two more reads off the same validated header: not a second parser and not a format decode (that
+	// is CreateFromDDS's pixel-format/DX10 branch).
 	if (out_width)
 		*out_width = h->width;
 	if (out_height)
@@ -2140,26 +1980,19 @@ u32 VK_TextureRegistry::PeekDDSMips(const void* dds, size_t dds_size, u32* out_w
 // ---------------------------------------------------------------------------
 // Video textures
 // ---------------------------------------------------------------------------
-// One more slice than frames in flight. Frame N's copy is recorded in frame
-// N+1 and is only known finished when frame N+3 begins (it waits for the
-// frame R5_FRAMES_IN_FLIGHT back), so the slice it read must stay untouched
-// until then. A per-copy cursor, not frame_index, selects the slice, because
-// frame_index repeats every R5_FRAMES_IN_FLIGHT frames.
+// One more slice than frames in flight. Frame N's copy is recorded in frame N+1 and known finished only
+// when frame N+3 begins (it waits for the frame R5_FRAMES_IN_FLIGHT back), so the slice it read must
+// stay untouched until then. A per-copy cursor, not frame_index, selects the slice, because frame_index
+// repeats every R5_FRAMES_IN_FLIGHT frames.
 static constexpr u32 k_video_staging_slices = R5_FRAMES_IN_FLIGHT + 1;
 
 VkImage VK_TextureRegistry::CreateVideo(LPCSTR debug_name, u32 width, u32 height)
 {
-	//	R8G8B8A8, and the reason is worth stating because the obvious choice is
-	//	wrong. DecompressFrame's shader path packs 255<<24 | y<<16 | u<<8 | v,
-	//	which on a little-endian host is the byte sequence [v, u, y, 255].
-	//	yuv2rgb.ps reads Y from .z, U from .y and V from .x - so it wants
-	//	.r=V, .g=U, .b=Y, which is exactly R8G8B8A8 over those bytes.
-	//
-	//	D3D9 asks for A8R8G8B8 (genuinely BGRA), but DX10/11 remaps that to
-	//	DXGI_FORMAT_R8G8B8A8_UNORM (dx10TextureUtils.cpp, marked "Not
-	//	available"), and the shader was written against the remapped result.
-	//	Picking BGRA here swaps V and Y: green survives, everything else does
-	//	not.
+	//	R8G8B8A8, deliberately: DecompressFrame's shader path packs 255<<24 | y<<16 | u<<8 | v, which on
+	//	a little-endian host is the byte sequence [v, u, y, 255]. yuv2rgb.ps reads Y from .z, U from .y
+	//	and V from .x, so it wants .r=V, .g=U, .b=Y: R8G8B8A8 over those bytes. D3D9 asks for A8R8G8B8
+	//	(genuinely BGRA), but DX10/11 remaps that to DXGI_FORMAT_R8G8B8A8_UNORM (dx10TextureUtils.cpp), and
+	//	the shader was written against the remapped result. BGRA here would swap V and Y.
 	Desc desc;
 	desc.width = width;
 	desc.height = height;
@@ -2196,10 +2029,8 @@ VkImage VK_TextureRegistry::CreateVideo(LPCSTR debug_name, u32 width, u32 height
 		HWVK.SetObjectName(VK_OBJECT_TYPE_BUFFER, (u64)rec.staging, staging_name);
 	}
 
-	// Checked and logged, not gated: FlushVideoUploads flushes the dirty
-	// slice unconditionally below (same call-it-anyway idiom Upload's own
-	// staging buffer uses), so a non-coherent heap costs a log line here,
-	// not a correctness gap.
+	// Checked and logged, not gated: FlushVideoUploads flushes the dirty slice unconditionally below, so
+	// a non-coherent heap costs a log line here, not a correctness gap.
 	VkMemoryPropertyFlags staging_props = 0;
 	vmaGetAllocationMemoryProperties(HWVK.vma_allocator, rec.staging_alloc, &staging_props);
 	if (!(staging_props & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
@@ -2229,9 +2060,8 @@ void VK_TextureRegistry::MarkVideoDirty(VkImage image)
 	auto it = m_records.find(image);
 	if (it == m_records.end() || !it->second.is_video)
 		return;
-	// Only queue on the false->true edge, so marking the same video twice in
-	// a frame (both vkSH_Texture.cpp call sites are live) does not grow the
-	// queue past one entry per surface.
+	// Queue only on the false->true edge, so marking the same video twice in a frame (both
+	// vkSH_Texture.cpp call sites are live) leaves one queue entry per surface.
 	if (!it->second.dirty)
 		m_video_dirty.push_back(image);
 	it->second.dirty = TRUE;
@@ -2244,8 +2074,8 @@ void VK_TextureRegistry::FlushVideoUploads(VkCommandBuffer cmd)
 	for (VkImage image : m_video_dirty)
 	{
 		auto found = m_records.find(image);
-		// A video can be destroyed between MarkVideoDirty and here; Release
-		// moves it to m_retired (or it is simply gone), so skip it.
+		// A video can be destroyed between MarkVideoDirty and here; Release moves it to m_retired (or it
+		// is gone), so skip it.
 		if (found == m_records.end())
 			continue;
 		Record& rec = found->second;
@@ -2253,27 +2083,15 @@ void VK_TextureRegistry::FlushVideoUploads(VkCommandBuffer cmd)
 			continue;
 		rec.dirty = FALSE;
 
-		VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-		b.srcStageMask = HWVK.UploadConsumerStages();
-		b.srcAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-		b.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-		b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-		b.oldLayout = rec.layout;
-		b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-		b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		b.image = rec.image;
-		b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-		VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-		di.imageMemoryBarrierCount = 1;
-		di.pImageMemoryBarriers = &b;
-		vkCmdPipelineBarrier2(cmd, &di);
+		// The source is a read: the execution dependency is the whole ordering, so srcAccessMask is 0.
+		vk_barrier::Record(cmd, vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, 1),
+		                                          rec.layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		                                          HWVK.UploadConsumerStages(), 0,
+		                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT));
 
-		// The decoder wrote this slice through VideoSlice()'s mapped pointer,
-		// on a CPU thread this class does not control. AUTO_PREFER_HOST
-		// staging may be non-coherent on some devices; flushing a coherent
-		// heap is a no-op, so this flushes unconditionally - same idiom
-		// Upload()'s own staging buffer uses.
+		// The decoder wrote this slice through VideoSlice()'s mapped pointer on a CPU thread this class
+		// does not control. AUTO_PREFER_HOST staging may be non-coherent on some devices; flushing a
+		// coherent heap is a no-op, so flush unconditionally (as Upload() does).
 		vmaFlushAllocation(HWVK.vma_allocator, rec.staging_alloc,
 		                   VkDeviceSize(rec.write_slice) * rec.slice_bytes, rec.slice_bytes);
 
@@ -2283,21 +2101,18 @@ void VK_TextureRegistry::FlushVideoUploads(VkCommandBuffer cmd)
 		region.imageExtent = {rec.width, rec.height, 1};
 		vkCmdCopyBufferToImage(cmd, rec.staging, rec.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-		b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-		b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-		b.dstStageMask = HWVK.UploadConsumerStages();
-		b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT;
-		b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-		b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		vkCmdPipelineBarrier2(cmd, &di);
+		vk_barrier::Record(cmd, vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, 1),
+		                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		                                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+		                                          HWVK.UploadConsumerStages(),
+		                                          VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT));
 
 		rec.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-		// The copy just recorded reads this slice until its frame completes,
-		// and BeginFrame only waits for the frame R5_FRAMES_IN_FLIGHT back. The
-		// decoder therefore moves on to the next slice, and a slice is
-		// rewritten only after k_video_staging_slices - 1 further copies, by
-		// which time the frame that recorded it has been waited on.
+		// The copy just recorded reads this slice until its frame completes, and BeginFrame waits only for
+		// the frame R5_FRAMES_IN_FLIGHT back. So the decoder moves to the next slice, and a slice is
+		// rewritten only after k_video_staging_slices - 1 further copies, by which time the frame that
+		// recorded it has been waited on.
 		rec.write_slice = (rec.write_slice + 1) % k_video_staging_slices;
 	}
 
@@ -2308,8 +2123,8 @@ u64 VK_TextureRegistry::RecordBytes(const Record& rec)
 {
 	u64 bytes = 0;
 	u32 w = rec.width, h = rec.height;
-	//	A volume's depth halves per mip like width/height (UploadPayload's own
-	//	layout walk does the same); 2D records carry depth 1.
+	//	A volume's depth halves per mip like width/height (UploadPayload's layout walk does the same); 2D
+	//	records carry depth 1.
 	u32 d = rec.depth ? rec.depth : 1;
 	for (u32 m = 0; m < rec.mips; ++m)
 	{
@@ -2374,11 +2189,9 @@ void VK_TextureRegistry::CandidateStats(u32& images, u64& bytes)
 	}
 }
 
-// Attribution snapshot for the reset-memory record. See the declaration
-// (vkTexture.h) for the candidate-is-a-subset-of-live contract. One
-// m_guard scope folds Stats()/RetiredBytes()/CandidateStats() above into
-// a single lock and a single m_records walk, using their same RecordBytes()
-// estimate.
+// Attribution snapshot for the reset-memory record (candidate-is-a-subset-of-live contract in
+// vkTexture.h). One m_guard scope folds Stats()/RetiredBytes()/CandidateStats() into a single lock and
+// m_records walk, with the same RecordBytes() estimate.
 VK_TextureRegistry::MemorySnapshot VK_TextureRegistry::SnapshotMemory()
 {
 	MemorySnapshot snap;
@@ -2404,8 +2217,7 @@ VK_TextureRegistry::MemorySnapshot VK_TextureRegistry::SnapshotMemory()
 
 VkImageView VK_TextureRegistry::FallbackViewFor(u16 vk_dim) const
 {
-	//	No 3D stand-in: nothing in the r3 corpus declares a Texture3D that a
-	//	pass then leaves unbound, so one would be storage with no reader.
+	//	Cube and 3D slots get a dim-matching stand-in; every other dimension uses the flat one.
 	if (R_constant::VK_DIM_CUBE == vk_dim && m_fallback_cube_view)
 		return m_fallback_cube_view;
 	if (R_constant::VK_DIM_3D == vk_dim && m_fallback_3d_view)
@@ -2422,100 +2234,6 @@ VkImageView VK_TextureRegistry::FallbackViewForStorage(u16 vk_dim) const
 	return m_fallback_storage_view;
 }
 
-// Moves a registry storage volume between its GENERAL compute-write/read
-// layout and SHADER_READ_ONLY_OPTIMAL for the graphics draw path (which
-// hardcodes that layout for every SAMPLED_IMAGE it pushes - see the
-// PrepareDrawVK find_texture lambda in vkDraw.cpp). No-op for a null image,
-// an image already at the target layout, or a record that is not
-// is_storage - the last case covers every image from Create()/
-// CreateFromDDS()/CreateVideo()/Create2D(), so calling this on an ordinary
-// loaded texture is a caller bug, not a race, exactly like
-// VK_RenderTargets::TransitionForCompute's "not one of ours" contract for
-// the render-target half of the same UAV-binding split.
-void VK_TextureRegistry::TransitionForCompute(VkCommandBuffer cmd, VkImage image, BOOL writing)
-{
-	VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-	if (0 == AppendTransitionForCompute(image, writing, &b))
-		return;
-
-	VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-	di.imageMemoryBarrierCount = 1;
-	di.pImageMemoryBarriers = &b;
-	vkCmdPipelineBarrier2(cmd, &di);
-}
-
-u32 VK_TextureRegistry::AppendTransitionForCompute(VkImage image, BOOL writing, VkImageMemoryBarrier2* out)
-{
-	if (VK_NULL_HANDLE == image)
-		return 0;
-
-	xrCriticalSectionGuard guard(m_guard);
-	auto it = m_records.find(image);
-	if (it == m_records.end() || !it->second.is_storage)
-		return 0;
-
-	Record& rec = it->second;
-	const VkImageLayout want = writing ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	if (rec.storage_layout == want)
-		return 0;
-
-	//	Every stage that can sample a volume: the upload consumer set (vertex,
-	//	geometry, tessellation when enabled, fragment, compute, transfer).
-	const VkPipelineStageFlags2 consumers = HWVK.UploadConsumerStages();
-	VkPipelineStageFlags2 src_stage, dst_stage;
-	VkAccessFlags2 src_access, dst_access;
-	if (writing)
-	{
-		//	Source stages MUST mirror the read-direction barrier's
-		//	destination stages below (FRAGMENT | VERTEX | COMPUTE): a fluid
-		//	volume sampled by a vertex shader (terrain/water displacement -
-		//	the expected consumer shape) and then recycled for a compute
-		//	write needs the execution dependency against that vertex-stage
-		//	read too. Fragment-only here was copied from VK_RenderTargets::
-		//	TransitionForCompute, where every registry image is
-		//	fragment-only-sampled by convention - an assumption that does
-		//	not hold for simulation volumes.
-		//	COMPUTE is added on top (r5_fluid is the first real consumer):
-		//	a chained compute solver's intermediate scratch volumes are
-		//	read back ONLY by later compute dispatches, never by the
-		//	graphics pipeline mid-chain - omitting COMPUTE_SHADER here left
-		//	a write-after-read hazard the barrier's execution dependency
-		//	did not cover (VK_RenderTargets::TransitionForCompute carries
-		//	the same COMPUTE stage in both directions now).
-		src_stage = consumers;
-		src_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT;
-		dst_stage = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-		dst_access = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
-	}
-	else
-	{
-		//	Destination stages: same COMPUTE addition, symmetric reason -
-		//	the very next consumer of a just-written scratch volume in this
-		//	solver is virtually always another compute dispatch, not a
-		//	fragment/vertex stage.
-		src_stage = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-		src_access = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
-		dst_stage = consumers;
-		dst_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT;
-	}
-
-	VkImageMemoryBarrier2& b = out[0];
-	b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-	b.srcStageMask = src_stage;
-	b.srcAccessMask = src_access;
-	b.dstStageMask = dst_stage;
-	b.dstAccessMask = dst_access;
-	b.oldLayout = rec.storage_layout;
-	b.newLayout = want;
-	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	b.image = rec.image;
-	b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-
-	rec.storage_layout = want;
-	return 1;
-}
-
 VkImageView VK_TextureRegistry::View(VkImage image)
 {
 	if (VK_NULL_HANDLE == image)
@@ -2526,17 +2244,14 @@ VkImageView VK_TextureRegistry::View(VkImage image)
 		if (it != m_records.end())
 			return it->second.view;
 	}
-	//	Render targets are textures to the shader but they are not in this
-	//	registry - CRT allocates through VK_RenderTargets and hands the image to
-	//	a CTexture. Without this the whole G-buffer resolved to the unbound-slot
-	//	fallback, so every deferred read returned transparent black no matter
-	//	what the pass had written into it.
+	//	Render targets are textures to the shader but are not in this registry: CRT allocates through
+	//	VK_RenderTargets and hands the image to a CTexture. Without this the whole G-buffer would resolve
+	//	to the unbound-slot fallback and every deferred read would return transparent black.
 	if (VkImageView rt = RenderTargetsVK.SampledViewOf(image))
 		return rt;
-	//	Neither a registry texture nor a render target, yet something bound it.
-	//	The flat stand-in is transparent black, so the draw stays legal and
-	//	silently contributes nothing - the failure mode that looks like a
-	//	renderer bug and is really a freed image still referenced by a CTexture.
+	//	Neither a registry texture nor a render target, yet something bound it. The flat stand-in is
+	//	transparent black, so the draw stays legal and silently contributes nothing: the failure mode that
+	//	looks like a renderer bug and is really a freed image still referenced by a CTexture.
 	if (!m_probe_unregistered)
 	{
 		m_probe_unregistered = TRUE;
@@ -2548,9 +2263,9 @@ VkImageView VK_TextureRegistry::View(VkImage image)
 	return m_fallback_view;
 }
 
-// A view-dimension fault, as the registry or the target pool sees it. The
-// caller-side half of the record (pass, stage, reflected constant, local slot)
-// arrives separately as VK_ViewSlot, because only the draw path knows it.
+// A view-dimension fault, as the registry or the target pool sees it. The caller-side half of the record
+// (pass, stage, reflected constant, local slot) arrives as VK_ViewSlot, because only the draw path knows
+// it.
 struct R5ViewDimFault
 {
 	LPCSTR asset = nullptr; // logical name of the bound texture
@@ -2560,12 +2275,10 @@ struct R5ViewDimFault
 	VkImageViewType actual = VK_IMAGE_VIEW_TYPE_2D;
 };
 
-// Deduped per distinct (image, stage, slot, reflected name) and hard-capped:
-// one asset reaching two different slots is two separate content faults with
-// two different fixes, so keying on the image alone would hide the second. A
-// mismatching asset stays bound every frame it draws, hence the dedup; the cap
-// is what keeps a corpus that mismatches everywhere from turning this into
-// per-draw spam. Fixed storage, so there is no growth to bound separately.
+// Deduped per distinct (image, stage, slot, reflected name) and hard-capped: one asset reaching two
+// slots is two content faults with two fixes, so keying on the image alone would hide the second. A
+// mismatching asset stays bound every frame it draws, hence the dedup; the cap keeps a corpus that
+// mismatches everywhere from turning this into per-draw spam. Fixed storage, so nothing grows.
 enum { k_dim_mismatch_max = 64 };
 static u64 s_dim_mismatch_keys[k_dim_mismatch_max];
 static u32 s_dim_mismatch_count = 0;
@@ -2573,11 +2286,10 @@ static BOOL s_dim_mismatch_capped = FALSE;
 
 static BOOL r5_dim_mismatch_once(VkImage image, const VK_ViewSlot* who)
 {
-	//	FNV-1a over the identifying quadruple. A collision costs one suppressed
-	//	report, which is why the fields it mixes are the ones that distinguish
-	//	two genuinely different faults rather than two spellings of one.
-	u64 key = 1469598103934665603ull;
-	auto mix = [&key](u64 v) { key = (key ^ v) * 1099511628211ull; };
+	//	FNV-1a over the identifying quadruple. A collision costs one suppressed report, so the mixed
+	//	fields are the ones that distinguish two genuinely different faults.
+	u64 key = vk_hash::kFnv64Offset;
+	auto mix = [&key](u64 v) { key = vk_hash::Fnv1a64Word(key, v); };
 	mix(u64(uintptr_t(image)));
 	if (who)
 	{
@@ -2617,8 +2329,8 @@ static void r5_report_view_dim_mismatch(const R5ViewDimFault& fault, const VK_Vi
 		: (VK_IMAGE_VIEW_TYPE_CUBE_ARRAY == fault.actual) ? "cube array"
 		: (VK_IMAGE_VIEW_TYPE_3D == fault.actual) ? "volume" : "flat 2D";
 
-	//	Slot attribution, or the honest absence of it for an internal caller
-	//	that resolved a view without a shader declaration behind it.
+	//	Slot attribution, or its absence for an internal caller that resolved a view without a shader
+	//	declaration behind it.
 	string256 slot;
 	if (who)
 		xr_sprintf(slot, "pass '%s' | %s stage | shader '%s' | resource '%s' t%u | list bound '%s'",
@@ -2637,8 +2349,8 @@ static void r5_report_view_dim_mismatch(const R5ViewDimFault& fault, const VK_Vi
 	    fault.shape ? fault.shape : "shape unavailable", want_name, want_name);
 }
 
-//	A 2D slot takes 2D and 2D_ARRAY views. A cube (plain or array) or a volume
-//	bound to one is a content fault, the same kind a Cube/3D slot reports.
+//	A 2D slot takes 2D and 2D_ARRAY views. A cube (plain or array) or a volume bound to one is a
+//	content fault, like a Cube/3D slot's.
 static bool r5_is_2d_slot_fault(VkImageViewType t)
 {
 	return VK_IMAGE_VIEW_TYPE_CUBE == t || VK_IMAGE_VIEW_TYPE_CUBE_ARRAY == t ||
@@ -2651,12 +2363,10 @@ VkImageView VK_TextureRegistry::ViewFor(VkImage image, u16 vk_dim, const VK_View
 	if (out_type)
 		*out_type = VK_IMAGE_VIEW_TYPE_MAX_ENUM;
 
-	//	2D is the overwhelmingly common case. 2D and 2D_ARRAY are answered as
-	//	they always were; a cube or volume is replaced by the 2D stand-in and
-	//	reported, never handed to a 2D slot where Vulkan rejects it at draw
-	//	(VUID-vkCmdDrawIndexed-viewType-07752). The record probe runs on every
-	//	call (it is the one View() makes anyway); out_type only decides whether
-	//	the type is handed back to a caller that caches it.
+	//	2D is the overwhelmingly common case. 2D and 2D_ARRAY views are returned as they are; a cube or
+	//	volume is replaced by the 2D stand-in and reported, never handed to a 2D slot where Vulkan rejects
+	//	it at draw (VUID-vkCmdDrawIndexed-viewType-07752). The record probe runs on every call (View()
+	//	makes it anyway); out_type only decides whether the type is handed back to a caller that caches it.
 	if (R_constant::VK_DIM_2D == vk_dim)
 	{
 		if (VK_NULL_HANDLE == image)
@@ -2748,12 +2458,10 @@ VkImageView VK_TextureRegistry::ViewFor(VkImage image, u16 vk_dim, const VK_View
 		}
 	}
 
-	//	A render target satisfies a Cube/3D slot only if its own sampled view
-	//	IS that type: VK_RenderTargets::Create builds a 2D view, and Create3D
-	//	builds a genuine VK_IMAGE_VIEW_TYPE_3D one over the volume it renders
-	//	into through a separate layered attachment view. Asking the registry
-	//	that owns the target keeps the two files from disagreeing about which
-	//	targets can back a Texture3D.
+	//	A render target satisfies a Cube/3D slot only if its own sampled view is that type:
+	//	VK_RenderTargets::Create builds a 2D view, and Create3D builds a genuine 3D one over the volume it
+	//	renders into through a separate layered attachment view. Asking the registry that owns the target
+	//	keeps the two files from disagreeing about which targets can back a Texture3D.
 	const VkImageViewType have = RenderTargetsVK.SampledViewTypeOf(image);
 	if (VK_IMAGE_VIEW_TYPE_MAX_ENUM != have)
 	{
@@ -2764,11 +2472,9 @@ VkImageView VK_TextureRegistry::ViewFor(VkImage image, u16 vk_dim, const VK_View
 			return RenderTargetsVK.SampledViewOf(image);
 		}
 
-		//	No logical name to give: this registry did not create the image and
-		//	the target pool is not keyed by name, so the pool plus the extent it
-		//	was created at is the identity the operator has. Mip and layer
-		//	counts are deliberately absent rather than guessed at 1 - the pool
-		//	answers neither by image.
+		//	No logical name to give: this registry did not create the image and the target pool is not
+		//	keyed by name, so the pool plus the extent it was created at is the identity the operator has.
+		//	Mip and layer counts are left out rather than guessed at 1: the pool answers neither by image.
 		const VkExtent2D ext = RenderTargetsVK.ExtentOf(RenderTargetsVK.SampledViewOf(image));
 		string128 shape;
 		xr_sprintf(shape, "%ux%u target", ext.width, ext.height);
@@ -2783,11 +2489,9 @@ VkImageView VK_TextureRegistry::ViewFor(VkImage image, u16 vk_dim, const VK_View
 		return FallbackViewFor(vk_dim);
 	}
 
-	//	Neither a registry texture nor a render target - unknown handle.
-	//	View()'s one-shot "neither registry nor target pool" probe still
-	//	fires here for its logging side effect; the flat 2D stand-in it
-	//	returns is not an answer for a Cube/3D slot, so the return value is
-	//	discarded in favour of the dim-correct fallback.
+	//	Neither a registry texture nor a render target: unknown handle. View()'s one-shot probe still
+	//	fires here for its logging side effect; the flat 2D stand-in it returns is no answer for a Cube/3D
+	//	slot, so the result is discarded for the dim-correct fallback.
 	View(image);
 	return FallbackViewFor(vk_dim);
 }
@@ -2821,8 +2525,7 @@ BOOL VK_TextureRegistry::Shape(VkImage image, u32& width, u32& height, u32& mips
 	return TRUE;
 }
 
-// Provenance record - see the declaration (vkTexture.h) for the contract,
-// including why neither of these adds a lock of its own.
+// Provenance record (contract in vkTexture.h, including why neither function adds a lock of its own).
 void VK_TextureRegistry::SetSourceProvenance(VkImage image, ESourceProvenance p)
 {
 	xrCriticalSectionGuard guard(m_guard);
@@ -2838,8 +2541,7 @@ VK_TextureRegistry::ESourceProvenance VK_TextureRegistry::SourceProvenance(VkIma
 	return it == m_records.end() ? ESourceProvenance::Unknown : it->second.provenance;
 }
 
-// Residency controller support - see the declaration (vkTexture.h) for the
-// full contract.
+// Residency controller support (contract in vkTexture.h).
 u64 VK_TextureRegistry::ImageBytes(VkImage image)
 {
 	xrCriticalSectionGuard guard(m_guard);
@@ -2849,11 +2551,9 @@ u64 VK_TextureRegistry::ImageBytes(VkImage image)
 	return RecordBytes(it->second);
 }
 
-// Residency controller support - see the declaration (vkTexture.h) for the
-// full contract. Same per-mip formula RecordBytes uses, but summed only
-// over the surviving range [additional_skip, mips) - the exact shape
-// DemoteMips(image, additional_skip, ...) would carve out, never the
-// full [0, mips) range ImageBytes/RecordBytes sum.
+// Residency controller support (contract in vkTexture.h). The per-mip formula of RecordBytes, summed
+// only over the surviving range [additional_skip, mips): the shape DemoteMips(image, additional_skip,
+// ...) would carve out, not the full [0, mips) range of ImageBytes/RecordBytes.
 u64 VK_TextureRegistry::EstimateDemotedBytes(VkImage image, u32 additional_skip)
 {
 	SScanSnapshot snap;
@@ -2885,10 +2585,9 @@ u64 VK_TextureRegistry::EstimateDemotedBytesOf(const SScanSnapshot& rec, u32 add
 	return bytes;
 }
 
-// One m_guard acquisition for a whole batch - see SScanSnapshot's declaration
-// (vkTexture.h). Per entry this copies exactly what Shape() (width/height/
-// mips/layers/depth/format) and ImageBytes() (RecordBytes) read, so a scan
-// working off the snapshot sees the same values a per-call lookup would.
+// One m_guard acquisition for a whole batch (see SScanSnapshot in vkTexture.h). Per entry it copies
+// what Shape() (width/height/mips/layers/depth/format) and ImageBytes() (RecordBytes) read, so a scan
+// working off the snapshot sees the values a per-call lookup would.
 void VK_TextureRegistry::SnapshotForScan(SScanSnapshot* entries, u32 count)
 {
 	xrCriticalSectionGuard guard(m_guard);
@@ -2914,13 +2613,11 @@ void VK_TextureRegistry::SnapshotForScan(SScanSnapshot* entries, u32 count)
 	}
 }
 
-// Residency census support - see the declaration (vkTexture.h) for the
-// full contract. Same per-mip formula EstimateDemotedBytes uses, but first
-// reconstructs level-0 dimensions from the record's CURRENT top mip
-// (`current_skip`) before walking back down to `from_skip` - so, unlike
-// EstimateDemotedBytes, this can estimate GROWTH (from_skip < current_skip)
-// as well as further demotion, for the census's "what would the corpus cost
-// at its wanted skip" question (r5_vk_residency_auto_scan, vkResidency.cpp).
+// Residency census support (contract in vkTexture.h). The per-mip formula of EstimateDemotedBytes, but
+// first reconstructs level-0 dimensions from the record's current top mip (`current_skip`) before
+// walking to `from_skip`, so it can estimate growth (from_skip < current_skip) as well as further
+// demotion, for the census's "what would the corpus cost at its wanted skip" question
+// (r5_vk_residency_auto_scan, vkResidency.cpp).
 u64 VK_TextureRegistry::EstimateBytesAtSkip(VkImage image, u32 current_skip, u32 from_skip, u32 original_mips)
 {
 	SScanSnapshot snap;
@@ -2958,20 +2655,17 @@ u64 VK_TextureRegistry::EstimateBytesAtSkipOf(const SScanSnapshot& rec, u32 curr
 	return bytes;
 }
 
-// Manual demotion - see the declaration (vkTexture.h) for the full
-// contract. Mirrors Upload()'s asynchronous allocate/record/submit span
-// (see this file's header comment), but reads FROM an existing image via
-// vkCmdCopyImage instead of a staging buffer.
+// Manual demotion (contract in vkTexture.h). Mirrors Upload()'s asynchronous allocate/record/submit
+// span (see the file header comment), but reads from an existing image via vkCmdCopyImage instead of a
+// staging buffer.
 VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR debug_name)
 {
 	if (VK_NULL_HANDLE == old_image || 0 == drop_mips)
 		return VK_NULL_HANDLE;
 
-	// Pin old_image for the whole operation: find + AddRef atomically under
-	// m_guard, so a concurrent Release() (Unload, or another completion
-	// publishing over it) cannot retire it between this lookup and the GPU
-	// copy below reading it. Released again, unconditionally, right before
-	// this function returns.
+	// Pin old_image for the whole operation: find + AddRef atomically under m_guard, so a concurrent
+	// Release() (Unload, or another completion publishing over it) cannot retire it between this lookup
+	// and the GPU copy below reading it. Released unconditionally right before this function returns.
 	Record old_rec;
 	{
 		xrCriticalSectionGuard guard(m_guard);
@@ -2993,12 +2687,11 @@ VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR 
 	}
 
 	Record rec;
-	//	The demoted image is the same logical asset, so it inherits the record's
-	//	name (a refcount bump) rather than re-docking the caller's string.
+	//	The demoted image is the same logical asset, so it inherits the record's name (a refcount bump)
+	//	rather than re-docking the caller's string.
 	rec.name = old_rec.name;
-	//	Record is rebuilt field by field below rather than copied from
-	//	old_rec, so ANY field added to Record must be carried over here too
-	//	or a demoted mip level silently loses it.
+	//	Record is rebuilt field by field rather than copied from old_rec, so any field added to Record
+	//	must be carried over here too or a demoted image silently loses it.
 	rec.provenance = old_rec.provenance;
 	rec.swizzle = old_rec.swizzle;
 	rec.format = old_rec.format;
@@ -3053,21 +2746,18 @@ VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR 
 	r5_name_image(rec.image, rec.view, debug_name);
 
 	BOOL ok = TRUE;
-	//	TRUE once commands naming rec.image have been recorded into the shared
-	//	upload batch: from then on the GPU may execute them, so a failure must
-	//	retire rec.image against the timelines instead of destroying it inline.
+	//	TRUE once commands naming rec.image have been recorded into the shared upload batch: from then on
+	//	the GPU may execute them, so a failure must retire rec.image against the timelines instead of
+	//	destroying it inline.
 	BOOL recorded = FALSE;
 	{
-		// Allocate + record + submit are ONE upload-batch span, same contract
-		// as Upload()/AllocateUploadCmd's own header comment (vkHW.h). The
-		// asynchronous variant, like Upload(): the copy joins the open batch,
-		// which is submitted at the next frame boundary (or when full) before
-		// the frame submit that could sample the candidate, and nothing here
-		// host-waits. The old image's later free is what must wait for the
-		// copy that reads it - Release() below retires it against
-		// upload_timeline_next, which already names this batch's value.
-		VkCommandBuffer cmd = VK_NULL_HANDLE;
-		if (!HWVK.AllocateUploadCmd(cmd))
+		// Allocate, record and submit are one upload-batch span (contract: AllocateUploadCmd, vkHW.h).
+		// Asynchronous like Upload(): the copy joins the open batch, submitted at the next frame boundary
+		// (or when full) before the frame submit that could sample the candidate, and nothing host-waits.
+		// The old image's later free must wait for the copy that reads it: Release() below retires it
+		// against upload_timeline_next, which already names this batch's value.
+		VK_UploadBatchScope span;
+		if (!span.valid())
 		{
 			RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 			    "VK residency: upload command buffer unavailable for '%s'", debug_name);
@@ -3076,34 +2766,29 @@ VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR 
 		else
 		{
 			recorded = TRUE;
+			const VkCommandBuffer cmd = span.cmd();
 			const VkPipelineStageFlags2 consumers = HWVK.UploadConsumerStages();
 
 			// One barrier call for both images' entry into the copy:
 			//  [0] new candidate: UNDEFINED -> TRANSFER_DST_OPTIMAL, full range.
-			//  [1] old_image's SURVIVING mip range only [drop_mips, old.mips):
-			//      SHADER_READ_ONLY_OPTIMAL -> TRANSFER_SRC_OPTIMAL. The source
-			//      scope is every stage that can sample an image (the upload
-			//      consumer set) for the sampled reads a prior-submitted frame
-			//      may still have in flight against it - correct without a
-			//      semaphore because this barrier and the one that restores
-			//      the layout below share ONE submission, and Vulkan's
-			//      cross-submission barrier guarantee makes that submission's
-			//      ordering meaningful against every OTHER submission (earlier
-			//      or later) on this same queue (see the DemoteMips
-			//      declaration).
+			//  [1] old_image's surviving mip range [drop_mips, old.mips): SHADER_READ_ONLY_OPTIMAL ->
+			//      TRANSFER_SRC_OPTIMAL. The source scope is every stage that can sample an image (the
+			//      upload consumer set), for sampled reads a previously submitted frame may still have in
+			//      flight against it. No semaphore is needed: this barrier and the one that restores the
+			//      layout below share one submission, and Vulkan's cross-submission barrier guarantee
+			//      orders that submission against every other submission on this queue. So no submitted
+			//      GPU state has old_image in a non-shader-read layout for a frame to observe, and its
+			//      layout is unchanged on failure.
 			VkImageMemoryBarrier2 pre[2];
-			pre[0] = r5_make_image_barrier2(rec.image, 0, rec.mips,
-			                                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-			                                VK_PIPELINE_STAGE_2_NONE, 0,
-			                                VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-			pre[1] = r5_make_image_barrier2(old_rec.image, drop_mips, rec.mips,
-			                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			                                consumers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT,
-			                                VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-			VkDependencyInfo di1{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-			di1.imageMemoryBarrierCount = 2;
-			di1.pImageMemoryBarriers = pre;
-			vkCmdPipelineBarrier2(cmd, &di1);
+			pre[0] = vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, rec.mips),
+			                           VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			                           VK_PIPELINE_STAGE_2_NONE, 0,
+			                           VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+			pre[1] = vk_barrier::Image(old_rec.image, vk_barrier::ColorRange(drop_mips, rec.mips),
+			                           VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			                           consumers, 0,
+			                           VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+			vk_barrier::Record(cmd, pre, 2);
 
 			xr_vector<VkImageCopy> regions;
 			regions.reserve(rec.mips);
@@ -3123,27 +2808,22 @@ VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR 
 			              u32(regions.size()), regions.data());
 
 			// Both images' exit from the copy in one barrier call:
-			//  [0] old_image's surviving range back to its resting layout. The
-			//      dst scope is what makes the restore visible to every LATER
-			//      submission on this queue (frame draws included) - same
-			//      cross-submission guarantee noted above.
+			//  [0] old_image's surviving range back to its resting layout; the dst scope makes the restore
+			//      visible to every later submission on this queue (frame draws included).
 			//  [1] new candidate: TRANSFER_DST_OPTIMAL -> SHADER_READ_ONLY_OPTIMAL.
 			VkImageMemoryBarrier2 post[2];
-			post[0] = r5_make_image_barrier2(old_rec.image, drop_mips, rec.mips,
-			                                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			                                 VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-			                                 consumers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
-			post[1] = r5_make_image_barrier2(rec.image, 0, rec.mips,
-			                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			                                 VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-			                                 consumers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
-			VkDependencyInfo di2{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-			di2.imageMemoryBarrierCount = 2;
-			di2.pImageMemoryBarriers = post;
-			vkCmdPipelineBarrier2(cmd, &di2);
+			post[0] = vk_barrier::Image(old_rec.image, vk_barrier::ColorRange(drop_mips, rec.mips),
+			                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			                            VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+			                            consumers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+			post[1] = vk_barrier::Image(rec.image, vk_barrier::ColorRange(0, rec.mips),
+			                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			                            VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			                            consumers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+			vk_barrier::Record(cmd, post, 2);
 
 			//	Owns cmd from here on, success or failure.
-			if (!HWVK.SubmitUploadCmdAsync(cmd, nullptr))
+			if (!span.SubmitAsync(nullptr))
 			{
 				RendererLog(ELogCategory::Resource, ELogSeverity::Error, ERendererLogVisibility::MainAndDedicated,
 				    "VK residency: demote submit failed for '%s'", debug_name);
@@ -3152,12 +2832,10 @@ VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR 
 		}
 	}
 
-	// Drop the pin taken above, success or failure - old_image is exactly
-	// as sampleable now as it was before this call either way. Deliberately
-	// AFTER the batch above reserved its timeline value: if this was the last
-	// reference (a concurrent Unload dropped the others), the retire it
-	// triggers samples upload_timeline_next, which then names this batch, so
-	// the old image is not freed under the copy that reads it.
+	// Drop the pin taken above, success or failure: old_image is as sampleable now as before the call.
+	// After the batch above reserved its timeline value: if this was the last reference (a concurrent
+	// Unload dropped the others), the retire it triggers samples upload_timeline_next, which then names
+	// this batch, so the old image is not freed under the copy that reads it.
 	Release(old_image);
 
 	if (!ok)
@@ -3168,10 +2846,9 @@ VkImage VK_TextureRegistry::DemoteMips(VkImage old_image, u32 drop_mips, LPCSTR 
 			FreeRecord(rec);
 			return VK_NULL_HANDLE;
 		}
-		// The batch may still execute (or already did) commands that write
-		// rec.image: register it and drop its one reference so it retires
-		// against the frame AND upload timelines like any released image,
-		// rather than being destroyed inline.
+		// The batch may still execute (or already did) commands that write rec.image: register it and drop
+		// its one reference so it retires against the frame and upload timelines like any released image,
+		// not inline.
 		{
 			xrCriticalSectionGuard guard(m_guard);
 			m_records[rec.image] = rec;
@@ -3206,37 +2883,27 @@ void VK_TextureRegistry::Release(VkImage image)
 	if (--it->second.refs > 0)
 		return;
 
-	// A queued frame may still sample this image, so it retires against the
-	// timeline instead of dying here.
-	//
-	// timeline_next + 1, NOT timeline_next by itself.
-	// timeline_next only advances to the value a frame's own submit will
-	// signal AFTER that submit actually happens, at the tail of
-	// VK_FrameLoop::EndFrame (vkHW.cpp) - until then it still holds the
-	// LAST frame's already-submitted completion value. A Release() called
-	// mid-frame (EnsureFontResources' ImGui atlas rebuild, r5_stubs.cpp,
-	// runs before ImGui::NewFrame - i.e. mid the CURRENT, still-recording
-	// frame) that keyed to timeline_next itself would let CollectGarbage()
-	// free the image the instant that OLDER, unrelated submission
-	// completes - which can happen before the CURRENTLY-open frame's own
-	// CB, already holding draws against the old atlas from earlier this
-	// same frame, has even been submitted. Keying to the value THIS
-	// frame's own submit will signal instead defers the free until that
-	// submit has actually completed, exactly like the render-target
-	// retirement above (VK_RenderTargets::Destroy(), vkRenderTarget.cpp)
-	// this mirrors.
+	// A queued frame may still sample this image, so it retires against the timeline instead of dying
+	// here. The value is timeline_next + 1, not timeline_next: timeline_next advances to a frame's own
+	// submit value only after that submit, at the tail of VK_FrameLoop::EndFrame (vkFrameLoop.cpp), so
+	// until then it holds the last frame's already-submitted value. A Release() mid-frame (the ImGui
+	// atlas rebuild in EnsureFontResources runs before ImGui::NewFrame, inside the still-recording
+	// frame) keyed to timeline_next would let CollectGarbage() free the image when that older
+	// submission completes, possibly before the open frame's command buffer, which already holds draws
+	// against the old atlas, is even submitted. Keying to this frame's own submit value defers the free
+	// until that submit completes, as the render-target retirement in VK_RenderTargets::Destroy
+	// (vkRenderTarget.cpp) does.
 	Retired r;
 	r.rec = it->second;
 	r.timeline_value = FrameLoopVK.timeline_next + 1;
-	// The image's own upload (asynchronous, no host wait) was submitted at or
-	// before this value; the free must also wait for the upload timeline to
-	// reach it, not only for the frame timeline.
+	// The image's own upload (asynchronous, no host wait) was submitted at or before this value; the
+	// free must also wait for the upload timeline to reach it, not only the frame timeline.
 	r.upload_value = HWVK.upload_timeline_next.load();
 	m_retired.push_back(r);
 	m_records.erase(it);
 
-	// A retiring video's handle may still be sitting in the dirty queue;
-	// drop it so FlushVideoUploads never dereferences a retired record.
+	// A retiring video's handle may still be in the dirty queue; drop it so FlushVideoUploads never
+	// dereferences a retired record.
 	if (r.rec.is_video)
 	{
 		auto dirty_it = std::find(m_video_dirty.begin(), m_video_dirty.end(), image);
@@ -3247,9 +2914,8 @@ void VK_TextureRegistry::Release(VkImage image)
 
 void VK_TextureRegistry::CollectGarbage(BOOL force)
 {
-	//	A force collect frees without consulting any timeline; the pending upload
-	//	batch may still copy into these images. Submit and wait it out BEFORE
-	//	taking m_guard (no upload lock is ever taken under it).
+	//	A force collect frees without consulting any timeline, and the pending upload batch may still copy
+	//	into these images: submit and wait it out before taking m_guard (no upload lock is taken under it).
 	if (force)
 		HWVK.DrainUploads();
 	xrCriticalSectionGuard guard(m_guard);
@@ -3289,9 +2955,7 @@ void VK_TextureRegistry::FreeRecord(Record& rec)
 		vkDestroyImageView(HWVK.device, rec.view, nullptr);
 	if (rec.image)
 	{
-		//	An image uploaded and then dropped before the next BeginFrame would
-		//	leave its acquire naming freed memory, so withdraw it first. Every
-		//	image destruction funnels through here.
+		//	Every image destruction funnels through here.
 		vmaDestroyImage(HWVK.vma_allocator, rec.image, rec.alloc);
 	}
 	rec = Record();
@@ -3300,14 +2964,13 @@ void VK_TextureRegistry::FreeRecord(Record& rec)
 
 void VK_TextureRegistry::Destroy()
 {
-	//	Teardown frees every record regardless of timeline values: no upload
-	//	batch may still be unsubmitted against them (DrainUploads is a no-op once
-	//	the device is gone or DestroyStagingRing has discarded the batch).
+	//	Teardown frees every record regardless of timeline values: no upload batch may still be
+	//	unsubmitted against them (DrainUploads is a no-op once the device is gone or DestroyStagingRing has
+	//	discarded the batch).
 	HWVK.DrainUploads();
 	xrCriticalSectionGuard guard(m_guard);
 
-	// Teardown runs after the frame loop's device-idle wait, so everything is
-	// safe to free regardless of timeline values.
+	// Teardown runs after the frame loop's device-idle wait, so everything is safe to free.
 	for (Retired& r : m_retired)
 		FreeRecord(r.rec);
 	m_retired.clear();
@@ -3316,12 +2979,20 @@ void VK_TextureRegistry::Destroy()
 		FreeRecord(kv.second);
 	m_records.clear();
 	m_video_dirty.clear();
+	//	The 2D, cube and 3D stand-ins were records, freed above; only the handles remain. The sampler is
+	//	SamplerCacheVK's to destroy, so it is dropped here without being freed.
 	m_fallback_image = VK_NULL_HANDLE;
+	m_fallback_alloc = VK_NULL_HANDLE;
 	m_fallback_view = VK_NULL_HANDLE;
-	// m_fallback_sampler is owned by SamplerCacheVK
+	m_fallback_cube = VK_NULL_HANDLE;
+	m_fallback_cube_alloc = VK_NULL_HANDLE;
+	m_fallback_cube_view = VK_NULL_HANDLE;
+	m_fallback_3d = VK_NULL_HANDLE;
+	m_fallback_3d_alloc = VK_NULL_HANDLE;
+	m_fallback_3d_view = VK_NULL_HANDLE;
+	m_fallback_sampler = VK_NULL_HANDLE;
 
-	// Not in m_records - CreateStorageFallback never inserts there - so these
-	// need their own teardown.
+	// Not in m_records (CreateStorageFallback never inserts there), so these need their own teardown.
 	auto free_storage_fallback = [](VkImage& image, VmaAllocation& alloc, VkImageView& view)
 	{
 		if (view)
