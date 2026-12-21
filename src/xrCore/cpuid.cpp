@@ -181,6 +181,8 @@ int _cpuid(_processor_info* pinfo)
 	pinfo->affinity_mask = pa_mask_save;
 	pinfo->n_cores = processorCoreCount;
 
+	CPU::DetectTopology(*pinfo);
+
 	return pinfo->feature;
 }
 #endif

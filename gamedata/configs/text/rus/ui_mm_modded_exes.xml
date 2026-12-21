@@ -1516,7 +1516,7 @@
 		<text>Количество кадров между проверками старых неиспользуемых текстур при включённой выгрузке. По умолчанию: 600.</text>
 	</string>
 	<string id="ui_mm_modded_exes_visual_graphics_r2_lights_details">
-		<text>Локальное освещение травы и мелких объектов (r2_lights_details)</text>
+		<text>Тени травы от локальных источников света (r2_lights_details)</text>
 	</string>
 	<string id="ui_mm_modded_exes_visual_particles_r_particles_real_dt">
 		<text>Обновление частиц по реальному времени (r_particles_real_dt)</text>

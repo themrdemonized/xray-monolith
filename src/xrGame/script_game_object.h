@@ -677,6 +677,7 @@ public:
 	void clear_animations();
 	int animation_count() const;
 	int animation_slot() const;
+	u32 get_motion_length(LPCSTR name) const;
 	CScriptBinderObject* binded_object();
 	void set_previous_point(int point_index);
 	void set_start_point(int point_index);
