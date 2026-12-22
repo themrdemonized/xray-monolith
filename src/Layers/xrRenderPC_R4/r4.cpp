@@ -1839,13 +1839,8 @@ HRESULT CRender::shader_compile(
 	sh_name[len] = '0' + char(HW.FeatureLevel >= D3D_FEATURE_LEVEL_11_0);
 	++len;
 
-	if (o.dx10_minmax_sm)
-	{
-		defines[def_it].Name = "USE_MINMAX_SM";
-		defines[def_it].Definition = "1";
-		def_it++;
-	}
-	sh_name[len] = '0' + char(o.dx10_minmax_sm != 0);
+	// The min max shaders define USE_MINMAX_SM themselves, its key slot stays off
+	sh_name[len] = '0';
 	++len;
 	
 	if (ps_ssfx_rain_1.w > 0)
