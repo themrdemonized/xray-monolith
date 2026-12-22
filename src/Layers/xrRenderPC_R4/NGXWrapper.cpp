@@ -117,11 +117,10 @@ void SLWrapper::SL_DLSS_Init()
             else
             {
                 Msg("- NV Streamline : DLSS is available.");
+                m_bDlssInit = true;
             }
         }
     }
-        
-    m_bDlssInit = true;
 }
 
 sl::Result SLWrapper::Update_DLSSOptions()
