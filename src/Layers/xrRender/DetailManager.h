@@ -306,3 +306,7 @@ public:
 extern bool details_reload_pending;
 void details_reload(CDetailManager*& D);
 
+#if defined(USE_DX10) || defined(USE_DX11)
+// Zeroes the grass bender slots past the current count, which shaders compiled at a higher count still read
+void clear_unused_benders(shared_str& array);
+#endif
