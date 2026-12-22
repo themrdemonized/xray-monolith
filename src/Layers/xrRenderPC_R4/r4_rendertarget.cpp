@@ -531,6 +531,8 @@ CRenderTarget::CRenderTarget()
 		}
 
 		rt_tempzb.create("$user$temp_zb", w_target, h_target, D3DFMT_D24S8); // Redotix99: for 3D Shader Based Scopes
+		// A frame without a reader leaves it unwritten, so it starts at the far plane
+		HW.pContext->ClearDepthStencilView(rt_tempzb->pZRT, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
 
 		// select albedo & accum
 		if (RImplementation.o.mrtmixdepth)
