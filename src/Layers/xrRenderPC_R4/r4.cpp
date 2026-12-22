@@ -381,7 +381,8 @@ void CRender::create()
 
 	// options
 	o.bug = Core.ParamsData.test(ECoreParams::bug);
-	o.sunfilter = Core.ParamsData.test(ECoreParams::sunfilter);
+	// The sun shaders of this renderer have no filtered variant that links
+	o.sunfilter = false;
 	o.sunstatic = r2_sun_static;
 	o.advancedpp = r2_advanced_pp;
 	o.volumetricfog = ps_r2_ls_flags.test(R3FLAG_VOLUMETRIC_SMOKE);
