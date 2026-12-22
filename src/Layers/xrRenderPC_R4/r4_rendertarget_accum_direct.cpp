@@ -1240,7 +1240,9 @@ void CRenderTarget::accum_direct_volumetric(u32 sub_phase, const u32 Offset, con
 			//if (b_HW_PCF) pszSMapName = r2_RT_smap_depth;
 			//else pszSMapName = r2_RT_smap_depth;
             char* smap_name[] = { r2_RT_sun_smap_depth0, r2_RT_sun_smap_depth1, r2_RT_sun_smap_depth2 };
-            pszSMapName = smap_name[sub_phase];
+            pszSMapName = r2_RT_smap_depth;
+            if (RImplementation.o.ssfx_core)
+                pszSMapName = smap_name[sub_phase];
 		}
 		else pszSMapName = r2_RT_smap_surf;
 		//s_smap
