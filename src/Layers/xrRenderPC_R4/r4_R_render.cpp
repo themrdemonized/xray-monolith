@@ -319,20 +319,21 @@ void CRender::Render()
 
 		if (RImplementation.o.ssfx_sss && !Device.m_SecondViewport.IsSVPFrame())
 		{
-			static bool sss_rendered, sss_extended_rendered;
+			static bool sss_extended_rendered;
 
-			// SSS Shadows
-			if (ps_ssfx_sss_quality.z > 0)
+			// SSS Shadows, which only the sun and a combine that shows the mask read
+			if (ps_ssfx_sss_quality.z > 0 &&
+				(bSUN || outside_reads_sun_sss || Target->combine_reads(Target->rt_ssfx_sss)))
 			{
 				PIX_EVENT(phase_ssfx_sss);
 				Target->phase_ssfx_sss();
-				sss_rendered = true;
+				Target->ssfx_sss_drawn = true;
 			}
 			else
 			{
-				if (sss_rendered) // Clear buffer
+				if (Target->ssfx_sss_drawn) // Clear buffer
 				{
-					sss_rendered = false;
+					Target->ssfx_sss_drawn = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
 					HW.pContext->ClearRenderTargetView(Target->rt_ssfx_sss->pRT, ColorRGBA);
 				}
