@@ -151,6 +151,10 @@ public:
 	CStreamReader* rs_open(LPCSTR initial, LPCSTR N);
 	IReader* r_open(LPCSTR initial, LPCSTR N);
 	IC IReader* r_open(LPCSTR N) { return r_open(0, N); }
+	// For files the engine can do without, a failed read gives 0
+	// A failed write is only logged and its file deleted unless kept
+	IReader* r_open_optional(LPCSTR N);
+	IWriter* w_open_optional(LPCSTR N, bool keep_failed = false);
 	void r_close(IReader*& S);
 	void r_close(CStreamReader*& fs);
 

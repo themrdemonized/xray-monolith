@@ -340,7 +340,7 @@ void xrLogger::InternalOpenLogFile()
 	{
 		FS.update_path(logFileName, "$logs$", logFileName);
 	}
-	logFile = FS.w_open(logFileName);
+	logFile = FS.w_open_optional(logFileName, true);
 	CHECK_OR_EXIT(logFile, "Can't create log file");
 }
 
@@ -393,6 +393,11 @@ void xrLogger::InternalPrintRecord()
 			mutableWritter->w("\r\n", 2);
 			if (bImmediateMode)
                 InternalFlushLog();
+
+			// the console still shows this when the disk is full
+			static bool writeFailed = false;
+			if (!writeFailed && (writeFailed = !mutableWritter->valid()))
+				SimpleMessage("!Can't write all of the log file. Disk maybe full.");
 		}
 		else
 		{
