@@ -1650,6 +1650,7 @@ void boost_weather_reset()
 	environment()->env_boost.fog_color = 0.f;
 	environment()->env_boost.rain_color = 0.f;
 	environment()->env_boost.sky_color = 0.f;
+	environment()->env_boost.clouds_color = 0.f;
 	environment()->env_boost.sun_color = 0.f;
 }
 
