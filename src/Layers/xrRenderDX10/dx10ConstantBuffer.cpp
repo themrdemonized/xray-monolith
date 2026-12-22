@@ -27,6 +27,7 @@ dx10ConstantBuffer::dx10ConstantBuffer(ID3DShaderReflectionConstantBuffer* pTabl
 	//	Fill member list with variable descriptions
 	m_MembersList.resize(Desc.Variables);
 	m_MembersNames.resize(Desc.Variables);
+	m_MembersOffsets.resize(Desc.Variables);
 	for (u32 i = 0; i < Desc.Variables; ++i)
 	{
 		ID3DShaderReflectionVariable* pVar;
@@ -42,6 +43,7 @@ dx10ConstantBuffer::dx10ConstantBuffer(ID3DShaderReflectionConstantBuffer* pTabl
 		//	Buffers with the same layout can contain totally different members
 		CHK_DX(pVar->GetDesc(&var_desc));
 		m_MembersNames[i] = var_desc.Name;
+		m_MembersOffsets[i] = var_desc.StartOffset;
 	}
 
 	m_uiMembersCRC = crc32(&m_MembersList[0], Desc.Variables * sizeof(m_MembersList[0]));
@@ -60,6 +62,9 @@ bool dx10ConstantBuffer::Similar(dx10ConstantBuffer& _in)
 	if (m_eBufferType != _in.m_eBufferType)
 		return false;
 
+	if (m_uiBufferSize != _in.m_uiBufferSize)
+		return false;
+
 	if (m_uiMembersCRC != _in.m_uiMembersCRC)
 		return false;
 
@@ -67,6 +72,10 @@ bool dx10ConstantBuffer::Similar(dx10ConstantBuffer& _in)
 		return false;
 
 	if (memcmp(&m_MembersList[0], &_in.m_MembersList[0], m_MembersList.size() * sizeof(m_MembersList[0])))
+		return false;
+
+	//	Equal members can sit at different offsets
+	if (m_MembersOffsets != _in.m_MembersOffsets)
 		return false;
 
 	VERIFY(m_MembersNames.size() == _in.m_MembersNames.size());
