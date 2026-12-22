@@ -323,7 +323,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					VERIFY(batch_index < MaxLightBatchSize);
 					const CDSGraphManagerPool::GraphContextID context_id = DSGraphPool.allocate_context(
 						u32(0), u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
-						{ true, false, false, false, true, false, false }, PHASE_SMAP, false);
+						{ true, false, false, false, true, false, false }, PHASE_SMAP);
 					if (context_id == CDSGraphManagerPool::ContextInvalid)
 					{
 						VERIFY(lights_count != 0);

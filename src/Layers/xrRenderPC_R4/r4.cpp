@@ -596,6 +596,8 @@ void CRender::create()
 	DSGraphPool.initialize();
 	DSGraphPool.on_device_create(false);
 	DSGraphPool.setup_states(false);
+	detail_cmd_list.context_id = RenderContext::DetailContext;
+	detail_cmd_list.OnDeviceCreate();
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
@@ -609,6 +611,7 @@ void CRender::destroy()
 	FluidManager.Destroy();
 	discard_calculations();
 	GMUI3D.clear();
+	detail_cmd_list.OnDeviceDestroy();
 	DSGraphPool.on_device_destroy();
 	DSGraphPool.destroy();
 
@@ -1111,11 +1114,7 @@ static HRESULT create_shader(
 	if (pTarget[0] == 'p')
 	{
 		SPS* sps_result = (SPS*)result;
-#ifdef USE_DX11
 		_result = HW.pDevice->CreatePixelShader(buffer, buffer_size, 0, &sps_result->ps);
-#else // #ifdef USE_DX11
-		_result			= HW.pDevice->CreatePixelShader(buffer, buffer_size, &sps_result->ps);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! PS: ", file_name);
@@ -1125,11 +1124,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
-        _result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
-#else
-		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-#endif
+		_result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1163,11 +1158,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'v')
 	{
 		SVS* svs_result = (SVS*)result;
-#ifdef USE_DX11
 		_result = HW.pDevice->CreateVertexShader(buffer, buffer_size, 0, &svs_result->vs);
-#else // #ifdef USE_DX11
-		_result			= HW.pDevice->CreateVertexShader(buffer, buffer_size, &svs_result->vs);
-#endif // #ifdef USE_DX11
 
 		if (!SUCCEEDED(_result))
 		{
@@ -1177,11 +1168,7 @@ static HRESULT create_shader(
 		}
 
 		ID3DShaderReflection* pReflection = 0;
-#ifdef USE_DX11
-        _result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
-#else
-		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-#endif
+		_result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1217,11 +1204,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'g')
 	{
 		SGS* sgs_result = (SGS*)result;
-#ifdef USE_DX11
 		_result = HW.pDevice->CreateGeometryShader(buffer, buffer_size, 0, &sgs_result->gs);
-#else // #ifdef USE_DX11
-		_result			= HW.pDevice->CreateGeometryShader(buffer, buffer_size, &sgs_result->gs);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! GS: ", file_name);
@@ -1231,11 +1214,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
-        _result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
-#else
-		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-#endif
+		_result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1252,42 +1231,6 @@ static HRESULT create_shader(
 			Msg("! D3DReflectShader hr == 0x%08x", _result);
 		}
 	}
-		//	else if (pTarget[0] == 'c') {
-		//		SCS* scs_result = (SCS*)result;
-		//#ifdef USE_DX11
-		//		_result			= HW.pDevice->CreateComputeShader(buffer, buffer_size, 0, &scs_result->sh);
-		//#else // #ifdef USE_DX11
-		//		_result			= HW.pDevice->CreateComputeShader(buffer, buffer_size, &scs_result->sh);
-		//#endif // #ifdef USE_DX11
-		//		if ( !SUCCEEDED(_result) ) {
-		//			Log			("! CS: ", file_name);
-		//			Msg			("! CreateComputeShaderhr == 0x%08x", _result);
-		//			return		E_FAIL;
-		//		}
-		//
-		//		ID3DShaderReflection *pReflection = 0;
-		//
-		//#ifdef USE_DX11
-		//		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-		//#else
-		//		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-		//#endif
-		//
-		//		//	Parse constant, texture, sampler binding
-		//		//	Store input signature blob
-		//		if (SUCCEEDED(_result) && pReflection)
-		//		{
-		//			//	Let constant table parse it's data
-		//			scs_result->constants.parse(pReflection,RC_dest_pixel);
-		//
-		//			_RELEASE(pReflection);
-		//		}
-		//		else
-		//		{
-		//			Log	("! PS: ", file_name);
-		//			Msg	("! D3DReflectShader hr == 0x%08x", _result);
-		//		}
-		//	}
 	else if (pTarget[0] == 'c')
 	{
 		_result = create_shader(pTarget, buffer, buffer_size, file_name, (SCS*&)result, disasm);

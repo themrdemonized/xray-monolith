@@ -914,11 +914,7 @@ static HRESULT create_shader(
 	if (pTarget[0] == 'p')
 	{
 		SPS* sps_result = (SPS*)result;
-#ifdef USE_DX11
-		_result			= HW.pDevice->CreatePixelShader(buffer, buffer_size, 0, &sps_result->ps);
-#else // #ifdef USE_DX11
 		_result = HW.pDevice->CreatePixelShader(buffer, buffer_size, &sps_result->ps);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! PS: ", file_name);
@@ -928,11 +924,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
-		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-#else
 		_result = D3D10ReflectShader(buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -966,11 +958,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'v')
 	{
 		SVS* svs_result = (SVS*)result;
-#ifdef USE_DX11
-		_result			= HW.pDevice->CreateVertexShader(buffer, buffer_size, 0, &svs_result->vs);
-#else // #ifdef USE_DX11
 		_result = HW.pDevice->CreateVertexShader(buffer, buffer_size, &svs_result->vs);
-#endif // #ifdef USE_DX11
 
 		if (!SUCCEEDED(_result))
 		{
@@ -980,11 +968,7 @@ static HRESULT create_shader(
 		}
 
 		ID3DShaderReflection* pReflection = 0;
-#ifdef USE_DX11
-		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-#else
 		_result = D3D10ReflectShader(buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1020,11 +1004,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'g')
 	{
 		SGS* sgs_result = (SGS*)result;
-#ifdef USE_DX11
-		_result			= HW.pDevice->CreateGeometryShader(buffer, buffer_size, 0, &sgs_result->gs);
-#else // #ifdef USE_DX11
 		_result = HW.pDevice->CreateGeometryShader(buffer, buffer_size, &sgs_result->gs);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! GS: ", file_name);
@@ -1034,11 +1014,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
-		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-#else
 		_result = D3D10ReflectShader(buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob

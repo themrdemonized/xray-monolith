@@ -1400,7 +1400,7 @@ public:
 
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		lane->bound_frame = Device.dwFrame;
+		lane->bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
 		cmd_list.set_c(C, lane->bound.x, lane->bound.y, lane->bound.z, lane->bound.w);
 	}
 };
@@ -1420,7 +1420,7 @@ public:
 
 	void setup(CBackend& cmd_list, R_constant* C) override
 	{
-		lane->bound_frame = Device.dwFrame;
+		lane->bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
 		cmd_list.bus_object.map(C, lane);
 	}
 };
@@ -1440,7 +1440,7 @@ public:
 
 	void setup(CBackend& cmd_list, R_constant* C) override
 	{
-		lane->bound_frame = Device.dwFrame;
+		lane->bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
 		if (lane->rows_bound.empty())
 			cmd_list.set_c_bytes(C, &lane->bound, sizeof(Fvector4));
 		else

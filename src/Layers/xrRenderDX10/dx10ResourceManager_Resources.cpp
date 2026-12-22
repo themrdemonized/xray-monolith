@@ -287,6 +287,9 @@ void CResourceManager::_DeleteVS(const SVS* vs)
 		xr_vector<SDeclaration*>::iterator iDecl;
 		for (iDecl = v_declarations.begin(); iDecl != v_declarations.end(); ++iDecl)
 		{
+#ifdef USE_DX11
+			xrSRWLockGuard guard_layout((*iDecl)->layout_lock);
+#endif
 			xr_map<ID3DBlob*, ID3DInputLayout*>::iterator iLayout;
 			iLayout = (*iDecl)->vs_to_layout.find(vs->signature->signature);
 			if (iLayout != (*iDecl)->vs_to_layout.end())

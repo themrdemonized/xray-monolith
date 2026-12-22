@@ -11,24 +11,21 @@
 static PortalTraverseDebugStats g_portal_traverse_dbg_stats;
 static u32 g_portal_traverse_dbg_last_frame = u32(-1);
 
+#ifdef USE_DX11
 namespace
 {
-u32 command_context_for_graph(CDSGraphManagerPool::GraphContextID context_id, bool alloc_cmd_list)
+u32 command_context_for_graph(CDSGraphManagerPool::GraphContextID context_id)
 {
-#if defined(USE_DX11)
-	if (!alloc_cmd_list || context_id == CDSGraphManagerPool::ContextImmediate)
+	if (context_id == CDSGraphManagerPool::ContextImmediate)
 		return CHW::IMM_CTX_ID;
 
+	static_assert(CDSGraphManagerPool::WorkerContextCount == RenderContext::DetailContext);
 	VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0);
 	VERIFY(context_id < CDSGraphManagerPool::ContextCount);
 	return u32(context_id) - u32(CDSGraphManagerPool::ContextSunCascade0);
-#else
-	UNUSED(context_id);
-	UNUSED(alloc_cmd_list);
-	return 0;
-#endif
 }
 } // namespace
+#endif
 
 bool PortalTraverseDbg_Enabled()
 {
@@ -102,7 +99,7 @@ void CDSGraphManagerPool::destroy()
 }
 
 CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
-	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list)
+	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
 {
 	VERIFY(m_initialized);
 
@@ -111,7 +108,7 @@ CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
 		if (!m_allocated[context_id])
 		{
 			const auto lease_id = static_cast<GraphContextID>(context_id);
-			allocate_context(lease_id, options, doptions, std::move(mask), phase, alloc_cmd_list);
+			acquire_graph(lease_id, options, doptions, mask, phase);
 			return lease_id;
 		}
 	}
@@ -119,9 +116,18 @@ CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
 	return ContextInvalid;
 }
 
-CDSGraphManager& CDSGraphManagerPool::allocate_context(
+void CDSGraphManagerPool::allocate_shadow_context(
 	GraphContextID context_id, u32 options, u32 doptions,
-	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list)
+	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	acquire_graph(context_id, options, doptions, mask, phase);
+#ifdef USE_DX11
+	m_contexts[context_id].cmd_list.context_id = command_context_for_graph(context_id);
+#endif
+}
+
+void CDSGraphManagerPool::acquire_graph(GraphContextID context_id, u32 options, u32 doptions,
+	const bool* mask, u32 phase)
 {
 	verify_context_id(context_id);
 	VERIFY(m_initialized);
@@ -130,10 +136,8 @@ CDSGraphManager& CDSGraphManagerPool::allocate_context(
 
 	CDSGraphManager& context = m_contexts[context_id];
 	context.clear();
-	context.set_command_context(command_context_for_graph(context_id, alloc_cmd_list));
 	context.configure(options, doptions, mask, phase);
 	m_allocated[context_id] = true;
-	return context;
 }
 
 CDSGraphManager& CDSGraphManagerPool::get_context(GraphContextID context_id)
@@ -203,8 +207,7 @@ void CDSGraphManagerPool::on_device_create(bool include_immediate)
 	for (u32 context_id = first_context; context_id < ContextCount; ++context_id)
 	{
 #if defined(USE_DX11)
-		m_contexts[context_id].set_command_context(
-			command_context_for_graph(static_cast<GraphContextID>(context_id), true));
+		m_contexts[context_id].cmd_list.context_id = command_context_for_graph(static_cast<GraphContextID>(context_id));
 #endif
 		m_contexts[context_id].cmd_list.OnDeviceCreate();
 	}
@@ -359,7 +362,6 @@ void CDSGraphManager::fade_portal	(CPortal* _p, float ssa)
 }
 void CDSGraphManager::initialize	()
 {
-	reset_command_context();
 	f_shader.create					("portal");
 	f_geom.create					(FVF::F_L, dxRenderDeviceRender::Instance().Vertex.Buffer(), 0);
 }
@@ -367,27 +369,6 @@ void CDSGraphManager::destroy		()
 {
 	f_geom.destroy					();
 	f_shader.destroy				();
-	reset_command_context();
-}
-
-void CDSGraphManager::set_command_context(u32 context_id)
-{
-#if defined(USE_DX11)
-	VERIFY(context_id < CHW::D3DContextCount);
-	cmd_list.context_id = context_id;
-#elif defined(USE_DX10)
-	static_assert(CHW::D3DContextCount == 1);
-	static_assert(CHW::IMM_CTX_ID == 0);
-	VERIFY(context_id == CHW::IMM_CTX_ID);
-	cmd_list.context_id = CHW::IMM_CTX_ID;
-#endif
-}
-
-void CDSGraphManager::reset_command_context()
-{
-#if defined(USE_DX10) || defined(USE_DX11)
-	set_command_context(CHW::IMM_CTX_ID);
-#endif
 }
 
 extern float r_ssaDISCARD			;

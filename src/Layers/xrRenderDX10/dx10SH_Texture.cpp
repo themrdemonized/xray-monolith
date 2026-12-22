@@ -59,7 +59,6 @@ CTexture::CTexture()
 #ifdef USE_DX11
 	srv_all = NULL;
 	curr_slice = -1;
-	last_slice = -1;
 #endif
 	pAVI = NULL;
 	pTheora = NULL;
@@ -119,7 +118,6 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 		_RELEASE(srv);
 	srv_per_slice.clear();
 	curr_slice = -1;
-	last_slice = -1;
 #endif
 
 	pSurface = surf;
@@ -920,7 +918,6 @@ void CTexture::Unload()
 		_RELEASE(srv);
 	srv_per_slice.clear();
 	curr_slice = -1;
-	last_slice = -1;
 #endif
 
 	xr_delete(pAVI);

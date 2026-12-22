@@ -75,6 +75,105 @@ void CRender::RenderMenu()
 }
 
 extern u32 g_r;
+extern int ps_r2_mt_render_details;
+
+// Recording lives entirely inside Render(), after all skipped-frame exits.
+// Both paths record the same command list and play it back after light queries.
+namespace
+{
+struct MainDetailPass
+{
+	CBackend* commands = nullptr;
+	CStatTimer timer;
+	u32 submitted = 0;
+	bool async = false;
+
+	void record(CRender& renderer)
+	{
+		PROF_EVENT("Details: record", PROF_CAT(Rendering));
+		if (!renderer.Details->PrepareFrame())
+			return;
+
+		PIX_EVENT_CTX(*commands, DEFER_DETAILS);
+		renderer.Target->bind_scene_targets(*commands);
+		renderer.rmNormal(*commands);
+		timer.Begin();
+		submitted = renderer.Details->Render(*commands, CRender::PHASE_NORMAL);
+		timer.End();
+	}
+
+	void start(CRender& renderer)
+	{
+		if (!renderer.Details || !renderer.Details->BeginFrame())
+			return;
+
+		// submit/discard invalidate the backend and reset its context ID.
+		commands = &renderer.detail_cmd_list;
+		commands->context_id = RenderContext::DetailContext;
+		commands->stat = {};
+		const auto& camera = renderer.get_imm_command_list().xforms;
+		commands->set_xform_view(camera.m_v);
+		commands->set_xform_project(camera.m_p);
+		commands->set_xform_world_prev(Fidentity);
+		commands->set_xform_view_prev(camera.m_v_prev);
+		commands->set_xform_project_prev(camera.m_p_prev);
+
+		async = renderer.o.mt_render && ps_r2_mt_render_details && renderer.Details->CanRecordAsync();
+		PROF_TAG("Details async", static_cast<u32>(async));
+		PROF_TAG("Details context", commands->context_id);
+		if (async)
+		{
+			renderer.detail_render_task.run([this, &renderer, caller = GetCurrentThreadId()]
+			{
+				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+				record(renderer);
+			});
+		}
+	}
+
+	void finish_recording(CRender& renderer)
+	{
+		if (async)
+		{
+			PROF_EVENT("Details: join task", PROF_CAT(Rendering));
+			renderer.detail_render_task.wait();
+		}
+		else if (commands)
+			record(renderer);
+	}
+
+	void submit(CRender& renderer, CBackend& immediate)
+	{
+		if (!commands)
+			return;
+
+		PROF_EVENT("Details: submit", PROF_CAT(Rendering));
+		Device.Statistic->RenderDUMP_DT_Count = submitted;
+		Device.Statistic->RenderDUMP_DT_Render.accum += timer.accum;
+		Device.Statistic->RenderDUMP_DT_Render.count += timer.count;
+		if (submitted)
+		{
+			commands->submit();
+			immediate.stat.calls += commands->stat.calls;
+			immediate.stat.verts += commands->stat.verts;
+			immediate.stat.polys += commands->stat.polys;
+			immediate.stat.r.s_details.verts += commands->stat.r.s_details.verts;
+			immediate.stat.r.s_details.dips += commands->stat.r.s_details.dips;
+
+			// ExecuteCommandList(FALSE) reset the immediate pipeline. The next
+			// phase_scene_begin restores G-buffer targets and stencil state.
+			immediate.Invalidate();
+			immediate.set_xform_world(Fidentity);
+			immediate.set_xform_view(Device.mView);
+			immediate.set_xform_project(Device.mProject);
+			renderer.rmNormal(immediate);
+		}
+		else
+			commands->discard();
+		commands = nullptr;
+	}
+};
+} // namespace
 
 void CRender::Render()
 {
@@ -158,11 +257,13 @@ void CRender::Render()
 		Target->u_setrt(RCache, Device.dwWidth, Device.dwHeight, NULL, NULL, NULL, !RImplementation.o.dx10_msaa ? HW.pBaseZB : Target->rt_MSAADepth->pZRT);
 	}
 
+	MainDetailPass details;
 	//******* Main render :: PART-0	-- first
 	{
 		PIX_EVENT_C(DEFER_PART0_SPLIT, dx10_marker_gbuffer);
 		// level, SPLIT
 		Target->phase_scene_begin();
+		details.start(*this);
 		GMBase.r_dsgraph_render_static(0);
 		if (GMBase.bus_mask_runs())
 			GMBase.r_dsgraph_bus_keep_xforms();
@@ -175,6 +276,8 @@ void CRender::Render()
             RImplementation.GMBase.r_dsgraph_render_water();
         }
 
+		// Changing anisotropy replaces shared sampler objects.
+		details.finish_recording(*this);
 		Target->disable_aniso();
 	}
 
@@ -204,12 +307,8 @@ void CRender::Render()
 	{
 		PIX_EVENT_C(DEFER_PART1_SPLIT, dx10_marker_gbuffer);
 		// level
+		details.submit(*this, cmd_list);
 		Target->phase_scene_begin();
-		if (Details)
-		{
-			Details->PrepareFrame();
-			Details->Render(cmd_list, GMBase.get_phase());
-		}
 		if (o.ssfx_core) HW.get_context(CHW::IMM_CTX_ID)->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Position->pSurface);
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);

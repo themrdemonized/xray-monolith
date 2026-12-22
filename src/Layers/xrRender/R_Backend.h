@@ -227,6 +227,9 @@ private:
 
 	// Lists-expanded
 	CTexture* textures_ps [mtMaxPixelShaderTextures]; // stages
+#ifdef USE_DX11
+	int texture_slices_ps[mtMaxPixelShaderTextures]; // Last slice bound to each slot on this backend
+#endif
 	u32 textures_ps_used; // pixel stages from here up are empty
 	//CTexture*						textures_vs	[5	];	// dmap + 4 vs
 	CTexture* textures_vs [mtMaxVertexShaderTextures]; // 4 vs

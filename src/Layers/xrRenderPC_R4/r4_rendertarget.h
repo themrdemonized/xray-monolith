@@ -487,6 +487,7 @@ public:
 	void phase_smaa();
 	void phase_scene_prepare();
 	void phase_scene_begin();
+	void bind_scene_targets(CBackend& cmd_list);
 	void phase_scene_end();
 	void phase_occq();
 	void phase_ssao();

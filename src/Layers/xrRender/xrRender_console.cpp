@@ -220,6 +220,7 @@ int ps_r2_mt_calculate = 1;
 int ps_r2_mt_calculate_lights = 0;
 int ps_r2_mt_render = 1;
 int ps_r2_mt_render_sun_task = 1;
+int ps_r2_mt_render_details = 1;
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1497,10 +1498,10 @@ public:
 			if (l->registered)
 				Msg("[SHADER-BUS] bus_%s owner '%s' = %s %s [%s changes %d writes %d bound frame %d]%s",
 				    l->id.c_str(), l->owner.c_str(), ShaderBus::value_text(l, l->bound, value), l->description.c_str(),
-				    l->is_forced ? "forced" : "registered", l->changes, l->writes, l->bound_frame, tags);
+				    l->is_forced ? "forced" : "registered", l->changes, l->writes, l->bound_frame.load(std::memory_order_relaxed), tags);
 			else
 				Msg("[SHADER-BUS] bus_%s declared by shaders, not registered [%s changes %d writes %d bound frame %d]%s",
-				    l->id.c_str(), l->is_forced ? "forced" : "declared", l->changes, l->writes, l->bound_frame, tags);
+				    l->id.c_str(), l->is_forced ? "forced" : "declared", l->changes, l->writes, l->bound_frame.load(std::memory_order_relaxed), tags);
 		}
 
 		for (u32 i = 0; i < sizeof(legacy_lanes) / sizeof(legacy_lanes[0]); ++i)
@@ -1822,6 +1823,7 @@ void xrRender_initconsole()
 #if RENDER == R_R4
 	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
 #endif
 
 #ifdef DEBUG

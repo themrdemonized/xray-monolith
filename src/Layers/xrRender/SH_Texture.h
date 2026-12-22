@@ -121,7 +121,6 @@ public: //	Public class members (must be encapsulated furthur)
 
 #ifdef USE_DX11
 	int curr_slice;
-	int last_slice;
 #endif
 
 private:
