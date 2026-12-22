@@ -102,7 +102,7 @@ enum class ECoreParams : u8
     volumetric2,
     volumetric4,
 
-	no_cpu_affinity,
+	cpu_affinity,
 };
 
 namespace xrParams {

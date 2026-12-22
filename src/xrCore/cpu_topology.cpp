@@ -122,9 +122,10 @@ void CPU::ApplyAffinity(_processor_info& processor, bool disabled)
 {
 	if (disabled)
 	{
-		Msg("* CPU affinity: automatic selection disabled by -no_cpu_affinity");
 		return;
 	}
+    Msg("* CPU affinity: automatic selection enabled by -cpu_affinity");
+
 	// CPU Sets express a soft preference; use a process mask to exclude the
 	// unwanted cores from existing and future threads. Do not truncate a
 	// multi-group configuration to one group's mask.
