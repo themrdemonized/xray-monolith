@@ -191,6 +191,8 @@ public:
     ref_rt rt_upscaled_heat;
     ref_rt rt_upscaled_pos_pv;
     ref_rt rt_upscaled_data_pv;
+    // Starts true so new history targets get their first content
+    bool upscaled_pos_stale = true;
 
 	ref_rt rt_ssfx;
 	ref_rt rt_ssfx_temp;

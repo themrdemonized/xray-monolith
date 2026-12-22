@@ -182,6 +182,44 @@ static u32 HVFrameLimit;
 void CRenderTarget::phase_ssfx_upscale_pos()
 {
     extern int heat_vision_hertz;
+
+    const auto read_by = [this](const ref_shader& effect, u32 element)
+    {
+        const ShaderElement* E = effect->E[element]._get();
+        return ElementReads(E, rt_upscaled_pos) || ElementReads(E, rt_upscaled_heat);
+    };
+    const bool lens = scope_3D_fake_enabled && !RImplementation.GMBase.RGraph.mapScopeHUDFix.empty();
+    const bool effects = (ps_r2_nightvision > 0 && read_by(s_nightvision, ps_r2_nightvision)) ||
+                         (ps_r2_heatvision > 0 && read_by(s_heatvision, ps_r2_heatvision)) ||
+                         (scope_fake_enabled && read_by(s_fakescope, ps_r2_nightvision));
+    // An upscaler keeps the history alive because the smaller heat target cannot seed it
+    const bool keep = ps_ssfx_upscaler > Device.Upscalers::NONE || Device.m_SecondViewport.IsSVPActive();
+    const FLOAT black[4] = {0.f, 0.f, 0.f, 0.f};
+    if (!keep && !lens && !effects && !RImplementation.outside_reads_upscaled)
+    {
+        // A lens in an inventory icon still binds both, so it gets empty targets and no old frame
+        if (!upscaled_pos_stale)
+        {
+            HW.pContext->ClearRenderTargetView(rt_upscaled_pos->pRT, black);
+            HW.pContext->ClearRenderTargetView(rt_upscaled_heat->pRT, black);
+        }
+        upscaled_pos_stale = true;
+        return;
+    }
+    if (upscaled_pos_stale)
+    {
+        upscaled_pos_stale = false;
+        // A history alpha of 1 marks the old position as HUD, so the shader takes the new one
+        const FLOAT restart[4] = {0.f, 0.f, 0.f, 1.f};
+        HW.pContext->ClearRenderTargetView(rt_upscaled_pos_pv->pRT, restart);
+        // A multisampled or smaller heat target cannot be copied into the history
+        if (!RImplementation.o.dx10_msaa && rt_Heat->dwWidth == rt_upscaled_data_pv->dwWidth &&
+            rt_Heat->dwHeight == rt_upscaled_data_pv->dwHeight)
+            HW.pContext->CopyResource(rt_upscaled_data_pv->pSurface, rt_Heat->pSurface);
+        else
+            HW.pContext->ClearRenderTargetView(rt_upscaled_data_pv->pRT, black);
+    }
+
     //if (Device.dwTimeGlobal > HVFrameLimit)
     {
         //Constants
