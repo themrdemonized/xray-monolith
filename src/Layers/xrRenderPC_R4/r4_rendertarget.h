@@ -5,6 +5,9 @@
 #include "../../xrEngine/shader_bus.h"
 class light;
 
+// True when a pass of the element binds the target as a texture
+bool ElementReads(const ShaderElement* E, const ref_rt& target);
+
 //#define DU_SPHERE_NUMVERTEX 92
 //#define DU_SPHERE_NUMFACES	180
 //#define DU_CONE_NUMVERTEX	18
@@ -443,6 +446,7 @@ private:
 public:
 	CRenderTarget();
 	~CRenderTarget();
+	bool combine_reads(const ref_rt& target) const;
 	void accum_point_geom_create();
 	void accum_point_geom_destroy();
 	void accum_omnip_geom_create();

@@ -39,6 +39,36 @@
 
 D3D_VIEWPORT custom_viewport[1] = { 0, 0, 0, 0, 0.f, 1.f };
 
+bool ElementReads(const ShaderElement* E, const ref_rt& target)
+{
+	if (!E || !target)
+		return false;
+	for (const ref_pass& pass : E->passes)
+		for (auto& [slot, texture] : *pass->T)
+			if (texture == target->pTexture)
+				return true;
+	return false;
+}
+
+bool CRenderTarget::combine_reads(const ref_rt& target) const
+{
+	const auto reads = [&target](const ref_shader& effect)
+	{
+		if (!effect)
+			return false;
+		for (const ref_selement& E : effect->E)
+			if (ElementReads(E._get(), target))
+				return true;
+		return false;
+	};
+	if (reads(s_combine))
+		return true;
+	for (const ref_shader& sample : s_combine_msaa)
+		if (reads(sample))
+			return true;
+	return false;
+}
+
 void CRenderTarget::set_viewport_size(ID3DDeviceContext * dev, float w, float h)
 {
 	custom_viewport[0].Width = w;

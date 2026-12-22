@@ -467,6 +467,9 @@ void bus_passes_update()
 		}
 		status.state = p.enabled ? ShaderBus::gpu_ready : ShaderBus::gpu_off;
 		ShaderBus::set_gpu_status(p.id, status);
+#ifdef USE_DX11
+		RImplementation.note_element_reads(*r.shader->E[0]);
+#endif
 		bus_runs[p.stage].push_back(r);
 		bus_runs_any = true;
 	}

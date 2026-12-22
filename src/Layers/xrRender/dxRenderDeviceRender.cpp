@@ -59,6 +59,10 @@ static void bus_textures_update()
 			slot.target.create(name.c_str());
 			if (!slot.target)
 				continue;
+#if defined(USE_DX11)
+			// any shader can read the target through the alias
+			RImplementation.note_texture_read(*slot.target->cName);
+#endif
 
 			// create loads only a new texture, so one that eviction already dropped is queued here
 			if (known && !slot.target->flags.bLoaded && !slot.target->flags.bLoading)
