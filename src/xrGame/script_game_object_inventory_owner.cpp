@@ -530,15 +530,12 @@ void CScriptGameObject::MoveItemToSlot(CScriptGameObject* pItem, u16 slot_id, bo
 		return;
 	}
 
-	// Have a crash if you want
-	/*
-	if (!owner->inventory().CanPutInSlot(item, slot_id))
+	if (slot_id == NO_ACTIVE_SLOT || slot_id > owner->inventory().LastSlot())
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-			"CScriptGameObject::MoveItemToSlot can't put in slot !!!");
+			"CScriptGameObject::MoveItemToSlot invalid slot id %u !!!", slot_id);
 		return;
 	}
-	*/
 
 	CInventoryItem* item_in_slot = owner->inventory().ItemFromSlot(slot_id);
 
@@ -1648,7 +1645,8 @@ CScriptGameObject* CScriptGameObject::item_in_slot(u32 slot_id) const
 		return (0);
 	}
 
-	CInventoryItem* result = slot_id != NO_ACTIVE_SLOT ? inventory_owner->inventory().ItemFromSlot((u16)slot_id) : (0);
+	const bool valid_slot = slot_id != NO_ACTIVE_SLOT && slot_id <= inventory_owner->inventory().LastSlot();
+	CInventoryItem* result = valid_slot ? inventory_owner->inventory().ItemFromSlot((u16)slot_id) : (0);
 	return (result ? result->object().lua_game_object() : 0);
 }
 
