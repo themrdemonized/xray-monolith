@@ -445,6 +445,10 @@ private:
 	//	Igor: used for volumetric lights
 	bool m_bHasActiveVolumetric;
 	bool m_bHasActiveVolumetric_spot;
+
+	// Per group of four lamps, the frames left to draw and whether its mask is white
+	u32 sss_ext_fade[2] = {};
+	bool sss_ext_white[2] = {};
 public:
 	CRenderTarget();
 	~CRenderTarget();
