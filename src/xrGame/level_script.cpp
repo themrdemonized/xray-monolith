@@ -2946,6 +2946,7 @@ void update_pda_news_from_uiwindow(CUIWindow* CUIWindowPItem) {
 	auto news = pItem->getNews();
 	if (!news) {
 		Msg("![update_pda_news_from_uiwindow] cannot get news from pItem");
+		return;
 	}
 
 	GAME_NEWS_VECTOR& news_vector = Actor()->game_news_registry->registry().objects();
