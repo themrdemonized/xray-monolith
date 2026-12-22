@@ -883,6 +883,8 @@ end
 -- Faster retrieval of the first item
 -- Initially faster than vanilla spairs but might lose performance due to GC strain
 _G.hspairs = function(t, order)
+    if t == nil then return nil_func end
+
     -- collect the keys
     local n = 0
     local keys = {}
@@ -1202,6 +1204,8 @@ end
 
 -- Shuffle table, Fisher-Yates shuffle
 _G.shuffle_table = function(t)
+   if type(t) ~= "table" then return end
+
    for i = #t, 2, -1 do
         local j = math_random(i)
         t[i], t[j] = t[j], t[i]
