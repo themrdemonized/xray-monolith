@@ -3302,7 +3302,7 @@ void CLevel::script_register(lua_State* L)
 			// antglobes: Check if the weather is clear
 			def("is_sun_visible", ((bool (*)()) & is_sun_visible)),
 			// Antglobes: Export Screenshot Func + variable resolution & encoding
-			def("take_screenshot", ((void (*)(LPCSTR, Ivector2, IRender_interface::DxEncoding)) &take_screenshot)),
+			def("take_screenshot", ((void (*)(LPCSTR, Fvector2, IRender_interface::DxEncoding)) &take_screenshot)),
 			// def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR))&add_cam_effector)),
 
 			// demonized: get result of crosshair ray query
