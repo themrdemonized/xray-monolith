@@ -462,6 +462,11 @@ void IterateInfo(const CALifeSimulator* alife, const ALife::_OBJECT_ID& id, cons
 
 CSE_Abstract* reprocess_spawn(CALifeSimulator* self, CSE_Abstract* object)
 {
+	// spawn_item3 has already registered the object when its parent is offline or missing. Destroying it here would leave
+	// a dangling pointer in the object registry, which the next object with the same id gets back from alife():object().
+	if (ai().alife().objects().object(object->ID, true) == object)
+		return (object);
+
 	NET_Packet packet;
 	packet.w_begin(M_SPAWN);
 	packet.w_stringZ(object->s_name);
