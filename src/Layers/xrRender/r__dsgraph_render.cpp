@@ -836,7 +836,9 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 {
 	PROF_EVENT("r_dsgraph_render_sorted_hud", PROF_CAT(Rendering));
 #if	RENDER==R_R4
-	HW.pContext->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
+	// Glass on camera attachments reads this copy, and only HDR10 gives both targets one format
+	if (RImplementation.o.dx11_hdr10)
+		HW.pContext->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
 #endif
 	CHudInitializer initializer(true);
 
