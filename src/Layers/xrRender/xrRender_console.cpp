@@ -135,7 +135,8 @@ xr_token upscaler_token[] = {
     { 0, 0 }
 };
 
-u32 ps_r_nvreflex_token = 0;
+// Starts at the value of ps_ssfx_reflex so the console prints the mode that runs
+u32 ps_r_nvreflex_token = 1;
 xr_token nvreflex_token[] = {
     { "off", 0 },
     { "on", 1 },
