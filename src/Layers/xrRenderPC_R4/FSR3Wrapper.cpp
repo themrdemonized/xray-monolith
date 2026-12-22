@@ -11,6 +11,10 @@ void FSR3Wrapper::InitFSR3()
     if (m_bFsrInit)
         return;
 
+    // A device reset calls this too
+    if (!RImplementation.o.ssfx_core || RImplementation.o.dx10_msaa)
+        return;
+
     if (HW.FeatureLevel < D3D_FEATURE_LEVEL_11_1)
     {
         Msg("! FSR : Failed to initialize. DirectX 11.1 is not supported.");
