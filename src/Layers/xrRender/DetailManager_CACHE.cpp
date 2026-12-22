@@ -66,6 +66,9 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 		for (u32 clr = 0; clr < D->G[i].items.size(); clr++)
 			poolSI.destroy(D->G[i].items[clr]);
 		D->G[i].items.clear();
+		D->G[i].r_items[0].clear_not_free();
+		D->G[i].r_items[1].clear_not_free();
+		D->G[i].r_items[2].clear_not_free();
 	}
 
 	if (old_type != stPending)
