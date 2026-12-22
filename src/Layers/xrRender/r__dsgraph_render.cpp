@@ -1167,7 +1167,7 @@ void CDSGraphManager::r_dsgraph_capture_lights()
 	});
 #endif
 
-	for (ISpatialShared spatial : lstLights)
+	for (const ISpatialShared& spatial : lstLights)
 	{
 		if (0 == spatial) continue;
 		if (R4FullDetailRejectSpatial(spatial.get(), i_mask[CDSGraphManager::fl_normal])) continue;
