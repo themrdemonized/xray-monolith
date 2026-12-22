@@ -957,6 +957,15 @@ public:
 
 		vid_monitor_name = args;
 
+		// The main thread may be rendering, so it switches monitors at the start of its next frame
+		if (!Device.IsMainThread())
+		{
+			string512 command;
+			xr_sprintf(command, "%s %s", cName, args);
+			Engine.Event.Defer("KERNEL:console", size_t(xr_strdup(command)));
+			return;
+		}
+
 		HMONITOR h = ResolveSelectedMonitor();
 		if (!h)
 		{

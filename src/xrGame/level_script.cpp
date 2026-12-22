@@ -1696,6 +1696,13 @@ void sun_time(int hour, int minute)
 
 void reload_language()
 {
+	// The main thread may be drawing the old strings and windows
+	if (!Device.IsMainThread())
+	{
+		Engine.Event.Defer("Game:ReloadLanguage");
+		return;
+	}
+
 	CStringTable().ReloadLanguage();
 }
 
@@ -2580,6 +2587,13 @@ void set_active_cam(u8 mode)
 
 void reload_hud_xml()
 {
+	// The main thread may be drawing the old windows
+	if (!Device.IsMainThread())
+	{
+		Engine.Event.Defer("Game:ReloadHud");
+		return;
+	}
+
 	HUD().OnScreenResolutionChanged();
 }
 
