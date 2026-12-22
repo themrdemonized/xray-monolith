@@ -200,6 +200,7 @@ void CCar::script_register(lua_State* L)
 		.def("TestGroundSpeed", &CCar::TestGroundSpeed)
 		.def("HandlingLogStart", &CCar::HandlingLogStart)
 		.def("HandlingLogStop", &CCar::HandlingLogStop)
+		.def("HandlingLogNote", &CCar::HandlingLogNote)
 		.def("GetHandlingFlags", &CCar::GetHandlingFlags)
 		/*************************************************** added by Ray Twitty (aka Shadows) END ***************************************************/
 

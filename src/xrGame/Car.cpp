@@ -854,6 +854,7 @@ void CCar::detach_Actor()
 		s.locked = s.clutch_held = s.sprint = s.park_hold = brp = false;
 		s.hand_tap = 0;
 		s.hand_k = s.throttle = s.brake = s.brake_hold = 0.f;
+		s.foot_thr = s.foot_brk = 1.f;
 		// Only the driver's double-tap latch survives leaving the seat.
 		ReleaseHandBreak();
 	}

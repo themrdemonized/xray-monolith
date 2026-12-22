@@ -69,7 +69,7 @@ namespace vehicle_anomaly { struct SRule; }
 	X(damper_rebound_knee, 0.f) X(damper_rebound_fast, 0.3f) X(governor_band, 0.f) \
 	X(susp_level, 0.f) X(ride_height, 0.f) X(bump_ramp, 0.04f) X(cog_height, 0.f) X(spawn_lift, 0.f) \
 	X(slide_grip, 1.f) X(slide_speed, 2.5f) X(weather_grip, 1.f) X(flip_speed, 0.7f) \
-	X(throttle_calm, 1.f) X(clutch_pedal, 0.f) \
+	X(foot_rate, 0.f) X(clutch_pedal, 0.f) \
 	X(temp_thermostat, 88.f) X(temp_derate, 108.f) X(temp_damage, 115.f) X(temp_seize, 128.f) X(temp_restart, 100.f) \
 	X(slip_rpm, 0.f) X(tc_stall_rpm, 0.f) X(tc_multiply, 1.f) \
 	X(auto_up_reserve, 0.25f) X(hill_shift, 0.f) X(handbrake_rise, 0.f) X(yaw_inertia, 0.f) X(diff_recovery, 4.f) \
@@ -87,14 +87,14 @@ namespace vehicle_anomaly { struct SRule; }
 	X(shock_recharge, 15.f) X(anomaly_fire_damage, 0.8f) X(anomaly_push_damage, 0.15f) \
 	X(creature_push, 0.f) X(heavy_push, 1.f) X(real_mass, 0.f) X(easy_enter, 0.f) X(camera_raise, 0.f) \
 	X(brake_g, 0.f) X(brake_front, 0.f) X(handbrake_lock, 0.f) X(slide_peak, 0.f) X(slide_full, 0.f) \
-	X(cornering_load, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) X(brake_calm, 1.f) \
+	X(cornering_load, 0.f) X(tyre_load_sens, 0.f) X(roll_front, 0.5f) \
 	X(brake_build, 0.f) X(brake_bite, 0.3f) X(stall_time, 0.4f) X(idle_hold, 0.f) X(temp_warmup, 1.f) \
 	X(anomaly_shock_damage, 0.05f) X(anomaly_acid_damage, 0.25f) X(anomaly_hit_cap, 0.3f) X(anomaly_burn_rate, 0.04f) \
-	X(rain_lift, 0.15f) X(steer_speed_half, 0.f) X(tyre_knee, 0.f) X(bush_drag, 0.f) X(slide_keep, 0.f) X(steer_counter_rate, 0.f) \
+	X(rain_lift, 0.15f) X(tyre_knee, 0.f) X(bush_drag, 0.f) \
 	X(inertia_repair, 0.f) X(model_air_drag, 1.f) X(front_weight, 0.f) X(handling_wheelbase, 0.f) X(handling_track, 0.f) \
-	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(peak_torque_nm, 0.f) X(steer_counter_slip, 0.f) X(steer_reversal_rate, 0.f) X(idle_creep, 0.f) \
-	X(steer_wheel_ratio, 0.f) X(slide_combine, 0.f) \
-	X(steer_return_park, 0.f) X(slide_long_keep, 0.f) X(debug_trace, 0.f)
+	X(rolling_radius, 0.f) X(park_hold_speed, 0.f) X(peak_torque_nm, 0.f) X(idle_creep, 0.f) \
+	X(steer_wheel_ratio, 0.f) \
+	X(debug_trace, 0.f)
 
 class CCar :
 	public CEntity,
@@ -255,6 +255,7 @@ public:
 		float vho_bump_s, vho_bump_d; // bump-stop multipliers currently applied to the joint spring and damping
 		float vho_preload; // N pushing the wheel down out of the body (static load the spring does not carry)
 		float vho_brake_full, vho_hand_full; // brake_g: N m at full pedal and full lever (physics scale)
+		float vho_slip_long; // largest slip ratio along the road of its contacts at contact_step (patch speed / ground speed)
 		float vho_tyre_k; // tyre contact stiffness multiplier: in proportion to the weight the wheel carries standing
 		SGameMtl* contact_mtl;
 		u32 contact_step;
@@ -272,6 +273,9 @@ public:
 		u32 vho_dbg_contacts; // tyre contacts generated in the last collision pass
 		bool vho_dbg_neg; // a contact pushed out of a triangle's back side (the solver gives it unlimited friction)
 		float vho_dbg_mvel, vho_dbg_mfmax; // drive joint motor: target speed rad/s, force cap N m
+		float vho_dbg_vref, vho_dbg_mu0, vho_dbg_keep; // speed the slip is measured against m/s, friction before any sliding, share of it left while sliding
+		float vho_dbg_gy, vho_dbg_stop; // world height of the deepest contact, m; force of the bump and droop stops, N
+		bool vho_dbg_capped; // contact_max_vel limited a contact in this pass
 		float vho_dbg_steer; // steer joint target angle, rad
 
 		IC static bool applywheelCollisionParams(dxGeomUserData* ud, bool& do_colide, dContact& c,
@@ -332,6 +336,9 @@ public:
 			vho_dbg_f1.set(0.f, 0.f, 0.f);
 			vho_dbg_n.set(0.f, 0.f, 0.f);
 			vho_dbg_climb = false;
+			vho_dbg_vref = vho_dbg_mu0 = vho_dbg_gy = vho_dbg_stop = 0.f;
+			vho_dbg_keep = 1.f;
+			vho_dbg_capped = false;
 			vho_fb = NULL;
 			vho_spin = 0.f;
 			vho_load = 0.f;
@@ -898,15 +905,19 @@ private:
 		float raw, filtered, speed, display, mechanical, envelope, requested, achieved, error;
 		float ratio, rimTarget, rim, grip[2], lift[2], shift;
 		u32 limiter, release;
+		// the hands: turn demand and where it puts the wheels (-1..1), the angle that limits it and the front axle's way of travel (rad)
+		float want, target, reach, travel;
 	};
 	struct SHandlingState
 	{
 		float throttle, brake, steer, rpm, speed, clutch;
 		float shift_timer, auto_timer, pending_damage, script_steer;
 		float brake_hold; // 0..1: how far the held brake has built up (brake_build)
+		float foot_thr, foot_brk; // 0..1: how far the driver's foot presses the pedal for the key (foot_rate)
 		float stall_timer; // s the engine has been held below stall rpm (stall_time)
 		float ground_w, shift_throttle; // filtered inputs of the automatic gearbox
 		float hand_slide; // 0..1 rear grip loss from the hand brake, fades out after release
+		float steer_demand; // -1..1 the driver's turn demand from the keys (right positive), see HandlingSteer
 		// achieved steering, for the visuals (cockpit steering wheel, driver's hands): what the front steering joints have
 		// actually reached, not the key or the command. steer_vis is -1..1 of full lock (right positive), steer_vis_rad
 		// is the equivalent centre-line angle in radians.
@@ -919,6 +930,12 @@ private:
 		u32 zone_hit_time; // ms: an anomaly's last hit
 		u32 ground_wheels; // how many are on the ground
 		u16 dbg_body_contacts; // contacts on non-wheel parts since the last trace step
+		float dbg_body_depth; // the deepest of them: m, where in the car's frame from the chassis centre (right, up, forward), what it touched
+		Fvector dbg_body_at;
+		s16 dbg_body_mtl;
+		u8 dbg_body_obj; // 0 level geometry, 1 vehicle, 2 other object
+		bool dbg_catching; // the driver steers against a slide: the foot eases the gas
+		Fvector seat_local, dbg_seat_v; // driver's eye in the chassis frame, and its world velocity last step
 		bool test_on; // scripted test input replaces the keys
 		u32 test_keys;
 		u32 crash_count, stall_count, stall_reason; // read by scripts for messages and player damage
@@ -942,7 +959,7 @@ private:
 		float torque_drop, torque_shape, torque_tail;
 		float flip_timer; // rolling a flipped car back onto its wheels
 		float flip_sign; // which way about its long axis: away from whoever pushes (0 = not chosen yet)
-		bool sprint; // sprint key held: full throttle instead of throttle_calm
+		bool sprint; // sprint key held: the keys press the pedals fully
 		bool clutch_held; // clutch pedal mode: the driver's clutch key is down
 		bool neutral; // out of gear: left parked, or the clutch key double-tapped
 		bool fresh_spawn; // spawned new (not from a save): may be lifted clear of the ground once
@@ -1039,8 +1056,9 @@ private:
 			float w, rim, comp, load_est, mvel, mfmax, diff_k, mu, mu2, slip2, patch, steer_tgt, steer_act;
 			float slip1, pv_long, pv_lat, fx, fy, fn, comp_vel, ny, depth;
 			float preload, k, c, arb, vy, perp, gap; // what acts on a wheel in the air, its world vertical speed, joint separation, height above the ground
+			float slip_l, slip_a, mu0, keep, use, load, gy, y, stop;
 			s16 mtl;
-			u8 contact, contacts, neg, climb;
+			u8 contact, contacts, neg, climb, capped;
 		};
 		struct STraceStep
 		{
@@ -1058,8 +1076,29 @@ private:
 			u16 island_nj, island_nb, body_contacts;
 			float px, py, pz;
 			SSteeringTrace steering;
+			float foot_thr, foot_brk, brake_hold, rpm_shown, health, engine_temp, heat_k, weather;
+			float vel_y, seat_long, seat_lat, seat_up; // world vertical speed; acceleration where the driver's head is
+			float body_depth, body_x, body_y, body_z;
+			float frame_ms, cam_x, cam_y, cam_z, cam_yaw, cam_pitch, cam_roll;
+			u32 frame;
+			s16 body_mtl;
+			u8 body_obj, catching, view;
 			STraceWheel wheel[TRACE_WHEELS];
 		};
+		// Running events of the drive log (HandlingTraceEvents): each becomes one line once it is over
+		struct STraceWatch
+		{
+			bool seen = false, slide = false, air = false, land = false, hit = false;
+			u32 slide_step = 0, land_step = 0, hit_step = 0, land_again = 0;
+			float slide_t = 0.f, slide_quiet = 0.f, slide_peak = 0.f, slide_v0 = 0.f, slide_spin = 0.f, slide_turn = 0.f;
+			float t_gas = 0.f, t_sprint = 0.f, t_brake = 0.f, t_hand = 0.f, t_counter = 0.f, t_catch = 0.f;
+			float air_t = 0.f, air_top = 0.f, air_vy = 0.f;
+			float land_t = 0.f, land_air = 0.f, land_drop = 0.f, land_vy = 0.f, land_depth = 0.f, land_comp = 0.f, land_seat = 0.f;
+			float hit_t = 0.f, hit_quiet = 0.f, hit_dv = 0.f, hit_step_dv = 0.f, hit_rise = 0.f, hit_depth = 0.f;
+			Fvector hit_v0 = {0.f, 0.f, 0.f}, hit_at = {0.f, 0.f, 0.f}, prev_v = {0.f, 0.f, 0.f};
+			s16 hit_mtl = -1;
+			u8 hit_obj = 0;
+		} watch;
 		// The ring and the latched snapshot swap buffers, so latching a trace in the physics step copies nothing
 		xr_vector<STraceStep> trace, dump;
 		u32 trace_head = 0, trace_count = 0, dump_head = 0, dump_count = 0, dump_at = 0, auto_dumps = 0;
@@ -1229,6 +1268,8 @@ public:
 	void HandlingLogStart(LPCSTR name); // record every physics step to logs\vho_trace while the player drives; changes no input
 	void HandlingLogStop();
 	void HandlingLogUpdate();
+	bool HandlingLogNote(LPCSTR text); // one line in the drive log at this moment; false when it is not recording
+	void HandlingTraceEvents(const SHandling::STraceStep& r, const Fvector& v);
 	void SetTestKeys(int mask); // 1 forward, 2 back, 4 left, 8 right, 16 hand brake, 32 sprint; negative: the player's keys again
 	void TestPlace(const Fvector& pos, float heading_deg, float speed);
 	float TestSideslip(); // degrees, + = sliding toward the car's right
