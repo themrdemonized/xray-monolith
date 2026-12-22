@@ -2800,8 +2800,8 @@ void CCar::HandlingPhUpdate(float step)
 	// eases off past their peak (slide_peak), pressing on again below it, foot_rate times a second at most. It works
 	// the pedals only: engine, brakes and tyres stay as they are. With sprint held the keys press the pedals fully,
 	// for wheelspin, power slides and locked wheels on purpose. foot_rate 0: the keys always press fully.
-	// Steering against a slide says "catch it": the foot then eases the gas with sprint held too, so the driven tyres
-	// stop spinning and grip sideways again, and presses fully once the car is back in line or the key is let go.
+	// Steering against a slide says "hold it": with sprint held too the foot then limits the wheelspin, so the driven
+	// tyres keep some sideways grip, and presses fully once the car is back in line or the key is let go.
 	// Steering into the slide or not at all keeps full gas (donuts). A slide: the car moves sideways past the tyres' peak.
 	const float slide = lat * S.front_sign; // right positive, as the steering keys
 	const bool catching = (rsp && !lsp && slide > 0.f || lsp && !rsp && slide < 0.f) && S.speed > 0.f && S.ground_speed > 4.f &&
@@ -2817,7 +2817,17 @@ void CCar::HandlingPhUpdate(float step)
 		for (auto& it : m_wheels_map)
 			lock = _max(lock, slip_of(it.second));
 		const float peak = _max(P.slide_peak, 0.02f), k = P.foot_rate * step;
-		S.foot_thr = fwp ? clampr(S.foot_thr + k * (1.f - spin / peak), 0.f, 1.f) : 1.f;
+		// With sprint the foot keeps the driven wheels spinning at half again the road speed through the slide, so the
+		// revs stay up and the car is pushed on. From 35 degrees of slide it aims lower, back at the peak by 60. Driven
+		// wheels that also steer need their grip for the countersteering: those cars stay at the peak.
+		float aim = peak;
+		if (sprint && std::none_of(m_steering_wheels.begin(), m_steering_wheels.end(), [this](const SWheelSteer& sw) {
+			return std::any_of(m_vho.drive.begin(), m_vho.drive.end(), [&sw](const SWheelDrive& d) { return d.pwheel == sw.pwheel; }); }))
+		{
+			const float wide = clampr((rad2deg(atan2f(_abs(slide), S.speed)) - 35.f) / 25.f, 0.f, 1.f);
+			aim = _max(peak, 0.5f + (peak - 0.5f) * wide * wide * (3.f - 2.f * wide));
+		}
+		S.foot_thr = fwp ? clampr(S.foot_thr + k * (1.f - spin / aim), 0.f, 1.f) : 1.f;
 		// the hand brake locks the rear wheels on its own; the foot holds the brake where it is meanwhile
 		if (!bkp || sprint) S.foot_brk = 1.f;
 		else if (!brp) S.foot_brk = clampr(S.foot_brk + k * (1.f - lock / peak), 0.f, 1.f);
@@ -3053,6 +3063,10 @@ void CCar::HandlingPhUpdate(float step)
 			float thr = shifting ? 0.f : S.throttle;
 			// Rolling back against a selected gear still loads the slipping clutch.
 			float top = rev_free ? rpm_max : slip_top;
+			// Sliding under gas, the slipping clutch passes the engine's torque without dragging its revs down: they
+			// hold where they are, up to peak power (the limiter cuts the torque above it). Not with a torque converter,
+			// which would multiply the torque by the difference.
+			if (spun && !open && shaft > 0.f && P.automatic <= 0.f) top = _max(top, _min(S.rpm, m_power_rpm));
 			float target = rpm_idle + (top - rpm_idle) * thr;
 			if (!open && shaft > target) target = shaft;
 			// free revs follow the torque curve: quick through the mid range, slower near the top
