@@ -494,6 +494,37 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
         texture->Unload();
 }
 
+// Drops the loaded copy of a rewritten texture file, the next draw loads the new one
+void CResourceManager::ReloadTextureFile(LPCSTR path)
+{
+	for (LPCSTR root : { "$game_saves$", "$game_textures$" })
+	{
+		string_path folder, name;
+		FS.update_path(folder, root, "");
+		const size_t length = xr_strlen(folder);
+		if (_strnicmp(path, folder, length) != 0)
+			continue;
+
+		xr_strcpy(name, path + length);
+		fix_texture_name(name);
+
+		xr_vector<ref_texture> textures;
+		{
+			xrCriticalSectionGuard guard(creationGuard);
+			for (const auto& pair : m_textures)
+				if (0 == stricmp(pair.first, name))
+					if (pair.second->try_acquire())
+						textures.push_back(ref_texture(pair.second, false));
+		}
+		if (textures.empty())
+			return;
+
+		// Unload can wait for a loading thread, so it runs without the lock
+		for (const ref_texture& texture : textures)
+			texture->Unload();
+	}
+}
+
 #ifdef _EDITOR
 void	CResourceManager::ED_UpdateTextures(AStringVec* names)
 {

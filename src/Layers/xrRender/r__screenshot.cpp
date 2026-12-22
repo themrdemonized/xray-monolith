@@ -304,6 +304,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 				{
 					fs->w(saved->GetBufferPointer(), (u32)saved->GetBufferSize());
 					FS.w_close(fs);
+					dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(name);
 				}
 			}
 			_RELEASE(saved);
@@ -507,6 +508,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 			{
 				fs->w(saved->GetBufferPointer(), saved->GetBufferSize());
 				FS.w_close(fs);
+				dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(name);
 			}
 			_RELEASE(saved);
 
@@ -890,6 +892,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 		{
 			fs->w(saved->GetBufferPointer(), (u32)saved->GetBufferSize());
 			FS.w_close(fs);
+			dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(fname);
 		}
 	}
 	_RELEASE(saved);
@@ -988,6 +991,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 	{
 		fs->w(saved->GetBufferPointer(), saved->GetBufferSize());
 		FS.w_close(fs);
+		dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(fname);
 	}
 	_RELEASE(saved);
 

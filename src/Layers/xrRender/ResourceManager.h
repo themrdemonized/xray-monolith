@@ -240,6 +240,7 @@ public:
 	void DeferredUpload();
 	void DeferredUnload();
 	void UnloadAllTexturesOnLevelUnload();
+	void ReloadTextureFile(LPCSTR path);
 	void Evict();
     void EvictStalledTextures();
 	void StoreNecessaryTextures();
