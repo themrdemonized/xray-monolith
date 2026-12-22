@@ -210,6 +210,7 @@ void CRender::render_rain()
 	phase = PHASE_SMAP;
 	GMRainWet.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
 	GMRainWet.r_dsgraph_capture_static();
+	GMRainWet.r_dsgraph_capture_rain_occluders(); // vehicles, so their interiors stay dry
 
 	// Finalize & Cleanup
 	RainLight.X.D.combine = rainwet_cull_xform;

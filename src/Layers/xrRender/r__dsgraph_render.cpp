@@ -1372,6 +1372,80 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 	}
 }
 
+#if defined(USE_DX10) || defined(USE_DX11)
+// The rain occlusion map's dynamic part: only the objects that shelter what is under them from rain. With none (no
+// Vehicle Handling Overhaul) the map holds static geometry only, as stock.
+void CDSGraphManager::r_dsgraph_capture_rain_occluders()
+{
+	// The last pass is drawn, so nothing points at its matrices any more.
+	owned_transforms.clear();
+	rain_cabins = 0;
+	if (!i_start || IRenderable::rain_occluders <= 0 || !psDeviceFlags.test(rsDrawDynamic)) return;
+
+	PROF_EVENT("r_dsgraph_capture_rain_occluders", PROF_CAT(Visibility))
+	g_SpatialSpace->q_frustum(lstRenderables, ISpatial_DB::O_ORDERED, i_doptions, i_frustum);
+	set_Object();
+	for (const ISpatialShared& spatial : lstRenderables)
+	{
+		if (!spatial) continue;
+		IRenderable* renderable = spatial->dcast_Renderable();
+		float lift = 0.f;
+		if (!renderable || !renderable->renderable_RainOccluder(lift)) continue;
+		CSector* sector = (CSector*)spatial->spatial.sector;
+		if (!sector || !is_sector_visible(sector)) continue;
+		auto* node = m_sector_frustums.find(sector);
+		if (!node) continue;
+		for (CFrustum& frustum : node->val.first)
+		{
+			if (!frustum.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R)) continue;
+			// One copy for the cover and the cabin box: the game thread may move the object meanwhile.
+			const Fmatrix place = renderable->renderable.xform;
+			owned_transforms.push_back(place);
+			rain_lifted = &owned_transforms.back();
+			rain_lifted->c.y += lift;
+			rain_lift = lift;
+			rain_source = &renderable->renderable.xform;
+			renderable->renderable_Render(dcast_IPortalTraverser());
+			rain_source = nullptr;
+			rain_lifted = nullptr;
+			rain_cabin_add(renderable, place);
+			break;
+		}
+	}
+	lstRenderables.clear();
+}
+
+// a rain occluder's box for the dry-cabin test, keeping the 4 nearest the camera (see rain_cabins)
+void CDSGraphManager::rain_cabin_add(IRenderable* r, const Fmatrix& xform)
+{
+	dxRender_Visual* v = (dxRender_Visual*)r->renderable.visual;
+	if (!v) return;
+	const Fbox b = v->vis.box;
+	if (b.min.x > b.max.x || b.min.y > b.max.y || b.min.z > b.max.z) return; // not computed
+	Fvector c, h;
+	b.getcenter(c);
+	b.getradius(h);
+	h.set(_max(h.x, 0.1f), _max(h.y, 0.1f), _max(h.z, 0.1f));
+	const float d2 = xform.c.distance_to_sqr(Device.vCameraPosition);
+	u32 slot = rain_cabins;
+	if (slot >= 4)
+	{
+		slot = 0;
+		for (u32 i = 1; i < 4; ++i)
+			if (rain_cabin_d2[i] > rain_cabin_d2[slot]) slot = i;
+		if (d2 >= rain_cabin_d2[slot]) return;
+	}
+	else
+		++rain_cabins;
+	Fmatrix unit, world;
+	unit.scale(h);
+	unit.translate_over(c);
+	world.mul_43(xform, unit); // unit box -> model -> world
+	rain_cabin[slot].invert(world);
+	rain_cabin_d2[slot] = d2;
+}
+#endif
+
 void CDSGraphManager::r_dsgraph_capture(bool lights, bool dynamic, CObject* O)
 {
 	PROF_EVENT("r_dsgraph_capture", PROF_CAT(Visibility))

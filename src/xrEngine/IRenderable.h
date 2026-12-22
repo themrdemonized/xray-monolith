@@ -32,7 +32,7 @@ public:
 	virtual ~IRenderable();
 	IRender_ObjectSpecific* renderable_ROS();
 	// Skip the dynamic rain pass when no live object provides shelter.
-	static int rain_occluders;
+	static xr_atomic_s32 rain_occluders; // the game changes it while the renderer reads it
 	BENCH_SEC_SCRAMBLEVTBL2
 	virtual void renderable_Render(IDSGraphManager* DM) = 0;
 	virtual void renderable_RenderUI() {}

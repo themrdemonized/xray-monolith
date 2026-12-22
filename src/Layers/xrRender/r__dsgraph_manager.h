@@ -23,6 +23,24 @@ public:
 	}
 	void r_dsgraph_render_ui();
 	void r_dsgraph_render_ui_3d();
+#if defined(USE_DX10) || defined(USE_DX11)
+	// Rain occlusion map: the dynamic objects that shelter what is under them from rain (IRenderable::renderable_RainOccluder)
+	const Fmatrix* rain_source = nullptr;	// transform of the occluder being captured, null outside its capture
+	Fmatrix* rain_lifted = nullptr;			// that transform raised by rain_lift, in owned_transforms
+	float rain_lift = 0.f;
+	// per vertex layout, the shadow element of an opaque part seen on an occluder (see rain_cover_element)
+	xr_vector<std::pair<ref_declaration, ref_selement>> rain_cover;
+	// Dry cabins: the (up to 4) occluders nearest the camera, each as a world -> unit box transform (-1..1 across its
+	// visual's bounds), passed to the rain pass as vho_cabin0..3 / vho_cabin_n. The shader keeps a surface inside one dry
+	// when it faces into the car and the space just behind it is under the car's own roof in the rain map
+	u32 rain_cabins = 0;
+	Fmatrix rain_cabin[4];
+	float rain_cabin_d2[4];
+	void r_dsgraph_capture_rain_occluders();
+	void r_dsgraph_insert_rain_occluder(dxRender_Visual* pVisual, Fmatrix* xform, float distSQ, float SSA);
+	ShaderElement* rain_cover_element(dxRender_Visual* pVisual, ShaderElement* sh);
+	void rain_cabin_add(IRenderable* r, const Fmatrix& xform);
+#endif
 	u32										i_options;		// input:	culling options
 	u32										i_doptions;
 	Fvector									i_vBase;		// input:	"view" point
@@ -171,6 +189,10 @@ public:
 		RGraph.clear();
 		renderable_ui.clear();
 		owned_transforms.clear();
+#if defined(USE_DX10) || defined(USE_DX11)
+		rain_cover.clear();
+		rain_cabins = 0;
+#endif
 		if (m_sector_frustums.size())
 		{
 			for (auto& pair : m_sector_frustums)
