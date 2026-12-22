@@ -344,9 +344,7 @@ void CWallmarksEngine::AddSkeletonWallmark(const Fmatrix* xf, CKinematics* obj, 
         return;
 
 	VERIFY(obj&&xf&&(size>EPS_L));
-	lock.Enter();
 	obj->AddWallmark(xf, start, dir, sh, size, ttl);
-	lock.Leave();
 }
 
 void CWallmarksEngine::AddSkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
