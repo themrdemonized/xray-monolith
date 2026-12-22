@@ -69,6 +69,11 @@ PAGE = filter_false(page {
 	line {},
 
 	get_item_if_exists(check { id = "r2_lights_details", def = false }),
+	get_item_if_exists(track {
+		id = "r2_detail_instancing_buffer_size",
+		def = 8192,
+		step = 64,
+	}),
 	vector {
 		id = "ssfx_grass_shadows",
 		x_min = 0,

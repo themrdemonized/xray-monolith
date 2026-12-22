@@ -620,6 +620,7 @@ float ps_r2_gloss_min = 0.0f;
 // demonized
 BOOL occq_debug = FALSE;
 BOOL r_blood_decals_on_objects = FALSE;
+int r2_detail_instancing_buffer_size = 8192;
 
 int opt_static = 2;
 int opt_dynamic = 2;
@@ -2217,6 +2218,9 @@ void xrRender_initconsole()
 	CMD3(CCC_Mask, "r4_wireframe", &ps_r2_ls_flags_ext, R2FLAGEXT_WIREFRAME); //Need restart
 	CMD3(CCC_Mask, "r2_steep_parallax", &ps_r2_ls_flags, R2FLAG_STEEP_PARALLAX);
 	CMD3(CCC_Mask, "r2_detail_bump", &ps_r2_ls_flags, R2FLAG_DETAIL_BUMP);
+
+    // demonized: configurable grass buffer size
+    CMD4(CCC_Integer, "r2_detail_instancing_buffer_size", &r2_detail_instancing_buffer_size, 64, 8192);
 
 	CMD3(CCC_Token, "r2_sun_quality", &ps_r_sun_quality, qsun_quality_token);
 

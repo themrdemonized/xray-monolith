@@ -1518,6 +1518,12 @@
 	<string id="ui_mm_modded_exes_visual_graphics_r2_lights_details">
 		<text>Тени травы от локальных источников света (r2_lights_details)</text>
 	</string>
+	<string id="ui_mm_modded_exes_visual_graphics_r2_detail_instancing_buffer_size">
+		<text>Instancing травы макс размер буфера (r2_detail_instancing_buffer_size)</text>
+	</string>
+	<string id="ui_mm_modded_exes_visual_graphics_r2_detail_instancing_buffer_size_desc">
+		<text>Меньший размер буфера приведет к увеличению количества вызовов отрисовки, увеличению нагрузки на CPU и снижению нагрузки на GPU. Допустимые значения: 64, 128, 256, 512, 1024, 2048, 4096, 8192.</text>
+	</string>
 	<string id="ui_mm_modded_exes_visual_particles_r_particles_real_dt">
 		<text>Обновление частиц по реальному времени (r_particles_real_dt)</text>
 	</string>

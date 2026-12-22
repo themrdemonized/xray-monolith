@@ -8,6 +8,7 @@
 #include "../xrRenderDX10/dx10BufferUtils.h"
 
 const int quant = 16384;
+extern int r2_detail_instancing_buffer_size;
 #ifndef USE_DX11
 const int c_hdr = 10;
 const int c_size = 4;
@@ -414,7 +415,11 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     }
 
     const auto& buffers = detailBuffer_map[cmd_list.context_id];
-    const u32 largestBufferSize = buffers.rbegin()->first;
+    u32 largestBufferSize = buffers.rbegin()->first;
+    auto it = buffers.lower_bound(static_cast<u32>(r2_detail_instancing_buffer_size));
+    if (it != buffers.end())
+        largestBufferSize = it->first;
+
     u32 submitted = 0;
     for (const ModelRange& model : models)
     {
