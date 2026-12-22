@@ -1217,6 +1217,16 @@ static class ssfx_jitter : public R_constant_setup
 	}
 }    ssfx_jitter;
 
+// Set once a pass compiles that reads ssfx_jitter in a stage before the pixel shader
+static xr_atomic_bool ssfx_jitter_read = false;
+
+Fvector2 UpscalerJitter()
+{
+	if (!ssfx_jitter_read)
+		return {0, 0};
+	return Device.HaltonJittering[Device.dwFrame % 72];
+}
+
 static class ssfx_fTimeDelta : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
@@ -1687,6 +1697,11 @@ void CBlender_Compile::SetMapping()
 	r_Constant("ssfx_timedelta", &ssfx_fTimeDelta);
 	r_Constant("ssfx_motionblur", &ssfx_motionblur);
 	r_Constant("ssfx_jitter", &ssfx_jitter);
+	// Equal constant tables are shared without comparing used, so the read is noted here for every pass
+	const R_constant* jitter = ctable.get("ssfx_jitter");
+	if (jitter &&
+		(jitter->used & jitter->destination & (RC_dest_vertex | RC_dest_hull | RC_dest_domain | RC_dest_geometry)))
+		ssfx_jitter_read = true;
 	r_Constant("ssfx_pom", &ssfx_pom);
 
 	r_Constant("ssfx_terrain_pom", &ssfx_terrain_pom);

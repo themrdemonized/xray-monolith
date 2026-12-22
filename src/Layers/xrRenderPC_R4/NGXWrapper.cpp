@@ -186,7 +186,8 @@ void SLWrapper::SL_DLSS_Evaluate()
     sl::Constants consts = {};
 
     consts.mvecScale = { -1, -1 }; // Values in eMotionVectors are in pixel space
-    consts.jitterOffset = { Device.HaltonJittering[Device.dwFrame % 72].x, -Device.HaltonJittering[Device.dwFrame % 72].y };
+    const Fvector2 jitter = UpscalerJitter();
+    consts.jitterOffset = { jitter.x, -jitter.y };
 
     consts.cameraNear = VIEWPORT_NEAR;
     consts.cameraFar = g_pGamePersistent->Environment().CurrentEnv->far_plane;

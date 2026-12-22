@@ -89,8 +89,9 @@ void FSR3Wrapper::DispatchUpscale()
     //dispatchParameters.transparencyAndComposition = ffxGetResourceDX11(nullptr, L"FSR2_TransparencyAndCompositionMap");
     dispatchParameters.upscaleOutput = ffxGetResource(RImplementation.Target->rt_sceneAA->pSurface, L"FSR3_Output", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
     
-    dispatchParameters.jitterOffset.x = Device.HaltonJittering[Device.dwFrame % 72].x;
-    dispatchParameters.jitterOffset.y = Device.HaltonJittering[Device.dwFrame % 72].y;
+    const Fvector2 jitter = UpscalerJitter();
+    dispatchParameters.jitterOffset.x = jitter.x;
+    dispatchParameters.jitterOffset.y = jitter.y;
 
     dispatchParameters.motionVectorScale.x = -(float)Device.Real_Width;
     dispatchParameters.motionVectorScale.y = -(float)Device.Real_Height;
