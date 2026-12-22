@@ -625,6 +625,13 @@ struct delayed_texture_shot
 static xr_vector<delayed_texture_shot> delayed_texture_shots;
 static bool delayed_screenshot = false;
 
+bool ScreenshotPending()
+{
+	// A save picture waits for a presented frame, so a scope frame counts too
+	return RImplementation.m_bMakeAsyncSS || delayed_screenshot || !delayed_texture_shots.empty() ||
+		Device.m_SecondViewport.isFrameHidden;
+}
+
 void CRender::Screenshot(ScreenshotMode mode, LPCSTR name)
 {
 	if (mode == SM_NORMAL && Device.m_SecondViewport.isFrameHidden)

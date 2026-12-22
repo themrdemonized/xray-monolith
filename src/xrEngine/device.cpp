@@ -596,6 +596,8 @@ void CRenderDevice::on_idle()
 
 		End();
 	}
+	else
+		g_pGamePersistent->OnFrameSkipped();
 	Statistic->RenderTOTAL_Real.End();
 	Statistic->RenderTOTAL_Real.FrameEnd();
 	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;

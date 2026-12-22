@@ -439,6 +439,8 @@ void dxRenderDeviceRender::ResourcesDumpMemoryUsage()
 	dxRenderDeviceRender::Instance().Resources->_DumpMemoryUsage();
 }
 
+bool ScreenshotPending();
+
 dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 {
 	HW.Validate();
@@ -471,7 +473,10 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 	}
 #endif	//	USE_DX10
 
-	return dsOK;
+	// Nobody sees a minimised window, so only loads, queued screenshots and an open editor still draw there
+	const bool hidden = Device.isRendering && !Device.dwPrecacheFrame && IsIconic(Device.m_hWnd) &&
+		!Device.imgui_shown() && !ScreenshotPending();
+	return hidden ? dsLost : dsOK;
 }
 
 BOOL dxRenderDeviceRender::GetForceGPU_REF()
