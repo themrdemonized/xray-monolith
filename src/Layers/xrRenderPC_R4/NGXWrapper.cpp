@@ -294,6 +294,16 @@ void SLWrapper::SL_DLSS_Evaluate()
     const sl::BaseStructure* dlssinputs[] = { &m_viewport };
     if (SL_FAILED(result, slEvaluateFeature(sl::kFeatureDLSS, *Device.PCL_currentFrame, dlssinputs, _countof(dlssinputs), HW.pContext)))
     {
+        // A warning comes after a finished evaluation
+        if (result == sl::Result::eWarnOutOfVRAM)
+        {
+            static bool logged = false;
+            if (!logged)
+                Msg("~ NV Streamline : DLSS evaluation finished with a warning [ %s ]", sl::getResultAsStr(result));
+            logged = true;
+            return;
+        }
+
         Msg("! NV Streamline : Failed the DLSS evaluation [ %s ]", sl::getResultAsStr(result));
         return;
     }
