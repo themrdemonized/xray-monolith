@@ -1061,7 +1061,8 @@ static class ssfx_water : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_water);
+		// Older settings store 0 where newer ones keep the water scale
+		RCache.set_c(C, ps_ssfx_water.x, ps_ssfx_water.y, ps_ssfx_water.z, ps_ssfx_water.w > 0.f ? ps_ssfx_water.w : 1.f);
 	}
 }    ssfx_water;
 
