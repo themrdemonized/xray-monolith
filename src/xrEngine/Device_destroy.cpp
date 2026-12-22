@@ -217,6 +217,11 @@ bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)
 	m_imgui.OnDeviceResetEnd();
 	use_reshade = init_reshade();
 
+#if defined(STATIC_RENDERER_R4)
+	g_SLWrapper.Update_DLSSOptions();
+	g_FSR3Wrapper.InitFSR3();
+#endif
+
 	Msg("* vid_monitor: live switch succeeded");
 	return true;
 }
