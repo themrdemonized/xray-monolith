@@ -324,7 +324,8 @@ void CUIGameCustom::CommonMessageOut(LPCSTR text)
 
 void CUIGameCustom::UpdatePda()
 {
-	GetPdaMenu().UpdatePda();
+	if (PdaMenu)
+		PdaMenu->UpdatePda();
 }
 
 void CUIGameCustom::update_fake_indicators(u8 type, float power)

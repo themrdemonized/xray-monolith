@@ -109,6 +109,7 @@ public:
 	virtual void _BCL OnFrame() override;
 	IC CUIActorMenu& GetActorMenu() const { return *ActorMenu; }
 	IC CUIPdaWnd& GetPdaMenu() const { return *PdaMenu; }
+	IC bool HasPdaMenu() const { return PdaMenu != nullptr; }
 	bool ShowActorMenu();
 	void HideActorMenu();
 	void UpdateActorMenu(); //Alundaio
