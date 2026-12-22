@@ -498,6 +498,7 @@ void CRender::create()
     if (o.ssfx_core)
     {
         o.ssfx_rain = FS.exist(fn, "$game_shaders$", "r3\\effects_rain_splash", ".ps") ? 1 : 0;
+        o.ssfx_rain_ripples = FS.exist(fn, "$game_shaders$", "r3\\ssfx_rain_ripples", ".ps") ? 1 : 0;
         o.ssfx_blood = FS.exist(fn, "$game_shaders$", "r3\\effects_wallmark_blood", ".ps") ? 1 : 0;
         o.ssfx_branches = FS.exist(fn, "$game_shaders$", "r3\\deffer_tree_branch_aref_bump-hq", ".ps") ? 1 : 0;
         o.ssfx_hud_raindrops = FS.exist(fn, "$game_shaders$", "r3\\deffer_base_hud_bump", ".ps") ? 1 : 0;

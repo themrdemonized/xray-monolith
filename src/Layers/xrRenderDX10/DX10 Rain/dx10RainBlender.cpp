@@ -65,8 +65,11 @@ void CBlender_rain::Compile(CBlender_Compile& C)
 		C.r_dx10Texture("s_waterFall", "water\\water_flowing_nmap");
 
 #if defined(USE_DX11)
-        C.r_dx10Texture("s_water", r2_RT_ssfx_rain_ripples);
+		// Shader packs without the ripple pass still sample the splash volume
+		C.r_dx10Texture("s_water", RImplementation.o.ssfx_rain_ripples ? r2_RT_ssfx_rain_ripples : "water\\water_SBumpVolume");
 		C.r_dx10Texture("s_hud_mask", r2_RT_ssfx_motion_vectors);
+#else
+		C.r_dx10Texture("s_water", "water\\water_SBumpVolume");
 #endif
 		C.r_End();
 
