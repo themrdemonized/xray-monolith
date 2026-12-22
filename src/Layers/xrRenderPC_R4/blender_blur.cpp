@@ -114,6 +114,7 @@ void CBlender_ssfx_ssr::Compile(CBlender_Compile& C)
 
 		C.r_dx10Texture("ssr_image", r2_RT_ssfx);
 		C.r_dx10Texture("s_diffuse", r2_RT_albedo);
+		C.r_dx10Texture("s_position", r2_RT_P);
 
 		C.r_dx10Sampler("smp_nofilter");
 		C.r_End();
@@ -124,6 +125,7 @@ void CBlender_ssfx_ssr::Compile(CBlender_Compile& C)
 
 		C.r_dx10Texture("ssr_image", r2_RT_ssfx_temp);
 		C.r_dx10Texture("s_diffuse", r2_RT_albedo);
+		C.r_dx10Texture("s_position", r2_RT_P);
 
 		C.r_dx10Sampler("smp_nofilter");
 		C.r_End();
