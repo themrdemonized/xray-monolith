@@ -193,7 +193,11 @@ private:
 	{
 		dx10ConstantBuffer& Buffer = GetCBuffer(C, BType);
 		*ppData = Buffer.AccessDirect(L, DataSize);
+		if (!*ppData)
+			log_refused(C, L, DataSize, BType);
 	}
+
+	void log_refused(R_constant* C, R_constant_load& L, u32 DataSize, BufferType BType);
 
 	dx10ConstantBuffer& GetCBuffer(R_constant* C, BufferType BType);
 };
