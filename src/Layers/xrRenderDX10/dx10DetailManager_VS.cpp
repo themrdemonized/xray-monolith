@@ -12,6 +12,7 @@ static float prev_time = 0;
 static Fvector4	prev_dir1 = { 0, 0, 0 }, prev_dir2 = { 0, 0, 0 };
 
 const int quant = 16384;
+extern int r2_detail_instancing_buffer_size;
 #ifndef USE_DX11
 const int c_hdr = 10;
 const int c_size = 4;
@@ -334,7 +335,10 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
     vis_list& list = m_visibles[var_id];
 
-    const u32 largestBufferSize = detailBuffer_map.rbegin()->first;
+    u32 largestBufferSize = detailBuffer_map.rbegin()->first;
+    auto it = detailBuffer_map.lower_bound(static_cast<u32>(r2_detail_instancing_buffer_size));
+    if (it != detailBuffer_map.end())
+        largestBufferSize = it->first;
 
     // Pre-calculate SMAP culling variables outside the loop
     const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
