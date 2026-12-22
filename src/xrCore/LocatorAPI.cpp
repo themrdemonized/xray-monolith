@@ -222,7 +222,7 @@ CLocatorAPI::~CLocatorAPI()
 void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real, u32 size_compressed, u32 modif)
 {
 	//Msg("Register[%d] [%s]",vfs,name);
-	string256 temp_file_name;
+	string_path temp_file_name;
 	xr_strcpy(temp_file_name, sizeof(temp_file_name), name);
 	xr_strlwr(temp_file_name);
 
@@ -272,7 +272,7 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 	const bool init = !m_Flags.is(flReady);
 	while (temp[0] && temp[1])
 	{
-		_splitpath(temp, path, folder, 0, 0);
+		_splitpath_s(temp, path, sizeof(path), folder, sizeof(folder), nullptr, 0, nullptr, 0);
 		xr_strcat(path, folder);
 		if (file_find_it_nolock(path) == m_files.end())
 		{
