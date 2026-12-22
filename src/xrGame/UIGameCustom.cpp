@@ -330,12 +330,14 @@ void CUIGameCustom::UpdatePda()
 
 void CUIGameCustom::update_fake_indicators(u8 type, float power)
 {
-	UIMainIngameWnd->get_hud_states()->FakeUpdateIndicatorType(type, power);
+	if (UIMainIngameWnd && UIMainIngameWnd->get_hud_states())
+		UIMainIngameWnd->get_hud_states()->FakeUpdateIndicatorType(type, power);
 }
 
 void CUIGameCustom::enable_fake_indicators(bool enable)
 {
-	UIMainIngameWnd->get_hud_states()->EnableFakeIndicators(enable);
+	if (UIMainIngameWnd && UIMainIngameWnd->get_hud_states())
+		UIMainIngameWnd->get_hud_states()->EnableFakeIndicators(enable);
 }
 
 void CUIGameCustom::TalkMenuSetVisible(bool vis)
