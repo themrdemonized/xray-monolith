@@ -20,6 +20,23 @@ Fmatrix ui_3d_icon_full_transform_saved;
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 extern CRender::_stats g_prof_stats_tagged;
+
+// Tag each lighting scope separately. A shadowed point light can contribute
+// six entries, and a pending query can still use its previous visible result.
+static void tag_light_pass(const CRender::_stats& before, const CRender::_stats& after)
+{
+	PROF_TAG("light pass queries polled", after.light_queries_polled - before.light_queries_polled);
+	PROF_TAG("light pass queries not ready", after.light_queries_not_ready - before.light_queries_not_ready);
+	PROF_TAG("light pass shadowed in", after.ls_shadowed_in - before.ls_shadowed_in);
+	PROF_TAG("light pass shadowed visible", after.ls_shadowed_after_vis - before.ls_shadowed_after_vis);
+	PROF_TAG("light pass shadowed rendered", after.ls_shadowed_rendered - before.ls_shadowed_rendered);
+	PROF_TAG("light pass shadow atlases", after.s_used - before.s_used);
+	PROF_TAG("light pass shadow maps", after.s_merged - before.s_merged);
+	PROF_TAG("light pass unshadowed points in", after.ls_unshadowed_point_in - before.ls_unshadowed_point_in);
+	PROF_TAG("light pass unshadowed points rendered", after.ls_unshadowed_point_rendered - before.ls_unshadowed_point_rendered);
+	PROF_TAG("light pass unshadowed spots in", after.ls_unshadowed_spot_in - before.ls_unshadowed_spot_in);
+	PROF_TAG("light pass unshadowed spots rendered", after.ls_unshadowed_spot_rendered - before.ls_unshadowed_spot_rendered);
+}
 #endif
 
 void CRender::RenderMenu()
@@ -456,17 +473,27 @@ void CRender::Render()
 		GMBase.r_dsgraph_render_emissive(true, false);
 	}
 
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	_stats before_lights = stats;
+#endif
 	// Lighting, non dependant on OCCQ
 	{
 		PIX_EVENT_C(DEFER_LIGHT_NO_OCCQ, dx10_marker_lights);
 		Target->phase_accumulator(cmd_list);
 		render_lights(cmd_list, LP_normal);
+#if XRCORE_PROFILER == PROFILER_OPTICK
+		tag_light_pass(before_lights, stats);
+		before_lights = stats;
+#endif
 	}
 
 	// Lighting, dependant on OCCQ
 	{
 		PIX_EVENT_C(DEFER_LIGHT_OCCQ, dx10_marker_lights);
 		render_lights(cmd_list, LP_pending);
+#if XRCORE_PROFILER == PROFILER_OPTICK
+		tag_light_pass(before_lights, stats);
+#endif
 	}
 
 	{
@@ -489,6 +516,12 @@ void CRender::Render()
 	PROF_TAG("lights shadowed", stats.ls_shadowed_rendered - g_prof_stats_tagged.ls_shadowed_rendered);
 	PROF_TAG("occlusion queries", stats.o_queries - g_prof_stats_tagged.o_queries);
 	PROF_TAG("occlusion culled", stats.o_culled - g_prof_stats_tagged.o_culled);
+	PROF_TAG("local light queries issued", stats.light_queries_issued - g_prof_stats_tagged.light_queries_issued);
+	PROF_TAG("local light queries polled", stats.light_queries_polled - g_prof_stats_tagged.light_queries_polled);
+	PROF_TAG("local light queries visible", stats.light_queries_visible - g_prof_stats_tagged.light_queries_visible);
+	PROF_TAG("local light queries culled", stats.light_queries_culled - g_prof_stats_tagged.light_queries_culled);
+	PROF_TAG("local light queries not ready", stats.light_queries_not_ready - g_prof_stats_tagged.light_queries_not_ready);
+	PROF_TAG("local light queries failed", stats.light_queries_failed - g_prof_stats_tagged.light_queries_failed);
 	g_prof_stats_tagged = stats;
 #endif
 }
