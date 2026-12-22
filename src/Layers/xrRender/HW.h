@@ -33,7 +33,7 @@ public:
 	~CHW();
 
 #if defined(USE_DX11)
-	static constexpr u32 D3DWorkerContextCount = RenderContext::WorkerContextCount;
+	static constexpr u32 D3DWorkerContextCount = RenderContext::DeferredContextCount;
 	static constexpr u32 IMM_CTX_ID = D3DWorkerContextCount;
 	static constexpr u32 D3DContextCount = RenderContext::ContextCount;
 #elif defined(USE_DX10)

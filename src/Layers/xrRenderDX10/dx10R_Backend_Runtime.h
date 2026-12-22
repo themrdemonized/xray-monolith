@@ -96,6 +96,9 @@ ICF void CBackend::set_Format(SDeclaration* _decl)
 		stat.decl		++;
 #endif
 		decl = _decl;
+#ifdef USE_DX11
+		m_pInputLayout = nullptr;
+#endif
 	}
 }
 
@@ -568,42 +571,56 @@ IC void CBackend::ApplyVertexLayout()
 	VERIFY(vs);
 	VERIFY(decl);
 	VERIFY(m_pInputSignature);
+#ifdef USE_DX11
+	// Repeated draws with the same declaration and signature need no cache lock.
+	if (m_pInputLayout)
+		return;
+#endif
 
-	xr_map<ID3DBlob*, ID3DInputLayout*>::iterator it;
-
-	it = decl->vs_to_layout.find(m_pInputSignature);
-
-	if (it == decl->vs_to_layout.end())
+	// Declarations are shared across command lists. Only the first use of a
+	// signature needs an exclusive lock.
+	const auto get_layout = [this]() -> ID3DInputLayout*
 	{
-		ID3DInputLayout* pLayout;
+#ifdef USE_DX11
+		{
+			xrSRWLockGuard read(decl->layout_lock, true);
+			const auto cached = decl->vs_to_layout.find(m_pInputSignature);
+			if (cached != decl->vs_to_layout.end())
+				return cached->second;
+		}
+		xrSRWLockGuard write(decl->layout_lock);
+#endif
+		const auto cached = decl->vs_to_layout.find(m_pInputSignature);
+		if (cached != decl->vs_to_layout.end())
+			return cached->second;
 
+		ID3DInputLayout* layout = nullptr;
 		CHK_DX(HW.pDevice->CreateInputLayout(
-			&decl->dx10_dcl_code[0],
-			decl->dx10_dcl_code.size()-1,
-			m_pInputSignature->GetBufferPointer(),
-			m_pInputSignature->GetBufferSize(),
-			&pLayout
-		));
+			&decl->dx10_dcl_code[0], decl->dx10_dcl_code.size() - 1,
+			m_pInputSignature->GetBufferPointer(), m_pInputSignature->GetBufferSize(), &layout));
+		decl->vs_to_layout.emplace(m_pInputSignature, layout);
+		return layout;
+	};
 
-		it = decl->vs_to_layout.insert(
-			std::pair<ID3DBlob*, ID3DInputLayout*>(m_pInputSignature, pLayout)).first;
-	}
-
-	if (m_pInputLayout != it->second)
+	ID3DInputLayout* layout = get_layout();
+	if (m_pInputLayout != layout)
 	{
-		m_pInputLayout = it->second;
-		HW.get_context(context_id)->IASetInputLayout(m_pInputLayout);
+		m_pInputLayout = layout;
+		HW.get_context(context_id)->IASetInputLayout(layout);
 	}
 }
 
 ICF void CBackend::set_VS(ref_vs& _vs)
 {
-	m_pInputSignature = _vs->signature->signature;
-	set_VS(_vs->vs, _vs->cName.c_str());
+	set_VS(_vs._get());
 }
 
 ICF void CBackend::set_VS(SVS* _vs)
 {
+#ifdef USE_DX11
+	if (m_pInputSignature != _vs->signature->signature)
+		m_pInputLayout = nullptr;
+#endif
 	m_pInputSignature = _vs->signature->signature;
 	set_VS(_vs->vs, _vs->cName.c_str());
 }

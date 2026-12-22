@@ -247,10 +247,8 @@ void CRender::flush_rain()
 	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
-#ifdef USE_DX11
-	if (dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID)
-		dsgraph.cmd_list.submit();
-#endif
+	VERIFY(dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID);
+	dsgraph.cmd_list.submit();
 
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;

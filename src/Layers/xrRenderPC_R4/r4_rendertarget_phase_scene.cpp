@@ -36,30 +36,20 @@ void CRenderTarget::phase_scene_prepare()
 void CRenderTarget::phase_scene_begin()
 {
 	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
-	
-	ID3DDepthStencilView* pZB = HW.pBaseZB;
+	bind_scene_targets(RCache);
+}
 
-	if (RImplementation.o.dx10_msaa)
-		pZB = rt_MSAADepth->pZRT;
+void CRenderTarget::bind_scene_targets(CBackend& cmd_list)
+{
+	ID3DDepthStencilView* depth = RImplementation.o.dx10_msaa ? rt_MSAADepth->pZRT : HW.pBaseZB;
+	const ref_rt& albedo = RImplementation.o.albedo_wo ? rt_Accumulator : rt_Color;
+	u_setrt(cmd_list, rt_Position, albedo, rt_Heat, rt_ssfx_motion_vectors, depth);
 
-	// Targets, use accumulator for temporary storage
-	{
-		//--DSR-- HeatVision_start
-		if (RImplementation.o.albedo_wo) u_setrt(RCache, rt_Position, rt_Accumulator, rt_Heat, rt_ssfx_motion_vectors, pZB);
-		else u_setrt(RCache, rt_Position, rt_Color, rt_Heat, rt_ssfx_motion_vectors, pZB);		
-		//--DSR-- HeatVision_end
-	}
-
-
-	// Stencil - write 0x1 at pixel pos
-	RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
-	                   D3DSTENCILOP_KEEP);
-
-	// Misc		- draw only front-faces
-	//	TODO: DX10: siable two-sided stencil here
-	//CHK_DX(HW.pDevice->SetRenderState	( D3DRS_TWOSIDEDSTENCILMODE,FALSE				));
-	RCache.set_CullMode(CULL_CCW);
-	RCache.set_ColorWriteEnable();
+	// Mark G-buffer geometry in the low stencil bits, preserving the MSAA edge bit.
+	cmd_list.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
+	                     D3DSTENCILOP_KEEP);
+	cmd_list.set_CullMode(CULL_CCW);
+	cmd_list.set_ColorWriteEnable();
 }
 
 void CRenderTarget::disable_aniso()

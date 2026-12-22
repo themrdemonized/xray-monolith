@@ -51,14 +51,9 @@ void CRender::calculate_sun_cascades()
 		context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
 			u32(CDSGraphManagerPool::ContextSunCascade0) + cascade_ind);
 		VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0 && context_id <= CDSGraphManagerPool::ContextSunCascade2);
-#if RENDER == R_R4
-		const bool alloc_cmd_list = true;
-#else
-		const bool alloc_cmd_list = false;
-#endif
-		DSGraphPool.allocate_context(context_id, u32(0),
+		DSGraphPool.allocate_shadow_context(context_id, u32(0),
 			u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
-			{ true, false, false, false, true, false, false }, PHASE_SMAP, alloc_cmd_list);
+			{ true, false, false, false, true, false, false }, PHASE_SMAP);
 	}
 
 	bool b_need_to_render_sunshafts = Target->need_to_render_sunshafts();

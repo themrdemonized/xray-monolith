@@ -3,7 +3,7 @@
 #include "render_context_defs.h"
 
 constexpr u32 occq_size_base = 768;
-constexpr u32 occq_size = 2 * occq_size_base * RenderContext::WorkerContextCount;
+constexpr u32 occq_size = 2 * occq_size_base * RenderContext::ShadowContextCount;
 
 // must conform to following order of allocation/free
 // a(A), a(B), a(C), a(D), ....

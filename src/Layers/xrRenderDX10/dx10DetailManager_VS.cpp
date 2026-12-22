@@ -115,20 +115,67 @@ void CDetailManager::UpdateWind()
 }
 
 #ifdef USE_DX11
-void CDetailManager::PrepareFrame()
+bool CDetailManager::BeginFrame()
 {
-	PROF_EVENT("Prepare grass frame", PROF_CAT(Rendering));
+	// Capture main-view inputs before recording overlaps scene draws. MT_CALC
+	// owns the separate instance/model arrays until PrepareFrame joins it.
 	auto& frame = m_detail_frame;
 	frame.outdoor_visible = false;
 	Device.Statistic->RenderDUMP_DT_Count = 0;
 	if (!dtSlots || !psDeviceFlags.is(rsDetails))
-		return;
+		return false;
 
+	frame.blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
+	frame.blender_mode.w = 1.f;
+	const auto& env = g_pGamePersistent->Environment();
+	frame.wind_anim = env.wind_anim;
+	frame.wind_anim_prev = Device.wind_anim_prev;
+	frame.wind_setup = ps_ssfx_wind_grass;
+	frame.wind_params.set(env.CurrentEnv->wind_direction, env.CurrentEnv->wind_velocity, 0.f, 0.f);
+	frame.grass_align = ps_ssfx_terrain_grass_align;
+	frame.bender_setup = ps_ssfx_int_grass_params_1;
+	frame.outdoor_visible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
+	return true;
+}
+
+bool CDetailManager::CanRecordAsync() const
+{
+	if (!m_detail_frame.outdoor_visible || objects.empty())
+		return false;
+
+	// Both detail variants bind the first model's shader. First-use uploads
+	// and animated textures can touch the immediate context during binding.
+	for (u32 lod = 0; lod < 2; ++lod)
+	{
+		const auto& element = objects.front()->shader->E[lod];
+		if (!element || element->passes.empty() || !element->passes[0])
+			return false;
+		const auto& textures = element->passes[0]->T;
+		if (!textures)
+			continue;
+		for (const auto& entry : *textures)
+		{
+			CTexture* texture = entry.second._get();
+			if (texture && (!texture->flags.bLoaded || texture->flags.bLoading ||
+				texture->flags.bLoadedAsStaging || texture->bind != xr_make_delegate(texture, &CTexture::apply_normal)))
+				return false;
+		}
+	}
+	return true;
+}
+
+bool CDetailManager::PrepareFrame()
+{
+	PROF_EVENT("Prepare grass frame", PROF_CAT(Rendering));
+	auto& frame = m_detail_frame;
 	// Join visibility preparation once. Only the main view advances frame state.
 	MT_CALC();
 	m_frame_rendered.store(Device.dwFrame, std::memory_order_release);
 	if (m_frame_calc != Device.dwFrame)
-		return;
+	{
+		frame.outdoor_visible = false;
+		return false;
+	}
 
 	swing_current.lerp(swing_desc[0], swing_desc[1], m_detail_wind_strength);
 	UpdateWind();
@@ -141,19 +188,10 @@ void CDetailManager::PrepareFrame()
 
 	constexpr float scale = 1.f / quant;
 	frame.wave_consts.set(scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient);
-	frame.blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
-	frame.blender_mode.w = 1.f;
-	const auto& env = g_pGamePersistent->Environment();
-	frame.wind_anim = env.wind_anim;
-	frame.wind_anim_prev = Device.wind_anim_prev;
-	frame.wind_setup = ps_ssfx_wind_grass;
-	frame.wind_params.set(env.CurrentEnv->wind_direction, env.CurrentEnv->wind_velocity, 0.f, 0.f);
-	frame.grass_align = ps_ssfx_terrain_grass_align;
-	frame.bender_setup = ps_ssfx_int_grass_params_1;
-	frame.outdoor_visible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
+	return frame.outdoor_visible && !frame.instances.empty();
 }
 
-void CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
+u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 	light* L, CDSGraphManager* shadow_graph) const
 {
 	PROF_EVENT("Render details", PROF_CAT(Rendering));
@@ -161,7 +199,7 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 	PROF_TAG("Grass local light", static_cast<u32>(L != nullptr));
 	const auto& frame = m_detail_frame;
 	if (!frame.outdoor_visible || objects.empty())
-		return;
+		return 0;
 
 	DetailPass pass{};
 	pass.shadow = phase == CRender::PHASE_SMAP;
@@ -170,15 +208,11 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 	if (pass.local_light)
 	{
 		if (!(shadow_graph ? *shadow_graph : L->GMLight).is_sector_visible(RImplementation.pOutdoorSector))
-			return;
+			return 0;
 		pass.light_position = L->position;
 		pass.range_sqr = _sqr(L->range);
 	}
 
-	// The engine timer and visibility count belong to the main view. Each
-	// deferred backend accounts for its own draws in cmd_list.stat.
-	if (!pass.shadow)
-		Device.Statistic->RenderDUMP_DT_Render.Begin();
 	cmd_list.set_CullMode(CULL_NONE);
 	cmd_list.set_xform_world(Fidentity);
 	u32 submitted = 0;
@@ -202,11 +236,7 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 			prev_wave.div(PI_MUL_2), m_detail_prev_dir2, 0, 1, pass);
 	}
 	cmd_list.set_CullMode(CULL_CCW);
-	if (!pass.shadow)
-	{
-		Device.Statistic->RenderDUMP_DT_Count = submitted;
-		Device.Statistic->RenderDUMP_DT_Render.End();
-	}
+	return submitted;
 }
 
 u32 CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,

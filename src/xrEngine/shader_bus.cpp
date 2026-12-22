@@ -1405,7 +1405,7 @@ bool ShaderBus::stats(LPCSTR id, u32& changes, u32& last_change, u32& bound_fram
 	const lane* l = g_bus_lanes[found];
 	changes = l->changes;
 	last_change = l->last_change_frame;
-	bound_frame = l->bound_frame;
+	bound_frame = l->bound_frame.load(std::memory_order_relaxed);
 	writes = l->writes;
 	return true;
 }

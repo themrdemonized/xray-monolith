@@ -81,8 +81,6 @@ public:
 	virtual u32 get_phase() const override { return i_phase; }
 	void initialize();
 	void destroy();
-	void set_command_context(u32 context_id);
-	void reset_command_context();
 	void traverse(CSector* start, CFrustum& F, Fvector& vBase, Fmatrix& mXFORM);
 	IC bool is_sector_visible(CSector* sector)
 	{
@@ -214,7 +212,6 @@ public:
 		val_fCustomFOV = 0.f;
 		i_start = nullptr;
 		cmd_list.Invalidate();
-		reset_command_context();
 	}
 };
 
@@ -234,9 +231,9 @@ public:
 		ContextInvalid = u32(-1),
 	};
 
-	static constexpr u32 WorkerContextCount = RenderContext::WorkerContextCount;
-	static_assert(ContextCount == RenderContext::ContextCount);
-	static_assert(WorkerContextCount == ContextCount - ContextSunCascade0);
+	static constexpr u32 WorkerContextCount = ContextCount - ContextSunCascade0;
+	static_assert(WorkerContextCount == RenderContext::ShadowContextCount);
+	static_assert(ContextAuxiliary - ContextSunCascade0 == RenderContext::SunCascadeCount);
 
 	CDSGraphManagerPool(u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	~CDSGraphManagerPool();
@@ -246,10 +243,11 @@ public:
 	void initialize();
 	void destroy();
 
+	// Local lights borrow CPU graphs. Fixed sun and rain graphs also record on DX11.
 	GraphContextID allocate_context(u32 options, u32 doptions,
-		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list = true);
-	CDSGraphManager& allocate_context(GraphContextID context_id, u32 options, u32 doptions,
-		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase, bool alloc_cmd_list = true);
+		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+	void allocate_shadow_context(GraphContextID context_id, u32 options, u32 doptions,
+		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	CDSGraphManager& get_context(GraphContextID context_id);
 	void reset_context(GraphContextID context_id);
 	void release_context(GraphContextID context_id);
@@ -270,6 +268,7 @@ private:
 	template <typename Func>
 	void for_each_backend(bool include_immediate, Func&& func);
 
+	void acquire_graph(GraphContextID context_id, u32 options, u32 doptions, const bool* mask, u32 phase);
 	void verify_context_id(GraphContextID context_id) const;
 	void verify_worker_contexts_released() const;
 

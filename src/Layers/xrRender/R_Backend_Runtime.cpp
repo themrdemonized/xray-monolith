@@ -301,7 +301,11 @@ void CBackend::Invalidate()
 	//	Redundant call. Just no note that we need to unmap const
 	//	if we create dedicated class.
 	StateManager.UnmapConstants();
+#ifndef USE_DX11
+	// DX11 binds all sampler slots on each state change. Invalidating one
+	// recording must not reset shared sampler tracking on other threads.
 	SSManager.ResetDeviceState();
+#endif
 	SRVSManager.ResetDeviceState();
 
 	for (u32 gs_it = 0; gs_it < mtMaxGeometryShaderTextures;) textures_gs[gs_it++] = 0;
@@ -416,7 +420,7 @@ void CBackend::set_Textures(STextureList* _T)
 			if ((int)load_id > _last_ps) _last_ps = load_id;
 			if (textures_ps[load_id] != load_surf
 #ifdef USE_DX11
-				|| (load_surf && load_surf->last_slice != load_surf->curr_slice)
+				|| (load_surf && texture_slices_ps[load_id] != load_surf->curr_slice)
 #endif
 			)
 			{
@@ -430,7 +434,7 @@ void CBackend::set_Textures(STextureList* _T)
 					load_surf->bind(*this, load_id);
 					//					load_surf->Apply	(load_id);
 #ifdef USE_DX11
-					load_surf->last_slice = load_surf->curr_slice;
+					texture_slices_ps[load_id] = load_surf->curr_slice;
 #endif
 				}
 			}
