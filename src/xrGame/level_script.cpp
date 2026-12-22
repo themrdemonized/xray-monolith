@@ -1302,25 +1302,16 @@ void refresh_npc_names()
 
 void LevelPressAction(int cmd)
 {
-	if ((cmd == MOUSE_1 || cmd == MOUSE_2) && !!GetSystemMetrics(SM_SWAPBUTTON))
-		cmd = cmd == MOUSE_1 ? MOUSE_2 : MOUSE_1;
-
 	Level().IR_OnKeyboardPress(cmd);
 }
 
 void LevelReleaseAction(int cmd)
 {
-	if ((cmd == MOUSE_1 || cmd == MOUSE_2) && !!GetSystemMetrics(SM_SWAPBUTTON))
-		cmd = cmd == MOUSE_1 ? MOUSE_2 : MOUSE_1;
-
 	Level().IR_OnKeyboardRelease(cmd);
 }
 
 void LevelHoldAction(int cmd)
 {
-	if ((cmd == MOUSE_1 || cmd == MOUSE_2) && !!GetSystemMetrics(SM_SWAPBUTTON))
-		cmd = cmd == MOUSE_1 ? MOUSE_2 : MOUSE_1;
-
 	Level().IR_OnKeyboardHold(cmd);
 }
 
