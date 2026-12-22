@@ -84,5 +84,7 @@ public:
 	virtual void Draw();
 	virtual void Update();
 
+	virtual CUIWindow* ui_cast_window() { return this; }
+
 DECLARE_SCRIPT_REGISTER_FUNCTION
 };

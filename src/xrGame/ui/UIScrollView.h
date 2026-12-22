@@ -60,7 +60,11 @@ public:
 	void ScrollToBegin();
 	void ScrollToEnd();
 	bool GetVertFlip() { return !!m_flags.test(eVertFlip); }
-	bool Empty() { return m_pad->GetChildWndList().empty(); }
+	bool Empty()
+	{
+		xrCriticalSectionGuard guard(m_pad->csUi);
+		return m_pad->GetChildWndList().empty();
+	}
 	u32 GetSize();
 	WINDOW_LIST& Items() { return m_pad->GetChildWndList(); }
 	CUIWindow* GetItem(u32 idx);
@@ -82,7 +86,10 @@ public:
 	float Scroll2ViewV(); // calculate scale for scroll position
 	CUIScrollBar* ScrollBar() { return m_VScrollBar; }
 
-	typedef fastdelegate::FastDelegate2<CUIWindow*, CUIWindow*, bool> cmp_function;
+	virtual CUIWindow* ui_cast_window() { return this; }
+	virtual CUIScrollView* ui_cast_scroll_view() { return this; }
+
+	typedef xr_delegate<bool(CUIWindow*, CUIWindow*)> cmp_function;
 	cmp_function m_sort_function;
 };
 

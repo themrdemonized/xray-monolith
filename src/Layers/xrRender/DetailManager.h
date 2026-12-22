@@ -1,14 +1,12 @@
 // DetailManager.h: interface for the CDetailManager class.
 //
 //////////////////////////////////////////////////////////////////////
-
-#ifndef DetailManagerH
-#define DetailManagerH
 #pragma once
 
 #include "../../xrCore/xrpool.h"
 #include "detailformat.h"
 #include "detailmodel.h"
+#include "light.h"
 
 #ifdef _EDITOR
 //.	#include	"ESceneClassList.h"
@@ -73,10 +71,9 @@ public:
 	struct SlotItem
 	{
 		// один кустик
-		float scale;
+		Fvector hpb;
 		float scale_calculated;
-		Fmatrix mRotY;
-		u32 vis_ID; // индекс в visibility списке он же тип [не качается, качается1, качается2]
+		Fvector pos;
 		float c_hemi;
 		float c_sun;
 		float distance;
@@ -87,9 +84,39 @@ public:
 #if RENDER==R_R1
 		Fvector c_rgb;
 #endif
+
+		float scale;
+		u8 vis_ID; // индекс в visibility списке он же тип [не качается, качается1, качается2]
 	};
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
+
+	class VisibleSlotList
+	{
+		xr_vector<const SlotItemVec*> m_slots;
+		u32 m_total_items = 0;
+
+	public:
+		// Slot lists must be finalized before insertion and remain unchanged until clear.
+		void add(const SlotItemVec& items)
+		{
+			if (items.empty())
+				return;
+			m_slots.push_back(&items);
+			m_total_items += items.size();
+		}
+
+		void clear_not_free()
+		{
+			m_slots.clear_not_free();
+			m_total_items = 0;
+		}
+
+		bool empty() const { return m_slots.empty(); }
+		u32 total_items() const { return m_total_items; }
+		auto begin() const { return m_slots.begin(); }
+		auto end() const { return m_slots.end(); }
+	};
 
 	struct SlotPart
 	{
@@ -147,7 +174,7 @@ public:
 		}
 	};
 
-	typedef xr_vector<xr_vector<SlotItemVec*>> vis_list;
+	typedef xr_vector<VisibleSlotList> vis_list;
 	typedef xr_vector<CDetail*> DetailVec; // dynamic; 14-bit id range enforced at Load()
 	typedef DetailVec::iterator DetailIt;
 	typedef poolSS<SlotItem, 4096> PSS;
@@ -214,19 +241,13 @@ public:
 	virtual ObjectList* 			GetSnapList		()=0;
 #endif
 
-	IC bool UseVS() { return HW.Caps.geometry_major >= 1; }
-
-	// Software processor
-	ref_geom soft_Geom;
-	void soft_Load();
-	void soft_Unload();
-	void soft_Render();
-
 	// Hardware processor
-	ref_geom hw_Geom;
 	u32 hw_BatchSize;
+#if !defined(USE_DX11)	
+	ref_geom hw_Geom;	
 	ID3DVertexBuffer* hw_VB;
 	ID3DIndexBuffer* hw_IB;
+#endif
 	ref_constant hwc_consts;
 	ref_constant hwc_wave;
 	ref_constant hwc_wind;
@@ -238,11 +259,17 @@ public:
 	void hw_Load_Geom();
 	void hw_Load_Shaders();
 	void hw_Unload();
-	void hw_Render();
+	void hw_Render(light* L = nullptr);
+
+#if defined(USE_DX11)
+	xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map;
+	xr_map<u32, ID3D11Buffer*> detailBuffer_map;
+#endif
+
 #if defined(USE_DX10) || defined(USE_DX11)
-	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id);
+	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
 #else	//	USE_DX10
-	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base);
+	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, light* L = nullptr);
 #endif	//	USE_DX10
 
 public:
@@ -267,18 +294,10 @@ public:
 	void Render();
 
 	/// MT stuff
-	xrCriticalSection MT;
-	volatile u32 m_frame_calc;
-	volatile u32 m_frame_rendered;
-
+	u32 m_frame_calc;
+	xr_atomic_u32 m_frame_rendered;
+	xrCriticalSection m_mt_calc_guard;
 	void __stdcall MT_CALC();
-	ICF void MT_SYNC()
-	{
-		if (m_frame_calc == RDEVICE.dwFrame)
-			return;
-
-		MT_CALC();
-	}
 
 	CDetailManager();
 	virtual ~CDetailManager();
@@ -287,4 +306,3 @@ public:
 extern bool details_reload_pending;
 void details_reload(CDetailManager*& D);
 
-#endif //DetailManagerH

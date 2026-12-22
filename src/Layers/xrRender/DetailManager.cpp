@@ -8,6 +8,8 @@
 #include "DetailManager.h"
 #include "cl_intersect.h"
 
+#include "../../xrCore/profiler.h"
+
 #ifdef _EDITOR
 #	include "ESceneClassList.h"
 #	include "Scene.h"
@@ -80,15 +82,19 @@ CDetailManager::CDetailManager()
 {
 	dtFS = 0;
 	dtSlots = 0;
-	soft_Geom = 0;
-	hw_Geom = 0;
 	hw_BatchSize = 0;
+#if !defined(USE_DX11)
+	hw_Geom = 0;
 	hw_VB = 0;
 	hw_IB = 0;
+#endif
 	m_time_rot_1 = 0;
 	m_time_rot_2 = 0;
 	m_time_pos = 0;
 	m_global_time_old = 0;
+
+    m_frame_calc = 0;
+    m_frame_rendered.store(0, std::memory_order_relaxed);
 
 #ifdef DETAIL_RADIUS
 	// KD: variable detail radius
@@ -147,7 +153,8 @@ CDetailManager::~CDetailManager()
 	{
 		FS.r_close(dtFS);
 		dtFS = 0;
-	}
+	}	
+
 #ifdef DETAIL_RADIUS
 	for (u32 i = 0; i < dm_cache_size; ++i)
 		cache_pool[i].~Slot();
@@ -239,8 +246,7 @@ void CDetailManager::Load()
 	bwdithermap(2, dither);
 
 	// Hardware specific optimizations
-	if (UseVS()) hw_Load();
-	else soft_Load();
+	hw_Load();
 
 	// swing desc
 	// normal
@@ -255,12 +261,22 @@ void CDetailManager::Load()
 	swing_desc[1].rot1 = pSettings->r_float("details", "swing_fast_rot1");
 	swing_desc[1].rot2 = pSettings->r_float("details", "swing_fast_rot2");
 	swing_desc[1].speed = pSettings->r_float("details", "swing_fast_speed");
+
+	if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))
+	{
+		// MT-details (@front)
+		Device.seqParallelRender.push_back(xr_make_delegate(this, &CDetailManager::MT_CALC));
+	}
 }
 #endif
 void CDetailManager::Unload()
 {
-	if (UseVS()) hw_Unload();
-	else soft_Unload();
+	auto I = std::find(Device.seqParallelRender.begin(), Device.seqParallelRender.end(), xr_make_delegate(this, &CDetailManager::MT_CALC));
+
+	if (I != Device.seqParallelRender.end())
+		Device.seqParallelRender.erase(I);
+
+	hw_Unload();
 
 	for (DetailIt it = objects.begin(); it != objects.end(); it++)
 	{
@@ -273,6 +289,18 @@ void CDetailManager::Unload()
 	m_visibles[2].clear();
 	FS.r_close(dtFS);
 	dtFS = 0;
+
+    //LVutner: Release buffers	
+#if defined(USE_DX11)
+    for (auto& it : detailBuffer_map)
+        _RELEASE(it.second);
+    detailBuffer_map.clear();
+
+
+    for (auto& its : detailSRV_map)
+        _RELEASE(its.second);
+    detailSRV_map.clear();
+#endif	
 	xr_free(dtSlots); // heap-owned wide slot array (was a VFS alias pre-v4)
 }
 
@@ -293,7 +321,8 @@ void details_reload(CDetailManager*& D)
 #endif
 
 extern ECORE_API float r_ssaDISCARD;
-
+extern float ps_r__ssaDISCARD_exp;
+extern float ps_r__ssaDISCARD_fade_k;
 void CDetailManager::UpdateVisibleM()
 {
 	Fvector EYE = RDEVICE.vCameraPosition_saved;
@@ -311,6 +340,7 @@ void CDetailManager::UpdateVisibleM()
 	fade_start = fade_start * fade_start;
 	float fade_range = fade_limit - fade_start;
 	float r_ssaCHEAP = 16 * r_ssaDISCARD;
+    float fade_start_ssa = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
 
 	// Initialize 'vis' and 'cache'
 	// Collect objects for rendering
@@ -379,7 +409,12 @@ void CDetailManager::UpdateVisibleM()
 					float alpha_i = 1.f - alpha;
 					float dist_sq_rcp = 1.f / dist_sq;
 
-					S.frame = RDEVICE.dwFrame + Random.randI(15, 30);
+					if(ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE))
+						S.frame			= RDEVICE.dwFrame+1;
+					else
+						S.frame			= RDEVICE.dwFrame+Random.randI(15,30);
+
+                    u32 slot_hash = GetFvectorHash(S.vis.sphere.P);
 					for (int sp_id = 0; sp_id < dm_obj_in_slot; sp_id++)
 					{
 						SlotPart& sp = S.G[sp_id];
@@ -397,14 +432,41 @@ void CDetailManager::UpdateVisibleM()
 						{
 							SlotItem& Item = *(*siIT);
 							float scale = psDeviceFlags2.test(rsNoScale)
-								              ? (Item.scale_calculated = Item.scale)
-								              : (Item.scale_calculated = Item.scale * alpha_i);
+								              ? (Item.scale)
+								              : (Item.scale * alpha_i);
+							Item.scale_calculated = scale;
 							float ssa = psDeviceFlags2.test(rsNoScale) ? scale : scale * scale * Rq_drcp;
 							if (ssa < r_ssaDISCARD)
 							{
 								Item.alpha_target = 0;
 								continue;
 							}
+
+                            // demonized: same logic as in r_dsgraph_insert_static
+                            if (ssa < fade_start_ssa)
+                            {
+                                // Base probability of survival
+                                float survival_chance = (ssa - r_ssaDISCARD) / (fade_start_ssa - r_ssaDISCARD);
+
+                                // Get the index of this specific grass blade inside the slot
+                                u32 item_index = (u32)(siIT - &(*sp.items.begin()));
+
+                                // Mix the Slot's world position with the Item's index using a prime multiplier
+                                // This ensures every blade of grass in the level has a unique, stable seed
+                                u32 blade_hash = slot_hash ^ (item_index * 0x9E3779B9u);
+
+                                // Convert to [0.0, 1.0) float
+                                constexpr float hash_to_float = 1.0f / 4294967296.0f;
+                                float val = blade_hash * hash_to_float;
+
+                                // If the object's hash value is higher than its survival chance, cull it
+                                if (val > _powf(survival_chance, ps_r__ssaDISCARD_exp))
+                                {
+                                    Item.alpha_target = 0;
+                                    continue;
+                                }
+                            }
+
 							u32 vis_id = 0;
 							if (ssa > r_ssaCHEAP) vis_id = Item.vis_ID;
 
@@ -426,18 +488,8 @@ void CDetailManager::UpdateVisibleM()
 				{
 					SlotPart& sp = S.G[sp_id];
 					if (sp.id == DetailSlot::ID_Empty) continue;
-					if (!sp.r_items[0].empty())
-					{
-						m_visibles[0][sp.id].push_back(&sp.r_items[0]);
-					}
-					if (!sp.r_items[1].empty())
-					{
-						m_visibles[1][sp.id].push_back(&sp.r_items[1]);
-					}
-					if (!sp.r_items[2].empty())
-					{
-						m_visibles[2][sp.id].push_back(&sp.r_items[2]);
-					}
+					for (u32 variant = 0; variant < 3; ++variant)
+						m_visibles[variant][sp.id].add(sp.r_items[variant]);
 				}
 			}
 		}
@@ -447,19 +499,27 @@ void CDetailManager::UpdateVisibleM()
 
 void CDetailManager::Render()
 {
+	PROF_EVENT("Render details", PROF_CAT(Rendering));
+
 #ifndef _EDITOR
 	if (0 == dtSlots) return;
 	if (!psDeviceFlags.is(rsDetails)) return;
 #endif
 
-	// MT
-	MT_SYNC();
+	// Always ensure per-frame detail visibility/cache are prepared before drawing.
+	// In MT mode this acts as a synchronization point with the worker task.
+	MT_CALC();
 
 	RDEVICE.Statistic->RenderDUMP_DT_Render.Begin();
 	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 1.0f; //--#SM+#-- Флaa нaчaлa ?aндa?a o?aвu [begin of grass render]
 
 #ifndef _EDITOR
-	float factor = g_pGamePersistent->Environment().wind_strength_factor;
+	float _factor = g_pGamePersistent->Environment().wind_strength_factor;
+	static float factor = _factor;
+	static float lastTime = 0.0f;
+	float fTimeDelta = Device.fTimeDelta - lastTime; fTimeDelta *= 0.5f;
+	factor += clampr(_factor - factor, -fTimeDelta, fTimeDelta);
+	lastTime = Device.fTimeDelta;
 #else
 	float factor			= 0.3f;
 #endif
@@ -467,19 +527,18 @@ void CDetailManager::Render()
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_xform_world(Fidentity);
-	if (UseVS()) hw_Render();
-	else soft_Render();
+	hw_Render();
 	RCache.set_CullMode(CULL_CCW);
 
 	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 0.0f; //--#SM+#-- Флaa eонцa ?aндa?a o?aвu [end of grass render]	
 	
 	RDEVICE.Statistic->RenderDUMP_DT_Render.End();
-	m_frame_rendered = RDEVICE.dwFrame;
+	m_frame_rendered.store(RDEVICE.dwFrame, std::memory_order_release);
 }
 
 void __stdcall CDetailManager::MT_CALC()
 {
-	if (!this || !MT.IsValid()) return; // DIIIRTY HACK !!!
+	PROF_EVENT("MT_CALC details", PROF_CAT(Visibility));
 
 #ifndef _EDITOR
 	if (0 == RImplementation.Details) return; // possibly deleted
@@ -487,33 +546,39 @@ void __stdcall CDetailManager::MT_CALC()
 	if (!psDeviceFlags.is(rsDetails)) return;
 #endif
 
-	MT.Enter();
-	if (m_frame_calc != RDEVICE.dwFrame)
-		if ((m_frame_rendered + 1) == RDEVICE.dwFrame) //already rendered
-		{
-			PROF_EVENT("details_cache_update", PROF_CAT(Visibility));
-			Fvector EYE = RDEVICE.vCameraPosition_saved;
+	xrCriticalSectionGuard guard(m_mt_calc_guard);
+	const u32 current_frame = RDEVICE.dwFrame;
+    const u32 frame_calc = m_frame_calc;
+	const u32 frame_rendered = m_frame_rendered.load(std::memory_order_acquire);
 
-			int s_x = iFloor(EYE.x / dm_slot_size + .5f);
-			int s_z = iFloor(EYE.z / dm_slot_size + .5f);
+	if (frame_calc != current_frame && (frame_rendered + 1) == current_frame)
+	{
+		PROF_EVENT("details_cache_update", PROF_CAT(Visibility));
+		Fvector EYE = RDEVICE.vCameraPosition_saved;
 
-			RDEVICE.Statistic->RenderDUMP_DT_Cache.Begin();
-			cache_Update(s_x, s_z, EYE, dm_max_decompress);
-			RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
+		int s_x = iFloor(EYE.x / dm_slot_size + .5f);
+		int s_z = iFloor(EYE.z / dm_slot_size + .5f);
 
-			UpdateVisibleM();
-			m_frame_calc = RDEVICE.dwFrame;
-		}
-	MT.Leave();
+		RDEVICE.Statistic->RenderDUMP_DT_Cache.Begin();
+		cache_Update(s_x, s_z, EYE, dm_max_decompress);
+		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
+
+		UpdateVisibleM();
+		m_frame_calc = current_frame;
+	}
 }
 
 void CDetailManager::details_clear()
 {
+    PROF_EVENT("details_clear", PROF_CAT(Rendering));
+
 	// Disable fade, next render will be scene
 	fade_distance = 99999;
 
+#if RENDER!=R_R2
 	if (ps_ssfx_grass_shadows.x <= 0)
 		return;
+#endif
 
 	for (u32 x = 0; x < 3; x++)
 	{
@@ -522,7 +587,7 @@ void CDetailManager::details_clear()
 		for (u32 O = 0; O < objects.size(); O++)
 		{
 			CDetail& Object = *objects[O];
-			xr_vector<SlotItemVec*>& vis = list[O];
+			VisibleSlotList& vis = list[O];
 			if (!vis.empty())
 			{
 				vis.clear_not_free();

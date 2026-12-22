@@ -336,7 +336,6 @@ void CRenderTarget::phase_ssfx_ssr()
 
 void CRenderTarget::phase_ssfx_volumetric_blur()
 {
-
 	// Be careful and clear the buffer ( rt_Generic_2 contain unspeakable stuff if no volumetric is written )
 	if (!m_bHasActiveVolumetric)
 	{
@@ -363,8 +362,8 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 
-	// Volumetric always at 1/8 res
-	set_viewport_size(HW.pContext, w / 8, h / 8);
+	// Volumetric always at volsize res, default 1/8
+	set_viewport_size(HW.pContext, w / RImplementation.o.volsize, h / RImplementation.o.volsize);
 
 	ref_rt* rt_VolBlur[2] = { &rt_ssfx_volumetric_tmp, &rt_ssfx_volumetric };
 	int pixelsize[4] = { 0, 1, 1, 2 }; // half pixel + pixelsize
@@ -387,7 +386,7 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_volumetric_blur->E[b % 2]);
-		RCache.set_c("blur_setup", w / 8, h / 8, pixelsize[b], pixelscale[b]);
+		RCache.set_c("blur_setup", w / RImplementation.o.volsize, h / RImplementation.o.volsize, pixelsize[b], pixelscale[b]);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -504,64 +503,64 @@ void CRenderTarget::phase_ssfx_water_blur()
 
 void CRenderTarget::phase_ssfx_water_waves()
 {
-    //Constants
-    u32 Offset = 0;
-    u32 C = color_rgba(0, 0, 0, 255);
+	//Constants
+	u32 Offset = 0;
+	u32 C = color_rgba(0, 0, 0, 255);
 
-    float d_Z = EPS_S;
-    float d_W = 1.0f;
-    u32 w = Device.dwWidth;
-    u32 h = Device.dwHeight;
-
-
-    Fvector2 p0, p1;
-    p0.set(0.0f, 0.0f);
-    p1.set(1.0f, 1.0f);
-
-    set_viewport_size(HW.pContext, 256, 256);
-
-    u_setrt(rt_ssfx_water_waves_tmp, 0, 0, NULL);
-    RCache.set_CullMode(CULL_NONE);
-    RCache.set_Stencil(FALSE);
-
-    // Fill vertex buffer
-    FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-    pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
-    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-    pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
-    pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-    RCache.Vertex.Unlock(4, g_combine->vb_stride);
-
-    // Draw COLOR
-    RCache.set_Element(s_ssfx_water_blur->E[5]);
-    RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
-    RCache.set_Geometry(g_combine);
-    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	float d_Z = EPS_S;
+	float d_W = 1.0f;
+	u32 w = Device.dwWidth;
+	u32 h = Device.dwHeight;
 
 
-    //------------------
-    u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
-    RCache.set_CullMode(CULL_NONE);
-    RCache.set_Stencil(FALSE);
+	Fvector2 p0, p1;
+	p0.set(0.0f, 0.0f);
+	p1.set(1.0f, 1.0f);
 
-    // Fill vertex buffer
-    pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-    pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
-    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-    pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
-    pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-    RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	set_viewport_size(HW.pContext, 256, 256);
+	
+	u_setrt(rt_ssfx_water_waves_tmp, 0, 0, NULL);
+	RCache.set_CullMode(CULL_NONE);
+	RCache.set_Stencil(FALSE);
 
-    // Draw COLOR
-    RCache.set_Element(s_ssfx_water_blur->E[4]);
-    RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
-    RCache.set_Geometry(g_combine);
-    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	// Fill vertex buffer
+	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
+	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
-    // Generate mip-maps
-    HW.pContext->GenerateMips(rt_ssfx_water_waves->pTexture->get_SRView());
+	// Draw COLOR
+	RCache.set_Element(s_ssfx_water_blur->E[5]);
+	RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
+	RCache.set_Geometry(g_combine);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-    set_viewport_size(HW.pContext, w, h);
+
+	//------------------
+	u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
+	RCache.set_CullMode(CULL_NONE);
+	RCache.set_Stencil(FALSE);
+
+	// Fill vertex buffer
+	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
+	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+
+	// Draw COLOR
+	RCache.set_Element(s_ssfx_water_blur->E[4]);
+	RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
+	RCache.set_Geometry(g_combine);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+	// Generate mip-maps
+	HW.pContext->GenerateMips(rt_ssfx_water_waves->pTexture->get_SRView());
+	
+	set_viewport_size(HW.pContext, w, h);
 };
 
 void CRenderTarget::phase_ssfx_sss()
@@ -605,7 +604,7 @@ void CRenderTarget::phase_ssfx_sss()
 
 
 	// BLUR
-    u_setrt(rt_ssfx_temp2, nullptr, nullptr, nullptr);
+	u_setrt(rt_ssfx_temp2, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -626,9 +625,9 @@ void CRenderTarget::phase_ssfx_sss()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-
+    
 	// BLUR
-    u_setrt(rt_ssfx_sss, nullptr, nullptr, nullptr);
+	u_setrt(rt_ssfx_sss, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -649,6 +648,7 @@ void CRenderTarget::phase_ssfx_sss()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
+
 	//HW.pContext->CopyResource(rt_ssfx_sss->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
 
 };
@@ -659,7 +659,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	static light* LightSlot[8];
 	static u32 sss_currentframe;
 
-    static xr_unordered_flat_set<light*> low_priority;
+    static xr_unordered_flat_set<light *> low_priority;
     low_priority.clear();
 
     static auto OnLightDestroy = [](light* l)
@@ -702,7 +702,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss_ext->E[0]);
 
-    RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
+	RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
 	RCache.set_c("ssfx_sss", ps_ssfx_sss);
 	RCache.set_c("id_offset", 0);
 
@@ -721,49 +721,68 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 		for (u8 slot = 0; slot < 8; slot++)
 			Lights_Array[slot].set(0, 0, 0, 0);
 
-		xr_vector<light*> LightsSort;
+		static xr_vector<light*> LightsSort;
+        LightsSort.clear();
 		bool CheckPackage = true;
 
+        extern int ps_r2_shadow_omnipart_vischeck;
+
 		if (Device.dwFrame > sss_currentframe)
-		{
+		{            
 			sss_currentframe = Device.dwFrame + 2;
 
 			xr_vector<light*>& source = LP.v_shadowed;
+
+            // demonized: use whatever omni light visible by checking its parent
+            // normally it should be omnipart_num 0, but with omnipart_vischeck its not guaranteed, hope its stable
+            static xr_unordered_flat_set<light*> omni_parents;
+            omni_parents.clear();
 			for (u32 it = 0; it < source.size(); it++)
 			{
 				light* L = source[it];
+                light* parent = L->omipart_parent;
 
-				if (L->omnipart_num == 0 && L->range > 1.5f)
+				if ((L->omnipart_num == 0 || (parent && omni_parents.find(parent) == omni_parents.end())) && L->range > 1.5f)
 				{
-					if (L->distance < 800 && L->flags.bActive)
+                    light* to_insert = L->omnipart_num == 0 ? L : parent;
+                    if (to_insert)
+                        omni_parents.insert(to_insert);
+
+                    // Discard distant and disabled lights.
+					if (L->distance < 800 && L->flags.bActive && L->vis.visible)
 					{
-						L->distance_lpos = Device.vCameraPosition.distance_to(L->position);
+                        L->distance_lpos = Device.vCameraPosition.distance_to(L->position);
 
                         if (L->distance_lpos <= (L->range * FadeOut))
                         {
-                            if (L->distance_lpos <= L->range)
-                                L->sss_priority = 0;
-                            else
-                                L->sss_priority = 1;
+                            light* LtoADD = L;
+                            if (parent) // Omni is always parent
+                                LtoADD = parent;
 
-                            LightsSort.push_back(L);
+                            // If the player is inside the lights range, set as high priority
+                            if (L->distance_lpos <= L->range)
+                                LtoADD->sss_priority = 0;
+                            else
+                                LtoADD->sss_priority = 1;
+
+                            LightsSort.push_back(LtoADD);
                         }
 					}
 				}
 
-                // Refresh hierarchy
-                if (L->sss_refresh)
-                {
-                    L->sss_refresh = false;
+				// Refresh hierarchy
+				if (L->sss_refresh)
+				{
+					L->sss_refresh = false;
                     if (L->m_parent)
                     {
                         for (u8 f = 0; f < 6; f++)
                             L->m_parent->omnipart[f]->sss_id = L->sss_id;
                     }
-                }
+				}
 			}
-
-			// Sort Distance
+            //
+			// Sort using distance and priority
 			std::sort(LightsSort.begin(), LightsSort.end(), SortLights);
 
 			for (u32 x = 0; x < LightsSort.size(); x++)
@@ -772,7 +791,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 				bool Add = true;
 				s8 FreeSlot = -1;
-
+                
 				for (u8 slot = 0; slot < 8; slot++)
 				{
 					if (LightSlot[slot])
@@ -791,16 +810,17 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 				}
 
 				if (Add)
-				{
+                {
                     if (FreeSlot > -1)
                     {
                         LightSlot[FreeSlot] = L;
 
                         L->sss_id = FreeSlot;
+                        //L->sss_remove_latency = 0;
                         L->sss_on_light_destroy.bind(OnLightDestroy);
 
                         if (L->flags.type == IRender_Light::OMNIPART)
-                            L->sss_refresh = true;
+                            L->sss_refresh = true; // Refresh hierarchy
                     }
                     else
                     {
@@ -810,13 +830,13 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                             float light_far = 0;
                             s8 FarSlot = -1;
 
-                            for (light* Far : low_priority)
+					        for (light *Far : low_priority)
                             {
                                 if (Far->distance_lpos > light_far) // Use the low-priority slot with the light that is furthest away.
                                 {
                                     light_far = Far->distance_lpos;
                                     FarSlot = Far->sss_id;
-                                }
+                                }                              
                             }
 
                             // Slot available
@@ -830,14 +850,14 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                                 }
                                 else
                                     LightSlot[FarSlot]->sss_id = -1;
-
+                            
                                 // Update slot
                                 LightSlot[FarSlot] = L;
                                 LightSlot[FarSlot]->sss_id = FarSlot;
                             }
                         }
                     }
-				}
+                }
 			}
 		}
 		else
@@ -859,7 +879,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 					{
 						light* L = LightsSort[x];
 
-                        if (L == LightSlot[slot])
+						if (L == LightSlot[slot])
                         {
                             Remove = false;
                             break;
@@ -875,21 +895,50 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 				float Dist = LightSlot[slot]->distance_lpos;
 
-                if (Dist > (LightSlot[slot]->range * FadeOut))
-					Remove = true;
+				if (Dist > (LightSlot[slot]->range * FadeOut))
+                    Remove = true;
 
-				// Remove Light
-				if (!LightSlot[slot]->flags.bActive || Remove)
+                // Last check. Visibility and active flag --
+                bool NoVis = true;
+
+                // Full omni light check. ( Only if omnipart_vischeck )
+                if (ps_r2_shadow_omnipart_vischeck && LightSlot[slot]->omipart_parent)
+                {
+                    for (u8 f = 0; f < 6; f++)
+                    {
+                        light* LCheck = LightSlot[slot]->m_parent->omnipart[f];
+                        if (LCheck->flags.bActive && LCheck->vis.visible)
+                        {
+                            NoVis = false;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    // Single light ( With omnipart_vischeck off, omni work like single )
+                    NoVis = !LightSlot[slot]->flags.bActive || !LightSlot[slot]->vis.visible;
+                }
+
+				// Remove Light ( NoVis == Flag & vis | Remove == Out of range or LightsSort package )
+                if (NoVis || Remove)
 				{
-					if (LightSlot[slot]->flags.type == IRender_Light::OMNIPART)
-						LightSlot[slot]->sss_refresh = true;
+                    // demonized: keep the light pointer for some frames to eliminate flicker, but also check if its actually been disabled
+                    //LightSlot[slot]->sss_remove_latency++;
+                    //if (LightSlot[slot]->sss_remove_latency > 5)
+                    {
+                        if (LightSlot[slot]->flags.type == IRender_Light::OMNIPART)
+                            LightSlot[slot]->sss_refresh = true; // Refresh hierarchy
 
-                    LightSlot[slot]->sss_id = -1;
-                    LightSlot[slot]->sss_on_light_destroy.clear();
-                    LightSlot[slot] = NULL;
+                        LightSlot[slot]->sss_id = -1;
+                        LightSlot[slot]->sss_on_light_destroy.clear();
+                        LightSlot[slot] = NULL;
+                    }
 				}
 				else
 				{
+                    //LightSlot[slot]->sss_remove_latency = 0;                  
+
 					// Update Light
 					Fvector L_pos;
 
@@ -897,7 +946,7 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 					// Distance Atte ( Use MaxAtte if the light range is bigger than the max sort range )
 					float MaxAtte = 1.0f - (clampr((LightSlot[slot]->distance - 780) / -100, 0.f, 1.f));
-                    float Atte = 1.0f - (clampr((Dist - LightSlot[slot]->range * (FadeOut * 0.95f)) / -(LightSlot[slot]->range / FadeOut), 0.f, 1.f));
+					float Atte = 1.0f - (clampr((Dist - LightSlot[slot]->range * (FadeOut * 0.95f)) / -(LightSlot[slot]->range / FadeOut), 0.f, 1.f));
 
 					// ( Reminder ) The value is inverted ( 1.0 = Fadeout ~ 0.0 = Full Visible )
 					Lights_Array[slot].set(L_pos.x, L_pos.y, L_pos.z, std::max(MaxAtte, Atte));

@@ -701,14 +701,12 @@ CRenderTarget::CRenderTarget()
 		t_LUM_dest.create(r2_RT_luminance_cur);
 
 		// create pool
-		for (u32 it = 0; it < HW.Caps.iGPUNum * 2; it++)
+		for (u32 it = 0; it < 2; it++)
 		{
-			string256 name;
-			xr_sprintf(name, "%s_%d", r2_RT_luminance_pool, it);
-			rt_LUM_pool[it].create(name, 1, 1, D3DFMT_R32F);
-			//u_setrt						(rt_LUM_pool[it],	0,	0,	0			);
-			//CHK_DX						(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	0x7f7f7f7f,	1.0f, 0L));
-			FLOAT ColorRGBA[4] = {127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f};
+			shared_str name; name.printf("%s_%d", r2_RT_luminance_pool, it);
+			rt_LUM_pool[it].create(name.c_str(), 1, 1, D3DFMT_R32F);
+
+			FLOAT ColorRGBA[4] = { 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f };
 			HW.pDevice->ClearRenderTargetView(rt_LUM_pool[it]->pRT, ColorRGBA);
 		}
 		u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
@@ -1076,13 +1074,13 @@ CRenderTarget::CRenderTarget()
 	// Menu
 	s_menu.create("distort");
 
-	const s32 saved_skinning = RImplementation.m_skinning;
+	const s32 saved_skinning = Engine.External.GetSkinningMode();
 	for (s32 skinning = -1; skinning <= 4; ++skinning)
 	{
-		RImplementation.shader_option_skinning(skinning);
+		Engine.External.SetSkinningMode(skinning);
 		s_ui_icons[skinning + 1].create("ui_icons");
 	}
-	RImplementation.shader_option_skinning(saved_skinning);
+	Engine.External.SetSkinningMode(saved_skinning);
 
 	g_menu.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
 

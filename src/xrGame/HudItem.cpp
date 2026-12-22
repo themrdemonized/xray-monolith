@@ -123,10 +123,10 @@ void CHudItem::PlaySound(LPCSTR alias, const Fvector& position, u8 index)
 
 //-Alundaio
 
-void CHudItem::renderable_Render()
+void CHudItem::renderable_Render(IDSGraphManager* DM)
 {
 	UpdateXForm();
-	BOOL _hud_render = ::Render->get_HUD() && GetHUDmode();
+	BOOL _hud_render = DM->get_HUD() && GetHUDmode();
 
 	if (_hud_render && !IsHidden())
 	{
@@ -135,16 +135,18 @@ void CHudItem::renderable_Render()
 	{
 		if (!object().H_Parent() || (!_hud_render && !IsHidden()))
 		{
-			on_renderable_Render();
+			on_renderable_Render(DM);
 			debug_draw_firedeps();
 		}
 		else if (object().H_Parent())
 		{
 			CInventoryOwner* owner = smart_cast<CInventoryOwner*>(object().H_Parent());
-			VERIFY(owner);
-			CInventoryItem* self = smart_cast<CInventoryItem*>(this);
-			if (owner->attached(self))
-				on_renderable_Render();
+            if (owner)
+            {
+                CInventoryItem* self = smart_cast<CInventoryItem*>(this);
+                if (owner->attached(self))
+                    on_renderable_Render(DM);
+            }			
 		}
 	}
 }
@@ -1221,7 +1223,7 @@ CAnonHudItem::~CAnonHudItem() { }
 
 void CAnonHudItem::UpdateXForm() { }
 
-void CAnonHudItem::on_renderable_Render() { }
+void CAnonHudItem::on_renderable_Render(IDSGraphManager* DM) { }
 
 void VisualCallbackHud(IKinematics* tpKinematics)
 {

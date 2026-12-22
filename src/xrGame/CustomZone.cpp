@@ -4,7 +4,6 @@
 #include "hit.h"
 #include "PHDestroyable.h"
 #include "actor.h"
-#include "ParticlesObject.h"
 #include "xrserver_objects_alife_monsters.h"
 #include "../xrEngine/LightAnimLibrary.h"
 #include "level.h"
@@ -99,8 +98,7 @@ void CCustomZone::Load(LPCSTR section)
 	m_StateTime[eZoneStateAccumulate] = pSettings->r_s32(section, "accamulate_time");
 
 	//////////////////////////////////////////////////////////////////////////
-	ISpatial* self = smart_cast<ISpatial*>(this);
-	if (self) self->spatial.type |= (STYPE_COLLIDEABLE | STYPE_SHAPE);
+	SpatialComponent->spatial.type |= (STYPE_COLLIDEABLE | STYPE_SHAPE);
 	//////////////////////////////////////////////////////////////////////////
 
 	LPCSTR sound_str = NULL;
@@ -426,7 +424,8 @@ BOOL CCustomZone::net_Spawn(CSE_Abstract* DC)
 
 	setEnabled(TRUE);
 
-	PlayIdleParticles();
+	if (IsEnabled())
+		PlayIdleParticles();
 
 	m_iPreviousStateTime = m_iStateTime = 0;
 
@@ -452,7 +451,7 @@ void CCustomZone::net_Destroy()
 	m_pLight.destroy();
 	m_pIdleLight.destroy();
 
-	CParticlesObject::Destroy(m_pIdleParticles);
+	Particles::Details::Destroy(m_pIdleParticles);
 
 	if (m_actor_effector)
 		m_actor_effector->Stop();
@@ -592,7 +591,7 @@ void CCustomZone::UpdateCL()
 	inherited::UpdateCL();
 	// the zone's mask bits follow it onto its idle particles
 	if (m_pIdleParticles)
-		ShaderBus::copy_mask(this, m_pIdleParticles);
+		ShaderBus::copy_mask(this, m_pIdleParticles.get());
 	if (m_zone_flags.test(eFastMode))
 	{
 		UpdateWorkload(Device.dwTimeDelta);
@@ -603,6 +602,7 @@ void CCustomZone::UpdateCL()
 // called as usual
 void CCustomZone::shedule_Update(u32 dt)
 {
+	PROF_EVENT("CCustomZone::shedule_Update", PROF_CAT(GameLogic));
 	m_zone_flags.set(eZoneIsActive, FALSE);
 
 	if (IsEnabled())
@@ -796,7 +796,7 @@ void CCustomZone::feel_touch_delete(CObject* O)
 			m_vho_exits.push_back(x);
 		}
 		exit_Zone(*it);
-		m_ObjectInfoMap.erase(it);
+		m_ObjectInfoMap.erase_fast(it);
 	}
 }
 
@@ -894,10 +894,8 @@ void CCustomZone::PlayIdleParticles(bool bIdleLight)
 	{
 		if (!m_pIdleParticles)
 		{
-			m_pIdleParticles = CParticlesObject::Create(m_sIdleParticles.c_str(),FALSE);
-			ShaderBus::copy_mask(this, m_pIdleParticles);
-			m_pIdleParticles->UpdateParent(XFORM(), zero_vel);
-
+			m_pIdleParticles = Particles::Details::Create(m_sIdleParticles.c_str(),FALSE);
+			ShaderBus::copy_mask(this, m_pIdleParticles.get());
 			m_pIdleParticles->UpdateParent(XFORM(), zero_vel);
 			m_pIdleParticles->Play(false);
 		}
@@ -913,7 +911,7 @@ void CCustomZone::StopIdleParticles(bool bIdleLight)
 	if (m_pIdleParticles)
 	{
 		m_pIdleParticles->Stop(FALSE);
-		CParticlesObject::Destroy(m_pIdleParticles);
+		Particles::Details::Destroy(m_pIdleParticles);
 	}
 
 	if (bIdleLight)
@@ -969,9 +967,8 @@ void CCustomZone::PlayBlowoutParticles()
 	if (!m_sBlowoutParticles) return;
 	if (!m_zone_flags.test(eFastMode)) return;
 
-	CParticlesObject* pParticles;
-	pParticles = CParticlesObject::Create(*m_sBlowoutParticles,TRUE);
-	ShaderBus::copy_mask(this, pParticles);
+	intrusive_ptr<CParticlesObject> pParticles = Particles::Details::Create(*m_sBlowoutParticles,TRUE);
+	ShaderBus::copy_mask(this, pParticles.get());
 	pParticles->UpdateParent(XFORM(), zero_vel);
 	pParticles->Play(false);
 
@@ -1047,8 +1044,8 @@ void CCustomZone::PlayEntranceParticles(CGameObject* pObject)
 
 		if (play_bone != BI_NONE)
 		{
-			CParticlesObject* pParticles = CParticlesObject::Create(particle_str, TRUE);
-			ShaderBus::copy_mask(this, pParticles);
+			intrusive_ptr<CParticlesObject> pParticles = Particles::Details::Create(particle_str, TRUE);
+			ShaderBus::copy_mask(this, pParticles.get());
 			Fmatrix xform;
 			Fvector dir;
 			if (fis_zero(vel.magnitude()))
@@ -1077,8 +1074,7 @@ void CCustomZone::PlayBoltEntranceParticles()
 	xr_vector<CCF_Shape::shape_def>& Shapes = Sh->Shapes();
 	Fvector sP0, sP1, vel;
 
-	CParticlesObject* pParticles = NULL;
-
+	intrusive_ptr<CParticlesObject> pParticles;
 	xr_vector<CCF_Shape::shape_def>::iterator it = Shapes.begin();
 	xr_vector<CCF_Shape::shape_def>::iterator it_e = Shapes.end();
 
@@ -1115,8 +1111,8 @@ void CCustomZone::PlayBoltEntranceParticles()
 
 					PXF.c = sP1;
 
-					pParticles = CParticlesObject::Create(m_sBoltEntranceParticles.c_str(), TRUE);
-					ShaderBus::copy_mask(this, pParticles);
+					pParticles = Particles::Details::Create(m_sBoltEntranceParticles.c_str(), TRUE);
+					ShaderBus::copy_mask(this, pParticles.get());
 					pParticles->UpdateParent(PXF, vel);
 					pParticles->Play(false);
 				}
@@ -1135,9 +1131,8 @@ void CCustomZone::PlayBulletParticles(Fvector& pos)
 
 	if (!m_sEntranceParticlesSmall) return;
 
-	CParticlesObject* pParticles;
-	pParticles = CParticlesObject::Create(*m_sEntranceParticlesSmall,TRUE);
-	ShaderBus::copy_mask(this, pParticles);
+	intrusive_ptr<CParticlesObject> pParticles = Particles::Details::Create(*m_sEntranceParticlesSmall,TRUE);
+	ShaderBus::copy_mask(this, pParticles.get());
 
 	Fmatrix M;
 	M = XFORM();
@@ -1560,7 +1555,7 @@ void CCustomZone::net_Relcase(CObject* O)
 	if (it != m_ObjectInfoMap.end())
 	{
 		exit_Zone(*it);
-		m_ObjectInfoMap.erase(it);
+		m_ObjectInfoMap.erase_fast(it);
 	}
 	for (u32 i = 0; i < m_vho_exits.size(); ++i)
 		if (m_vho_exits[i].id == GO->ID())
@@ -1602,9 +1597,8 @@ void CCustomZone::PlayAccumParticles()
 	if (!m_zone_flags.test(eFastMode)) return;
 	if (m_sAccumParticles.size())
 	{
-		CParticlesObject* pParticles;
-		pParticles = CParticlesObject::Create(*m_sAccumParticles,TRUE);
-		ShaderBus::copy_mask(this, pParticles);
+		intrusive_ptr<CParticlesObject> pParticles = Particles::Details::Create(*m_sAccumParticles,TRUE);
+		ShaderBus::copy_mask(this, pParticles.get());
 		pParticles->UpdateParent(XFORM(), zero_vel);
 		pParticles->Play(false);
 	}
@@ -1618,9 +1612,8 @@ void CCustomZone::PlayAwakingParticles()
 	if (!m_zone_flags.test(eFastMode)) return;
 	if (m_sAwakingParticles.size())
 	{
-		CParticlesObject* pParticles;
-		pParticles = CParticlesObject::Create(*m_sAwakingParticles,TRUE);
-		ShaderBus::copy_mask(this, pParticles);
+		intrusive_ptr<CParticlesObject> pParticles = Particles::Details::Create(*m_sAwakingParticles,TRUE);
+		ShaderBus::copy_mask(this, pParticles.get());
 		pParticles->UpdateParent(XFORM(), zero_vel);
 		pParticles->Play(false);
 	}
@@ -1688,7 +1681,7 @@ void CCustomZone::GoEnabledState()
 
 bool CCustomZone::feel_touch_on_contact(CObject* O)
 {
-	if ((spatial.type | STYPE_VISIBLEFORAI) != spatial.type)
+	if ((SpatialComponent->spatial.type | STYPE_VISIBLEFORAI) != SpatialComponent->spatial.type)
 		return (false);
 
 	return (inherited::feel_touch_on_contact(O));

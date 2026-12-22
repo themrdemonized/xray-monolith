@@ -96,6 +96,7 @@ bool CUISequenceItem::Stop(bool bForce)
 CUISequencer::CUISequencer()
 {
 	m_flags.zero();
+	m_name = "invalid";
 	m_replay_id = 0;
 }
 
@@ -107,6 +108,8 @@ void CUISequencer::Start(LPCSTR tutor_name)
 
 
 	m_UIWindow = xr_new<CUIWindow>();
+
+	m_name = tutor_name;
 
     static CUIXml uiXml;
     static bool uiXmlLoaded;
@@ -121,6 +124,7 @@ void CUISequencer::Start(LPCSTR tutor_name)
         uiXml.Load(CONFIG_PATH, UI_PATH, "game_tutorials.xml");
         uiXml.SetLocalRoot(uiXml.GetRoot());
     }
+        
 
 	int items_count = uiXml.GetNodesNum(tutor_name, 0, "item");
 	VERIFY(items_count>0);
@@ -156,7 +160,7 @@ void CUISequencer::Start(LPCSTR tutor_name)
 	if (snd_name && snd_name[0])
 	{
 		m_global_sound.create(snd_name, st_Effect, sg_Undefined);
-		VERIFY(m_global_sound._handle() || strstr(Core.Params,"-nosound"));
+		VERIFY(m_global_sound._handle() || Core.ParamsData.test(ECoreParams::nosound));
 	}
 	m_start_lua_function = uiXml.Read("function_on_start", 0, "");
 	m_stop_lua_function = uiXml.Read("function_on_stop", 0, "");

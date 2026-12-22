@@ -30,6 +30,7 @@ extern bool g_b_ClearGameCaptions;
 
 void CLevel::remove_objects()
 {
+	PROF_EVENT("remove_objects", PROF_CAT(Scene));
 	if (!IsGameTypeSingle()) Msg("CLevel::remove_objects - Start");
 	BOOL b_stored = psDeviceFlags.test(rsDisableObjectsAsCrows);
 
@@ -56,6 +57,7 @@ void CLevel::remove_objects()
 			ClientReceive();
 			ProcessGameEvents();
 			Objects.Update(false);
+            Objects.ProcessDestroyQueue();
 #ifdef DEBUG
 			Msg						("Update objects list...");
 #endif // #ifdef DEBUG

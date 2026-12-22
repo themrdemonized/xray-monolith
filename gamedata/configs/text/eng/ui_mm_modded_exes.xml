@@ -1520,7 +1520,13 @@
 		<text>Frames between checks for old unused textures when texture eviction is enabled. Default: 600.</text>
 	</string>
 	<string id="ui_mm_modded_exes_visual_graphics_r2_lights_details">
-		<text>Local lighting for grass and details (r2_lights_details)</text>
+		<text>Grass shadows from local lights (r2_lights_details)</text>
+	</string>
+	<string id="ui_mm_modded_exes_visual_graphics_r2_detail_instancing_buffer_size">
+		<text>Grass instancing maximum buffer size (r2_detail_instancing_buffer_size)</text>
+	</string>
+	<string id="ui_mm_modded_exes_visual_graphics_r2_detail_instancing_buffer_size_desc">
+		<text>Less buffer size will lead to more draw calls, increasing CPU load and decreasing GPU load. Valid values are 64, 128, 256, 512, 1024, 2048, 4096, 8192</text>
 	</string>
 	<string id="ui_mm_modded_exes_visual_particles_r_particles_real_dt">
 		<text>Real-time particle updates (r_particles_real_dt)</text>

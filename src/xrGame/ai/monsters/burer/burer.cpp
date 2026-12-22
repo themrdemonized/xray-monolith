@@ -377,7 +377,7 @@ void CBurer::UpdateGraviObject()
 
 	// ---------------------------------------------------------------------
 	// draw particle
-	CParticlesObject* ps = CParticlesObject::Create(particle_gravi_wave,TRUE);
+	intrusive_ptr<CParticlesObject> ps = Particles::Details::Create(particle_gravi_wave,TRUE);	
 
 	// вычислить позицию и направленность партикла
 	Fmatrix pos;
@@ -478,7 +478,7 @@ void CBurer::Hit(SHit* pHDS)
 		CParticlesPlayer::MakeXFORM(this, pHDS->bone(), pHDS->dir, pHDS->p_in_bone_space, pos);
 
 		// установить particles
-		CParticlesObject* ps = CParticlesObject::Create(particle_fire_shield,TRUE);
+		intrusive_ptr<CParticlesObject> ps = Particles::Details::Create(particle_fire_shield,TRUE);
 
 		ps->UpdateParent(pos, Fvector().set(0.f, 0.f, 0.f));
 		GamePersistent().ps_needtoplay.push_back(ps);

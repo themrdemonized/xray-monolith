@@ -353,6 +353,10 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
 
 	if (m_measures.m_prop_flags.test(hud_item_measures::e_shell_point))
 	{
+		if (m_measures.m_shell_bone == BI_NONE)
+		{
+			return;
+		}
 		Fmatrix& fire_mat = m_model->LL_GetTransform(m_measures.m_shell_bone);
 		fire_mat.transform_tiny(fd.vLastSP, m_parent->m_adjust_mode ? m_parent->m_adjust_firepoint_shell[1][1] : m_measures.m_shell_point_offset);
 		m_item_transform.transform_tiny(fd.vLastSP);
@@ -365,21 +369,17 @@ bool attachable_hud_item::need_renderable()
 	return m_parent_hud_item->need_renderable();
 }
 
-void attachable_hud_item::render()
+void attachable_hud_item::render(IDSGraphManager* DM)
 {
 	m_parent_hud_item->render_hud_mode();
-
 	if (m_parent_hud_item->m_instance_holder_hud && !m_parent_hud_item->m_instance_holder_hud->ModelInstanceMultirender()) return;
-
-	::Render->set_Transform(&m_item_transform);
-	::Render->add_Visual(m_model->dcast_RenderVisual());
-
+	DM->add_Dynamic(m_model->dcast_RenderVisual(), &m_item_transform);
 	if (!m_parent_hud_item->has_object()) return;
 
 		for (auto& pair : *m_parent_hud_item->object().GetAttachments())
 		{
 			if (pair.second->GetType() == eSA_HUD)
-			pair.second->renderable_Render();
+			pair.second->renderable_Render(DM);
 	}
 }
 
@@ -640,6 +640,12 @@ void attachable_hud_item::load(const shared_str& sect_name)
 	::Render->hud_loading = false;
 	R_ASSERT2(visual, make_string("item visual %s has no motions, section %s", visual_name, sect_name.c_str()));
 	m_model = smart_cast<IKinematics*>(visual);
+    if (m_model)
+    {
+        IRenderVisual* pVisual = m_model->dcast_RenderVisual();
+        if (pVisual)
+            pVisual->MarkIgnoreOptimization(TRUE);
+    }    
 
 	m_attach_place_idx = pSettings->r_u16(sect_name, "attach_place_idx");
 	m_measures.load(sect_name, m_model);
@@ -926,21 +932,28 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 	force_hands_bone_parts = true;
 	m_model = smart_cast<IKinematicsAnimated*>(::Render->model_Create(model_name.c_str()));
 	m_model_2 = smart_cast<IKinematicsAnimated*>(::Render->model_Create(pSettings->line_exist(player_hud_sect, "visual_2") ? pSettings->r_string(player_hud_sect, "visual_2") : model_name.c_str()));
-	bool b_reload = (m_attached_items[0] != nullptr || m_attached_items[1] != nullptr);
-	force_hands_bone_parts = false;
+
     if (m_model)
     {
         IRenderVisual* pVisual = m_model->dcast_RenderVisual();
         if (pVisual)
+        {
+            pVisual->MarkIgnoreOptimization(TRUE);
             pVisual->setashand();
+        }
     }
     if (m_model_2)
     {
         IRenderVisual* pVisual = m_model_2->dcast_RenderVisual();
         if (pVisual)
+        {
+            pVisual->MarkIgnoreOptimization(TRUE);
             pVisual->setashand();
+        }
     }
 
+	bool b_reload = (m_attached_items[0] != nullptr || m_attached_items[1] != nullptr);
+	force_hands_bone_parts = false;
 	::Render->hud_loading = false;
 	setup_hands(player_hud_sect, b_reload);
 	notify_hands_changed(prev_sect);
@@ -1507,7 +1520,7 @@ void player_hud::finalize_hands_ik()
 	solve_hand_ik(1);
 }
 
-void player_hud::render_hud()
+void player_hud::render_hud(IDSGraphManager* DM)
 {
 	bool b_r0 = ((m_attached_items[0] && m_attached_items[0]->need_renderable()) || script_anim_part == 0 || script_anim_part == 2);
 	bool b_r1 = ((m_attached_items[1] && m_attached_items[1]->need_renderable()) || script_anim_part == 1 || script_anim_part == 2);
@@ -1517,30 +1530,27 @@ void player_hud::render_hud()
 
 	if (!b_r0 && !b_r1) return;
 
-	::Render->set_BusTag(ShaderBus::hud_arms);
-	::Render->set_Transform(&m_transform);
-	::Render->add_Visual(m_model->dcast_RenderVisual());
-	::Render->set_BusTag(ShaderBus::hud_arms2);
-	::Render->set_Transform(&m_transform_2);
-	::Render->add_Visual(m_model_2->dcast_RenderVisual());
+	DM->set_BusTag(ShaderBus::hud_arms);
+	DM->add_Dynamic(m_model->dcast_RenderVisual(), &m_transform);
+	DM->set_BusTag(ShaderBus::hud_arms2);
+	DM->add_Dynamic(m_model_2->dcast_RenderVisual(), &m_transform_2);
 
-	::Render->set_BusTag(ShaderBus::hud_item0);
+	DM->set_BusTag(ShaderBus::hud_item0);
 	if (m_attached_items[0])
-		m_attached_items[0]->render();
+		m_attached_items[0]->render(DM);
 
-	::Render->set_BusTag(ShaderBus::hud_item1);
+	DM->set_BusTag(ShaderBus::hud_item1);
 	if (m_attached_items[1])
-		m_attached_items[1]->render();
+		m_attached_items[1]->render(DM);
 
-	::Render->set_BusTag(ShaderBus::hud_scope);
+	DM->set_BusTag(ShaderBus::hud_scope);
 	if (m_attached_items[SCOPE_ATTACH_IDX])
-		m_attached_items[SCOPE_ATTACH_IDX]->render();
+		m_attached_items[SCOPE_ATTACH_IDX]->render(DM);
 
 	if (script_anim_item_model)
 	{
-		::Render->set_BusTag(ShaderBus::hud_prop);
-		::Render->set_Transform(&m_item_pos);
-		::Render->add_Visual(script_anim_item_model->dcast_RenderVisual());
+		DM->set_BusTag(ShaderBus::hud_prop);
+		DM->add_Dynamic(script_anim_item_model->dcast_RenderVisual(), &m_item_pos);
 	}
 
 	auto& actor_hud_attachments = *g_actor->GetAttachments();
@@ -1550,8 +1560,8 @@ void player_hud::render_hud()
 
 			if (att->GetType() == eSA_HUD)
 			{
-				::Render->set_BusTag(att->GetParentBone() < 21 ? ShaderBus::hud_arms2 : ShaderBus::hud_arms);
-				att->renderable_Render();
+				DM->set_BusTag(att->GetParentBone() < 21 ? ShaderBus::hud_arms2 : ShaderBus::hud_arms);
+				att->renderable_Render(DM);
 			}
 	}
 }
@@ -1614,7 +1624,7 @@ u32 player_hud::motion_length(const MotionID& M, const CMotionDef*& md, float sp
 {
 	md = m_model->LL_GetMotionDef(M);
 	VERIFY(md);
-	if (ignore_stop_at_end || md->flags & esmStopAtEnd)
+	if (md != nullptr && (ignore_stop_at_end || md->flags & esmStopAtEnd))
 	{
 		CMotion* motion = m_model->LL_GetRootMotion(M);
 		return iFloor(0.5f + 1000.f * motion->GetLength() / (md->Dequantize(md->speed) * speed));

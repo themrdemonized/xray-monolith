@@ -345,11 +345,11 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 				C.r_dx10Texture("s_lod_texture", "terrain\\default_lod_textures");
 			}
 
-            LPSTR FLodTexture = strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_color");
-            if (FS.exist(fn, "$game_textures$", FLodTexture, ".dds"))
-                C.r_dx10Texture("s_color_texture", FLodTexture);
-            else
-                C.r_dx10Texture("s_color_texture", "none");
+			LPSTR FLodTexture = strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_color");
+			if (FS.exist(fn, "$game_textures$", FLodTexture, ".dds"))
+				C.r_dx10Texture("s_color_texture", FLodTexture);
+			else
+				C.r_dx10Texture("s_color_texture", "none");
 		}
 #endif
 
@@ -380,15 +380,15 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 		if (z_prepass) C.RS.SetRS(D3DRS_ZFUNC, D3DCMP_EQUAL);
 
 #if RENDER == R_R4
-        if (RImplementation.o.ssfx_terrain)
-        {
-            LPSTR LodTexture = strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_color");
-            string_path fn;
-            if (FS.exist(fn, "$game_textures$", LodTexture, ".dds"))
-                C.r_dx10Texture("s_color_texture", LodTexture);
-            else
-                C.r_dx10Texture("s_color_texture", "none");
-        }
+		if (RImplementation.o.ssfx_terrain)
+		{
+			LPSTR LodTexture = strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_color");
+			string_path fn;
+			if (FS.exist(fn, "$game_textures$", LodTexture, ".dds"))
+				C.r_dx10Texture("s_color_texture", LodTexture);
+			else
+				C.r_dx10Texture("s_color_texture", "none");
+		}
 #endif
 
 		C.r_dx10Sampler("smp_linear");

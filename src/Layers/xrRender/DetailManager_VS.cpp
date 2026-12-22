@@ -15,7 +15,6 @@
 
 const int quant = 16384;
 const int c_hdr = 10;
-const int c_size = 4;
 
 static D3DVERTEXELEMENT9 dwDecl[] =
 {
@@ -32,6 +31,14 @@ struct vertHW
 };
 #pragma pack(pop)
 
+struct InstanceData
+{
+	Fvector hpb;
+	float scale;
+	Fvector pos;
+	float hemi;
+};
+
 short QC(float v)
 {
 	int t = iFloor(v * float(quant));
@@ -47,10 +54,11 @@ void CDetailManager::hw_Load()
 
 void CDetailManager::hw_Load_Geom()
 {
-	// Analyze batch-size
-	hw_BatchSize = (u32(HW.Caps.geometry.dwRegisters) - c_hdr) / c_size;
-	clamp(hw_BatchSize, (u32)0, (u32)64);
-	Msg("* [DETAILS] VertexConsts(%d), Batch(%d)", u32(HW.Caps.geometry.dwRegisters), hw_BatchSize);
+	hw_BatchSize = 50;
+
+#ifdef USE_DX11
+	hw_BatchSize = 61;
+#endif
 
 	// Pre-process objects
 	u32 dwVerts = 0;
@@ -64,6 +72,9 @@ void CDetailManager::hw_Load_Geom()
 	u32 vSize = sizeof(vertHW);
 	Msg("* [DETAILS] %d v(%d), %d p", dwVerts, vSize, dwIndices / 3);
 
+#if defined(USE_DX11)
+    // Skip
+#else
 #if !defined(USE_DX10) && !defined(USE_DX11)
 	// Determine POOL & USAGE
 	u32 dwUsage = D3DUSAGE_WRITEONLY;
@@ -92,7 +103,7 @@ void CDetailManager::hw_Load_Geom()
 			const CDetail& D = *objects[o];
 			for (u32 batch = 0; batch < hw_BatchSize; batch++)
 			{
-				u32 mid = batch * c_size;
+				u32 mid = batch;
 				for (u32 v = 0; v < D.number_vertices; v++)
 				{
 					const Fvector& vP = D.vertices[v].P;
@@ -148,16 +159,19 @@ void CDetailManager::hw_Load_Geom()
 
 	// Declare geometry
 	hw_Geom.create(dwDecl, hw_VB, hw_IB);
+#endif
 }
 
 void CDetailManager::hw_Unload()
 {
 	// Destroy VS/VB/IB
+#if !defined(USE_DX11)
 	hw_Geom.destroy();
 	HW.stats_manager.decrement_stats_vb(hw_VB);
 	HW.stats_manager.decrement_stats_ib(hw_IB);
 	_RELEASE(hw_IB);
 	_RELEASE(hw_VB);
+#endif
 }
 
 #if !defined(USE_DX10) && !defined(USE_DX11)
@@ -177,8 +191,13 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render()
+void CDetailManager::hw_Render(light* L)
 {
+	PROF_EVENT("CDetailManager::hw_Render");
+#if RENDER==R_R2
+	if (RImplementation.phase == CRender::PHASE_SMAP && !psDeviceFlags2.test(rsGrassShadow))
+		return;
+#endif
 	// Render-prepare
 	//	Update timer
 	//	Can't use RDEVICE.fTimeDelta since it is smoothed! Don't know why, but smoothed value looks more choppy!
@@ -210,23 +229,32 @@ void CDetailManager::hw_Render()
 	RCache.set_c(&*hwc_consts, scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient); // consts
 	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
 	RCache.set_c(&*hwc_wind, dir1); // wind-dir
-	hw_Render_dump(&*hwc_array, 1, 0, c_hdr);
+	hw_Render_dump(&*hwc_array, 1, 0, c_hdr, L);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	RDEVICE.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
 	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
 	RCache.set_c(&*hwc_wind, dir2); // wind-dir
-	hw_Render_dump(&*hwc_array, 2, 0, c_hdr);
+	hw_Render_dump(&*hwc_array, 2, 0, c_hdr, L);
 
 	// Still
 	RCache.set_c(&*hwc_s_consts, scale, scale, scale, 1.f);
 	RCache.set_c(&*hwc_s_xform, RDEVICE.mFullTransform);
-	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr);
+	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr, L);
 }
 
-void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset)
+void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, light* L)
 {
+#if RENDER==R_R2
+	const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
+	const u32 shaderPass = isShadowPass ? 1 : 0;
+	const bool isLocalShadow = isShadowPass && L;
+	const float lightRangeSqr = isLocalShadow ? _sqr(L->range) : 0.f;
+#else
+	const u32 shaderPass = 0;
+#endif
+
 	RDEVICE.Statistic->RenderDUMP_DT_Count = 0;
 
 	// Matrices and offsets
@@ -235,69 +263,64 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 
 	vis_list& list = m_visibles[var_id];
 
-	Fvector c_sun, c_ambient, c_hemi;
-#ifndef _EDITOR
-	CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-	c_sun.set(desc.sun_color.x, desc.sun_color.y, desc.sun_color.z);
-	c_sun.mul(.5f);
-	c_ambient.set(desc.ambient.x, desc.ambient.y, desc.ambient.z);
-	c_hemi.set(desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z);
-#else
-	c_sun.set				(1,1,1);	c_sun.mul(.5f);
-	c_ambient.set			(1,1,1);
-	c_hemi.set				(1,1,1);
-#endif
-
 	VERIFY(objects.size()<=list.size());
 
 	// Iterate
 	for (u32 O = 0; O < objects.size(); O++)
 	{
 		CDetail& Object = *objects[O];
-		xr_vector<SlotItemVec*>& vis = list[O];
+		VisibleSlotList& vis = list[O];
 		if (!vis.empty())
 		{
 			// Setup matrices + colors (and flush it as nesessary)
-			RCache.set_Element(Object.shader->E[lod_id]);
+			RCache.set_Element(Object.shader->E[lod_id], shaderPass);
 			RImplementation.apply_lmaterial();
 			u32 c_base = x_array->vs.index;
-			Fvector4* c_storage = RCache.get_ConstantCache_Vertex().get_array_f().access(c_base);
+			InstanceData* c_storage = (InstanceData*)RCache.get_ConstantCache_Vertex().get_array_f().access(c_base);
 
 			u32 dwBatch = 0;
 
-			xr_vector<SlotItemVec*>::iterator _vI = vis.begin();
-			xr_vector<SlotItemVec*>::iterator _vE = vis.end();
+			auto _vI = vis.begin();
+			auto _vE = vis.end();
 			for (; _vI != _vE; _vI++)
 			{
-				SlotItemVec* items = *_vI;
-				SlotItemVecIt _iI = items->begin();
-				SlotItemVecIt _iE = items->end();
+				const SlotItemVec* items = *_vI;
+				auto _iI = items->begin();
+				auto _iE = items->end();
 				for (; _iI != _iE; _iI++)
 				{
 					SlotItem& Instance = **_iI;
-					u32 base = dwBatch * 4;
 
-					// Build matrix ( 3x4 matrix, last row - color )
-					float scale = Instance.scale_calculated;
-					Fmatrix& M = Instance.mRotY;
-					c_storage[base + 0].set(M._11 * scale, M._21 * scale, M._31 * scale, M._41);
-					c_storage[base + 1].set(M._12 * scale, M._22 * scale, M._32 * scale, M._42);
-					c_storage[base + 2].set(M._13 * scale, M._23 * scale, M._33 * scale, M._43);
+					if (!RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector))
+						continue;
 
-					// Build color
-#if RENDER==R_R1
-					Fvector C;
-					C.set(c_ambient);
-					//					C.mad					(c_lmap,Instance.c_rgb);
-					C.mad(c_hemi, Instance.c_hemi);
-					C.mad(c_sun, Instance.c_sun);
-					c_storage[base + 3].set(C.x, C.y, C.z, 1.f);
-#else
-					// R2 only needs hemisphere
-					float h = Instance.c_hemi;
-					float s = Instance.c_sun;
-					c_storage[base + 3].set(s, s, s, h);
+#if RENDER==R_R2
+					if (isLocalShadow)
+					{
+						if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
+							continue;
+
+						if (L->position.distance_to_sqr(Instance.pos) >= lightRangeSqr)
+							continue;
+					}
 #endif
+
+					float scale = Instance.scale_calculated;
+#if RENDER==R_R2
+					if (isShadowPass)
+					{
+						float shadowScale = 1.f;
+						if (fade_distance <= -1.f)
+							shadowScale -= Instance.pos.distance_to_xz_sqr(light_position) * 0.005f;
+						else if (Instance.distance > fade_distance)
+							shadowScale -= (Instance.distance - fade_distance) * 0.005f;
+						if (shadowScale <= 0.f)
+							continue;
+						scale *= shadowScale;
+					}
+#endif
+					c_storage[dwBatch] = {Instance.hpb, scale, Instance.pos, Instance.c_hemi};
+					
 					dwBatch ++;
 					if (dwBatch == hw_BatchSize)
 					{
@@ -326,17 +349,10 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 				RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
 				RCache.stat.r.s_details.add(dwCNT_verts);
 			}
-			// Clean up
-			// KD: we must not clear vis on r2 since we want details shadows
-#if RENDER==R_R2
-			if (!psDeviceFlags2.test(rsGrassShadow) || ((ps_r2_ls_flags.test(R2FLAG_SUN_DETAILS) && (RImplementation.PHASE_SMAP ==
-					RImplementation.phase)) // phase smap with shadows
-				|| (ps_r2_ls_flags.test(R2FLAG_SUN_DETAILS) && (RImplementation.PHASE_NORMAL == RImplementation.phase)
-					&& (!RImplementation.is_sun())) // phase normal with shadows without sun
-				|| (!ps_r2_ls_flags.test(R2FLAG_SUN_DETAILS) && (RImplementation.PHASE_NORMAL == RImplementation.phase))
-			)) // phase normal without shadows
-#endif
+			// R2 reuses visibility for sun and local-light shadows, then clears it at frame end.
+#if RENDER!=R_R2
 			vis.clear_not_free();
+#endif
 		}
 		vOffset += hw_BatchSize * Object.number_vertices;
 		iOffset += hw_BatchSize * Object.number_indices;

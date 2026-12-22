@@ -39,6 +39,7 @@ public:
 	virtual void render_item_ui();
 	virtual bool render_item_ui_query();
 	virtual bool use_crosshair() const { return false; }
+	virtual CWeaponBinoculars* cast_weapon_binoculars() { return this; }
 	virtual bool GetBriefInfo(II_BriefInfo& info);
 protected:
 	CUIBinocularsVision* m_binoc_vision;

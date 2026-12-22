@@ -92,7 +92,7 @@
 #define		r2_RT_ssfx_temp3		"$user$ssfx_temp3"
 #define		r2_RT_ssfx_accum		"$user$ssfx_accum" // SSS Volumetric
 #define     r2_RT_ssfx_pos_special  "$user$ssfx_pos_special"
-#define     r2_RT_ssfx_terrain_h    "$user$ssfx_terrain_h"
+#define     r2_RT_ssfx_terrain_h      "$user$ssfx_terrain_h"
 //#define		r2_RT_ssfx_hud			"$user$ssfx_hud" // HUD & Velocity Buffer
 
 #define		r2_RT_ssfx_ssr			"$user$ssfx_ssr" // SSR Acc
@@ -117,7 +117,7 @@
 #define		r2_RT_ssfx_bloom_emissive	"$user$ssfx_bloom_emissive" // Bloom
 #define		r2_RT_ssfx_bloom_lens	"$user$ssfx_bloom_lens" // Bloom
 #define		r2_RT_ssfx_rain			"$user$ssfx_rain" // Rain refraction buffer
-#define		r2_RT_ssfx_rain_ripples	"$user$ssfx_rain_ripples" // Rain ripples
+#define		r2_RT_ssfx_rain_ripples	        "$user$ssfx_rain_ripples" // Rain ripples
 #define		r2_RT_ssfx_rain_ripples_prev    "$user$ssfx_rain_ripples_prev" // Rain ripples
 #define		r2_RT_ssfx_volumetric	"$user$ssfx_volumetric" // Volumetric
 #define		r2_RT_ssfx_volumetric_tmp	"$user$ssfx_volumetric_tmp" // Volumetric
@@ -197,16 +197,16 @@ extern Fvector3 ps_ssfx_gloss_minmax;
 
 IC float u_diffuse2s(float x, float y, float z)
 {
-    if (ps_ssfx_gloss_method == 0)
-    {
-        float v = (x + y + z) / 3.f;
-        return ps_r2_gloss_min + ps_r2_gloss_factor * ((v < 1) ? powf(v, 2.f / 3.f) : v);
-    }
-    else
-    {
-        // Remove sun from the equation and clamp value.
-        return ps_ssfx_gloss_minmax.x + clampr(ps_ssfx_gloss_minmax.y - ps_ssfx_gloss_minmax.x, 0.0f, 1.0f) * ps_ssfx_gloss_factor;
-    }
+	if (ps_ssfx_gloss_method == 0)
+	{
+		float v = (x + y + z) / 3.f;
+		return ps_r2_gloss_min + ps_r2_gloss_factor * ((v < 1) ? powf(v, 2.f / 3.f) : v);
+	}
+	else
+	{
+		// Remove sun from the equation and clamp value.
+		return ps_ssfx_gloss_minmax.x + clampr(ps_ssfx_gloss_minmax.y - ps_ssfx_gloss_minmax.x, 0.0f, 1.0f) * ps_ssfx_gloss_factor;
+	}
 }
 
 IC float u_diffuse2s(Fvector3& c) { return u_diffuse2s(c.x, c.y, c.z); }

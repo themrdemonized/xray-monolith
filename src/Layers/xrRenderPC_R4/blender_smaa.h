@@ -30,12 +30,12 @@ public:
 class CBlender_ssfx_dlss : public IBlender
 {
 public:
-    virtual LPCSTR getComment() { return "DLSS"; }
-    virtual BOOL canBeDetailed() { return FALSE; }
-    virtual BOOL canBeLMAPped() { return FALSE; }
+	virtual LPCSTR getComment() { return "DLSS"; }
+	virtual BOOL canBeDetailed() { return FALSE; }
+	virtual BOOL canBeLMAPped() { return FALSE; }
 
-    virtual void Compile(CBlender_Compile& C);
+	virtual void Compile(CBlender_Compile& C);
 
-    CBlender_ssfx_dlss();
-    virtual ~CBlender_ssfx_dlss();
+	CBlender_ssfx_dlss();
+	virtual ~CBlender_ssfx_dlss();
 };

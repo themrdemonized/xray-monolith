@@ -21,6 +21,8 @@ struct bus_texture_slot
 	ID3DBaseTexture* applied;
 };
 
+extern xr_task_group textures_load_tasks;
+
 static xr_vector<bus_texture_slot> bus_texture_slots;
 static u32 bus_texture_serial = 0;
 
@@ -52,10 +54,18 @@ static void bus_textures_update()
 			if (!name.size())
 				continue;
 
+			const bool known = DEV->_FindTexture(name.c_str()) != nullptr;
 			bus_texture_slot slot;
 			slot.target.create(name.c_str());
 			if (!slot.target)
 				continue;
+
+			// create loads only a new texture, so one that eviction already dropped is queued here
+			if (known && !slot.target->flags.bLoaded && !slot.target->flags.bLoading)
+			{
+				ref_texture target = slot.target;
+				textures_load_tasks.run([target]() { target->Load(); });
+			}
 
 			string_path alias;
 			bus_alias(alias, sizeof(alias), id.c_str(), false, false);
@@ -71,6 +81,8 @@ static void bus_textures_update()
 	for (u32 i = 0; i < bus_texture_slots.size(); ++i)
 	{
 		bus_texture_slot& slot = bus_texture_slots[i];
+		// the lane never applies its texture, so it marks it used to keep eviction off it
+		slot.target->dwLastUsedFrame = Device.dwFrame;
 		ID3DBaseTexture* surface = slot.target->surface_get();
 		if (surface != slot.applied)
 		{
@@ -181,6 +193,14 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 	dwWidth = HW.DevPP.BackBufferWidth;
 	dwHeight = HW.DevPP.BackBufferHeight;
 #endif	//	USE_DX10
+
+#if defined(USE_DX11)
+	// The DX11 frame and render targets use these dimensions instead of dwWidth/dwHeight.
+	// Refresh them from the resized swap chain before recreating any targets.
+	Device.Target_Width = dwWidth;
+	Device.Target_Height = dwHeight;
+	Device.Device_CalcUpscaling();
+#endif
 
 	fWidth_2 = float(dwWidth / 2);
 	fHeight_2 = float(dwHeight / 2);
@@ -391,8 +411,10 @@ void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 	Resources->_CreateTexture(name);
 }
 
+xrCriticalSection resources_lock;
 void dxRenderDeviceRender::ResourcesGetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
 {
+    xrCriticalSectionGuard g(resources_lock);
 	if (Resources)
 		Resources->_GetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 }
@@ -455,7 +477,10 @@ u32 dxRenderDeviceRender::GetCacheStatPolys()
 void dxRenderDeviceRender::Begin()
 {
 #if !defined(USE_DX10) && !defined(USE_DX11)
-	CHK_DX(HW.pDevice->BeginScene());
+	const HRESULT sceneResult = HW.pDevice->BeginScene();
+	if (SUCCEEDED(sceneResult))
+		g_dx9_scene_active = true;
+	CHK_DX(sceneResult);
 #endif	//	USE_DX10
 
 #if defined(USE_DX11)
@@ -550,10 +575,17 @@ void dxRenderDeviceRender::End()
 	if (record)
 		record->present[1] = CPU::QPC();
 #else //!USE_DX10 || USE_DX11
-	CHK_DX(HW.pDevice->EndScene());
+	const HRESULT sceneResult = HW.pDevice->EndScene();
+	if (SUCCEEDED(sceneResult))
+		g_dx9_scene_active = false;
+	CHK_DX(sceneResult);
 
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady)
-		HW.pDevice->Present(NULL, NULL, NULL, NULL);
+    {
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentStart);
+        HW.pDevice->Present(NULL, NULL, NULL, NULL);
+        Device.SetStreamlineMarker(sl::PCLMarker::ePresentEnd);
+    }
 #endif //-USE_DX10
 #if defined(USE_DX11)
 	bus_readback_poll();

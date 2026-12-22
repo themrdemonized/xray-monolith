@@ -41,6 +41,7 @@ enum
 	rsR2 = (1ul << 19ul),
 	rsR3 = (1ul << 20ul),
 	rsR4 = (1ul << 21ul),
+	rsDrawPortals                   = (1ul<<22ul),
 	// 22-32 bit - reserved to Editor
 };
 
@@ -66,10 +67,11 @@ enum
 	rsAimSway = (1 << 10),
 	rsAlwaysActive = (1 << 11),
 	rsBlendMoveAnims = (1 << 12),
-	rsDBGDrawPHShapes = ( 1 << 13),
-	rsDBGDrawPHBones = ( 1 << 14),
-	rsDBGDrawVisBoxes = ( 1 << 15),
-	rsDBGDrawAttCForms = ( 1 << 16)
+	rsClearAllResources = (1 << 13),
+	rsDBGDrawPHShapes = (1 << 14),
+	rsDBGDrawPHBones = (1 << 15),
+	rsDBGDrawVisBoxes = (1 << 16),
+	rsDBGDrawAttCForms = (1 << 17),
 };
 
 // game path definition

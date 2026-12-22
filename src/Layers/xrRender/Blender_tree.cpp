@@ -220,7 +220,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
 
 #if defined(USE_DX11)
 		// Is a branch/bush. Use a different VS
-        if (oBlend.value && !oNotAnTree.value && RImplementation.o.ssfx_branches)
+		if (oBlend.value && !oNotAnTree.value && RImplementation.o.ssfx_branches)
 		{
             isBranch = true;
 			tvs = "tree_branch";
@@ -233,7 +233,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
 			string256 tps_atoc;
 			strconcat(sizeof(tps_atoc), tps_atoc, tvs, "_atoc");
 
-            uber_deffer(C, true, tvs, tps_atoc, trees_trunk_alphamask ? true : oBlend.value, 0, true);
+			uber_deffer(C, true, tvs, tps_atoc, trees_trunk_alphamask ? true : oBlend.value, 0, true);
 			C.r_Stencil(TRUE, D3DCMP_ALWAYS, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 			C.r_ColorWriteEnable(false, false, false, false);
 			C.r_StencilRef(0x01);
@@ -242,7 +242,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
 			C.r_End();
 		}
 
-        uber_deffer(C, true, tvs, tps, trees_trunk_alphamask ? true : oBlend.value, 0, true);
+		uber_deffer(C, true, tvs, tps, trees_trunk_alphamask ? true : oBlend.value, 0, true);
 		C.r_Stencil(TRUE, D3DCMP_ALWAYS, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 		C.r_StencilRef(0x01);
 
@@ -252,7 +252,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
         if (isBranch && trees_branches_cullmode)
             C.r_CullMode(D3DCULL_NONE);
 
-		//C.PassSET_ZB		(true,false);
+        //C.PassSET_ZB		(true,false);
 		//	Need only for ATOC to emulate stencil test
 		if (bUseATOC)
 			C.RS.SetRS(D3DRS_ZFUNC, D3DCMP_EQUAL);
@@ -262,7 +262,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
 	case SE_R2_NORMAL_LQ: // deffer
 		if (bUseATOC)
 		{
-            uber_deffer(C, false, tvs, "base_atoc", trees_trunk_alphamask ? true : oBlend.value, 0, true);
+			uber_deffer(C, false, tvs, "base_atoc", trees_trunk_alphamask ? true : oBlend.value, 0, true);
 			C.r_Stencil(TRUE, D3DCMP_ALWAYS, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 			C.r_StencilRef(0x01);
 			C.r_ColorWriteEnable(false, false, false, false);
@@ -271,7 +271,7 @@ void CBlender_Tree::Compile(CBlender_Compile& C)
 			C.r_End();
 		}
 
-        uber_deffer(C, false, tvs, "base", trees_trunk_alphamask ? true : oBlend.value, 0, true);
+		uber_deffer(C, false, tvs, "base", trees_trunk_alphamask ? true : oBlend.value, 0, true);
 		C.r_Stencil(TRUE, D3DCMP_ALWAYS, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 		C.r_StencilRef(0x01);
 

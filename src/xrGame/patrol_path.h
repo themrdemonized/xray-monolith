@@ -49,7 +49,7 @@ public:
 
 private:
 	// "<point>(<probability>)" -> (vertex id, probability). false = reason.
-	static bool parse_point_link(const std::string& link, const std::map<shared_str, u32>& vertex_ids_by_name, std::pair<u16, float>& result, string256& reason);
+	static bool parse_point_link(const xr_string& link, const xr_map<shared_str, u32>& vertex_ids_by_name, std::pair<u16, float>& result, string256& reason);
 
 #ifdef DEBUG
 public:

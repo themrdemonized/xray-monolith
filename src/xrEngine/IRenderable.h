@@ -10,7 +10,8 @@ namespace ShaderBus
 
 //////////////////////////////////////////////////////////////////////////
 // definition ("Renderable")
-class ENGINE_API IRenderable
+class ENGINE_API IRenderable:
+	public ISpatialOwner
 {
 public:
 	struct
@@ -33,7 +34,8 @@ public:
 	// Skip the dynamic rain pass when no live object provides shelter.
 	static int rain_occluders;
 	BENCH_SEC_SCRAMBLEVTBL2
-	virtual void renderable_Render() = 0;
+	virtual void renderable_Render(IDSGraphManager* DM) = 0;
+	virtual void renderable_RenderUI() {}
 	virtual BOOL renderable_ShadowGenerate() { return FALSE; };
 	virtual BOOL renderable_ShadowReceive() { return FALSE; };
 	// the renderable whose draw carries this one, null when it draws alone
@@ -46,6 +48,7 @@ public:
 	virtual float GetGlowing() { return 0.0; }			//--DSR-- SilencerOverheat
 	virtual bool renderable_RainOccluder(float& lift) const { return false; }
 
+	virtual IRenderable* dcast_Renderable() override { return this; }
 };
 
 #endif // IRENDERABLE_H_INCLUDED

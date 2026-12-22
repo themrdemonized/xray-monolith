@@ -3,6 +3,8 @@
 
 #include "ResourceManager.h"
 
+void fix_texture_name(LPSTR fn);
+
 #ifndef _EDITOR
 #include "../../xrEngine/render.h"
 #endif
@@ -38,10 +40,11 @@ CTexture::CTexture()
 	seqMSPF = 0;
 	flags.MemoryUsage = 0;
 	flags.bLoaded = false;
+	flags.bLoading = false;
 	flags.bUser = false;
 	flags.seqCycles = FALSE;
 	m_material = 1.0f;
-	bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_load);
+	bind = xr_make_delegate(this, &CTexture::apply_load);
 }
 
 CTexture::~CTexture()
@@ -54,6 +57,10 @@ CTexture::~CTexture()
 
 void CTexture::surface_set(ID3DBaseTexture* surf)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (surf) surf->AddRef();
 
 	_RELEASE(pSurface);
@@ -63,28 +70,46 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 
 ID3DBaseTexture* CTexture::surface_get()
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (pSurface) pSurface->AddRef();
 	return pSurface;
 }
 
 void CTexture::PostLoad()
 {
-	if (pTheora) bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_theora);
-	else if (pAVI) bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_avi);
-	else if (!seqDATA.empty()) bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_seq);
-    else if (gifPlayer) bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_gif);
-	else bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_normal);
+	if (pTheora) bind = xr_make_delegate(this, &CTexture::apply_theora);
+	else if (pAVI) bind = xr_make_delegate(this, &CTexture::apply_avi);
+	else if (!seqDATA.empty()) bind = xr_make_delegate(this, &CTexture::apply_seq);
+	else if (gifPlayer) bind = xr_make_delegate(this, &CTexture::apply_gif);
+	else bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
 void CTexture::apply_load(u32 dwStage)
 {
-	if (!flags.bLoaded) Load();
-	else PostLoad();
-	bind(dwStage);
+    if (!flags.bLoaded) Load();
+    else PostLoad();
+    if (bind == xr_make_delegate(this, &CTexture::apply_load))
+    {
+        // This should not happen - if bind is still apply_load, fall back to apply_normal
+        // which will just apply the (potentially unloaded) surface
+        apply_normal(dwStage);
+    }
+    else
+    {
+        bind(dwStage);
+    }
 };
+
 
 void CTexture::apply_theora(u32 dwStage)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (pTheora->Update(m_play_time != 0xFFFFFFFF ? m_play_time : RDEVICE.dwTimeContinual))
 	{
 		R_ASSERT(D3DRTYPE_TEXTURE == pSurface->GetType());
@@ -110,6 +135,10 @@ void CTexture::apply_theora(u32 dwStage)
 
 void CTexture::apply_avi(u32 dwStage)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (pAVI->NeedUpdate())
 	{
 		R_ASSERT(D3DRTYPE_TEXTURE == pSurface->GetType());
@@ -132,6 +161,10 @@ void CTexture::apply_avi(u32 dwStage)
 
 void CTexture::apply_seq(u32 dwStage)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	// SEQ
 	u32 frame = RDEVICE.dwTimeContinual / seqMSPF; //RDEVICE.dwTimeGlobal
 	u32 frame_data = seqDATA.size();
@@ -151,6 +184,10 @@ void CTexture::apply_seq(u32 dwStage)
 
 void CTexture::apply_gif(u32 dwStage)
 {
+    while (flags.bLoading)
+    {
+	SwitchToThread();
+    }
     if (gifPlayer->UpdateFrame())
     {
         const CGIFAnimationPlayer::Frame* const gifFrame = gifPlayer->GetActiveFrame();
@@ -163,27 +200,49 @@ void CTexture::apply_gif(u32 dwStage)
 
 void CTexture::apply_normal(u32 dwStage)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
+	dwLastUsedFrame = Device.dwFrame;
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
 void CTexture::Preload()
 {
-	m_bumpmap = DEV->m_textures_description.GetBumpName(cName);
+	// Store only on change so a Load() on a worker never writes it while bump_get() reads it
+	shared_str bump = DEV->m_textures_description.GetBumpName(cName);
+	if (!m_bumpmap.equal(bump)) m_bumpmap = bump;
 	m_material = DEV->m_textures_description.GetMaterial(cName);
 }
 
 void CTexture::Load()
 {
-	flags.bLoaded = true;
+	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
+	if (flags.bLoaded || flags.bLoading) return;
+	flags.bLoading = true;
+	flags.bLoaded = false;
 	desc_cache = 0;
-	if (pSurface) return;
+	if (pSurface)
+	{
+		flags.bLoading = false;
+		flags.bLoaded = true;
+		return;
+	}
 
 	flags.bUser = false;
 	flags.MemoryUsage = 0;
-	if (0 == stricmp(*cName, "$null")) return;
-	if (0 != strstr(*cName, "$user$"))
+	if (0==_stricmp(*cName,"$null"))
 	{
-		flags.bUser = true;
+		flags.bLoading = false;
+		flags.bLoaded = true;
+		return;
+	}
+	if (0!=strstr(*cName,"$user$"))	
+	{
+		flags.bUser	= true;
+		flags.bLoading = false;
+		flags.bLoaded = true;
 		return;
 	}
 
@@ -276,12 +335,31 @@ void CTexture::Load()
 			u32 fps = atoi(buffer);
 			seqMSPF = 1000 / fps;
 
+			// Resolved name of each seqDATA entry. A frame file that repeats is loaded
+			// once: later entries share its surface, each holding its own reference, so
+			// Unload() still releases every entry once. MemoryUsage counts it once.
+			xr_vector<shared_str> seq_names;
 			while (!_fs->eof())
 			{
 				_fs->r_string(buffer, sizeof(buffer));
 				_Trim(buffer);
 				if (buffer[0])
 				{
+					string_path resolved;
+					xr_strcpy(resolved, buffer);
+					fix_texture_name(resolved);
+					xr_strlwr(resolved);
+					const shared_str name = resolved;
+
+					const auto it = std::find(seq_names.begin(), seq_names.end(), name);
+					if (it != seq_names.end())
+					{
+						seqDATA.push_back(seqDATA[it - seq_names.begin()]);
+						seqDATA.back()->AddRef();
+						seq_names.push_back(name);
+						continue;
+					}
+
 					// Load another texture
 					u32 mem = 0;
 					pSurface = ::RImplementation.texture_load(buffer, mem);
@@ -290,6 +368,7 @@ void CTexture::Load()
 						// pSurface->SetPriority	(PRIORITY_LOW);
 						seqDATA.push_back(pSurface);
 						flags.MemoryUsage += mem;
+						seq_names.push_back(name);
 					}
 				}
 			}
@@ -330,10 +409,21 @@ void CTexture::Load()
 		//#endif
 	}
 	PostLoad();
+	flags.bLoading = false;
+	flags.bLoaded = true;
 }
 
 void CTexture::Unload()
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
+
+	// Already unloaded or never loaded: nothing to do.
+	if (!flags.bLoaded)
+		return;
+
 #ifdef DEBUG
 	string_path				msg_buff;
 	xr_sprintf				(msg_buff,sizeof(msg_buff),"* Unloading texture [%s] pSurface RefCount=",cName.c_str());
@@ -368,11 +458,15 @@ void CTexture::Unload()
 	xr_delete(pAVI);
 	xr_delete(pTheora);
 
-	bind = fastdelegate::FastDelegate1<u32>(this, &CTexture::apply_load);
+	bind = xr_make_delegate(this, &CTexture::apply_load);
 }
 
 void CTexture::desc_update()
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	desc_cache = pSurface;
 	if (pSurface && (D3DRTYPE_TEXTURE == pSurface->GetType()))
 	{
@@ -383,20 +477,36 @@ void CTexture::desc_update()
 
 void CTexture::video_Play(BOOL looped, u32 _time)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (pTheora) pTheora->Play(looped, (_time != 0xFFFFFFFF) ? (m_play_time = _time) : RDEVICE.dwTimeContinual);
 }
 
 void CTexture::video_Pause(BOOL state)
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (pTheora) pTheora->Pause(state);
 }
 
 void CTexture::video_Stop()
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	if (pTheora) pTheora->Stop();
 }
 
 BOOL CTexture::video_IsPlaying()
 {
+	while (flags.bLoading)
+	{
+		SwitchToThread();
+	}
 	return (pTheora) ? pTheora->IsPlaying() : FALSE;
 }

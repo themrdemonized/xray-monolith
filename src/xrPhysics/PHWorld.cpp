@@ -143,7 +143,6 @@ CPHWorld::CPHWorld(): // IPHWorldUpdateCallbck		*_update_callback
 	m_update_callback(&empty_update_callback),
 	m_default_contact_shotmark(0),
 	m_default_character_contact_shotmark(0),
-	physics_step_time_callback(0),
 	m_object_space(0),
 	m_level_objects(0),
 	m_device(0)
@@ -302,7 +301,6 @@ void CPHWorld::OnFrame()
 
 //////////////////////////////////////////////////////////////////////////////
 //static dReal frame_time=0.f;
-static u32 start_time = 0;
 
 void CPHWorld::Step()
 {
@@ -459,16 +457,11 @@ void CPHWorld::Step()
 	ContactFeedBacks.empty();
 	ContactEffectors.empty();
 
-
-	if (physics_step_time_callback)
-	{
-		physics_step_time_callback(start_time, start_time + u32(fixed_step * 1000));
-		start_time += u32(fixed_step * 1000);
-	};
 }
 
 void CPHWorld::StepTouch()
 {
+	PROF_EVENT("CPHWorld::StepTouch", PROF_CAT(Physics));
 	PH_OBJECT_I i_object;
 	for (i_object = m_objects.begin(); m_objects.end() != i_object;)
 	{
@@ -552,7 +545,6 @@ void CPHWorld::FrameStep(dReal step)
 #endif
 	b_processing = true;
 
-	start_time = Device().dwTimeGlobal; // - u32(m_frame_time*1000);
 	if (ph_console::g_bDebugDumpPhysicsStep && it_number > 20)
 		Msg("!!!TOO MANY PHYSICS STEPS PER FRAME = %d !!!", it_number);
 	for (UINT i = 0; i < it_number; ++i)

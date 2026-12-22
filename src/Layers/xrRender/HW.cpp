@@ -24,6 +24,8 @@ void free_render_mode_list();
 #endif
 
 CHW HW;
+bool g_dx9_scene_active = false;
+static DWORD dx9_device_creation_thread = 0;
 
 #ifdef DEBUG
 IDirect3DStateBlock9*	dwDebugSB = 0;
@@ -51,10 +53,10 @@ extern u32 g_screenmode;
 void CHW::Reset(HWND hwnd)
 {
 #ifdef DEBUG
-    _RELEASE			(dwDebugSB);
+    dx9_release_reset_resource(dwDebugSB, "debug state block");
 #endif
-	_RELEASE(pBaseZB);
-	_RELEASE(pBaseRT);
+	dx9_release_reset_resource(pBaseZB, "automatic depth surface");
+	dx9_release_reset_resource(pBaseRT, "backbuffer surface");
 
 #ifndef _EDITOR
 	//#ifndef DEDICATED_SERVER
@@ -89,11 +91,18 @@ void CHW::Reset(HWND hwnd)
 
 #endif //-_EDITOR
 
+	Msg("* DX9 reset context: thread=%lu, creation_thread=%lu, scene_active=%u, window_valid=%u, device_window=%p, requested_window=%p",
+		GetCurrentThreadId(), dx9_device_creation_thread, static_cast<u32>(g_dx9_scene_active),
+		static_cast<u32>(IsWindow(DevPP.hDeviceWindow)), DevPP.hDeviceWindow, hwnd);
+
 	while (TRUE)
 	{
 		HRESULT _hr = HW.pDevice->Reset(&DevPP);
 		if (SUCCEEDED(_hr)) break;
-		Msg("! ERROR: [%dx%d]: %s", DevPP.BackBufferWidth, DevPP.BackBufferHeight, Debug.error2string(_hr));
+		Msg("! ERROR: DX9 Reset [%dx%d], HRESULT=0x%08X, windowed=%u, backbuffers=%u, format=%u, swap=%u: %s",
+			DevPP.BackBufferWidth, DevPP.BackBufferHeight, static_cast<u32>(_hr),
+			static_cast<u32>(DevPP.Windowed), DevPP.BackBufferCount,
+			static_cast<u32>(DevPP.BackBufferFormat), static_cast<u32>(DevPP.SwapEffect), Debug.error2string(_hr));
 		Sleep(100);
 	}
 	R_CHK(pDevice->GetRenderTarget (0,&pBaseRT));
@@ -366,7 +375,7 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 			"Please try to restart the game.\n"
 			"Can not find matching format for back buffer."
 		);
-		FlushLog();
+		xrLogger::FlushLog();
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
 		           MB_OK | MB_ICONERROR);
 		TerminateProcess(GetCurrentProcess(), 0);
@@ -415,6 +424,8 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 
 	// Create the device
 	u32 GPU = selectGPU();
+	dx9_device_creation_thread = GetCurrentThreadId();
+	g_dx9_scene_active = false;
 	HRESULT R = HW.pD3D->CreateDevice(DevAdapter,
 	                                  DevT,
 	                                  m_hWnd,
@@ -437,7 +448,7 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 		Msg("Failed to initialize graphics hardware.\n"
 		    "Please try to restart the game.\n"
 		    "CreateDevice returned 0x%08x(D3DERR_DEVICELOST)", R);
-		FlushLog();
+		xrLogger::FlushLog();
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
 		           MB_OK | MB_ICONERROR);
 		TerminateProcess(GetCurrentProcess(), 0);
@@ -563,7 +574,7 @@ u32 CHW::selectGPU()
 
 u32 CHW::selectRefresh(u32 dwWidth, u32 dwHeight, D3DFORMAT fmt)
 {
-	if (psDeviceFlags.is(rsRefresh60hz) || strstr(Core.Params, "-60hz"))
+	if (psDeviceFlags.is(rsRefresh60hz) || Core.ParamsData.test(ECoreParams::_60hz))
 	{
 		refresh_rate = 1.f / 60.f;
 		return D3DPRESENT_RATE_DEFAULT;
@@ -596,13 +607,6 @@ BOOL CHW::support(D3DFORMAT fmt, DWORD type, DWORD usage)
 
 void CHW::updateWindowProps(HWND m_hWnd)
 {
-	//	BOOL	bWindowed				= strstr(Core.Params,"-dedicated") ? TRUE : !psDeviceFlags.is	(rsFullscreen);
-	//#ifndef DEDICATED_SERVER
-	//	BOOL	bWindowed				= !psDeviceFlags.is	(rsFullscreen);
-	//#else
-	//	BOOL	bWindowed				= TRUE;
-	//#endif
-
 	BOOL bWindowed = TRUE;
 #ifndef _EDITOR
 	if (!g_dedicated_server)
@@ -622,7 +626,7 @@ void CHW::updateWindowProps(HWND m_hWnd)
 			else
 			{
 				dwWindowStyle |= WS_BORDER | WS_OVERLAPPEDWINDOW;
-				if (!strstr(Core.Params, "-no_dialog_header"))
+				if (!Core.ParamsData.test(ECoreParams::no_dialog_header))
 					dwWindowStyle |= WS_DLGFRAME | WS_SYSMENU | WS_MINIMIZEBOX;
 			}
 

@@ -79,7 +79,7 @@ CALifeUpdateManager::~CALifeUpdateManager()
 {
 	shedule_unregister();
 	Device.remove_from_seq_parallel(
-		fastdelegate::FastDelegate0<>(
+		xr_make_delegate(
 			this,
 			&CALifeUpdateManager::update
 		)
@@ -114,6 +114,7 @@ void CALifeUpdateManager::update_scheduled(bool init_ef)
 
 void CALifeUpdateManager::update()
 {
+	PROF_EVENT("AI: A-Life Update", PROF_CAT(AI));
 	u32 switch_interval = (_max(u32(30), u32(shedule.t_min)) + (1000 + shedule.t_max) / 2) / 2;
 	bool switch_needed = !m_scheduled_time_limit || (Device.dwTimeGlobal - m_switch_time >= switch_interval);
 	if (switch_needed)
@@ -134,7 +135,7 @@ void CALifeUpdateManager::shedule_Update(u32 dt)
 	if (!m_first_time && g_mt_config.test(mtALife))
 	{
 		Device.seqParallel.push_back(
-			fastdelegate::FastDelegate0<>(
+			xr_make_delegate(
 				this,
 				&CALifeUpdateManager::update
 			)
@@ -295,8 +296,11 @@ void CALifeUpdateManager::new_game(LPCSTR save_name)
 	Msg("* New game is successfully created!");
 }
 
+extern xr_task_group level_load;
+
 void CALifeUpdateManager::load(LPCSTR game_name, bool no_assert, bool new_only)
 {
+	PROF_EVENT("Load Alife Simulator", PROF_CAT(Scene));
 	//	g_pGamePersistent->LoadTitle		("st_loading_alife_simulator");
 	g_pGamePersistent->LoadTitle();
 
@@ -321,6 +325,8 @@ void CALifeUpdateManager::load(LPCSTR game_name, bool no_assert, bool new_only)
 #endif
 	//	g_pGamePersistent->LoadTitle		("st_server_connecting");
 	g_pGamePersistent->LoadTitle(true, g_pGameLevel->name());
+	PROF_EVENT("CALifeUpdateManager::load level_load wait", PROF_CAT(Wait));
+	level_load.wait();
 }
 
 void CALifeUpdateManager::reload(LPCSTR section)
@@ -605,7 +611,7 @@ void CALifeUpdateManager::remove_restriction(ALife::_OBJECT_ID id, ALife::_OBJEC
 				return;
 			}
 
-			creature->m_dynamic_out_restrictions.erase(I);
+			creature->m_dynamic_out_restrictions.erase_fast(I);
 
 			break;
 		}
@@ -622,7 +628,7 @@ void CALifeUpdateManager::remove_restriction(ALife::_OBJECT_ID id, ALife::_OBJEC
 				return;
 			}
 
-			creature->m_dynamic_in_restrictions.erase(I);
+			creature->m_dynamic_in_restrictions.erase_fast(I);
 
 			break;
 		}

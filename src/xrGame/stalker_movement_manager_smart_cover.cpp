@@ -360,7 +360,7 @@ namespace hash_fixed_vertex_manager
 	IC u32 to_u32(shared_str const& string)
 	{
 		const str_value* value = string._get();
-		return value ? value->dwCRC : 0;
+		return value ? u32(value->hash) : 0;
 	}
 } // namespace hash_fixed_vertex_manager
 

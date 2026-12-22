@@ -51,6 +51,8 @@ public:
 
 	void SetDependControl(CUIWindow* pWnd);
 
+	virtual CUIWindow* ui_cast_window() { return this; }
+
 private:
 	bool m_opt_backup_value;
 	int m_manual_visual_state;

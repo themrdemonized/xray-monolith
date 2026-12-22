@@ -164,6 +164,8 @@ protected:
 	u32 dwFrame; // The model itself
 	u32 dwFrameTL; // Top level
 
+	xrSRWLock build_lock;
+
 	virtual void BuildState();
 	virtual void BuildTopLevel();
 public:

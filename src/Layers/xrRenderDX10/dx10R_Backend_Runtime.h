@@ -1,9 +1,9 @@
-#ifndef	dx10R_Backend_Runtime_included
-#define	dx10R_Backend_Runtime_included
 #pragma once
 
 #include "StateManager/dx10StateManager.h"
 #include "StateManager/dx10ShaderResourceStateCache.h"
+
+#include "../../xrCore/profiler.h"
 
 IC void CBackend::set_xform(u32 ID, const Fmatrix& M)
 {
@@ -289,6 +289,59 @@ IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
 }
 #endif
 
+#ifdef USE_DX11
+IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation)
+{
+	D3D_PRIMITIVE_TOPOLOGY Topology = TranslateTopology(T_);
+	u32	iIndexCount = GetIndexCount(T_, PC);
+
+	//!!! HACK !!!
+	if (hs != 0 || ds != 0)
+	{
+		R_ASSERT(Topology == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		Topology = D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST;
+	}
+
+	stat.calls++;
+	stat.verts += countV;
+	stat.polys += PC;
+
+	{
+		PROF_EVENT("Instanced topology", PROF_CAT(Rendering));
+		ApplyPrimitieTopology(Topology);
+	}
+	{
+		PROF_EVENT("Instanced shader resources", PROF_CAT(Rendering));
+		SRVSManager.Apply();
+	}
+	{
+		PROF_EVENT("Instanced render targets", PROF_CAT(Rendering));
+		ApplyRTandZB();
+	}
+	{
+		PROF_EVENT("Instanced input layout", PROF_CAT(Rendering));
+		ApplyVertexLayout();
+	}
+	{
+		PROF_EVENT("Instanced render state", PROF_CAT(Rendering));
+		StateManager.Apply();
+	}
+	
+	// State manager may alter constants
+	{
+		PROF_EVENT("Instanced constant flush", PROF_CAT(Rendering));
+		constants.flush();
+	}
+
+	{
+		PROF_EVENT("DrawIndexedInstanced", PROF_CAT(Rendering));
+		HW.pContext->DrawIndexedInstanced(iIndexCount, instanceCount, startI, baseV, startInstanceLocation);
+	}
+
+	PGO(Msg("PGO:DIP:%dv/%df",countV,PC));
+}
+#endif
+
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC)
 {
 	//VERIFY(vs);
@@ -551,13 +604,13 @@ IC void CBackend::set_Constants(R_constant_table* C)
 
 	//	Setup constant tables
 	{
-		ref_cbuffer aPixelConstants[MaxCBuffers];
-		ref_cbuffer aVertexConstants[MaxCBuffers];
-		ref_cbuffer aGeometryConstants[MaxCBuffers];
+		static ref_cbuffer aPixelConstants[MaxCBuffers];
+		static ref_cbuffer aVertexConstants[MaxCBuffers];
+		static ref_cbuffer aGeometryConstants[MaxCBuffers];
 #ifdef USE_DX11
-		ref_cbuffer	aHullConstants[MaxCBuffers];
-		ref_cbuffer	aDomainConstants[MaxCBuffers];
-		ref_cbuffer	aComputeConstants[MaxCBuffers];
+		static ref_cbuffer aHullConstants[MaxCBuffers];
+		static ref_cbuffer aDomainConstants[MaxCBuffers];
+		static ref_cbuffer aComputeConstants[MaxCBuffers];
 #endif
 
 		for (int i = 0; i < MaxCBuffers; ++i)
@@ -782,5 +835,3 @@ IC void CBackend::get_ConstantDirect(shared_str& n, u32 DataSize, void** pVData,
 		if (pPData) *pPData = 0;
 	}
 }
-
-#endif	//	dx10R_Backend_Runtime_included

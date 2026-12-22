@@ -80,12 +80,12 @@ BOOL CSpaceRestrictor::net_Spawn(CSE_Abstract* data)
 	// Keep damaging anomalies detectable for NPC avoidance independently of damage settings.
 	CCustomZone* zone = smart_cast<CCustomZone*>(this);
 	if (!zone || smart_cast<CRadioactiveZone*>(zone) || smart_cast<CZoneCampfire*>(zone))
-		spatial.type &= ~STYPE_VISIBLEFORAI;
+		SpatialComponent->spatial.type &= ~STYPE_VISIBLEFORAI;
 
 #ifdef SPATIAL_CHANGE
 	// Anomaly trigger volumes must not occlude sight rays through their area.
 	if (zone)
-		spatial.type |= STYPE_FEELVISIONIGNORE;
+		SpatialComponent->spatial.type |= STYPE_FEELVISIONIGNORE;
 #endif
 
 	setEnabled(FALSE);
@@ -335,3 +335,9 @@ void CSpaceRestrictor::OnRender	()
 
 }
 #endif
+
+void CSpaceRestrictor::shedule_Update(u32 dt)
+{
+	PROF_EVENT("CSpaceRestrictor::shedule_Update", PROF_CAT(GameLogic));
+	inherited::shedule_Update(dt);
+}

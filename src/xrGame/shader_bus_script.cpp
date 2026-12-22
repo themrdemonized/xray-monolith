@@ -152,7 +152,7 @@ static IRenderable* bus_target(const ::luabind::object& o)
 		return *att;
 
 	const std::optional<CScriptParticles*> particles = ::luabind::object_cast_nothrow<CScriptParticles*>(o);
-	return particles && *particles ? (*particles)->m_particles : nullptr;
+	return particles && *particles ? (*particles)->m_particles.get() : nullptr;
 }
 
 static bool bus_set_object(u32 token, const ::luabind::object& target, float x, float y, float z, float w)

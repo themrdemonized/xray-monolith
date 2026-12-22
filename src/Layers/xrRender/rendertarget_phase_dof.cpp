@@ -55,7 +55,7 @@ void CRenderTarget::phase_dof()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	////////////////////////////////////////////////////////////////////////////
 #if defined(USE_DX10) || defined(USE_DX11)
-    ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
+	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
     if (RImplementation.o.ssfx_core)
         u_setrt(rt_sceneFinal, nullptr, nullptr, nullptr);
     else

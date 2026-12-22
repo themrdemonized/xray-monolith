@@ -63,6 +63,7 @@ private:
 
         FfxFsr3Context m_context = {};
         FfxFsr3ContextDescription m_contextDesc = {};
+        void* m_scratchBuffer = nullptr;
 
         bool m_bFsrInit = false;
         bool tryagain_done = false;

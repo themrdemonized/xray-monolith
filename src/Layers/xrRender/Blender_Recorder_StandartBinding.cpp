@@ -765,6 +765,10 @@ extern Fvector4 ps_ssfx_ice;
 extern Fvector4 ps_ssfx_ice_color_close;
 extern Fvector3 ps_ssfx_ice_color_far;
 
+extern Fvector4 ps_ssfx_dev_1;
+extern Fvector4 ps_ssfx_dev_2;
+extern Fvector4 ps_ssfx_dev_3;
+
 extern Fvector4 ps_ssfx_floravariation;
 extern Fvector4 ps_ssfx_fog;
 extern Fvector4 ps_ssfx_motionblur;
@@ -1173,44 +1177,44 @@ static class ssfx_pom : public R_constant_setup
 
 static class ssfx_jitter : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
-    {
-        Fvector2 Jitter = { 0,0 }, Jitter_Prev = { 0,0 };
+	virtual void setup(R_constant* C)
+	{
+        Fvector2 Jitter = {0,0}, Jitter_Prev = {0,0};
 
 #if defined(USE_DX11)
-        if (ps_ssfx_upscaler > 0)
-        {
-            Jitter.x = (Device.HaltonJittering[Device.dwFrame % 72].x * 2) / Device.Real_Width;
-            Jitter.y = (Device.HaltonJittering[Device.dwFrame % 72].y * 2) / Device.Real_Height;
+		if (ps_ssfx_upscaler > 0)
+		{
+			Jitter.x = (Device.HaltonJittering[Device.dwFrame % 72].x * 2) / Device.Real_Width;
+			Jitter.y = (Device.HaltonJittering[Device.dwFrame % 72].y * 2) / Device.Real_Height;
 
             Jitter_Prev.x = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].x * 2) / Device.Real_Width;
             Jitter_Prev.y = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].y * 2) / Device.Real_Height;
-        }
-        else
-        {
-            if ((ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa))
-            {
-                static Fvector2 TAA_Offset[4] =
-                {
-                    {  0.0f, -1.0f },
-                    { -1.0f,  0.0f },
-                    {  1.0f,  0.0f },
-                    {  0.0f,  1.0f }
-                };
+		}
+		else
+		{
+			if ((ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa))
+			{
+				static Fvector2 TAA_Offset[4] =
+				{
+					{  0.0f, -1.0f },
+					{ -1.0f,  0.0f },
+					{  1.0f,  0.0f },
+					{  0.0f,  1.0f }
+				};
 
-                Jitter.x = (TAA_Offset[Device.dwFrame % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
-                Jitter.y = (TAA_Offset[Device.dwFrame % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
+				Jitter.x = (TAA_Offset[ Device.dwFrame % 4 ].x / Device.dwWidth) * ps_ssfx_taa.y;
+				Jitter.y = (TAA_Offset[ Device.dwFrame % 4 ].y / Device.dwHeight) * ps_ssfx_taa.y;
 
                 Jitter_Prev.x = (TAA_Offset[(Device.dwFrame - 1) % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
                 Jitter_Prev.y = (TAA_Offset[(Device.dwFrame - 1) % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
             }
-        }
+		}
 
 #endif
 
-        RCache.set_c(C, Jitter.x, Jitter.y, Jitter_Prev.x, Jitter_Prev.y);
+		RCache.set_c(C, Jitter.x, Jitter.y, Jitter_Prev.x, Jitter_Prev.y);
 
-    }
+	}
 }    ssfx_jitter;
 
 static class ssfx_fTimeDelta : public R_constant_setup
@@ -1247,44 +1251,44 @@ static class ssfx_floravariation : public R_constant_setup
 
 static class ssfx_smap_res : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
-    {
+	virtual void setup(R_constant* C)
+	{
 #if defined(USE_DX11)
-        RCache.set_c(C, RImplementation.o.smapsize, 0, 0, 0);
+		RCache.set_c(C, RImplementation.o.smapsize, 0,0,0);
 #endif
-    }
+	}
 }    ssfx_smap_res;
 
 static class ssfx_ice : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
-    {
-        RCache.set_c(C, ps_ssfx_ice);
-    }
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_ice);
+	}
 }    ssfx_ice;
 
 static class ssfx_ice_color_close : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
-    {
-        RCache.set_c(C, ps_ssfx_ice_color_close );
-    }
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_ice_color_close );
+	}
 }    ssfx_ice_color_close;
 
 static class ssfx_ice_color_far : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
-    {
-        RCache.set_c(C, ps_ssfx_ice_color_far.x, ps_ssfx_ice_color_far.y, ps_ssfx_ice_color_far.z, 1);
-    }
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_ice_color_far.x, ps_ssfx_ice_color_far.y, ps_ssfx_ice_color_far.z, 1);
+	}
 }    ssfx_ice_color_far;
 
 static class ssfx_flowmap_setup : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
-    {
-        RCache.set_c(C, ps_ssfx_flowmap_setup);
-    }
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_flowmap_setup);
+	}
 }    ssfx_flowmap_setup;
 
 static class cl_screen_res_real : public R_constant_setup
@@ -1300,9 +1304,24 @@ static class ssfx_upscaling_setup : public R_constant_setup
 {
     virtual void setup(R_constant* C)
     {
-        RCache.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0); // 0 NO - 1 FSR - 2 DLSS
+        RCache.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
     }
 }    binder_ssfx_upscaling_setup;
+
+static class ssfx_dev_1 : public R_constant_setup
+{
+    virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_dev_1); }
+}    ssfx_dev_1;
+
+static class ssfx_dev_2 : public R_constant_setup
+{
+    virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_dev_2); }
+}    ssfx_dev_2;
+
+static class ssfx_dev_3 : public R_constant_setup
+{
+    virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_dev_3); }
+}    ssfx_dev_3;
 
 /* --- HDR10 parameters --- */
 extern float ps_r4_hdr10_whitepoint_nits;
@@ -1650,14 +1669,18 @@ void CBlender_Compile::SetMapping()
 	r_Constant("pda_params", &binder_pda_params);
 
 	// Screen Space Shaders
+    r_Constant("ssfx_dev_1", &ssfx_dev_1);
+    r_Constant("ssfx_dev_2", &ssfx_dev_2);
+    r_Constant("ssfx_dev_3", &ssfx_dev_3);
+
     r_Constant("ssfx_upscaling_setup", &binder_ssfx_upscaling_setup);
     r_Constant("screen_res_real", &binder_screen_res_real);
 
-    r_Constant("ssfx_flowmap_setup", &ssfx_flowmap_setup);
-    r_Constant("ssfx_ice", &ssfx_ice);
-    r_Constant("ssfx_ice_color_close", &ssfx_ice_color_close);
-    r_Constant("ssfx_ice_color_far", &ssfx_ice_color_far);
-    r_Constant("m_SMAP_res", &ssfx_smap_res);
+	r_Constant("ssfx_flowmap_setup", &ssfx_flowmap_setup);
+	r_Constant("ssfx_ice", &ssfx_ice);
+	r_Constant("ssfx_ice_color_close", &ssfx_ice_color_close);
+	r_Constant("ssfx_ice_color_far", &ssfx_ice_color_far);
+	r_Constant("m_SMAP_res", &ssfx_smap_res);
 
 	r_Constant("ssfx_floravariation", &ssfx_floravariation);
 	r_Constant("ssfx_fog", &ssfx_fog);
