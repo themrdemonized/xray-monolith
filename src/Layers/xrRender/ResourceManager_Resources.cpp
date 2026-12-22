@@ -502,9 +502,10 @@ void CResourceManager::_DeleteTexture(const CTexture* T)
 	xrCriticalSectionGuard guard(creationGuard);
 	LPSTR N = LPSTR(*T->cName);
 	map_Texture::iterator I = m_textures.find(N);
+	// A newer texture may hold the name, so only this texture's own entry goes
 	if (I != m_textures.end())
 	{
-		m_textures.erase(I);
+		if (I->second == T) m_textures.erase(I);
 		return;
 	}
 	Msg("! ERROR: Failed to find texture surface '%s'", *T->cName);
