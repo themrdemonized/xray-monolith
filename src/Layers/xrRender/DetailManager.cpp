@@ -409,7 +409,7 @@ void CDetailManager::UpdateVisibleM()
 					float alpha_i = 1.f - alpha;
 					float dist_sq_rcp = 1.f / dist_sq;
 
-					if(ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE))
+					if(ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE))
 						S.frame			= RDEVICE.dwFrame+1;
 					else
 						S.frame			= RDEVICE.dwFrame+Random.randI(15,30);
