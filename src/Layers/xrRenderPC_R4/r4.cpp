@@ -545,6 +545,7 @@ void CRender::create()
         Device.HaltonJittering[iter].y = (Halton_Seq(iter + 1, 3) - 0.5f);
     }
     
+    bool upscaler_available = false;
     if (o.ssfx_core && o.dx10_msaa == 0)
     {
         g_SLWrapper.SL_Init();
@@ -558,12 +559,15 @@ void CRender::create()
 
         // Init FSR
         g_FSR3Wrapper.InitFSR3();
-    }
-    else
-    {
-        if (o.dx10_msaa)
-            Msg("! UPSCALING ERROR : Initialization failed. MSAA is enabled.");
 
+        // The saved upscaler may not run on this card
+        upscaler_available = ps_ssfx_upscaler == Device.Upscalers::DLSS ? g_SLWrapper.SL_DLSS_Available() : g_FSR3Wrapper.IsAvailable();
+    }
+    else if (o.dx10_msaa)
+        Msg("! UPSCALING ERROR : Initialization failed. MSAA is enabled.");
+
+    if (!upscaler_available)
+    {
         // Disable any upscaler & restore resolution
         ps_ssfx_upscaler = 0;
 
