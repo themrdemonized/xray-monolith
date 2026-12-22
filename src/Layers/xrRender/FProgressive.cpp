@@ -82,7 +82,7 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 	}
 	else
 	{
-		int lod_id = last_lod;
+		int lod_id;
 		if (LOD >= 0.f)
 		{
 			clamp(LOD, 0.f, 1.f);
@@ -93,6 +93,8 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 #endif
 				last_lod = lod_id;
 		}
+		else
+			lod_id = last_lod;
 		VERIFY(lod_id>=0 && lod_id<int(nSWI.count));
 		FSlideWindow& SW = nSWI.sw[lod_id];
 		cmd_list.set_Geometry(rm_geom);

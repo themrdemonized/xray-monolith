@@ -74,6 +74,10 @@ void CDetailManager::hw_Load_Shaders()
 	// Uploads recorded on different D3D contexts must not share a dynamic buffer.
 	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
 	{
+		// The opaque scene contexts never record detail instances.
+		if (context_id >= RenderContext::SceneStaticFirst && context_id <= RenderContext::SceneDynamic)
+			continue;
+
 		for (u32 size : bufferSizes)
 		{
 			bufferDesc.ByteWidth = size * sizeof(InstanceData);

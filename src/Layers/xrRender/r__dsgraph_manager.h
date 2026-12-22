@@ -116,6 +116,10 @@ public:
 	void add_leafs_Dynamic(xr_vector<IRenderVisual*>& children, Fmatrix* xform);
 	void r_dsgraph_insert_dynamic(dxRender_Visual* pVisual, Fmatrix* xform);
 
+	static void sort_render_queue(R_dsgraph::RenderQueue& queue);
+	template<bool BusMask = false>
+	static void render_queue_range(CBackend& commands, const R_dsgraph::RenderPacket* packets, u32 count,
+		u32 phase, bool static_geometry);
 	void AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_dsgraph::DSGraphItem<u32, false>& item, const SPass& pass);
 	template<bool BusMask = false>
 	void r_dsgraph_render_graph(R_dsgraph::RenderQueueArray& queue, u32 _priority, bool _clear = true, bool static_geometry = true);

@@ -598,6 +598,13 @@ void CRender::create()
 	DSGraphPool.setup_states(false);
 	detail_cmd_list.context_id = RenderContext::DetailContext;
 	detail_cmd_list.OnDeviceCreate();
+	for (u32 i = 0; i < RenderContext::SceneStaticCount; ++i)
+	{
+		scene_static_cmd_lists[i].context_id = RenderContext::SceneStaticFirst + i;
+		scene_static_cmd_lists[i].OnDeviceCreate();
+	}
+	scene_dynamic_cmd_list.context_id = RenderContext::SceneDynamic;
+	scene_dynamic_cmd_list.OnDeviceCreate();
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
@@ -611,6 +618,9 @@ void CRender::destroy()
 	FluidManager.Destroy();
 	discard_calculations();
 	GMUI3D.clear();
+	scene_dynamic_cmd_list.OnDeviceDestroy();
+	for (auto& commands : scene_static_cmd_lists)
+		commands.OnDeviceDestroy();
 	detail_cmd_list.OnDeviceDestroy();
 	DSGraphPool.on_device_destroy();
 	DSGraphPool.destroy();
