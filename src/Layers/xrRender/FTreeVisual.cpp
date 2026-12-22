@@ -342,7 +342,7 @@ void FTreeVisual_PM::Load(const char* N, IReader* data, u32 dwFlags)
 void FTreeVisual_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
 	inherited::Render(cmd_list, LOD, phase);
-	int lod_id = last_lod;
+	int lod_id;
 	if (LOD >= 0.f)
 	{
 		lod_id = iFloor((1.f - LOD) * float(pSWI->count - 1) + 0.5f);
@@ -351,6 +351,8 @@ void FTreeVisual_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 #endif
 			last_lod = lod_id;
 	}
+	else
+		lod_id = last_lod;
 	VERIFY(lod_id>=0 && lod_id<int(pSWI->count));
 	FSlideWindow& SW = pSWI->sw[lod_id];
 	cmd_list.set_Geometry(rm_geom);

@@ -270,6 +270,46 @@ public:
 		u32 target_zb;
 
 		R_statistics r;
+
+#ifdef USE_DX11
+		void merge(const _stats& other)
+		{
+			calls += other.calls;
+			verts += other.verts;
+			polys += other.polys;
+			vs += other.vs;
+			ps += other.ps;
+			xforms += other.xforms;
+			target_rt += other.target_rt;
+			target_zb += other.target_zb;
+#ifdef DEBUG
+			decl += other.decl;
+			vb += other.vb;
+			ib += other.ib;
+			states += other.states;
+			textures += other.textures;
+			matrices += other.matrices;
+			constants += other.constants;
+#endif
+			auto add = [](R_statistics_element& dst, const R_statistics_element& src)
+			{
+				dst.verts += src.verts;
+				dst.dips += src.dips;
+			};
+			add(r.s_static, other.r.s_static);
+			add(r.s_flora, other.r.s_flora);
+			add(r.s_flora_lods, other.r.s_flora_lods);
+			add(r.s_details, other.r.s_details);
+			add(r.s_ui, other.r.s_ui);
+			add(r.s_dynamic, other.r.s_dynamic);
+			add(r.s_dynamic_sw, other.r.s_dynamic_sw);
+			add(r.s_dynamic_inst, other.r.s_dynamic_inst);
+			add(r.s_dynamic_1B, other.r.s_dynamic_1B);
+			add(r.s_dynamic_2B, other.r.s_dynamic_2B);
+			add(r.s_dynamic_3B, other.r.s_dynamic_3B);
+			add(r.s_dynamic_4B, other.r.s_dynamic_4B);
+		}
+#endif
 	} stat;
 
 public:

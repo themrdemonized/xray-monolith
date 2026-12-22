@@ -399,13 +399,18 @@ void CSkeletonX_ST::Copy(dxRender_Visual* P)
 //////////////////////////////////////////////////////////////////////
 void CSkeletonX_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
-	int lod_id = inherited1::last_lod;
+	int lod_id;
 	if (LOD >= 0.f)
 	{
 		clamp(LOD, 0.f, 1.f);
 		lod_id = iFloor((1.f - LOD) * float(nSWI.count - 1) + 0.5f);
-		inherited1::last_lod = lod_id;
+#if RENDER == R_R4
+		if (phase != CRender::PHASE_SMAP)
+#endif
+			inherited1::last_lod = lod_id;
 	}
+	else
+		lod_id = inherited1::last_lod;
 	VERIFY(lod_id>=0 && lod_id<int(nSWI.count));
 	FSlideWindow& SW = nSWI.sw[lod_id];
 	_Render(cmd_list, rm_geom, SW.num_verts, SW.offset, SW.num_tris, phase);

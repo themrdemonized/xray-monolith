@@ -10,6 +10,7 @@
 
 #include	"../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
+#include "r4_scene.h"
 
 namespace
 {
@@ -171,11 +172,7 @@ struct MainDetailPass
 		if (submitted)
 		{
 			commands->submit();
-			immediate.stat.calls += commands->stat.calls;
-			immediate.stat.verts += commands->stat.verts;
-			immediate.stat.polys += commands->stat.polys;
-			immediate.stat.r.s_details.verts += commands->stat.r.s_details.verts;
-			immediate.stat.r.s_details.dips += commands->stat.r.s_details.dips;
+			immediate.stat.merge(commands->stat);
 
 			// ExecuteCommandList(FALSE) reset the immediate pipeline. The next
 			// phase_scene_begin restores G-buffer targets and stencil state.
@@ -281,10 +278,7 @@ void CRender::Render()
 		// level, SPLIT
 		Target->phase_scene_begin();
 		details.start(*this);
-		GMBase.r_dsgraph_render_static(0);
-		if (GMBase.bus_mask_runs())
-			GMBase.r_dsgraph_bus_keep_xforms();
-		GMBase.r_dsgraph_render_dynamic(0, !GMBase.bus_mask_runs());
+		MainScenePass(*this).render();
 
         if (RImplementation.o.ssfx_ice)
         {

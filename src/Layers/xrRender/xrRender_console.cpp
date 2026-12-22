@@ -222,6 +222,7 @@ int ps_r2_mt_render = 1;
 int ps_r2_mt_render_sun_task = 1;
 int ps_r2_mt_render_details = 1;
 int ps_r2_mt_render_lights = 1;
+int ps_r2_mt_render_static = 1;
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1826,6 +1827,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_static", &ps_r2_mt_render_static, 0, 1);
 #endif
 
 #ifdef DEBUG

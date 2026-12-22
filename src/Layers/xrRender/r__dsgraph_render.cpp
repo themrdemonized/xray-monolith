@@ -128,159 +128,160 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 	cmd_list.set_xform_world(Fidentity);
 }
 
+void CDSGraphManager::sort_render_queue(RenderQueue& queue)
+{
+	PROF_EVENT("r_dsgraph_sort", PROF_CAT(Rendering));
+	if (queue.size() < 4096)
+		std::sort(queue.begin(), queue.end());
+	else
+		xr_parallel_sort(queue.begin(), queue.end());
+}
+
+template<bool BusMask>
+void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderPacket* packets, u32 count,
+	u32 phase, bool static_geometry)
+{
+	PROF_EVENT("r_dsgraph_submit", PROF_CAT(Rendering));
+#if RENDER == R_R4
+	// Shadow queues and scene ranges can share a backend. The local cache
+	// starts null, so clear optional stages absent on the first draw.
+	if constexpr (!BusMask)
+	{
+		const auto& first = packets[0];
+		if (!first.pPS) render_backend.set_PS(nullptr);
+		if (!first.pGS) render_backend.set_GS(nullptr);
+		if (!first.pHS) render_backend.set_HS(nullptr);
+		if (!first.pDS) render_backend.set_DS(nullptr);
+	}
+#endif
+	vs_type pVS = nullptr;
+
+#if defined(USE_DX10) || defined(USE_DX11)
+	gs_type pGS = nullptr;
+#endif
+
+	ps_type pPS = nullptr;
+
+#ifdef USE_DX11
+	hs_type pHS = nullptr;
+	ds_type pDS = nullptr;
+#endif
+
+	R_constant_table* pCS = nullptr;
+	ID3DState* pState = nullptr;
+	STextureList* pTextures = nullptr;
+
+	u64 high = 0;
+
+	for (u32 i = 0; i < count; ++i)
+	{
+		const auto& packet = packets[i];
+#if defined(USE_DX10) || defined(USE_DX11)
+		u32 value = 0;
+		if constexpr (BusMask)
+		{
+			value = bus_mask_value(packet.item.pObject, packet.item.bus_tag);
+			if (!value)
+				continue;
+		}
+#endif
+
+		const auto& currentKey = packet.sortKey;
+		if (i == 0 || currentKey.high != high)
+		{
+			high = currentKey.high;
+
+			if (packet.pState != pState)
+			{
+				pState = packet.pState;
+				render_backend.set_States(pState);
+			}
+
+#if defined(USE_DX10) || defined(USE_DX11)
+			if (packet.pGS != pGS)
+			{
+				pGS = packet.pGS;
+				render_backend.set_GS(pGS);
+			}
+#endif
+
+#ifdef USE_DX11
+			if (packet.pHS != pHS)
+			{
+				pHS = packet.pHS;
+				render_backend.set_HS(pHS);
+			}
+			if (packet.pDS != pDS)
+			{
+				pDS = packet.pDS;
+				render_backend.set_DS(pDS);
+			}
+#endif
+		}
+
+		// Compare low key stuff regardless, too high collision probability
+		if (packet.pVS != pVS)
+		{
+			pVS = packet.pVS;
+			render_backend.set_VS(pVS);
+		}
+
+		if constexpr (!BusMask)
+		{
+			if (packet.pPS != pPS)
+			{
+				pPS = packet.pPS;
+				render_backend.set_PS(pPS);
+			}
+		}
+
+		if (packet.pCS != pCS)
+		{
+			pCS = packet.pCS;
+			render_backend.set_Constants(pCS);
+		}
+
+		if (packet.pTextures != pTextures)
+		{
+			pTextures = packet.pTextures;
+			render_backend.set_Textures(pTextures);
+			render_backend.apply_lmaterial();
+		}
+
+		auto& item = packet.item;
+		// Opaque custom-FOV geometry keeps all of its original material passes.
+		CCustomFOVInitializer projection(render_backend, item.fov, true);
+		if (!static_geometry)
+		{
+			render_backend.set_xform_world(*item.pMatrix);
+			RImplementation.apply_object(render_backend, item.pObject);
+			render_backend.apply_lmaterial();
+		}
+
+		float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
+#ifdef USE_DX11
+		render_backend.LOD.set_LOD(LOD);
+#endif
+#if defined(USE_DX10) || defined(USE_DX11)
+		if constexpr (BusMask)
+			bus_mask_apply(render_backend, value);
+#endif
+		item.pVisual->Render(render_backend, LOD, phase);
+	}
+}
+
 template<bool BusMask>
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)
 {
 	PIX_EVENT_CTX(cmd_list, dsgraph_render_graph);
-
-	CBackend& render_backend = cmd_list;
-
-	render_backend.set_xform_world(Fidentity);
-
-	for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
+	cmd_list.set_xform_world(Fidentity);
+	for (auto& queue : queues[_priority])
 	{
-		auto& queue = queues[_priority][iPass];
 		if (queue.empty())
 			continue;
-
-		// 1. Sort by generated sort key to replicate previous fixed map behaviour
 		if constexpr (!BusMask)
-		{
-			PROF_EVENT("r_dsgraph_sort", PROF_CAT(Rendering));
-			if (queue.size() < 4096)
-				std::sort(queue.begin(), queue.end());
-			else
-				xr_parallel_sort(queue.begin(), queue.end());
-		}
-
-		// 2. Render
-		PROF_EVENT("r_dsgraph_submit", PROF_CAT(Rendering));
-#if RENDER == R_R4
-		// Several shadow queues can share one recording. The local comparison
-		// cache starts null, so explicitly unbind stages absent on the first draw.
-		if (i_phase == CRender::PHASE_SMAP)
-		{
-			const auto& first = queue.front();
-			if (!first.pPS) render_backend.set_PS(nullptr);
-			if (!first.pGS) render_backend.set_GS(nullptr);
-			if (!first.pHS) render_backend.set_HS(nullptr);
-			if (!first.pDS) render_backend.set_DS(nullptr);
-		}
-#endif
-		vs_type pVS = nullptr;
-
-#if defined(USE_DX10) || defined(USE_DX11)
-		gs_type pGS = nullptr;
-#endif
-
-		ps_type pPS = nullptr;
-
-#ifdef USE_DX11
-		hs_type pHS = nullptr;
-		ds_type pDS = nullptr;
-#endif
-		
-		R_constant_table* pCS = nullptr;
-		ID3DState* pState = nullptr;
-		STextureList* pTextures = nullptr;
-
-        u64 high = 0;
-
-        for (auto& packet : queue)
-        {
-#if defined(USE_DX10) || defined(USE_DX11)
-            u32 value = 0;
-            if constexpr (BusMask)
-            {
-                value = bus_mask_value(packet.item.pObject, packet.item.bus_tag);
-                if (!value)
-                    continue;
-            }
-#endif
-
-            auto& currentKey = packet.sortKey;
-            if (currentKey.high != high)
-            {
-                high = currentKey.high;
-
-                if (packet.pState != pState)
-                {
-                    pState = packet.pState;
-                    render_backend.set_States(pState);
-                }
-
-#if defined(USE_DX10) || defined(USE_DX11)
-                if (packet.pGS != pGS)
-                {
-                    pGS = packet.pGS;
-                    render_backend.set_GS(pGS);
-                }
-#endif
-
-#ifdef USE_DX11
-                if (packet.pHS != pHS)
-                {
-                    pHS = packet.pHS;
-                    render_backend.set_HS(pHS);
-                }
-                if (packet.pDS != pDS)
-                {
-                    pDS = packet.pDS;
-                    render_backend.set_DS(pDS);
-                }
-#endif
-            }
-
-            // Compare low key stuff regardless, too high collision probability
-            if (packet.pVS != pVS)
-            {
-                pVS = packet.pVS;
-                render_backend.set_VS(pVS);
-            }
-
-            if constexpr (!BusMask)
-            {
-                if (packet.pPS != pPS)
-                {
-                    pPS = packet.pPS;
-                    render_backend.set_PS(pPS);
-                }
-            }
-
-            if (packet.pCS != pCS)
-            {
-                pCS = packet.pCS;
-                render_backend.set_Constants(pCS);
-            }
-
-            if (packet.pTextures != pTextures)
-            {
-                pTextures = packet.pTextures;
-                render_backend.set_Textures(pTextures);
-                render_backend.apply_lmaterial();
-            }
-
-			auto& item = packet.item;
-			// Opaque custom-FOV geometry keeps all of its original material passes.
-			CCustomFOVInitializer projection(render_backend, item.fov, true);
-			if (!static_geometry)
-			{
-				render_backend.set_xform_world(*item.pMatrix);
-				RImplementation.apply_object(render_backend, item.pObject);
-				render_backend.apply_lmaterial();
-			}
-
-			float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
-#ifdef USE_DX11
-			render_backend.LOD.set_LOD(LOD);
-#endif
-#if defined(USE_DX10) || defined(USE_DX11)
-			if constexpr (BusMask)
-				bus_mask_apply(cmd_list, value);
-#endif
-			item.pVisual->Render(render_backend, LOD, i_phase);
-		}
-
+			sort_render_queue(queue);
+		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry);
 		if (_clear)
 			queue.clear();
 	}
@@ -1491,6 +1492,9 @@ void CDSGraphManager::r_dsgraph_render_ui()
 	renderable_ui.clear();
 }
 
+#if RENDER == R_R4
+template void CDSGraphManager::render_queue_range<false>(CBackend&, const RenderPacket*, u32, u32, bool);
+#endif
 template void CDSGraphManager::r_dsgraph_render_graph<false>(RenderQueueArray&, u32, bool, bool);
 #if defined(USE_DX10) || defined(USE_DX11)
 template void CDSGraphManager::r_dsgraph_render_graph<true>(RenderQueueArray&, u32, bool, bool);

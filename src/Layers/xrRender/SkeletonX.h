@@ -100,6 +100,7 @@ protected:
 	                       u16 bone_id, u32 iBase, u32 iCount) =0;
 public:
 	BOOL has_visible_bones();
+	bool uses_software_skinning() const { return RenderMode == RM_SKINNING_SOFT; }
 
 	//--DSR-- SilencerOverheat_start
 	BOOL has_bone_id(u16 bone_id)
