@@ -414,7 +414,7 @@ void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 }
 
 xrCriticalSection resources_lock;
-void dxRenderDeviceRender::ResourcesGetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
+void dxRenderDeviceRender::ResourcesGetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
 	// __finally releases the lock on an exception, the renderer builds without C++ unwinding
 	resources_lock.Enter();

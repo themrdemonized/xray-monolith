@@ -89,10 +89,10 @@ public: //	Public class members (must be encapsulated furthur)
 		std::atomic<bool> bLoading;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
-		u32 MemoryUsage : 27;
 #if defined(USE_DX10) || defined(USE_DX11)
 		u32					bLoadedAsStaging: 1;
 #endif	//	USE_DX10
+		u32 MemoryUsage;
 	} flags;
 
     u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction

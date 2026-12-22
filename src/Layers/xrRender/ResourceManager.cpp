@@ -534,7 +534,7 @@ ref_shader CResourceManager::_CreateShader(Shader* InShader)
 	return ref_shader(N);
 }
 
-void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
+void CResourceManager::_GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
 	// The stats thread walks the textures while loads add and remove them
 	// An out of memory report can hold other locks here, so a busy lock leaves the numbers at zero
