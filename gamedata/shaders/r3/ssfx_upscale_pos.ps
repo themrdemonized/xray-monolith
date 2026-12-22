@@ -1,0 +1,19 @@
+// scene position and heat at the target size for packs without their own upscale pass
+#include "common.h"
+
+Texture2D s_pos;
+Texture2D s_heat;
+
+struct upscale_out
+{
+	float4 pos : SV_Target0;
+	float4 heat : SV_Target1;
+};
+
+upscale_out main(p_screen I)
+{
+	upscale_out O;
+	O.pos = s_pos.SampleLevel(smp_nofilter, I.tc0, 0);
+	O.heat = s_heat.SampleLevel(smp_nofilter, I.tc0, 0);
+	return O;
+}
