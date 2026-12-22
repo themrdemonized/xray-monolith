@@ -79,7 +79,7 @@ void CBlender_ssfx_taa::Compile(CBlender_Compile& C)
 		C.r_dx10Texture("s_current", r2_RT_generic0);
 		C.r_dx10Texture("s_previous", r2_RT_ssfx_taa_pv_frame);
 
-		C.r_dx10Texture("s_motion_vectors", r2_RT_ssfx_taa_data);
+		C.r_dx10Texture("s_motion_vectors", r2_RT_ssfx_accum);
 		C.r_dx10Texture("s_mv", r2_RT_ssfx_motion_vectors);
 
 		C.r_dx10Texture("s_depth", r2_RT_P);

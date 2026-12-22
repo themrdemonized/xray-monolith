@@ -134,9 +134,6 @@ void CRenderTarget::phase_ssfx_taa()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-    // Update MV len history for next frame
-	HW.pContext->CopyResource(rt_ssfx_taa_data->pTexture->surface_get(), rt_ssfx_accum->pTexture->surface_get());
-
 	// TAA
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 
