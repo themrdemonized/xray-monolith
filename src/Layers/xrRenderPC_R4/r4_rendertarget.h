@@ -212,6 +212,8 @@ public:
 	ref_rt rt_ssfx_il;
 
 	ref_rt rt_ssfx_sss;
+	// Starts true so a new mask gets its first clear
+	bool ssfx_sss_drawn = true;
 	ref_rt rt_ssfx_sss_ext;
 	ref_rt rt_ssfx_sss_ext2;
 	ref_rt rt_ssfx_sss_tmp;
