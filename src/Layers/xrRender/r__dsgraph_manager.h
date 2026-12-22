@@ -179,6 +179,13 @@ public:
 
 	void clear()
 	{
+		clear_scene();
+		cmd_list.Invalidate();
+	}
+
+	// An atlas can reuse the graph for another light in the same command list.
+	void clear_scene()
+	{
 		xrSRWLockGuard guard(&S_LC, false);
 		RGraph.clear();
 		bus_hidden.clear();
@@ -211,7 +218,6 @@ public:
 		val_bUI3D = false;
 		val_fCustomFOV = 0.f;
 		i_start = nullptr;
-		cmd_list.Invalidate();
 	}
 };
 
@@ -243,7 +249,7 @@ public:
 	void initialize();
 	void destroy();
 
-	// Local lights borrow CPU graphs. Fixed sun and rain graphs also record on DX11.
+	// Shadow passes can lease a specific graph and its corresponding DX11 context.
 	GraphContextID allocate_context(u32 options, u32 doptions,
 		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	void allocate_shadow_context(GraphContextID context_id, u32 options, u32 doptions,

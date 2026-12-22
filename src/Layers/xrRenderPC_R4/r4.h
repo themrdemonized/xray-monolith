@@ -232,6 +232,7 @@ public:
 	// Main-view details use packed instances and need no scene graph.
 	CBackend detail_cmd_list;
 	xr_task_group detail_render_task;
+	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
 	bool m_mt_render_allowed = false;
 	bool m_sun_render_async = false;
 	xr_concurrency_event m_scene_pass_complete;

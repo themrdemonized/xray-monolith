@@ -155,6 +155,18 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 
 		// 2. Render
 		PROF_EVENT("r_dsgraph_submit", PROF_CAT(Rendering));
+#if RENDER == R_R4
+		// Several shadow queues can share one recording. The local comparison
+		// cache starts null, so explicitly unbind stages absent on the first draw.
+		if (i_phase == CRender::PHASE_SMAP)
+		{
+			const auto& first = queue.front();
+			if (!first.pPS) render_backend.set_PS(nullptr);
+			if (!first.pGS) render_backend.set_GS(nullptr);
+			if (!first.pHS) render_backend.set_HS(nullptr);
+			if (!first.pDS) render_backend.set_DS(nullptr);
+		}
+#endif
 		vs_type pVS = nullptr;
 
 #if defined(USE_DX10) || defined(USE_DX11)

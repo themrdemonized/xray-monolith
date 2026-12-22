@@ -213,6 +213,9 @@
     <ClInclude Include="..\xrRender\r2_types.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="r4_light_shadows.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="r4.h">
       <Filter>Core</Filter>
     </ClInclude>
