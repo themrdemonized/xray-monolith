@@ -12,6 +12,7 @@ void CParticlesAsync::Play()
 	if (DevicePtr && !Device.ParticleWorkerCallback)
 		Device.ParticleWorkerCallback.bind(&CParticlesAsync::Start);
 
+	Instance.State = stQueued;
 	if (!psDeviceFlags.test(mtParticles))
 	{
 		Instance.Start();
@@ -20,7 +21,10 @@ void CParticlesAsync::Play()
 
 void CParticlesAsync::Start()
 {
-	Instance.IsStarted = true;
+	// The worker and Wait both come here, the first one runs the frame's update
+	u32 queued = stQueued;
+	if (!Instance.State.compare_exchange_strong(queued, stRunning))
+		return;
 
 	{
 		PROF_EVENT("Particle Update", PROF_CAT(VFX));
@@ -39,25 +43,25 @@ void CParticlesAsync::Start()
 		particle->Update(Device.dwTimeDelta);
 	}
 
-	Instance.IsStarted = false;
+	Instance.State = stIdle;
 }
 
 void CParticlesAsync::Wait()
 {
-	if (psDeviceFlags.test(mtParticles))
+	PROF_EVENT("Particles Wait", PROF_CAT(Wait));
+	// A worker that has not begun yet is not waited for
+	Start();
+
+	xrSpinWait w;
+	while (Instance.State == stRunning)
 	{
-		PROF_EVENT("Particles Wait", PROF_CAT(Wait));
-        xrSpinWait w;
-		while (Instance.IsStarted)
-		{
-            w();
-		}
+		w();
 	}
 }
 
 void CParticlesAsync::ForceUpdate(intrusive_ptr<CPS_Instance> Obj)
 {
-	if (!Instance.IsStarted)
+	if (!NeedForceUpdate())
 		return;
 
 	Instance.UpdateParticle(Obj);
@@ -65,7 +69,7 @@ void CParticlesAsync::ForceUpdate(intrusive_ptr<CPS_Instance> Obj)
 
 bool CParticlesAsync::NeedForceUpdate()
 {
-	return Instance.IsStarted;
+	return Instance.State == stRunning;
 }
 
 CParticlesAsync::CParticlesAsync()
