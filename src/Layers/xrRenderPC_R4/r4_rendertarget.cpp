@@ -1600,6 +1600,13 @@ bool CRenderTarget::need_to_render_sunshafts()
 
 bool CRenderTarget::use_minmax_sm_this_frame()
 {
+	// The min max map can't cover a near or far cascade larger than 1.5 times smapsize
+	for (u32 cascade : {SE_SUN_NEAR, SE_SUN_FAR})
+	{
+		if (rt_sun_smap_depth[cascade] && rt_sun_smap_depth[cascade]->dwWidth * 2 > u32(RImplementation.o.smapsize) * 3)
+			return false;
+	}
+
 	switch (RImplementation.o.dx10_minmax_sm)
 	{
 	case CRender::MMSM_ON:
