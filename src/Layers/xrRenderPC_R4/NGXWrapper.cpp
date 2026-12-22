@@ -11,6 +11,34 @@ SLWrapper g_SLWrapper;
 
 static sl::ViewportHandle m_viewport{ 0 };
 
+// Render and output size DLSS holds resources for, empty when it holds none
+static sl::Extent m_dlssRender{}, m_dlssOutput{};
+// Preset last handed to DLSS
+static sl::DLSSPreset m_dlssPreset = sl::DLSSPreset::eDefault;
+
+// Streamline only empties its own release queue in a Present hook our swapchain never calls
+static void SL_ReleaseResource(sl::Resource* resource, void*)
+{
+    static_cast<IUnknown*>(resource->native)->Release();
+}
+
+void SLWrapper::SL_DLSS_Free()
+{
+    if (!m_dlssOutput)
+        return;
+
+    // Streamline wants pending evaluations flushed first
+    HW.pContext->Flush();
+    if (SL_FAILED(result, slFreeResources(sl::kFeatureDLSS, m_viewport)))
+    {
+        static bool logged = false;
+        if (!logged)
+            Msg("! NV Streamline : Failed to free DLSS resources [ %s ]", sl::getResultAsStr(result));
+        logged = true;
+    }
+    m_dlssRender = m_dlssOutput = {};
+}
+
 void SLWrapper::SL_Init()
 {
     sl::Preferences pref{};
@@ -23,6 +51,7 @@ void SLWrapper::SL_Init()
     pref.featuresToLoad = myFeatures;
     pref.numFeaturesToLoad = _countof(myFeatures);
     pref.flags = sl::PreferenceFlags::eUseFrameBasedResourceTagging;
+    pref.releaseCallback = SL_ReleaseResource;
 
     if (SL_SUCCEEDED(res, slInit(pref)))
     {
@@ -125,18 +154,28 @@ void SLWrapper::SL_DLSS_Init()
 
 sl::Result SLWrapper::Update_DLSSOptions()
 {
+    // Read once because a console command on another thread can change it
+    const sl::DLSSPreset preset = (sl::DLSSPreset)ps_r_dlsspreset_token;
+
+    // A new size or preset rebuilds the feature and the old one stays in memory unless freed first
+    if (m_dlssRender != sl::Extent{ 0, 0, Device.Real_Width, Device.Real_Height } ||
+        m_dlssOutput != sl::Extent{ 0, 0, Device.Target_Width, Device.Target_Height } ||
+        m_dlssPreset != preset)
+        SL_DLSS_Free();
+    m_dlssPreset = preset;
+
     sl::DLSSOptions dlssOptions = {};
 
     // Set preferred Render Presets per Perf Quality Mode. These are typically set one time
     // and established while evaluating DLSS SR Image Quality for your Application.
     // It will be set to DSSPreset::eDefault if unspecified.
     // Please Refer to section 3.12 of the DLSS Programming Guide for details.
-    dlssOptions.dlaaPreset = (sl::DLSSPreset)ps_r_dlsspreset_token;
-    dlssOptions.ultraQualityPreset = (sl::DLSSPreset)ps_r_dlsspreset_token;
-    dlssOptions.qualityPreset = (sl::DLSSPreset)ps_r_dlsspreset_token;
-    dlssOptions.balancedPreset = (sl::DLSSPreset)ps_r_dlsspreset_token;
-    dlssOptions.performancePreset = (sl::DLSSPreset)ps_r_dlsspreset_token;
-    dlssOptions.ultraPerformancePreset = (sl::DLSSPreset)ps_r_dlsspreset_token;
+    dlssOptions.dlaaPreset = preset;
+    dlssOptions.ultraQualityPreset = preset;
+    dlssOptions.qualityPreset = preset;
+    dlssOptions.balancedPreset = preset;
+    dlssOptions.performancePreset = preset;
+    dlssOptions.ultraPerformancePreset = preset;
 
     sl::DLSSMode Mode;
 
@@ -181,6 +220,10 @@ void SLWrapper::SL_DLSS_Evaluate()
         Msg("! NV Streamline : SL_DLSS_Evaluate() failed due an incorrect initialization.");
         return;
     }
+
+    // The console only stores a new preset and this thread hands it to DLSS
+    if (m_dlssPreset != (sl::DLSSPreset)ps_r_dlsspreset_token)
+        Update_DLSSOptions();
 
     sl::Constants consts = {};
 
@@ -243,6 +286,10 @@ void SLWrapper::SL_DLSS_Evaluate()
     sl::ResourceTag inputs[] = { colorInTag, colorOutTag, depthTag, mvecTag }; // maskTag
     slSetTagForFrame(*Device.PCL_currentFrame, m_viewport, inputs, _countof(inputs), HW.pContext);
     
+    // Recorded first so a failed evaluate still gets freed
+    m_dlssRender = renderExtent;
+    m_dlssOutput = fullExtent;
+
     // Inform SL that DLSS should be injected at this point for the specific viewport
     const sl::BaseStructure* dlssinputs[] = { &m_viewport };
     if (SL_FAILED(result, slEvaluateFeature(sl::kFeatureDLSS, *Device.PCL_currentFrame, dlssinputs, _countof(dlssinputs), HW.pContext)))
@@ -257,6 +304,7 @@ void SLWrapper::SL_Shutdown()
     if (!m_SLInit)
         return;
  
+    SL_DLSS_Free();
 
     if (SL_FAILED(result, slShutdown()))
     {

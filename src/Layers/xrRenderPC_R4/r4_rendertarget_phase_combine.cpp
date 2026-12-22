@@ -666,6 +666,10 @@ void CRenderTarget::phase_combine()
         Device.dwHeight = Device.Target_Height;
         set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
 
+        // Frees the DLSS memory here because a switch away from DLSS may not restart the video
+        if (ps_ssfx_upscaler != Device.Upscalers::DLSS)
+            g_SLWrapper.SL_DLSS_Free();
+
         if (ps_ssfx_upscaler <= Device.Upscalers::NONE || RImplementation.o.dx10_msaa)
         {
             if (RImplementation.o.ssfx_taa && ps_ssfx_taa.x > 0)
