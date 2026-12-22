@@ -154,6 +154,8 @@ public:
 	~str_container();
 
 	intrusive_ptr<str_value> dock(str_c value);
+	// Frees the lock when the calling thread ran out of memory inside dock and will not return there
+	void unlock_failed_dock();
 	void erase(str_c value);
 	void clean();
 	void dump();
