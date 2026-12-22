@@ -582,7 +582,7 @@ u16 map_has_object_spot(u16 id, LPCSTR spot_type)
 void map_pan_to(LPCSTR level_name, float x, float z, bool zoom_in)
 {
 	CUIGameCustom* gameUI = CurrentGameUI();
-	if (!gameUI) return;
+	if (!gameUI || !gameUI->HasPdaMenu()) return;
 	CUITaskWnd* taskWnd = gameUI->GetPdaMenu().pUITaskWnd;
 	if (!taskWnd) return;
 	CUIMapWnd* mapWnd = taskWnd->GetMapWnd();
@@ -595,7 +595,7 @@ void map_pan_to(LPCSTR level_name, float x, float z, bool zoom_in)
 void map_pan_to_level(LPCSTR level_name, bool zoom_in)
 {
 	CUIGameCustom* gameUI = CurrentGameUI();
-	if (!gameUI) return;
+	if (!gameUI || !gameUI->HasPdaMenu()) return;
 	CUITaskWnd* taskWnd = gameUI->GetPdaMenu().pUITaskWnd;
 	if (!taskWnd) return;
 	CUIMapWnd* mapWnd = taskWnd->GetMapWnd();
@@ -2418,7 +2418,7 @@ Fvector2 get_texture_size(LPCSTR name)
 
 const float get_env_rads()
 {
-	if (!CurrentGameUI())
+	if (!CurrentGameUI() || !CurrentGameUI()->UIMainIngameWnd || !CurrentGameUI()->UIMainIngameWnd->get_hud_states())
 		return 0.f;
 
 	return CurrentGameUI()->UIMainIngameWnd->get_hud_states()->get_main_sensor_value();
