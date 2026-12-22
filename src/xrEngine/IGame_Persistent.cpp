@@ -180,7 +180,8 @@ void IGame_Persistent::Prefetch()
 	Msg("* [x-ray]: Prefetching Data");
 	// prefetch game objects & models
 	float p_time = 1000.f * Device.GetTimerGlobal()->GetElapsed_sec();
-	size_t mem_0 = Memory.mem_usage();
+	// Memory usage walks the whole heap, so only debug runs log it
+	const size_t mem_0 = Core.isDebug() ? Memory.mem_usage() : 0;
 
 	PROF_EVENT("Prefetch", PROF_CAT(Streaming));
 	static DWORD this_thread_id = 0;
@@ -261,10 +262,10 @@ void IGame_Persistent::Prefetch()
 
 	Msg("* [x-ray]: Prefetched Data");
 	p_time = 1000.f * Device.GetTimerGlobal()->GetElapsed_sec() - p_time;
-	size_t p_mem = Memory.mem_usage() - mem_0;
 
 	Msg("* [prefetch] time:   %d ms", iFloor(p_time));
-	Msg("* [prefetch] memory: %lldKb", p_mem / 1024);
+	if (Core.isDebug())
+		Msg("* [prefetch] memory: %lldKb", (Memory.mem_usage() - mem_0) / 1024);
 }
 #endif
 
