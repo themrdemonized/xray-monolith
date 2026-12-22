@@ -207,6 +207,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "r2", "r2", "{DC223170-1570-
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "r3", "r3", "{AAE035C4-0F51-435B-A0E0-9FC62D070877}"
 	ProjectSection(SolutionItems) = preProject
+		..\gamedata\shaders\r3\combine_2_aa.ps = ..\gamedata\shaders\r3\combine_2_aa.ps
 		..\gamedata\shaders\r3\combine_2_naa.ps = ..\gamedata\shaders\r3\combine_2_naa.ps
 		..\gamedata\shaders\r3\common_functions.h = ..\gamedata\shaders\r3\common_functions.h
 		..\gamedata\shaders\r3\deffer_tree_branch_bump-hq.vs = ..\gamedata\shaders\r3\deffer_tree_branch_bump-hq.vs
