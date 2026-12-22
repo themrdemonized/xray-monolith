@@ -9,6 +9,7 @@
 #include "../../build_config_defines.h"
 
 #include "ftreevisual.h"
+#include "DetailManager.h"
 
 shared_str m_xform;
 shared_str m_xform_v;
@@ -240,6 +241,8 @@ void FTreeVisual::Render(float LOD)
 			}
 		}
 	}
+	clear_unused_benders(c_c_BendersPos);
+	clear_unused_benders(c_c_PrevBendersPos);
 #endif
 }
 

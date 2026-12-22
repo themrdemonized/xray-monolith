@@ -211,6 +211,26 @@ void CDetailManager::hw_Render(light* L)
 	RCache.set_CullMode(CULL_CCW);
 }
 
+void clear_unused_benders(shared_str& array)
+{
+	static int most = 0;
+	const int used = ps_ssfx_grass_interactive.y > 0 ? _min(16, ps_ssfx_grass_interactive.y + 1) : 0;
+	most = _max(most, used);
+	if (used == most)
+		return;
+
+	// Old shaders declare 16 rows and have no room for the directions
+	R_constant* C = RCache.get_c(array);
+	if (!C || C->vs.size < 32 * sizeof(Fvector4))
+		return;
+
+	for (int Bend = used; Bend < most; Bend++)
+	{
+		RCache.set_ca(C, Bend, 0.f, 0.f, 0.f, 0.f);
+		RCache.set_ca(C, Bend + 16, 0.f, 0.f, 0.f, 0.f);
+	}
+}
+
 void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave, const Fvector4& wind, 
 									const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L)
 {
@@ -332,6 +352,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
             }
         }
     }
+    clear_unused_benders(strPos);
+    clear_unused_benders(strPrevPos);
 
     vis_list& list = m_visibles[var_id];
 
@@ -558,6 +580,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 						}
 					}
 				}
+				clear_unused_benders(strPos);
+				clear_unused_benders(strPrevPos);
 
 				Fvector4* c_ExData = 0;
 				{
