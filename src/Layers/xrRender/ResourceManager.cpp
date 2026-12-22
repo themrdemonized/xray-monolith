@@ -199,6 +199,11 @@ Shader* CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_tex
 	_ParseList(C.L_matrices, s_matrices);
 
 #if defined(USE_DX11)
+	// A model or a window can show an engine target as its own texture
+	for (const shared_str& texture : C.L_textures)
+		if (texture.size())
+			RImplementation.note_texture_read(*texture);
+
 	if (::Render->hud_loading && RImplementation.o.ssfx_core)
 	{
 		C.HudElement = true;

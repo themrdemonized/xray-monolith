@@ -626,6 +626,12 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 		S.E[4] = C._lua_Compile(s_shader, "l_special");
 	}
 
+#if defined(USE_DX11)
+	for (const ref_selement& E : S.E)
+		if (E)
+			RImplementation.note_element_reads(*E);
+#endif
+
 	// Search equal in shaders array, or create _new_ entry (under creationGuard)
 	return _CreateShader(&S);
 }
