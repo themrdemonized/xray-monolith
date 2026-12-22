@@ -81,6 +81,9 @@ void light::vis_prepare(CBackend& cmd_list)
         cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
     RImplementation.Target->draw_volume(cmd_list, this);
     CHK_DX(EndQuery(vis.Q));
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+    ++RImplementation.stats.light_queries_issued;
+#endif
 }
 
 void light::vis_update()
@@ -97,6 +100,15 @@ void light::vis_update()
     R_occlusion::occq_result fragments = 0;
     HRESULT hr = GetData(vis.Q, &fragments, sizeof(fragments), 0x1 /*D3D11_ASYNC_GETDATA_DONOTFLUSH*/);
 
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+    auto& stats = RImplementation.stats;
+    ++stats.light_queries_polled;
+    if (hr == S_FALSE)
+        ++stats.light_queries_not_ready;
+    else if (hr != S_OK)
+        ++stats.light_queries_failed;
+#endif
+
     vis.pending = hr != S_OK;
     if (hr != S_OK)
     {
@@ -112,5 +124,11 @@ void light::vis_update()
     }
     
     vis.visible = (fragments > cullfragments);
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+    if (vis.visible)
+        ++stats.light_queries_visible;
+    else
+        ++stats.light_queries_culled;
+#endif
     vis.frame2test = vis.visible ? (frame + ::Random.randI(delay_large_min, delay_large_max)) : (frame + 1);
 }

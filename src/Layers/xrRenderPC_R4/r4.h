@@ -145,6 +145,15 @@ public:
 		u32 ls_unshadowed_spot_in;
 		u32 ls_unshadowed_point_rendered;
 		u32 ls_unshadowed_spot_rendered;
+#if XRCORE_PROFILER == PROFILER_OPTICK
+		// Local lights own their queries independently of R_occlusion.
+		u32 light_queries_issued;
+		u32 light_queries_polled;
+		u32 light_queries_visible;
+		u32 light_queries_culled;
+		u32 light_queries_not_ready;
+		u32 light_queries_failed;
+#endif
 	} stats;
 
 public:
