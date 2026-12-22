@@ -824,7 +824,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 	break;
 	case IRender_interface::eDXE_DXT5: 
 	{
-		dx_encoding = DXGI_FORMAT_BC5_UNORM;
+		dx_encoding = DXGI_FORMAT_BC3_UNORM;
 	}
 	break;
 	case IRender_interface::eDXE_BC7:
