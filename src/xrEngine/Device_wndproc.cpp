@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "MonitorList.h"
 
+extern u32 g_screenmode;
+
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
 	switch (uMsg)
@@ -77,7 +79,23 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 	case WM_DISPLAYCHANGE:
 		InterlockedExchange(&g_monitor_list_dirty, 1);
+#ifdef ECO_RENDER
+		refresh_rate = 0;
+#endif // ECO_RENDER
 		return false;
+
+#ifdef ECO_RENDER
+	case WM_MOVE:
+		{
+			// The menu cap reads the rate again on another monitor, DX11 exclusive fullscreen keeps the rate of its mode
+			static HMONITOR last = nullptr;
+			const HMONITOR monitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+			if (last && monitor != last && g_screenmode != 2)
+				refresh_rate = 0;
+			last = monitor;
+			return false;
+		}
+#endif // ECO_RENDER
 	}
 
 	return (false);

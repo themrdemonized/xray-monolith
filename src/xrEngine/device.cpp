@@ -288,12 +288,24 @@ void GetMonitorPosition(int& x, int& y)
 
 float GetMonitorRefresh()
 {
+	// The same override the DX11 mode choice reads
+	if (psDeviceFlags.is(rsRefresh60hz) || Core.ParamsData.test(ECoreParams::_60hz))
+		return 1.f / 60.f;
+
 	DEVMODE lpDevMode;
 	memset(&lpDevMode, 0, sizeof(DEVMODE));
 	lpDevMode.dmSize = sizeof(DEVMODE);
 	lpDevMode.dmDriverExtra = 0;
 
-	if (EnumDisplaySettings(NULL, ENUM_CURRENT_SETTINGS, &lpDevMode) == 0)
+	LPCSTR display = NULL;
+	// The game can sit on another monitor than the primary one
+	MONITORINFOEXA mi;
+	mi.cbSize = sizeof(mi);
+	if (GetMonitorInfoA(MonitorFromWindow(Device.m_hWnd, MONITOR_DEFAULTTONEAREST), &mi))
+		display = mi.szDevice;
+
+	// Windows reports 0 or 1 for the hardware default rate, which counts as unknown
+	if (EnumDisplaySettings(display, ENUM_CURRENT_SETTINGS, &lpDevMode) == 0 || lpDevMode.dmDisplayFrequency <= 1)
 	{
 		return 1.f / 60.f;
 	}
