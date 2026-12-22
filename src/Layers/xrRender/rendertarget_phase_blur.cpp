@@ -854,6 +854,12 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                                 // Update slot
                                 LightSlot[FarSlot] = L;
                                 LightSlot[FarSlot]->sss_id = FarSlot;
+
+                                // A stolen slot empties with its light and reaches every face of an omni light, as a free one does
+                                L->sss_on_light_destroy.bind(OnLightDestroy);
+
+                                if (L->flags.type == IRender_Light::OMNIPART)
+                                    L->sss_refresh = true;
                             }
                         }
                     }
