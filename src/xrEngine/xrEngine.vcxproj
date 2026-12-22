@@ -1163,9 +1163,6 @@
       <Project>{ccca7859-eb86-493e-9b53-c4235f45b3c5}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
-    <ProjectReference Include="$(SolutionDir)3rd party\NVTT\NVTT.vcxproj">
-      <Project>{0eb257dc-5cfc-44b0-82c9-ce6b158be473}</Project>
-    </ProjectReference>
     <ProjectReference Include="$(SolutionDir)..\sdk\include\jpeg\libjpeg.vcxproj">
       <Project>{938c5808-85a1-4b5a-8cb4-d2d9d7851cb8}</Project>
     </ProjectReference>
