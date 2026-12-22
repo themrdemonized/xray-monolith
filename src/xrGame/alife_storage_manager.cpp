@@ -43,6 +43,64 @@ CALifeStorageManager::~CALifeStorageManager()
 	*g_last_saved_game = 0;
 }
 
+static HANDLE open_for_write(LPCSTR file)
+{
+	return CreateFile(file, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+	                  FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+// Adds the size of the file to total_size, a missing file can be written
+static bool can_write(LPCSTR file, u64& total_size)
+{
+	// Backup and sync programs hold a file for a moment
+	for (u32 i = 0; i < 10; ++i)
+	{
+		const HANDLE handle = open_for_write(file);
+		if (handle != INVALID_HANDLE_VALUE)
+		{
+			LARGE_INTEGER size;
+			if (GetFileSizeEx(handle, &size))
+				total_size += size.QuadPart;
+			CloseHandle(handle);
+			return true;
+		}
+
+		const DWORD error = GetLastError();
+		if (error != ERROR_SHARING_VIOLATION)
+			return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+		Sleep(30);
+	}
+	return false;
+}
+
+bool CALifeStorageManager::can_save(LPCSTR save_name) const
+{
+	// Room for a save that grew since the old one
+	u64 needed = 8 * 1024 * 1024;
+
+	// The scripts keep their part of the save in the .scoc file
+	for (LPCSTR extension : {SAVE_EXTENSION, ".scoc"})
+	{
+		string_path file;
+		strconcat(sizeof(file), file, save_name, extension);
+		FS.update_path(file, "$game_saves$", file);
+		if (!can_write(file, needed))
+		{
+			Msg("! Save failed: cannot write file '%s'", file);
+			return false;
+		}
+	}
+
+	LPCSTR game_saves_path = FS.get_path("$game_saves$")->m_Path;
+	ULARGE_INTEGER available;
+	if (GetDiskFreeSpaceEx(game_saves_path, &available, nullptr, nullptr) && available.QuadPart < needed)
+	{
+		Msg("! Save failed: not enough disk space in '%s'", game_saves_path);
+		return false;
+	}
+	return true;
+}
+
 void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 {
 	PROF_EVENT(PROF_CAT(IO));
@@ -52,7 +110,11 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	strncpy_s(save_name, sizeof(save_name), save_name_no_check,
 	          sizeof(save_name) - 5 - xr_strlen(SAVE_EXTENSION) - xr_strlen(game_saves_path));
 
-	xr_strcpy(g_last_saved_game, save_name);
+	m_last_save_ok = false;
+
+	// The scripts replace their part of the save in the callback below
+	if (!can_save(save_name))
+		return;
 
 	string_path save;
 	xr_strcpy(save, m_save_name);
@@ -68,6 +130,10 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 			return;
 		}
 	}
+
+	string_path temp;
+	FS.update_path(temp, "$game_saves$", m_save_name);
+	xr_strlwr(temp);
 
 	//Alundaio: To get the savegame fname to make our own custom save states
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
@@ -95,16 +161,61 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		dest_count = rtc_compress(dest_data, dest_count, source_data, source_count);
 	}
 
-	string_path temp;
-	FS.update_path(temp, "$game_saves$", m_save_name);
-	IWriter* writer = FS.w_open(temp);
-	writer->w_u32(u32(-1));
-	writer->w_u32(ALIFE_VERSION);
+	const auto write_save = [&](LPCSTR file, bool quiet = false)
+	{
+		IWriter* writer = FS.w_open_optional(file, false, quiet);
+		writer->w_u32(u32(-1));
+		writer->w_u32(ALIFE_VERSION);
 
-	writer->w_u32(source_count);
-	writer->w(dest_data, dest_count);
+		writer->w_u32(source_count);
+		writer->w(dest_data, dest_count);
+		writer->flush();
+		const bool written = writer->valid();
+		FS.w_close(writer);
+
+		// Put the data on the disk before the old save goes
+		const HANDLE handle = written ? open_for_write(file) : INVALID_HANDLE_VALUE;
+		if (handle != INVALID_HANDLE_VALUE)
+		{
+			FlushFileBuffers(handle);
+			CloseHandle(handle);
+		}
+		return written;
+	};
+
+	// The old save stays until the new one is complete, and the new path is no longer than the old one
+	string_path new_file;
+	xr_strcpy(new_file, temp);
+	xr_strcpy(strext(new_file), sizeof(".new"), ".new");
+	const bool written = write_save(new_file);
+	bool saved = false;
+	// Backup and sync programs hold or map a file for a moment
+	for (u32 i = 0; written && !saved && i < 10; ++i)
+	{
+		if (i)
+			Sleep(30);
+		saved = FS.file_rename(new_file, temp);
+		// Only the last try logs that the file does not open
+		if (!saved && write_save(temp, i < 9))
+		{
+			// A program that has the old save open stops the rename but not a write into the file
+			FS.file_delete(new_file);
+			saved = true;
+		}
+	}
 	xr_free(dest_data);
-	FS.w_close(writer);
+
+	if (!saved)
+	{
+		Msg("! Save failed: cannot write file '%s'", temp);
+		if (written)
+			Msg("! The new save is in '%s'", new_file);
+		xr_strcpy(m_save_name, save);
+		return;
+	}
+
+	xr_strcpy(g_last_saved_game, save_name);
+	m_last_save_ok = true;
 #ifdef DEBUG
 	Msg							("* Game %s is successfully saved to file '%s' (%d bytes compressed to %d)",m_save_name,temp,source_count,dest_count + 4);
 #else // DEBUG

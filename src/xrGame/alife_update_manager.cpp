@@ -22,6 +22,9 @@
 #include "restriction_space.h"
 #include "profiler.h"
 #include "mt_config.h"
+#include "string_table.h"
+#include "UIGameCustom.h"
+#include "ui/UIStatic.h"
 
 using namespace ALife;
 #ifdef	ENGINE_LUA_ALIFE_UPDAGE_MANAGER_CALLBACKS
@@ -172,10 +175,26 @@ void CALifeUpdateManager::init_ef_storage() const
 	ai().ef_storage().alife_evaluation(true);
 }
 
+static void show_save_failed()
+{
+	CurrentGameUI()->AddCustomStatic("game_saved", true)->wnd()->TextItemControl()->SetText(
+		CStringTable().translate("st_save_failed").c_str());
+}
+
 bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 {
 	if (m_changing_level)
 		return (false);
+
+	string256 autoave_name;
+	strconcat(sizeof(autoave_name), autoave_name, Core.UserName, " - ", "autosave");
+
+	// The scripts prepare the world for the next level in the callback below
+	if (!can_save(autoave_name))
+	{
+		show_save_failed();
+		return (false);
+	}
 
 #ifdef	ENGINE_LUA_ALIFE_UPDAGE_MANAGER_CALLBACKS
 	::luabind::functor<void> funct;
@@ -237,11 +256,10 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 		holder->o_Angle = graph().actor()->o_Angle;
 	}
 
-	string256 autoave_name;
-	strconcat(sizeof(autoave_name), autoave_name, Core.UserName, " - ", "autosave");
 	LPCSTR temp0 = strstr(**m_server_command_line, "/");
 	VERIFY(temp0);
 	string256 temp;
+	const shared_str old_command_line = *m_server_command_line;
 	*m_server_command_line = strconcat(sizeof(temp), temp, autoave_name, temp0);
 
 	save(autoave_name);
@@ -259,6 +277,15 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 		holder->m_tNodeID = holder_safe_level_vertex_id;
 		holder->o_Position = holder_safe_position;
 		holder->o_Angle = holder_safe_angles;
+	}
+
+	// The next level loads this save, so without it the player stays here
+	if (!last_save_ok())
+	{
+		*m_server_command_line = old_command_line;
+		m_changing_level = false;
+		show_save_failed();
+		return (false);
 	}
 
 	return (true);

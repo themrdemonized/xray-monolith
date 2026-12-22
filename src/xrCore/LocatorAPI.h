@@ -152,9 +152,9 @@ public:
 	IReader* r_open(LPCSTR initial, LPCSTR N);
 	IC IReader* r_open(LPCSTR N) { return r_open(0, N); }
 	// For files the engine can do without, a failed read gives 0
-	// A failed write is only logged and its file deleted unless kept
+	// A failed write is only logged and its file deleted unless kept, quiet drops the line for a failed open
 	IReader* r_open_optional(LPCSTR N);
-	IWriter* w_open_optional(LPCSTR N, bool keep_failed = false);
+	IWriter* w_open_optional(LPCSTR N, bool keep_failed = false, bool quiet = false);
 	void r_close(IReader*& S);
 	void r_close(CStreamReader*& fs);
 
@@ -181,7 +181,8 @@ public:
 	void file_delete(LPCSTR path, LPCSTR nm);
 	void file_delete(LPCSTR full_path) { file_delete(0, full_path); }
 	void file_copy(LPCSTR src, LPCSTR dest);
-	void file_rename(LPCSTR src, LPCSTR dest, bool bOwerwrite = true);
+	// A failed rename leaves both files as they were
+	bool file_rename(LPCSTR src, LPCSTR dest, bool bOwerwrite = true);
 	int file_length(LPCSTR src);
 
 	u32 get_file_age(LPCSTR nm);
