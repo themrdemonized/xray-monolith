@@ -536,7 +536,12 @@ ref_shader CResourceManager::_CreateShader(Shader* InShader)
 
 void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
 {
+	// The stats thread walks the textures while loads add and remove them
+	// An out of memory report can hold other locks here, so a busy lock leaves the numbers at zero
+	xrCriticalSectionTryGuard guard(creationGuard);
 	m_base = c_base = m_lmaps = c_lmaps = 0;
+	if (!guard.owns_lock())
+		return;
 
 	map_Texture::iterator I = m_textures.begin();
 	map_Texture::iterator E = m_textures.end();
@@ -562,6 +567,7 @@ void CResourceManager::_DumpMemoryUsage()
 
 	// sort
 	{
+		xrCriticalSectionGuard guard(creationGuard);
 		map_Texture::iterator I = m_textures.begin();
 		map_Texture::iterator E = m_textures.end();
 		for (; I != E; I++)
