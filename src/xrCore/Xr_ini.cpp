@@ -1560,8 +1560,9 @@ bool CInifile::save_as(LPCSTR new_fname)
 	toLowerCase(FileName);
 	InvalidateCache(FileName.c_str());
 	save_as(*F);
+	const bool opened = F->valid();
 	FS.w_close(F);
-	return (true);
+	return (opened);
 }
 
 BOOL CInifile::section_exist(LPCSTR S) const

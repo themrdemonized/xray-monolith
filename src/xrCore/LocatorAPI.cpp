@@ -1493,6 +1493,29 @@ IReader* CLocatorAPI::r_open(LPCSTR path, LPCSTR _fname)
 	return (r_open_impl<IReader>(path, _fname));
 }
 
+IReader* CLocatorAPI::r_open_optional(LPCSTR _fname)
+{
+	string_path fname;
+	file_open_data data;
+	if (!check_for_file(0, _fname, fname, data))
+		return (0);
+
+	IReader* R = 0;
+	if (0xffffffff != data.desc.vfs)
+		file_from_archive(R, fname, data);
+	else
+	{
+		u32 size;
+		if (void* buffer = FileDownloadOptional(fname, size))
+			R = xr_new<CTempReader>(buffer, size, 0);
+	}
+
+	if (R && m_Flags.test(flDumpFileActivity))
+		_register_open_file(R, fname);
+
+	return (R);
+}
+
 void CLocatorAPI::r_close(IReader*& fs)
 {
 	if (m_Flags.test(flDumpFileActivity))
@@ -1522,6 +1545,14 @@ IWriter* CLocatorAPI::w_open(LPCSTR path, LPCSTR _fname)
 	return W;
 }
 
+IWriter* CLocatorAPI::w_open_optional(LPCSTR _fname, bool keep_failed)
+{
+	string_path fname;
+	xr_strcpy(fname, _fname);
+	xr_strlwr(fname);
+	return xr_new<CFileWriter>(fname, false, true, keep_failed);
+}
+
 IWriter* CLocatorAPI::w_open_ex(LPCSTR path, LPCSTR _fname)
 {
 	string_path fname;
@@ -1535,23 +1566,26 @@ IWriter* CLocatorAPI::w_open_ex(LPCSTR path, LPCSTR _fname)
 	return W;
 }
 
-void CLocatorAPI::w_close(IWriter*& S)
+bool CLocatorAPI::w_close(IWriter*& S)
 {
 	if (S)
 	{
 		R_ASSERT(S->fName.size());
 		string_path fname;
 		xr_strcpy(fname, sizeof(fname), S->fName.c_str());
-		bool bReg = S->valid();
+		S->flush();
+		// Only a CFileWriter has a file name
+		const bool bReg = static_cast<CFileWriter*>(S)->close();
 		xr_delete(S);
 
-		if (bReg)
+		struct _stat st;
+		if (bReg && _stat(fname, &st) == 0)
 		{
-			struct _stat st;
-			_stat(fname, &st);
 			Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime);
+			return true;
 		}
 	}
+	return false;
 }
 
 CLocatorAPI::files_it CLocatorAPI::file_find_it_nolock(LPCSTR fname)

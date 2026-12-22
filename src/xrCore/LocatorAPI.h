@@ -151,6 +151,10 @@ public:
 	CStreamReader* rs_open(LPCSTR initial, LPCSTR N);
 	IReader* r_open(LPCSTR initial, LPCSTR N);
 	IC IReader* r_open(LPCSTR N) { return r_open(0, N); }
+	// For files the engine can do without, a failed read gives 0
+	// A failed write is only logged and its file deleted unless kept
+	IReader* r_open_optional(LPCSTR N);
+	IWriter* w_open_optional(LPCSTR N, bool keep_failed = false);
 	void r_close(IReader*& S);
 	void r_close(CStreamReader*& fs);
 
@@ -158,7 +162,8 @@ public:
 	IC IWriter* w_open(LPCSTR N) { return w_open(0, N); }
 	IWriter* w_open_ex(LPCSTR initial, LPCSTR N);
 	IC IWriter* w_open_ex(LPCSTR N) { return w_open_ex(0, N); }
-	void w_close(IWriter*& S);
+	// False when the file is missing or an optional one could not be written in full
+	bool w_close(IWriter*& S);
 
 	// Borrowed metadata for the legacy script API; invalidated by index mutation.
 	// File opens take their own metadata and mapping snapshots instead.
