@@ -6162,9 +6162,6 @@
     <ClInclude Include="..\xrServerEntities\object_item_single_inline.h">
       <Filter>Core\Common\ObjectFactory\object_item_single</Filter>
     </ClInclude>
-    <ClInclude Include="profiler_inline.h">
-      <Filter>Core\Common\Profiler</Filter>
-    </ClInclude>
     <ClInclude Include="quadtree.h">
       <Filter>Core\Common\QuadTree</Filter>
     </ClInclude>
@@ -9801,9 +9798,6 @@
     </ClCompile>
     <ClCompile Include="..\xrServerEntities\object_item_script.cpp">
       <Filter>Core\Common\ObjectFactory\object_item_script</Filter>
-    </ClCompile>
-    <ClCompile Include="profiler.cpp">
-      <Filter>Core\Common\Profiler</Filter>
     </ClCompile>
     <ClCompile Include="ai\weighted_random.cpp">
       <Filter>Core\Common\Random\weighted</Filter>
