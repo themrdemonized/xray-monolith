@@ -216,9 +216,9 @@ int ps_r1_SoftwareSkinning = 0; // r1-only
 float ps_r2_ssaLOD_A = 64.f;
 float ps_r2_ssaLOD_B = 48.f;
 BOOL ps_r2_particle_dt = FALSE;
-int ps_r2_mt_calculate = 0;
+int ps_r2_mt_calculate = 1;
 int ps_r2_mt_calculate_lights = 0;
-int ps_r2_mt_render = 0;
+int ps_r2_mt_render = 1;
 int ps_r2_mt_render_sun_task = 1;
 
 // R2-specific
