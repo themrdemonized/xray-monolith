@@ -182,6 +182,7 @@ public:
 
 	public:
 		bool isCamReady; // Oeaa aioiaiinoe eaia?u (FOV, iiceoey, e o.i) e ?aiaa?o aoi?iai au?ii?oa
+		bool isFrameHidden; // The last rendered frame was a scope frame and was not presented
 
 		IC bool IsSVPActive() { return isActive; }
 		void SetSVPActive(bool bState);
@@ -358,6 +359,7 @@ public:
 		m_SecondViewport.SetSVPActive(false);
 		m_SecondViewport.SetSVPFrameDelay(2);
 		m_SecondViewport.isCamReady = false;
+		m_SecondViewport.isFrameHidden = false;
 	};
 
 	void Pause(BOOL bOn, BOOL bTimer, BOOL bSound, LPCSTR reason);

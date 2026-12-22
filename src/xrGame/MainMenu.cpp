@@ -523,7 +523,8 @@ void CMainMenu::OnFrame()
 
 
 	//screenshot stuff
-	if (m_Flags.test(flGameSaveScreenshot) && Device.dwFrame > m_screenshotFrame)
+	// After a scope frame the back buffer holds the scope picture
+	if (m_Flags.test(flGameSaveScreenshot) && Device.dwFrame > m_screenshotFrame && !Device.m_SecondViewport.isFrameHidden)
 	{
 		m_Flags.set(flGameSaveScreenshot,FALSE);
 		::Render->Screenshot(IRender_interface::SM_FOR_GAMESAVE, m_screenshot_name);
@@ -582,7 +583,8 @@ void CMainMenu::Screenshot(IRender_interface::ScreenshotMode mode, LPCSTR name)
 			Device.seqFrame.Add(g_pGameLevel);
 			Device.seqRender.Add(g_pGameLevel);
 		};
-		m_screenshotFrame = Device.dwFrame + 1;
+		// Scope frames are not presented, so the back buffer keeps the older picture for one more frame
+		m_screenshotFrame = Device.dwFrame + (Device.m_SecondViewport.IsSVPActive() ? 2 : 1);
 		m_Flags.set(flRestoreConsole, Console->bVisible);
 		Console->Hide();
 	}

@@ -543,6 +543,7 @@ void dxRenderDeviceRender::End()
 	RCache.OnFrameEnd();
 	Memory.dbg_check();
 
+	Device.m_SecondViewport.isFrameHidden = Device.m_SecondViewport.IsSVPFrame() || Device.m_SecondViewport.isCamReady;
 	{
 		PROF_EVENT("Async Screenshot", PROF_CAT(IO));
 		DoAsyncScreenshot();
