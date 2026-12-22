@@ -217,6 +217,8 @@ public:
 	ref_rt rt_ssfx_sss_ext;
 	ref_rt rt_ssfx_sss_ext2;
 	ref_rt rt_ssfx_sss_tmp;
+	// Starts true so a new lamp mask gets its white clear
+	bool ssfx_sss_tmp_drawn = true;
 	ref_rt rt_ssfx_bloom1;
 	ref_rt rt_ssfx_bloom_emissive;
 	ref_rt rt_ssfx_bloom_lens;

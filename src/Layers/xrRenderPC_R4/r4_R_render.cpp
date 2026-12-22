@@ -319,8 +319,6 @@ void CRender::Render()
 
 		if (RImplementation.o.ssfx_sss && !Device.m_SecondViewport.IsSVPFrame())
 		{
-			static bool sss_extended_rendered;
-
 			// SSS Shadows, which only the sun and a combine that shows the mask read
 			if (ps_ssfx_sss_quality.z > 0 &&
 				(bSUN || outside_reads_sun_sss || Target->combine_reads(Target->rt_ssfx_sss)))
@@ -344,13 +342,13 @@ void CRender::Render()
 				// Extra lights
 				PIX_EVENT(phase_ssfx_sss_ext);
 				Target->phase_ssfx_sss_ext(RImplementation.LP_normal);
-				sss_extended_rendered = true;
+				Target->ssfx_sss_tmp_drawn = true;
 			}
 			else
 			{
-				if (sss_extended_rendered) // Clear buffer
+				if (Target->ssfx_sss_tmp_drawn) // Clear buffer
 				{
-					sss_extended_rendered = false;
+					Target->ssfx_sss_tmp_drawn = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
 					HW.pContext->ClearRenderTargetView(Target->rt_ssfx_sss_tmp->pRT, ColorRGBA);
 				}
