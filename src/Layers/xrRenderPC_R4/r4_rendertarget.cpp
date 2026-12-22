@@ -642,6 +642,10 @@ CRenderTarget::CRenderTarget()
 
             rt_upscaled_pos.create(r2_RT_upscaled_pos, w_target, h_target, D3DFMT_A16B16G16R16F);
             rt_upscaled_heat.create(r2_RT_upscaled_heat, w_target, h_target, D3DFMT_A8R8G8B8);
+            // Frames without a reader leave both unwritten
+            const FLOAT empty[4] = { 0.f, 0.f, 0.f, 0.f };
+            HW.pContext->ClearRenderTargetView(rt_upscaled_pos->pRT, empty);
+            HW.pContext->ClearRenderTargetView(rt_upscaled_heat->pRT, empty);
             rt_upscaled_pos_pv.create(r2_RT_upscaled_pos_pv, w_target, h_target, D3DFMT_A16B16G16R16F); // Pos.xy, Depth, Heat
             rt_upscaled_data_pv.create(r2_RT_upscaled_data_pv, w_target, h_target, D3DFMT_A8R8G8B8);    // Prev HUD, MV History
 
