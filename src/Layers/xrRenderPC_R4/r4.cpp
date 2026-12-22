@@ -514,6 +514,7 @@ void CRender::create()
         o.ssfx_motionblur = FS.exist(fn, "$game_shaders$", "r3\\ssfx_motion_blur", ".ps") ? 1 : 0;
         o.ssfx_motionvectors = FS.exist(fn, "$game_shaders$", "r3\\screenspace_mvectors", ".h") ? 1 : 0;
         o.ssfx_glass = FS.exist(fn, "$game_shaders$", "r3\\ssfx_glass", ".ps") ? 1 : 0;
+        o.ssfx_upscale_depth = FS.exist(fn, "$game_shaders$", "r3\\upscale_depth", ".ps") ? 1 : 0;
     }
 
     Msg("- Supports SSS UPDATE 24 Hotfix1 - MT [ Release ]");
@@ -536,6 +537,7 @@ void CRender::create()
 	Msg("- SSS GLASS SHADER INSTALLED %i", o.ssfx_glass);
 	Msg("- SSS MOTION BLUR SHADER INSTALLED %i", o.ssfx_motionblur);
 	Msg("- SSS TAA SHADER INSTALLED %i", o.ssfx_taa);
+	Msg("- SSS UPSCALE DEPTH SHADER INSTALLED %i", o.ssfx_upscale_depth);
 
     for (int iter = 0; iter < 72; iter++)
     {

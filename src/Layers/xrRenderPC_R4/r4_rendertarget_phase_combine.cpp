@@ -699,6 +699,10 @@ void CRenderTarget::phase_combine()
                 phase_ssfx_dlss_sharp();
                 break;
             }
+
+            // At native size the depth already matches the output
+            if (RImplementation.o.ssfx_upscale_depth && Device.Real_Width != Device.Target_Width)
+                phase_ssfx_upscale_depth();
         }
 
         // :: SceneAA is the output --->
