@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "../xrRender/r_constants_cache.h"
+#include "../xrRender/dxRenderDeviceRender.h"
 
 dx10ConstantBuffer& R_constants::GetCBuffer(R_constant* C, BufferType BType)
 {
@@ -66,6 +67,29 @@ dx10ConstantBuffer& R_constants::GetCBuffer(R_constant* C, BufferType BType)
 	//Just hack to avoid warning;
 	dx10ConstantBuffer* ptr = 0;
 	return *ptr;
+}
+
+//	One line per shader because the same block is refused on every draw
+void R_constants::log_refused(R_constant* C, R_constant_load& L, u32 DataSize, BufferType BType)
+{
+	const void* shader = RCache.gs;
+	if (BType == BT_PixelBuffer)
+		shader = RCache.ps;
+	else if (BType == BT_VertexBuffer)
+		shader = RCache.vs;
+#ifdef USE_DX11
+	else if (BType == BT_HullBuffer)
+		shader = RCache.hs;
+	else if (BType == BT_DomainBuffer)
+		shader = RCache.ds;
+	else if (BType == BT_Compute)
+		shader = RCache.cs;
+#endif
+
+	static xr_unordered_flat_set<const void*> logged;
+	if (logged.insert(shader).second)
+		Msg("! Shader [%s] declares %u bytes for constant [%s], a block of %u bytes is not written",
+		    DEV->FindShaderName(shader).c_str(), u32(L.size), C->name.c_str(), DataSize);
 }
 
 void R_constants::flush_cache()

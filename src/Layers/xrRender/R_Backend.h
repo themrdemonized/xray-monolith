@@ -162,6 +162,7 @@ private:
 	u32 vb_stride;
 
 	// Pixel/Vertex constants
+	friend class R_constants; // reads the bound shaders for its log
 	ALIGN(16) R_constants constants;
 	R_constant_table* ctable;
 
