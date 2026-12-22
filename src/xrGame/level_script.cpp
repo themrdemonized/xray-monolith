@@ -641,12 +641,14 @@ void start_stop_menu(CUIDialogWnd* pDialog, bool bDoHideIndicators)
 
 void add_dialog_to_render(CUIDialogWnd* pDialog)
 {
-	CurrentGameUI()->AddDialogToRender(pDialog);
+	if (CurrentGameUI())
+		CurrentGameUI()->AddDialogToRender(pDialog);
 }
 
 void remove_dialog_to_render(CUIDialogWnd* pDialog)
 {
-	CurrentGameUI()->RemoveDialogToRender(pDialog);
+	if (CurrentGameUI())
+		CurrentGameUI()->RemoveDialogToRender(pDialog);
 }
 
 void hide_indicators()
