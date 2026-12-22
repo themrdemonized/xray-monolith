@@ -383,7 +383,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if defined(USE_DX10) || defined(USE_DX11)
 		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
 #endif
+#if defined(USE_DX11)
+		Target->create_minmax_SM(cascade_ind);
+#else
 		Target->create_minmax_SM();
+#endif
 	}
 #endif
 
