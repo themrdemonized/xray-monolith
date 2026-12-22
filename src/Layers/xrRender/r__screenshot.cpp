@@ -837,7 +837,14 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 		break;
 	}
 
-	ID3DTexture2D* pSrcSmallTexture;
+	// Block compressed textures need dimensions that are multiples of 4
+	if (encoding != eDXE_A8R8G8B8)
+	{
+		width &= ~3;
+		height &= ~3;
+	}
+
+	ID3DTexture2D* pSrcSmallTexture = NULL;
 
 	D3D_TEXTURE2D_DESC desc;
 	ZeroMemory(&desc, sizeof(desc));
@@ -849,7 +856,12 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 	desc.SampleDesc.Count = 1;
 	desc.Usage = D3D_USAGE_DEFAULT;
 	desc.BindFlags = D3D10_BIND_SHADER_RESOURCE;
-	CHK_DX(HW.pDevice->CreateTexture2D(&desc, NULL, &pSrcSmallTexture));
+	if (FAILED(HW.pDevice->CreateTexture2D(&desc, NULL, &pSrcSmallTexture)))
+	{
+		Msg("! Can't create a %dx%d screenshot texture for '%s'", width, height, fname);
+		_RELEASE(pSrcTexture);
+		return;
+	}
 
 	//	D3DX10_TEXTURE_LOAD_INFO *pLoadInfo
 
