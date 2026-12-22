@@ -1481,6 +1481,7 @@ CRenderTarget::~CRenderTarget()
 	// [ SSS Stuff ]
     g_FSR3Wrapper.Destroy(); // FSR
     xr_delete(b_ssfx_dlss); // DLSS
+    xr_delete(b_ssfx_terrain);
 	xr_delete(b_ssfx_fog_scattering); // SSS MotionBlur
 	xr_delete(b_ssfx_motion_blur); // SSS MotionBlur
 	xr_delete(b_ssfx_taa); // SSS TAA
