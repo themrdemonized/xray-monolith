@@ -1016,6 +1016,8 @@ void CSE_ALifeZoneVisual::FillProps(LPCSTR pref, PropItemVec& values)
 ////////////////////////////////////////////////////////////////////////////
 CSE_ALifeCreatureAbstract::CSE_ALifeCreatureAbstract(LPCSTR caSection) : CSE_ALifeDynamicObjectVisual(caSection)
 {
+	timestamp = 0;
+	flags = 0;
 	s_team = s_squad = s_group = 0;
 	o_model = 0.f;
 	o_torso.pitch = 0.f;
@@ -2209,6 +2211,9 @@ void CSE_ALifeHumanStalker::FillProps		(LPCSTR pref, PropItemVec& values)
 CSE_ALifeOnlineOfflineGroup::CSE_ALifeOnlineOfflineGroup(LPCSTR caSection) : CSE_ALifeDynamicObject(caSection),
                                                                              CSE_ALifeSchedulable(caSection)
 {
+	m_tNextGraphID = m_tGraphID;
+	m_fDistanceFromPoint = 0.f;
+	m_fDistanceToPoint = 0.f;
 }
 
 CSE_Abstract* CSE_ALifeOnlineOfflineGroup::base()

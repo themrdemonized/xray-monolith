@@ -994,6 +994,9 @@ void CSE_ALifeLevelChanger::FillProps		(LPCSTR pref, PropItemVec& items)
 CSE_ALifeObjectPhysic::CSE_ALifeObjectPhysic(LPCSTR caSection) : CSE_ALifeDynamicObjectVisual(caSection),
                                                                  CSE_PHSkeleton(caSection)
 {
+	m_u8NumItems = 0;
+	prev_freezed = false;
+	freezed = false;
 	type = epotSkeleton;
 	mass = 10.f;
 
@@ -2186,6 +2189,8 @@ CSE_ALifeStationaryMgun::CSE_ALifeStationaryMgun(LPCSTR caSection) : CSE_ALifeDy
 CSE_ALifeStationaryMgun::CSE_ALifeStationaryMgun(LPCSTR caSection) : CSE_ALifeDynamicObjectVisual(caSection)
 #endif
 {
+	m_bWorking = false;
+	m_destEnemyDir.set(0.f, 0.f, 1.f);
 #ifdef STATIONARYMGUN_NEW
 	ammo_type = 0;
 	a_elapsed = 0;
