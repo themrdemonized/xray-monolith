@@ -156,8 +156,7 @@ bool CDetailManager::CanRecordAsync() const
 		for (const auto& entry : *textures)
 		{
 			CTexture* texture = entry.second._get();
-			if (texture && (!texture->flags.bLoaded || texture->flags.bLoading ||
-				texture->flags.bLoadedAsStaging || texture->bind != xr_make_delegate(texture, &CTexture::apply_normal)))
+			if (texture && !texture->can_bind_async())
 				return false;
 		}
 	}

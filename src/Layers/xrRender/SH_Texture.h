@@ -35,6 +35,11 @@ public:
 	void __stdcall apply_normal(CBackend& cmd_list, u32 stage);
 #ifdef USE_DX11
 	void set_slice(int slice);
+	bool can_bind_async()
+	{
+		return flags.bLoaded && !flags.bLoading && !flags.bLoadedAsStaging &&
+			bind == xr_make_delegate(this, &CTexture::apply_normal);
+	}
 #endif
 
 	void Preload();

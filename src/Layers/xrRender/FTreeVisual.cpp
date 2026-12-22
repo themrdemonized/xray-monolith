@@ -148,14 +148,20 @@ struct FTreeVisual_setup
 	}
 };
 
-void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
+static FTreeVisual_setup tvs, prev_tvs;
+
+void FTreeVisual::update_wind()
 {
-	static FTreeVisual_setup tvs, prev_tvs;
 	if (tvs.dwFrame != Device.dwFrame)
 	{
 		prev_tvs = tvs; // Save previous frame calculations
 		tvs.calculate();
 	}
+}
+
+void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
+{
+	update_wind();
 	// setup constants
 #if RENDER!=R_R1
 	Fmatrix xform_v;
@@ -340,7 +346,10 @@ void FTreeVisual_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 	if (LOD >= 0.f)
 	{
 		lod_id = iFloor((1.f - LOD) * float(pSWI->count - 1) + 0.5f);
-		last_lod = lod_id;
+#if RENDER == R_R4
+		if (phase != CRender::PHASE_SMAP)
+#endif
+			last_lod = lod_id;
 	}
 	VERIFY(lod_id>=0 && lod_id<int(pSWI->count));
 	FSlideWindow& SW = pSWI->sw[lod_id];

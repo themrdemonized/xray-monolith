@@ -87,7 +87,11 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 		{
 			clamp(LOD, 0.f, 1.f);
 			lod_id = iFloor((1.f - LOD) * float(nSWI.count - 1) + 0.5f);
-			last_lod = lod_id;
+#if RENDER == R_R4
+			// Concurrent shadow views must not overwrite the main view's LOD.
+			if (phase != CRender::PHASE_SMAP)
+#endif
+				last_lod = lod_id;
 		}
 		VERIFY(lod_id>=0 && lod_id<int(nSWI.count));
 		FSlideWindow& SW = nSWI.sw[lod_id];

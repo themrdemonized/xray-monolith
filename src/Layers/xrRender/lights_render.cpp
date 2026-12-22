@@ -2,8 +2,14 @@
 #include "../../xrEngine/xr_object.h"
 #include "FBasicVisual.h"
 #include "SkeletonCustom.h"
+#if RENDER == R_R4
+#include "../../xrEngine/Fmesh.h"
+#include "../xrRenderPC_R4/r4_light_shadows.h"
+#endif
 
 extern int ps_r2_shadow_omnipart_vischeck;
+
+static constexpr u32 StaticCacheWarmupFrames = 32;
 
 namespace
 {
@@ -43,6 +49,7 @@ struct ShadowLightBatchEntry
 	light* source;
 	CDSGraphManagerPool::GraphContextID context_id;
 	bool decorative;
+	bool static_recorded = false;
 };
 }
 
@@ -195,7 +202,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
 				L->X.S.frustum, L->position, L->X.S.combine);
 
-			if (L->m_moving_frames < 32u)
+			if (!entry.static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
 			{
 				L->GMLight.RGraph.clear_static<false>();
 				dsgraph.r_dsgraph_capture_static();
@@ -238,12 +245,12 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 
 				{
 #if defined(USE_DX10) || defined(USE_DX11)
-					PIX_EVENT(RENDER_SHADOWS);
+					PIX_EVENT_CTX(dsgraph.cmd_list, RENDER_SHADOWS);
 #endif
-					// GMLight retains static queues; the leased context owns them during submission.
-					ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative);
+					// A worker owns the cached queues until the atlas is joined.
+					ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative && !entry.static_recorded);
 
-					const bool bDeffered_Shadows =
+					const bool bDeferred_Shadows = entry.static_recorded ||
 						dsgraph.RGraph.mapStaticPasses[0][0].size() ||
 						dsgraph.RGraph.mapDynamicPasses[0][0].size();
 					const bool bForward_Shadows =
@@ -255,29 +262,31 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
 						L->flags.bShadow && !entry.decorative;
 #if RENDER == R_R2
-					if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+					if (bDeferred_Shadows || bForward_Shadows || bGrassShadows)
 #else
-					if (bDeffered_Shadows || bForward_Shadows)
+					if (bDeferred_Shadows || bForward_Shadows)
 #endif
 					{
 						stats.s_merged++;
 						L_spot_s.push_back(L);
-						Target->phase_smap_spot(dsgraph.cmd_list, L);
-						dsgraph.cmd_list.set_xform_world(Fidentity);
-						dsgraph.cmd_list.set_xform_view(L->X.S.view);
-						dsgraph.cmd_list.set_xform_project(L->X.S.project);
-						dsgraph.r_dsgraph_render_static(0, false);
-						dsgraph.r_dsgraph_render_dynamic(0, true);
-
-						if (bGrassShadows)
+						if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
+							bGrassShadows || bForward_Shadows)
 						{
-							Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
+							Target->phase_smap_spot(dsgraph.cmd_list, L);
+							dsgraph.cmd_list.set_xform_world(Fidentity);
+							dsgraph.cmd_list.set_xform_view(L->X.S.view);
+							dsgraph.cmd_list.set_xform_project(L->X.S.project);
+							if (!entry.static_recorded)
+								dsgraph.r_dsgraph_render_static(0, false);
+							dsgraph.r_dsgraph_render_dynamic(0, true);
+
+							if (bGrassShadows)
+								Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
 						}
 
-						L->X.S.transluent = FALSE;
+						L->X.S.transluent = bForward_Shadows;
 						if (bForward_Shadows)
 						{
-							L->X.S.transluent = TRUE;
 							Target->phase_smap_spot_tsh(dsgraph.cmd_list, L);
 							dsgraph.r_dsgraph_render_static(1, false);
 							dsgraph.r_dsgraph_render_dynamic(1, true);
@@ -294,12 +303,20 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					}
 				}
 
+#if RENDER == R_R4
+				// Preserve the backend and its recording across lights in this atlas.
+				dsgraph.clear_scene();
+#else
 				DSGraphPool.release_context(entry.context_id);
+#endif
 			}
 
 			lights_count = 0;
 		};
 
+#if RENDER == R_R4
+		LocalShadowAtlas atlas(*this);
+#endif
 		while (!LP.v_shadowed.empty())
 		{
 			// if (has_spot_shadowed)
@@ -311,16 +328,24 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				// generate spot shadowmap
 				Target->phase_smap_spot_clear(cmd_list);
 				xr_vector<light*>& source = LP.v_shadowed;
-				light* L = source.back();
-				u16			sid = L->vis.smap_ID;
-				while (!source.empty())
+				const u16 sid = source.back()->vis.smap_ID;
+#if RENDER == R_R4
+				atlas.begin(source, parallel_calculation, StaticCacheWarmupFrames);
+				const u32 batch_size = atlas.batch_size();
+#else
+				const u32 batch_size = parallel_calculation ? MaxLightBatchSize : 1;
+#endif
+				while (!source.empty() && source.back()->vis.smap_ID == sid)
 				{
-					if (source.empty())		break;
-					L = source.back();
-					if (L->vis.smap_ID != sid)	break;
+					light* L = source.back();
 
 					const u32 batch_index = lights_count;
 					VERIFY(batch_index < MaxLightBatchSize);
+#if RENDER == R_R4
+					const auto context_id = atlas.capture_context(batch_index);
+					const bool static_recorded = atlas.take_static(L);
+#else
+					const bool static_recorded = false;
 					const CDSGraphManagerPool::GraphContextID context_id = DSGraphPool.allocate_context(
 						u32(0), u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
 						{ true, false, false, false, true, false, false }, PHASE_SMAP);
@@ -330,20 +355,28 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 						flush_lights();
 						continue;
 					}
-
+#endif
 					source.pop_back();
 					++lights_count;
-					lights_queue[batch_index] = { L, context_id, false };
+					lights_queue[batch_index] = { L, context_id, false, static_recorded };
 
-					if (!parallel_calculation || lights_count == MaxLightBatchSize)
+					if (lights_count == batch_size)
 						flush_lights();
 				}
 
 				flush_lights();
+#if RENDER == R_R4
+				atlas.finish();
+#endif
 			}
-			// Shadow-light graph backends are immediate-backed; invalidate the cache
-			// before accumulating the rendered shadowed lights.
+			// The shadow pass replaced the immediate pipeline state.
 			cmd_list.Invalidate();
+#if RENDER == R_R4
+			cmd_list.set_xform_world(Fidentity);
+			cmd_list.set_xform_view(Device.mView);
+			cmd_list.set_xform_project(Device.mProject);
+			rmNormal(cmd_list);
+#endif
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{

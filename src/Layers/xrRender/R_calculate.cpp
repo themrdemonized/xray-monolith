@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "../../xrEngine/customhud.h"
+#if RENDER == R_R4
+#include "FTreeVisual.h"
+#endif
 #include "../../xrEngine/igame_persistent.h"
 
 float g_fSCREEN;
@@ -195,6 +198,10 @@ void CRender::Calculate()
 	if (menu_pp || !(g_pGameLevel && g_hud) || skip_scene || m_bFirstFrameAfterReset)
 		return;
 
+#if RENDER == R_R4
+	// Publish the wind values before any shadow workers can render the same trees.
+	FTreeVisual::update_wind();
+#endif
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	HOM.MT_RENDER();
 

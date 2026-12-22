@@ -564,6 +564,7 @@
     <ClInclude Include="NGXWrapper.h" />
     <ClInclude Include="..\xrRender\r2_types.h" />
     <ClInclude Include="r4.h" />
+    <ClInclude Include="r4_light_shadows.h" />
     <ClInclude Include="r4_rendertarget.h" />
     <ClInclude Include="r4_rendertarget_wallmarks.h" />
     <ClInclude Include="R_Backend_LOD.h" />
