@@ -44,6 +44,7 @@ public:
 		u32 ssfx_branches : 1;
 		u32 ssfx_blood : 1;
 		u32 ssfx_rain : 1;
+		u32 ssfx_rain_ripples : 1;
 		u32 ssfx_hud_raindrops : 1;
 		u32 ssfx_ssr : 1;
 		u32 ssfx_terrain : 1;
