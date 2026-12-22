@@ -147,6 +147,7 @@ function on_xml_read()
 					max     = 3,
 					step    = 0.1,
 					cmd     = "ui_cursor_scale",
+					def     = 1,
 				})
 				need_init_opt_coder = true
 			end
