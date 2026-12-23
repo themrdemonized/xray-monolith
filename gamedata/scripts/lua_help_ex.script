@@ -206,6 +206,7 @@
     }
 
     alife() {
+        bool last_save_ok() -- true when the last save was written in full, false before the first one
         number object_count()
         void iterate_objects(function(se_obj))
         void iterate_level_objects_of_clsid(number script_clsid, function(se_obj)) -- walks actor's current-level CSE registry filtered by m_script_clsid; functor returns true to stop early; must not release the currently iterated entity

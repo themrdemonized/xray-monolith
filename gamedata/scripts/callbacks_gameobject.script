@@ -997,17 +997,9 @@ _G.COnLuaBindFatalError = function(offender)
 
 	SendScriptCallback("on_luabind_fatal_error", offender)
 
-	-- The engine calls CALifeStorageManager_save only after a good save
-	local saved = false
-	local on_save = alife_storage_manager.CALifeStorageManager_save
-	alife_storage_manager.CALifeStorageManager_save = function(fname)
-		saved = true
-		if on_save then
-			on_save(fname)
-		end
-	end
 	exec_console_cmd("save " .. (user_name() or "") .. " - tempsave")
-	alife_storage_manager.CALifeStorageManager_save = on_save
+	-- The save command refuses while the actor is dead and leaves the older result
+	local saved = db.actor and db.actor:alive() and alife() and alife():last_save_ok()
 
 	LuaFatalErrorUIInstance = LuaFatalErrorUI(offender, saved)
 	LuaFatalErrorUIInstance:Show()
