@@ -1324,7 +1324,8 @@ bool CActorParkour::Start(float seconds, bool hands)
     // A hand the move does not use leaves no contact (no IK target, no HUD target).
     for (int side = 0; side < 2; ++side)
         if (!(m_handMask & (1 << side))) m_contactValid[side] = false;
-    if (m_handMask && !HandContactsReady())
+    // Started without hands, only a height the body must grip for needs them.
+    if (m_handMask && (hands || m_candidate.rise > m_options.vaultHeight) && !HandContactsReady())
     {m_hands=false;m_reason="no_hand_support";return false;}
 
     // One committed attempt. Above the catch speed the hands still reach for the
