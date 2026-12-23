@@ -605,8 +605,9 @@ bool ignore_name(const char* _name)
 
 bool ignore_path(const char* _path)
 {
+	// FILE_FLAG_BACKUP_SEMANTICS: Windows doesn't open a folder without it, and the rescan would leave out every subfolder
 	HANDLE h = CreateFile(_path, 0, 0, NULL, OPEN_EXISTING,
-	                      FILE_ATTRIBUTE_READONLY | FILE_FLAG_NO_BUFFERING, NULL);
+	                      FILE_ATTRIBUTE_READONLY | FILE_FLAG_NO_BUFFERING | FILE_FLAG_BACKUP_SEMANTICS, NULL);
 
 	if (h != INVALID_HANDLE_VALUE)
 	{
