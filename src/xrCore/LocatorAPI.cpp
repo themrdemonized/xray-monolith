@@ -1579,7 +1579,7 @@ IWriter* CLocatorAPI::w_open_ex(LPCSTR path, LPCSTR _fname)
 	return W;
 }
 
-void CLocatorAPI::w_close(IWriter*& S)
+bool CLocatorAPI::w_close(IWriter*& S)
 {
 	if (S)
 	{
@@ -1587,16 +1587,18 @@ void CLocatorAPI::w_close(IWriter*& S)
 		string_path fname;
 		xr_strcpy(fname, sizeof(fname), S->fName.c_str());
 		S->flush();
-		bool bReg = S->valid();
+		// Only a CFileWriter has a file name
+		const bool bReg = static_cast<CFileWriter*>(S)->close();
 		xr_delete(S);
 
-		if (bReg)
+		struct _stat st;
+		if (bReg && _stat(fname, &st) == 0)
 		{
-			struct _stat st;
-			_stat(fname, &st);
 			Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime);
+			return true;
 		}
 	}
+	return false;
 }
 
 CLocatorAPI::files_it CLocatorAPI::file_find_it_nolock(LPCSTR fname)

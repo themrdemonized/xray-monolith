@@ -164,7 +164,8 @@ public:
 	IC IWriter* w_open(LPCSTR N) { return w_open(0, N); }
 	IWriter* w_open_ex(LPCSTR initial, LPCSTR N);
 	IC IWriter* w_open_ex(LPCSTR N) { return w_open_ex(0, N); }
-	void w_close(IWriter*& S);
+	// False when the file is missing or an optional one could not be written in full
+	bool w_close(IWriter*& S);
 
 	// Borrowed metadata for the legacy script API; invalidated by index mutation.
 	// File opens take their own metadata and mapping snapshots instead.

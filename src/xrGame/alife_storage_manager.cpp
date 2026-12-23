@@ -169,9 +169,7 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 
 		writer->w_u32(source_count);
 		writer->w(dest_data, dest_count);
-		writer->flush();
-		const bool written = writer->valid();
-		FS.w_close(writer);
+		const bool written = FS.w_close(writer);
 
 		// Put the data on the disk before the old save goes
 		const HANDLE handle = written ? open_for_write(file) : INVALID_HANDLE_VALUE;

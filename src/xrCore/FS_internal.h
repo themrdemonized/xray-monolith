@@ -51,12 +51,17 @@ public:
 		}
 	}
 
-	virtual ~CFileWriter()
+	virtual ~CFileWriter() { close(); }
+
+	// Closes the file and tells whether it was valid to the end, the close included
+	bool close()
 	{
 		if (0 != hf)
 		{
 			if (fclose(hf) != 0)
 				failed = true;
+			const bool good = valid();
+			hf = nullptr;
 			if (failed)
 				Msg("!Can't write all of file: '%s'. Disk maybe full.", fName.c_str());
 			// release RO attrib
@@ -68,7 +73,9 @@ public:
 			}
 			if (failed && optional && !keep_failed)
 				_unlink(fName.c_str());
+			return good;
 		}
+		return false;
 	}
 
 	// kernel
