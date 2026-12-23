@@ -591,6 +591,8 @@ void clearDiscordPresence()
 
 void Startup()
 {
+	allow_mem_stats_async();
+
 #ifndef DEDICATED_SERVER
 	fill_vid_monitor_list();
 #endif
@@ -1975,7 +1977,6 @@ void doBenchmark(LPCSTR name)
 			// TODO: KILL HW here!
 			// pApp->m_pRender->KillHW();
 			InitEngine();
-			allow_mem_stats_async();
 		}
 
 
