@@ -39,6 +39,13 @@ void CBackend::submit()
 	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
 	_RELEASE(command_list);
 
+	// Finalization runs on the render thread after recording has joined.
+	// Count every executed list once, including sun, rain and local shadows.
+	RCache.stat.merge(stat);
+	Device.Statistic->RenderDUMP_DT_Render.accum += stat.detail_render_ticks;
+	Device.Statistic->RenderDUMP_DT_Render.count += stat.detail_render_count;
+	stat = {};
+
 	// FinishCommandList(FALSE) resets the deferred D3D context. Keep the
 	// backend mirror in the same state and make a second finalization fail.
 	Invalidate();
@@ -55,6 +62,10 @@ void CBackend::discard()
 	VERIFY(command_list);
 	_RELEASE(command_list);
 
+	// CPU time was spent even when culling produced an empty recording.
+	Device.Statistic->RenderDUMP_DT_Render.accum += stat.detail_render_ticks;
+	Device.Statistic->RenderDUMP_DT_Render.count += stat.detail_render_count;
+	stat = {};
 	Invalidate();
 }
 #endif

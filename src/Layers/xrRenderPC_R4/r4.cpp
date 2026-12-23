@@ -1011,56 +1011,32 @@ CRender::~CRender()
 
 #include "../../xrEngine/GameFont.h"
 
-#if XRCORE_PROFILER == PROFILER_OPTICK
-// Render counters at the last profiler tag, copied again after the stats screen zeroes them
-CRender::_stats g_prof_stats_tagged = {};
-#endif
-
 void CRender::Statistics(CGameFont* _F)
 {
 	CGameFont& F = *_F;
-	F.OutNext(" **** LT:%2d,LV:%2d **** ", stats.l_total, stats.l_visible);
-	stats.l_visible = 0;
-	F.OutNext("    S(%2d)   | (%2d)NS   ", stats.l_shadowed, stats.l_unshadowed);
+	F.OutNext(" **** Light accumulations: %u **** ", stats.l_visible);
+	// Package entries include the individual faces of shadowed point lights.
 	F.OutNext("LP sh(in:%u,vis:%u,r:%u) pk(%u/%u)", stats.ls_shadowed_in, stats.ls_shadowed_after_vis,
 	          stats.ls_shadowed_rendered, stats.ls_shadowed_peak_in, stats.ls_shadowed_peak_after_vis);
 	F.OutNext("LP uns p(in:%u,r:%u) s(in:%u,r:%u)", stats.ls_unshadowed_point_in, stats.ls_unshadowed_point_rendered,
 	          stats.ls_unshadowed_spot_in, stats.ls_unshadowed_spot_rendered);
 	F.OutNext("LP sh skip: pend[%u] inv[%u]", stats.ls_shadowed_pending_skipped, stats.ls_shadowed_invisible_skipped);
-	stats.ls_shadowed_in = 0;
-	stats.ls_shadowed_after_vis = 0;
-	stats.ls_shadowed_rendered = 0;
-	stats.ls_shadowed_pending_skipped = 0;
-	stats.ls_shadowed_invisible_skipped = 0;
-	stats.ls_shadowed_peak_in = 0;
-	stats.ls_shadowed_peak_after_vis = 0;
-	stats.ls_unshadowed_point_in = 0;
-	stats.ls_unshadowed_spot_in = 0;
-	stats.ls_unshadowed_point_rendered = 0;
-	stats.ls_unshadowed_spot_rendered = 0;
 	F.OutNext("smap use[%2d], merge[%2d], finalclip[%2d]", stats.s_used, stats.s_merged - stats.s_used,
 	          stats.s_finalclip);
-	stats.s_used = 0;
-	stats.s_merged = 0;
-	stats.s_finalclip = 0;
+	F.OutNext("Local queries: issued[%u] polled[%u]", stats.light_queries_issued, stats.light_queries_polled);
+	F.OutNext("Local results: vis[%u] culled[%u]", stats.light_queries_visible, stats.light_queries_culled);
+	F.OutNext("Local queries: not ready[%u] failed[%u]", stats.light_queries_not_ready, stats.light_queries_failed);
 	F.OutSkip();
 	F.OutNext(" **** Occ-Q(%03.1f) **** ", 100.f * f32(stats.o_culled) / f32(stats.o_queries ? stats.o_queries : 1));
 	F.OutNext(" total  : %2d", stats.o_queries);
-	stats.o_queries = 0;
 	F.OutNext(" culled : %2d", stats.o_culled);
-	stats.o_culled = 0;
 	F.OutSkip();
 	u32 ict = stats.ic_total + stats.ic_culled;
 	F.OutNext(" **** iCULL(%03.1f) **** ", 100.f * f32(stats.ic_culled) / f32(ict ? ict : 1));
 	F.OutNext(" visible: %2d", stats.ic_total);
-	stats.ic_total = 0;
 	F.OutNext(" culled : %2d", stats.ic_culled);
-	stats.ic_culled = 0;
 #ifdef DEBUG
 	HOM.stats	();
-#endif
-#if XRCORE_PROFILER == PROFILER_OPTICK
-	g_prof_stats_tagged = stats;
 #endif
 }
 

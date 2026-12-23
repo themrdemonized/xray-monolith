@@ -272,6 +272,10 @@ public:
 		R_statistics r;
 
 #ifdef USE_DX11
+		// Detail recording time is local to this backend until submission.
+		u64 detail_render_ticks;
+		u32 detail_render_count;
+
 		void merge(const _stats& other)
 		{
 			calls += other.calls;
@@ -282,6 +286,8 @@ public:
 			xforms += other.xforms;
 			target_rt += other.target_rt;
 			target_zb += other.target_zb;
+			detail_render_ticks += other.detail_render_ticks;
+			detail_render_count += other.detail_render_count;
 #ifdef DEBUG
 			decl += other.decl;
 			vb += other.vb;
@@ -541,6 +547,8 @@ public:
 #ifdef USE_DX11
     ICF void RenderInstancedIndexed(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation);
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
+	// Submission transfers statistics to the immediate backend and clears
+	// this recording's counters. Discard drops both commands and counters.
 	void submit();
 	void discard();
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);

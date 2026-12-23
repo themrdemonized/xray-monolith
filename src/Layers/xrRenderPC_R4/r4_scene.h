@@ -169,7 +169,6 @@ class MainScenePass
 	void submit(CBackend& commands)
 	{
 		commands.submit();
-		immediate.stat.merge(commands.stat);
 	}
 
 	void restore_scene()

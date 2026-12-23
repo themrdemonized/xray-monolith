@@ -126,7 +126,6 @@ bool CDetailManager::BeginFrame()
 	// owns the separate instance/model arrays until PrepareFrame joins it.
 	auto& frame = m_detail_frame;
 	frame.outdoor_visible = false;
-	Device.Statistic->RenderDUMP_DT_Count = 0;
 	if (!dtSlots || !psDeviceFlags.is(rsDetails))
 		return false;
 
@@ -217,6 +216,8 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 		pass.range_sqr = _sqr(L->range);
 	}
 
+	CStatTimer timer;
+	timer.Begin();
 	cmd_list.set_CullMode(CULL_NONE);
 	cmd_list.set_xform_world(Fidentity);
 	u32 submitted = 0;
@@ -240,6 +241,17 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 			prev_wave.div(PI_MUL_2), m_detail_prev_dir2, 0, 1, pass);
 	}
 	cmd_list.set_CullMode(CULL_CCW);
+	timer.End();
+	if (cmd_list.context_id == CHW::IMM_CTX_ID)
+	{
+		Device.Statistic->RenderDUMP_DT_Render.accum += timer.accum;
+		Device.Statistic->RenderDUMP_DT_Render.count += timer.count;
+	}
+	else
+	{
+		cmd_list.stat.detail_render_ticks += timer.accum;
+		cmd_list.stat.detail_render_count += timer.count;
+	}
 	return submitted;
 }
 

@@ -557,6 +557,11 @@ u32 dxRenderDeviceRender::GetCacheStatPolys()
 
 void dxRenderDeviceRender::Begin()
 {
+#if RENDER == R_R4
+	// Reset before any scene or menu draws, even while rs_stats is disabled.
+	RImplementation.stats = {};
+	Device.Statistic->RenderDUMP_DT_Count = 0;
+#endif
 #if !defined(USE_DX10) && !defined(USE_DX11)
 	const HRESULT sceneResult = HW.pDevice->BeginScene();
 	if (SUCCEEDED(sceneResult))

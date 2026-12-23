@@ -20,8 +20,6 @@ Fmatrix ui_3d_icon_full_transform_saved;
 }
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
-extern CRender::_stats g_prof_stats_tagged;
-
 // Tag each lighting scope separately. A shadowed point light can contribute
 // six entries, and a pending query can still use its previous visible result.
 static void tag_light_pass(const CRender::_stats& before, const CRender::_stats& after)
@@ -102,7 +100,6 @@ namespace
 struct MainDetailPass
 {
 	CBackend* commands = nullptr;
-	CStatTimer timer;
 	u32 submitted = 0;
 	bool async = false;
 
@@ -115,9 +112,7 @@ struct MainDetailPass
 		PIX_EVENT_CTX(*commands, DEFER_DETAILS);
 		renderer.Target->bind_scene_targets(*commands);
 		renderer.rmNormal(*commands);
-		timer.Begin();
 		submitted = renderer.Details->Render(*commands, CRender::PHASE_NORMAL);
-		timer.End();
 	}
 
 	void start(CRender& renderer)
@@ -167,12 +162,9 @@ struct MainDetailPass
 
 		PROF_EVENT("Details: submit", PROF_CAT(Rendering));
 		Device.Statistic->RenderDUMP_DT_Count = submitted;
-		Device.Statistic->RenderDUMP_DT_Render.accum += timer.accum;
-		Device.Statistic->RenderDUMP_DT_Render.count += timer.count;
 		if (submitted)
 		{
 			commands->submit();
-			immediate.stat.merge(commands->stat);
 
 			// ExecuteCommandList(FALSE) reset the immediate pipeline. The next
 			// phase_scene_begin restores G-buffer targets and stencil state.
@@ -505,18 +497,17 @@ void CRender::Render()
 	}
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
-	// Counts since the last tag, the stats screen zeroes these counters
-	PROF_TAG("lights visible", stats.l_visible - g_prof_stats_tagged.l_visible);
-	PROF_TAG("lights shadowed", stats.ls_shadowed_rendered - g_prof_stats_tagged.ls_shadowed_rendered);
-	PROF_TAG("occlusion queries", stats.o_queries - g_prof_stats_tagged.o_queries);
-	PROF_TAG("occlusion culled", stats.o_culled - g_prof_stats_tagged.o_culled);
-	PROF_TAG("local light queries issued", stats.light_queries_issued - g_prof_stats_tagged.light_queries_issued);
-	PROF_TAG("local light queries polled", stats.light_queries_polled - g_prof_stats_tagged.light_queries_polled);
-	PROF_TAG("local light queries visible", stats.light_queries_visible - g_prof_stats_tagged.light_queries_visible);
-	PROF_TAG("local light queries culled", stats.light_queries_culled - g_prof_stats_tagged.light_queries_culled);
-	PROF_TAG("local light queries not ready", stats.light_queries_not_ready - g_prof_stats_tagged.light_queries_not_ready);
-	PROF_TAG("local light queries failed", stats.light_queries_failed - g_prof_stats_tagged.light_queries_failed);
-	g_prof_stats_tagged = stats;
+	// Device Begin resets these counters each frame, independently of rs_stats.
+	PROF_TAG("lights visible", stats.l_visible);
+	PROF_TAG("lights shadowed", stats.ls_shadowed_rendered);
+	PROF_TAG("occlusion queries", stats.o_queries);
+	PROF_TAG("occlusion culled", stats.o_culled);
+	PROF_TAG("local light queries issued", stats.light_queries_issued);
+	PROF_TAG("local light queries polled", stats.light_queries_polled);
+	PROF_TAG("local light queries visible", stats.light_queries_visible);
+	PROF_TAG("local light queries culled", stats.light_queries_culled);
+	PROF_TAG("local light queries not ready", stats.light_queries_not_ready);
+	PROF_TAG("local light queries failed", stats.light_queries_failed);
 #endif
 }
 #include "../xrRender/CHudInitializer.h"
