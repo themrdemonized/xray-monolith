@@ -30,7 +30,7 @@ private:
 	}
 public:
 	// A failed write is fatal unless the file is optional, and an optional file it leaves incomplete is deleted unless kept
-	CFileWriter(const char* name, bool exclusive, bool _optional = false, bool _keep_failed = false, bool quiet = false)
+	CFileWriter(const char* name, bool exclusive, bool _optional = false, bool _keep_failed = false)
 		: optional(_optional), keep_failed(_keep_failed), failed(false)
 	{
 		R_ASSERT(name && name[0]);
@@ -46,7 +46,7 @@ public:
 		else
 		{
 			hf = fopen(fName.c_str(), "wb");
-			if (hf == 0 && !quiet)
+			if (hf == 0)
 				Msg("!Can't write file: '%s'. Error: '%s'.", fName.c_str(), _sys_errlist[errno]);
 		}
 	}

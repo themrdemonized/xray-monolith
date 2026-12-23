@@ -1558,12 +1558,12 @@ IWriter* CLocatorAPI::w_open(LPCSTR path, LPCSTR _fname)
 	return W;
 }
 
-IWriter* CLocatorAPI::w_open_optional(LPCSTR _fname, bool keep_failed, bool quiet)
+IWriter* CLocatorAPI::w_open_optional(LPCSTR _fname, bool keep_failed)
 {
 	string_path fname;
 	xr_strcpy(fname, _fname);
 	xr_strlwr(fname);
-	return xr_new<CFileWriter>(fname, false, true, keep_failed, quiet);
+	return xr_new<CFileWriter>(fname, false, true, keep_failed);
 }
 
 IWriter* CLocatorAPI::w_open_ex(LPCSTR path, LPCSTR _fname)
