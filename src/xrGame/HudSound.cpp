@@ -305,6 +305,7 @@ void HUD_SOUND_COLLECTION_LAYERED::PlaySound(LPCSTR alias, const Fvector& positi
 {
 	PROF_EVENT("HUD_SOUND_COLLECTION_LAYERED::PlaySound", PROF_CAT(Audio));
 	LPCSTR alias_to_play = alias;
+	xr_string new_alias; // alias_to_play may point into it
 	::luabind::functor<::luabind::object> funct;
 	if (ai().script_engine().functor("_G.COnBeforePlayHudSound", funct))
 	{
@@ -355,7 +356,7 @@ void HUD_SOUND_COLLECTION_LAYERED::PlaySound(LPCSTR alias, const Fvector& positi
 				}
 				else
 				{
-					xr_string new_alias = xr_string(section) + "|" + line;
+					new_alias = xr_string(section) + "|" + line;
 					if (!FindSoundItem(new_alias.c_str(), false))
 					{
 						auto old_sound = FindSoundItem(alias, false);
