@@ -1384,6 +1384,7 @@ struct SafeWrapBase
     static void log(LPCSTR error)
     {
         Msg("! [BusyHandsDebug] Error: %s", error);
+        ai().script_engine().print_stack();
     }
 
     static void log_and_callback(LPCSTR error)
