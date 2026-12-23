@@ -414,7 +414,11 @@ static void mar_decode_value
             nups = lua_objlen(L, -1);
             for (i=1; i <= nups; i++) {
                 lua_rawgeti(L, -1, i);
-                lua_setupvalue(L, -3, i);
+                /* On an out of range index lua_setupvalue returns NULL and leaves the value pushed */
+                if (lua_setupvalue(L, -3, i) == NULL) {
+                    lua_pop(L, 1);
+                    luaL_error(L, "marshal: upvalue %d out of range", i);
+                }
             }
             lua_pop(L, 1);
             mar_incr_ptr(l);
