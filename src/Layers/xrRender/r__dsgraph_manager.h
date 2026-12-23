@@ -28,8 +28,14 @@ public:
 	const Fmatrix* rain_source = nullptr;	// transform of the occluder being captured, null outside its capture
 	Fmatrix* rain_lifted = nullptr;			// that transform raised by rain_lift, in owned_transforms
 	float rain_lift = 0.f;
-	// per vertex layout, the shadow element of an opaque part seen on an occluder (see rain_cover_element)
-	xr_vector<std::pair<ref_declaration, ref_selement>> rain_cover;
+	// per vertex layout and skinning, the shadow element of an opaque part seen on an occluder (see rain_cover_element)
+	struct SRainCover
+	{
+		ref_declaration dcl;
+		s32 skinning;
+		ref_selement sh;
+	};
+	xr_vector<SRainCover> rain_cover;
 	// Dry cabins: the (up to 4) occluders nearest the camera, each as a world -> unit box transform (-1..1 across its
 	// visual's bounds), passed to the rain pass as vho_cabin0..3 / vho_cabin_n. The shader keeps a surface inside one dry
 	// when it faces into the car and the space just behind it is under the car's own roof in the rain map

@@ -860,6 +860,7 @@ void CActor::OnChangeVisual()
 		SetCallbacks();
 		m_anims->Create(V);
 		m_vehicle_anims->Create(V);
+		steer_Vehicle_pose_reset(); // its blends belong to the previous model
 		CDamageManager::reload(*cNameSect(), "damage", pSettings);
 		//-------------------------------------------------------------------------------
 		m_head = smart_cast<IKinematics*>(Visual())->LL_BoneID("bip01_head");

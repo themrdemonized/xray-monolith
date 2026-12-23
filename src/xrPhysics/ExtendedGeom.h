@@ -123,6 +123,7 @@ struct dxContactFeedbackSlots
 	dJointFeedback fb[MAX_CONTACTS];
 	dJointID joint[MAX_CONTACTS];
 	bool first[MAX_CONTACTS]; // the body is the joint's first
+	bool owner[MAX_CONTACTS]; // of two bodies listing one contact (tyre against tyre) only the first rescales it
 	u32 used;
 	bool want_fb;
 	dxContactFeedbackSlots() : used(0), want_fb(false) {}

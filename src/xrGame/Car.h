@@ -311,6 +311,7 @@ public:
 			stock_spring = stock_damping = 1.f;
 			vho_spring_mul = vho_damping_mul = 1.f;
 			vho_drive = vho_resist = 0.f;
+			vho_slip_long = 0.f;
 			rest_local.set(0.f, 0.f, 0.f);
 			vho_steer_dir = 1.f;
 			vho_axis_stock.set(0.f, 1.f, 0.f);

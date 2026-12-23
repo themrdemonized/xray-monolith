@@ -573,7 +573,7 @@ void CCar::HandlingApply()
 		{
 			if (P.rear_drive_only <= 0.f || HandlingIsRear(w)) m_vho.drive.push_back(*model);
 		}
-		else if (P.all_wheel_drive > 0.f)
+		else if (P.all_wheel_drive > 0.f && (P.rear_drive_only <= 0.f || HandlingIsRear(w)))
 		{
 			SWheelDrive d;
 			d.pwheel = &w;
@@ -1610,7 +1610,7 @@ void CCar::HandlingApplySuspension(bool stock)
 			float k = m * omega * omega;
 			float c = 2.f * P.susp_damping * _sqrt(k * m);
 			sf = (k / HINGE2_SPRING) / w.stock_spring;
-			df = (c / HINGE2_DAMPING) / w.stock_damping;
+			df = _max((c / HINGE2_DAMPING) / w.stock_damping, 0.001f); // the next call divides by it
 		}
 		// multiplicative, so wheel damage effects already applied to the joint are kept
 		float cs, cd;
@@ -3388,7 +3388,8 @@ void CCar::HandlingPhUpdate(float step)
 	}
 
 	HandlingSteer(step);
-	if (P.debug_trace > 0.f && m_vho.log_on) HandlingTraceRecord(step); // only the car being driven, and no other trace files
+	// only the car being driven or tested, and no other trace files; a finished test's run is latched by one more row
+	if (P.debug_trace > 0.f && (m_vho.log_on || m_vho.test_tracing || m_vho.dump_pending)) HandlingTraceRecord(step);
 	else if (!m_vho.log_on && !m_vho.trace.empty()) HandlingTraceFree(); // a log still on is ended by HandlingLogUpdate, which writes its last rows
 }
 
@@ -3780,8 +3781,11 @@ void CCar::HandlingHit(SHit& HDS, float raw_power)
 {
 	const SHandlingParams& P = m_vho.p;
 	bool explosive = HDS.hit_type == ALife::eHitTypeExplosion;
-	m_vho.s.last_hit_explosive = explosive;
-	bool zone = !!smart_cast<CCustomZone*>(HDS.who);
+	// a fuse an explosion lit burns on through later hits of other kinds
+	if (explosive || !CDelayedActionFuse::isActive()) m_vho.s.last_hit_explosive = explosive;
+	// the zone is the hit's weapon; who is the zone's owner when it has one
+	CObject* weapon = HDS.weaponID != u16(-1) ? Level().Objects.net_Find(HDS.weaponID) : nullptr;
+	bool zone = smart_cast<CCustomZone*>(HDS.who) || smart_cast<CCustomZone*>(weapon);
 	bool fire = HDS.hit_type == ALife::eHitTypeBurn || HDS.hit_type == ALife::eHitTypeLightBurn;
 	float zone_power = raw_power * P.damage_scale; // the model's immunities were not set with anomalies in mind
 	if (zone && fire) HDS.power = zone_power * P.anomaly_fire_damage; // burners, campfires
@@ -3899,7 +3903,7 @@ void CCar::HandlingUpdateCL()
 		float nh = _max(P.min_health, h - dmg);
 		if (nh < h && g_Alive())
 		{
-			S.last_hit_explosive = false;
+			if (!CDelayedActionFuse::isActive()) S.last_hit_explosive = false;
 			SetfHealth(nh);
 			CDamagableItem::HitEffect();
 		}
@@ -4480,7 +4484,7 @@ void CCar::HandlingTraceFree()
 dxContactFeedbackSlots* CCar::HandlingTraceSlots(SWheel& w)
 {
 	if (!w.vho_fb) w.vho_fb = xr_new<dxContactFeedbackSlots>();
-	w.vho_fb->want_fb = m_vho.p.debug_trace > 0.f;
+	w.vho_fb->want_fb = m_vho.p.debug_trace > 0.f && (m_vho.log_on || m_vho.test_tracing);
 	return w.vho_fb;
 }
 
@@ -4496,7 +4500,7 @@ void CCar::HandlingContactCount()
 		dxContactFeedbackSlots* fb = w.vho_fb;
 		if (!fb || w.contact_step != m_vho.s.step_count || fb->used < 2) continue;
 		for (u32 c = 0; c < fb->used; ++c)
-			PHContactScaleSlip2(fb->joint[c], float(fb->used));
+			if (fb->owner[c]) PHContactScaleSlip2(fb->joint[c], float(fb->used));
 	}
 }
 
@@ -4552,7 +4556,8 @@ void CCar::HandlingLogUpdate()
 	// records while the player drives and MCM's Record driving log is on (debug_trace)
 	if (H.p.debug_trace > 0.f && OwnerActor() && OwnerActor() == Level().CurrentControlEntity())
 	{
-		if (!H.log_on) HandlingLogStart("S4__drive");
+		// not over a scripted test that is running or still to be written
+		if (!H.log_on && !H.test_tracing && !H.dump_pending && !H.dump_count) HandlingLogStart("S4__drive");
 	}
 	else if (H.log_on)
 		HandlingLogStop();

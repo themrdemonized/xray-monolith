@@ -59,6 +59,16 @@ void CCar::SWheel::WheellCollisionCallback(bool& do_colide, bool bo1, dContact& 
 {
 	dxGeomUserData* ud1 = PHRetrieveGeomUserData(c.geom.g1);
 	dxGeomUserData* ud2 = PHRetrieveGeomUserData(c.geom.g2);
+	// two tyres touching: both have this callback, so it comes twice for one contact (g2's first). With an overhaul
+	// tyre in it the first call has set the whole contact up.
+	auto wheel = [](dxGeomUserData* ud)
+	{
+		return ud && ud->object_callbacks && ud->object_callbacks->HasCallback(WheellCollisionCallback) ?
+			((SWheelCollisionParams*)ud->callback_data)->wheel : nullptr;
+	};
+	if (bo1)
+		if (const SWheel *w1 = wheel(ud1), *w2 = wheel(ud2); w1 && w2 && (w1->car->HandlingActive() || w2->car->HandlingActive()))
+			return;
 	bool done = applywheelCollisionParams(ud1, do_colide, c, material_1, material_2, false);
 	applywheelCollisionParams(ud2, do_colide, c, material_2, material_1, done);
 }

@@ -163,6 +163,15 @@ public:
 		m_flags.merge(second_island->m_flags);
 	}
 
+	// merged into another island, that one was solved: keep its numbers for the handling trace
+	IC void KeepSolved()
+	{
+		const CPHIsland* solved = DActiveIsland();
+		dbg_exact = solved->dbg_exact;
+		dbg_nj = solved->dbg_nj;
+		dbg_nb = solved->dbg_nb;
+	}
+
 	IC void Unmerge()
 	{
 		firstjoint = m_first_joint;

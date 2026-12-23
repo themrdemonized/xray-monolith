@@ -288,6 +288,7 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 			dJointID contact_joint = dJointCreateContact(0, jointGroup, &c);
 			world->ConnectJoint(contact_joint);
 			dJointAttach(contact_joint, contact_body_1, contact_body_2);
+			bool listed = false, feedback = false;
 			for (int side = 0; side < 2; ++side)
 			{
 				dxGeomUserData* ud = side ? usr_data_2 : usr_data_1;
@@ -297,7 +298,16 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 					// a null first body is swapped by dJointAttach, so the other body's force comes back in f1
 					slots->first[slots->used] = side == 0 || !contact_body_1;
 					slots->joint[slots->used] = contact_joint;
-					if (slots->want_fb) dJointSetFeedback(contact_joint, &slots->fb[slots->used]);
+					slots->owner[slots->used] = !listed;
+					listed = true;
+					// a joint reports to one place only
+					if (slots->want_fb && !feedback)
+					{
+						dJointSetFeedback(contact_joint, &slots->fb[slots->used]);
+						feedback = true;
+					}
+					else
+						slots->fb[slots->used] = {};
 					++slots->used;
 				}
 			}

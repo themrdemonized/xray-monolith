@@ -1305,6 +1305,11 @@ void CCar::StartEngine()
 
 void CCar::StopEngine()
 {
+	if (m_vho.s.crank_timer > 0.f) // still cranking: it must not catch afterwards
+	{
+		m_vho.s.crank_timer = 0.f;
+		AscCall(ascSndStall);
+	}
 	if (!b_engine_on) return;
 	//m_car_sound->Stop();
 	//StopExhausts();

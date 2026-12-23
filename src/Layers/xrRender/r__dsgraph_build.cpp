@@ -62,8 +62,7 @@ ICF bool R4FullDetailRejectStatic(dxRender_Visual* pVisual, bool normalPhase)
 #if defined(USE_DX10) || defined(USE_DX11)
 // Rain occlusion map, sheltering objects (vehicles): parts without an opaque shadow element (glass) would leave
 // what is under them (dashboards, door cards) uncovered. They borrow the shadow element of an opaque part with the
-// same vertex layout, which is compiled for the same skinning, so any model works as it is. Until such a part has
-// been seen, they are left out.
+// same vertex layout and skinning, so any model works as it is. Until such a part has been seen, they are left out.
 ShaderElement* CDSGraphManager::rain_cover_element(dxRender_Visual* pVisual, ShaderElement* sh)
 {
 	IRender_Mesh* mesh = fast_dynamic_cast<IRender_Mesh*>(pVisual);
@@ -71,10 +70,10 @@ ShaderElement* CDSGraphManager::rain_cover_element(dxRender_Visual* pVisual, Sha
 	if (!dcl) return sh;
 	const bool opaque = sh && i_mask[sh->flags.iPriority / 2] && !sh->flags.bStrictB2F;
 	for (const auto& it : rain_cover)
-		if (it.first._get() == dcl)
-			return opaque ? sh : it.second._get();
+		if (it.dcl._get() == dcl && it.skinning == pVisual->skinning)
+			return opaque ? sh : it.sh._get();
 	if (!opaque) return nullptr;
-	rain_cover.push_back(std::make_pair(mesh->rm_geom->dcl, ref_selement(sh)));
+	rain_cover.push_back({mesh->rm_geom->dcl, pVisual->skinning, ref_selement(sh)});
 	return sh;
 }
 

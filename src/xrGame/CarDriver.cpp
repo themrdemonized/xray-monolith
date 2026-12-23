@@ -774,6 +774,7 @@ void CCar::DriverBonePose(IKinematics* k)
 	CCar* car = actor ? smart_cast<CCar*>(actor->Holder()) : nullptr;
 	if (!car || !car->DriverPoseActive()) return;
 	const SDriverPresentation& p = *car->m_driver_presentation;
+	if (p.skeleton != k) return; // the model was changed: its bones are looked up at the next UpdateDriverPose
 	const Fmatrix inverse = Fmatrix().invert(Fmatrix().mul_43(p.body, p.fit));
 	// Turn the shoulder girdle before arm IK. Hips, pedals and the camera stay fixed.
 	if (p.chest != BI_NONE && p.steeringTwist != 0.f && !fis_zero(p.angle))
