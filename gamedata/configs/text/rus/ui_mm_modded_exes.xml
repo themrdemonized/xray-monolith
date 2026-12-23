@@ -1303,6 +1303,48 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt">
 		<text>Многопоточные тесты видимости и рендеринг травы (r2_mt)</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate">
+		<text>Параллельный расчёт сцены и теней (r2_mt_calculate)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
+		<text>Рассчитывает видимую геометрию сцены, каскады солнечных теней и геометрию теней для дождя в рабочих потоках. Управляет расчётом сцены на процессоре независимо от r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights">
+		<text>Параллельный расчёт теней локальных источников света (r2_mt_calculate_lights)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights_desc">
+		<text>Требует r2_mt_calculate. Параллельно рассчитывает геометрию теней локальных источников света. В зависимости от сцены может снижать производительность. По умолчанию отключено.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render">
+		<text>Многопоточный рендеринг (DX11) (r2_mt_render)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_desc">
+		<text>Разрешает рабочим потокам записывать команды рендеринга геометрии сцены, солнечных теней, травы, теней локальных источников света и карт теней для дождя. Только DX11. Отключение не отключает отложенные контексты или параллельный расчёт сцены.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static">
+		<text>Параллельный рендеринг статической геометрии (DX11) (r2_mt_render_static)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_desc">
+		<text>Требует r2_mt_render. Распределяет подходящую статическую геометрию между рабочими потоками, пока поток рендеринга записывает команды для подходящей динамической геометрии. Сохраняет порядок отрисовки и при необходимости использует последовательный рендеринг. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task">
+		<text>Параллельный рендеринг солнечных теней (DX11) (r2_mt_render_sun_task)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task_desc">
+		<text>Требует r2_mt_render. Записывает команды рендеринга каскадов солнечных теней в рабочем потоке. Расчёт солнечных теней отдельно управляется параметром r2_mt_calculate. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details">
+		<text>Параллельный рендеринг травы и мелких деталей (DX11) (r2_mt_render_details)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details_desc">
+		<text>Требует r2_mt_render. Записывает команды рендеринга травы и мелких деталей основного вида в рабочем потоке, когда это возможно. Выделенный отложенный контекст используется и при отключённой опции. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights">
+		<text>Параллельный рендеринг теней локальных источников света (DX11) (r2_mt_render_lights)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
+		<text>Требует r2_mt_render. Записывает команды рендеринга подходящей кэшированной статической геометрии теней локальных источников света в рабочих потоках. Не зависит от r2_mt_calculate_lights. При отключённой опции рендеринг локальных теней по-прежнему использует отложенные контексты. Только DX11.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Многопоточные вычисления пуль (mt_bullets)</text>
 	</string>
