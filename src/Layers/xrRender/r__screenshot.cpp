@@ -615,7 +615,8 @@ _end_:
 
 #endif	//	USE_DX10
 
-// Screenshots asked for after a scope frame, taken at the end of the next presented frame
+// Script screenshots, and normal ones asked for after a scope frame, taken at the end of the next presented frame
+// Scripts run beside the render thread, so the lock guards both
 struct delayed_texture_shot
 {
 	xr_string path;
@@ -624,18 +625,25 @@ struct delayed_texture_shot
 };
 static xr_vector<delayed_texture_shot> delayed_texture_shots;
 static bool delayed_screenshot = false;
+static xrCriticalSection delayed_shots_lock;
+
+static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::DxEncoding encoding);
 
 bool ScreenshotPending()
 {
 	// A save picture waits for a presented frame, so a scope frame counts too
-	return RImplementation.m_bMakeAsyncSS || delayed_screenshot || !delayed_texture_shots.empty() ||
-		Device.m_SecondViewport.isFrameHidden;
+	if (RImplementation.m_bMakeAsyncSS || Device.m_SecondViewport.isFrameHidden)
+		return true;
+
+	xrCriticalSectionGuard guard(delayed_shots_lock);
+	return delayed_screenshot || !delayed_texture_shots.empty();
 }
 
 void CRender::Screenshot(ScreenshotMode mode, LPCSTR name)
 {
 	if (mode == SM_NORMAL && Device.m_SecondViewport.isFrameHidden)
 	{
+		xrCriticalSectionGuard guard(delayed_shots_lock);
 		delayed_screenshot = true;
 		return;
 	}
@@ -792,19 +800,31 @@ void DoAsyncScreenshot()
 
 	if (Device.m_SecondViewport.isFrameHidden) return;
 
-	if (delayed_screenshot)
+	bool screenshot = false;
+	xr_vector<delayed_texture_shot> texture_shots;
 	{
-		delayed_screenshot = false;
-		RImplementation.Screenshot(IRender_interface::SM_NORMAL, nullptr);
+		xrCriticalSectionGuard guard(delayed_shots_lock);
+		std::swap(screenshot, delayed_screenshot);
+		texture_shots.swap(delayed_texture_shots);
 	}
-	for (const delayed_texture_shot& shot : delayed_texture_shots)
-		RImplementation.TakeScreenshot(shot.path.c_str(), shot.dimensions, shot.encoding);
-	delayed_texture_shots.clear();
+
+	if (screenshot)
+		RImplementation.Screenshot(IRender_interface::SM_NORMAL, nullptr);
+	for (const delayed_texture_shot& shot : texture_shots)
+		CaptureTexture(shot.path.c_str(), shot.dimensions, shot.encoding);
 }
 
 // Antglobes: Export Screenshot Func + variable resolution & encoding
-#if defined(USE_DX10) || defined(USE_DX11)
 void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encoding)
+{
+	if (!Device.b_is_Ready) return;
+
+	xrCriticalSectionGuard guard(delayed_shots_lock);
+	delayed_texture_shots.push_back({ path, dimensions, encoding });
+}
+
+#if defined(USE_DX10) || defined(USE_DX11)
+static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::DxEncoding encoding)
 {
 #ifndef USE_DX11
 	// demonized: Disable screenshots if HDR is enabled
@@ -812,13 +832,6 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 		return;
 	}
 #endif
-	if (!Device.b_is_Ready) return;
-
-	if (Device.m_SecondViewport.isFrameHidden)
-	{
-		delayed_texture_shots.push_back({ path, dimensions, encoding });
-		return;
-	}
 
 	string_path fname;
 	if (0 == strext(path)) strconcat(sizeof(fname), fname, path, ".dds");
@@ -850,7 +863,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 #endif
 
 	DXGI_FORMAT dx_encoding;
-	clamp(encoding, eDXE_A8R8G8B8, eDXE_DXT5);
+	clamp(encoding, IRender_interface::eDXE_A8R8G8B8, IRender_interface::eDXE_DXT5);
 	switch (encoding)
 	{
 	case IRender_interface::eDXE_A8R8G8B8: 
@@ -879,7 +892,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 	}
 
 	// Block compressed textures need dimensions that are multiples of 4
-	if (encoding != eDXE_A8R8G8B8)
+	if (encoding != IRender_interface::eDXE_A8R8G8B8)
 	{
 		width &= ~3;
 		height &= ~3;
@@ -891,7 +904,7 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 	ZeroMemory(&desc, sizeof(desc));
 	desc.Width = u32(width);
 	desc.Height = u32(height);
-	desc.MipLevels = encoding == eDXE_A8R8G8B8 ? 0: 1;
+	desc.MipLevels = encoding == IRender_interface::eDXE_A8R8G8B8 ? 0: 1;
 	desc.ArraySize = 1;
 	desc.Format = dx_encoding;
 	desc.SampleDesc.Count = 1;
@@ -941,17 +954,8 @@ void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encodi
 	_RELEASE(pSrcTexture);
 }
 #else //DX
-// Antglobes: Export Screenshot Func + variable resolution & encoding
-void CRender::TakeScreenshot(LPCSTR path, Fvector2 dimensions, DxEncoding encoding)
+static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::DxEncoding encoding)
 {
-	if (!Device.b_is_Ready) return;
-	
-	if (Device.m_SecondViewport.isFrameHidden)
-	{
-		delayed_texture_shots.push_back({ path, dimensions, encoding });
-		return;
-	}
-
 	string_path fname;
 	if (0 == strext(path)) strconcat(sizeof(fname), fname, path, ".dds");
 	else xr_strcpy(fname, sizeof(fname), path);
