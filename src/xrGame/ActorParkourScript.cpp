@@ -199,6 +199,7 @@ namespace
         p.wallStep = Number(options, "wall_step", .35f);
         p.heavyLoad = Number(options, "heavy_load", .5f);
         p.kneeFloor = Boolean(options, "knee_floor", false);
+        p.lookOnly = Boolean(options, "look_only", false);
         ParkourSetDebugLog(Boolean(options, "debug_log", false));
         const float values[] = {p.cameraLevelSpeed,p.maxCatchSpeed,p.boxWidth,p.boxTop,p.boxBottom,p.detectRange,p.targetRadius,p.catchDropPerSpeed,p.catchMaxDrop,p.catchBrakeTime,p.minMantleHeight, p.minVaultHeight, p.topCrouchStart, p.reach, p.minHeight, p.maxHeight, p.vaultHeight, p.mantleHeight,
             p.maxDepth, p.maxDrop, p.maxFall, p.momentum, p.horizontalSpeed, p.verticalSpeed,

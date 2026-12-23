@@ -327,6 +327,28 @@ bool CActorParkour::InViewWindow(const Fvector& point) const
         y <= m_options.boxTop && y >= -m_options.boxBottom;
 }
 
+bool CActorParkour::InViewColumn(const Fvector& point) const
+{
+    // In front of the camera and between the screen's sides, however far above or below
+    // the screen: the top of a wall the player stands at is still what they look at.
+    // Not above while looking down at the ground, nor below while looking up.
+    auto* camera = m_actor->cam_Active();
+    if (!camera) return false;
+    constexpr float lookAway = .5f; // sine of 30 degrees
+    Fvector to; to.sub(point, camera->vPosition);
+    Fvector view = camera->vDirection; view.normalize_safe();
+    Fvector forward = {view.x, 0.f, view.z};
+    if (forward.square_magnitude() < .01f) forward = BodyForward();
+    forward.normalize_safe();
+    const float along = to.x*forward.x + to.z*forward.z, side = to.x*forward.z - to.z*forward.x;
+    if (along < -.05f) return false;
+    const float depth = _max(along, .30f);
+    const float sx = _abs(Device.mProject._11) > EPS ? Device.mProject._11 : 1.f;
+    if (_abs(side)*sx > depth) return false;
+    const bool above = to.y*sqrtf(_max(0.f, 1.f - view.y*view.y)) > view.y*depth;
+    return above ? view.y > -lookAway : view.y < lookAway;
+}
+
 bool CActorParkour::Ray(const Fvector& start, const Fvector& dir, float range, Fvector& hit, Fvector& normal)
 {
     if (range <= EPS) return false;
@@ -532,7 +554,7 @@ void CActorParkour::TravelRates(const Candidate& c, float& horizontalRate, float
     verticalRate = m_options.verticalSpeed * (1.f + lowHeightBonus - gravityPenalty);
 }
 
-bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, bool* blockedApproach, u32 initialBox)
+bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCache* cache, u32 initialBox)
 {
     if (!ValidBox(Movement()->Boxes()[box])) return false;
     float top = c.lip.y + .045f;
@@ -565,6 +587,13 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, bool* b
     // cutting diagonally through it from the lower window sill.
     points[2] = points[1]; points[2].y = _max(_max(top, c.origin.y), landing.y + .03f);
     points[3].y = _max(points[2].y, landing.y);
+    // Every landing lies on the same line behind the edge: a crossing stopped on the way
+    // to a nearer one is stopped on the way to this one too.
+    Fvector crossing; crossing.sub(points[3], points[2]);
+    const float crossingLength = crossing.magnitude();
+    if (cache && cache->stopped && _abs(cache->stopY - points[2].y) <= EPS &&
+        _abs(crossing.y) <= EPS && crossingLength >= cache->stopAt)
+    { ++g_parkourDiag.landing.path; return false; }
     // Releasing gravity requires the complete body to be beyond the edge.
     // Validate the falling column without adding it to the guided trajectory.
     if (!Sweep(points[3], landing, box)) { ++g_parkourDiag.landing.column; return false; }
@@ -575,8 +604,9 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, bool* b
     // the final lift; a wider crouch still has to clear the nearby wall.
     // From low crouch the grab starts crouched: a body holding an edge is never that low.
     const u32 approachBox = initialBox == u32(-1) ? _min(u32(Movement()->BoxID()), 1u) : initialBox;
-    if (!Sweep(points[0], points[0], approachBox))
-    { ++g_parkourDiag.landing.approach; if (blockedApproach) *blockedApproach=true; return false; }
+    const bool lifted = cache && cache->lifted && _abs(cache->liftY - points[2].y) <= EPS;
+    if (!lifted && !Sweep(points[0], points[0], approachBox))
+    { ++g_parkourDiag.landing.approach; if (cache) cache->blocked=true; return false; }
     const float crouchY = points[1].y + (points[2].y-points[1].y)*m_options.topCrouchStart;
     c.path.clear(); c.distances.clear(); c.pathBoxes.clear();
     c.path.push_back(points[0]); c.distances.push_back(0.f); c.pathBoxes.push_back(approachBox);
@@ -588,8 +618,18 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, bool* b
         const float dx = b.x - a.x, dz = b.z - a.z;
         return sqrtf(dx*dx + dz*dz) / horizontalRate + _abs(b.y - a.y) / verticalRate;
     };
-    for (int phase = 0; phase < 3; ++phase)
+    if (lifted)
     {
+        c.path = cache->path; c.distances = cache->distances; c.pathBoxes = cache->pathBoxes;
+        length = cache->liftTime;
+    }
+    for (int phase = lifted ? 2 : 0; phase < 3; ++phase)
+    {
+        if (phase == 2 && cache && !lifted)
+        {
+            cache->lifted = true; cache->liftY = points[2].y; cache->liftTime = length;
+            cache->path = c.path; cache->distances = c.distances; cache->pathBoxes = c.pathBoxes;
+        }
         const u32 phaseBox = phase < 2 ? approachBox : box;
         if (points[phase].distance_to(points[phase+1])<=EPS) continue;
         // A clear conservative sweep covers every sampled interval. If its
@@ -608,8 +648,13 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, bool* b
             {
                 // This prefix is shared by every landing for the same lip/stance.
                 // Cache only an obstruction below the common lift height.
-                if (blockedApproach && (phase==0 || (phase==1 && next.y<=_max(top,c.origin.y))))
-                    *blockedApproach=true;
+                if (cache && (phase==0 || (phase==1 && next.y<=_max(top,c.origin.y))))
+                    cache->blocked=true;
+                if (cache && phase==2 && _abs(crossing.y)<=EPS)
+                {
+                    cache->stopped=true; cache->stopY=points[2].y;
+                    cache->stopAt=crossingLength*float(i)/float(count);
+                }
                 ++g_parkourDiag.landing.path;
                 return false;
             }
@@ -631,11 +676,16 @@ void CActorParkour::SmoothPath(Candidate& c)
 {
     xr_vector<Fvector> input;
     input.reserve(c.path.size());
+    // A point is only tried again once it or a neighbour has moved since it was refused.
+    xr_vector<u8> moved(c.path.size(), 1), movedBefore;
     for (int pass = 0; pass < 8; ++pass)
     {
         input = c.path;
+        movedBefore = moved;
+        std::fill(moved.begin(), moved.end(), u8(0));
         for (size_t i = 1; i + 1 < input.size(); ++i)
         {
+            if (!movedBefore[i-1] && !movedBefore[i] && !movedBefore[i+1] && !moved[i-1]) continue;
             if ((c.topTime > 0.f && c.distances[i] == c.topTime) ||
                 c.pathBoxes[i] != c.pathBoxes[i+1]) continue;
             Fvector average; average.add(input[i-1], input[i+1]).mul(.5f);
@@ -643,7 +693,7 @@ void CActorParkour::SmoothPath(Candidate& c)
             Fvector change; change.sub(proposed,input[i]);
             if (change.square_magnitude() < 1e-10f) continue;
             if (Sweep(c.path[i-1],proposed,c.pathBoxes[i]) &&
-                Sweep(proposed,input[i+1],c.pathBoxes[i+1])) c.path[i]=proposed;
+                Sweep(proposed,input[i+1],c.pathBoxes[i+1])) { c.path[i]=proposed; moved[i]=1; }
         }
     }
     const float duration=c.distances.back();
@@ -717,7 +767,7 @@ bool CActorParkour::FindLanding(Candidate& c)
     const bool windowOpening=Ray(roofStart,up,2.4f,roofHit,roofNormal)&&roofNormal.y<-.65f;
     Candidate topCandidate = c, overCandidate = c;
     bool topFound = false, overFound = false;
-    bool blockedApproach[3] = {false,false,false};
+    RouteCache cache[2]; // standing, crouched
     bool farEdge = false;
     float previousTopY = c.lip.y, topDepth = flt_max;
     // Search actual support on both sides of a lip. While the samples remain
@@ -780,11 +830,11 @@ bool CActorParkour::FindLanding(Candidate& c)
         const u32 tiers[] = {m_options.crouchAtTop ? 1u : 0u, m_options.crouchAtTop ? 0u : 1u};
         for (u32 box : tiers)
         {
-            if (blockedApproach[box]) continue;
+            if (cache[box].blocked) continue;
             // Contact skin is not extra body clearance through a window frame.
             // Each stance must fit its real shoulder width between the jambs.
             if(2.f*Radius(box)>openingWidth+EPS_S) { ++g_parkourDiag.landing.wideBody; continue; }
-            if (Build(trial, hit, box, &blockedApproach[box])) { fits = true; break; }
+            if (Build(trial, hit, box, &cache[box])) { fits = true; break; }
         }
         if (!fits) continue;
         if (onTop) { topCandidate = trial; topFound = true; }
@@ -905,7 +955,10 @@ bool CActorParkour::Query(const Options& options)
     // Two searches share the scan: vaults/mantles judged from the feet and climbs
     // from the shoulders. Each keeps its own best ledge; the choice is made below.
     struct Choice { Candidate c; float score = flt_max, center = flt_max; bool tracked = false; } low, high;
-    xr_vector<Fvector> validated;
+    // Edges within reach, the most wanted first once all are known. Validating a route is
+    // the expensive part: only an edge that can still beat the best one gets it.
+    struct Reachable { Candidate c; float floor, viewScore, distance, center; u32 failed; bool tracked, climb; };
+    xr_vector<Reachable> reachable;
     bool sawLedge = false;
     bool routeRejected = false;
     const u8 routes = (m_options.allowClimb ? 1 : 0) | (m_options.allowMantle ? 2 : 0) | (m_options.allowVault ? 4 : 0);
@@ -935,12 +988,14 @@ bool CActorParkour::Query(const Options& options)
         // come down to chest height.
         const bool overhead = horizontalDistance <= radius + OverheadReach &&
             lip.y > feet.y + m_options.vaultHeight;
-        const bool nearby = (!climb && ahead && horizontalDistance <= grabRange + .04f) || overhead;
+        const bool nearby = ((!climb && ahead && horizontalDistance <= grabRange + .04f) || overhead) &&
+            (!m_options.lookOnly || InViewColumn(lip));
         if (!inBox && !tracked && !nearby) return;
         sawLedge = true;
 
         Choice& best = climb ? high : low;
-        const float viewScore = inBox ? ViewScore(lip) : (tracked ? .35f : 2.f);
+        // Looking decides: a climb off the screen only counts when no edge on it does.
+        const float viewScore = inBox ? ViewScore(lip) : tracked ? .35f : m_options.lookOnly && climb ? 10.f : 2.f;
         float x, y;
         const float center = ScreenPoint(lip, x, y) ? sqrtf(x*x + y*y) : flt_max;
         Candidate trial;
@@ -965,46 +1020,51 @@ bool CActorParkour::Query(const Options& options)
         }
         const float scoreFloor = _min(viewScore*.25f + horizontalDistance*2.f,
             viewScore + horizontalDistance*.08f);
-        if (scoreFloor >= best.score) return;
         // Columns and both scans often find the same edge; validate it once.
-        for (const Fvector& done : validated)
-            if (_sqr(done.x-lip.x) + _sqr(done.z-lip.z) < .0016f && _abs(done.y-lip.y) < .03f) return;
-        validated.push_back(lip);
+        for (const auto& other : reachable)
+            if (_sqr(other.c.lip.x-lip.x) + _sqr(other.c.lip.z-lip.z) < .0016f && _abs(other.c.lip.y-lip.y) < .03f) return;
+        u32 failedAt = 0;
         for (const auto& failed : m_failed)
             if (failed.time && Device.dwTimeGlobal - failed.time < 400 && failed.routes == routes &&
-                failed.lip.distance_to(lip) < .05f && failed.feet.distance_to(feet) < .10f)
-            { routeRejected = true; return; }
+                failed.lip.distance_to(lip) < .05f)
+            {
+                if (failed.feet.distance_to(feet) < .10f) { routeRejected = true; return; }
+                failedAt = _max(failedAt, failed.time);
+            }
+        reachable.push_back({trial, scoreFloor, viewScore, horizontalDistance, center, failedAt, tracked, climb});
+    };
+
+    auto validate = [&](Reachable& edge)
+    {
+        Candidate& trial = edge.c;
+        const Fvector lip = trial.lip;
+        Choice& best = edge.climb ? high : low;
         if (!FindLanding(trial))
         {
             routeRejected = true;
-            g_parkourDiag.rejected = g_parkourDiag.landing; g_parkourDiag.rejectedLip = lip; g_parkourDiag.rejectedRise = rise;
-            auto& failed = m_failed[m_failedNext++ % 8];
-            failed.lip = lip; failed.feet = feet; failed.routes = routes;
-            failed.time = _max(1u, Device.dwTimeGlobal);
-            return;
+            g_parkourDiag.rejected = g_parkourDiag.landing; g_parkourDiag.rejectedLip = lip; g_parkourDiag.rejectedRise = trial.rise;
+            FailedRoute* slot = nullptr; // this edge's own entry, or else the oldest
+            for (auto& failed : m_failed)
+                if (failed.time && failed.lip.distance_to(lip) < .05f) { slot = &failed; break; }
+            if (!slot) slot = &m_failed[m_failedNext++ % 8];
+            slot->lip = lip; slot->feet = feet; slot->routes = routes;
+            slot->time = _max(1u, Device.dwTimeGlobal);
+            return false;
         }
         // A route that must stay upright (low ceiling) cannot lean in for reach:
         // track it until the hands really get there.
-        if (trial.upright && !ContactReady(trial))
-        {
-            const float score = 6.f + viewScore + horizontalDistance*.08f;
-            if (score < best.score)
-            {
-                best.score = score; best.center = center; best.tracked = tracked;
-                best.c = trial; best.c.tentative = true;
-            }
-            return;
-        }
-
+        const bool wait = trial.upright && !ContactReady(trial);
         // In a window, prefer the near sill over raised flooring beyond it.
         // Looking down into the opening must not move the grab to the far side.
-        const float score = !strcmp(trial.route,"window") ?
-            viewScore*.25f + delta.magnitude()*2.f : viewScore + delta.magnitude()*.08f;
+        const float score = wait ? 6.f + edge.viewScore + edge.distance*.08f :
+            !strcmp(trial.route,"window") ? edge.viewScore*.25f + edge.distance*2.f :
+            edge.viewScore + edge.distance*.08f;
         if (score < best.score)
         {
-            best.score = score; best.center = center; best.tracked = tracked;
-            best.c = trial;
+            best.score = score; best.center = edge.center; best.tracked = edge.tracked;
+            best.c = trial; best.c.tentative = wait;
         }
+        return true;
     };
 
     // Re-test the acquired surface directly. A fast jump may pass a thin lip
@@ -1088,6 +1148,21 @@ bool CActorParkour::Query(const Options& options)
         }
     }
 
+    // An edge refused a moment ago (from somewhere else on the way up) goes last, the
+    // longest untried first. A stack of blocked edges is shared out over the next frames.
+    std::sort(reachable.begin(), reachable.end(), [](const Reachable& a, const Reachable& b)
+    {
+        if (a.failed != b.failed) return a.failed < b.failed;
+        return a.floor < b.floor;
+    });
+    int refusals = 0;
+    for (auto& edge : reachable)
+    {
+        if (edge.floor >= (edge.climb ? high : low).score) continue;
+        if (refusals >= 4) break;
+        if (!validate(edge)) ++refusals;
+    }
+
     // Feet first: a vault or mantle, unless a climb is what the player aims at
     // (closer to the screen center). A locked ledge outranks a new one, so the
     // view moving during the jump toward it cannot switch targets, and a ledge
@@ -1102,8 +1177,7 @@ bool CActorParkour::Query(const Options& options)
     if (pick)
     {
         Candidate& best = pick->c;
-        if (!best.tentative) SmoothPath(best);
-        best.valid = true;
+        best.valid = true; // Start smooths the route it takes
         m_candidate = best;
         m_queryFrame = Device.dwFrame;
         m_reason = best.tentative ? "tracking" : "ready";
@@ -1336,6 +1410,7 @@ bool CActorParkour::Start(float seconds, bool hands)
     m_missing = fallSpeed > m_options.maxCatchSpeed;
     if (m_missing && !m_hands) { m_reason = "too_fast"; return false; }
     float dip = 0.f;
+    bool smoothed = false;
     if (!m_missing)
     {
         // Falling speed carries the body down under the arms before the pull-up.
@@ -1359,11 +1434,12 @@ bool CActorParkour::Start(float seconds, bool hands)
             {
                 SmoothPath(dipped);
                 seconds *= dipped.distances.back() / _max(EPS, m_candidate.distances.back());
-                m_candidate = dipped;
+                m_candidate = dipped; smoothed = true;
             }
             else if (dip < 0.f) { m_hands=false; m_reason = "not_in_reach"; return false; }
             else dip = 0.f;
         }
+        if (!smoothed) SmoothPath(m_candidate);
         m_wallBelow = WallBelow(m_candidate);
         PlanGrip();
         for (size_t i = 1; i < m_candidate.path.size(); ++i)
@@ -1418,7 +1494,15 @@ bool CActorParkour::Start(float seconds, bool hands)
         Movement()->SuspendGravity();
         Movement()->SetVelocity(0.f, 0.f, 0.f);
         m_actor->mstate_wishful &= ~mcJump;
+        const bool sprint = (m_actor->mstate_real & mcSprint) != 0;
         m_actor->mstate_real &= ~(mcJump | mcFall | mcSprint);
+        // A kept weapon leaves its sprint pose now: the animation update that would tell it
+        // stands down while a clip plays the body.
+        if (sprint)
+        {
+            m_actor->mstate_old &= ~mcSprint;
+            if (g_player_hud && m_actor == Level().CurrentViewEntity()) g_player_hud->OnMovementChanged(mcSprint);
+        }
     }
     m_elapsed = 0.f; m_duration = seconds;
     g_parkourDiag.startRise = m_candidate.rise; g_parkourDiag.startFeetY = feet.y;

@@ -58,6 +58,9 @@ public:
         float wallStep = .35f; // extra height a foot push off the wall below gives a jump
         float heavyLoad = .5f; // carried / max weight above which vaults are the slow, two-handed kind
         bool kneeFloor = false; // nothing below the body's own knee height is traversed
+        // Only an edge the player looks at: in the detection box, locked on to, or within
+        // reach straight ahead above or below the screen. Off: any edge within reach.
+        bool lookOnly = false;
     };
     struct Candidate
     {
@@ -200,7 +203,17 @@ private:
     bool Ray(const Fvector& start, const Fvector& dir, float range, Fvector& hit, Fvector& normal);
     bool Sweep(const Fvector& from, const Fvector& to, u32 box, float extraHorizontalSkin = 0.f);
     bool Supported(const Fvector& feet, float radius, const Fvector& forward);
-    bool Build(Candidate& c, const Fvector& landing, u32 box, bool* blockedApproach = nullptr, u32 initialBox = u32(-1));
+    // What every landing behind one edge has in common for one stance, found once: the way up,
+    // and how far the crossing at that height gets before something stops it.
+    struct RouteCache
+    {
+        bool blocked = false, lifted = false, stopped = false;
+        float liftY = 0.f, liftTime = 0.f, stopY = 0.f, stopAt = 0.f;
+        xr_vector<Fvector> path;
+        xr_vector<float> distances;
+        xr_vector<u32> pathBoxes;
+    };
+    bool Build(Candidate& c, const Fvector& landing, u32 box, RouteCache* cache = nullptr, u32 initialBox = u32(-1));
     bool FindLanding(Candidate& c);
     void SmoothPath(Candidate& c);
     void TravelRates(const Candidate& c, float& horizontalRate, float& verticalRate) const;
@@ -241,6 +254,7 @@ private:
     float Radius(u32 box) const;
     bool ScreenPoint(const Fvector& point, float& x, float& y) const;
     bool InViewWindow(const Fvector& point) const;
+    bool InViewColumn(const Fvector& point) const;
 
     CActor* m_actor;
     Options m_options;
