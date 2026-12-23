@@ -250,7 +250,6 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
     if (!lua_busy_hands_debug)
         return;
 
-    ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "[BusyHandsDebug] Runtime Error");
     auto stack = get_lua_stack(ai().script_engine().lua());
 
     xr_string lua_error_line = "";
@@ -262,6 +261,9 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
             break;
         }
     }
+
+    // Not script_log, which is silent without -dbg: the window sends players to this line
+    Msg("! [BusyHandsDebug] Runtime Error: %s", lua_error_line.c_str());
 
     ::luabind::functor<void> funct;
     if (ai().script_engine().functor("_G.COnLuaBindFatalError", funct))
