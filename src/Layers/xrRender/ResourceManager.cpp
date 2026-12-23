@@ -376,7 +376,15 @@ void CResourceManager::Delete(const Shader* S)
 	Msg("! ERROR: Failed to find complete shader");
 }
 
-// reads a loaded texture's size while holding a reference that is dropped without ever freeing it
+static bool loaded_texture_size(CTexture* T, u32& w, u32& h)
+{
+	if (!T->flags.bLoaded) return false;
+
+	w = T->get_Width();
+	h = T->get_Height();
+	return true;
+}
+
 bool CResourceManager::_GetTextureSize(LPCSTR _Name, u32& w, u32& h)
 {
 	if (!_Name || !_Name[0]) return false;
@@ -389,21 +397,19 @@ bool CResourceManager::_GetTextureSize(LPCSTR _Name, u32& w, u32& h)
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		map_TextureIt I = m_textures.find(LPSTR(Name));
-		if (I == m_textures.end() || !I->second->try_acquire())
+		if (I == m_textures.end())
 			return false;
 		T = I->second;
+		// A prefetched texture without a holder is read under the lock, so it stays cached
+		if (!T->dwReference.load(std::memory_order_relaxed))
+			return loaded_texture_size(T, w, h);
+		if (!T->try_acquire())
+			return false;
 	}
 
-	const bool loaded = T->flags.bLoaded;
-	if (loaded)
-	{
-		w = T->get_Width();
-		h = T->get_Height();
-	}
-
-	// never frees, a last holder that let go during the read leaves the texture cached at zero
-	T->dwReference.fetch_sub(1, std::memory_order_release);
-	return loaded;
+	// Released after the lock, which frees the texture when its last holder let go during the read
+	const ref_texture held(T, false);
+	return loaded_texture_size(T, w, h);
 }
 
 void CResourceManager::DeferredUpload()
