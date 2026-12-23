@@ -111,6 +111,7 @@ private:
 
 	float m_fGroundDelayFactor;
 	BOOL bIsAffectedByGravity;
+	bool m_gravity_suspended = false;
 	//------------------------------
 	CObject* pObject;
 	EEnvironment eOldEnvironment;
@@ -261,7 +262,11 @@ public:
 	void SetApplyGravity(BOOL flag);
 	// Off for the body only, until ResumeGravity gives back what the surroundings (a no-gravity zone) last set.
 	void SuspendGravity();
-	void ResumeGravity() { SetApplyGravity(bIsAffectedByGravity); }
+	void ResumeGravity()
+	{
+		m_gravity_suspended = false;
+		SetApplyGravity(bIsAffectedByGravity);
+	}
 	void GetDeathPosition(Fvector& pos);
 	void SetEnvironment(int enviroment, int old_enviroment);
 	void SetFrictionFactor(float f);

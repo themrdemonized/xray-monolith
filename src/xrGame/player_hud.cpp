@@ -3561,7 +3561,7 @@ u32 player_hud::script_anim_play(u8 hand, LPCSTR section, LPCSTR anm_name, bool 
 		script_anim_item_model->dcast_PKinematics()->CalculateBones_Invalidate();
 	}
 
-    m_parkour_owned=hand<=2 && Actor() && Actor()->Parkour().Active() &&
+    m_parkour_owned=hand<=2 && cycle_resolved && Actor() && Actor()->Parkour().Active() &&
         (!xr_strcmp(section,"item_anm_ledge_grabbing") ||
             READ_IF_EXISTS(pSettings,r_bool,section,"parkour_phase_sync",false));
     m_parkour_arms=!m_parkour_owned ? 0 : hand==2 ? 3 : hand==0 ? 1 : 2;

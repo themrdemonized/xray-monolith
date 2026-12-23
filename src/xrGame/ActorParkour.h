@@ -196,7 +196,7 @@ public:
 private:
     CPHMovementControl* Movement() const;
     void ApplyStance(u32 box);
-    bool Available();
+    bool Available(bool hands = true); // hands: the query's onlyHolstered applies (not to a performed clip)
     bool Ray(const Fvector& start, const Fvector& dir, float range, Fvector& hit, Fvector& normal);
     bool Sweep(const Fvector& from, const Fvector& to, u32 box, float extraHorizontalSkin = 0.f);
     bool Supported(const Fvector& feet, float radius, const Fvector& forward);
@@ -341,7 +341,7 @@ private:
 
     // Routes that failed recently, so standing in a tight spot does not rerun the
     // full body-sweep validation for the same edge every frame.
-    struct FailedRoute { Fvector lip, feet; u32 time = 0; };
+    struct FailedRoute { Fvector lip, feet; u32 time = 0; u8 routes = 0; };
     FailedRoute m_failed[8];
     u32 m_failedNext = 0;
 };

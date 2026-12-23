@@ -258,14 +258,14 @@ bool CActorParkour::HandsEmpty() const
     return !device || device->IsHidden();
 }
 
-bool CActorParkour::Available()
+bool CActorParkour::Available(bool hands)
 {
     if (!m_actor->g_Alive() || !Movement() || !Movement()->CharacterExist()) m_reason = "no_actor";
     else if (m_actor != Level().CurrentControlEntity() || m_actor->Holder() || m_actor->IsTalking()) m_reason = "unavailable";
     else if (CurrentGameUI() && CurrentGameUI()->TopInputReceiver() && CurrentGameUI()->TopInputReceiver()->StopAnyMove()) m_reason = "menu";
     else if ((m_actor->cam_active != eacFirstEye && m_actor->cam_active != eacLookAt) ||
         (m_actor->MovingState() & mcClimb)) m_reason = "ladder_or_camera";
-    else if (m_options.onlyHolstered && !HandsEmpty()) m_reason = "hands_occupied";
+    else if (hands && m_options.onlyHolstered && !HandsEmpty()) m_reason = "hands_occupied";
     else return true;
     return false;
 }
@@ -908,6 +908,7 @@ bool CActorParkour::Query(const Options& options)
     xr_vector<Fvector> validated;
     bool sawLedge = false;
     bool routeRejected = false;
+    const u8 routes = (m_options.allowClimb ? 1 : 0) | (m_options.allowMantle ? 2 : 0) | (m_options.allowVault ? 4 : 0);
 
     auto consider = [&](const Fvector& lip, float rise)
     {
@@ -970,7 +971,7 @@ bool CActorParkour::Query(const Options& options)
             if (_sqr(done.x-lip.x) + _sqr(done.z-lip.z) < .0016f && _abs(done.y-lip.y) < .03f) return;
         validated.push_back(lip);
         for (const auto& failed : m_failed)
-            if (failed.time && Device.dwTimeGlobal - failed.time < 400 &&
+            if (failed.time && Device.dwTimeGlobal - failed.time < 400 && failed.routes == routes &&
                 failed.lip.distance_to(lip) < .05f && failed.feet.distance_to(feet) < .10f)
             { routeRejected = true; return; }
         if (!FindLanding(trial))
@@ -978,7 +979,8 @@ bool CActorParkour::Query(const Options& options)
             routeRejected = true;
             g_parkourDiag.rejected = g_parkourDiag.landing; g_parkourDiag.rejectedLip = lip; g_parkourDiag.rejectedRise = rise;
             auto& failed = m_failed[m_failedNext++ % 8];
-            failed.lip = lip; failed.feet = feet; failed.time = _max(1u, Device.dwTimeGlobal);
+            failed.lip = lip; failed.feet = feet; failed.routes = routes;
+            failed.time = _max(1u, Device.dwTimeGlobal);
             return;
         }
         // A route that must stay upright (low ceiling) cannot lean in for reach:
@@ -1238,7 +1240,7 @@ bool CActorParkour::Perform(float seconds, const ClipDef& clip, float distance, 
 {
     if (!m_enabled) { m_reason = "disabled"; return false; }
     if (m_active) { m_reason = "busy"; return false; }
-    if (!Available()) return false;
+    if (!Available(false)) return false;
     if (!_valid(seconds) || seconds <= 0.f || !clip.name || !clip.name[0] || !clip.frames)
     { m_reason = "invalid_clip"; return false; }
     m_playingName = clip.name; m_playing = clip; m_playing.name = m_playingName.c_str();
@@ -1562,7 +1564,7 @@ void CActorParkour::ConfirmHandContact(bool ready)
 void CActorParkour::Update(float dt)
 {
     if (!m_active) return;
-    if (!Available()) { Cancel(m_reason); return; }
+    if (!Available(!m_perform)) { Cancel(m_reason); return; }
     if (!_valid(dt) || dt <= 0.f) return;
 
     if (m_perform)
@@ -2096,9 +2098,20 @@ Fvector CActorParkour::SteadyCameraPush(const Fvector& free, const Fvector& push
     Fvector push; push.sub(pushed, free);
     if (ClipWeight() <= 0.f || !_valid(push)) { m_cameraPush.set(0.f, 0.f, 0.f); return pushed; }
     // A push the other way comes from another wall: easing from the old one would enter it.
-    if (push.square_magnitude() >= m_cameraPush.square_magnitude() || push.dotproduct(m_cameraPush) < 0.f)
+    const float need = push.magnitude();
+    if (need >= m_cameraPush.magnitude() || push.dotproduct(m_cameraPush) < 0.f)
         m_cameraPush = push;
-    else m_cameraPush.lerp(m_cameraPush, push, 1.f - expf(-_max(0.f, dt)/.25f));
+    else
+    {
+        m_cameraPush.lerp(m_cameraPush, push, 1.f - expf(-_max(0.f, dt)/.25f));
+        // Around a corner the eased push still clears the new wall in full.
+        if (need > EPS_L)
+        {
+            Fvector out; out.div(push, need);
+            const float have = m_cameraPush.dotproduct(out);
+            if (have < need) m_cameraPush.mad(out, need - have);
+        }
+    }
     Fvector steady; steady.add(free, m_cameraPush);
     return steady;
 }
@@ -2153,7 +2166,8 @@ void CActorParkour::UpdateClip(float dt)
         m_clipPlaying = true; m_clipFading = false; m_clipPlayOut = false;
         m_eyeSmoothValid = m_pitchValid = false; m_clipPitch = 0.f;
     }
-    if (!m_clipPlaying || !m_clip) return;
+    if (m_clipPlaying && !m_clip) StopClip(); // a move without a clip took over: the stock cycles mix back in
+    if (!m_clipPlaying) return;
     // The move is over: a finished move plays the clip's remaining frames (the settle)
     // at the move's pace while the stock cycles mix back in; a stopped or cancelled
     // one holds its pose while it mixes out.
