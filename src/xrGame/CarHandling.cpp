@@ -511,6 +511,7 @@ void CCar::HandlingApply()
 	m_min_rpm = P.idle_rpm > 0.f ? P.idle_rpm * RPM_TO_RAD : st.min_rpm;
 	m_power_rpm = P.max_power_rpm > 0.f ? P.max_power_rpm * RPM_TO_RAD : st.power_rpm;
 	m_torque_rpm = P.max_torque_rpm > 0.f ? P.max_torque_rpm * RPM_TO_RAD : st.torque_rpm;
+	m_max_rpm = _max(m_max_rpm, m_min_rpm + 1.f); // idle < power <= redline whatever a script sets, or the curve is NaN
 	clamp(m_power_rpm, m_min_rpm + 1.f, m_max_rpm);
 	clamp(m_torque_rpm, m_min_rpm, m_power_rpm - 1.f);
 	InitParabola();
@@ -1562,17 +1563,16 @@ void CCar::HandlingRestore()
 		m_vho.s.chassis->XFORM().transform_dir(a, w.vho_axis_stock);
 		w.joint->SetAxisDir(a, 0);
 	}
-	// free the motors of wheels the stock code does not drive (it rebuilds its own)
-	for (SWheelDrive& d : m_vho.drive)
-	{
-		bool stock = false;
-		for (SWheelDrive& s : m_driving_wheels)
-			if (s.pwheel == d.pwheel) stock = true;
-		if (!stock) d.pwheel->ApplyDriveAxisVelTorque(0.f, 0.f);
-	}
+	// The handling set every wheel's motor each step (drive, brakes, rolling resistance): free them all, the stock
+	// code sets those of its own driven and braked wheels
 	m_vho.drive.clear();
 	for (auto& it : m_wheels_map)
+	{
 		it.second.vho_driven = false;
+		it.second.ApplyDriveAxisVelTorque(0.f, 0.f);
+	}
+	for (SWheelBreak& b : m_breaking_wheels)
+		b.Neutral();
 	const SHandlingStock& st = m_vho.stock;
 	m_max_power = st.max_power;
 	m_max_rpm = st.max_rpm;
@@ -4524,6 +4524,7 @@ void CCar::HandlingTestBegin(LPCSTR name, float seconds)
 {
 	if (!HandlingActive()) return;
 	SHandling& H = m_vho;
+	HandlingLogStop(); // a drive log would stream the run away into its own file
 	H.trace_steps = clampr(iCeil(seconds / fixed_step) + 8, int(SHandling::TRACE_STEPS), 12000);
 	H.trace.clear();
 	H.dump.clear();
