@@ -409,6 +409,7 @@ void CBurer::UpdateGraviObject()
 		dir.sub(obj->Position(), m_gravi_object.cur_pos);
 		dir.normalize();
 		obj->m_pPhysicsShell->applyImpulse(dir, push * m_gravi.impulse_to_objects * obj->m_pPhysicsShell->getMass());
+		vehicle_push_jolt(obj, this, dir, push * m_gravi.impulse_to_objects);
 	}
 
 	// играть звук

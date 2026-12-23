@@ -1187,6 +1187,7 @@ private:
 public:
 	float HandlingPushScale(CObject* pusher, bool explosion);
 	float HandlingMassScale(); // 1250 kg / mass, at most 1.5: shoves that move anything alike, as a fixed impulse
+	void HandlingJoltDriver(const Fvector& dir, float dv, CObject* who);
 	// one registered vehicle anomaly event (VehicleAnomaly.h): the velocity change of r's kind at relative power
 	// severity, sized by the car's mass, as an impulse at its centre of mass (a push off it), and its drive-log line
 	void HandlingAnomalyEvent(CCustomZone* zone, const vehicle_anomaly::SRule& r, u8 kind, const Fvector& centre,

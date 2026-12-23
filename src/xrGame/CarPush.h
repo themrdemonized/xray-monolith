@@ -18,6 +18,10 @@ bool vehicle_blocks_push(CPhysicsShellHolder* obj, CObject* pusher);
 // fixed impulse by vehicle mass (1 at 1250 kg, at most 1.5). 1 for anything that is not a car with the overhaul.
 float vehicle_push_scale(CPhysicsShellHolder* obj, CObject* pusher);
 
+// Hurts the driver of a car that pusher just shoved, by the speed dv (m/s) the shove gave it along dir. Does nothing
+// for anything else, or for a car set to take full stock pushes.
+void vehicle_push_jolt(CPhysicsShellHolder* obj, CObject* pusher, const Fvector& dir, float dv);
+
 // ms a zone recharges at least after it hit obj with hit_type: a car with the overhaul drains an electric
 // anomaly (shock_recharge), so the driver can restart and get away before the next discharge. 0 otherwise.
 int vehicle_zone_recharge(CObject* obj, ALife::EHitType hit_type);

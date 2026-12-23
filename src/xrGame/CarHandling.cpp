@@ -3917,23 +3917,7 @@ void CCar::HandlingUpdateCL()
 		if (r.car_dv > 0.f)
 			m_pPhysicsShell->applyImpulse(Fvector().set(r.car_dir).invert(), r.car_dv * m_pPhysicsShell->getMass());
 		if (r.car_damage > 0.f) S.pending_damage += r.car_damage;
-		CActor* driver = smart_cast<CActor*>(Owner());
-		if (driver && r.jolt > 1.f && P.ram_player_damage > 0.f)
-		{
-			NET_Packet pkt;
-			SHit hit;
-			hit.GenHeader(GE_HIT, driver->ID());
-			hit.whoID = driver->ID();
-			hit.weaponID = ID();
-			hit.dir.set(r.car_dir).invert();
-			hit.power = P.ram_player_damage * r.jolt;
-			hit.p_in_bone_space.set(0.f, 0.f, 0.f);
-			hit.impulse = 0.f;
-			hit.hit_type = ALife::eHitTypeStrike;
-			hit.boneID = 0;
-			hit.Write_Packet(pkt);
-			u_EventSend(pkt);
-		}
+		HandlingJoltDriver(Fvector().set(r.car_dir).invert(), r.jolt, nullptr);
 		CObject* target = Level().Objects.net_Find(r.id);
 		if (!target) continue;
 		if (!r.alive)
@@ -4263,6 +4247,37 @@ float vehicle_push_scale(CPhysicsShellHolder* obj, CObject* pusher)
 	CCar* car = smart_cast<CCar*>(obj);
 	if (!car || !car->IsHandlingEnabled()) return 1.f;
 	return car->HandlingPushScale(pusher, false) * car->HandlingMassScale();
+}
+
+// A blow that changes the car's speed by dv m/s along dir hurts whoever drives it (ram_player_damage, from 1 m/s).
+// who: the creature behind it, or null when the car did the ramming.
+void CCar::HandlingJoltDriver(const Fvector& dir, float dv, CObject* who)
+{
+	CActor* driver = smart_cast<CActor*>(Owner());
+	if (!driver || dv <= 1.f || m_vho.p.ram_player_damage <= 0.f) return;
+#ifdef CAR_NEW
+	if (m_remote_control) return; // driven from afar: nobody is inside
+#endif
+	NET_Packet pkt;
+	SHit hit;
+	hit.GenHeader(GE_HIT, driver->ID());
+	hit.whoID = who ? who->ID() : driver->ID();
+	hit.weaponID = ID();
+	hit.dir.set(dir);
+	hit.power = m_vho.p.ram_player_damage * dv;
+	hit.p_in_bone_space.set(0.f, 0.f, 0.f);
+	hit.impulse = 0.f;
+	hit.hit_type = ALife::eHitTypeStrike;
+	hit.boneID = 0;
+	hit.Write_Packet(pkt);
+	u_EventSend(pkt);
+}
+
+void vehicle_push_jolt(CPhysicsShellHolder* obj, CObject* pusher, const Fvector& dir, float dv)
+{
+	CCar* car = smart_cast<CCar*>(obj);
+	if (!car || !car->IsHandlingEnabled() || car->HandlingPushScale(pusher, false) >= 1.f) return;
+	car->HandlingJoltDriver(dir, dv, pusher);
 }
 
 bool vehicle_blocks_push(CPhysicsShellHolder* obj, CObject* pusher)
