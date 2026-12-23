@@ -108,7 +108,7 @@ BOOL CInifile::Sect::line_exist(LPCSTR L, LPCSTR* val)
 
 // Initialize the static cache member
 BOOL dltx_use_cache = TRUE;
-xr_unordered_flat_map<xr_string, CInifile::Root> CInifile::CachedData;
+xr_unordered_flat_map<xr_string, std::shared_ptr<CInifile::Root>> CInifile::CachedData;
 xrCriticalSection CInifile::CacheCS;
 void CInifile::InvalidateCache(LPCSTR path) {
 	if (path && path[0])
@@ -121,10 +121,6 @@ void CInifile::InvalidateCache(LPCSTR path) {
 	else
 	{
 		xrCriticalSectionGuard g(CacheCS);
-		for (auto& p : CachedData)
-		{
-			p.second.clear();
-		}
 		CachedData.clear();
 		CachedData.rehash(0);
 	}
@@ -132,12 +128,13 @@ void CInifile::InvalidateCache(LPCSTR path) {
 
 void CInifile::InsertIntoDATA(xr_unordered_flat_map<shared_str, Items>& FinalData)
 {
-	DATA.reserve(FinalData.size());
+	Root& target = own_data();
+	target.reserve(FinalData.size());
 	for (auto& SectPair : FinalData)
 	{
-        DATA.push_back({ SectPair.first, SectPair.second });
+        target.push_back({ SectPair.first, std::move(SectPair.second) });
 	}
-	std::sort(DATA.begin(), DATA.end(), [](const Sect& a, const Sect& b)
+	std::sort(target.begin(), target.end(), [](const Sect& a, const Sect& b)
 	{
 		return xr_strcmp(a.Name, b.Name) < 0;
 	});
@@ -199,7 +196,7 @@ CInifile::CInifile(LPCSTR szFileName,
 			{
 				if (print_dltx_warnings)
 					Msg("[DLTX] [%s] Found data in cache", m_file_name);
-                DATA = CachedDataIt->second;
+                m_data = CachedDataIt->second;
 				return;
 			}
 		}
@@ -211,7 +208,7 @@ CInifile::CInifile(LPCSTR szFileName,
 		if (R)
 		{
 			if (sect_count)
-				DATA.reserve(sect_count);
+				own_data().reserve(sect_count);
 			Load(R, path
 #ifndef _EDITOR
 			     , allow_include_func
@@ -1380,7 +1377,7 @@ void CInifile::Load(IReader* F, LPCSTR path
         xr_string FileName(m_file_name);
         toLowerCase(FileName);
         xrCriticalSectionGuard g(CacheCS);
-        CachedData.emplace(std::move(FileName), DATA);
+        CachedData.emplace(std::move(FileName), m_data);
     }
 
 	// Handle override warnings
@@ -1427,7 +1424,7 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
 {
 	Msg("%s", m_file_name);
 	if (!sec) {
-		for (const auto& d : DATA) {
+		for (const auto& d : data()) {
 			Msg("[%s]", d.Name.c_str());
 			for (const auto& s : d.Data) {
 				printIniItemLine(s);
@@ -1507,7 +1504,7 @@ bool CInifile::DLTX_isOverride(LPCSTR sec, LPCSTR line)
 void CInifile::save_as(IWriter& writer, bool bcheck) const
 {
 	string4096 temp, val;
-	for (RootCIt r_it = DATA.begin(); r_it != DATA.end(); ++r_it)
+	for (RootCIt r_it = data().begin(); r_it != data().end(); ++r_it)
 	{
 		xr_sprintf(temp, sizeof(temp), "[%s]", (*r_it).Name.c_str());
 		writer.w_string(temp);
@@ -1566,8 +1563,8 @@ bool CInifile::save_as(LPCSTR new_fname)
 
 BOOL CInifile::section_exist(LPCSTR S) const
 {
-	RootCIt I = std::lower_bound(DATA.begin(), DATA.end(), S, sect_pred);
-	return (I != DATA.end() && xr_strcmp(*(*I).Name, S) == 0);
+	RootCIt I = std::lower_bound(data().begin(), data().end(), S, sect_pred);
+	return (I != data().end() && xr_strcmp(*(*I).Name, S) == 0);
 }
 
 BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
@@ -1590,7 +1587,7 @@ u32 CInifile::line_count(LPCSTR Sname) const
 
 u32 CInifile::section_count() const
 {
-	return DATA.size();
+	return data().size();
 }
 
 
@@ -1612,8 +1609,8 @@ CInifile::Sect& CInifile::r_section(LPCSTR S) const
 	char section[256];
 	xr_strcpy(section, sizeof(section), S);
 	strlwr(section);
-	RootCIt I = std::lower_bound(DATA.begin(), DATA.end(), section, sect_pred);
-	if (!(I != DATA.end() && xr_strcmp(*(*I).Name, section) == 0))
+	RootCIt I = std::lower_bound(data().begin(), data().end(), section, sect_pred);
+	if (!(I != data().end() && xr_strcmp(*(*I).Name, section) == 0))
 	{
 		Debug.fatal(DEBUG_INFO, "Can't open section '%s'. Please attach [*.ini_log] file to your bug report", S);
 	}
@@ -1843,11 +1840,12 @@ void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 	_parse(sect, S);
 	_strlwr(sect);
 
+	Root& root = own_data();
 	if (!section_exist(sect))
 	{
 		// create _new_ section
-		RootIt I = std::lower_bound(DATA.begin(), DATA.end(), sect, sect_pred);
-		DATA.insert(I, Sect{ sect });
+		RootIt I = std::lower_bound(root.begin(), root.end(), sect, sect_pred);
+		root.insert(I, Sect{ sect });
 	}
 
 	// parse line/value
@@ -2026,6 +2024,7 @@ void CInifile::remove_line(LPCSTR S, LPCSTR L)
 
 	if (line_exist(S, L))
 	{
+		own_data();
 		Sect& data = r_section(S);
 		auto A = std::lower_bound(data.Data.begin(), data.Data.end(), L, item_comparator());
 		if (A != data.Data.end() && xr_strcmp(*A->first, L) == 0)
@@ -2045,10 +2044,11 @@ bool CInifile::remove_section(LPCSTR S)
 	_parse(sect, S);
 	_strlwr(sect);
 
-	RootIt I = std::lower_bound(DATA.begin(), DATA.end(), sect, sect_pred);
-	if (I == DATA.end() || xr_strcmp(*(*I).Name, sect) != 0)
+	Root& root = own_data();
+	RootIt I = std::lower_bound(root.begin(), root.end(), sect, sect_pred);
+	if (I == root.end() || xr_strcmp(*(*I).Name, sect) != 0)
 		return false;
 
-	DATA.erase(I);
+	root.erase(I);
 	return true;
 }

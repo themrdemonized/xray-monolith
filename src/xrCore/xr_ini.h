@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include "xr_delegate.h"
 
 // refs
@@ -91,7 +92,15 @@ public:
 
 private:
 	string_path m_file_name;
-	Root DATA;
+	// Instances of one file and the cache share the merged data: system.ltx of a
+	// large modpack is over 100 MB. Whoever writes takes a copy first.
+	std::shared_ptr<Root> m_data = std::make_shared<Root>();
+	const Root& data() const { return *m_data; }
+	Root& own_data()
+	{
+		if (m_data.use_count() > 1) m_data = std::make_shared<Root>(*m_data);
+		return *m_data;
+	}
 	void Load(IReader* F, LPCSTR path
 #ifndef _EDITOR
 	          , allow_include_func_t allow_include_func = NULL
@@ -127,7 +136,7 @@ public:
 	bool DLTX_isOverride(LPCSTR sec, LPCSTR line);
 	
 private:
-	static xr_unordered_flat_map<xr_string, Root> CachedData;
+	static xr_unordered_flat_map<xr_string, std::shared_ptr<Root>> CachedData;
 	static xrCriticalSection CacheCS;
 
 public:
@@ -146,7 +155,7 @@ public:
 			total_bytes += file_pair.first.capacity();
 
 			// Inner map overhead
-			for (const auto& sect_pair : file_pair.second)
+			for (const auto& sect_pair : *file_pair.second)
 			{
 				section_count++;
 				// Each section name
@@ -272,8 +281,8 @@ public:
 	u32 section_count() const;
 	BOOL section_exist(LPCSTR S) const;
 	BOOL section_exist(const shared_str& S) const;
-	Root& sections() { return DATA; }
-	Root const& sections() const { return DATA; }
+	Root& sections() { return own_data(); }
+	Root const& sections() const { return data(); }
 
 	CLASS_ID r_clsid(LPCSTR S, LPCSTR L) const;
 	CLASS_ID r_clsid(const shared_str& S, LPCSTR L) const { return r_clsid(*S, L); }

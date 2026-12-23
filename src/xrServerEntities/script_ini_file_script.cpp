@@ -35,7 +35,7 @@ CScriptIniFile* reload_system_ini()
 void section_for_each(CScriptIniFile* self, ::luabind::functor<bool> functor)
 {
 	typedef CInifile::Root sections_type;
-	sections_type& sections = self->sections();
+	const sections_type& sections = static_cast<const CScriptIniFile*>(self)->sections();
 
 	// the functor can remove sections so walk a copy of the section list and skip whatever it removed
 	xr_vector<shared_str> names;
