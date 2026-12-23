@@ -81,6 +81,7 @@ extern void GetMonitorResolution(u32& horizontal, u32& vertical);
 extern void GetMonitorPosition(int& x, int& y);
 
 extern void stop_mem_stats_async();
+extern void allow_mem_stats_async();
 
 //ImGui
 #pragma comment(lib, "imgui.lib")
@@ -1974,6 +1975,7 @@ void doBenchmark(LPCSTR name)
 			// TODO: KILL HW here!
 			// pApp->m_pRender->KillHW();
 			InitEngine();
+			allow_mem_stats_async();
 		}
 
 
