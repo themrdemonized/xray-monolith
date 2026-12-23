@@ -3537,7 +3537,7 @@ void CCar::HandlingSteer(float step)
 		rack = clampr(rack, S.steer_vis_rad - sweep, S.steer_vis_rad + sweep);
 	}
 	S.steer_vis_rad = clampr(rack, -lim_ref, lim_ref);
-	if (m_vho.log_on && P.debug_trace > 0.f)
+	if ((m_vho.log_on || m_vho.test_tracing) && P.debug_trace > 0.f)
 	{
 		SSteeringTrace& trace = S.steering;
 		trace.raw = target;
