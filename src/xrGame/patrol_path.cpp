@@ -145,11 +145,14 @@ bool CPatrolPath::load_fragment(const CGameGraph& graph, const GameGraph::_LEVEL
 	return true;
 }
 
-u32 CPatrolPath::resolve(const CLevelGraph* level_graph, const CGameLevelCrossTable* cross, const CGameGraph* game_graph)
+u32 CPatrolPath::resolve(const CLevelGraph* level_graph, const CGameLevelCrossTable* cross, const CGameGraph* game_graph, xr_vector<xr_vector<u32>>& nodes_by_vertex)
 {
 	u32 resolved = 0;
 	for (auto& I : vertices())
+	{
 		resolved += u32(I.second->data().resolve(level_graph, cross, game_graph));
+		resolved += u32(I.second->data().resolve_offmesh(level_graph, cross, game_graph, nodes_by_vertex));
+	}
 	return resolved;
 }
 
