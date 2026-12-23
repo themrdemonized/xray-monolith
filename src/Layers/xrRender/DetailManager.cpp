@@ -597,6 +597,13 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_dista
 
 void __stdcall CDetailManager::MT_CALC()
 {
+	// Avoid speculative work while scene rendering is suspended.
+	if (m_frame_rendered.load(std::memory_order_acquire) + 1 == RDEVICE.dwFrame)
+		PrepareVisibility();
+}
+
+void CDetailManager::PrepareVisibility()
+{
 	PROF_EVENT("MT_CALC details", PROF_CAT(Visibility));
 
 #ifndef _EDITOR
@@ -607,10 +614,7 @@ void __stdcall CDetailManager::MT_CALC()
 
 	xrCriticalSectionGuard guard(m_mt_calc_guard);
 	const u32 current_frame = RDEVICE.dwFrame;
-    const u32 frame_calc = m_frame_calc;
-	const u32 frame_rendered = m_frame_rendered.load(std::memory_order_acquire);
-
-	if (frame_calc != current_frame && (frame_rendered + 1) == current_frame)
+	if (m_frame_calc != current_frame)
 	{
 		PROF_EVENT("details_cache_update", PROF_CAT(Visibility));
 		m_detail_camera_position.set(RDEVICE.vCameraPosition_saved);

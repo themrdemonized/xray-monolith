@@ -251,6 +251,7 @@ public:
 
 	PSS poolSI; // pool из которого выделяются SlotItem
 
+	void PrepareVisibility();
 	void UpdateVisibleM();
 	void FinalizeVisibleDetails();
 	void UpdateVisibleS();

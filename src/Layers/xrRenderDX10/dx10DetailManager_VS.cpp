@@ -171,8 +171,8 @@ bool CDetailManager::PrepareFrame()
 {
 	PROF_EVENT("Prepare grass frame", PROF_CAT(Rendering));
 	auto& frame = m_detail_frame;
-	// Join visibility preparation once. Only the main view advances frame state.
-	MT_CALC();
+	// Join the worker or build fresh instances on the first scene frame after a gap.
+	PrepareVisibility();
 	m_frame_rendered.store(Device.dwFrame, std::memory_order_release);
 	if (m_frame_calc != Device.dwFrame)
 	{
