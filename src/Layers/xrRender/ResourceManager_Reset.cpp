@@ -188,6 +188,7 @@ void mdump(C c)
 CResourceManager::~CResourceManager()
 {
 	DestroyNecessaryTextures();
+	m_prefetched.clear();
 	Dump(false);
 }
 

@@ -376,40 +376,14 @@ void CResourceManager::Delete(const Shader* S)
 	Msg("! ERROR: Failed to find complete shader");
 }
 
-static bool loaded_texture_size(CTexture* T, u32& w, u32& h)
+bool CResourceManager::_GetTextureSize(LPCSTR Name, u32& w, u32& h)
 {
-	if (!T->flags.bLoaded) return false;
+	const ref_texture T = _FindTexture(Name);
+	if (!T || !T->flags.bLoaded) return false;
 
 	w = T->get_Width();
 	h = T->get_Height();
 	return true;
-}
-
-bool CResourceManager::_GetTextureSize(LPCSTR _Name, u32& w, u32& h)
-{
-	if (!_Name || !_Name[0]) return false;
-
-	string_path Name;
-	xr_strcpy(Name, _Name);
-	fix_texture_name(Name);
-
-	CTexture* T;
-	{
-		xrCriticalSectionGuard guard(creationGuard);
-		map_TextureIt I = m_textures.find(LPSTR(Name));
-		if (I == m_textures.end())
-			return false;
-		T = I->second;
-		// A prefetched texture without a holder is read under the lock, so it stays cached
-		if (!T->dwReference.load(std::memory_order_relaxed))
-			return loaded_texture_size(T, w, h);
-		if (!T->try_acquire())
-			return false;
-	}
-
-	// Released after the lock, which frees the texture when its last holder let go during the read
-	const ref_texture held(T, false);
-	return loaded_texture_size(T, w, h);
 }
 
 void CResourceManager::DeferredUpload()
@@ -426,13 +400,12 @@ void CResourceManager::DeferredUpload()
 	// concurrently with _CreateTexture's insert into the same std::map, then
 	// release the lock before running Load() across PPL worker threads (some
 	// of which may themselves need creationGuard, e.g. via _CreateTexture).
-	// Textures nobody holds are skipped, their first use loads them
 	xr_vector<ref_texture> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			if (pair.second->dwReference.load(std::memory_order_relaxed) && pair.second->try_acquire())
+			if (pair.second->try_acquire())
 				textures.push_back(ref_texture(pair.second, false));
 	}
 
@@ -451,16 +424,14 @@ void CResourceManager::DeferredUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
-	// Textures nobody holds are unloaded under the lock, the rest are held so no release frees them here
+	// Held so no release frees them here, a dying texture unloads itself
 	xr_vector<ref_texture> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			if (pair.second->dwReference.load(std::memory_order_relaxed) && pair.second->try_acquire())
+			if (pair.second->try_acquire())
 				textures.push_back(ref_texture(pair.second, false));
-			else
-				pair.second->Unload();
 	}
 
 	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
@@ -708,7 +679,8 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
       continue;
     }
-    if (tex->dwReference.load(std::memory_order_relaxed) > 1) {
+    // The prefetch reference does not count as a user
+    if (tex->dwReference.load(std::memory_order_relaxed) > (tex->bPrefetched ? 2u : 1u)) {
 #ifdef DEBUG
       u32 refs = tex->dwReference.load(std::memory_order_relaxed);
       if (refs > 2)

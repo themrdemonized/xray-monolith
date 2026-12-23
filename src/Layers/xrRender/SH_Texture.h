@@ -98,6 +98,8 @@ public: //	Public class members (must be encapsulated furthur)
     u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction
     // Set by owners that copy the surface instead of applying it, eviction skips these
     bool bNoEvict = false;
+    // Set while the manager holds a reference that keeps the texture cached
+    bool bPrefetched = false;
 
 	xr_delegate<void(u32)> bind;
 

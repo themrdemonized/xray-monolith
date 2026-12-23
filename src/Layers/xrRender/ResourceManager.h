@@ -87,6 +87,8 @@ private:
 	xr_vector<Shader*> v_shaders;
 
 	xr_vector<ref_texture> m_necessary;
+	// Keeps prefetched textures cached until the manager goes
+	xr_vector<ref_texture> m_prefetched;
 	xr_vector<ref_shader> m_pinned_shaders;
 	// misc
 	xrCriticalSection creationGuard;
@@ -250,7 +252,7 @@ public:
 	void Dump(bool bBrief);
 
 private:
-	CTexture* _RegisterTexture(LPCSTR Name, bool prefetch);
+	CTexture* _RegisterTexture(LPCSTR Name);
 
 #ifdef USE_DX11
 	map_DS	m_ds;
