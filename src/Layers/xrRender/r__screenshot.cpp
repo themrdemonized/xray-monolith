@@ -616,7 +616,7 @@ _end_:
 
 #endif	//	USE_DX10
 
-// Script screenshots, and normal ones asked for after a scope frame, taken at the end of the next presented frame
+// Screenshots from scripts, from off the render thread or after a scope frame, taken at the end of the next presented frame
 // Scripts run beside the render thread, so the lock guards both
 struct delayed_texture_shot
 {
@@ -626,6 +626,7 @@ struct delayed_texture_shot
 };
 static xr_vector<delayed_texture_shot> delayed_texture_shots;
 static bool delayed_screenshot = false;
+static DWORD render_thread = 0;
 static xrCriticalSection delayed_shots_lock;
 
 static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::DxEncoding encoding);
@@ -647,11 +648,14 @@ bool ScreenshotPending()
 
 void CRender::Screenshot(ScreenshotMode mode, LPCSTR name)
 {
-	if (mode == SM_NORMAL && Device.m_SecondViewport.isFrameHidden)
+	if (mode == SM_NORMAL)
 	{
 		xrCriticalSectionGuard guard(delayed_shots_lock);
-		delayed_screenshot = true;
-		return;
+		if (Device.m_SecondViewport.isFrameHidden || GetCurrentThreadId() != render_thread)
+		{
+			delayed_screenshot = true;
+			return;
+		}
 	}
 	ScreenshotImpl(mode, name, NULL);
 }
@@ -804,12 +808,12 @@ void DoAsyncScreenshot()
 {
 	RImplementation.Target->DoAsyncScreenshot();
 
-	if (Device.m_SecondViewport.isFrameHidden) return;
-
 	bool screenshot = false;
 	xr_vector<delayed_texture_shot> texture_shots;
 	{
 		xrCriticalSectionGuard guard(delayed_shots_lock);
+		render_thread = GetCurrentThreadId();
+		if (Device.m_SecondViewport.isFrameHidden) return;
 		std::swap(screenshot, delayed_screenshot);
 		texture_shots.swap(delayed_texture_shots);
 	}
