@@ -252,6 +252,7 @@ public:
 	void Dump(bool bBrief);
 
 private:
+	// Returns the texture with a reference taken for the caller
 	CTexture* _RegisterTexture(LPCSTR Name);
 
 #ifdef USE_DX11

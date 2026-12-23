@@ -699,14 +699,7 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 xr_task_group textures_load_tasks;
 ref_texture CResourceManager::_CreateTexture(LPCSTR Name)
 {
-	xrCriticalSectionGuard guard(creationGuard);
-	// retries when the entry found turns dying before the acquire
-	for (;;)
-	{
-		CTexture* T = _RegisterTexture(Name);
-		if (!T || T->try_acquire())
-			return ref_texture(T, false);
-	}
+	return ref_texture(_RegisterTexture(Name), false);
 }
 
 CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
@@ -723,7 +716,7 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end() && !(I->second->dwReference.load(std::memory_order_relaxed) & xr_resource::DYING))
+	if (I != m_textures.end() && I->second->try_acquire())
 		return I->second;
 	else
 	{
@@ -734,9 +727,11 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
+		// The caller's reference, taken before the load task can let go of its own
+		T->dwReference.fetch_add(1, std::memory_order_relaxed);
 		if (Device.b_is_Ready)
 		{
-			// Pin keeps T alive while the task runs, and the caller takes its own reference after return
+			// Pin keeps T alive while the task runs
 			T->dwReference.fetch_add(1, std::memory_order_relaxed);
 			const DWORD this_thread_id = GetCurrentThreadId();
 			textures_load_tasks.run([T, this_thread_id]()
