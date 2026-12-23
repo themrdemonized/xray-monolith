@@ -695,6 +695,7 @@ void CALifeSimulator::script_register(lua_State* L)
 
 		class_<CALifeSimulator>("alife_simulator")
 		.def("valid_object_id", &valid_object_id)
+		.def("last_save_ok", (bool (CALifeSimulator::*)() const)(&CALifeSimulator::last_save_ok))
 		.def("level_id", &get_level_id)
 		.def("level_name", &get_level_name)
 		.def("object", (CSE_ALifeDynamicObject *(*)(const CALifeSimulator*, ALife::_OBJECT_ID))(alife_object))

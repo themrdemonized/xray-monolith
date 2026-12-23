@@ -36,6 +36,7 @@ public:
 	// Logs the reason when the files of this save cannot be written
 	bool can_save(LPCSTR save_name) const;
 	IC bool last_save_ok() const { return m_last_save_ok; }
+	IC void reset_last_save_ok() { m_last_save_ok = false; }
 };
 
 #include "alife_storage_manager_inline.h"

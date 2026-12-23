@@ -1143,6 +1143,10 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
+		// A refused save must not leave the result of an older one
+		if (ai().get_alife())
+			const_cast<CALifeSimulator&>(ai().alife()).reset_last_save_ok();
+
 #if 0
 		if (!Level().autosave_manager().ready_for_autosave()) {
 			Msg("! Cannot save the game right now!");
