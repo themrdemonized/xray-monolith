@@ -4,6 +4,7 @@
 #include "dxRenderDeviceRender.h"
 #include "../xrRender/tga.h"
 #include "../../xrEngine/xrImage_Resampler.h"
+#include "../../xrEngine/igame_persistent.h"
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "d3dx10tex.h"
@@ -633,6 +634,11 @@ bool ScreenshotPending()
 {
 	// A save picture waits for a presented frame, so a scope frame counts too
 	if (RImplementation.m_bMakeAsyncSS || Device.m_SecondViewport.isFrameHidden)
+		return true;
+
+	// The main menu takes its save picture from the back buffer a frame or two after the request
+	IMainMenu* pMainMenu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : 0;
+	if (pMainMenu && pMainMenu->SaveScreenshotPending())
 		return true;
 
 	xrCriticalSectionGuard guard(delayed_shots_lock);

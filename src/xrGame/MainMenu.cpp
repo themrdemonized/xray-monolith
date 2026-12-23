@@ -324,6 +324,11 @@ bool CMainMenu::CanSkipSceneRendering()
 	return IsActive() && !m_Flags.test(flGameSaveScreenshot);
 }
 
+bool CMainMenu::SaveScreenshotPending()
+{
+	return !!m_Flags.test(flGameSaveScreenshot);
+}
+
 //IInputReceiver
 extern int mouse_button_2_key[];
 
