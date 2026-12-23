@@ -88,7 +88,7 @@ void CParticlesPlayer::LoadParticles(IKinematics* K)
 	if (ini && ini->section_exist("particle_bones"))
 	{
 		bone_mask = 0;
-		CInifile::Sect& data = ini->r_section("particle_bones");
+		const CInifile::Sect& data = ini->r_section("particle_bones");
 		for (CInifile::SectCIt I = data.Data.begin(); I != data.Data.end(); I++)
 		{
 			const CInifile::Item& item = *I;

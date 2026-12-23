@@ -542,7 +542,7 @@ void CBaseMonster::fill_bones_body_parts(LPCSTR body_part, CriticalWoundType wou
 	IKinematics* kinematics = smart_cast<IKinematics*>(Visual());
 	VERIFY(kinematics);
 
-	CInifile::Sect& body_part_section = pSettings->r_section(body_parts_section);
+	const CInifile::Sect& body_part_section = pSettings->r_section(body_parts_section);
 	CInifile::SectCIt I = body_part_section.Data.begin();
 	CInifile::SectCIt E = body_part_section.Data.end();
 	for (; I != E; ++I)

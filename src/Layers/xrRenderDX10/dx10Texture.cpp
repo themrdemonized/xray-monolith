@@ -30,7 +30,7 @@ void fix_texture_name(LPSTR fn)
 
 int get_texture_load_lod(LPCSTR fn)
 {
-	CInifile::Sect& sect = pSettings->r_section("reduce_lod_texture_list");
+	const CInifile::Sect& sect = pSettings->r_section("reduce_lod_texture_list");
 	CInifile::SectCIt it_ = sect.Data.begin();
 	CInifile::SectCIt it_e_ = sect.Data.end();
 

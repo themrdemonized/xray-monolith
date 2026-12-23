@@ -95,7 +95,7 @@ XRCORE_API void _decorate(LPSTR dest, LPCSTR src)
 
 //------------------------------------------------------------------------------
 
-BOOL CInifile::Sect::line_exist(LPCSTR L, LPCSTR* val)
+BOOL CInifile::Sect::line_exist(LPCSTR L, LPCSTR* val) const
 {
 	auto A = std::lower_bound(Data.begin(), Data.end(), L, item_comparator());
 	if (A != Data.end() && xr_strcmp(*A->first, L) == 0)
@@ -1438,7 +1438,7 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
 		return;
 	}
 
-	Sect& I = r_section(sec);
+	const Sect& I = r_section(sec);
 
 	if (!line) {
 		Msg("[%s]", I.Name.c_str());
@@ -1483,7 +1483,7 @@ LPCSTR CInifile::DLTX_getFilenameOfLine(LPCSTR sec, LPCSTR line)
 		return nullptr;
 	}
 
-	Sect& I = r_section(sec);
+	const Sect& I = r_section(sec);
 	auto A = std::lower_bound(I.Data.begin(), I.Data.end(), line, item_comparator());
 	if (A != I.Data.end() && xr_strcmp(*A->first, line) == 0)
 	{
@@ -1571,14 +1571,14 @@ BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
 {
 	if (!section_exist(S)) return FALSE;
 
-	Sect& I = r_section(S);
+	const Sect& I = r_section(S);
 	auto A = std::lower_bound(I.Data.begin(), I.Data.end(), L, item_comparator());
 	return A != I.Data.end() && xr_strcmp(*A->first, L) == 0;
 }
 
 u32 CInifile::line_count(LPCSTR Sname) const
 {
-	Sect& S = r_section(Sname);
+	const Sect& S = r_section(Sname);
 	auto I = S.Data.begin();
 	u32 C = 0;
 	for (; I != S.Data.end(); I++) if (*I->first) C++;
@@ -1592,7 +1592,7 @@ u32 CInifile::section_count() const
 
 
 //--------------------------------------------------------------------------------------
-CInifile::Sect& CInifile::r_section(const shared_str& S) const { return r_section(*S); }
+const CInifile::Sect& CInifile::r_section(const shared_str& S) const { return r_section(*S); }
 BOOL CInifile::line_exist(const shared_str& S, const shared_str& L) const { return line_exist(*S, *L); }
 u32 CInifile::line_count(const shared_str& S) const { return line_count(*S); }
 BOOL CInifile::section_exist(const shared_str& S) const { return section_exist(*S); }
@@ -1600,7 +1600,7 @@ BOOL CInifile::section_exist(const shared_str& S) const { return section_exist(*
 //--------------------------------------------------------------------------------------
 // Read functions
 //--------------------------------------------------------------------------------------
-CInifile::Sect& CInifile::r_section(LPCSTR S) const
+const CInifile::Sect& CInifile::r_section(LPCSTR S) const
 {
 	R_ASSERT2(S && strlen(S),
 	         "Empty section (null\\'') passed into CInifile::r_section(). See info above ^, check your configs and 'call stack'.")
@@ -1614,8 +1614,7 @@ CInifile::Sect& CInifile::r_section(LPCSTR S) const
 	{
 		Debug.fatal(DEBUG_INFO, "Can't open section '%s'. Please attach [*.ini_log] file to your bug report", S);
 	}
-    const CInifile::Sect& res = *I;
-	return const_cast<CInifile::Sect&>(res);
+	return *I;
 }
 
 LPCSTR CInifile::r_string(LPCSTR S, LPCSTR L) const
@@ -1811,7 +1810,7 @@ int CInifile::r_token(LPCSTR S, LPCSTR L, const xr_token* token_list) const
 
 BOOL CInifile::r_line(LPCSTR S, int L, const char** N, const char** V) const
 {
-	Sect& SS = r_section(S);
+	const Sect& SS = r_section(S);
 	if (L >= (int)SS.Data.size() || L < 0) return FALSE;
 	for (SectCIt I = SS.Data.begin(); I != SS.Data.end(); I++)
 		if (!(L--))
@@ -1856,7 +1855,7 @@ void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 
 	// duplicate & insert
 	Item I;
-	Sect& data = r_section(sect);
+	Sect& data = own_section(sect);
 	I.first = (line[0] ? line : 0);
 	I.second = (value[0] ? value : 0);
 
@@ -2024,8 +2023,7 @@ void CInifile::remove_line(LPCSTR S, LPCSTR L)
 
 	if (line_exist(S, L))
 	{
-		own_data();
-		Sect& data = r_section(S);
+		Sect& data = own_section(S);
 		auto A = std::lower_bound(data.Data.begin(), data.Data.end(), L, item_comparator());
 		if (A != data.Data.end() && xr_strcmp(*A->first, L) == 0)
 			data.Data.erase(A);

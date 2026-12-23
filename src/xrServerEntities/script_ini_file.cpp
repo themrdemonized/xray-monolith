@@ -301,7 +301,7 @@ u32 CScriptIniFile::section_count()
 		return table;
 	}
 
-	Sect& I = r_section(sec);
+	const Sect& I = r_section(sec);
 	for (const auto& s : I.Data) {
 		::luabind::object data = ::luabind::newtable(ai().script_engine().lua());
 		data["name"] = s.first.c_str();

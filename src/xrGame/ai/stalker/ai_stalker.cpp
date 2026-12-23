@@ -1470,7 +1470,7 @@ void CAI_Stalker::fill_bones_body_parts(LPCSTR bone_id, const ECriticalWoundType
 	IKinematics* kinematics = smart_cast<IKinematics*>(Visual());
 	VERIFY(kinematics);
 
-	CInifile::Sect& body_part_section = pSettings->r_section(body_part_section_id);
+	const CInifile::Sect& body_part_section = pSettings->r_section(body_part_section_id);
 	CInifile::SectCIt I = body_part_section.Data.begin();
 	CInifile::SectCIt E = body_part_section.Data.end();
 	for (; I != E; ++I)

@@ -111,7 +111,7 @@ typename CSIni_Table::ITEM_TABLE& CSIni_Table::table()
 	m_pTable->resize(table_size);
 
 	string64 buffer;
-	CInifile::Sect& table_ini = pSettings->r_section(table_sect);
+	const CInifile::Sect& table_ini = pSettings->r_section(table_sect);
 
 	R_ASSERT3(table_ini.Data.size() == table_size, "wrong size for table in section", table_sect);
 

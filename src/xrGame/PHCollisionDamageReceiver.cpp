@@ -23,7 +23,7 @@ void CPHCollisionDamageReceiver::Init()
 	CInifile* ini = K->LL_UserData();
 	if (ini->section_exist("collision_damage"))
 	{
-		CInifile::Sect& data = ini->r_section("collision_damage");
+		const CInifile::Sect& data = ini->r_section("collision_damage");
 		for (CInifile::SectCIt I = data.Data.begin(); I != data.Data.end(); I++)
 		{
 			const CInifile::Item& item = *I;

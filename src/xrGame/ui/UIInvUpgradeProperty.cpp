@@ -172,9 +172,9 @@ void UIInvUpgPropertiesWnd::init_from_xml(LPCSTR xml_name)
 	VERIFY2(pSettings->line_count( properties_section ), make_string( "Section [%s] is empty !", properties_section ));
 	shared_str property_id;
 
-	CInifile::Sect& inv_section = pSettings->r_section(properties_section);
-	CInifile::SectIt_ ib = inv_section.Data.begin();
-	CInifile::SectIt_ ie = inv_section.Data.end();
+	const CInifile::Sect& inv_section = pSettings->r_section(properties_section);
+	CInifile::SectCIt ib = inv_section.Data.begin();
+	CInifile::SectCIt ie = inv_section.Data.end();
 	for (; ib != ie; ++ib)
 	{
 		UIProperty* ui_property = xr_new<UIProperty>(); // load one time !!

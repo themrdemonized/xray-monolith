@@ -116,7 +116,7 @@ IC void CTradeParameters::process(_action_type type, CInifile& ini_file, const s
 	CTradeActionParameters& _action = action(type);
 	_action.clear();
 
-	CInifile::Sect& S = ini_file.r_section(section);
+	const CInifile::Sect& S = ini_file.r_section(section);
 	CInifile::SectCIt I = S.Data.begin();
 	CInifile::SectCIt E = S.Data.end();
 	for (; I != E; ++I)

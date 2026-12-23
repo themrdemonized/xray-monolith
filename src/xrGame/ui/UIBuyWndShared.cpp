@@ -7,7 +7,7 @@ extern LPCSTR _list_names[];
 
 void CItemMgr::Load(const shared_str& sect_cost)
 {
-	CInifile::Sect& sect = pSettings->r_section(sect_cost);
+	const CInifile::Sect& sect = pSettings->r_section(sect_cost);
 
 	u32 idx = 0;
 	for (CInifile::SectCIt it = sect.Data.begin(); it != sect.Data.end(); ++it, ++idx)

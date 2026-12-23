@@ -44,7 +44,7 @@ void setup_location_types_section(GameGraph::TERRAIN_VECTOR& m_vertex_types, CIn
 	GameGraph::STerrainPlace terrain_mask;
 	terrain_mask.tMask.resize(GameGraph::LOCATION_TYPE_COUNT);
 
-	CInifile::Sect& sect = ini->r_section(section);
+	const CInifile::Sect& sect = ini->r_section(section);
 	CInifile::SectCIt I = sect.Data.begin();
 	CInifile::SectCIt E = sect.Data.end();
 	for (; I != E; ++I)

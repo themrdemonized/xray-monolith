@@ -1131,7 +1131,7 @@ void CCar::Init()
 
 	if (ini->section_exist("damage_items"))
 	{
-		CInifile::Sect& data = ini->r_section("damage_items");
+		const CInifile::Sect& data = ini->r_section("damage_items");
 		for (CInifile::SectCIt I = data.Data.begin(); I != data.Data.end(); I++)
 		{
 			const CInifile::Item& item = *I;

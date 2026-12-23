@@ -82,7 +82,7 @@ void CDamageManager::load_section(LPCSTR section, CInifile const* ini)
 {
 	string32 buffer;
 	IKinematics* kinematics = smart_cast<IKinematics*>(m_object->Visual());
-	CInifile::Sect& damages = ini->r_section(section);
+	const CInifile::Sect& damages = ini->r_section(section);
 	for (CInifile::SectCIt i = damages.Data.begin(); damages.Data.end() != i; ++i)
 	{
 		if (xr_strcmp(*(*i).first, "default"))

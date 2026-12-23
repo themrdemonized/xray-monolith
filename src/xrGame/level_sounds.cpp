@@ -212,7 +212,7 @@ void CLevelSoundManager::Load()
 #ifdef DEBUG
 				Msg("- Loading music tracks from '%s'...",music_sect);
 #endif // #ifdef DEBUG
-				CInifile::Sect& S = gameLtx.r_section(music_sect);
+				const CInifile::Sect& S = gameLtx.r_section(music_sect);
 				std::random_device rd;
 				std::mt19937 g(rd());
 

@@ -172,9 +172,9 @@ namespace inventory
 				Msg( "# Inventory upgrade manager is loaded." );
 			}
 		
-			CInifile::Sect&		inv_section = pSettings->r_section( items_section );
-			CInifile::SectIt_	ib = inv_section.Data.begin();
-			CInifile::SectIt_	ie = inv_section.Data.end();
+			const CInifile::Sect&		inv_section = pSettings->r_section( items_section );
+			CInifile::SectCIt	ib = inv_section.Data.begin();
+			CInifile::SectCIt	ie = inv_section.Data.end();
 			for ( ; ib != ie ; ++ib )
 			{
 				shared_str root_id( (*ib).first );
@@ -226,9 +226,9 @@ namespace inventory
 			VERIFY2(pSettings->line_count( properties_section ),
 			        make_string( "Section [%s] is empty !", properties_section ));
 
-			CInifile::Sect& inv_section = pSettings->r_section(properties_section);
-			CInifile::SectIt_ ib = inv_section.Data.begin();
-			CInifile::SectIt_ ie = inv_section.Data.end();
+			const CInifile::Sect& inv_section = pSettings->r_section(properties_section);
+			CInifile::SectCIt ib = inv_section.Data.begin();
+			CInifile::SectCIt ie = inv_section.Data.end();
 			for (; ib != ie; ++ib)
 			{
 				shared_str property_id((*ib).first);

@@ -13,10 +13,10 @@ public:
 	struct XRCORE_API Item
 	{
 		shared_str first;
-		mutable shared_str second;
+		shared_str second;
 
 		//demonized: add DLTX info
-		mutable shared_str filename;
+		shared_str filename;
 
 		// depth determines load order of DLTX overrides, lower depth is more important
 		// depth order: DLTX mod_file -> its includes -> Base file -> its includes
@@ -64,14 +64,13 @@ public:
 
 	typedef xr_vector<Item> Items;
 	typedef Items::const_iterator SectCIt;
-	typedef Items::iterator SectIt_;
 
 	struct XRCORE_API Sect
 	{
 		shared_str Name;
 		Items Data;
 
-		BOOL line_exist(LPCSTR L, LPCSTR* val = 0);
+		BOOL line_exist(LPCSTR L, LPCSTR* val = 0) const;
 	};
 
 	typedef xr_vector<Sect> Root;
@@ -100,6 +99,11 @@ private:
 	{
 		if (m_data.use_count() > 1) m_data = std::make_shared<Root>(*m_data);
 		return *m_data;
+	}
+	Sect& own_section(LPCSTR S)
+	{
+		own_data();
+		return const_cast<Sect&>(r_section(S));
 	}
 	void Load(IReader* F, LPCSTR path
 #ifndef _EDITOR
@@ -272,8 +276,8 @@ public:
 	void save_at_end(BOOL b) { m_flags.set(eSaveAtEnd, b); }
 	LPCSTR fname() const { return m_file_name; };
 
-	Sect& r_section(LPCSTR S) const;
-	Sect& r_section(const shared_str& S) const;
+	const Sect& r_section(LPCSTR S) const;
+	const Sect& r_section(const shared_str& S) const;
 	BOOL line_exist(LPCSTR S, LPCSTR L) const;
 	BOOL line_exist(const shared_str& S, const shared_str& L) const;
 	u32 line_count(LPCSTR S) const;
@@ -282,6 +286,7 @@ public:
 	BOOL section_exist(LPCSTR S) const;
 	BOOL section_exist(const shared_str& S) const;
 	Root& sections() { return own_data(); }
+	// Good until this instance is written to or destroyed, as the iterators of a vector
 	Root const& sections() const { return data(); }
 
 	CLASS_ID r_clsid(LPCSTR S, LPCSTR L) const;

@@ -123,9 +123,9 @@ void CUIRankingWnd::Init(LPCSTR xml_name)
 	LPCSTR section = "achievements";
 	VERIFY2(pSettings->section_exist(section), make_string("Section [%s] does not exist!", section));
 
-	CInifile::Sect& achievs_section = pSettings->r_section(section);
-	CInifile::SectIt_ ib = achievs_section.Data.begin();
-	CInifile::SectIt_ ie = achievs_section.Data.end();
+	const CInifile::Sect& achievs_section = pSettings->r_section(section);
+	CInifile::SectCIt ib = achievs_section.Data.begin();
+	CInifile::SectCIt ie = achievs_section.Data.end();
 	for (u8 i = 0; ib != ie; ++ib, ++i)
 		add_achievement(xml, (*ib).first);
 

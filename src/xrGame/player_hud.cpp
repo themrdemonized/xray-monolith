@@ -49,7 +49,7 @@ player_hud_motion* player_hud_motion_container::find_motion(const shared_str& na
 
 void player_hud_motion_container::load(IKinematicsAnimated* model, const shared_str& sect)
 {
-	CInifile::Sect& _sect = pSettings->r_section(sect);
+	const CInifile::Sect& _sect = pSettings->r_section(sect);
 	CInifile::SectCIt _b = _sect.Data.begin();
 	CInifile::SectCIt _e = _sect.Data.end();
 	player_hud_motion* pm = NULL;
@@ -1018,7 +1018,7 @@ void player_hud::setup_hands(const shared_str& player_hud_sect, bool b_reload)
 	m_model->dcast_PKinematics()->LL_SetBoneVisible(l_arm, FALSE, TRUE);
 	m_model_2->dcast_PKinematics()->LL_SetBoneVisible(r_arm, FALSE, TRUE);
 
-	CInifile::Sect& _sect = pSettings->r_section(player_hud_sect);
+	const CInifile::Sect& _sect = pSettings->r_section(player_hud_sect);
 	CInifile::SectCIt _b = _sect.Data.begin();
 	CInifile::SectCIt _e = _sect.Data.end();
 	for (; _b != _e; ++_b)
