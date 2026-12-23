@@ -392,6 +392,10 @@ void stop_mem_stats_async()
 	g_mem_stats_async_quit.store(true, std::memory_order_release);
 	for (int i = 0; i < 200 && g_mem_stats_async_in_progress.load(std::memory_order_acquire); ++i)
 		Sleep(10);
+
+	// A benchmark starts the engine again for its next entry
+	if (g_bBenchmark && !g_mem_stats_async_in_progress.load(std::memory_order_acquire))
+		g_mem_stats_async_quit.store(false, std::memory_order_release);
 }
 
 static void full_memory_stats(bool assert = true)
