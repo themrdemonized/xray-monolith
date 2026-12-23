@@ -424,6 +424,12 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 	if (!i_mask[shader_priority])
 		return;
 
+#if defined(USE_DX11)
+	// Static lens geometry stays out of the scope lists
+	if (sh->flags.iScopeLense > 1)
+		RImplementation.outside_reads_scope_depth = true;
+#endif
+
 	// Water rendering
 #if RENDER==R_R4
     if (sh->flags.isWater && (RImplementation.o.ssfx_water || RImplementation.o.ssfx_ice))
