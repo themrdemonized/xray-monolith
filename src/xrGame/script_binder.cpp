@@ -29,6 +29,13 @@ CScriptBinder::~CScriptBinder()
 	VERIFY(!m_object);
 }
 
+// A crash inside a script call ends up in one of the catch blocks below. Without this line the object just stops running its scripts.
+static void log_fault(CScriptBinder* binder, LPCSTR method)
+{
+	CGameObject* object = smart_cast<CGameObject*>(binder);
+	Msg("! [CScriptBinder] fault in %s of [%s], its script object is removed", method, object ? *object->cName() : "unknown");
+}
+
 void CScriptBinder::init()
 {
 	m_object = 0;
@@ -62,6 +69,7 @@ void CScriptBinder::reinit()
 		}
 		catch (...)
 		{
+			log_fault(this, "reinit");
 			clear();
 		}
 	}
@@ -107,6 +115,7 @@ void CScriptBinder::reload(LPCSTR section)
 	}
 	catch (...)
 	{
+		log_fault(this, "reload");
 		clear();
 		return;
 	}
@@ -119,6 +128,7 @@ void CScriptBinder::reload(LPCSTR section)
 		}
 		catch (...)
 		{
+			log_fault(this, "reload");
 			clear();
 		}
 	}
@@ -150,6 +160,7 @@ BOOL CScriptBinder::net_Spawn(CSE_Abstract* DC)
 		}
 		catch (...)
 		{
+			log_fault(this, "net_Spawn");
 			clear();
 		}
 	}
@@ -179,6 +190,7 @@ void CScriptBinder::net_Destroy()
 		}
 		catch (...)
 		{
+			log_fault(this, "net_Destroy");
 			clear();
 		}
 	}
@@ -220,6 +232,7 @@ void CScriptBinder::shedule_Update(u32 time_delta)
 		}
 		catch (...)
 		{
+			log_fault(this, "shedule_Update");
 			clear();
 		}
 	}
@@ -236,6 +249,7 @@ void CScriptBinder::save(NET_Packet& output_packet)
 		}
 		catch (...)
 		{
+			log_fault(this, "save");
 			clear();
 		}
 	}
@@ -252,6 +266,7 @@ void CScriptBinder::load(IReader& input_packet)
 		}
 		catch (...)
 		{
+			log_fault(this, "load");
 			clear();
 		}
 	}
@@ -267,6 +282,7 @@ BOOL CScriptBinder::net_SaveRelevant()
 		}
 		catch (...)
 		{
+			log_fault(this, "net_SaveRelevant");
 			clear();
 		}
 	}
@@ -285,6 +301,7 @@ void CScriptBinder::net_Relcase(CObject* object)
 		}
 		catch (...)
 		{
+			log_fault(this, "net_Relcase");
 			clear();
 		}
 	}
