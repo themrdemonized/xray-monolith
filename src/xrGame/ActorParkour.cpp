@@ -1270,7 +1270,6 @@ bool CActorParkour::Perform(float seconds, const ClipDef& clip, float distance, 
     m_aimReady = false;
     m_performDistance = clampr(_valid(distance) ? distance : 0.f, 0.f, 4.f);
     if (!m_restorePending) m_savedBox = Movement()->BoxID();
-    m_savedGravity = Movement()->AppliesGravity();
     m_elapsed = 0.f; m_duration = seconds; m_forwardHeld = false;
     m_active = true; m_candidate.valid = false;
     m_lastPosition = m_actor->Position();
@@ -1411,11 +1410,10 @@ bool CActorParkour::Start(float seconds, bool hands)
     m_reaching = m_hands || _abs(dip) > EPS || (m_clip && m_clip->contact);
     m_handConfirmed = false; m_reachTime = 0.f;
     if (!m_restorePending) m_savedBox = Movement()->BoxID();
-    m_savedGravity = Movement()->AppliesGravity();
     if (!m_missing)
     {
         if (!m_reaching) ApplyStance(m_candidate.pathBoxes[1]);
-        Movement()->SetApplyGravity(FALSE);
+        Movement()->SuspendGravity();
         Movement()->SetVelocity(0.f, 0.f, 0.f);
         m_actor->mstate_wishful &= ~mcJump;
         m_actor->mstate_real &= ~(mcJump | mcFall | mcSprint);
@@ -1699,8 +1697,7 @@ void CActorParkour::Cancel(LPCSTR reason)
         if (!passive)
         {
             Movement()->SetVelocity(0.f, 0.f, 0.f);
-            // Gravity already back on was turned on by someone else (leaving a no-gravity zone).
-            Movement()->SetApplyGravity(m_savedGravity || Movement()->AppliesGravity());
+            Movement()->ResumeGravity();
         }
     }
     UpdateStance();
@@ -1719,7 +1716,7 @@ void CActorParkour::Reset()
 {
     EndCamera();
     if (m_active && !m_missing && !m_perform && Movement())
-        Movement()->SetApplyGravity(m_savedGravity || Movement()->AppliesGravity());
+        Movement()->ResumeGravity();
     m_active = m_hands = m_restorePending = false;
     m_reaching=m_handConfirmed=m_missing=m_perform=false;
     m_elapsed=0.f;

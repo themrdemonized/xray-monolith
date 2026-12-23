@@ -3446,6 +3446,7 @@ u32 player_hud::script_anim_play(u8 hand, LPCSTR section, LPCSTR anm_name, bool 
 	if (!pSettings->section_exist(section))
 	{
 		Msg("!script motion section [%s] does not exist", section);
+		m_parkour_owned = m_parkour_phase_sync = false; // as below: it ends by its deadline
 		m_bStopAtEndAnimIsRunning = true;
 		script_anim_end = Device.dwTimeGlobal;
 

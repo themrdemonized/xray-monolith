@@ -253,7 +253,6 @@ private:
     float m_reachTime = 0.f;
     float m_catchSpeed = 0.f, m_catchDrop = 0.f;
     Fvector m_catchOrigin;
-    BOOL m_savedGravity = TRUE;
     bool m_contactValid[2] = {false, false};
     Fvector m_contact[2], m_normal[2], m_handDirection[2], m_lastPosition;
     u32 m_savedBox = 0, m_queryFrame = 0;

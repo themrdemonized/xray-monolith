@@ -1502,6 +1502,12 @@ void CPHMovementControl::SetApplyGravity(BOOL flag)
 		m_character->SetApplyGravity(flag);
 }
 
+void CPHMovementControl::SuspendGravity()
+{
+	if (m_character && m_character->b_exist)
+		m_character->SetApplyGravity(FALSE);
+}
+
 void CPHMovementControl::GetDeathPosition(Fvector& pos)
 {
 	VERIFY(m_character);

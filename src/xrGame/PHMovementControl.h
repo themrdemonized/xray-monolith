@@ -216,7 +216,6 @@ public:
 	bool ActivateBoxDynamic(DWORD id, int num_it = 9, int num_steps = 5, float resolve_depth = 0.01f);
 	void InterpolateBox(DWORD id, float k);
 	EEnvironment Environment() { return eEnvironment; }
-	BOOL AppliesGravity() const { return bIsAffectedByGravity; }
 	EEnvironment OldEnvironment() { return eOldEnvironment; }
 	const Fbox& Box() { return aabb; }
 	DWORD BoxID() const { return m_dwCurBox; }
@@ -260,6 +259,9 @@ public:
 	void CorrectPathDir(const Fvector& real_path_dir, const xr_vector<DetailPathManager::STravelPathPoint>& path, int index, Fvector& corrected_path_dir);
 
 	void SetApplyGravity(BOOL flag);
+	// Off for the body only, until ResumeGravity gives back what the surroundings (a no-gravity zone) last set.
+	void SuspendGravity();
+	void ResumeGravity() { SetApplyGravity(bIsAffectedByGravity); }
 	void GetDeathPosition(Fvector& pos);
 	void SetEnvironment(int enviroment, int old_enviroment);
 	void SetFrictionFactor(float f);

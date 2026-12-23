@@ -311,7 +311,11 @@ namespace
             actor->Parkour().Present(clip, mask, Number(presentation, "blend_in", 1.f/6.f),
                 Number(presentation, "blend_out", .25f));
         }
-        return Start(seconds, mask != 0);
+        auto result = Start(seconds, mask != 0);
+        // a refused attempt leaves no aim setting to the next one
+        if (auto* actor = Actor())
+            if (!actor->Parkour().Active()) actor->Parkour().SetAimReady(false);
+        return result;
     }
     // A body clip played on its own (CActorParkour::Perform): {clip = {name, frames,
     // lead, finish, mirror}, distance, camera = "height"|"follow", blend_in, blend_out}.
