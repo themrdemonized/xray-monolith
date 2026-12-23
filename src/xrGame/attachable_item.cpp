@@ -7,12 +7,14 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../xrEngine/shader_bus.h"
 #include "physicsshellholder.h"
 #include "attachable_item.h"
 #include "inventoryowner.h"
 #include "inventory.h"
 #include "../xrEngine/xr_input.h"
 #include "ui_base.h"
+#include "../Include/xrRender/RenderVisual.h"
 
 #ifdef DEBUG
 	CAttachableItem*	CAttachableItem::m_dbgItem = NULL;
@@ -65,10 +67,14 @@ void CAttachableItem::OnH_A_Chield()
 		object().setVisible(true);
 }
 
-void CAttachableItem::renderable_Render()
+void CAttachableItem::renderable_Render(IDSGraphManager* DM)
 {
-	::Render->set_Transform(&object().XFORM());
-	::Render->add_Visual(object().Visual());
+	const u32 bus_tag = DM->get_BusTag();
+	if (const u32 bus_mask = object().renderable.bus_mask)
+		DM->set_BusTag(bus_tag | (bus_mask & ShaderBus::mask_live_bits()));
+	DM->add_Dynamic(object().Visual(), &object().XFORM());
+	DM->set_BusTag(bus_tag);
+	object().Visual()->getVisData().hom_frame = Device.dwFrame;
 }
 
 void CAttachableItem::OnH_A_Independent()

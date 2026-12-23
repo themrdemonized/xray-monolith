@@ -22,6 +22,7 @@ extern BOOL g_bLoaded;
 
 IGame_Level::IGame_Level()
 {
+	PROF_EVENT("IGame_Level::IGame_Level", PROF_CAT(Scene));
 	m_pCameras = xr_new<CCameraManager>(true);
 	g_pGameLevel = this;
 	pLevel = NULL;
@@ -35,8 +36,9 @@ IGame_Level::IGame_Level()
 
 IGame_Level::~IGame_Level()
 {
-	if (strstr(Core.Params, "-nes_texture_storing"))
-		//Device.Resources->StoreNecessaryTextures();
+	Device.secondary_tasks.wait();
+
+	if (Core.ParamsData.test(ECoreParams::nes_texture_storing))
 		Device.m_pRender->ResourcesStoreNecessaryTextures();
 	xr_delete(pLevel);
 
@@ -62,8 +64,12 @@ IGame_Level::~IGame_Level()
 
 void IGame_Level::net_Stop()
 {
-	for (int i = 0; i < 6; i++)
-		Objects.Update(false);
+    for (int i = 0; i < 6; i++)
+    {
+        Objects.Update(false);
+        Objects.ProcessDestroyQueue();
+    }
+		
 	// Destroy all objects
 	Objects.Unload();
 	IR_Release();
@@ -83,9 +89,21 @@ static void __stdcall build_callback(Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt
 	g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);
 }
 
+xrCriticalSection lloadcs;
 bool IGame_Level::Load(u32 dwNum)
 {
 	PROF_EVENT("IGame_Level::Load", PROF_CAT(Scene));
+	xrCriticalSectionGuard guard(&lloadcs);
+	if (bReady) return TRUE;
+	extern xr_task_group prefetch_task;
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	{
+		PROF_EVENT("IGame_Level::Load prefetch wait", PROF_CAT(Wait));
+		prefetch_task.wait();
+	}
+#else
+	prefetch_task.wait();
+#endif
 	//SECUROM_MARKER_PERFORMANCE_ON(10)
 
 	// Initialize level data
@@ -109,7 +127,7 @@ bool IGame_Level::Load(u32 dwNum)
 	// CForms
 	// g_pGamePersistent->LoadTitle ("st_loading_cform");
 	g_pGamePersistent->LoadTitle();
-	ObjectSpace.Load(build_callback);
+	ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
 	//Sound->set_geometry_occ ( &Static );
 	Sound->set_geometry_occ(ObjectSpace.GetStaticModel());
 	Sound->set_handler(_sound_event);
@@ -172,8 +190,14 @@ void IGame_Level::OnRender()
 	// Level render, only when no client output required
 	if (!g_dedicated_server)
 	{
-		Render->Calculate();
-		Render->Render();
+		{
+			PROF_EVENT("IGame_Level::OnRender: Calculate", PROF_CAT(Rendering));
+			Render->Calculate();
+		}
+		{
+			PROF_EVENT("IGame_Level::OnRender: Render", PROF_CAT(Rendering));
+			Render->Render();
+		}
 	}
 	else
 	{
@@ -192,7 +216,7 @@ void IGame_Level::OnRender()
 
 void IGame_Level::OnFrame()
 {
-	PROF_EVENT("IGame_Level::OnFrame()", PROF_CAT(GameLogic));
+	PROF_EVENT("IGame_Level::OnFrame", PROF_CAT(GameLogic));
 	// Log ("- level:on-frame: ",u32(Device.dwFrame));
 	// if (_abs(Device.fTimeDelta)<EPS_S) return;
 
@@ -299,8 +323,8 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 	}
 
 	// Iterate
-	xr_vector<ISpatial*>::iterator it = snd_ER.begin();
-	xr_vector<ISpatial*>::iterator end = snd_ER.end();
+	auto it = snd_ER.begin();
+	auto end = snd_ER.end();
 	for (; it != end; it++)
 	{
 		Feel::Sound* L = (*it)->dcast_FeelSound();
@@ -357,6 +381,7 @@ void IGame_Level::SoundEvent_Dispatch()
 // Lain: added
 void IGame_Level::SoundEvent_OnDestDestroy(Feel::Sound* obj)
 {
+	PROF_EVENT("IGame_Level::SoundEvent_OnDestDestroy", PROF_CAT(Audio));
 	struct rem_pred
 	{
 		rem_pred(Feel::Sound* obj) : m_obj(obj)

@@ -2,7 +2,6 @@
 
 #include "WeaponMagazined.h"
 #include "actor.h"
-#include "ParticlesObject.h"
 #include "Scope.h"
 #include "Silencer.h"
 #include "GrenadeLauncher.h"
@@ -71,7 +70,7 @@ CWeaponMagazined::~CWeaponMagazined()
 	}
 
 	// sounds
-	Device.remove_from_seq_parallel(fastdelegate::FastDelegate0<>(this, &CWeaponMagazined::UpdateSoundsPositions));
+	Device.remove_from_seq_parallel(xr_make_delegate(this, &CWeaponMagazined::UpdateSoundsPositions));
 }
 
 void CWeaponMagazined::net_Destroy()
@@ -296,6 +295,17 @@ void CWeaponMagazined::Reload()
 {
 	inherited::Reload();
 	TryReload();
+}
+
+bool CWeaponMagazined::TryStartShotgunUnjam()
+{
+	if (!IsMisfire() || !HudAnimationExist("anm_reload_misfire"))
+		return false;
+
+	CWeapon::Reload();
+	m_sub_state = eSubstateReloadUnjam;
+	SwitchState(eReload);
+	return true;
 }
 
 bool CWeaponMagazined::TryReload()
@@ -591,6 +601,9 @@ void CWeaponMagazined::ReloadMagazine()
 
 void CWeaponMagazined::OnStateSwitch(u32 S, u32 oldState)
 {
+	if (S != eReload && m_sub_state == eSubstateReloadUnjam)
+		m_sub_state = eSubstateReloadBegin;
+
 	HUD_VisualBulletUpdate();
 	inherited::OnStateSwitch(S, oldState);
 	CInventoryOwner* owner = smart_cast<CInventoryOwner*>(this->H_Parent());
@@ -661,6 +674,7 @@ void CWeaponMagazined::on_b_hud_detach()
 extern ENGINE_API BOOL g_bootComplete;
 void CWeaponMagazined::UpdateCL()
 {
+	PROF_EVENT(PROF_CAT(GameLogic));
 	inherited::UpdateCL();
 	float dt = Device.fTimeDelta;
 
@@ -714,7 +728,7 @@ void CWeaponMagazined::UpdateSounds()
 	{
 		// Force update of fire dependencies and then put into second thread, fixes flickering limbs
 		get_LastFP();
-		Device.seqParallel.push_back(fastdelegate::FastDelegate0<>(this, &CWeaponMagazined::UpdateSoundsPositions));
+		Device.seqParallel.push_back(xr_make_delegate(this, &CWeaponMagazined::UpdateSoundsPositions));
 	}
 	else
 	{
@@ -971,6 +985,14 @@ void CWeaponMagazined::OnAnimationEnd(u32 state)
 	{
 	case eReload:
         {
+			if (m_sub_state == eSubstateReloadUnjam)
+			{
+				bMisfire = false;
+				m_sub_state = eSubstateReloadBegin;
+				SwitchState(eIdle);
+				break;
+			}
+
             if (m_needReload)
                 ReloadMagazine();
 
@@ -1130,6 +1152,15 @@ void CWeaponMagazined::switch2_Reload()
 {
 	CWeapon::FireEnd();
 
+	if (m_sub_state == eSubstateReloadUnjam)
+	{
+		m_needReload = false;
+		SetPending(TRUE);
+		PlayReloadSound();
+		PlayHUDMotion("anm_reload_misfire", TRUE, this, eReload);
+		return;
+	}
+
 	m_needReload = true;
 	PlayReloadSound();
 	PlayAnimReload();
@@ -1287,6 +1318,9 @@ bool CWeaponMagazined::PlayAnimCrouchIdleMoving()
 
 bool CWeaponMagazined::CanAttach(PIItem pIItem)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	CScope* pScope = smart_cast<CScope*>(pIItem);
 	CSilencer* pSilencer = smart_cast<CSilencer*>(pIItem);
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
@@ -1325,6 +1359,9 @@ bool CWeaponMagazined::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazined::CanDetach(const char* item_section_name)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	if (m_eScopeStatus == ALife::eAddonAttachable &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope)
 		&& (!m_modular_attachments || m_scopes[m_cur_scope] == item_section_name)) /* &&
@@ -1761,6 +1798,12 @@ void CWeaponMagazined::PlayAnimShoot()
 void CWeaponMagazined::OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end)
 {
 	inherited::OnMotionMark(state, M, mark_start, mark_end);
+	if (state == eReload && m_sub_state == eSubstateReloadUnjam)
+	{
+		if (xr_strcmp(M.name.c_str(), "clear_jam") == 0)
+			bMisfire = false;
+		return;
+	}
 
     // Edited by Verdatim 18.4.2026
     shared_str reloadMarkName = READ_IF_EXISTS(pSettings, r_string, cNameSect(), "motion_mark_reload", "");
@@ -2239,15 +2282,11 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
-            // Without a loaded HUD model the value is kept until on_hud_item_data_loaded
-            attachable_hud_item* hud_item = HudItemDataIfActor();
-            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point_offset : m_pending_hud_upgrades.fire_point_offset;
-            m_pending_hud_upgrades.has_fire_point |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                target[i] = std::atof(sItem);
+                HudItemData()->m_measures.m_fire_point_offset[i] = std::atof(sItem);
             }
         }
         else
@@ -2263,14 +2302,11 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
-            attachable_hud_item* hud_item = HudItemDataIfActor();
-            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point2_offset : m_pending_hud_upgrades.fire_point2_offset;
-            m_pending_hud_upgrades.has_fire_point2 |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                target[i] = std::atof(sItem);
+                HudItemData()->m_measures.m_fire_point2_offset[i] = std::atof(sItem);
             }
         }
         else
@@ -2286,14 +2322,11 @@ bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
         int pointsCount = _GetItemCount(str);
         if (pointsCount == 3)
         {
-            attachable_hud_item* hud_item = HudItemDataIfActor();
-            Fvector& target = hud_item ? hud_item->m_measures.m_fire_point_silencer : m_pending_hud_upgrades.fire_point_silencer;
-            m_pending_hud_upgrades.has_fire_point_silencer |= !hud_item;
             for (int i = 0; i < pointsCount; ++i)
             {
                 string16 sItem;
                 _GetItem(str, i, sItem);
-                target[i] = std::atof(sItem);
+                HudItemData()->m_measures.m_fire_point_silencer[i] = std::atof(sItem);
             }
         }
         else

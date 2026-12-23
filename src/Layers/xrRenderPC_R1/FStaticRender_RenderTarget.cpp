@@ -39,13 +39,13 @@ CRenderTarget::CRenderTarget()
 	param_color_gray = color_rgba(85, 85, 85, 0);
 	param_color_add.set(0.0f, 0.0f, 0.0f);
 
-	const s32 saved_skinning = RImplementation.m_skinning;
+	const s32 saved_skinning = Engine.External.GetSkinningMode();
 	for (s32 skinning = -1; skinning <= 4; ++skinning)
 	{
-		RImplementation.shader_option_skinning(skinning);
+		Engine.External.SetSkinningMode(skinning);
 		s_ui_icons[skinning + 1].create("ui_icons");
 	}
-	RImplementation.shader_option_skinning(saved_skinning);
+	Engine.External.SetSkinningMode(saved_skinning);
 
 	bAvailable = Create();
 	Msg("* SSample: %s", bAvailable ? "enabled" : "disabled");
@@ -326,12 +326,7 @@ void CRenderTarget::End()
 	BOOL bDistort = RImplementation.o.distortion;
 	BOOL bCMap = NeedColorMapping();
 	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
-	u32 count = RImplementation.mapDistort.size() + RImplementation.mapHUDDistort.size();
-
-	if ((0 == count) && !_menu_pp)
-	{
-		bDistort = FALSE;
-	}
+	if ((0==RImplementation.GMBase.RGraph.mapStaticSorted.Distort.size() && 0 == RImplementation.GMBase.RGraph.mapDynamicSorted.Distort.size() && 0 == RImplementation.GMBase.RGraph.mapHUDSorted.Distort.size()) && !_menu_pp)	bDistort	= FALSE;
 	if (bDistort)
 	{
 		phase_distortion();
@@ -421,12 +416,13 @@ void CRenderTarget::phase_distortion()
 
 	if (g_pGameLevel && g_pGamePersistent && !g_pGamePersistent->OnRenderPPUI_query())
 	{
-		RImplementation.r_dsgraph_render_distort();
+		RImplementation.GMBase.r_dsgraph_render_distort();
 	}
 	else
 	{
-		RImplementation.mapDistort.clear();
-		RImplementation.mapHUDDistort.clear();
+		RImplementation.GMBase.RGraph.mapStaticSorted.Distort.clear();
+		RImplementation.GMBase.RGraph.mapDynamicSorted.Distort.clear();
+		RImplementation.GMBase.RGraph.mapHUDSorted.Distort.clear();
 	}
 
 	if (g_pGamePersistent) g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI

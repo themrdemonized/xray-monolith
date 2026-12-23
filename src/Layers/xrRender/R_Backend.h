@@ -67,7 +67,10 @@ class ECORE_API R_bus_object
 	void write_defaults();
 
 public:
-	R_bus_object() : drawn(nullptr) { unmap(); }
+	// true while a mask target is bound, so a particle drawn into it keeps its smoothing as the colour draw left it
+	bool redraw;
+
+	R_bus_object() : drawn(nullptr), redraw(false) { unmap(); }
 	void unmap()
 	{
 		count = 0;
@@ -90,13 +93,13 @@ public:
 	enum MaxTextures
 	{
 		//	Actually these values are 128
-		mtMaxPixelShaderTextures = 16,
+		mtMaxPixelShaderTextures = 128,
 		mtMaxVertexShaderTextures = 4,
 		mtMaxGeometryShaderTextures = 16,
 #	ifdef USE_DX11
 		mtMaxHullShaderTextures = 16,
 		mtMaxDomainShaderTextures = 16,
-		mtMaxComputeShaderTextures = 16,
+		mtMaxComputeShaderTextures = 128,
 #	endif
 	};
 
@@ -142,7 +145,7 @@ public:
 	DWORD dummy0; //	Padding to avoid warning	
 	DWORD dummy1; //	Padding to avoid warning	
 	DWORD dummy2; //	Padding to avoid warning	
-#endif
+#endif    
 private:
 	// Render-targets
 	ID3DRenderTargetView* pRT[4];
@@ -209,6 +212,7 @@ private:
 
 	// Lists-expanded
 	CTexture* textures_ps [mtMaxPixelShaderTextures]; // stages
+	u32 textures_ps_used; // pixel stages from here up are empty
 	//CTexture*						textures_vs	[5	];	// dmap + 4 vs
 	CTexture* textures_vs [mtMaxVertexShaderTextures]; // 4 vs
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -217,6 +221,7 @@ private:
 	CTexture* textures_hs [mtMaxHullShaderTextures]; // 4 vs
 	CTexture* textures_ds [mtMaxDomainShaderTextures]; // 4 vs
 	CTexture* textures_cs [mtMaxComputeShaderTextures]; // 4 vs
+	u32 textures_cs_used; // compute stages from here up are empty
 #	endif
 #endif	//	USE_DX10
 #ifdef _EDITOR
@@ -244,31 +249,33 @@ public:
 		u32 xforms;
 		u32 target_rt;
 		u32 target_zb;
-
+        
 		R_statistics r;
 	} stat;
 
 public:
 	IC CTexture* get_ActiveTexture(u32 stage)
 	{
-		if (stage < CTexture::rstVertex) return textures_ps[stage];
-		else if (stage < CTexture::rstGeometry) return textures_vs[stage - CTexture::rstVertex];
+		CTexture* T = NULL;
+		if (stage < CTexture::rstVertex) T = textures_ps[stage];
+		else if (stage < CTexture::rstGeometry) T = textures_vs[stage - CTexture::rstVertex];
 #ifdef USE_DX10
-		else return textures_gs[stage - CTexture::rstGeometry];
+		else T = textures_gs[stage - CTexture::rstGeometry];
 #elif USE_DX11
-		else if (stage < CTexture::rstHull) return textures_gs[stage - CTexture::rstGeometry];
-		else if (stage < CTexture::rstDomain) return textures_hs[stage - CTexture::rstHull];
-		else if (stage < CTexture::rstCompute) return textures_ds[stage - CTexture::rstDomain];
-		else if (stage < CTexture::rstInvalid) return textures_cs[stage - CTexture::rstCompute];
+		else if (stage < CTexture::rstHull) T = textures_gs[stage - CTexture::rstGeometry];
+		else if (stage < CTexture::rstDomain) T = textures_hs[stage - CTexture::rstHull];
+		else if (stage < CTexture::rstCompute) T = textures_ds[stage - CTexture::rstDomain];
+		else if (stage < CTexture::rstInvalid) T = textures_cs[stage - CTexture::rstCompute];
 		else
 		{
 			VERIFY(!"Invalid texture stage");
-			return 0;
 		}
-#else	//	USE_DX10
-		VERIFY(!"Invalid texture stage");
-		return 0;
-#endif	//	USE_DX10
+#endif
+		while (T&&!T->flags.bLoaded)
+		{
+			SwitchToThread();
+		}
+		return T;
 	}
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -455,6 +462,7 @@ public:
 	ICF void Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC);
 
 #ifdef USE_DX11
+    ICF void RenderInstancedIndexed(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation);
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
 #endif

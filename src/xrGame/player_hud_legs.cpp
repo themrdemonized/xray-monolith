@@ -308,7 +308,7 @@ void player_legs_controller::update(CActor* actor, bool isShadowPass)
     actor->XFORMShadow.translate_over(m_legs_transform.c);
 }
 
-void player_legs_controller::render(bool isShadowPass)
+void player_legs_controller::render(IDSGraphManager* DM, bool isShadowPass)
 {
     IKinematics* model = isShadowPass ? m_shadow_model : m_model;
     if (!model)
@@ -331,6 +331,5 @@ void player_legs_controller::render(bool isShadowPass)
     if (!visual)
         return;
 
-    ::Render->set_Transform(&m_legs_transform);
-    ::Render->add_Visual(visual);
+    DM->add_Dynamic(visual, &m_legs_transform);
 }

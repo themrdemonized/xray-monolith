@@ -1,196 +1,53 @@
 #include "stdafx.h"
-#pragma hdrstop
 
-#include <time.h>
 #include "resource.h"
 #include "log.h"
-#ifdef _EDITOR
-#include "malloc.h"
-#endif
-
-#include <chrono>
-#include <ctime>
-#include <iomanip>
-#include <sstream>
-#include <string>
+#include "TimeUtils.h"
 
 #include "profiler.h"
+#include "string_concatenations.h"
 
-extern BOOL LogExecCB = TRUE;
-static string_path logFName = "engine.log";
-static string_path log_file_name = "engine.log";
-static BOOL no_log = TRUE;
-#ifdef PROFILE_CRITICAL_SECTIONS
-static xrCriticalSection logCS(MUTEX_PROFILE_ID(log));
-#else // PROFILE_CRITICAL_SECTIONS
-static xrCriticalSection logCS;
-#endif // PROFILE_CRITICAL_SECTIONS
-xr_vector<xr_string> LogFile;
-static LogCallback LogCB = 0;
+static xrLogger* theLogger = nullptr;
+XRCORE_API xr_queue <xrLogger::LogRecord>* xrLogger::logData;
 
-void FlushLog()
+xr_string FormatString(LPCSTR fmt, ...)
 {
-	PROF_EVENT(PROF_CAT(IO));
-
-	if (!no_log)
-	{
-		PROF_EVENT("Flushing", PROF_CAT(IO));
-		logCS.Enter();
-		IWriter* f = FS.w_open(logFName);
-		if (f)
-		{
-			for (const auto& i : LogFile)
-			{
-				LPCSTR s = i.c_str();
-				f->w_string(s ? s : "");
-			}
-			FS.w_close(f);
-		}
-		logCS.Leave();
-	}
+	va_list mark;
+	string2048 buf;
+	va_start(mark, fmt);
+	int sz = _vsnprintf(buf, sizeof(buf) - 1, fmt, mark);
+	buf[sizeof(buf) - 1] = 0;
+	va_end(mark);
+	if (sz) return xr_string(buf);
+	return xr_string("");
 }
 
-std::string getCurrentTimeStamp(LPCSTR format = "%d.%m.%Y %H:%M:%S") {
-	using namespace std::chrono;
-
-	// get current time
-	auto now = system_clock::now();
-
-	// get number of milliseconds for the current second
-	// (remainder after division into seconds)
-	auto ms = duration_cast<milliseconds>(now.time_since_epoch()) % 1000;
-
-	// convert to std::time_t in order to convert to std::tm (broken time)
-	auto timer = system_clock::to_time_t(now);
-
-	// convert to broken time
-	std::tm bt = *std::localtime(&timer);
-
-	std::ostringstream oss;
-
-	oss << std::put_time(&bt, format); // HH:MM:SS
-	oss << '.' << std::setfill('0') << std::setw(3) << ms.count();
-
-	return oss.str();
-}
-
-std::string timeInDMYHMSMMM()
-{
-	return getCurrentTimeStamp("%d.%m.%Y %H:%M:%S");
-}
-
-std::string timeInHMSMMM()
-{
-	return getCurrentTimeStamp("%H:%M:%S");
-}
-
+// Timestamp flag and helpers
 BOOL logTimestamps = FALSE;
 enum Console_mark;
 extern bool is_console_mark(Console_mark type);
 
-void AddOne(const char* split)
-{
-
-	logCS.Enter();
-
-#ifdef DEBUG
-    OutputDebugString(split);
-    OutputDebugString("\n");
-#endif
-
-	// DUMP_PHASE;
-	{
-		// demonized: add timestamps to log
-		std::string t = split;
-		if (logTimestamps) {
-			std::string c = "";
-			if (t.length() > 0 && is_console_mark((Console_mark)t[0])) {
-				c += t[0];
-				c += " ";
-				t.erase(0, 1);
-			}
-			t = c + "[" + timeInHMSMMM() + "] " + t;
-		}
-		auto temp = shared_str(t.c_str());
-		static shared_str last_str;
-		static int items_count;
-
-		if (last_str.equal(temp))
-		{
-			xr_string tmp = temp.c_str();
-
-			if (items_count == 0)
-				items_count = 2;
-			else
-				items_count++;
-
-			tmp += " [";
-			tmp += std::to_string(items_count).c_str();
-			tmp += "]";
-
-			LogFile.erase(LogFile.end()-1);
-			LogFile.push_back(xr_string(tmp.c_str()));
-		}
-		else
-		{
-			// DUMP_PHASE;
-			LogFile.push_back(xr_string(temp.c_str()));
-			last_str = temp;
-			items_count = 0;
-		}
-	}
-
-	//exec CallBack
-	if (LogExecCB && LogCB)LogCB(split);
-
-	logCS.Leave();
-}
-
 void Log(const char* s)
 {
-	int i, j;
-
-	u32 length = xr_strlen(s);
-#ifndef _EDITOR
-	PSTR split = (PSTR)_alloca((length + 1) * sizeof(char));
-#else
-    PSTR split = (PSTR)alloca((length + 1) * sizeof(char));
-#endif
-	for (i = 0, j = 0; s[i] != 0; i++)
-	{
-		if (s[i] == '\n')
-		{
-			split[j] = 0; // end of line
-			if (split[0] == 0)
-			{
-				split[0] = ' ';
-				split[1] = 0;
-			}
-			AddOne(split);
-			j = 0;
-		}
-		else
-		{
-			split[j++] = s[i];
-		}
-	}
-	split[j] = 0;
-	AddOne(split);
+    theLogger->SimpleMessage(s);
 }
 
-void __cdecl Msg(const char* format, ...)
+void Msg(const char *format, ...)
 {
-	va_list mark;
-	string2048 buf;
-	va_start(mark, format);
-	int sz = _vsnprintf(buf, sizeof(buf) - 1, format, mark);
-	buf[sizeof(buf) - 1] = 0;
-	va_end(mark);
-	if (sz) Log(buf);
+	if (!format)
+		return;
+
+	va_list		mark;
+	va_start	(mark, format );
+	theLogger->Msg(format, mark);
+    va_end		(mark);
 }
 
 void Log(const char* msg, const char* dop)
 {
+	if (!msg)
+		return;
+
 	if (!dop)
 	{
 		Log(msg);
@@ -205,6 +62,9 @@ void Log(const char* msg, const char* dop)
 
 void Log(const char* msg, u32 dop)
 {
+	if (!msg)
+		return;
+
 	u32 buffer_size = (xr_strlen(msg) + 1 + 10 + 1) * sizeof(char);
 	PSTR buf = (PSTR)_alloca(buffer_size);
 
@@ -214,6 +74,9 @@ void Log(const char* msg, u32 dop)
 
 void Log(const char* msg, int dop)
 {
+	if (!msg)
+		return;
+
 	u32 buffer_size = (xr_strlen(msg) + 1 + 11 + 1) * sizeof(char);
 	PSTR buf = (PSTR)_alloca(buffer_size);
 
@@ -223,6 +86,9 @@ void Log(const char* msg, int dop)
 
 void Log(const char* msg, float dop)
 {
+	if (!msg)
+		return;
+
 	// actually, float string representation should be no more, than 40 characters,
 	// but we will count with slight overhead
 	u32 buffer_size = (xr_strlen(msg) + 1 + 64 + 1) * sizeof(char);
@@ -232,10 +98,13 @@ void Log(const char* msg, float dop)
 	Log(buf);
 }
 
-void Log(const char* msg, const Fvector& dop)
+void Log (const char *msg, const Fvector &dop)
 {
+	if (!msg)
+		return;
+
 	u32 buffer_size = (xr_strlen(msg) + 2 + 3 * (64 + 1) + 1) * sizeof(char);
-	PSTR buf = (PSTR)_alloca(buffer_size);
+	char* buf = (char*)_alloca(buffer_size);
 
 	xr_sprintf(buf, buffer_size, "%s (%f,%f,%f)", msg, VPUSH(dop));
 	Log(buf);
@@ -243,77 +112,343 @@ void Log(const char* msg, const Fvector& dop)
 
 void Log(const char* msg, const Fmatrix& dop)
 {
-	u32 buffer_size = (xr_strlen(msg) + 2 + 4 * (4 * (64 + 1) + 1) + 1) * sizeof(char);
-	PSTR buf = (PSTR)_alloca(buffer_size);
+	if (!msg)
+		return;
+
+	u32	buffer_size = (xr_strlen(msg) + 2 + 4 * (4 * (64 + 1) + 1) + 1) * sizeof(char);
+	char* buf = (char*)_alloca(buffer_size);
 
 	xr_sprintf(buf, buffer_size, "%s:\n%f,%f,%f,%f\n%f,%f,%f,%f\n%f,%f,%f,%f\n%f,%f,%f,%f\n",
-	           msg,
-	           dop.i.x, dop.i.y, dop.i.z, dop._14_,
-	           dop.j.x, dop.j.y, dop.j.z, dop._24_,
-	           dop.k.x, dop.k.y, dop.k.z, dop._34_,
-	           dop.c.x, dop.c.y, dop.c.z, dop._44_
+		msg,
+		dop.i.x, dop.i.y, dop.i.z, dop._14_,
+		dop.j.x, dop.j.y, dop.j.z, dop._24_,
+		dop.k.x, dop.k.y, dop.k.z, dop._34_,
+		dop.c.x, dop.c.y, dop.c.z, dop._44_
 	);
 	Log(buf);
 }
 
 void LogWinErr(const char* msg, long err_code)
 {
+	if (!msg)
+		return;
+
 	Msg("%s: %s", msg, Debug.error2string(err_code));
 }
 
-LogCallback SetLogCB(LogCallback cb)
+void xrLogger::Msg(LPCSTR Msg, va_list argList)
 {
-	LogCallback result = LogCB;
-	LogCB = cb;
-	return (result);
-}
+	if (!Msg)
+		return;
 
-LPCSTR log_name()
-{
-	return (log_file_name);
-}
+	string4096	formattedMessage;
+	int MsgSize = _vsnprintf(formattedMessage, sizeof(formattedMessage) - 1, Msg, argList);
 
-void InitLog()
-{
-	LogFile.reserve(10000);
-}
+	if (MsgSize < 0)
+		return;
 
-void CreateLog(BOOL nl)
-{
-	no_log = nl;
-	strconcat(sizeof(log_file_name), log_file_name, Core.ApplicationName, "_", Core.UserName, ".log");
-	if (FS.path_exist("$logs$"))
-		FS.update_path(logFName, "$logs$", log_file_name);
-	if (!no_log)
+	formattedMessage[MsgSize] = 0;
+
+	if (IsDebuggerPresent())
 	{
-		//Alun: Backup existing log
-		xr_string backup_logFName = EFS.ChangeFileExt(logFName, ".bkp");
-		FS.file_rename(logFName, backup_logFName.c_str(), true);
-		//-Alun
-		IWriter* f = FS.w_open(logFName);
-		if (f == NULL)
+		OutputDebugStringA(formattedMessage);
+		OutputDebugStringA("\n");
+	}
+
+	SimpleMessage(formattedMessage, MsgSize);
+}
+
+void xrLogger::PauseLogging()
+{
+	ResetEvent(hLogThread);
+}
+
+void xrLogger::UnpauseLogging()
+{
+    if (bImmediateMode)
+        InternalPrintAllRecords();
+    else
+	    SetEvent(hLogThread);
+}
+
+void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
+{
+	if (!Message)
+		return;
+
+	switch (MessageSize)
+	{
+	case (u32(-1)): return;
+	case 0:			MessageSize = xr_strlen(Message); break;
+	default:		break;
+	}
+
+	xr_string msgToLog = Message;
+	if (logTimestamps)
+	{
+		xr_string t = msgToLog;
+		xr_string c = "";
+		if (!t.empty() && is_console_mark((Console_mark)t[0]))
 		{
-			MessageBox(NULL, "Can't create log file.", "Error", MB_ICONERROR);
-			abort();
+            c += t[0];
+			c += " ";
+			t.erase(0, 1);
 		}
-		FS.w_close(f);
+		msgToLog = c + "[" + timeInHMSMMM() + "] " + t;
+	}
+
+	xrCriticalSectionGuard guard(&logDataGuard);
+	if (bIsAlive)
+	{
+		logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
+		UnpauseLogging();
+	}
+	
+}
+
+void xrLogger::OpenLogFile()
+{
+	static bool isLogOpened = false;
+	if (!isLogOpened) {
+		theLogger->InternalOpenLogFile();
+		isLogOpened = true;
 	}
 }
 
-void CloseLog(void)
+const string_path& xrLogger::GetLogPath()
 {
-	FlushLog();
-	LogFile.clear();
+	return theLogger->logFileName;
 }
 
-xr_string FormatString(LPCSTR fmt, ...)
+void xrLogger::EnableFastDebugLog()
 {
-	va_list mark;
-	string2048 buf;
-	va_start(mark, fmt);
-	int sz = _vsnprintf(buf, sizeof(buf) - 1, fmt, mark);
-	buf[sizeof(buf) - 1] = 0;
-	va_end(mark);
-	if (sz) return xr_string(buf);
-	return xr_string("");
+	theLogger->bFastDebugLog = true;
 }
+
+void LogThreadEntryStartup(void* nullParam)
+{
+	PROF_THREAD("Logger Thread");
+	theLogger->UnpauseLogging();
+	theLogger->LogThreadEntry();
+}
+
+void xrLogger::InitLog()
+{
+	if (theLogger == nullptr)
+	{
+		theLogger = new xrLogger;
+		xrLogger::logData = new xr_queue <xrLogger::LogRecord>;
+		thread_spawn(LogThreadEntryStartup, "X-Ray Log Thread", 0, nullptr);
+	}	
+}
+
+void xrLogger::InternalFlushLog()
+{
+	xrCriticalSectionGuard g(logFlushGuard);
+	PROF_EVENT("Log Flush", PROF_CAT(IO))
+	if (logFile != nullptr)
+	{
+		IWriter* mutableWritter = (IWriter*)logFile;
+		mutableWritter->flush();
+	}
+}
+
+void xrLogger::FlushLog()
+{
+	theLogger->bFlushRequested = true;
+	theLogger->UnpauseLogging();
+}
+
+void xrLogger::SetImmediateMode(bool enable)
+{
+	if (theLogger == nullptr)
+		return;
+
+	theLogger->bImmediateMode = enable;		
+}
+
+void xrLogger::CloseLog()
+{
+	theLogger->InternalCloseLog();
+}
+
+void xrLogger::AddLogCallback(LogCallback logCb)
+{
+	if (logCb == nullptr)
+		return;
+
+	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
+	theLogger->logCallbackList.push_back(logCb);
+}
+
+void xrLogger::RemoveLogCallback(LogCallback logCb)
+{
+	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
+	theLogger->logCallbackList.remove(logCb);
+}
+
+void xrLogger::InternalCloseLog()
+{
+	SimpleMessage("[xrLogger] InternalCloseLog called, terminating thread");
+	bIsAlive = false;
+
+	InternalPrintAllRecords();
+	InternalFlushLog();
+
+	IWriter* tempCopy = (IWriter*)logFile;
+	logFile = nullptr;
+
+	if (tempCopy != nullptr)
+		FS.w_close(tempCopy);
+
+	UnpauseLogging();
+}
+
+xrLogger::xrLogger()
+	: logFile(nullptr), bFastDebugLog(false), 
+	bIsAlive(true),
+	bFlushRequested(false),
+	bImmediateMode(false)
+{
+	hLogThread = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+}
+
+xrLogger::~xrLogger()
+{
+	InternalCloseLog();
+}
+
+void xrLogger::InternalOpenLogFile()
+{
+	// IXRay format
+	/*string256 CurrentDate;
+	string256 CurrentTime;
+	Time time;
+	xr_strconcat(CurrentDate, time.GetYearString().c_str(), ".", time.GetMonthString().c_str(), ".", time.GetDayString().c_str());
+	xr_strconcat(CurrentTime, time.GetHoursString().c_str(), ".", time.GetMinutesString().c_str(), ".", time.GetSecondsString().c_str());
+	xr_strconcat(logFileName, Core.ApplicationName, "-", CurrentDate, "-", CurrentTime, "-", Core.UserName, ".log");*/
+
+	// Vanilla
+	xr_strconcat(logFileName, Core.ApplicationName, "_", Core.UserName, ".log");
+
+	//Alun: Backup existing log
+	xr_string backup_logFName = EFS.ChangeFileExt(logFileName, ".bkp");
+	FS.file_rename(logFileName, backup_logFName.c_str(), true);
+	//-Alun
+
+	if (FS.path_exist("$logs$"))
+	{
+		FS.update_path(logFileName, "$logs$", logFileName);
+	}
+	logFile = FS.w_open(logFileName);
+	CHECK_OR_EXIT(logFile, "Can't create log file");
+}
+
+void xrLogger::InternalPrintRecord()
+{
+	LogRecord theRecord;
+
+	{
+		xrCriticalSectionGuard g(&logDataGuard);
+		theRecord = logData->front();
+		logData->pop();
+	}
+
+	xr_vector<xr_string> LogLines = theRecord.Message.Split('\n');
+
+	string256 TimeOfDay = {};
+
+	PROF_EVENT("Log: Apply Messages", PROF_CAT(IO))
+		int TimeOfDaySize = 0;
+	for (const xr_string& line : LogLines)
+	{
+		string4096 finalLine;
+		xr_strconcat(finalLine, TimeOfDay, line.c_str());
+
+		int FinalSize = TimeOfDaySize + (int)line.size();
+		// line is ready, ready up everything
+
+		// Output to MSVC debug output
+		if (IsDebuggerPresent() && !bFastDebugLog)
+		{
+			OutputDebugStringA(finalLine);
+			OutputDebugStringA("\n");
+		}
+
+		// demonized: add tempLogData in case the logFile initialization takes time
+		if (logFile != nullptr)
+		{
+			IWriter* mutableWritter = (IWriter*)logFile;
+
+			while (!tempLogData.empty())
+			{
+				auto line = tempLogData.front();
+				tempLogData.pop();
+				mutableWritter->w(line.c_str(), line.size());
+				mutableWritter->w("\r\n", 2);
+			}
+
+			// write to file
+			mutableWritter->w(finalLine, FinalSize);
+			mutableWritter->w("\r\n", 2);
+			if (bImmediateMode)
+                InternalFlushLog();
+		}
+		else
+		{
+			tempLogData.push(finalLine);
+		}
+
+		xrCriticalSectionGuard guard(&logCallbackGuard);
+		for (const LogCallback& FnCallback : logCallbackList)
+		{
+			FnCallback(finalLine);
+		}
+	}
+}
+
+void xrLogger::InternalPrintAllRecords()
+{
+	while (true)
+	{
+		{
+			xrCriticalSectionGuard g(&logDataGuard);
+			if (logData->empty())
+				break;
+		}
+		InternalPrintRecord();
+	}
+}
+
+void xrLogger::LogThreadEntry()
+{
+	auto FlushLogIfRequestedLambda = [this]()
+		{
+			if (bFlushRequested)
+			{
+				InternalFlushLog();
+				bFlushRequested = false;
+			}
+		};
+
+	while (true)
+	{
+		if (!bIsAlive)
+		{
+			CloseHandle(hLogThread);
+			return;
+		}
+		
+		WaitForSingleObject(hLogThread, INFINITE);
+		{
+			PROF_EVENT("Log Frame", PROF_CAT(IO));
+			InternalPrintAllRecords();
+			PauseLogging();
+			FlushLogIfRequestedLambda();
+		}
+	}
+}
+
+xrLogger::LogRecord::LogRecord(LPCSTR Msg, u32 sizeMsg)
+	: Message(Msg, sizeMsg)
+{}

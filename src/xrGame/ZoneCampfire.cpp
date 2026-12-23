@@ -24,8 +24,8 @@ CZoneCampfire::CZoneCampfire()
 
 CZoneCampfire::~CZoneCampfire()
 {
-	CParticlesObject::Destroy(m_pDisabledParticles);
-	CParticlesObject::Destroy(m_pEnablingParticles);
+	Particles::Details::Destroy(m_pDisabledParticles);
+	Particles::Details::Destroy(m_pEnablingParticles);
 	m_disabled_sound.destroy();
 }
 
@@ -41,7 +41,7 @@ void CZoneCampfire::GoEnabledState()
 	if (m_pDisabledParticles)
 	{
 		m_pDisabledParticles->Stop(FALSE);
-		CParticlesObject::Destroy(m_pDisabledParticles);
+		Particles::Details::Destroy(m_pDisabledParticles);
 	}
 
 	m_disabled_sound.stop();
@@ -50,9 +50,9 @@ void CZoneCampfire::GoEnabledState()
 	LPCSTR str = pSettings->r_string(cNameSect(), "enabling_particles");
 	// a second turn on replaces the handle without destroying it, so the old effect drops the fire's bits first
 	if (m_pEnablingParticles)
-		ShaderBus::copy_mask(nullptr, m_pEnablingParticles);
-	m_pEnablingParticles = CParticlesObject::Create(str,FALSE);
-	ShaderBus::copy_mask(this, m_pEnablingParticles);
+		ShaderBus::copy_mask(nullptr, m_pEnablingParticles.get());
+	m_pEnablingParticles = Particles::Details::Create(str,FALSE);
+	ShaderBus::copy_mask(this, m_pEnablingParticles.get());
 	m_pEnablingParticles->UpdateParent(XFORM(), zero_vel);
 	m_pEnablingParticles->Play(false);
 }
@@ -63,8 +63,8 @@ void CZoneCampfire::GoDisabledState()
 
 	R_ASSERT(NULL==m_pDisabledParticles);
 	LPCSTR str = pSettings->r_string(cNameSect(), "disabled_particles");
-	m_pDisabledParticles = CParticlesObject::Create(str,FALSE);
-	ShaderBus::copy_mask(this, m_pDisabledParticles);
+	m_pDisabledParticles = Particles::Details::Create(str,FALSE);
+	ShaderBus::copy_mask(this, m_pDisabledParticles.get());
 	m_pDisabledParticles->UpdateParent(XFORM(), zero_vel);
 	m_pDisabledParticles->Play(false);
 
@@ -117,9 +117,9 @@ void CZoneCampfire::shedule_Update(u32 dt)
 	}
 	// the fire's mask bits follow it onto the particles it keeps while on or off
 	if (m_pEnablingParticles)
-		ShaderBus::copy_mask(this, m_pEnablingParticles);
+		ShaderBus::copy_mask(this, m_pEnablingParticles.get());
 	if (m_pDisabledParticles)
-		ShaderBus::copy_mask(this, m_pDisabledParticles);
+		ShaderBus::copy_mask(this, m_pDisabledParticles.get());
 	inherited::shedule_Update(dt);
 }
 
@@ -132,7 +132,7 @@ void CZoneCampfire::PlayIdleParticles(bool bIdleLight)
 		if (m_pEnablingParticles)
 		{
 			m_pEnablingParticles->Stop(FALSE);
-			CParticlesObject::Destroy(m_pEnablingParticles);
+			Particles::Details::Destroy(m_pEnablingParticles);
 		}
 	}
 }

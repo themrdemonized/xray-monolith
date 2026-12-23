@@ -6,6 +6,11 @@
 #include "xr_IOConsole.h"
 #include "MonitorList.h"
 
+#if defined(STATIC_RENDERER_R4)
+#include "../Layers/xrRenderPC_R4/NGXWrapper.h"
+#include "../Layers/xrRenderPC_R4/FSR3Wrapper.h"
+#endif
+
 void CRenderDevice::_Destroy(BOOL bKeepTextures)
 {
 	DU->OnDeviceDestroy();
@@ -25,6 +30,12 @@ void CRenderDevice::_Destroy(BOOL bKeepTextures)
 void CRenderDevice::Destroy(void)
 {
 	if (!b_is_Ready) return;
+
+#if defined(STATIC_RENDERER_R4)
+    g_SLWrapper.SL_Shutdown();
+    PCL_currentFrame = nullptr;
+    slDoPCL = false;
+#endif
 
 	Log("Destroying Direct3D...");
 
@@ -49,6 +60,7 @@ void CRenderDevice::Destroy(void)
 	seqFrameMT.R.clear();
 	seqDeviceReset.R.clear();
 	seqParallel.clear();
+	seqParallelRender.clear();
 
 	RenderFactory->DestroyRenderDeviceRender(m_pRender);
 	m_pRender = 0;
@@ -67,6 +79,7 @@ extern ENGINE_API u32 psCurrentVidMode[];
 
 void CRenderDevice::Reset(bool precache)
 {
+	PROF_EVENT("CRenderDevice::Reset", PROF_CAT(Rendering));
 	if (use_reshade)
 		unregister_reshade();
 
@@ -123,6 +136,11 @@ void CRenderDevice::Reset(bool precache)
 
 	m_imgui.OnDeviceResetEnd();
 	use_reshade = init_reshade();
+
+#if defined(STATIC_RENDERER_R4)
+    g_SLWrapper.Update_DLSSOptions();
+    g_FSR3Wrapper.InitFSR3();
+#endif
 }
 
 bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)

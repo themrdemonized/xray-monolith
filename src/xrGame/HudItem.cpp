@@ -123,10 +123,10 @@ void CHudItem::PlaySound(LPCSTR alias, const Fvector& position, u8 index)
 
 //-Alundaio
 
-void CHudItem::renderable_Render()
+void CHudItem::renderable_Render(IDSGraphManager* DM)
 {
 	UpdateXForm();
-	BOOL _hud_render = ::Render->get_HUD() && GetHUDmode();
+	BOOL _hud_render = DM->get_HUD() && GetHUDmode();
 
 	if (_hud_render && !IsHidden())
 	{
@@ -135,16 +135,18 @@ void CHudItem::renderable_Render()
 	{
 		if (!object().H_Parent() || (!_hud_render && !IsHidden()))
 		{
-			on_renderable_Render();
+			on_renderable_Render(DM);
 			debug_draw_firedeps();
 		}
 		else if (object().H_Parent())
 		{
 			CInventoryOwner* owner = smart_cast<CInventoryOwner*>(object().H_Parent());
-			VERIFY(owner);
-			CInventoryItem* self = smart_cast<CInventoryItem*>(this);
-			if (owner->attached(self))
-				on_renderable_Render();
+            if (owner)
+            {
+                CInventoryItem* self = smart_cast<CInventoryItem*>(this);
+                if (owner->attached(self))
+                    on_renderable_Render(DM);
+            }			
 		}
 	}
 }
@@ -961,18 +963,9 @@ attachable_hud_item* CHudItem::HudItemData()
 		m_attachable = xr_new<attachable_hud_item>(g_player_hud);
 		m_attachable->m_parent_hud_item = this;
 		m_attachable->load(hud_sect);
-		on_hud_item_data_loaded();
 	}
 
 	return m_attachable;
-}
-
-attachable_hud_item* CHudItem::HudItemDataIfActor()
-{
-	if (!m_attachable && !ParentIsActor())
-		return nullptr;
-
-	return HudItemData();
 }
 
 bool CHudItem::IsAttachedToHUD()
@@ -1230,7 +1223,7 @@ CAnonHudItem::~CAnonHudItem() { }
 
 void CAnonHudItem::UpdateXForm() { }
 
-void CAnonHudItem::on_renderable_Render() { }
+void CAnonHudItem::on_renderable_Render(IDSGraphManager* DM) { }
 
 void VisualCallbackHud(IKinematics* tpKinematics)
 {

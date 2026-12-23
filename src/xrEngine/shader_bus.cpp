@@ -85,6 +85,7 @@ static xr_vector<bus_legacy_row> g_bus_legacy;
 static xr_vector<shared_str> g_bus_legacy_logged;
 static xrCriticalSection g_bus_lock;
 static bool g_bus_gpu_lanes = false;
+static u32 g_bus_pass_slots = 0;
 static bool g_bus_buffer_lanes = false;
 static bool g_bus_mask = false;
 static bool g_bus_mask_msaa = false;
@@ -1902,6 +1903,18 @@ bool ShaderBus::gpu_lanes_enabled()
 	return g_bus_gpu_lanes;
 }
 
+void ShaderBus::set_pass_slots(u32 slots)
+{
+	xrCriticalSectionGuard guard(&g_bus_lock);
+	g_bus_pass_slots = slots;
+}
+
+u32 ShaderBus::pass_slots()
+{
+	xrCriticalSectionGuard guard(&g_bus_lock);
+	return g_bus_pass_slots;
+}
+
 void ShaderBus::enable_buffers()
 {
 	xrCriticalSectionGuard guard(&g_bus_lock);
@@ -2351,8 +2364,8 @@ static LPCSTR bus_pass_refusal(const ShaderBus::pass_spec& spec)
 		if (0 == xr_strcmp(spec.outputs[i], "heat") && (spec.output_count > 1 || spec.stage != ShaderBus::stage_scene))
 			return "heat as an output, which is the only output of a scene pass";
 	}
-	if (spec.inputs.size() > ShaderBus::max_pass_inputs)
-		return "more than 16 inputs";
+	if (spec.inputs.size() > ShaderBus::pass_slots())
+		return "more inputs than its shader stage has texture slots";
 	for (u32 i = 0; i < spec.inputs.size(); ++i)
 		if (!spec.inputs[i].hlsl.size() || !spec.inputs[i].texture.size())
 			return "an input with an empty name or texture";

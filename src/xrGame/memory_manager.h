@@ -69,7 +69,7 @@ public:
 
 public:
 	template <typename T, typename _predicate>
-	IC void fill_enemies(const xr_vector<T>& objects, const _predicate& predicate) const;
+	IC void fill_enemies(const xr_vector<T>* objects, const _predicate& predicate) const;
 	template <typename _predicate>
 	IC void fill_enemies(const _predicate& predicate) const;
 

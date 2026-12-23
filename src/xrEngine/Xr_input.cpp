@@ -675,6 +675,7 @@ void CInput::iRelease(IInputReceiver* p)
 				xr_vector<IInputReceiver*>::iterator it = cbStack.begin();
 				std::advance(it, cnt - 1);
 				cbStack.erase(it);
+				cbStack[cnt - 1]->IR_OnReleasedBelow(p);
 				break;
 			}
 	}
@@ -720,6 +721,7 @@ void CInput::DeactivateSoft()
 
 void CInput::OnFrame(void)
 {
+	PROF_EVENT("CInput::OnFrame", PROF_CAT(Input));
 	RDEVICE.Statistic->Input.Begin();
 	dwCurTime = RDEVICE.TimerAsync_MMT();
 	if (pKeyboard) KeyUpdate();
@@ -733,6 +735,16 @@ IInputReceiver* CInput::CurrentIR()
 		return cbStack.back();
 	else
 		return NULL;
+}
+
+// Returns the receiver directly below p in the input stack,
+// or nullptr if p is not in the stack or nothing is below it.
+IInputReceiver* CInput::ReceiverBelow(IInputReceiver* p)
+{
+	for (u32 i = cbStack.size(); i > 1; --i)
+		if (cbStack[i - 1] == p)
+			return cbStack[i - 2];
+	return nullptr;
 }
 
 void CInput::unacquire()

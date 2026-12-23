@@ -158,7 +158,7 @@ void CRender::create()
 {
 	Device.seqFrame.Add(this,REG_PRIORITY_HIGH + 0x12345678);
 
-	m_skinning = -1;
+	Engine.External.SetSkinningMode();
 
 	// hardware
 	o.smapsize = 2048;
@@ -243,7 +243,7 @@ void CRender::create()
 	o.fp16_blend = HW.support(D3DFMT_A16B16G16R16F, D3DRTYPE_TEXTURE,D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING);
 
 	// search for ATI formats
-	if (!o.HW_smap && (0 == strstr(Core.Params, "-nodf24")))
+	if (!o.HW_smap && !Core.ParamsData.test(ECoreParams::nodf24))
 	{
 		o.HW_smap = HW.support((D3DFORMAT)(MAKEFOURCC('D', 'F', '2', '4')), D3DRTYPE_TEXTURE,D3DUSAGE_DEPTHSTENCIL);
 		if (o.HW_smap)
@@ -256,7 +256,7 @@ void CRender::create()
 	}
 
 	// emulate ATI-R4xx series
-	if (strstr(Core.Params, "-r4xx"))
+	if (Core.ParamsData.test(ECoreParams::r4xx))
 	{
 		o.mrtmixdepth = FALSE;
 		o.HW_smap = FALSE;
@@ -284,47 +284,47 @@ void CRender::create()
 			(D3DFORMAT MAKEFOURCC('R', 'A', 'W', 'Z'))));
 	}
 
-	if (strstr(Core.Params, "-nonvs")) o.nvstencil = FALSE;
+	if (Core.ParamsData.test(ECoreParams::nonvs))
+		o.nvstencil = FALSE;
 
 	// nv-dbt
 	o.nvdbt = HW.support((D3DFORMAT)MAKEFOURCC('N', 'V', 'D', 'B'), D3DRTYPE_SURFACE, 0);
 	if (o.nvdbt) Msg("* NV-DBT supported and used");
 
-	o.no_ram_textures = (strstr(Core.Params, "-noramtex")) ? TRUE : ps_r__common_flags.test(RFLAG_NO_RAM_TEXTURES);
+	o.no_ram_textures = Core.ParamsData.test(ECoreParams::noramtex) ? TRUE : ps_r__common_flags.test(RFLAG_NO_RAM_TEXTURES);
 	if (o.no_ram_textures)
 		Msg("* Managed textures disabled");
 	else
 		Msg("* Managed textures enabled");
 
 	// options (smap-pool-size)
-	if (strstr(Core.Params, "-smap1536")) o.smapsize = 1536;
-	if (strstr(Core.Params, "-smap2048")) o.smapsize = 2048;
-	if (strstr(Core.Params, "-smap2560")) o.smapsize = 2560;
-	if (strstr(Core.Params, "-smap3072")) o.smapsize = 3072;
-	if (strstr(Core.Params, "-smap4096")) o.smapsize = 4096;
+	if (Core.ParamsData.test(ECoreParams::smap1536)) o.smapsize = 1536;
+	if (Core.ParamsData.test(ECoreParams::smap2048)) o.smapsize = 2048;
+	if (Core.ParamsData.test(ECoreParams::smap2560)) o.smapsize = 2560;
+	if (Core.ParamsData.test(ECoreParams::smap3072)) o.smapsize = 3072;
+	if (Core.ParamsData.test(ECoreParams::smap4096)) o.smapsize = 4096;
 
 	// gloss
 	char* g = strstr(Core.Params, "-gloss ");
-	o.forcegloss = g ? TRUE : FALSE;
+	o.forcegloss = Core.ParamsData.test(ECoreParams::gloss);
 	if (g)
 	{
 		o.forcegloss_v = float(atoi(g + xr_strlen("-gloss "))) / 255.f;
 	}
 
 	// options
-	o.bug = (strstr(Core.Params, "-bug")) ? TRUE : FALSE;
-	o.sunfilter = (strstr(Core.Params, "-sunfilter")) ? TRUE : FALSE;
-	//.	o.sunstatic			= (strstr(Core.Params,"-sunstatic"))?	TRUE	:FALSE	;
+	o.bug = Core.ParamsData.test(ECoreParams::bug);
+	o.sunfilter = Core.ParamsData.test(ECoreParams::sunfilter);
 	o.sunstatic = r2_sun_static;
 	o.advancedpp = r2_advanced_pp;
-	o.sjitter = (strstr(Core.Params, "-sjitter")) ? TRUE : FALSE;
-	o.depth16 = (strstr(Core.Params, "-depth16")) ? TRUE : FALSE;
-	o.noshadows = (strstr(Core.Params, "-noshadows")) ? TRUE : FALSE;
-	o.Tshadows = (strstr(Core.Params, "-tsh")) ? TRUE : FALSE;
-	o.distortion_enabled = (strstr(Core.Params, "-nodistort")) ? FALSE : TRUE;
+	o.sjitter = Core.ParamsData.test(ECoreParams::sjitter);
+	o.depth16 = Core.ParamsData.test(ECoreParams::depth16);
+	o.noshadows = Core.ParamsData.test(ECoreParams::noshadows);
+	o.Tshadows = Core.ParamsData.test(ECoreParams::tsh);
+	o.distortion_enabled = !Core.ParamsData.test(ECoreParams::nodistort);
 	o.distortion = o.distortion_enabled;
-	o.disasm = (strstr(Core.Params, "-disasm")) ? TRUE : FALSE;
-	o.forceskinw = (strstr(Core.Params, "-skinw")) ? TRUE : FALSE;
+	o.disasm = Core.ParamsData.test(ECoreParams::disasm);
+	o.forceskinw = Core.ParamsData.test(ECoreParams::skinw);
 
 	o.ssao_blur_on = ps_r2_ls_flags_ext.test(R2FLAGEXT_SSAO_BLUR) && ps_r_ssao != 0;
 	o.ssao_opt_data = ps_r2_ls_flags_ext.test(R2FLAGEXT_SSAO_OPT_DATA) && (ps_r_ssao != 0);
@@ -357,54 +357,27 @@ void CRender::create()
 	HWOCC.occq_create(occq_size);
 
 	//rmNormal					();
-	marker = 0;
-	//R_CHK						(HW.pDevice->CreateQuery(D3DQUERYTYPE_EVENT,&q_sync_point[0]));
-	//R_CHK						(HW.pDevice->CreateQuery(D3DQUERYTYPE_EVENT,&q_sync_point[1]));
-	ZeroMemory(q_sync_point, sizeof(q_sync_point));
-	for (u32 i = 0; i < HW.Caps.iGPUNum; ++i)
-		R_CHK(HW.pDevice->CreateQuery(D3DQUERYTYPE_EVENT,&q_sync_point[i]));
 
+	GMBase.initialize();
 
-	::PortalTraverser.initialize();
+	Device.ModelDefferClear = xr_make_delegate(Models, &CModelPool::DeleteQueuedDeffer);
 }
 
 void CRender::destroy()
 {
 	m_bMakeAsyncSS = false;
-	::PortalTraverser.destroy();
-	//_RELEASE					(q_sync_point[1]);
-	//_RELEASE					(q_sync_point[0]);
-	for (u32 i = 0; i < HW.Caps.iGPUNum; ++i)
-	_RELEASE(q_sync_point[i]);
+	GMBase.destroy();
+
 	HWOCC.occq_destroy();
 	xr_delete(Models);
 	xr_delete(Target);
 	PSLibrary.OnDestroy();
 	Device.seqFrame.Remove(this);
-	r_dsgraph_destroy();
+	Device.ModelDefferClear = nullptr;
 }
 
 void CRender::reset_begin()
 {
-	// Update incremental shadowmap-visibility solver
-	// BUG-ID: 10646
-	{
-		u32 it = 0;
-		for (it = 0; it < Lights_LastFrame.size(); it++)
-		{
-			if (0 == Lights_LastFrame[it]) continue ;
-			try
-			{
-				Lights_LastFrame[it]->svis.resetoccq();
-			}
-			catch (...)
-			{
-				Msg("! Failed to flush-OCCq on light [%d] %X", it, *(u32*)(&Lights_LastFrame[it]));
-			}
-		}
-		Lights_LastFrame.clear();
-	}
-
 	//AVO: let's reload details while changed details options on vid_restart
 	if (b_loaded && ((dm_current_size != dm_size) || (ps_r__Detail_density != ps_current_detail_density) || (
 		ps_r__Detail_height != ps_current_detail_height)))
@@ -416,19 +389,26 @@ void CRender::reset_begin()
 
 	xr_delete(Target);
 	HWOCC.occq_destroy();
-	//_RELEASE					(q_sync_point[1]);
-	//_RELEASE					(q_sync_point[0]);
-	for (u32 i = 0; i < HW.Caps.iGPUNum; ++i)
-	_RELEASE(q_sync_point[i]);
+
+	// Per-light queries are separate from HWOCC and also block a DX9 device reset.
+	for (light* L : v_all_lights)
+	{
+		dx9_release_reset_resource(L->vis.Q, "light occlusion query");
+		L->vis.pending = false;
+	}
 }
 
 void CRender::reset_end()
 {
-	//R_CHK						(HW.pDevice->CreateQuery(D3DQUERYTYPE_EVENT,&q_sync_point[0]));
-	//R_CHK						(HW.pDevice->CreateQuery(D3DQUERYTYPE_EVENT,&q_sync_point[1]));
-	for (u32 i = 0; i < HW.Caps.iGPUNum; ++i)
-		R_CHK(HW.pDevice->CreateQuery(D3DQUERYTYPE_EVENT,&q_sync_point[i]));
 	HWOCC.occq_create(occq_size);
+
+	for (light* L : v_all_lights)
+	{
+		CHK_DX(HW.pDevice->CreateQuery(D3DQUERYTYPE_OCCLUSION, &L->vis.Q));
+		L->vis.frame2test = 0;
+		L->vis.visible = true;
+		L->vis.pending = false;
+	}
 
 	Target = xr_new<CRenderTarget>();
 
@@ -447,15 +427,6 @@ void CRender::reset_end()
 	m_bFirstFrameAfterReset = true;
 }
 
-/*
-void CRender::OnFrame()
-{
-	Models->DeleteQueue			();
-	if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))	{
-		Device.seqParallel.insert	(Device.seqParallel.begin(),
-			fastdelegate::FastDelegate0<>(&HOM,&CHOM::MT_RENDER));
-	}
-}*/
 void CRender::OnFrame()
 {
 	Models->DeleteQueue();
@@ -467,19 +438,14 @@ void CRender::OnFrame()
 			details_reload(Details);
 	}
 
-	if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))
 	{
-		// MT-details (@front)
-		if (Details)
-			Device.seqParallel.insert(Device.seqParallel.begin(),
-				fastdelegate::FastDelegate0<>(Details, &CDetailManager::MT_CALC));
+		//Lights Delete queue
+		for (light*L:v_all_lights_dque)
+			xr_delete(L);
 
-		// MT-HOM (@front)
-		Device.seqParallel.insert(Device.seqParallel.begin(),
-			fastdelegate::FastDelegate0<>(&HOM, &CHOM::MT_RENDER));
+		v_all_lights_dque.clear();
 	}
 }
-
 
 // Implementation
 IRender_ObjectSpecific* CRender::ros_create(IRenderable* parent) { return xr_new<CROS_impl>(); }
@@ -491,7 +457,15 @@ IRenderVisual* CRender::model_Duplicate(IRenderVisual* V) { return Models->Insta
 void CRender::model_Delete(IRenderVisual* & V, BOOL bDiscard)
 {
 	dxRender_Visual* pVisual = (dxRender_Visual*)V;
-	Models->Delete(pVisual, bDiscard);
+    if (Models)
+        Models->Delete(pVisual, bDiscard);
+	V = 0;
+}
+
+void CRender::model_Delete_Deffered(IRenderVisual* & V)
+{
+	dxRender_Visual* pVisual = (dxRender_Visual*)V;
+	Models->DeleteDeffered(pVisual);
 	V = 0;
 }
 
@@ -534,7 +508,16 @@ IRenderVisual* CRender::model_CreateParticles(LPCSTR name)
 
 void CRender::models_Prefetch() { Models->Prefetch(); }
 void CRender::models_PrefetchOne(LPCSTR name, bool assert) { Models->Prefetch_One(name, assert); }
-void CRender::models_Clear(BOOL b_complete) { Models->ClearPool(b_complete); }
+void CRender::models_Clear(BOOL b_complete)
+{
+	// A partial clear in remove_objects() drains the pool but keeps zero-ref bases.
+	// Leave the instances for level_Unload() if it will perform a full clear.
+	if (!b_complete && b_loaded && g_pGameLevel && !g_pGameLevel->bReady &&
+		(psDeviceFlags2.test(rsClearModels) || psDeviceFlags2.test(rsClearAllResources)))
+		return;
+
+	Models->ClearPool(b_complete);
+}
 bool CRender::models_Exists(LPCSTR name, bool no_prefetch) { return Models->Exists(name, no_prefetch); }
 
 ref_shader CRender::getShader(int id)
@@ -616,14 +599,12 @@ IRender_Target* CRender::getTarget() { return Target; }
 IRender_Light* CRender::light_create() { return Lights.Create(); }
 IRender_Glow* CRender::glow_create() { return xr_new<CGlow>(); }
 
-void CRender::flush() { r_dsgraph_render_graph(0); }
+void CRender::flush() { RImplementation.GMBase.r_dsgraph_render_graph(0); }
 
 BOOL CRender::occ_visible(vis_data& P) { return HOM.visible(P); }
 BOOL CRender::occ_visible(sPoly& P) { return HOM.visible(P); }
 BOOL CRender::occ_visible(Fbox& P) { return HOM.visible(P); }
 
-void CRender::add_Visual(IRenderVisual* V) { add_leafs_Dynamic((dxRender_Visual*)V); }
-void CRender::add_Geometry(IRenderVisual* V) { add_Static((dxRender_Visual*)V, View->getMask()); }
 
 // demonized: add user defined rotation to wallmark
 void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* verts, float ttl, bool ignore_opt, bool random_rotation)
@@ -663,7 +644,7 @@ void CRender::clear_static_wallmarks()
 
 void CRender::add_SkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
 {
-	Wallmarks->AddSkeletonWallmark(wm);
+	Wallmarks->AddSkeletonWallmark(std::move(wm));
 }
 
 void CRender::add_SkeletonWallmark(const Fmatrix* xf, CKinematics* obj, ref_shader& sh, const Fvector& start,
@@ -680,15 +661,22 @@ void CRender::add_SkeletonWallmark(const Fmatrix* xf, IKinematics* obj, IWallMar
 	if (pShader) add_SkeletonWallmark(xf, (CKinematics*)obj, *pShader, start, dir, size, ttl, ignore_opt);
 }
 
+void CRender::remove_SkeletonWallmarksFromObject(IKinematics* obj)
+{
+    Wallmarks->RemoveSkeletonWallmarksFromObject(static_cast<CKinematics*>(obj));
+}
+
+void CRender::update_Wallmarks()
+{
+    Wallmarks->UpdateWallmarks();
+}
+
 void CRender::add_Occluder(Fbox2& bb_screenspace)
 {
 	HOM.occlude(bb_screenspace);
 }
 
-void CRender::set_Object(IRenderable* O)
-{
-	val_pObject = O;
-}
+
 
 void CRender::rmNear()
 {
@@ -722,8 +710,7 @@ CRender::CRender()
 
 CRender::~CRender()
 {
-	for (FSlideWindowItem it : SWIs)
-	{
+	for (auto& it : SWIs) {
 		xr_free(it.sw);
 		it.sw = nullptr;
 		it.count = 0;
@@ -739,6 +726,22 @@ void CRender::Statistics(CGameFont* _F)
 	F.OutNext(" **** LT:%2d,LV:%2d **** ", stats.l_total, stats.l_visible);
 	stats.l_visible = 0;
 	F.OutNext("    S(%2d)   | (%2d)NS   ", stats.l_shadowed, stats.l_unshadowed);
+	F.OutNext("LP sh(in:%u,vis:%u,r:%u) pk(%u/%u)", stats.ls_shadowed_in, stats.ls_shadowed_after_vis,
+	          stats.ls_shadowed_rendered, stats.ls_shadowed_peak_in, stats.ls_shadowed_peak_after_vis);
+	F.OutNext("LP uns p(in:%u,r:%u) s(in:%u,r:%u)", stats.ls_unshadowed_point_in, stats.ls_unshadowed_point_rendered,
+	          stats.ls_unshadowed_spot_in, stats.ls_unshadowed_spot_rendered);
+	F.OutNext("LP sh skip: pend[%u] inv[%u]", stats.ls_shadowed_pending_skipped, stats.ls_shadowed_invisible_skipped);
+	stats.ls_shadowed_in = 0;
+	stats.ls_shadowed_after_vis = 0;
+	stats.ls_shadowed_rendered = 0;
+	stats.ls_shadowed_pending_skipped = 0;
+	stats.ls_shadowed_invisible_skipped = 0;
+	stats.ls_shadowed_peak_in = 0;
+	stats.ls_shadowed_peak_after_vis = 0;
+	stats.ls_unshadowed_point_in = 0;
+	stats.ls_unshadowed_spot_in = 0;
+	stats.ls_unshadowed_point_rendered = 0;
+	stats.ls_unshadowed_spot_rendered = 0;
 	F.OutNext("smap use[%2d], merge[%2d], finalclip[%2d]", stats.s_used, stats.s_merged - stats.s_used,
 	          stats.s_finalclip);
 	stats.s_used = 0;
@@ -906,6 +909,7 @@ HRESULT CRender::shader_compile(
 	u32 len = 0;
 
 	// options
+	const int m_skinning = Engine.External.GetSkinningMode();
 	{
 		xr_sprintf(c_smapsize, "%04d", u32(o.smapsize));
 		defines[def_it].Name = "SMAP_size";

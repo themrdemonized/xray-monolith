@@ -82,7 +82,6 @@ public:
 	u32 memory_time(const CObject* object) const;
 	Fvector memory_position(const CObject* object) const;
 
-protected:
 	void add_not_yet_visible_object(const CNotYetVisibleObject& not_yet_visible_object);
 	CNotYetVisibleObject* not_yet_visible_object(const CGameObject* game_object);
 
@@ -138,6 +137,7 @@ public:
 
 public:
 	IC const VISIBLES& objects() const;
+	IC const VISIBLES* objectsPtr() const;
 	IC const RAW_VISIBLES& raw_objects() const;
 	IC const NOT_YET_VISIBLES& not_yet_visible_objects() const;
 	IC const CVisionParameters& current_state() const;

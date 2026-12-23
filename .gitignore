@@ -8,11 +8,16 @@
 /.github/workflows/*
 !/.github/workflows/*.yml
 !/.github/workflows/*.yaml
+!.coderabbit.yaml
 
 # exclude binaries and temporary files
 _build/
 /src/*.tss
 /**/x64/
+# Keep the Streamline import library while ignoring other x64 build outputs.
+!/src/3rd party/streamline-sdk-v2.11.1/lib/x64/
+/src/3rd party/streamline-sdk-v2.11.1/lib/x64/*
+!/src/3rd party/streamline-sdk-v2.11.1/lib/x64/sl.interposer.lib
 **/.vs/
 *.pdb
 *.ilk

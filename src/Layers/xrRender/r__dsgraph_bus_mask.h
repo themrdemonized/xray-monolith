@@ -367,6 +367,7 @@ static void bus_mask_bind(ID3DRenderTargetView* saved[4])
 	RCache.set_RT(nullptr, 1);
 	RCache.set_RT(nullptr, 2);
 	RCache.set_RT(nullptr, 3);
+	RCache.bus_object.redraw = true;
 }
 
 // points the world mask walk at another target, the layer pass with no depth buffer bound
@@ -384,6 +385,7 @@ static void bus_mask_pass_begin(u32 pass, ID3DRenderTargetView* rt, u32 layer)
 static void bus_mask_unbind(ID3DRenderTargetView* saved[4])
 {
 	bus_mask_pass = bus_pass_tag;
+	RCache.bus_object.redraw = false;
 	StateManager.SetBlendFactor(0.f);
 	for (u32 i = 0; i < 4; ++i)
 		RCache.set_RT(saved[i], i);

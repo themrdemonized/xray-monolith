@@ -133,7 +133,7 @@ public:
 	virtual float evaluate(const CItemManager* manager, const CGameObject* object) const;
 
 	virtual void OnEvent(NET_Packet& P, u16 type);
-	virtual void OnHUDDraw(CCustomHUD* hud) { return inherited::OnHUDDraw(hud); }
+	virtual void OnHUDDraw(CCustomHUD* hud, IDSGraphManager* DM) { return inherited::OnHUDDraw(hud, DM); }
 	virtual u16 PHGetSyncItemsNumber() { return inherited::PHGetSyncItemsNumber(); }
 	virtual CPHSynchronize* PHGetSyncItem(u16 item) { return inherited::PHGetSyncItem(item); }
 	virtual void PHUnFreeze() { return inherited::PHUnFreeze(); }
@@ -141,7 +141,7 @@ public:
 	virtual BOOL UsedAI_Locations() { return inherited::UsedAI_Locations(); }
 
 	virtual const SRotation Orientation() const { return inherited::Orientation(); }
-	virtual void renderable_Render() { return inherited::renderable_Render(); }
+	virtual void renderable_Render(IDSGraphManager* DM) { return inherited::renderable_Render(DM); }
 
 	virtual void on_restrictions_change();
 
@@ -288,7 +288,7 @@ public:
 	void settings_load(LPCSTR section);
 	void settings_overrides();
 
-	SMonsterSettings& db() { return *(*m_current_settings); }
+	const SMonsterSettings& db() const { return *(*m_current_settings); }
 	// --------------------------------------------------------------------------------------
 
 	CCharacterPhysicsSupport* m_pPhysics_support;

@@ -56,7 +56,7 @@ static void cammera_shell_collide_callback_common(bool& do_collide, bool bo1, dC
         if (oposite_data->ph_ref_attachment && !oposite_data->ph_ref_attachment->GetCamCollide())
             return;
     }
-   
+
 	if (c.geom.depth > camera_collision_sckin_depth / 2.f)
 		cam_collided = true;
 

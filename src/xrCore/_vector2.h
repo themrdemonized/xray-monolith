@@ -296,7 +296,7 @@ public:
 		else
 			return (-atanf(x / y));
 	}
-	
+
 	// PrivatePirate: heading angle relative to +x axis
 	IC float getH_X(void) const	{return atan2f(-y, x); }
 };

@@ -436,7 +436,7 @@ struct attachable_hud_item
 	void update(bool bForce);
 	void update_attachments_xform();
 	void setup_firedeps(firedeps& fd);
-	void render();
+	void render(IDSGraphManager* DM);
 	void render_item_ui();
 	bool render_item_ui_query();
 	bool need_renderable();
@@ -490,7 +490,7 @@ public:
 	void set_current_blend_falloff(u8 part, float falloff);
 	void set_hand_pose(u8 hand, LPCSTR sect, LPCSTR anm, float accrue = 0.f, float falloff = 0.f, bool mixin = true);
 	void clear_hand_pose(u8 hand, float accrue = 0.f, float falloff = 0.f);
-	void render_hud();
+	void render_hud(IDSGraphManager* DM);
 	void render_item_ui();
 	bool render_item_ui_query();
 	u32 anim_play(u16 part, const MotionID& M, BOOL bMixIn, const CMotionDef*& md, float speed, u16 override_part = u16(-1));

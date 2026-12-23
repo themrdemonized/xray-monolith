@@ -108,6 +108,9 @@
     <ClCompile Include="cpuid.cpp">
       <Filter>Math\CPU</Filter>
     </ClCompile>
+    <ClCompile Include="cpu_topology.cpp">
+      <Filter>Math\CPU</Filter>
+    </ClCompile>
     <ClCompile Include="_std_extensions.cpp">
       <Filter>Math\Extensions</Filter>
     </ClCompile>
@@ -291,6 +294,10 @@
     <ClCompile Include="mezz_stringbuffer.cpp">
       <Filter>shared memory/string library</Filter>
     </ClCompile>
+    <ClCompile Include="DateTime.cpp">
+      <Filter>FS</Filter>
+    </ClCompile>
+    <ClCompile Include="xrParams.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="FTimer.h">
@@ -381,6 +388,9 @@
       <Filter>Math</Filter>
     </ClInclude>
     <ClInclude Include="cpuid.h">
+      <Filter>Math\CPU</Filter>
+    </ClInclude>
+    <ClInclude Include="cpu_topology.h">
       <Filter>Math\CPU</Filter>
     </ClInclude>
     <ClInclude Include="FixedMap.h">
@@ -608,14 +618,28 @@
     <ClInclude Include="profiler.h">
       <Filter>Profiling</Filter>
     </ClInclude>
-    <ClInclude Include="..\3rd party\robin_hood\robin_hood.h" />
-    <ClInclude Include="..\3rd party\fastdelegate\fastdelegate.h" />
-    <ClInclude Include="_noncopyable.h">
-      <Filter>Kernel</Filter>
-    </ClInclude>
     <ClInclude Include="_thread_types.h">
       <Filter>Kernel</Filter>
     </ClInclude>
+    <ClInclude Include="DateTime.hpp">
+      <Filter>FS</Filter>
+    </ClInclude>
+    <ClInclude Include="RingBuffer.h">
+      <Filter>FS</Filter>
+    </ClInclude>
+    <ClInclude Include="TimeUtils.h" />
+    <ClInclude Include="xrParams.h" />
+    <ClInclude Include="xr_delegate.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="_global_functions.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="_noncopyable.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="..\3rd party\fastdelegate\fastdelegate.h" />
+    <ClInclude Include="..\3rd party\robin_hood\robin_hood.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="xrCore.rc" />

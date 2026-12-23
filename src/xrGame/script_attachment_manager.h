@@ -32,7 +32,7 @@ enum script_attachment_type
 	eSA_undefined
 };
 
-enum script_attachment_hud
+enum script_attachment_hud_category
 {
 	eSAH_Parent = 0,
 	eSAH_Actor,
@@ -76,7 +76,6 @@ struct script_attachment_bone_cb
 
 class script_attachment :
 	public IRenderable,
-	public ISpatial,
 	public ICollidable,
     public Iscript_attachment
 {
@@ -180,10 +179,13 @@ public:
 	virtual IRenderable* renderable_Root();
 	virtual u16 renderable_ObjectID() { return m_owner_id; }
 
-	virtual void renderable_Render();
-	void RenderUI();
+	virtual void renderable_Render(IDSGraphManager* DM);
+	void Render(IKinematics* model, const Fmatrix& parent_transform, IDSGraphManager* DM);
+	void RenderAt(IDSGraphManager* DM, const Fmatrix& transform);
+	void RenderUI(bool defer_r1 = true);
+	virtual void renderable_RenderUI() override { RenderUI(); }
     bool HasUI() { return m_script_ui; }
-	void RenderInstanceAttachments();
+	void RenderInstanceAttachments(IDSGraphManager* DM, const Fmatrix& transform);
 	void UpdateInstanceAttachments();
 
 	void AttachLight(AttachmentScriptLight* light);

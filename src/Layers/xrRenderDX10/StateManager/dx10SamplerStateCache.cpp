@@ -184,6 +184,9 @@ void dx10SamplerStateCache::SetMaxAnisotropy(u32 uiMaxAniso)
 		StateRecord& rec = m_StateArray[i];
 		StateDecs desc;
 
+		if (!rec.m_pState)
+			continue;
+
 		rec.m_pState->GetDesc(&desc);
 
 		//	MaxAnisitropy is reset by ValidateState if not aplicable
@@ -201,6 +204,18 @@ void dx10SamplerStateCache::SetMaxAnisotropy(u32 uiMaxAniso)
 
 void dx10SamplerStateCache::SetMipLODBias(float uiMipLODBias)
 {
+    if (ps_ssfx_upscaler != Device.Upscalers::NONE)
+    {
+        if (ps_ssfx_upscaler_automipmap)
+        {
+            // Formula from the DLSS/FSR programming guide
+            uiMipLODBias = log2(float(Device.Real_Width) / Device.Target_Width) - 1.0f;
+            Msg("- UPSCALING : Auto Mip-Map Bias [ %f ]", uiMipLODBias);
+        }
+        else
+            Msg("- UPSCALING : Auto Mip-Map disabled by command.");
+    }
+
     if (m_uiMipLODBias == uiMipLODBias)
         return;
 

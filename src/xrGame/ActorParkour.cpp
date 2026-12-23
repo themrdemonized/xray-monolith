@@ -399,7 +399,7 @@ bool CActorParkour::Sweep(const Fvector& from, const Fvector& to, u32 box, float
     for (auto* object : m_nearby)
     {
         if (object->H_Parent() || !object->CFORM() || object->getDestroy()) continue;
-        if (!(object->spatial.type & (STYPE_PHYSIC | STYPE_OBSTACLE))) continue;
+        if (!(object->SpatialComponent->spatial.type & (STYPE_PHYSIC | STYPE_OBSTACLE))) continue;
         Fbox bounds;
         bounds.xform(object->CFORM()->getBBox(), object->XFORM());
         if (swept.intersect(bounds)) return false;
@@ -458,7 +458,7 @@ bool CActorParkour::SphereClear(const Fvector& center, float radius)
     for (auto* object : m_nearby)
     {
         if (object->H_Parent() || !object->CFORM() || object->getDestroy()) continue;
-        if (!(object->spatial.type & (STYPE_PHYSIC | STYPE_OBSTACLE))) continue;
+        if (!(object->SpatialComponent->spatial.type & (STYPE_PHYSIC | STYPE_OBSTACLE))) continue;
         Fbox bounds;
         bounds.xform(object->CFORM()->getBBox(), object->XFORM());
         if (sphere.intersect(bounds)) return false;

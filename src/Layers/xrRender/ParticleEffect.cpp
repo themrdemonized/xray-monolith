@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "ParticleEffect.h"
+#include "CHudInitializer.h"
 #include <tbb/parallel_for.h>
 #include <tbb/blocked_range.h>
 #include "../../xrEngine/IRenderable.h"
@@ -128,52 +129,101 @@ void CParticleEffect::UpdateParent(const Fmatrix& m, const Fvector& velocity, BO
 
 void CParticleEffect::OnFrame(u32 frame_dt)
 {
-	if (m_Def && m_RT_Flags.is(flRT_Playing))
+	if (0==m_RT_Flags.is(flRT_LiveUpdate))
 	{
-		m_MemDT += frame_dt;
-
-		int StepCount = 0;
-		u32 uDT_STEP = m_Def->GetUStep();
-		float fDT_STEP = m_Def->GetFStep();
-		if (m_MemDT >= uDT_STEP)
+		if (m_Def && m_RT_Flags.is(flRT_Playing))
 		{
-			// allow maximum of three steps (99ms) to avoid slowdown after loading
-			// it will really skip updates at less than 10fps, which is unplayable
-			StepCount = m_MemDT / uDT_STEP;
-			m_MemDT = m_MemDT % uDT_STEP;
-			clamp(StepCount, 0, 3);
-		}
+			m_MemDT += frame_dt;
 
-		for (; StepCount; StepCount--)
-		{
-			if (m_Def->m_Flags.is(CPEDef::dfTimeLimit))
+			int StepCount = 0;
+			u32 uDT_STEP = m_Def->GetUStep();
+			float fDT_STEP = m_Def->GetFStep();
+			if (m_MemDT >= uDT_STEP)
 			{
-				if (!m_RT_Flags.is(flRT_DefferedStop))
+				// allow maximum of three steps (99ms) to avoid slowdown after loading
+				// it will really skip updates at less than 10fps, which is unplayable
+				StepCount = m_MemDT / uDT_STEP;
+				m_MemDT = m_MemDT % uDT_STEP;
+				clamp(StepCount, 0, 3);
+			}
+
+			for (; StepCount; StepCount--)
+			{
+				if (m_Def->m_Flags.is(CPEDef::dfTimeLimit))
 				{
-					m_fElapsedLimit -= fDT_STEP;
-					if (m_fElapsedLimit < 0.f)
+					if (!m_RT_Flags.is(flRT_DefferedStop))
 					{
-						m_fElapsedLimit = m_Def->m_fTimeLimit;
-						Stop(true);
-						break;
+						m_fElapsedLimit -= fDT_STEP;
+						if (m_fElapsedLimit < 0.f)
+						{
+							m_fElapsedLimit = m_Def->m_fTimeLimit;
+							Stop(true);
+							break;
+						}
 					}
 				}
+				ParticleManager()->Update(m_HandleEffect, m_HandleActionList, fDT_STEP);
+
+				PAPI::Particle* particles;
+				u32 p_cnt;
+				ParticleManager()->GetParticles(m_HandleEffect, particles, p_cnt);
+
+				// our actions
+				if (m_Def->m_Flags.is(CPEDef::dfFramed | CPEDef::dfAnimated))
+					m_Def->ExecuteAnimate(particles, p_cnt, fDT_STEP);
+				if (m_Def->m_Flags.is(CPEDef::dfCollision))
+					m_Def->ExecuteCollision(particles, p_cnt, fDT_STEP, this, m_CollisionCallback);
+				
+				//-move action
+				if (p_cnt)
+				{
+					vis.box.invalidate();
+					float p_size = 0.f;
+					for (u32 i = 0; i < p_cnt; i++)
+					{
+						Particle& m = particles[i];
+						if(!RImplementation.ViewBase.testSphere_dirty(vis.sphere.P, vis.sphere.R))
+						{
+							m.posI.set(m.pos);
+							m.rotI.set(m.rot);
+							m.velI.set(m.vel);
+							m.sizeI.set(m.size);
+						}
+						vis.box.modify((Fvector&)m.pos);
+						if (m.size.x > p_size) p_size = m.size.x;
+						if (m.size.y > p_size) p_size = m.size.y;
+						if (m.size.z > p_size) p_size = m.size.z;
+					}
+					vis.box.grow(p_size);
+					vis.box.getsphere(vis.sphere.P, vis.sphere.R);
+				}
+				if (m_RT_Flags.is(flRT_DefferedStop) && (0 == p_cnt))
+				{
+					m_RT_Flags.set(flRT_Playing | flRT_DefferedStop, FALSE);
+					break;
+				}
 			}
-			ParticleManager()->Update(m_HandleEffect, m_HandleActionList, fDT_STEP);
-
-			PAPI::Particle* particles;
-			u32 p_cnt;
+		}
+		else
+		{
+			vis.box.set(m_InitialPosition, m_InitialPosition);
+			vis.box.grow(EPS_L);
+			vis.box.getsphere(vis.sphere.P, vis.sphere.R);
+		}
+	}
+	else
+	{
+		if (m_Def && m_RT_Flags.is(flRT_Playing))
+		{
+			ParticleManager()->Update(m_HandleEffect, m_HandleActionList, Device.fTimeDelta);
+			PAPI::Particle* particles = NULL;
+			u32 p_cnt = 0;
 			ParticleManager()->GetParticles(m_HandleEffect, particles, p_cnt);
-
-			// our actions
+			if (!particles) return;
 			if (m_Def->m_Flags.is(CPEDef::dfFramed | CPEDef::dfAnimated))
-				m_Def->ExecuteAnimate(
-					particles, p_cnt, fDT_STEP);
+				m_Def->ExecuteAnimate(particles, p_cnt, Device.fTimeDelta);
 			if (m_Def->m_Flags.is(CPEDef::dfCollision))
-				m_Def->ExecuteCollision(
-					particles, p_cnt, fDT_STEP, this, m_CollisionCallback);
-
-			//-move action
+				m_Def->ExecuteCollision(particles, p_cnt, Device.fTimeDelta, this, m_CollisionCallback);
 			if (p_cnt)
 			{
 				vis.box.invalidate();
@@ -181,7 +231,8 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 				for (u32 i = 0; i < p_cnt; i++)
 				{
 					Particle& m = particles[i];
-					vis.box.modify((Fvector&)m.pos);
+					if (!_valid(m.pos)) continue;
+					vis.box.modify(Fvector(m.pos));
 					if (m.size.x > p_size) p_size = m.size.x;
 					if (m.size.y > p_size) p_size = m.size.y;
 					if (m.size.z > p_size) p_size = m.size.z;
@@ -189,18 +240,30 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 				vis.box.grow(p_size);
 				vis.box.getsphere(vis.sphere.P, vis.sphere.R);
 			}
-			if (m_RT_Flags.is(flRT_DefferedStop) && (0 == p_cnt))
+			
+			bool deffered_stop = true;
+			if (m_Def->m_Flags.is(CPEDef::dfTimeLimit))
 			{
-				m_RT_Flags.set(flRT_Playing | flRT_DefferedStop,FALSE);
-				break;
+				if (!m_RT_Flags.is(flRT_DefferedStop))
+				{
+					m_fElapsedLimit -= Device.fTimeDelta;
+					if (m_fElapsedLimit < 0.f)
+					{
+						m_fElapsedLimit = m_Def->m_fTimeLimit;
+						Stop(true);
+						deffered_stop = false;
+					}
+				}
 			}
+			if (deffered_stop && m_RT_Flags.is(flRT_DefferedStop) && (0 == p_cnt))
+				m_RT_Flags.set(flRT_Playing | flRT_DefferedStop, FALSE);
 		}
-	}
-	else
-	{
-		vis.box.set(m_InitialPosition, m_InitialPosition);
-		vis.box.grow(EPS_L);
-		vis.box.getsphere(vis.sphere.P, vis.sphere.R);
+		else
+		{
+			vis.box.set(m_InitialPosition, m_InitialPosition);
+			vis.box.grow(EPS_L);
+			vis.box.getsphere(vis.sphere.P, vis.sphere.R);
+		}
 	}
 }
 
@@ -448,7 +511,7 @@ __forceinline void magnitude_sse(Fvector& vec, float& res)
 	_mm_store_ss((float*)&res, tv);
 }
 
-void ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE)
+bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE)
 {
 	float sina = 0.0f, cosa = 0.0f;
 	// Xottab_DUTY: changed angle to be float instead of DWORD
@@ -459,115 +522,132 @@ void ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 	for (u32 i = 0; i != count; ++i)
 	{
 		PAPI::Particle& m = particles[i];
+		{
+			if (pPE->m_RT_Flags.is(CParticleEffect::flRT_LiveUpdate))
+			{
+				m.posI.set(m.pos);
+				m.rotI.set(m.rot);
+				m.velI.set(m.vel);
+				m.sizeI.set(m.size);
+			}
+			else if (!RCache.bus_object.redraw)
+			{
+				float dt = 1.f-10.f*Device.fTimeDelta;
+				clamp(dt,0.f,0.99f);
+				m.posI.inertion(m.pos, dt);
+				m.rotI.inertion(m.rot, dt);
+				m.velI.inertion(m.vel, dt);
+				m.sizeI.inertion(m.size, dt);
+			}
+		}
+
+		Fvector wp_eff;
+		pPE->m_XFORM.transform_tiny(wp_eff, m.posI);
+
+		if (Device.vCameraPosition.distance_to_sqr(wp_eff) > _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
+		{
+			return true;
+		}
+
 		Fvector2 lt, rb;
 		lt.set(0.f, 0.f);
 		rb.set(1.f, 1.f);
 
-		_mm_prefetch((char*)&particles[i + 1], _MM_HINT_NTA);
-
-		if (angle != m.rot.x)
+		if (angle != m.rotI.x)
 		{
-			angle = m.rot.x;
-			sina = std::sinf(*(float*)&angle);
-			cosa = std::cosf(*(float*)&angle);
+			angle = m.rotI.x;
+			sina = std::sinf(angle);
+			cosa = std::cosf(angle);
 		}
-
-		_mm_prefetch(64 + (char*)&particles[i + 1], _MM_HINT_NTA);
 
 		if (pPE->m_Def->m_Flags.is(CPEDef::dfFramed))
 			pPE->m_Def->m_Frame.CalculateTC(iFloor(float(m.frame) / 255.f), lt, rb);
 
-		float r_x = m.size.x * 0.5f;
-		float r_y = m.size.y * 0.5f;
+		float r_x = m.sizeI.x * 0.5f;
+		float r_y = m.sizeI.y * 0.5f;
 		float speed = 0.f;
 		bool speed_calculated = false;
 
 		if (pPE->m_Def->m_Flags.is(CPEDef::dfVelocityScale))
 		{
-			magnitude_sse(m.vel, speed);
+			magnitude_sse(m.velI, speed);
 			speed_calculated = true;
 			r_x += speed * pPE->m_Def->m_VelocityScale.x;
 			r_y += speed * pPE->m_Def->m_VelocityScale.y;
 		}
 
-			if (pPE->m_Def->m_Flags.is(CPEDef::dfAlignToPath))
+		if (pPE->m_Def->m_Flags.is(CPEDef::dfAlignToPath))
+		{
+			if (!speed_calculated)
+				magnitude_sse(m.velI, speed);
+			if ((speed < EPS_S) && pPE->m_Def->m_Flags.is(CPEDef::dfWorldAlign))
 			{
-				if (!speed_calculated)
-					magnitude_sse(m.vel, speed);
-				if ((speed < EPS_S) && pPE->m_Def->m_Flags.is(CPEDef::dfWorldAlign))
+				Fmatrix M;
+				M.setXYZ(pPE->m_Def->m_APDefaultRotation);
+				if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
 				{
-					Fmatrix M;
-					M.setXYZ(pPE->m_Def->m_APDefaultRotation);
-					if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
-					{
-						Fvector p;
-						pPE->m_XFORM.transform_tiny(p, m.pos);
-						M.mulA_43(pPE->m_XFORM);
-						FillSprite(pv, M.k, M.i, p, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
-					}
-					else
-					{
-						FillSprite(pv, M.k, M.i, m.pos, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
-					}
-				}
-				else if ((speed >= EPS_S) && pPE->m_Def->m_Flags.is(CPEDef::dfFaceAlign))
-				{
-					Fmatrix M;
-					M.identity();
-					M.k.div(m.vel, speed);
-					M.j.set(0, 1, 0);
-					if (_abs(M.j.dotproduct(M.k)) > .99f)
-						M.j.set(0, 0, 1);
-					M.i.crossproduct(M.j, M.k);
-					M.i.normalize();
-					M.j.crossproduct(M.k, M.i);
-					M.j.normalize();
-					if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
-					{
-						Fvector p;
-						pPE->m_XFORM.transform_tiny(p, m.pos);
-						M.mulA_43(pPE->m_XFORM);
-						FillSprite(pv, M.j, M.i, p, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
-					}
-					else
-					{
-						FillSprite(pv, M.j, M.i, m.pos, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
-					}
+					M.mulA_43(pPE->m_XFORM);
+					FillSprite(pv, M.k, M.i, wp_eff, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
 				}
 				else
 				{
-					Fvector dir;
-					if (speed >= EPS_S)
-						dir.div(m.vel, speed);
-					else
-						dir.setHP(-pPE->m_Def->m_APDefaultRotation.y, -pPE->m_Def->m_APDefaultRotation.x);
-					if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
-					{
-						Fvector p, d;
-						pPE->m_XFORM.transform_tiny(p, m.pos);
-						pPE->m_XFORM.transform_dir(d, dir);
-						FillSprite(pv, p, d, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
-					}
-					else
-					{
-						FillSprite(pv, m.pos, dir, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
-					}
+					FillSprite(pv, M.k, M.i, m.posI, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
+				}
+			}
+			else if ((speed >= EPS_S) && pPE->m_Def->m_Flags.is(CPEDef::dfFaceAlign))
+			{
+				Fmatrix M;
+				M.identity();
+				M.k.div(m.velI, speed);
+				M.j.set(0, 1, 0);
+				if (_abs(M.j.dotproduct(M.k)) > .99f)
+					M.j.set(0, 0, 1);
+				M.i.crossproduct(M.j, M.k);
+				M.i.normalize();
+				M.j.crossproduct(M.k, M.i);
+				M.j.normalize();
+				if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
+				{
+					M.mulA_43(pPE->m_XFORM);
+					FillSprite(pv, M.j, M.i, wp_eff, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
+				}
+				else
+				{
+					FillSprite(pv, M.j, M.i, m.posI, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
 				}
 			}
 			else
 			{
+				Fvector dir;
+				if (speed >= EPS_S)
+					dir.div(m.velI, speed);
+				else
+					dir.setHP(-pPE->m_Def->m_APDefaultRotation.y, -pPE->m_Def->m_APDefaultRotation.x);
 				if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
 				{
-					Fvector p;
-					pPE->m_XFORM.transform_tiny(p, m.pos);
-					FillSprite(pv, RDEVICE.vCameraTop, RDEVICE.vCameraRight, p, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
+					Fvector d;
+					pPE->m_XFORM.transform_dir(d, dir);
+					FillSprite(pv, wp_eff, d, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
 				}
 				else
 				{
-					FillSprite(pv, RDEVICE.vCameraTop, RDEVICE.vCameraRight, m.pos, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
+					FillSprite(pv, m.posI, dir, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
 				}
 			}
 		}
+		else
+		{
+			if (pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM))
+			{
+				FillSprite(pv, RDEVICE.vCameraTop, RDEVICE.vCameraRight, wp_eff, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
+			}
+			else
+			{
+				FillSprite(pv, RDEVICE.vCameraTop, RDEVICE.vCameraRight, m.posI, lt, rb, r_x, r_y, color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA), sina, cosa);
+			}
+		}
+	}
+	return false;
 }
 
 void CParticleEffect::Render(float)
@@ -587,7 +667,7 @@ void CParticleEffect::Render(float)
 		if (m_Def && m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
 			FVF::LIT* pv_start = (FVF::LIT*)RCache.Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
-			ParticleRenderStream(pv_start, p_cnt, particles, this);
+			bool NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this);
 
 			dwCount = p_cnt << 2;
 
@@ -604,14 +684,17 @@ void CParticleEffect::Render(float)
 				}
 
 			RCache.Vertex.Unlock(dwCount, geom->vb_stride);
+
+			if (NeedExit)
+				return;
+
 			if (dwCount)
 			{
 #ifndef _EDITOR
-				Fmatrix FTold = Device.mFullTransform;
+				CHudInitializer initalizer(false);
 				if (GetHudMode())
 				{
-					Device.mFullTransform = Device.mFullTransformHud;
-					RCache.set_xform_project(Device.mProjectHud);
+					initalizer.SetHudMode();
 					RImplementation.rmNear();
 					ApplyTexgen(Device.mFullTransform);
 				}
@@ -629,8 +712,7 @@ void CParticleEffect::Render(float)
 				if (GetHudMode())
 				{
 					RImplementation.rmNormal();
-					Device.mFullTransform = FTold;
-					RCache.set_xform_project(Device.mProject);
+					initalizer.SetDefaultMode();
 					ApplyTexgen(Device.mFullTransform);
 				}
 #endif
@@ -773,12 +855,11 @@ void CParticleEffect::Render(float )
 			if (dwCount)    
 			{
 #ifndef _EDITOR
-				Fmatrix FTold						= Device.mFullTransform;
-				if(GetHudMode())
+				CHudInitializer initalizer(false);
+				if (GetHudMode())
 				{
-					Device.mFullTransform = Device.mFullTransformHud;
-					RCache.set_xform_project(Device.mProjectHud);
-					RImplementation.rmNear		();
+					initalizer.SetHudMode();
+					RImplementation.rmNear();
 					ApplyTexgen(Device.mFullTransform);
 				}
 #endif
@@ -792,9 +873,8 @@ void CParticleEffect::Render(float )
 #ifndef _EDITOR
 				if(GetHudMode())
 				{
-					RImplementation.rmNormal	();
-					Device.mFullTransform		= FTold;
-					RCache.set_xform_project	(Device.mProject);
+					RImplementation.rmNormal();
+					initalizer.SetDefaultMode();
 					ApplyTexgen(Device.mFullTransform);
 				}
 #endif

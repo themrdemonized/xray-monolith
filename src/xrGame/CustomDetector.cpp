@@ -22,7 +22,7 @@ ITEM_INFO::ITEM_INFO()
 ITEM_INFO::~ITEM_INFO()
 {
 	if (pParticle)
-		CParticlesObject::Destroy(pParticle);
+		Particles::Details::Destroy(pParticle);
 }
 
 CCustomDetector::CCustomDetector(){}
@@ -43,6 +43,7 @@ void CCustomDetector::Load(LPCSTR section)
 
 void CCustomDetector::shedule_Update(u32 dt)
 {
+	PROF_EVENT("CCustomDetector::shedule_Update", PROF_CAT(GameLogic));
 	inherited::shedule_Update(dt);
 
 	if (!IsWorking())

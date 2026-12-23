@@ -62,7 +62,7 @@ bool CScriptGameObject::burer_get_force_gravi_attack()
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "object is not CBurer to call burer_set_force_gravi_attack");
+		                                "object is not CBurer to call burer_get_force_gravi_attack");
 		return false;
 	}
 
@@ -133,7 +133,7 @@ void CScriptGameObject::force_visibility_state(int state)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member force_visibility_state!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member force_visibility_state!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 
@@ -184,7 +184,7 @@ int CScriptGameObject::get_visibility_state()
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member get_visibility_state!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member get_visibility_state!", object().cNameSect().c_str()).c_str());
 		return CAI_Bloodsucker::full_visibility;
 	}
 
@@ -196,7 +196,7 @@ void CScriptGameObject::set_override_animation(pcstr anim_name)
 	CBaseMonster* monster = smart_cast<CBaseMonster*>(&object());
 	if (!monster)
 	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "object is not of CBaseMonster class!");
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "set_override_animation: object is not of CBaseMonster class!");
 		return;
 	}
 
@@ -208,7 +208,7 @@ void CScriptGameObject::set_override_animation(u32 AnimType, u32 AnimIndex)
 	CBaseMonster* monster = smart_cast<CBaseMonster*>(&object());
 	if (!monster)
 	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "object is not of CBaseMonster class!");
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "set_override_animation: object is not of CBaseMonster class!");
 		return;
 	}
 
@@ -220,7 +220,7 @@ void CScriptGameObject::clear_override_animation()
 	CBaseMonster* monster = smart_cast<CBaseMonster*>(&object());
 	if (!monster)
 	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "object is not of CBaseMonster class!");
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "clear_override_animation: object is not of CBaseMonster class!");
 		return;
 	}
 
@@ -233,7 +233,7 @@ void CScriptGameObject::force_stand_sleep_animation(u32 index)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member force_stand_sleep_animation!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member force_stand_sleep_animation!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 
@@ -246,7 +246,7 @@ void CScriptGameObject::release_stand_sleep_animation()
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member release_stand_sleep_animation!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member release_stand_sleep_animation!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 
@@ -259,7 +259,7 @@ void CScriptGameObject::set_invisible(bool val)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member set_invisible!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member set_invisible!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 
@@ -272,7 +272,7 @@ void CScriptGameObject::set_manual_invisibility(bool val)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member set_manual_invisible!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member set_manual_invisibility!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 	val ? monster->set_manual_control(true) : monster->set_manual_control(false);
@@ -284,7 +284,7 @@ void CScriptGameObject::bloodsucker_drag_jump(CScriptGameObject* e, LPCSTR e_str
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CScriptGameObject : cannot process drag, anim, jump for CAI_Bloodsucker!");
+		                                "bloodsucker_drag_jump: CScriptGameObject : cannot process drag, anim, jump for CAI_Bloodsucker!");
 		return;
 	}
 
@@ -302,7 +302,7 @@ void CScriptGameObject::set_enemy(CScriptGameObject* e)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member set_enemy!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member set_enemy!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 	CGameObject* game_object = &e->object();
@@ -316,7 +316,7 @@ void CScriptGameObject::set_vis_state(float val)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member set_vis_state!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member set_vis_state!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 	if (val == 1)
@@ -335,7 +335,7 @@ void CScriptGameObject::off_collision(bool val)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member set_vis_state!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member off_collision!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 	monster->set_collision_off(val);
@@ -347,7 +347,7 @@ void CScriptGameObject::set_alien_control(bool val)
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CAI_Bloodsucker : cannot access class member alien_control_activate!");
+		                                make_string("CAI_Bloodsucker [%s]: cannot access class member set_alien_control!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 
@@ -375,7 +375,7 @@ CScriptSoundInfo CScriptGameObject::GetSoundInfo()
 	else
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CScriptGameObject : cannot access class member GetSoundInfo!");
+		                                make_string("CScriptGameObject [%s]: cannot access class member GetSoundInfo!", object().cNameSect().c_str()).c_str());
 	}
 	return (ret_val);
 }
@@ -398,7 +398,7 @@ CScriptMonsterHitInfo CScriptGameObject::GetMonsterHitInfo()
 	else
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CScriptGameObject : cannot access class member GetMonsterHitInfo!");
+		                                make_string("CScriptGameObject [%s]: cannot access class member GetMonsterHitInfo!", object().cNameSect().c_str()).c_str());
 	}
 	return (ret_val);
 }
@@ -505,7 +505,7 @@ bool CScriptGameObject::fake_death_fall_down()
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CZombie : cannot access class member fake_death_fall_down!");
+		                                make_string("CZombie [%s]: cannot access class member fake_death_fall_down!", object().cNameSect().c_str()).c_str());
 		return false;
 	}
 
@@ -518,7 +518,7 @@ void CScriptGameObject::fake_death_stand_up()
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
-		                                "CZombie : cannot access class member fake_death_fall_down!");
+		                                make_string("CZombie [%s]: cannot access class member fake_death_stand_up!", object().cNameSect().c_str()).c_str());
 		return;
 	}
 

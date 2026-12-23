@@ -330,6 +330,10 @@ namespace ShaderBus
 	ENGINE_API void enable_gpu_lanes();
 	// true after enable_gpu_lanes, for scripts that ask before they register
 	ENGINE_API bool gpu_lanes_enabled();
+	// the renderer calls this at device create with the texture slots its pass shader stages have
+	ENGINE_API void set_pass_slots(u32 slots);
+	// the most inputs a pass takes, 0 on a renderer without passes
+	ENGINE_API u32 pass_slots();
 	// the renderer calls this at device create when it can bind buffer lanes
 	ENGINE_API void enable_buffers();
 	// bits HUD sources write into the shader bus mask, mod mask bits sit above them
@@ -462,7 +466,6 @@ namespace ShaderBus
 	const u32 max_targets = 16;
 	const u32 max_passes = 32;
 	const u32 max_pass_outputs = 4;
-	const u32 max_pass_inputs = 16;
 	const u32 target_format_count = 8;
 	// a history lane's id is its target's id and this suffix
 	const char history_suffix[] = "_prev";

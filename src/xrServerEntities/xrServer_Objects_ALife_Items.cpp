@@ -550,6 +550,11 @@ void CSE_ALifeItemWeapon::clone_addons(CSE_ALifeItemWeapon* parent)
 	m_addon_flags = parent->m_addon_flags;
 }
 
+void CSE_ALifeItemWeapon::clone_upgrades(CSE_ALifeItemWeapon* parent)
+{
+	m_upgrades = parent->m_upgrades;
+}
+
 void CSE_ALifeItemWeapon::UPDATE_Write(NET_Packet& tNetPacket)
 {
 	inherited::UPDATE_Write(tNetPacket);
@@ -709,6 +714,7 @@ void CSE_ALifeItemWeaponShotGun::UPDATE_Write(NET_Packet& P)
 void CSE_ALifeItemWeaponShotGun::STATE_Read(NET_Packet& P, u16 size)
 {
 	inherited::STATE_Read(P, size);
+	m_AmmoIDs.clear();
 }
 
 void CSE_ALifeItemWeaponShotGun::STATE_Write(NET_Packet& P)

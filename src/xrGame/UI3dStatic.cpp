@@ -178,14 +178,14 @@ void CUI3dStatic::PrepareAtlas()
     if (packed.empty() || !::Render->BeginUI3DIconAtlas())
         return;
 
-    ::Render->set_UI3D(true);
+    ::Render->GetUI3DGraph()->set_UI3D(true);
     for (CUI3dStatic* widget : packed)
     {
         ::Render->BeginUI3DIconAtlasItem();
         widget->QueueVisuals(widget->m_atlasContentRect, float(atlas_target_width),
             float(atlas_target_height), float(atlas_target_height) / float(atlas_target_width));
     }
-    ::Render->set_UI3D(false);
+    ::Render->GetUI3DGraph()->set_UI3D(false);
     ::Render->EndUI3DIconAtlas();
     DeleteTemporaryVisuals();
 
@@ -245,9 +245,9 @@ void CUI3dStatic::Draw()
     // Use the direct-render path when this widget was not packed this frame.
     Frect rect;
     GetAbsoluteRect(rect);
-    ::Render->set_UI3D(true);
+    ::Render->GetUI3DGraph()->set_UI3D(true);
     QueueVisuals(rect, 1024.f, 768.f, Device.fASPECT);
-    ::Render->set_UI3D(false);
+    ::Render->GetUI3DGraph()->set_UI3D(false);
     ::Render->RenderUI3DDirect();
     DeleteTemporaryVisuals();
 
@@ -258,7 +258,7 @@ void CUI3dStatic::Draw()
 void CUI3dStatic::QueueVisuals(const Frect& target_rect, float target_width, float target_height, float target_aspect)
 {
     // Icons have no scene renderable owner; queued meshes must not retain the previous one.
-    ::Render->set_Object(nullptr);
+    ::Render->GetUI3DGraph()->set_Object(nullptr);
 
     if (ValidateCurrentItem())
     {
@@ -358,8 +358,7 @@ Fmatrix CUI3dStatic::DrawVisualIcon(IRenderVisual* visual, vis_data& vis_data, c
     matrix.mulA_43(Fmatrix().translate(right_item_offset, up_item_offset, dist));
     matrix.mulA_43(camera_matrix);
 
-    ::Render->set_Transform(&matrix);
-    ::Render->add_Visual(visual);
+    ::Render->GetUI3DGraph()->add_Dynamic(visual, &matrix);
 
     return matrix;
 }
@@ -372,8 +371,7 @@ void CUI3dStatic::DrawAttachmentIcon(script_attachment* att, const Fmatrix& matr
         trans.mulB_43(att->BoneTransform(parent));
     trans.mulB_43(att->GetOffset());
 
-    ::Render->set_Transform(&trans);
-    ::Render->add_Visual(att->Visual());
+    ::Render->GetUI3DGraph()->add_Dynamic(att->Visual(), &trans);
 
     for (auto& pair : *att->GetAttachments())
     {
@@ -403,11 +401,6 @@ void CUI3dStatic::SetObject(CScriptGameObject* obj)
     m_currentItemId = m_pCurrentItem->ID();
     m_bFirstUpdate = true;
 
-    IRenderVisual* vis = m_pCurrentItem->Visual();
-
-    vis->getVisData().skip_marker = true;
-    for (auto* child : *vis->get_children())
-        child->getVisData().skip_marker = true;
 }
 
 void CUI3dStatic::SetVisual(LPCSTR name)

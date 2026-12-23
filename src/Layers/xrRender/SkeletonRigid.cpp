@@ -23,6 +23,9 @@ class IRenderable;
 void CKinematics::CalculateBones(BOOL bForceExact)
 {
 	PROF_EVENT("CKinematics::CalculateBones", PROF_CAT(Animation));
+	// UCalc_Time is set before filling the matrices. Wait for that update before
+	// treating its time marker as a completed pose, and recheck after taking the lock.
+	xrCriticalSectionGuard g(UCalc_Mutex);
 	// early out.
 	// check if the info is still relevant
 	// skip all the computations - assume nothing changes in a small period of time :)
@@ -74,7 +77,6 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 	}
 #endif
 
-	xrCriticalSectionGuard g(UCalc_Mutex);
 	OnCalculateBones();
 	if (!bForceExact && (RDEVICE.dwTimeGlobal < (UCalc_Time + UCalc_Interval * update_rate_k))) return; // early out for "slow" update
 	if (Update_Visibility) Visibility_Update();
@@ -104,73 +106,21 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 		// mark
 		UCalc_Visibox = -(::Random.randI(psSkeletonUpdate - 1));
 		UCalc_ThisFrame = true;
-
-		// the update itself
-		Fbox Box;
-		Box.invalidate();
-		bool has_geometry = false;
-		for (u32 b = 0; b < bones->size(); b++)
-		{
-			if (!LL_GetBoneVisible(u16(b))) continue;
-			Fobb& obb = (*bones)[b]->obb;
-			// Bones without geometry have an empty OBB and must not contribute
-			// their position to the visbox.
-			if (fis_zero(obb.m_halfsize.square_magnitude())) continue;
-			has_geometry = true;
-			Fmatrix& Mbone = bone_instances[b].mTransform;
-			Fmatrix Mbox;
-			obb.xform_get(Mbox);
-			Fmatrix X;
-			X.mul_43(Mbone, Mbox);
-			Fvector& S = obb.m_halfsize;
-
-			Fvector P, A;
-			A.set(-S.x, -S.y, -S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(-S.x, -S.y, S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(S.x, -S.y, S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(S.x, -S.y, -S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(-S.x, S.y, -S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(-S.x, S.y, S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(S.x, S.y, S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-			A.set(S.x, S.y, -S.z);
-			X.transform_tiny(P, A);
-			Box.modify(P);
-		}
-		if (has_geometry)
-		{
-			// previous frame we have updated box - update sphere
-			vis.box.min = (Box.min);
-			vis.box.max = (Box.max);
-			vis.box.getsphere(vis.sphere.P, vis.sphere.R);
-		}
+		CalculateBBox();
 #ifdef DEBUG
 		// Validate
-		VERIFY3	(_valid(vis.box.min)&&_valid(vis.box.max),	"Invalid bones-xform in model", dbg_name.c_str());
-		if(vis.sphere.R>1000.f)
+		VERIFY3(_valid(vis.box.min) && _valid(vis.box.max), "Invalid bones-xform in model", dbg_name.c_str());
+		if (vis.sphere.R > 1000.f)
 		{
-			for(u16 ii=0; ii<LL_BoneCount();++ii){
+			for (u16 ii = 0; ii < LL_BoneCount(); ++ii) {
 				Fmatrix tr;
 				tr = LL_GetTransform(ii);
-				Log("bone ",LL_BoneName_dbg(ii));
-				Log("bone_matrix",tr);
+				Log("bone ", LL_BoneName_dbg(ii));
+				Log("bone_matrix", tr);
 			}
 			Log("end-------");
 		}
-		VERIFY3	(vis.sphere.R<1000.f,						"Invalid bones-xform in model", dbg_name.c_str());
+		VERIFY3(vis.sphere.R < 1000.f, "Invalid bones-xform in model", dbg_name.c_str());
 #endif
 	}
 	else
@@ -183,26 +133,26 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 void check_kinematics(CKinematics* _k, LPCSTR s)
 {
 	CKinematics* K = _k;
-	Fmatrix&	MrootBone		= K->LL_GetBoneInstance(K->LL_GetBoneRoot()).mTransform;
-	if(MrootBone.c.y >10000)
-	{	
-		Msg("all bones transform:--------[%s]",s);
-		
-		for(u16 ii=0; ii<K->LL_BoneCount();++ii){
+	Fmatrix& MrootBone = K->LL_GetBoneInstance(K->LL_GetBoneRoot()).mTransform;
+	if (MrootBone.c.y > 10000)
+	{
+		Msg("all bones transform:--------[%s]", s);
+
+		for (u16 ii = 0; ii < K->LL_BoneCount(); ++ii) {
 			Fmatrix tr;
 
 			tr = K->LL_GetTransform(ii);
-			Log("bone ",K->LL_BoneName_dbg(ii));
-			Log("bone_matrix",tr);
+			Log("bone ", K->LL_BoneName_dbg(ii));
+			Log("bone_matrix", tr);
 		}
 		Log("end-------");
-		VERIFY3(0,"check_kinematics failed for ", s);
+		VERIFY3(0, "check_kinematics failed for ", s);
 	}
 }
 #endif
 
 void CKinematics::BuildBoneMatrix(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* parent,
-                                  u8 channel_mask/* = (1<<0)*/)
+	u8 channel_mask/* = (1<<0)*/)
 {
 	if (LL_GetBoneVisible(bd->GetSelfID()))
 	{
@@ -229,24 +179,24 @@ void CKinematics::CLBone(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* 
 
 void CKinematics::Bone_GetAnimPos(Fmatrix& pos, u16 id, u8 mask_channel, bool ignore_callbacks)
 {
-	R_ASSERT(id<LL_BoneCount());
+	R_ASSERT(id < LL_BoneCount());
+	xrCriticalSectionGuard guard(&UCalc_Mutex);
 	CBoneInstance bi = LL_GetBoneInstance(id);
 	BoneChain_Calculate(&LL_GetData(id), bi, mask_channel, ignore_callbacks);
 #ifndef MASTER_GOLD
-	R_ASSERT( _valid( bi.mTransform ) );
+	R_ASSERT(_valid(bi.mTransform));
 #endif
 	pos.set(bi.mTransform);
 }
 
 void CKinematics::Bone_Calculate(CBoneData* bd, Fmatrix* parent)
 {
-	xrCriticalSectionGuard g(UCalc_Mutex2);
 	u16 SelfID = bd->GetSelfID();
 	CBoneInstance& BONE_INST = LL_GetBoneInstance(SelfID);
 	CLBone(bd, BONE_INST, parent, u8(-1));
 	// Calculate children
-	for (xr_vector<CBoneData*>::iterator C = bd->children.begin(); C != bd->children.end(); C++)
-		Bone_Calculate(*C, &BONE_INST.mTransform);
+	for (CBoneData* bd : bd->children)
+		Bone_Calculate(bd, &BONE_INST.mTransform);
 }
 
 void CKinematics::BoneChain_Calculate(const CBoneData* bd, CBoneInstance& bi, u8 mask_channel, bool ignore_callbacks)

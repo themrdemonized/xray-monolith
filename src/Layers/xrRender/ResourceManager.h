@@ -90,10 +90,11 @@ private:
 	xr_vector<ref_shader> m_pinned_shaders;
 	// misc
 	xrCriticalSection creationGuard;
+	// serializes whole shader creation (blender/Lua compile, D3DCompile, global render state); creationGuard only guards the containers
+	xrCriticalSection compileGuard;
 
 public:
 	CTextureDescrMngr m_textures_description;
-	//.	CInifile*											m_textures_description;
 	xr_vector<std::pair<shared_str, R_constant_setup*>> v_constant_setup;
 	lua_State* LSVM;
 	BOOL bDeferredLoad;
@@ -117,8 +118,6 @@ public:
 
 	// Editor cooperation
 	void ED_UpdateBlender(LPCSTR Name, IBlender* data);
-	void ED_UpdateMatrix(LPCSTR Name, CMatrix* data);
-	void ED_UpdateConstant(LPCSTR Name, CConstant* data);
 #ifdef _EDITOR
 	void							ED_UpdateTextures	(AStringVec* names);
 #endif
@@ -194,6 +193,8 @@ public:
 	SMatrixList* _CreateMatrixList(SMatrixList& L);
 	void _DeleteMatrixList(const SMatrixList* L);
 
+	Shader* _CreateShader(Shader* InShader);
+
 	SConstantList* _CreateConstantList(SConstantList& L);
 	void _DeleteConstantList(const SConstantList* L);
 
@@ -236,7 +237,9 @@ public:
 	void DeferredLoad(BOOL E) { bDeferredLoad = E; }
 	void DeferredUpload();
 	void DeferredUnload();
+	void UnloadAllTexturesOnLevelUnload();
 	void Evict();
+    void EvictStalledTextures();
 	void StoreNecessaryTextures();
 	void DestroyNecessaryTextures();
 	void PinShader(const ref_shader& S);

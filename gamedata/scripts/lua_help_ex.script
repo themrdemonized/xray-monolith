@@ -84,6 +84,7 @@
         use_separate_ubgl_keybind // Use separate keybind for switching to UBGL, or use vanilla system
         aimmode_remember // When switching to UBGL the weapon will remember what mode you switched from and will put you back in that mode
         freelook_while_reloading // // Allows freelook during reload animations
+        g_shotgun_finish_shell_on_cancel [0; 1] // Finish inserting the current shell before cancelling a shotgun reload with the fire key. Default: 0; applies immediately
         
         viewport_near [0.0, 1.0] // Adjust the camera near value
 
@@ -727,6 +728,7 @@
         function last_refusal(string id) -> string reason -- the reason of the last refused call on id, nil when id is not among the last 64 refused
         table values() -- lane id to {x, y, z, w} for every registered or declared lane, uint lanes as unsigned integers, the legacy lanes are not in it
         bool gpu_lanes() -- readbacks and compute passes are available, DX11 only
+        number pass_slots() -- texture slots a pass shader has and the most inputs a pass takes, 0 on DX9
         bool targets() -- render targets and passes are available, DX10 and DX11
         bool masks() -- mask tags can reach the mask target, DX10 and DX11 with MSAA off
     }
@@ -1178,6 +1180,7 @@
         void set_view_distance_factor(float factor) // Per-object view-DISTANCE factor, the range sibling of set_vision_speed: multiplies object_visible_distance's return, composing with the per-state max_view_distance LTX multiplier. 1.0 = vanilla, higher sees farther, negative clamps to 0. Persists while online; re-set on spawn.
         void set_health_restore_boost(float value) // Per-object additive passive health-restore boost: adds value to the condition's m_fV_HealthRestore velocity applied every UpdateHealth while alive (base ~0.00003/s for stalkers), so the entity regenerates HP over time with no item. 0 = vanilla, higher = faster idle regen, negative clamps to 0. Stalkers and monsters (any CEntityAlive). Persists while online; re-set on spawn (condition rebuilt on re-online).
         void set_movement_hold(bool value) // Per-object movement hold: while true, parse_velocity_mask routes into its Stand branch, so the stalker stays planted (speed 0, movement type Stand) with the path and destination preserved; movement resumes when cleared. false = vanilla. Stalkers only. Not serialized; the caller owns clearing it - a stale true holds the NPC in place indefinitely.
+        number get_motion_length(string name) // Length in ms of the motion name on this object's own model, at the motion's own speed, the speed a stalker's script clips play at. 0 when the motion loops (no stop at end) or the model lacks it, so 0 means the clip cannot bound a wait. Any animated object.
 
         // CBaseMonster - FSM memory readers. Report what the monster currently believes, distinct from live ground truth off the enemy game_object.
         MonsterEnemyInfo get_monster_enemy_info() // The EnemyMan record: enemy game_object (nil when none), last-seen position and vertex (the monster's cached belief, diverges from the live object while the enemy is unseen), time_last_seen (ms), enemies_count (remembered, not live-visible), my_vertex_enemy_last_seen + enemy_vertex_enemy_last_seen. Empty record on a non-monster.
@@ -1830,7 +1833,7 @@
         CamAttached = 2,
     }
 
-    enum script_attachment_hud {
+    enum script_attachment_hud_category {
         Parent = 0,
         Actor  = 1,
         Item   = 2,
@@ -1901,7 +1904,7 @@
         -- Other
         function set_type(number); -- ex. script_attachment_type.Hud
         function get_type();
-        function set_hud_category(number); -- ex. script_attachment_hud.Item, picks the HUD mask bit of the attachment's HUD draws
+        function set_hud_category(number); -- ex. script_attachment_hud_category.Item, picks the HUD mask bit of the attachment's HUD draws
         function get_hud_category();
         function set_model(string, boolean);
         function get_model();
