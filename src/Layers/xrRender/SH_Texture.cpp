@@ -421,14 +421,16 @@ void CTexture::Load()
 
 void CTexture::Unload()
 {
-	while (flags.bLoading)
-	{
+	// Takes the load claim so no Load() marks a surface loaded while it is released here
+	for (bool idle = false; !flags.bLoading.compare_exchange_weak(idle, true); idle = false)
 		SwitchToThread();
-	}
 
 	// Already unloaded or never loaded: nothing to do.
 	if (!flags.bLoaded)
+	{
+		flags.bLoading = false;
 		return;
+	}
 
 #ifdef DEBUG
 	string_path				msg_buff;
@@ -465,6 +467,7 @@ void CTexture::Unload()
 	xr_delete(pTheora);
 
 	bind = xr_make_delegate(this, &CTexture::apply_load);
+	flags.bLoading = false;
 }
 
 void CTexture::desc_update()
