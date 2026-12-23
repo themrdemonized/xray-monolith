@@ -332,8 +332,7 @@ function xml_object(xml_file_name, xml_string, xml_table)
 		local res = {}
 
 		xml_walk(where, function(v)
-			local el = self:getElement(v)
-			if not el then
+			if not self:isElement(v) then
 				return
 			end
 
@@ -363,8 +362,12 @@ function xml_object(xml_file_name, xml_string, xml_table)
 		local check_table = {}
 		local arg = args
 		local v = el
+		if not self:isElement(v) then return end
+
+		-- Taking the attributes apart is slow, and most elements differ by name
+		if arg.name and arg.name ~= v.el:match("^.([^ ]*)") then return end
+
 		local el = self:getElement(v)
-		if not el then return end
 
 		for key, value in pairs(el) do
 			if arg[key] then
