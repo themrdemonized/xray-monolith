@@ -573,6 +573,7 @@ void CRender::create()
 
         Device.Real_Width = Device.Target_Width;
         Device.Real_Height = Device.Target_Height;
+        SSManager.SetMipLODBias(ps_r__tf_Mipbias);
     }
 
 	// constants
