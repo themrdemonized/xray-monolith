@@ -5,6 +5,9 @@
 #include "../../xrEngine/shader_bus.h"
 class light;
 
+// True when a pass of the element binds the target as a texture
+bool ElementReads(const ShaderElement* E, const ref_rt& target);
+
 //#define DU_SPHERE_NUMVERTEX 92
 //#define DU_SPHERE_NUMFACES	180
 //#define DU_CONE_NUMVERTEX	18
@@ -188,6 +191,8 @@ public:
     ref_rt rt_upscaled_heat;
     ref_rt rt_upscaled_pos_pv;
     ref_rt rt_upscaled_data_pv;
+    // Starts true so new history targets get their first content
+    bool upscaled_pos_stale = true;
 
 	ref_rt rt_ssfx;
 	ref_rt rt_ssfx_temp;
@@ -207,9 +212,13 @@ public:
 	ref_rt rt_ssfx_il;
 
 	ref_rt rt_ssfx_sss;
+	// Starts true so a new mask gets its first clear
+	bool ssfx_sss_drawn = true;
 	ref_rt rt_ssfx_sss_ext;
 	ref_rt rt_ssfx_sss_ext2;
 	ref_rt rt_ssfx_sss_tmp;
+	// Starts true so a new lamp mask gets its white clear
+	bool ssfx_sss_tmp_drawn = true;
 	ref_rt rt_ssfx_bloom1;
 	ref_rt rt_ssfx_bloom_emissive;
 	ref_rt rt_ssfx_bloom_lens;
@@ -440,9 +449,14 @@ private:
 	//	Igor: used for volumetric lights
 	bool m_bHasActiveVolumetric;
 	bool m_bHasActiveVolumetric_spot;
+
+	// Per group of four lamps, the frames left to draw and whether its mask is white
+	u32 sss_ext_fade[2] = {};
+	bool sss_ext_white[2] = {};
 public:
 	CRenderTarget();
 	~CRenderTarget();
+	bool combine_reads(const ref_rt& target) const;
 	void accum_point_geom_create();
 	void accum_point_geom_destroy();
 	void accum_omnip_geom_create();

@@ -723,6 +723,11 @@ void CRenderTarget::phase_combine()
             phase_ssfx_upscale_pos();
         }
 
+        // The HUD pass borrows the TAA data target, so the velocity history for the next frame goes in after its last reader
+        if ((ps_ssfx_upscaler <= Device.Upscalers::NONE || RImplementation.o.dx10_msaa) && RImplementation.o.ssfx_taa &&
+            ps_ssfx_taa.x > 0)
+            HW.pContext->CopyResource(rt_ssfx_taa_data->pSurface, rt_ssfx_accum->pSurface);
+
         if (scope_3D_fake_enabled)
         {
             // Fix gap

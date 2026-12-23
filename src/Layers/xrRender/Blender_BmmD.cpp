@@ -283,8 +283,10 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 			C.r_dx10Texture("s_height_a", strconcat(sizeof(mask), mask, oA_Name, "_height"));
 
             C.r_dx10Texture("s_terrain_h", r2_RT_ssfx_terrain_h);
-            C.r_dx10Texture("s_rainsplash", r2_RT_ssfx_rain_ripples);
 		}
+		C.r_dx10Texture("s_rainsplash", RImplementation.o.ssfx_terrain && RImplementation.o.ssfx_rain_ripples ? r2_RT_ssfx_rain_ripples : "fx\\water_sbumpvolume");
+#else
+		C.r_dx10Texture("s_rainsplash", "fx\\water_sbumpvolume");
 #endif
 
 		C.r_dx10Texture("s_puddles_normal", "fx\\water_normal");

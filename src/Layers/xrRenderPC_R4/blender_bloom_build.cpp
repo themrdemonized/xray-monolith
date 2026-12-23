@@ -41,6 +41,8 @@ void CBlender_bloom_build::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_notransform_build", "bloom_filter_f", FALSE, FALSE, FALSE);
 		//C.r_Sampler_clf		("s_bloom",			r2_RT_bloom1);
 		C.r_dx10Texture("s_bloom", r2_RT_bloom1);
+		// bloom_filter_f samples s_image
+		C.r_dx10Texture("s_image", r2_RT_bloom1);
 		C.r_dx10Sampler("smp_rtlinear");
 		C.r_End();
 		break;
@@ -48,6 +50,7 @@ void CBlender_bloom_build::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_notransform_build", "bloom_filter_f", FALSE, FALSE, FALSE);
 		//C.r_Sampler_clf		("s_bloom",			r2_RT_bloom2);
 		C.r_dx10Texture("s_bloom", r2_RT_bloom2);
+		C.r_dx10Texture("s_image", r2_RT_bloom2);
 		C.r_dx10Sampler("smp_rtlinear");
 		C.r_End();
 		break;
@@ -178,6 +181,7 @@ void CBlender_ssfx_bloom_build::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_screen_space", "ssfx_bloom_combine", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("s_bloom", r2_RT_ssfx_bloom_tmp2);
+		C.r_dx10Texture("s_ssfx_bloom", r2_RT_ssfx_bloom_tmp2);
 		C.r_dx10Texture("s_emissive", r2_RT_ssfx_bloom_emissive);
 
 		C.r_dx10Texture("s_ssfx_lensdirt", "fx\\lens_dirt");

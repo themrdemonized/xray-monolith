@@ -854,6 +854,12 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                                 // Update slot
                                 LightSlot[FarSlot] = L;
                                 LightSlot[FarSlot]->sss_id = FarSlot;
+
+                                // A stolen slot empties with its light and reaches every face of an omni light, as a free one does
+                                L->sss_on_light_destroy.bind(OnLightDestroy);
+
+                                if (L->flags.type == IRender_Light::OMNIPART)
+                                    L->sss_refresh = true;
                             }
                         }
                     }
@@ -956,10 +962,35 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 		}
 	}
 
-	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	// Four slots without a light leave their mask white, and with none lit the combined mask is white too
+	const bool slots[2] = {LightSlot[0] || LightSlot[1] || LightSlot[2] || LightSlot[3],
+	                       LightSlot[4] || LightSlot[5] || LightSlot[6] || LightSlot[7]};
+	// An empty group draws on for a while so a lamp that blinks keeps its shadow
+	bool lit[2];
+	for (u32 group : {0u, 1u})
+	{
+		lit[group] = slots[group] || sss_ext_fade[group];
+		sss_ext_fade[group] = slots[group] ? 90 : sss_ext_fade[group] - (sss_ext_fade[group] > 0);
+	}
+	const FLOAT white[4] = {1.f, 1.f, 1.f, 1.f};
+	if (!lit[0] && !lit[1] && !(sss_ext_white[0] && sss_ext_white[1]))
+		HW.pContext->ClearRenderTargetView(rt_ssfx_sss_tmp->pRT, white);
+	for (u32 group : {0u, 1u})
+	{
+		if (!lit[group] && !sss_ext_white[group])
+			HW.pContext->ClearRenderTargetView((group ? rt_ssfx_sss_ext2 : rt_ssfx_sss_ext)->pRT, white);
+		sss_ext_white[group] = !lit[group];
+	}
+	if (!lit[0] && !lit[1])
+		return;
 
-	HW.pContext->CopyResource(rt_ssfx_sss_ext->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
+	if (lit[0])
+	{
+		RCache.set_Geometry(g_combine);
+		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+		HW.pContext->CopyResource(rt_ssfx_sss_ext->pSurface, rt_ssfx_sss_tmp->pSurface);
+	}
 
 	// SSS Ext 2 -------------------------------------------------------
 
@@ -968,26 +999,29 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
-	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
-	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	if (lit[1])
+	{
+		// Fill vertex buffer
+		pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
+		pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
+		pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
+		pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+		RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
-	// Draw COLOR
-	RCache.set_Element(s_ssfx_sss_ext->E[1]);
+		// Draw COLOR
+		RCache.set_Element(s_ssfx_sss_ext->E[1]);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
-	RCache.set_c("id_offset", 1);
-	RCache.get_ConstantDirect(strLights, 4 * sizeof(Fvector4) * 2, 0, 0, &LightData);
+		RCache.set_c("m_current", Matrix_current);
+		RCache.set_c("m_previous", Matrix_previous);
+		RCache.set_c("id_offset", 1);
+		RCache.get_ConstantDirect(strLights, 4 * sizeof(Fvector4) * 2, 0, 0, &LightData);
 
-	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+		RCache.set_Geometry(g_combine);
+		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_ssfx_sss_ext2->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
+		HW.pContext->CopyResource(rt_ssfx_sss_ext2->pSurface, rt_ssfx_sss_tmp->pSurface);
+	}
 
 	// Combine ---------------------------------------------------------
 

@@ -208,16 +208,6 @@ void CRender::Render()
 		Target->disable_aniso();
 	}
 
-	//  Redotix99: for 3D Shader Based Scopes 	
-	if (scope_3D_fake_enabled)
-	{
-		PIX_EVENT(DEFER_SCOPE_ZB_COPY);
-		ID3D11Resource* zbuffer_res;
-		HW.pBaseZB->GetResource(&zbuffer_res);
-		HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
-		_RELEASE(zbuffer_res);
-	}
-
 	if (RImplementation.o.dx10_msaa)
 		RCache.set_ZB(RImplementation.Target->rt_MSAADepth->pZRT);
 
@@ -230,6 +220,31 @@ void CRender::Render()
 		GMBase.r_dsgraph_capture_lights();
 	}
 
+	// The HUD capture turns the muzzle flash on, so it follows the light capture
+	GMBase.r_dsgraph_capture_hud();
+
+	//  Redotix99: for 3D Shader Based Scopes
+	if (scope_3D_fake_enabled)
+	{
+		// The reticle tests against the scene depth before the HUD writes it
+		bool scope_depth_read = outside_reads_scope_depth || !GMBase.RGraph.mapScopeHUD.empty() ||
+			!GMBase.RGraph.mapScopeCamAttached.empty();
+		// Only the ssfx combine writes the depth again before the sorted lenses and the last pass
+		if (!o.ssfx_core)
+		{
+			scope_depth_read |= !GMBase.RGraph.mapScopeHUDSorted.empty() ||
+				!GMBase.RGraph.mapScopeCamAttachedSorted.empty() || Target->combine_reads(Target->rt_tempzb);
+		}
+		if (scope_depth_read)
+		{
+			PIX_EVENT(DEFER_SCOPE_ZB_COPY);
+			ID3D11Resource* zbuffer_res;
+			HW.pBaseZB->GetResource(&zbuffer_res);
+			HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+			_RELEASE(zbuffer_res);
+		}
+	}
+
 	//******* Main render :: PART-1 (second)
 	{
 		PIX_EVENT_C(DEFER_PART1_SPLIT, dx10_marker_gbuffer);
@@ -240,7 +255,6 @@ void CRender::Render()
 //		GMBase.r_dsgraph_render_lods(true,true);
 		if (Details) Details->Render();
         if (RImplementation.o.ssfx_core) HW.pContext->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Position->pSurface);
-        GMBase.r_dsgraph_capture_hud();
         GMBase.r_dsgraph_render_hud();
         GMBase.r_dsgraph_render_lods(true, true);
 		Target->phase_scene_end();
@@ -305,20 +319,19 @@ void CRender::Render()
 
 		if (RImplementation.o.ssfx_sss && !Device.m_SecondViewport.IsSVPFrame())
 		{
-			static bool sss_rendered, sss_extended_rendered;
-
-			// SSS Shadows
-			if (ps_ssfx_sss_quality.z > 0)
+			// SSS Shadows, which only the sun and a combine that shows the mask read
+			if (ps_ssfx_sss_quality.z > 0 &&
+				(bSUN || outside_reads_sun_sss || Target->combine_reads(Target->rt_ssfx_sss)))
 			{
 				PIX_EVENT(phase_ssfx_sss);
 				Target->phase_ssfx_sss();
-				sss_rendered = true;
+				Target->ssfx_sss_drawn = true;
 			}
 			else
 			{
-				if (sss_rendered) // Clear buffer
+				if (Target->ssfx_sss_drawn) // Clear buffer
 				{
-					sss_rendered = false;
+					Target->ssfx_sss_drawn = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
 					HW.pContext->ClearRenderTargetView(Target->rt_ssfx_sss->pRT, ColorRGBA);
 				}
@@ -329,13 +342,13 @@ void CRender::Render()
 				// Extra lights
 				PIX_EVENT(phase_ssfx_sss_ext);
 				Target->phase_ssfx_sss_ext(RImplementation.LP_normal);
-				sss_extended_rendered = true;
+				Target->ssfx_sss_tmp_drawn = true;
 			}
 			else
 			{
-				if (sss_extended_rendered) // Clear buffer
+				if (Target->ssfx_sss_tmp_drawn) // Clear buffer
 				{
-					sss_extended_rendered = false;
+					Target->ssfx_sss_tmp_drawn = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
 					HW.pContext->ClearRenderTargetView(Target->rt_ssfx_sss_tmp->pRT, ColorRGBA);
 				}

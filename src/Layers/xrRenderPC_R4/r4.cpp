@@ -84,6 +84,25 @@ bool CRender::is_sun()
 	return (ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS));
 }
 
+// Lens types 2 and 3 draw from the scope lists, which the frame checks itself
+void CRender::note_texture_read(LPCSTR name, u32 lens)
+{
+	if (lens < 2 && 0 == xr_strcmp(name, "$user$temp_zb"))
+		outside_reads_scope_depth = true;
+	if (lens < 3 && strstr(name, "$user$upscaled_"))
+		outside_reads_upscaled = true;
+	if (0 == xr_strcmp(name, r2_RT_ssfx_sss))
+		outside_reads_sun_sss = true;
+}
+
+void CRender::note_element_reads(const ShaderElement& E)
+{
+	for (const ref_pass& pass : E.passes)
+		for (auto& [slot, texture] : *pass->T)
+			if (texture)
+				note_texture_read(*texture->cName, E.flags.iScopeLense);
+}
+
 float r_dtex_range = 50.f;
 //////////////////////////////////////////////////////////////////////////
 ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq)
@@ -497,6 +516,7 @@ void CRender::create()
     if (o.ssfx_core)
     {
         o.ssfx_rain = FS.exist(fn, "$game_shaders$", "r3\\effects_rain_splash", ".ps") ? 1 : 0;
+        o.ssfx_rain_ripples = FS.exist(fn, "$game_shaders$", "r3\\ssfx_rain_ripples", ".ps") ? 1 : 0;
         o.ssfx_blood = FS.exist(fn, "$game_shaders$", "r3\\effects_wallmark_blood", ".ps") ? 1 : 0;
         o.ssfx_branches = FS.exist(fn, "$game_shaders$", "r3\\deffer_tree_branch_aref_bump-hq", ".ps") ? 1 : 0;
         o.ssfx_hud_raindrops = FS.exist(fn, "$game_shaders$", "r3\\deffer_base_hud_bump", ".ps") ? 1 : 0;

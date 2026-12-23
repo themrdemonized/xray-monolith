@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "../xrRender/r__dsgraph_manager.h"
 #include "../xrRender/r__sector.h"
 #include "../xrRender/r__occlusion.h"
@@ -44,6 +46,7 @@ public:
 		u32 ssfx_branches : 1;
 		u32 ssfx_blood : 1;
 		u32 ssfx_rain : 1;
+		u32 ssfx_rain_ripples : 1;
 		u32 ssfx_hud_raindrops : 1;
 		u32 ssfx_ssr : 1;
 		u32 ssfx_terrain : 1;
@@ -197,6 +200,13 @@ public:
 
     LPCSTR MapTextures[4]; // Buffer for 4 height textures
     bool UpdateSSFXTerrain_Textures;
+
+	// Set for good once a shader the engine does not draw itself reads the target
+	std::atomic<bool> outside_reads_scope_depth = false;
+	std::atomic<bool> outside_reads_upscaled = false;
+	std::atomic<bool> outside_reads_sun_sss = false;
+	void note_texture_read(LPCSTR name, u32 lens = 0);
+	void note_element_reads(const ShaderElement& E);
 
 	CFrustum rainwet_cull_frustum;
 	Fvector3 rainwet_cull_COP;
