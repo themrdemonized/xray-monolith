@@ -66,7 +66,7 @@ public:
 	virtual void DrawHint();
 	virtual void ResetAll();
 
-	void Init();
+	void Init(LPCSTR xml_name);
 	void update_info();
 
 	virtual CUIWindow* ui_cast_window() { return this; }

@@ -49,8 +49,12 @@ CUIPdaWnd::CUIPdaWnd()
 	m_power = 0.f;
 	last_cursor_pos.set(UI_BASE_WIDTH / 2.f, UI_BASE_HEIGHT / 2.f);
 	m_cursor_box.set(117.f, 39.f, UI_BASE_WIDTH - 121.f, UI_BASE_HEIGHT - 37.f);
-	g_pda_xml_path = "pda.xml";
-	Init();
+    g_pda_xml_path = "pda.xml";
+    g_pda_task_xml_path = "pda_tasks.xml";
+    g_pda_ranking_xml_path = "pda_ranking.xml";
+    g_pda_logs_xml_path = "pda_logs.xml";
+
+    Init();
 }
 
 CUIPdaWnd::~CUIPdaWnd()
@@ -96,17 +100,17 @@ void CUIPdaWnd::Init()
 	{
 		pUITaskWnd = xr_new<CUITaskWnd>();
 		pUITaskWnd->hint_wnd = m_hint_wnd;
-		pUITaskWnd->Init();
+        pUITaskWnd->Init(g_pda_task_xml_path.c_str());
 
 		//-		pUIFactionWarWnd				= xr_new<CUIFactionWarWnd>();
 		//-		pUIFactionWarWnd->hint_wnd		= m_hint_wnd;
 		//-		pUIFactionWarWnd->Init			();
 
 		pUIRankingWnd = xr_new<CUIRankingWnd>();
-		pUIRankingWnd->Init();
+        pUIRankingWnd->Init(g_pda_ranking_xml_path.c_str());
 
 		pUILogsWnd = xr_new<CUILogsWnd>();
-		pUILogsWnd->Init();
+        pUILogsWnd->Init(g_pda_logs_xml_path.c_str());
 	}
 
 	UITabControl = xr_new<CUITabControl>();
@@ -159,7 +163,7 @@ void CUIPdaWnd::RebuildExtraTabs()
 }
 
 
-void CUIPdaWnd::SetPdaXml(LPCSTR xml)
+void CUIPdaWnd::SetPdaXml(LPCSTR xml, LPCSTR task_xml, LPCSTR ranking_xml,LPCSTR logs_xml)
 {
     const bool treasuresEnabled =
         pUITaskWnd ? pUITaskWnd->IsTreasuresEnabled() : true;
@@ -172,13 +176,44 @@ void CUIPdaWnd::SetPdaXml(LPCSTR xml)
 
     if (m_pActiveDialog)
     {
-        if (UIMainPdaFrame->IsChild(m_pActiveDialog))
+        if (UIMainPdaFrame &&
+            UIMainPdaFrame->IsChild(m_pActiveDialog))
+        {
             UIMainPdaFrame->DetachChild(m_pActiveDialog);
+        }
 
         m_pActiveDialog->Show(false);
+        m_pActiveDialog = NULL;
     }
 
-    g_pda_xml_path = xml;
+    delete_data(pUITaskWnd);
+    delete_data(pUIRankingWnd);
+    delete_data(pUILogsWnd);
+    delete_data(m_hint_wnd);
+    delete_data(UINoice);
+    DetachAll();
+
+    UITabControl = NULL;
+    UIMainPdaFrame = NULL;
+    m_caption = NULL;
+    m_clock = NULL;
+    m_battery_bar = NULL;
+    m_btn_close = NULL;
+
+    m_sActiveSection = "";
+
+    if (xml)
+        g_pda_xml_path = xml;
+
+    if (task_xml)
+        g_pda_task_xml_path = task_xml;
+
+    if (ranking_xml)
+        g_pda_ranking_xml_path = ranking_xml;
+
+    if (logs_xml)
+        g_pda_logs_xml_path = logs_xml;
+
     Init();
 
     if (pUITaskWnd)
