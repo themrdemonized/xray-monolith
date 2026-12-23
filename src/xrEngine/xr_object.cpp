@@ -25,8 +25,22 @@
 inline void CObjectList::o_crow(CObject* O)
 {
 	Objects& crows = get_crows();
-	VERIFY(std::find(crows.begin(), crows.end(), O) == crows.end());
-	crows.push_back(O);
+	const auto enqueue = [&]
+	{
+		VERIFY(std::find(crows.begin(), crows.end(), O) == crows.end());
+		crows.push_back(O);
+	};
+
+	// Render and scheduler workers share this queue across different objects.
+	// Losing an entry would leave Props.crow set and prevent future updates.
+	if (&crows == &m_crows[1])
+	{
+		static xrSRWLock worker_crows_lock;
+		xrSRWLockGuard guard(worker_crows_lock);
+		enqueue();
+	}
+	else
+		enqueue();
 
 	O->dwFrame_AsCrow = Device.dwFrame;
 }
