@@ -303,9 +303,11 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 				IWriter* fs = FS.w_open(name);
 				if (fs)
 				{
+					const bool opened = fs->valid();
 					fs->w(saved->GetBufferPointer(), (u32)saved->GetBufferSize());
 					FS.w_close(fs);
-					dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(name);
+					if (opened)
+						dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(name);
 				}
 			}
 			_RELEASE(saved);
@@ -507,9 +509,11 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 			IWriter* fs = FS.w_open(name);
 			if (fs)
 			{
+				const bool opened = fs->valid();
 				fs->w(saved->GetBufferPointer(), saved->GetBufferSize());
 				FS.w_close(fs);
-				dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(name);
+				if (opened)
+					dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(name);
 			}
 			_RELEASE(saved);
 
@@ -952,9 +956,11 @@ static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::
 		IWriter* fs = FS.w_open(fname);
 		if (fs)
 		{
+			const bool opened = fs->valid();
 			fs->w(saved->GetBufferPointer(), (u32)saved->GetBufferSize());
 			FS.w_close(fs);
-			dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(fname);
+			if (opened)
+				dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(fname);
 		}
 	}
 	_RELEASE(saved);
@@ -1048,9 +1054,11 @@ static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::
 	IWriter* fs = FS.w_open(fname);
 	if (fs)
 	{
+		const bool opened = fs->valid();
 		fs->w(saved->GetBufferPointer(), saved->GetBufferSize());
 		FS.w_close(fs);
-		dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(fname);
+		if (opened)
+			dxRenderDeviceRender::Instance().Resources->ReloadTextureFile(fname);
 	}
 	_RELEASE(saved);
 
