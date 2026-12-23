@@ -389,7 +389,7 @@ void CResourceManager::DeferredUpload()
 
 	// Snapshot the pointers under creationGuard so this walk doesn't run
 	// concurrently with _CreateTexture's insert into the same std::map, then
-	// release the lock before running Load() across PPL worker threads (some
+	// release the lock before running Load() across worker threads (some
 	// of which may themselves need creationGuard, e.g. via _CreateTexture).
 	xr_vector<CTexture*> textures;
 	{
@@ -399,11 +399,8 @@ void CResourceManager::DeferredUpload()
 			textures.push_back(pair.second);
 	}
 
-	static DWORD this_thread_id = 0;
-	this_thread_id = GetCurrentThreadId();
 	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
 	{
-		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		texture->Load();
 	});
 

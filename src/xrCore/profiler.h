@@ -73,7 +73,7 @@ namespace xrProfiler
 			return;
 		static std::atomic<unsigned> count = 0;
 		char name[32];
-		snprintf(name, sizeof(name), "PPL Worker %u", ++count);
+		snprintf(name, sizeof(name), "TBB Worker %u", ++count);
 		RegisterThread(name);
 	}
 
