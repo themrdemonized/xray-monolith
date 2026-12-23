@@ -651,7 +651,7 @@ void CRender::Screenshot(ScreenshotMode mode, LPCSTR name)
 	if (mode == SM_NORMAL)
 	{
 		xrCriticalSectionGuard guard(delayed_shots_lock);
-		if (Device.m_SecondViewport.isFrameHidden || GetCurrentThreadId() != render_thread)
+		if (GetCurrentThreadId() != render_thread || Device.m_SecondViewport.isFrameHidden)
 		{
 			delayed_screenshot = true;
 			return;
