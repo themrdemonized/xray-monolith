@@ -157,6 +157,8 @@ void dxRenderDeviceRender::ValidateHW()
 
 void dxRenderDeviceRender::DestroyHW()
 {
+	// A load task can free its texture, which needs the manager
+	textures_load_tasks.wait();
 	xr_delete(Resources);
 	HW.DestroyDevice();
 }

@@ -250,7 +250,7 @@ public:
 	void Dump(bool bBrief);
 
 private:
-	CTexture* _RegisterTexture(LPCSTR Name);
+	CTexture* _RegisterTexture(LPCSTR Name, bool prefetch);
 
 #ifdef USE_DX11
 	map_DS	m_ds;

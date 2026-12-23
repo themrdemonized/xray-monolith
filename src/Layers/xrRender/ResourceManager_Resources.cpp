@@ -468,7 +468,7 @@ ref_texture CResourceManager::_CreateTexture(LPCSTR Name)
 	// retries when the entry found turns dying before the acquire
 	for (;;)
 	{
-		CTexture* T = _RegisterTexture(Name);
+		CTexture* T = _RegisterTexture(Name, false);
 		if (!T || T->try_acquire())
 			return ref_texture(T, false);
 	}
@@ -477,10 +477,10 @@ ref_texture CResourceManager::_CreateTexture(LPCSTR Name)
 void CResourceManager::_PrefetchTexture(LPCSTR Name)
 {
 	xrCriticalSectionGuard guard(creationGuard);
-	_RegisterTexture(Name);
+	_RegisterTexture(Name, true);
 }
 
-CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
+CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name, bool prefetch)
 {
 	// DBG_VerifyTextures	();
 	if (0 == xr_strcmp(_Name, "null")) return 0;
@@ -513,11 +513,13 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
 			// Pin keeps T alive while the task runs, and the caller takes its own reference after return
 			T->dwReference.fetch_add(1, std::memory_order_relaxed);
 			const DWORD this_thread_id = GetCurrentThreadId();
-			textures_load_tasks.run([T, this_thread_id]()
+			textures_load_tasks.run([T, prefetch, this_thread_id]()
 			{
 				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 				T->Load();
-				T->dwReference.fetch_sub(1, std::memory_order_acq_rel);
+				// A prefetched texture stays cached without a holder, any other goes with its last one
+				if (prefetch) T->dwReference.fetch_sub(1, std::memory_order_acq_rel);
+				else ref_texture(T, false);
 			});
 		}
 		return T;

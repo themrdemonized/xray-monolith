@@ -208,8 +208,9 @@ void CTexture::apply_load(u32 dwStage)
             textures_load_tasks.run([self, this_thread_id]()
             {
                 if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-                self->Load();
-                self->dwReference.fetch_sub(1, std::memory_order_acq_rel);
+                // Frees the texture when every other holder let go during the load
+                ref_texture pin(self, false);
+                pin->Load();
             });
         }
         // Bind nothing (or whatever is already there, e.g. mid-flight from an

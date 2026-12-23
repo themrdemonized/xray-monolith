@@ -445,15 +445,19 @@ void CResourceManager::DeferredUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
-	xr_vector<CTexture*> textures;
+	// Textures nobody holds are unloaded under the lock, the rest are held so no release frees them here
+	xr_vector<ref_texture> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
+			if (pair.second->dwReference.load(std::memory_order_relaxed) && pair.second->try_acquire())
+				textures.push_back(ref_texture(pair.second, false));
+			else
+				pair.second->Unload();
 	}
 
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		texture->Unload();
 	});
