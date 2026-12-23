@@ -306,7 +306,8 @@ namespace
                 }
             }
             clip.name = name.c_str();
-            actor->Parkour().SetAimReady(Boolean(presentation, "aim", false));
+            if (!actor->Parkour().Active())
+                actor->Parkour().SetAimReady(Boolean(presentation, "aim", false));
             actor->Parkour().Present(clip, mask, Number(presentation, "blend_in", 1.f/6.f),
                 Number(presentation, "blend_out", .25f));
         }

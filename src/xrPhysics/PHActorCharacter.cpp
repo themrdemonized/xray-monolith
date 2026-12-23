@@ -570,11 +570,42 @@ void CPHActorCharacter::PhTune(dReal step)
 		              fy,
 		              force[2]
 		);
-		if (m_air_gravity < 1.f && dBodyGetGravityMode(m_body) && !m_elevator_state.ClimbingState())
+	}
+	if (m_air_gravity < 1.f && !b_external_impulse && dBodyGetGravityMode(m_body) && !m_elevator_state.ClimbingState())
+	{
+		const bool walkedOff = !b_lose_control && OverLedge();
+		if (b_lose_control || walkedOff)
 		{
 			dMass m;
 			dBodyGetMass(m_body, &m);
-			dBodyAddForce(m_body, 0.f, m.mass * ph_world->Gravity() * (1.f - m_air_gravity), 0.f);
+			float lift = ph_world->Gravity() * (1.f - m_air_gravity);
+			// Until control is lost (half a metre of travel) the stock walk presses a body without contact down at
+			// 50 m/s2 (CPHSimpleCharacter::PhTune) to keep it on stairs and slopes. Over a ledge that is a kick down.
+			if (walkedOff && is_control) lift += 50.f;
+			dBodyAddForce(m_body, 0.f, m.mass * lift, 0.f);
 		}
 	}
+}
+
+// Walked off an edge: no contact, and no ground within a stair step under the feet.
+bool CPHActorCharacter::OverLedge()
+{
+	if (!dBodyIsEnabled(m_body) || is_contact || b_any_contacts || b_on_ground || b_on_object || b_was_on_object ||
+		b_jump || b_jumping)
+		return false;
+	const float stair = .45f;
+	Fvector at, half;
+	GetPosition(at);
+	at.y -= stair * .5f;
+	half.set(.05f, stair * .5f + .02f, .05f);
+	xrXRC probe;
+	probe.box_options(CDB::OPT_FULL_TEST);
+	probe.box_query(inl_ph_world().ObjectSpace().GetStaticModel(), at, half);
+	for (auto* r = probe.r_begin(); r != probe.r_end(); ++r)
+	{
+		const auto* material = GMLibrary().GetMaterialByIdx(r->material);
+		if (material && !material->Flags.test(SGameMtl::flPassable) && !material->Flags.test(SGameMtl::flActorObstacle))
+			return false;
+	}
+	return true;
 }

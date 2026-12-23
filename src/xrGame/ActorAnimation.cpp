@@ -766,7 +766,8 @@ void CActor::g_SetAnimation(u32 mstate_rl)
 			pace = clampr(velocity.magnitude() / m_legsNominalSpeed, .55f, 1.5f);
 		}
 		m_legsPace += (pace - m_legsPace) * (1.f - expf(-Device.fTimeDelta / .2f));
-		if (m_current_legs_blend && (gait || m_legsSpeedSync))
+		// Once switched off, the cycle in play still eases back to its own speed.
+		if (m_current_legs_blend && (m_legsSpeedSync || _abs(m_legsPace - 1.f) > .001f))
 		{
 			IKinematicsAnimated* ka = smart_cast<IKinematicsAnimated*>(Visual());
 			const float base = ka->LL_GetMotionDef(m_current_legs)->Speed();

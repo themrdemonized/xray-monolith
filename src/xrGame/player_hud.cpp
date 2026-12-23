@@ -3500,6 +3500,10 @@ u32 player_hud::script_anim_play(u8 hand, LPCSTR section, LPCSTR anm_name, bool 
 	player_hud_motion_container* pm = get_hand_motions(section);
 	player_hud_motion* phm = pm->find_motion(anm_name);
 
+	// a failed play ends by its deadline, not with the parkour motion it replaced
+	if (!phm || phm->m_animations.empty())
+		m_parkour_owned = m_parkour_phase_sync = false;
+
 	if (!phm)
 	{
 		Msg("!script motion [%s] not found in section [%s]", anm_name, section);

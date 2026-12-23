@@ -142,6 +142,7 @@ private:
 	virtual float ClamberHorizontalMultiplier() const;
 	virtual float ClamberVerticalMultiplier() const;
 	bool CanJump();
+	bool OverLedge();
 	virtual void update_last_material();
 	virtual void PhTune(dReal step);
 private:

@@ -1245,6 +1245,7 @@ bool CActorParkour::Perform(float seconds, const ClipDef& clip, float distance, 
     // No edge: no reach, no easing onto one, no landing fit.
     m_playing.contact = m_playing.release = 0; m_playing.fit = false; m_playing.start = ClipDef::air;
     m_clip = &m_playing;
+    if (m_clipPlaying) m_clipFading = true; // the previous clip is replaced, not continued
     Fvector forward = BodyForward();
     forward.y = 0.f;
     if (forward.square_magnitude() < EPS_S) forward.set(0.f, 0.f, 1.f);
@@ -1282,13 +1283,15 @@ bool CActorParkour::Start(float seconds, bool hands)
     // A script's presentation belongs to this attempt only, whether it starts or not.
     const bool presented = m_presentedValid;
     m_presentedValid = false;
-    m_handMask = presented ? m_presentedMask : 3;
+    const u8 presentedMask = m_presentedMask;
     m_presentedMask = 3;
+    // Refused before anything the running move uses is touched.
+    if (m_active) { m_reason = "busy"; return false; }
+    m_handMask = presented ? presentedMask : 3;
     m_perform = false;
     m_blendIn = presented ? m_presentedIn : 6.f;
     m_blendOut = presented ? m_presentedOut : 4.f;
     if (!m_enabled) { m_reason = "disabled"; return false; }
-    if (m_active) { m_reason = "busy"; return false; }
     if (!m_candidate.valid || Device.dwFrame - m_queryFrame > 2 ||
         m_actor->Position().distance_to(m_candidate.origin) > .05f)
     { m_reason = "stale_query"; m_candidate.valid = false; return false; }
@@ -1388,6 +1391,7 @@ bool CActorParkour::Start(float seconds, bool hands)
     }
     if (m_clip)
     {
+        if (m_clipPlaying) m_clipFading = true; // the previous clip is replaced, not continued
         float from, contact, end;
         ClipFrames(from, contact, end);
         m_clipReach = (contact - from)*seconds/(end - contact);
@@ -1691,8 +1695,12 @@ void CActorParkour::Cancel(LPCSTR reason)
     if (Movement() && Movement()->BoxID() != 0) m_actor->mstate_real |= mcCrouch;
     if (Movement())
     {
-        if (!passive) Movement()->SetVelocity(0.f, 0.f, 0.f);
-        Movement()->SetApplyGravity(m_savedGravity);
+        if (!passive)
+        {
+            Movement()->SetVelocity(0.f, 0.f, 0.f);
+            // Gravity already back on was turned on by someone else (leaving a no-gravity zone).
+            Movement()->SetApplyGravity(m_savedGravity || Movement()->AppliesGravity());
+        }
     }
     UpdateStance();
 }
@@ -1709,7 +1717,8 @@ void CActorParkour::UpdateStance()
 void CActorParkour::Reset()
 {
     EndCamera();
-    if (m_active && Movement()) Movement()->SetApplyGravity(m_savedGravity);
+    if (m_active && !m_missing && !m_perform && Movement())
+        Movement()->SetApplyGravity(m_savedGravity || Movement()->AppliesGravity());
     m_active = m_hands = m_restorePending = false;
     m_reaching=m_handConfirmed=m_missing=m_perform=false;
     m_elapsed=0.f;
@@ -2088,7 +2097,9 @@ Fvector CActorParkour::SteadyCameraPush(const Fvector& free, const Fvector& push
 {
     Fvector push; push.sub(pushed, free);
     if (ClipWeight() <= 0.f || !_valid(push)) { m_cameraPush.set(0.f, 0.f, 0.f); return pushed; }
-    if (push.square_magnitude() >= m_cameraPush.square_magnitude()) m_cameraPush = push;
+    // A push the other way comes from another wall: easing from the old one would enter it.
+    if (push.square_magnitude() >= m_cameraPush.square_magnitude() || push.dotproduct(m_cameraPush) < 0.f)
+        m_cameraPush = push;
     else m_cameraPush.lerp(m_cameraPush, push, 1.f - expf(-_max(0.f, dt)/.25f));
     Fvector steady; steady.add(free, m_cameraPush);
     return steady;
