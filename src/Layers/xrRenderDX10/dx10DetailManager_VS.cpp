@@ -549,10 +549,19 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 				clear_unused_benders(strPos);
 				clear_unused_benders(strPrevPos);
 
+				// A shader pack can declare arrays shorter than a full batch
+				u32 dwCapacity = hw_BatchSize;
+				if (R_constant* C = RCache.get_c(strArray))
+					dwCapacity = _min(dwCapacity, C->vs.size / u32(sizeof(InstanceDataDX10)));
+				if (R_constant* C = RCache.get_c(strExData))
+					dwCapacity = _min(dwCapacity, C->vs.size / u32(sizeof(Fvector4)));
+				if (!dwCapacity)
+					continue;
+
 				Fvector4* c_ExData = 0;
 				{
 					void* pExtraData;
-					RCache.get_ConstantDirect(strExData, hw_BatchSize * sizeof(Fvector4), &pExtraData, 0, 0);
+					RCache.get_ConstantDirect(strExData, dwCapacity * sizeof(Fvector4), &pExtraData, 0, 0);
 					c_ExData = (Fvector4*)pExtraData;
 				}
 				VERIFY(c_ExData);
@@ -583,7 +592,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 
 						static InstanceDataDX10* c_storage = NULL;
 						if (dwBatch == 0)
-							RCache.get_ConstantDirect(strArray, hw_BatchSize * sizeof(InstanceDataDX10), (void**)&c_storage, 0, 0);
+							RCache.get_ConstantDirect(strArray, dwCapacity * sizeof(InstanceDataDX10), (void**)&c_storage, 0, 0);
 						if (!c_storage) continue;
 
 						Instance.alpha += GoToValue(Instance.alpha, Instance.alpha_target);
@@ -605,7 +614,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 						c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated * scale, Instance.pos, Instance.c_hemi};
 						dwBatch ++;
 
-						if (dwBatch == hw_BatchSize)
+						if (dwBatch == dwCapacity)
 						{
 							// flush
 							Device.Statistic->RenderDUMP_DT_Count += dwBatch;
