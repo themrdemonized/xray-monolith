@@ -414,11 +414,14 @@ static void full_memory_stats(bool assert = true)
 
 	//if (Device.Resources)	Device.Resources->_GetMemoryUsage	(m_base,c_base,m_lmaps,c_lmaps);
 	//	Resource check moved to m_pRender
-	if (Device.m_pRender) Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+	const bool textures_measured = Device.m_pRender && Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 
 	log_vminfo();
 
-	Msg("* [ D3D ]: textures[%llu K]", (m_base + m_lmaps) / 1024);
+	if (textures_measured)
+		Msg("* [ D3D ]: textures[%llu K]", (m_base + m_lmaps) / 1024);
+	else
+		Msg("* [ D3D ]: textures[unavailable]");
 
 #ifndef SEVERAL_ALLOCATORS
 	if (_process_heap)

@@ -569,14 +569,14 @@ ref_shader CResourceManager::_CreateShader(Shader* InShader)
 	return ref_shader(N);
 }
 
-void CResourceManager::_GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
+bool CResourceManager::_GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
 	// The stats thread walks the textures while loads add and remove them
-	// An out of memory report can hold other locks here, so a busy lock leaves the numbers at zero
+	// An out of memory report can hold other locks here, so a busy lock returns false without waiting
 	xrCriticalSectionTryGuard guard(creationGuard);
 	m_base = c_base = m_lmaps = c_lmaps = 0;
 	if (!guard.owns_lock())
-		return;
+		return false;
 
 	map_Texture::iterator I = m_textures.begin();
 	map_Texture::iterator E = m_textures.end();
@@ -594,6 +594,7 @@ void CResourceManager::_GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u
 			m_base += m;
 		}
 	}
+	return true;
 }
 
 void CResourceManager::_DumpMemoryUsage()

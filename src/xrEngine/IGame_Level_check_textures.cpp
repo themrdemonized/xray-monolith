@@ -7,7 +7,11 @@ void IGame_Level::LL_CheckTextures()
 	u64 m_base, m_lmaps;
 	u32 c_base, c_lmaps;
 	//Device.Resources->_GetMemoryUsage (m_base,c_base,m_lmaps,c_lmaps);
-	Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+	if (!Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps))
+	{
+		Msg("* t-report - unavailable");
+		return;
+	}
 
 	Msg("* t-report - base: %u, %llu K", c_base, m_base / 1024);
 	Msg("* t-report - lmap: %u, %llu K", c_lmaps, m_lmaps / 1024);
