@@ -161,9 +161,9 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		dest_count = rtc_compress(dest_data, dest_count, source_data, source_count);
 	}
 
-	const auto write_save = [&](LPCSTR file, bool quiet = false)
+	const auto write_save = [&](LPCSTR file)
 	{
-		IWriter* writer = FS.w_open_optional(file, false, quiet);
+		IWriter* writer = FS.w_open_optional(file);
 		writer->w_u32(u32(-1));
 		writer->w_u32(ALIFE_VERSION);
 
@@ -195,13 +195,12 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		if (i)
 			Sleep(30);
 		saved = FS.file_rename(new_file, temp);
-		// Only the last try logs that the file does not open
-		if (!saved && write_save(temp, i < 9))
-		{
-			// A program that has the old save open stops the rename but not a write into the file
-			FS.file_delete(new_file);
-			saved = true;
-		}
+	}
+	// A program that keeps the old save open stops the rename but not a write into the file
+	if (written && !saved && write_save(temp))
+	{
+		FS.file_delete(new_file);
+		saved = true;
 	}
 	xr_free(dest_data);
 
