@@ -128,6 +128,7 @@ private:
 private:
 	BOOL RayPick(const Fvector& s, const Fvector& d, float& range);
 	void Bolt(shared_str id, float period, float life_time);
+	void ScriptBolt();
 public:
 	CEffect_Thunderbolt();
 	~CEffect_Thunderbolt();
@@ -136,6 +137,8 @@ public:
 	void Render();
 
 	shared_str AppendDef(CEnvironment& environment, CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
+	bool RequestBolt(CEnvironment& environment, LPCSTR sect, const Fvector& point, float height, float flash,
+	                 float glow, float duration, bool sound);
 
 private:
 	// undo flash while paused, kept last to preserve offsets
@@ -148,6 +151,17 @@ private:
 	Fvector3 flash_fog_color;
 	Fvector3 flash_sun_dir;
 	bool flash_applied;
+
+	// script bolt, started by the next OnFrame
+	float flash_power;
+	float glow_power;
+	shared_str script_collection;
+	Fvector3 script_point;
+	float script_height;
+	float script_flash;
+	float script_glow;
+	float script_duration;
+	bool script_sound;
 };
 
 #endif //ThunderboltH
