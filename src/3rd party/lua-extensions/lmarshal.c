@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 
 #include "lua.h"
 #include "lualib.h"
@@ -378,8 +379,6 @@ static void mar_decode_value
         break;
     }
     case LUA_TFUNCTION: {
-        size_t nups;
-        int i;
         mar_Buffer dec_buf;
         char tag;
         mar_check_len(MAR_CHR, "function tag");
@@ -411,13 +410,16 @@ static void mar_decode_value
             mar_check_len(l, "upvalues");
             lua_newtable(L);
             mar_decode_table(L, *p, l, idx);
-            nups = lua_objlen(L, -1);
-            for (i=1; i <= nups; i++) {
-                lua_rawgeti(L, -1, i);
-                /* On an out of range index lua_setupvalue returns NULL and leaves the value pushed */
-                if (lua_setupvalue(L, -3, i) == NULL) {
-                    lua_pop(L, 1);
-                    luaL_error(L, "marshal: upvalue %d out of range", i);
+            /* Nil upvalues are not stored, so the table can have holes. Walk it by key. */
+            lua_pushnil(L);
+            while (lua_next(L, -2) != 0) {
+                lua_Number n = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
+                if (!(n >= 1 && n <= INT_MAX && n == (int)n)) {
+                    luaL_error(L, "marshal: invalid upvalue index");
+                }
+                /* On an out of range index lua_setupvalue returns NULL */
+                if (lua_setupvalue(L, -4, (int)n) == NULL) {
+                    luaL_error(L, "marshal: upvalue %d out of range", (int)n);
                 }
             }
             lua_pop(L, 1);
