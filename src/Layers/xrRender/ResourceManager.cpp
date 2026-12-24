@@ -386,17 +386,69 @@ namespace texture_loads
 	static texture_load_queue_core queue;
 	static xr_task_group tasks;
 
+#ifdef USE_DX11
+	// Textures whose pending slot holds a result, oldest first. Under texture_swap_lock.
+	static xr_vector<CTexture*> swaps_ready;
+
+	// Whether a load at `lod` would change what is loaded. Under texture_swap_lock.
+	static bool swap_changes(const CTexture* texture, u8 lod)
+	{
+		if (!texture->res_plain_2d.load(std::memory_order_relaxed))
+			return false;
+		const u8 current = texture->res_loaded_lod.load(std::memory_order_relaxed);
+		const u8 target = _min(lod, texture->max_lod);
+		if (target == current)
+			return false;
+		return target > current || current != texture->res_promote_futile.load(std::memory_order_relaxed);
+	}
+
+	static void run_swap(CTexture* texture)
+	{
+		u8 lod;
+		{
+			xrCriticalSectionGuard guard(texture_swap_lock);
+			if (texture->res_pending_state.load(std::memory_order_relaxed) != tps_queued)
+				return;
+			lod = texture->res_pending_target;
+			if (!texture->is_loaded() || !swap_changes(texture, lod))
+			{
+				texture->res_pending_state.store(tps_none, std::memory_order_relaxed);
+				return;
+			}
+			texture->res_pending_state.store(tps_loading, std::memory_order_relaxed);
+		}
+		const bool loaded = texture->res_load_pending(lod);
+		xrCriticalSectionGuard guard(texture_swap_lock);
+		texture->res_pending_state.store(loaded ? tps_ready : tps_none, std::memory_order_relaxed);
+		if (loaded)
+			swaps_ready.push_back(texture);
+	}
+#endif
+
 	static void run(DWORD submitter)
 	{
 		if (submitter != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		queue.run([](texture_queue_entry& entry)
 		{
 			CTexture* texture = static_cast<texture_load_entry&>(entry).texture;
+#ifdef USE_DX11
+			if (static_cast<texture_load_entry&>(entry).swap)
+			{
+				run_swap(texture);
+				return;
+			}
+#endif
 			// Anything else: another thread loaded it while it waited, and may have
 			// unloaded it since, which nobody asked to undo
 			if (texture->flags.load_state.load(std::memory_order_acquire) == CTexture::lsQueued)
 				texture->Load();
 		});
+	}
+
+	static void submit()
+	{
+		const DWORD submitter = GetCurrentThreadId();
+		tasks.run([submitter]() { texture_loads::run(submitter); });
 	}
 
 	static void unqueue(CTexture* texture)
@@ -417,12 +469,71 @@ bool texture_load_queue(CTexture* texture, texture_load_priority priority)
 	}
 	queue.set_limit(u32(ps_r__texture_upload_threads));
 	if (queue.push(texture->load_entry, priority))
-	{
-		const DWORD submitter = GetCurrentThreadId();
-		tasks.run([submitter]() { texture_loads::run(submitter); });
-	}
+		submit();
 	return true;
 }
+
+#ifdef USE_DX11
+xrCriticalSection texture_swap_lock;
+
+bool texture_swap_queue(CTexture* texture, u8 lod, texture_load_priority priority)
+{
+	using namespace texture_loads;
+	if (!RDEVICE.b_is_Ready)
+		return false;
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	// Unload() claims the texture first and cancels under this lock after that, so it
+	// finds every request that passes this check
+	if (!texture->is_loaded())
+		return false;
+	const u8 state = texture->res_pending_state.load(std::memory_order_relaxed);
+	if (state == tps_queued)
+	{
+		// Its runner compares again, so a target that is loaded already costs no read
+		texture->res_pending_target = lod;
+		queue.raise(texture->swap_entry, priority);
+		return true;
+	}
+	if (state != tps_none || !swap_changes(texture, lod))
+		return false;
+	texture->res_pending_target = lod;
+	texture->res_pending_state.store(tps_queued, std::memory_order_relaxed);
+	queue.set_limit(u32(ps_r__texture_upload_threads));
+	if (queue.push(texture->swap_entry, priority))
+		submit();
+	return true;
+}
+
+void texture_swap_cancel(CTexture* texture)
+{
+	using namespace texture_loads;
+	{
+		xrCriticalSectionGuard guard(texture_swap_lock);
+		if (queue.drop(texture->swap_entry))
+			texture->res_pending_state.store(tps_none, std::memory_order_relaxed);
+	}
+	queue.wait_taken(texture->swap_entry);
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	if (texture->res_pending_state.load(std::memory_order_relaxed) != tps_ready)
+		return;
+	auto it = std::find(swaps_ready.begin(), swaps_ready.end(), texture);
+	if (it != swaps_ready.end())
+		swaps_ready.erase(it);
+	texture->res_release_pending();
+}
+
+void texture_swaps_run()
+{
+	using namespace texture_loads;
+	// Under the lock throughout, so a texture on the list can't be destroyed: its
+	// destructor takes it off first
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	const u32 count = _min(u32(ps_r__tex_res_swaps_per_frame), u32(swaps_ready.size()));
+	for (u32 i = 0; i < count; ++i)
+		swaps_ready[i]->res_swap_pending();
+	swaps_ready.erase(swaps_ready.begin(), swaps_ready.begin() + count);
+}
+#endif
 
 void texture_load_forget(CTexture* texture)
 {
@@ -440,7 +551,18 @@ void texture_loads_wait()
 void texture_loads_cancel()
 {
 	using namespace texture_loads;
-	queue.drain([](texture_queue_entry& entry) { unqueue(static_cast<texture_load_entry&>(entry).texture); });
+	queue.drain([](texture_queue_entry& entry)
+	{
+		texture_load_entry& load = static_cast<texture_load_entry&>(entry);
+#ifdef USE_DX11
+		if (load.swap)
+		{
+			load.texture->res_pending_state.store(tps_none, std::memory_order_relaxed);
+			return;
+		}
+#endif
+		unqueue(load.texture);
+	});
 	tasks.wait();
 }
 

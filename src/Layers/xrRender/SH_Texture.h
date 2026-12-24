@@ -11,12 +11,27 @@ class CGIFAnimationPlayer;
 
 class CTexture;
 
-// A texture's place in the load queue
+// A texture's place in the load queue. A swap entry loads a Loaded texture again at
+// another mip level and never touches its load state.
 struct texture_load_entry : texture_queue_entry
 {
 	CTexture* const texture;
-	explicit texture_load_entry(CTexture* t) : texture(t) {}
+	const bool swap;
+	explicit texture_load_entry(CTexture* t, bool is_swap = false) : texture(t), swap(is_swap) {}
 };
+
+#ifdef USE_DX11
+struct texture_load_info;
+
+// CTexture::res_pending_state, the slot of a load at another mip level
+enum texture_pending_state : u8
+{
+	tps_none = 0,
+	tps_queued,
+	tps_loading,
+	tps_ready // waits for the next frame start
+};
+#endif
 
 class ECORE_API CTexture : public xr_resource_named
 {
@@ -67,6 +82,16 @@ public:
 
 	void surface_set(ID3DBaseTexture* surf);
 	ID3DBaseTexture* surface_get();
+#ifdef USE_DX11
+	// Loads this texture with `lod` top mips skipped into the pending slot. The live
+	// surface and the load state are untouched. False if that failed.
+	bool res_load_pending(u8 lod);
+	// Render thread at frame start, under texture_swap_lock: makes the pending surface the
+	// live one and releases the old one
+	void res_swap_pending();
+	// Under texture_swap_lock
+	void res_release_pending();
+#endif
 
 	IC BOOL isUser() { return flags.bUser.load(std::memory_order_relaxed); }
 	IC bool is_loaded() const { return flags.load_state.load(std::memory_order_acquire) == lsLoaded; }
@@ -123,6 +148,9 @@ private:
 	void								Apply			(u32 dwStage);
 	void								bind_srv		(u32 dwStage, ID3DShaderResourceView* view);
 	void								ProcessStaging();
+	// These two never wait for a load, so they can run under texture_swap_lock
+	void								set_surface		(ID3DBaseTexture* surf);
+	void								read_desc		();
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10
 
@@ -152,6 +180,30 @@ public: //	Public class members (must be encapsulated furthur)
 	// Protected by CResourceManager::creationGuard.
 	bool prefetched = false;
 	texture_load_entry load_entry{this};
+#ifdef USE_DX11
+	// Written by Load() before it publishes Loaded
+	u8 mips_full = 0; // in the file, 0 if it isn't a single .dds
+	u8 max_lod = 0; // the most top mips a load of the file can skip
+	// Top mips the live surface goes without, and what a plain Load() skips
+	std::atomic<u8> res_loaded_lod{0};
+	std::atomic<u8> res_normal_lod{0};
+	// A single 2D .dds, the only kind that can change its mip level
+	std::atomic<bool> res_plain_2d{false};
+	// A promotion from this loaded lod gave the same lod, so it isn't asked for again until
+	// the loaded lod changes. 0xFF: none.
+	std::atomic<u8> res_promote_futile{0xFF};
+	// Frame of the last promotion
+	std::atomic<u32> res_promote_frame{0};
+	// The pending slot. All of it is written under texture_swap_lock, except by the one
+	// thread that fills it while it is tps_loading.
+	texture_load_entry swap_entry{this, true};
+	std::atomic<u8> res_pending_state{tps_none};
+	u8 res_pending_target = 0;
+	u8 res_pending_lod = 0;
+	u32 res_pending_mem = 0;
+	ID3DBaseTexture* res_pending_surface = nullptr;
+	ID3DShaderResourceView* res_pending_srv = nullptr;
+#endif
 
 	xr_delegate<void(u32)> bind;
 

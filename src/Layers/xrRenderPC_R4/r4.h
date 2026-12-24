@@ -24,6 +24,26 @@
 
 class dxRender_Visual;
 
+// What CRender::texture_load() created, read back from the texture
+struct texture_load_info
+{
+	u32 width = 0; // of the top loaded mip
+	u32 height = 0;
+	u32 depth = 1;
+	u32 array_size = 1; // 6 for a cubemap
+	u32 mips_loaded = 0;
+	u32 mips_full = 0; // in the file
+	u32 lod = 0; // top mips skipped
+	u32 normal_lod = 0; // top mips the quality settings skip, 2D only
+	u32 max_lod = 0; // the most top mips a load of this file can skip, 2D only
+	u32 format = 0; // DXGI_FORMAT
+	bool cube = false;
+};
+
+// Reads only the header of the file texture_load() would read for `name`. False if there is
+// no such file or its header can't be read. The size is that of the file's top mip.
+bool texture_header(LPCSTR name, texture_load_info& info);
+
 // definition
 class CRender : public IRender_interface, public pureFrame
 {
@@ -328,7 +348,11 @@ public:
 	virtual void level_Load(IReader*);
 	virtual void level_Unload();
 
-	ID3DBaseTexture* texture_load(LPCSTR fname, u32& msize, bool bStaging = false);
+	// 2D textures only, a cubemap always loads whole:
+	// - lod_override >= 0 skips that many top mips instead of what the quality settings ask for
+	// - otherwise lod_floor >= 0 skips at least that many, if the file can
+	ID3DBaseTexture* texture_load(LPCSTR fname, u32& msize, bool bStaging = false, int lod_override = -1,
+	                              texture_load_info* info = nullptr, int lod_floor = -1);
 	virtual HRESULT shader_compile(
 		LPCSTR name,
 		DWORD const* pSrcData,

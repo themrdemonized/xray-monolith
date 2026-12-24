@@ -483,6 +483,8 @@ void dxRenderDeviceRender::Begin()
 #if defined(USE_DX11)
 	if (ps_r__gpu_timeline)
 		gpu_timeline::frame_start();
+	// Before OnFrameBegin() clears the cache of bound views
+	texture_swaps_run();
 #endif
 
 	RCache.OnFrameBegin();

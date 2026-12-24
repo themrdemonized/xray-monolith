@@ -62,6 +62,10 @@ CTexture::~CTexture()
 	while (is_loading())
 		SwitchToThread();
 	Unload();
+#ifdef USE_DX11
+	// Nothing is left of a swap, but its runner may still be on its way out
+	texture_swap_cancel(this);
+#endif
 
 	// release external reference
 	DEV->_DeleteTexture(this);
@@ -70,7 +74,20 @@ CTexture::~CTexture()
 void CTexture::surface_set(ID3DBaseTexture* surf)
 {
 	wait_for_loading();
+#ifdef USE_DX11
+	// The surface no longer comes from the file, so a swap must not replace it
+	{
+		xrCriticalSectionGuard guard(texture_swap_lock);
+		res_plain_2d.store(false, std::memory_order_relaxed);
+	}
+	texture_swap_cancel(this);
+	xrCriticalSectionGuard guard(texture_swap_lock);
+#endif
+	set_surface(surf);
+}
 
+void CTexture::set_surface(ID3DBaseTexture* surf)
+{
 	if (cName.size() && strstr(cName.c_str(), "$user$"))
 		flags.bUser.store(true, std::memory_order_relaxed);
 	if (surf) surf->AddRef();
@@ -83,7 +100,7 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 
 	if (pSurface)
 	{
-		desc_update();
+		read_desc();
 
 		D3D_RESOURCE_DIMENSION type;
 		pSurface->GetType(&type);
@@ -153,6 +170,9 @@ void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 ID3DBaseTexture* CTexture::surface_get()
 {
 	wait_for_loading();
+#ifdef USE_DX11
+	xrCriticalSectionGuard guard(texture_swap_lock);
+#endif
 	if (flags.bLoadedAsStaging.load(std::memory_order_acquire))
 		ProcessStaging();
 
@@ -213,6 +233,9 @@ void CTexture::apply_load(u32 dwStage)
 
 void CTexture::ProcessStaging()
 {
+#ifdef USE_DX11
+	xrCriticalSectionGuard guard(texture_swap_lock);
+#endif
 	VERIFY(pSurface);
 	// Claim the conversion: of two threads that both saw bLoadedAsStaging, only the
 	// one that clears it converts
@@ -289,7 +312,7 @@ void CTexture::ProcessStaging()
 
 	VERIFY(!RefCnt);
 
-	surface_set(pTargetSurface);
+	set_surface(pTargetSurface);
 
 	_RELEASE(pTargetSurface);
 }
@@ -299,6 +322,14 @@ void CTexture::Apply(u32 dwStage)
 	if (apply_unloaded(dwStage))
 		return;
 	dwLastUsedFrame = RDEVICE.dwFrame;
+#ifdef USE_DX11
+	// Below the resolution the quality settings ask for and drawn, so ask for the rest. This
+	// draw uses what is there.
+	const u8 normal_lod = res_normal_lod.load(std::memory_order_relaxed);
+	if (res_loaded_lod.load(std::memory_order_relaxed) > normal_lod &&
+		res_pending_state.load(std::memory_order_relaxed) == tps_none)
+		texture_swap_queue(this, normal_lod, tlp_now);
+#endif
 
 	if (flags.bLoadedAsStaging.load(std::memory_order_acquire))
 		ProcessStaging();
@@ -709,7 +740,20 @@ bool CTexture::Load()
 		// Normal texture
 		u32 mem = 0;
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
+#ifdef USE_DX11
+		texture_load_info info;
+		pSurface = ::RImplementation.texture_load(*cName, mem, true, -1, &info);
+		mips_full = u8(_min(info.mips_full, 255u));
+		max_lod = u8(_min(info.max_lod, 255u));
+		res_loaded_lod.store(u8(info.lod), std::memory_order_relaxed);
+		// What a plain load gives, which can be less than the settings ask for
+		res_normal_lod.store(u8(_min(info.normal_lod, _max(info.max_lod, info.lod))), std::memory_order_relaxed);
+		res_promote_futile.store(0xFF, std::memory_order_relaxed);
+		res_plain_2d.store(pSurface && !info.cube && info.depth == 1 && info.array_size == 1,
+			std::memory_order_relaxed);
+#else
 		pSurface = ::RImplementation.texture_load(*cName, mem, true);
+#endif
 
 		const bool staging = GetUsage() == D3D_USAGE_STAGING;
 		if (staging)
@@ -742,6 +786,13 @@ void CTexture::Unload()
 	u8 loaded = lsLoaded;
 	if (!flags.load_state.compare_exchange_strong(loaded, lsUnloading, std::memory_order_acq_rel))
 		return;
+#ifdef USE_DX11
+	texture_swap_cancel(this);
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	res_plain_2d.store(false, std::memory_order_relaxed);
+	res_loaded_lod.store(0, std::memory_order_relaxed);
+	res_normal_lod.store(0, std::memory_order_relaxed);
+#endif
 #ifdef DEBUG
 	string_path				msg_buff;
 	xr_sprintf				(msg_buff,sizeof(msg_buff),"* Unloading texture [%s] pSurface RefCount=",cName.c_str());
@@ -784,9 +835,77 @@ void CTexture::Unload()
 	flags.load_state.store(lsUnloaded, std::memory_order_release);
 }
 
+#ifdef USE_DX11
+bool CTexture::res_load_pending(u8 lod)
+{
+	u32 mem = 0;
+	texture_load_info info;
+	ID3DBaseTexture* surface = ::RImplementation.texture_load(*cName, mem, false, int(lod), &info);
+	if (!surface)
+		return false;
+	ID3DShaderResourceView* view = nullptr;
+	if (info.cube || info.depth != 1 || info.array_size != 1 ||
+		FAILED(HW.pDevice->CreateShaderResourceView(surface, NULL, &view)))
+	{
+		_RELEASE(surface);
+		return false;
+	}
+	res_pending_surface = surface;
+	res_pending_srv = view;
+	res_pending_lod = u8(info.lod);
+	res_pending_mem = mem;
+	return true;
+}
+
+void CTexture::res_release_pending()
+{
+	_RELEASE(res_pending_surface);
+	_RELEASE(res_pending_srv);
+	res_pending_state.store(tps_none, std::memory_order_relaxed);
+}
+
+void CTexture::res_swap_pending()
+{
+	const u8 live_lod = res_loaded_lod.load(std::memory_order_relaxed);
+	// Being unloaded, or its surface was replaced: nothing to swap into
+	if (!is_loaded() || !res_plain_2d.load(std::memory_order_relaxed))
+	{
+		res_release_pending();
+		return;
+	}
+	if (res_pending_lod == live_lod)
+	{
+		if (res_pending_target < live_lod)
+			res_promote_futile.store(live_lod, std::memory_order_relaxed);
+		res_release_pending();
+		return;
+	}
+	// A staging copy that was never drawn is replaced, not converted
+	flags.bLoadedAsStaging.store(false, std::memory_order_relaxed);
+	std::swap(pSurface, res_pending_surface);
+	std::swap(m_pSRView, res_pending_srv);
+	flags.MemoryUsage.store(res_pending_mem, std::memory_order_relaxed);
+	res_loaded_lod.store(res_pending_lod, std::memory_order_relaxed);
+	res_promote_futile.store(0xFF, std::memory_order_relaxed);
+	if (res_pending_lod < live_lod)
+		res_promote_frame.store(RDEVICE.dwFrame, std::memory_order_relaxed);
+	read_desc();
+	// The old pair. The context keeps its own reference to a bound view.
+	res_release_pending();
+}
+#endif
+
 void CTexture::desc_update()
 {
 	wait_for_loading();
+#ifdef USE_DX11
+	xrCriticalSectionGuard guard(texture_swap_lock);
+#endif
+	read_desc();
+}
+
+void CTexture::read_desc()
+{
 	desc_cache = pSurface;
 	if (pSurface)
 	{
