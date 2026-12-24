@@ -554,9 +554,14 @@ void CActorParkour::TravelRates(const Candidate& c, float& horizontalRate, float
     verticalRate = m_options.verticalSpeed * (1.f + lowHeightBonus - gravityPenalty);
 }
 
-bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCache* cache, u32 initialBox)
+bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCache* cache, u32 initialBox, bool backed)
 {
     if (!ValidBox(Movement()->Boxes()[box])) return false;
+    // Keep the grab and initial pull in the starting stance. Only tuck during
+    // the final lift; a wider crouch still has to clear the nearby wall.
+    // From low crouch the grab starts crouched: a body holding an edge is never that low.
+    const u32 approachBox = initialBox == u32(-1) ? _min(u32(Movement()->BoxID()), 1u) : initialBox;
+    if (cache && cache->backed) backed = true;
     float top = c.lip.y + .045f;
     Fvector surfaceStart=c.lip,surfaceHit,surfaceNormal,down={0,-1,0};surfaceStart.y+=.12f;
     if(Ray(surfaceStart,down,.25f,surfaceHit,surfaceNormal) && surfaceNormal.y>=cosf(m_options.maxSlope))
@@ -578,7 +583,7 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCa
     // the body can never be this close to it, so ordinary ledges keep their path.
     if (c.origin.y < c.lip.y - .1f)
     {
-        const float hang = Radius(initialBox == u32(-1) ? _min(u32(Movement()->BoxID()), 1u) : initialBox) + .03f;
+        const float hang = _max(Radius(approachBox), backed ? Radius(box) : 0.f) + .03f;
         Fvector fromLip; fromLip.sub(c.origin, c.lip);
         const float along = fromLip.dotproduct(c.direction);
         if (along > .05f - hang) points[1].mad(c.direction, -(along + hang));
@@ -600,10 +605,6 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCa
     // Guide only the lift and crossing. Once clear, the real physics controller
     // owns the descent, including a drop on the far side of a fence/window.
     c.freeRelease = landing.y < points[3].y - .12f;
-    // Keep the grab and initial pull in the starting stance. Only tuck during
-    // the final lift; a wider crouch still has to clear the nearby wall.
-    // From low crouch the grab starts crouched: a body holding an edge is never that low.
-    const u32 approachBox = initialBox == u32(-1) ? _min(u32(Movement()->BoxID()), 1u) : initialBox;
     const bool lifted = cache && cache->lifted && _abs(cache->liftY - points[2].y) <= EPS;
     if (!lifted && !Sweep(points[0], points[0], approachBox))
     { ++g_parkourDiag.landing.approach; if (cache) cache->blocked=true; return false; }
@@ -627,7 +628,7 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCa
     {
         if (phase == 2 && cache && !lifted)
         {
-            cache->lifted = true; cache->liftY = points[2].y; cache->liftTime = length;
+            cache->lifted = true; cache->backed = backed; cache->liftY = points[2].y; cache->liftTime = length;
             cache->path = c.path; cache->distances = c.distances; cache->pathBoxes = c.pathBoxes;
         }
         const u32 phaseBox = phase < 2 ? approachBox : box;
@@ -644,11 +645,20 @@ bool CActorParkour::Build(Candidate& c, const Fvector& landing, u32 box, RouteCa
             if (phase == 1 && box != approachBox &&
                 (c.pathBoxes.back() == box || (c.path.back().y >= crouchY &&
                     Sweep(c.path.back(), next, box)))) segmentBox = box;
-            if (!(clearPhase && segmentBox == phaseBox) && !Sweep(c.path.back(), next, segmentBox))
+            bool clear = (clearPhase && segmentBox == phaseBox) || Sweep(c.path.back(), next, segmentBox);
+            // Under a ceiling that also covers the way up, the body tucks as soon as it has to.
+            if (!clear && phase == 1 && segmentBox != box && Sweep(c.path.back(), next, box))
+            { segmentBox = box; clear = true; }
+            if (!clear)
             {
-                // This prefix is shared by every landing for the same lip/stance.
-                // Cache only an obstruction below the common lift height.
-                if (cache && (phase==0 || (phase==1 && next.y<=_max(top,c.origin.y))))
+                // Pressed to the face there is no room for the wider crouch: once more, a little further off it.
+                if (phase == 1 && !backed && box != approachBox && Radius(box) > Radius(approachBox) + EPS)
+                    return Build(c, landing, box, cache, initialBox, true);
+                // This prefix is shared by every landing for the same lip/stance. Cache only
+                // an obstruction below the common lift height, and only one that stops both
+                // stances: where the body tucks differs from landing to landing.
+                if (cache && (phase==0 || (phase==1 && next.y<=_max(top,c.origin.y) &&
+                    (segmentBox != box || box == approachBox || !Sweep(c.path.back(), next, approachBox)))))
                     cache->blocked=true;
                 if (cache && phase==2 && _abs(crossing.y)<=EPS)
                 {
@@ -766,8 +776,8 @@ bool CActorParkour::FindLanding(Candidate& c)
     roofStart.mad(c.direction,.05f);roofStart.y+=.15f;
     const bool windowOpening=Ray(roofStart,up,2.4f,roofHit,roofNormal)&&roofNormal.y<-.65f;
     Candidate topCandidate = c, overCandidate = c;
-    bool topFound = false, overFound = false;
-    RouteCache cache[2]; // standing, crouched
+    bool topFound = false, overFound = false, insideTried = false;
+    RouteCache cache[3]; // standing, crouched, low crouch
     bool farEdge = false;
     float previousTopY = c.lip.y, topDepth = flt_max;
     // Search actual support on both sides of a lip. While the samples remain
@@ -805,7 +815,12 @@ bool CActorParkour::FindLanding(Candidate& c)
                 (!Ray(ceilingStart,up,2.4f,ceilingHit,ceilingNormal) ||
                  ceilingHit.y > roofHit.y+.12f)) onTop=false;
         }
-        if (onTop ? topFound : overFound) continue;
+        // Under a ceiling the body goes in, not only onto the edge: once more, as far ahead as
+        // a crouch (or a low crouch) needs to be inside. No room there: the edge has to do.
+        const bool inside = windowOpening && onTop && topFound && !insideTried &&
+            d >= (topCandidate.box == 2 ? .52f : .36f);
+        if (inside) insideTried = true;
+        else if (onTop ? topFound : overFound) continue;
         if (!onTop && d > m_options.maxDepth + radius) { ++g_parkourDiag.landing.depth; continue; }
         if (!onTop && !windowOpening && c.rise > m_options.vaultHeight &&
             !m_options.forwardControl && !m_options.allowClimbVault) { ++g_parkourDiag.landing.permission; continue; }
@@ -816,27 +831,29 @@ bool CActorParkour::FindLanding(Candidate& c)
             (c.rise <= m_options.vaultHeight ? "vault" : "climb_vault"));
         // Windows belong to Vault at every height. High open climb-overs need
         // both Climb and Vault; a disabled route must not hide another valid one.
-        if (windowOpening ? (onTop || !m_options.allowVault) :
-            onTop ? (c.rise > m_options.mantleHeight ? !m_options.allowClimb : !m_options.allowMantle) :
+        // A top under a ceiling (a shelf, a duct, a loft) is a top like any other; a
+        // window that leads through is preferred to stopping on its sill (below).
+        if (onTop ? (c.rise > m_options.mantleHeight ? !m_options.allowClimb : !m_options.allowMantle) :
+            windowOpening ? !m_options.allowVault :
             (!m_options.allowVault || (c.rise > m_options.vaultHeight &&
                 (m_options.forwardControl && c.rise<=m_options.mantleHeight ? !m_options.allowMantle : !m_options.allowClimb))))
         { ++g_parkourDiag.landing.permission; continue; }
         if (c.obstacleHeight+EPS_S < (onTop ? m_options.minMantleHeight : m_options.minVaultHeight) &&
             (!onTop || c.rise <= m_options.mantleHeight)) { ++g_parkourDiag.landing.minHeight; continue; }
         bool fits = false;
-        // Prefer the requested top stance. Only standing and crouched: the visible
-        // body never gets lower than its crouch, so the 0.44 m low-crouch box would
-        // pass openings the body itself could only go through by clipping.
-        const u32 tiers[] = {m_options.crouchAtTop ? 1u : 0u, m_options.crouchAtTop ? 0u : 1u};
+        // Prefer the requested top stance. The low crouch only to get onto a top where nothing
+        // else fits, and only when the script asks for it: its clips keep the body that low.
+        const u32 tiers[] = {m_options.crouchAtTop ? 1u : 0u, m_options.crouchAtTop ? 0u : 1u, 2u};
         for (u32 box : tiers)
         {
+            if (box == 2 && (!m_options.lowCrouch || !onTop)) continue;
             if (cache[box].blocked) continue;
             // Contact skin is not extra body clearance through a window frame.
             // Each stance must fit its real shoulder width between the jambs.
             if(2.f*Radius(box)>openingWidth+EPS_S) { ++g_parkourDiag.landing.wideBody; continue; }
             if (Build(trial, hit, box, &cache[box])) { fits = true; break; }
         }
-        if (!fits) continue;
+        if (!fits || (inside && trial.box > topCandidate.box)) continue;
         if (onTop) { topCandidate = trial; topFound = true; }
         else { overCandidate = trial; overFound = true; }
         if (topFound && overFound) break;
@@ -883,6 +900,18 @@ bool CActorParkour::FindLanding(Candidate& c)
     else if (topFound) c = topCandidate;
     else return false;
     return true;
+}
+
+u32 CActorParkour::Headroom(const Candidate& c)
+{
+    for (u32 box = 0; box < c.box; ++box)
+    {
+        bool fits = Sweep(c.landing, c.landing, box);
+        for (size_t i = 1; fits && i < c.path.size(); ++i)
+            if (c.path[i-1].y >= c.lip.y) fits = Sweep(c.path[i-1], c.path[i], box);
+        if (fits) return box;
+    }
+    return c.box;
 }
 
 bool CActorParkour::Query(const Options& options)
@@ -961,7 +990,8 @@ bool CActorParkour::Query(const Options& options)
     xr_vector<Reachable> reachable;
     bool sawLedge = false;
     bool routeRejected = false;
-    const u8 routes = (m_options.allowClimb ? 1 : 0) | (m_options.allowMantle ? 2 : 0) | (m_options.allowVault ? 4 : 0);
+    const u8 routes = (m_options.allowClimb ? 1 : 0) | (m_options.allowMantle ? 2 : 0) | (m_options.allowVault ? 4 : 0) |
+        (m_options.allowClimbVault ? 8 : 0) | (m_options.forwardControl ? 16 : 0) | (m_options.lowCrouch ? 32 : 0);
 
     auto consider = [&](const Fvector& lip, float rise)
     {
@@ -1795,7 +1825,11 @@ void CActorParkour::UpdateStance()
     if (Sweep(m_actor->Position(), m_actor->Position(), m_savedBox))
     {
         ApplyStance(m_savedBox); m_restorePending = false;
+        return;
     }
+    // No room for that yet: rise from the low crouch to the crouch as soon as it fits.
+    for (u32 box = m_savedBox + 1; box < Movement()->BoxID(); ++box)
+        if (Sweep(m_actor->Position(), m_actor->Position(), box)) { ApplyStance(box); return; }
 }
 
 void CActorParkour::Reset()

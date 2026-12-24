@@ -200,6 +200,7 @@ namespace
         p.heavyLoad = Number(options, "heavy_load", .5f);
         p.kneeFloor = Boolean(options, "knee_floor", false);
         p.lookOnly = Boolean(options, "look_only", false);
+        p.lowCrouch = Boolean(options, "low_crouch", false);
         ParkourSetDebugLog(Boolean(options, "debug_log", false));
         const float values[] = {p.cameraLevelSpeed,p.maxCatchSpeed,p.boxWidth,p.boxTop,p.boxBottom,p.detectRange,p.targetRadius,p.catchDropPerSpeed,p.catchMaxDrop,p.catchBrakeTime,p.minMantleHeight, p.minVaultHeight, p.topCrouchStart, p.reach, p.minHeight, p.maxHeight, p.vaultHeight, p.mantleHeight,
             p.maxDepth, p.maxDrop, p.maxFall, p.momentum, p.horizontalSpeed, p.verticalSpeed,
@@ -246,6 +247,8 @@ namespace
             result["step"] = actor->Parkour().StepUp(c);
             if (!c.tentative && c.rise > 1.2f)
                 result["wall_below"] = actor->Parkour().CandidateWallBelow();
+            // the tallest stance there is room for on arrival: 0 standing, 1 crouched, 2 low crouch
+            if (!c.tentative) result["headroom"] = actor->Parkour().Headroom(c);
             result["wall_kick"] = !c.tentative && actor->Parkour().CandidateWallKick();
             if(debug && Boolean(options,"debug_path",false))
             {

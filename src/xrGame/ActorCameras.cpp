@@ -737,7 +737,11 @@ void CActor::cam_Update(float dt, float fFOV)
 				// the other modes ease their own correction
 				const Fvector free = cameras[eacFirstEye]->vPosition;
 				collide_camera(*cameras[eacFirstEye], _viewport_near, this);
-				cameras[eacFirstEye]->vPosition = Parkour().SteadyCameraPush(free, cameras[eacFirstEye]->vPosition, dt);
+				const Fvector pushed = cameras[eacFirstEye]->vPosition;
+				cameras[eacFirstEye]->vPosition = Parkour().SteadyCameraPush(free, pushed, dt);
+				// the part of an older push still easing out must not lead into another wall
+				if (!cameras[eacFirstEye]->vPosition.similar(pushed, EPS_L))
+					collide_camera(*cameras[eacFirstEye], _viewport_near, this);
 			}
 			break;
 		}

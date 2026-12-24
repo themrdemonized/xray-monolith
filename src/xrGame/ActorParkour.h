@@ -61,6 +61,8 @@ public:
         // Only an edge the player looks at: in the detection box, locked on to, or within
         // reach straight ahead above or below the screen. Off: any edge within reach.
         bool lookOnly = false;
+        // Also enter places only the low crouch fits, when nothing higher does.
+        bool lowCrouch = false;
     };
     struct Candidate
     {
@@ -88,6 +90,9 @@ public:
     bool Enabled() const { return m_enabled; }
     bool Query(const Options& options);
     bool Start(float seconds, bool hands);
+    // The tallest stance the way over the edge and the landing have room for: 0 standing,
+    // 1 crouched, 2 low crouch. A script picks a clip that ends that low.
+    u32 Headroom(const Candidate& c);
     void Update(float dt);
     void SetForwardHeld(bool held) { if (!held) m_forwardHeld = false; }
     void Cancel(LPCSTR reason = "cancelled");
@@ -207,13 +212,15 @@ private:
     // and how far the crossing at that height gets before something stops it.
     struct RouteCache
     {
-        bool blocked = false, lifted = false, stopped = false;
+        bool blocked = false, lifted = false, stopped = false, backed = false;
         float liftY = 0.f, liftTime = 0.f, stopY = 0.f, stopAt = 0.f;
         xr_vector<Fvector> path;
         xr_vector<float> distances;
         xr_vector<u32> pathBoxes;
     };
-    bool Build(Candidate& c, const Fvector& landing, u32 box, RouteCache* cache = nullptr, u32 initialBox = u32(-1));
+    // backed: the way up keeps the wider crouched body clear of the face as well (tried when it must tuck early).
+    bool Build(Candidate& c, const Fvector& landing, u32 box, RouteCache* cache = nullptr, u32 initialBox = u32(-1),
+        bool backed = false);
     bool FindLanding(Candidate& c);
     void SmoothPath(Candidate& c);
     void TravelRates(const Candidate& c, float& horizontalRate, float& verticalRate) const;
