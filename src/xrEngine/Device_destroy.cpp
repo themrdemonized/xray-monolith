@@ -40,7 +40,8 @@ void CRenderDevice::Destroy(void)
 	Log("Destroying Direct3D...");
 
 	ShowCursor(TRUE);
-	ClipCursor(NULL);
+	if (cursor_is_ours()) // else another program may have confined it
+		ClipCursor(NULL);
 	m_pRender->ValidateHW();
 
 	_Destroy(FALSE);
