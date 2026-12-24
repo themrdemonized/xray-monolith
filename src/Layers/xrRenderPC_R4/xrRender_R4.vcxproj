@@ -514,6 +514,7 @@
     <ClInclude Include="..\xrRender\SH_RT.h" />
     <ClInclude Include="..\xrRender\SH_Texture.h" />
     <ClInclude Include="..\xrRender\TextureLoadQueue.h" />
+    <ClInclude Include="..\xrRender\TextureResidency.h" />
     <ClInclude Include="..\xrRender\SkeletonAnimated.h" />
     <ClInclude Include="..\xrRender\SkeletonCustom.h" />
     <ClInclude Include="..\xrRender\SkeletonX.h" />
@@ -697,6 +698,7 @@
     <ClCompile Include="..\xrRender\rendertarget_phase_bus.cpp" />
     <ClCompile Include="..\xrRender\rendertarget_phase_sunshafts.cpp" />
     <ClCompile Include="..\xrRender\ResourceManager.cpp" />
+    <ClCompile Include="..\xrRender\TextureResidency.cpp" />
     <ClCompile Include="..\xrRender\ResourceManager_Loader.cpp" />
     <ClCompile Include="..\xrRender\ResourceManager_Reset.cpp" />
     <ClCompile Include="..\xrRender\R_Backend.cpp" />

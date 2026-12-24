@@ -45,6 +45,11 @@ public:
 	virtual void ResourcesStoreNecessaryTextures() = 0;
 	virtual void ResourcesDumpMemoryUsage() = 0;
 	virtual void ResourcesPrefetchCreateTexture(LPCSTR name) = 0;
+	// Creates the texture and asks for its load: 0 needed now, 1 soon, 2 in the background
+	virtual void ResourcesPrefetchTexture(LPCSTR name, int priority) = 0;
+	// Much video memory is about to be needed. No effect without the texture budget.
+	virtual void ResourcesPressureHint(LPCSTR reason) = 0;
+	virtual void ResourcesLevelLoadStart() = 0;
 
 	//	HWSupport
 	virtual bool HWSupportsShaderYUV2RGB() = 0;

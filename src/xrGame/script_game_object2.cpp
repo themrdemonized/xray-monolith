@@ -458,6 +458,7 @@ void CScriptGameObject::SetActorPosition(Fvector pos, bool bskip_collision_corre
 	CActor* actor = smart_cast<CActor*>(&object());
 	if (actor)
 	{
+		Device.m_pRender->ResourcesPressureHint("teleport");
 		if (bskip_collision_correct)
 		{
 			Fmatrix F = actor->XFORM();

@@ -1,6 +1,7 @@
 #pragma once
 #include "../xrEngine/LightAnimLibrary.h"
 #include "../xrEngine/IGame_Persistent.h"
+#include "../xrCore/tex_load_context.h"
 
 class CLAItem;
 
@@ -65,6 +66,7 @@ public:
 
 	IC void SetTexture(LPCSTR name)
 	{
+		tex_load_scope load_scope(tlc_script);
 		m_glow->set_texture(name);
 		texture = name;
 	}
@@ -209,6 +211,7 @@ public:
 
 	IC void SetTexture(LPCSTR name) 
 	{
+		tex_load_scope load_scope(tlc_script);
 		m_light->set_texture(name); 
 		texture = name;
 	}

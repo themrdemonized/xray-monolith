@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "ModelPool.h"
+#include "../../xrCore/tex_load_context.h"
 
 // The spawn prefetch thread creates and releases models while the main thread does the same. These two
 // flags describe the call in progress, so each thread needs its own; and the pool, the registry and the
@@ -500,6 +501,7 @@ void CModelPool::Discard(dxRender_Visual* & V, BOOL b_complete)
 
 void CModelPool::Prefetch()
 {
+	tex_load_scope load_scope(tlc_prefetch);
 	Logging(FALSE);
 	// prefetch visuals
 	string256 section;
@@ -516,6 +518,7 @@ void CModelPool::Prefetch()
 
 void CModelPool::Prefetch_One(LPCSTR N, bool assert)
 {
+	tex_load_scope load_scope(tlc_prefetch);
 	dxRender_Visual* V = Create(N, 0, assert);
 	if (V)
 		Delete(V,FALSE);

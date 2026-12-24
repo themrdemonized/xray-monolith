@@ -605,6 +605,8 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 		break;
 	case M_CHANGE_LEVEL:
 		{
+			// Before the save and the switch
+			Device.m_pRender->ResourcesPressureHint("level_change");
 			if (game->change_level(P, sender))
 			{
 				SendBroadcast(BroadcastCID, P, net_flags(TRUE,TRUE));

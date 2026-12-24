@@ -3,6 +3,7 @@
 
 #include "ParticleEffectDef.h"
 #include "ParticleEffect.h"
+#include "../../xrCore/tex_load_context.h"
 #ifdef _EDITOR
 	#include "UI_ToolsCustom.h"
 	#include "ParticleEffectActions.h"
@@ -59,6 +60,7 @@ float CPEDef::GetFStep()
 
 void CPEDef::CreateShader()
 {
+	tex_load_scope load_scope(tlc_particles);
 	if (*m_ShaderName && *m_TextureName)
 		m_CachedShader.create(*m_ShaderName, *m_TextureName);
 }

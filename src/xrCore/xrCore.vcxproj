@@ -552,6 +552,7 @@
       <WarningLevel Condition="'$(Configuration)|$(Platform)'=='Release-AVX|x64'">TurnOffAllWarnings</WarningLevel>
     </ClCompile>
     <ClCompile Include="clsid.cpp" />
+    <ClCompile Include="tex_load_context.cpp" />
     <ClCompile Include="cpuid.cpp" />
     <ClCompile Include="cpu_topology.cpp" />
     <ClCompile Include="crc32.cpp" />
@@ -660,6 +661,7 @@
     <ClInclude Include="..\3rd party\robin_hood\robin_hood.h" />
     <ClInclude Include="..\3rd party\stackwalker\include\StackWalker.h" />
     <ClInclude Include="..\build_config_defines.h" />
+    <ClInclude Include="tex_load_context.h" />
     <ClInclude Include="blackbox\BugslayerUtil.h" />
     <ClInclude Include="blackbox\CrashHandler.h" />
     <ClInclude Include="blackbox\DiagAssert.h" />

@@ -8,6 +8,7 @@
 
 #include "pch_script.h"
 #include "script_game_object.h"
+#include "../xrCore/tex_load_context.h"
 #include "script_game_object_impl.h"
 #include "script_entity_action.h"
 #include "ai_space.h"
@@ -1631,6 +1632,7 @@ CGameObject& CScriptGameObject::object() const
 
 void set_shader_tex(IRenderVisual* vis, int id, LPCSTR shader, LPCSTR texture)
 {
+	tex_load_scope load_scope(tlc_script);
 	xr_vector<IRenderVisual*>* children = vis->get_children();
 	xr_vector<IRenderVisual*>* children_invisible = vis->get_children_invisible();
 

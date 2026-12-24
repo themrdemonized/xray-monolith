@@ -271,6 +271,11 @@ public:
 	void UnloadAllTexturesOnLevelUnload();
 	void Evict();
     void EvictStalledTextures();
+#ifdef USE_DX11
+	// TextureResidency.cpp
+	void ResidencyPass();
+	void ResidencyPressurePass(struct res_pressure_pass_args& args);
+#endif
 	void StoreNecessaryTextures();
 	void DestroyNecessaryTextures();
 	void PinShader(const ref_shader& S);

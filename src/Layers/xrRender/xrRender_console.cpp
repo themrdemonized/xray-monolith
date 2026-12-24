@@ -581,6 +581,30 @@ int ps_r__tex_evict_age_frames = 1800;
 int ps_r__tex_evict_batch_size = 200;
 int ps_r__tex_evict_interval   = 600;
 int ps_r__tex_res_swaps_per_frame = 8;
+int ps_r__tex_res_weather = 0;
+int ps_r__tex_res_weapon = 0;
+int ps_r__tex_res_character = 0;
+int ps_r__tex_res_lazy_particles = 0;
+int ps_r__tex_res_weather_age = 1800;
+int ps_r__tex_res_weather_lead = 60;
+int ps_r__tex_res_interval = 300;
+int ps_r__tex_res_batch = 400;
+int ps_r__tex_res_lazy = 0;
+int ps_r__tex_res_promote_hold = 600;
+int ps_r__tex_res_weapon_age = 1500;
+int ps_r__tex_res_weapon_mode = 1;
+int ps_r__tex_res_weapon_floor = 2;
+int ps_r__tex_res_character_age = 1500;
+int ps_r__tex_res_character_mode = 1;
+int ps_r__tex_res_character_floor = 2;
+int ps_r__tex_res_budget = 0;
+int ps_r__tex_res_budget_target = 80;
+int ps_r__tex_res_budget_hi = 90;
+int ps_r__tex_res_min_age = 300;
+int ps_r__tex_res_pressure_batch = 100;
+int ps_r__tex_res_hint_age = 300;
+int ps_r__tex_res_hint_batch = 1000;
+int ps_r__tex_res_baseline_mb = 0;
 
 //AVO: detail draw radius
 Flags32 ps_common_flags = {0}; // r1-only
@@ -1693,6 +1717,24 @@ public:
 };
 
 //-----------------------------------------------------------------------
+#if defined(USE_DX11)
+#include "TextureResidency.h"
+
+// Switches a residency class. Textures created while every class is off have none, so set
+// these before a level is loaded.
+class CCC_TexResClass : public CCC_Integer
+{
+public:
+	CCC_TexResClass(LPCSTR N, int* V) : CCC_Integer(N, V, 0, 1) {}
+
+	virtual void Execute(LPCSTR args)
+	{
+		CCC_Integer::Execute(args);
+		res_update_tagging();
+	}
+};
+#endif
+
 void xrRender_initconsole()
 {
 	CMD3(CCC_Preset, "_preset", &ps_Preset, qpreset_token);
@@ -2244,6 +2286,30 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r__tex_evict_interval",   &ps_r__tex_evict_interval,   60,  3600 );
 #ifdef USE_DX11
 	CMD4(CCC_Integer, "r__tex_res_swaps_per_frame", &ps_r__tex_res_swaps_per_frame, 1, 64);
+	CMD2(CCC_TexResClass, "r__tex_res_weather", &ps_r__tex_res_weather);
+	CMD2(CCC_TexResClass, "r__tex_res_weapon", &ps_r__tex_res_weapon);
+	CMD2(CCC_TexResClass, "r__tex_res_character", &ps_r__tex_res_character);
+	CMD2(CCC_TexResClass, "r__tex_res_lazy_particles", &ps_r__tex_res_lazy_particles);
+	CMD4(CCC_Integer, "r__tex_res_weather_age", &ps_r__tex_res_weather_age, 300, 36000);
+	CMD4(CCC_Integer, "r__tex_res_weather_lead", &ps_r__tex_res_weather_lead, 5, 600);
+	CMD4(CCC_Integer, "r__tex_res_interval", &ps_r__tex_res_interval, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_batch", &ps_r__tex_res_batch, 10, 2000);
+	CMD4(CCC_Integer, "r__tex_res_lazy", &ps_r__tex_res_lazy, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_promote_hold", &ps_r__tex_res_promote_hold, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_weapon_age", &ps_r__tex_res_weapon_age, 300, 36000);
+	CMD4(CCC_Integer, "r__tex_res_weapon_mode", &ps_r__tex_res_weapon_mode, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_weapon_floor", &ps_r__tex_res_weapon_floor, 1, 4);
+	CMD4(CCC_Integer, "r__tex_res_character_age", &ps_r__tex_res_character_age, 300, 36000);
+	CMD4(CCC_Integer, "r__tex_res_character_mode", &ps_r__tex_res_character_mode, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_character_floor", &ps_r__tex_res_character_floor, 1, 4);
+	CMD4(CCC_Integer, "r__tex_res_budget", &ps_r__tex_res_budget, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_budget_target", &ps_r__tex_res_budget_target, 40, 95);
+	CMD4(CCC_Integer, "r__tex_res_budget_hi", &ps_r__tex_res_budget_hi, 50, 100);
+	CMD4(CCC_Integer, "r__tex_res_min_age", &ps_r__tex_res_min_age, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_pressure_batch", &ps_r__tex_res_pressure_batch, 10, 1000);
+	CMD4(CCC_Integer, "r__tex_res_hint_age", &ps_r__tex_res_hint_age, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_hint_batch", &ps_r__tex_res_hint_batch, 10, 5000);
+	CMD4(CCC_Integer, "r__tex_res_baseline_mb", &ps_r__tex_res_baseline_mb, 0, 16384);
 #endif
 	CMD3(CCC_Mask, "r__use_precompiled_shaders", &psDeviceFlags2, rsPrecompiledShaders); //Alundaio
 	CMD3(CCC_Mask, "r__enable_grass_shadow", &psDeviceFlags2, rsGrassShadow); //Alundaio

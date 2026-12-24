@@ -12,6 +12,9 @@
 #include <D3DX10Core.h>
 
 #include "../xrRender/ResourceManager.h"
+#if defined(USE_DX11)
+#include "../xrRender/TextureResidency.h"
+#endif
 #include "../xrRender/tss.h"
 #include "../xrRender/blenders/blender.h"
 #include "../xrRender/blenders/blender_recorder.h"
@@ -715,6 +718,10 @@ ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 			found->prefetched = false;
 			found->dwReference.fetch_sub(1, std::memory_order_relaxed);
 		}
+#ifdef USE_DX11
+		if (tex_tagging_active())
+			res_class_lookup(found._get(), tex_load_context_get());
+#endif
 		return found;
 	}
 	else
@@ -729,8 +736,17 @@ ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 			I->second = T;
 		else
 			m_textures.insert(mk_pair(*T->cName, T));
+#ifdef USE_DX11
+		if (tex_tagging_active())
+			res_class_assign(T, tex_load_context_get());
+#endif
 		T->Preload();
+#ifdef USE_DX11
+		// A lazy texture loads when it is pinned, prefetched or first used
+		if (Device.b_is_Ready && !res_lazy(T))
+#else
 		if (Device.b_is_Ready)
+#endif
 			texture_load_queue(T);
 		return created;
 	}

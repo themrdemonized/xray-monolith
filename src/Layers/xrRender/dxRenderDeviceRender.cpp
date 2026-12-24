@@ -2,6 +2,9 @@
 #include "dxRenderDeviceRender.h"
 
 #include "ResourceManager.h"
+#if defined(USE_DX11)
+#include "TextureResidency.h"
+#endif
 #include "../../xrEngine/shader_bus.h"
 #if defined(USE_DX11)
 #include "../xrRenderDX10/dx10GpuTimeline.h"
@@ -403,6 +406,28 @@ void dxRenderDeviceRender::ResourcesDeferredUnload()
 	Resources->DeferredUnload();
 }
 
+void dxRenderDeviceRender::ResourcesPrefetchTexture(LPCSTR name, int priority)
+{
+	Resources->_PrefetchTexture(name);
+#if defined(USE_DX11)
+	res_prefetch(Resources->_FindTexture(name)._get(), texture_load_priority(priority));
+#endif
+}
+
+void dxRenderDeviceRender::ResourcesPressureHint(LPCSTR reason)
+{
+#if defined(USE_DX11)
+	res_pressure_hint(reason);
+#endif
+}
+
+void dxRenderDeviceRender::ResourcesLevelLoadStart()
+{
+#if defined(USE_DX11)
+	res_level_load_start();
+#endif
+}
+
 void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 {
 	Resources->_PrefetchTexture(name);
@@ -485,6 +510,8 @@ void dxRenderDeviceRender::Begin()
 		gpu_timeline::frame_start();
 	// Before OnFrameBegin() clears the cache of bound views
 	texture_swaps_run();
+	res_mark_render_thread();
+	res_frame();
 #endif
 
 	RCache.OnFrameBegin();

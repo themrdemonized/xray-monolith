@@ -17,6 +17,10 @@ void fix_texture_name(LPSTR fn);
 
 #include "StateManager/dx10ShaderResourceStateCache.h"
 
+#ifdef USE_DX11
+#include "../xrRender/TextureResidency.h"
+#endif
+
 #define		PRIORITY_HIGH	12
 #define		PRIORITY_NORMAL	8
 #define		PRIORITY_LOW	4
@@ -82,6 +86,8 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 	}
 	texture_swap_cancel(this);
 	xrCriticalSectionGuard guard(texture_swap_lock);
+	// The new surface belongs to the caller
+	res_bytes_track(this, 0);
 #endif
 	set_surface(surf);
 }
@@ -171,6 +177,9 @@ ID3DBaseTexture* CTexture::surface_get()
 {
 	wait_for_loading();
 #ifdef USE_DX11
+	// A surface that is copied is never applied, so this is its use
+	dwLastUsedFrame = RDEVICE.dwFrame;
+	stamp_bound();
 	xrCriticalSectionGuard guard(texture_swap_lock);
 #endif
 	if (flags.bLoadedAsStaging.load(std::memory_order_acquire))
@@ -200,7 +209,15 @@ bool CTexture::apply_unloaded(u32 dwStage)
     // Queue the (re)load the same way _CreateTexture() does for new textures instead.
     // texture_load_queue() only queues on Unloaded -> Queued: already queued or
     // loading, it does nothing; while Unloading it fails and a later frame retries.
-    if (texture_load_queue(this))
+#ifdef USE_DX11
+    // A texture in a class is needed now that it is drawn, ahead of everything created
+    // during play. So is a particle texture that waited for its first draw.
+    const bool now = (ps_r__tex_res_budget && res_effective_class(this) != trc_legacy) || ::res_lazy_particle(this);
+    const bool queued = texture_load_queue(this, now ? tlp_now : tlp_soon);
+#else
+    const bool queued = texture_load_queue(this);
+#endif
+    if (queued)
     {
 #ifdef DEBUG
         Msg("* [TexReload] queued: %s", cName.c_str());
@@ -313,6 +330,9 @@ void CTexture::ProcessStaging()
 	VERIFY(!RefCnt);
 
 	set_surface(pTargetSurface);
+#ifdef USE_DX11
+	res_bytes_track(this, pTargetSurface ? flags.MemoryUsage.load(std::memory_order_relaxed) : 0);
+#endif
 
 	_RELEASE(pTargetSurface);
 }
@@ -323,6 +343,7 @@ void CTexture::Apply(u32 dwStage)
 		return;
 	dwLastUsedFrame = RDEVICE.dwFrame;
 #ifdef USE_DX11
+	stamp_bound();
 	// Below the resolution the quality settings ask for and drawn, so ask for the rest. This
 	// draw uses what is there.
 	const u8 normal_lod = res_normal_lod.load(std::memory_order_relaxed);
@@ -742,7 +763,7 @@ bool CTexture::Load()
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
 #ifdef USE_DX11
 		texture_load_info info;
-		pSurface = ::RImplementation.texture_load(*cName, mem, true, -1, &info);
+		pSurface = ::RImplementation.texture_load(*cName, mem, true, -1, &info, res_floor_lod(this));
 		mips_full = u8(_min(info.mips_full, 255u));
 		max_lod = u8(_min(info.max_lod, 255u));
 		res_loaded_lod.store(u8(info.lod), std::memory_order_relaxed);
@@ -772,6 +793,18 @@ bool CTexture::Load()
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
 	}
 	PostLoad();
+#ifdef USE_DX11
+	store_size();
+	// More than one surface, or a player: only the frame clock handles these
+	if (pTheora || pAVI || gifPlayer || !seqDATA.empty())
+		res_class.store(trc_legacy, std::memory_order_relaxed);
+	// A staging copy is in system memory. ProcessStaging() counts it once it is on the GPU.
+	res_bytes_track(this, flags.bLoadedAsStaging.load(std::memory_order_relaxed)
+		? 0 : flags.MemoryUsage.load(std::memory_order_relaxed));
+	loaded_once.store(true, std::memory_order_relaxed);
+	if (res_stamp_arrival.exchange(false, std::memory_order_relaxed))
+		bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
+#endif
 	// Publishes pSurface, m_pSRView and the rest to every acquire load of the state
 	flags.load_state.store(lsLoaded, std::memory_order_release);
 	return true;
@@ -789,6 +822,8 @@ void CTexture::Unload()
 #ifdef USE_DX11
 	texture_swap_cancel(this);
 	xrCriticalSectionGuard guard(texture_swap_lock);
+	// Under the lock: ProcessStaging() on another thread may just have counted it
+	res_bytes_track(this, 0);
 	res_plain_2d.store(false, std::memory_order_relaxed);
 	res_loaded_lod.store(0, std::memory_order_relaxed);
 	res_normal_lod.store(0, std::memory_order_relaxed);
@@ -836,6 +871,22 @@ void CTexture::Unload()
 }
 
 #ifdef USE_DX11
+void CTexture::store_size()
+{
+	if (!pSurface)
+		return;
+	D3D_RESOURCE_DIMENSION type;
+	pSurface->GetType(&type);
+	if (type != D3D_RESOURCE_DIMENSION_TEXTURE2D)
+		return;
+	D3D_TEXTURE2D_DESC top;
+	static_cast<ID3DTexture2D*>(pSurface)->GetDesc(&top);
+	res_width.store(top.Width, std::memory_order_relaxed);
+	res_height.store(top.Height, std::memory_order_relaxed);
+	res_mips.store(top.MipLevels, std::memory_order_relaxed);
+	res_size_valid.store(true, std::memory_order_release);
+}
+
 bool CTexture::res_load_pending(u8 lod)
 {
 	u32 mem = 0;
@@ -885,11 +936,13 @@ void CTexture::res_swap_pending()
 	std::swap(pSurface, res_pending_surface);
 	std::swap(m_pSRView, res_pending_srv);
 	flags.MemoryUsage.store(res_pending_mem, std::memory_order_relaxed);
+	res_bytes_track(this, res_pending_mem);
 	res_loaded_lod.store(res_pending_lod, std::memory_order_relaxed);
 	res_promote_futile.store(0xFF, std::memory_order_relaxed);
 	if (res_pending_lod < live_lod)
 		res_promote_frame.store(RDEVICE.dwFrame, std::memory_order_relaxed);
 	read_desc();
+	store_size();
 	// The old pair. The context keeps its own reference to a bound view.
 	res_release_pending();
 }

@@ -5,6 +5,9 @@
 #include "..\..\Include\xrRender\EnvironmentRender.h"
 
 #include "blenders\blender.h"
+#if defined(USE_DX11)
+#include "TextureResidency.h"
+#endif
 
 class CBlender_skybox : public IBlender
 {
@@ -55,6 +58,8 @@ public:
 	virtual void OnDeviceDestroy();
 
 	virtual void Copy(IEnvDescriptorRender& _in);
+	// The sky, sky env and clouds textures that exist
+	void get_textures(xr_vector<CTexture*>& textures) const;
 private:
 	ref_texture sky_texture;
 	ref_texture sky_texture_env;
@@ -83,6 +88,9 @@ public:
 	virtual void Copy(IEnvironmentRender& _in);
 
 	virtual void OnFrame(CEnvironment& env);
+	virtual void OnKeyframes(IEnvDescriptorRender* cur0, IEnvDescriptorRender* cur1,
+		IEnvDescriptorRender* const* next, u32 next_count, bool cycle_change);
+	virtual void OnWeatherPrefetch(IEnvDescriptorRender* desc);
 	virtual void OnLoad();
 	virtual void OnUnload();
 	virtual void RenderSky(CEnvironment& env, bool OnlyMV = false);
@@ -104,6 +112,23 @@ private:
 
 	ref_texture tonemap;
 	ref_texture tsky0, tsky1;
+
+#if defined(USE_DX11)
+	// Weather residency (r__tex_res_weather). The textures of the current keyframes and of
+	// those that can follow are pinned, once each however many descriptors share them.
+	res_pin_set m_res_pins;
+	// The textures that can follow and how soon each is needed
+	xr_vector<std::pair<ref_texture, texture_load_priority>> m_res_next;
+	// The next keyframe of an announced cycle, held until the cycle changes
+	res_pin_set m_res_hint;
+	// OnKeyframes() has run since the last res_release()
+	bool m_res_synced = false;
+	// m_res_next was queued since the last OnKeyframes()
+	bool m_res_next_queued = false;
+
+	void res_queue_successors();
+	void res_release();
+#endif
 };
 
 #endif	//	EnvironmentRender_included

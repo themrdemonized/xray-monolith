@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "dxUIShader.h"
+#include "../../xrCore/tex_load_context.h"
 
 xr_unordered_flat_map<xr_string, ref_shader> g_UIShadersCache;
 
@@ -28,6 +29,7 @@ void dxUIShader::Copy(IUIShader& _in)
 
 void dxUIShader::create(LPCSTR sh, LPCSTR tex, bool no_cache)
 {
+    tex_load_scope load_scope(tlc_ui);
     if (no_cache)
     {
         hShader.create(sh, tex);

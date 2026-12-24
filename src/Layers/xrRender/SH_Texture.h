@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../xrCore/xr_resource.h"
+#include "../../xrCore/tex_load_context.h"
 #include "TextureLoadQueue.h"
 
 class ENGINE_API CAviPlayerCustom;
@@ -113,12 +114,21 @@ public:
 	void wait_for_loading();
 	IC u32 get_Width()
 	{
+#ifdef USE_DX11
+		// Not loaded: the size from the last load, without loading it again
+		if (res_size_valid.load(std::memory_order_acquire) && !is_loaded())
+			return res_width.load(std::memory_order_relaxed);
+#endif
 		desc_enshure();
 		return desc.Width;
 	}
 
 	IC u32 get_Height()
 	{
+#ifdef USE_DX11
+		if (res_size_valid.load(std::memory_order_acquire) && !is_loaded())
+			return res_height.load(std::memory_order_relaxed);
+#endif
 		desc_enshure();
 		return desc.Height;
 	}
@@ -151,6 +161,9 @@ private:
 	// These two never wait for a load, so they can run under texture_swap_lock
 	void								set_surface		(ID3DBaseTexture* surf);
 	void								read_desc		();
+#ifdef USE_DX11
+	void								store_size		();
+#endif
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10
 
@@ -181,6 +194,33 @@ public: //	Public class members (must be encapsulated furthur)
 	bool prefetched = false;
 	texture_load_entry load_entry{this};
 #ifdef USE_DX11
+	// Residency (TextureResidency.h). Written by class assignment and lookups under
+	// creationGuard, and set to legacy by a Load() that finds more than one surface.
+	std::atomic<u8> res_class{0};
+	std::atomic<u16> res_pins{0};
+	// No residency policy unloads or demotes a pinned texture
+	bool res_pinned() const { return bNoEvict || res_pins.load(std::memory_order_relaxed) > 0; }
+	// Last frame this texture was used, kept while tagging is on
+	std::atomic<u32> bound_frame{0};
+	void stamp_bound()
+	{
+		if (tex_tagging_active())
+			bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
+	}
+	// The next Load() sets bound_frame when it finishes, so the texture ages from then
+	std::atomic<bool> res_stamp_arrival{false};
+	// Created by a particle effect and wanted by nothing else: loads at its first draw
+	std::atomic<bool> res_lazy_particle{false};
+	// What this texture adds to the video memory total: 0 until its staging copy is drawn
+	std::atomic<u32> res_counted_bytes{0};
+	// What the demotion in flight should free. Render thread.
+	u32 res_pressure_saving = 0;
+	// Size and mips of the last loaded surface, kept while unloaded
+	std::atomic<u32> res_width{0};
+	std::atomic<u32> res_height{0};
+	std::atomic<u32> res_mips{0};
+	std::atomic<bool> res_size_valid{false};
+	std::atomic<bool> loaded_once{false};
 	// Written by Load() before it publishes Loaded
 	u8 mips_full = 0; // in the file, 0 if it isn't a single .dds
 	u8 max_lod = 0; // the most top mips a load of the file can skip

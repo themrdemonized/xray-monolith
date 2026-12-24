@@ -11,6 +11,9 @@
 #pragma warning(default:4995)
 
 #include "ResourceManager.h"
+#ifdef USE_DX11
+#include "TextureResidency.h"
+#endif
 #include "tss.h"
 #include "blenders\blender.h"
 #include "blenders\blender_recorder.h"
@@ -611,6 +614,10 @@ void CResourceManager::DeferredUpload()
 	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+#ifdef USE_DX11
+		if (res_lazy(texture._get()))
+			return;
+#endif
 		texture->Load();
 	});
 
@@ -800,7 +807,10 @@ void CResourceManager::EvictStalledTextures() {
   u32 scanned = 0;
   for (; I != m_textures.end() && scanned < batch_size; ++I, ++scanned) {
     CTexture *tex = I->second;
-    if (tex->isUser() || tex->bNoEvict) {
+    // A texture in an enabled class belongs to ResidencyPass()
+    if (res_effective_class(tex) != trc_legacy)
+      continue;
+    if (tex->isUser() || tex->res_pinned()) {
 #ifdef DEBUG
       skip_user++;
 #endif // DEBUG

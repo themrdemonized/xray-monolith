@@ -9,6 +9,7 @@
 #include "client_spawn_manager.h"
 #include "../xrEngine/xr_object.h"
 #include "../xrEngine/IGame_Persistent.h"
+#include "../xrCore/tex_load_context.h"
 
 void CLevel::cl_Process_Spawn(NET_Packet& P)
 {
@@ -41,6 +42,8 @@ void CLevel::cl_Process_Spawn(NET_Packet& P)
 	{
 		E->s_flags.set(M_SPAWN_OBJECT_LOCAL, TRUE);
 	};
+	// Only the first of each level counts
+	Device.m_pRender->ResourcesPressureHint("arrival_spawn");
 
 	/*
 	game_spawn_queue.push_back(E);
@@ -87,6 +90,7 @@ void CLevel::g_cl_Spawn(LPCSTR name, u8 rp, u16 flags, Fvector pos)
 
 void CLevel::g_sv_Spawn(CSE_Abstract* E)
 {
+	tex_load_scope load_scope(tlc_spawn);
 #ifdef DEBUG_MEMORY_MANAGER
 	size_t							E_mem = 0;
 	if (g_bMEMO)	{

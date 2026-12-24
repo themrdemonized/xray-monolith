@@ -308,6 +308,10 @@ void CLevel::ClientReceive()
 		case M_LOAD_GAME:
 		case M_CHANGE_LEVEL:
 			{
+				if (m_type == M_CHANGE_LEVEL)
+					Device.m_pRender->ResourcesPressureHint("level_change");
+				else if (m_type == M_LOAD_GAME)
+					Device.m_pRender->ResourcesPressureHint("load_game");
 #ifdef DEBUG
 				Msg("--- Changing level message received...");
 #endif // #ifdef DEBUG

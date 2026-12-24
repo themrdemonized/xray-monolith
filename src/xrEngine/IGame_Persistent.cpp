@@ -10,6 +10,7 @@
 # include "XR_IOConsole.h"
 # include "Render.h"
 # include "ps_instance.h"
+# include "../xrCore/tex_load_context.h"
 # include "CustomHUD.h"
 # include "perlin.h"
 #endif
@@ -187,6 +188,7 @@ void IGame_Persistent::Prefetch()
 	this_thread_id = GetCurrentThreadId();
 	prefetch_task.run([this]()
 	{
+		tex_load_scope load_scope(tlc_prefetch);
 		{
 			PROF_EVENT("Prefetch Loading models", PROF_CAT(Streaming));
 			Log("Loading models...");
@@ -256,6 +258,7 @@ void IGame_Persistent::Prefetch()
 		// prefetch game objects & models
 		PROF_EVENT("Loading objects", PROF_CAT(Streaming));
 		Log("Loading objects...");
+		tex_load_scope load_scope(tlc_prefetch);
 		ObjectPool.prefetch();
 	}
 
