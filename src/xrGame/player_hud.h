@@ -56,7 +56,7 @@ enum eMovementLayers
 
 struct movement_layer
 {
-	CObjectAnimator* anm;
+	xr_unique_ptr<CObjectAnimator> anm = xr_make_unique<CObjectAnimator>();
 	float blend_amount[2];
 	bool active;
 	float m_power;
@@ -66,7 +66,6 @@ struct movement_layer
 	movement_layer()
 	{
 		blend.identity();
-		anm = xr_new<CObjectAnimator>();
 		blend_amount[0] = 0.f;
 		blend_amount[1] = 0.f;
 		active = false;
@@ -146,7 +145,7 @@ struct movement_layer
 struct script_layer
 {
 	shared_str m_name;
-	CObjectAnimator* anm;
+	xr_unique_ptr<CObjectAnimator> anm = xr_make_unique<CObjectAnimator>();
 	float blend_amount;
 	float m_power;
 	bool active;
@@ -163,7 +162,6 @@ struct script_layer
 		m_pivot_bone = pivot_bone;
 		m_fade_time = .4f;
 		blend.identity();
-		anm = xr_new<CObjectAnimator>();
 		anm->Load(name);
 		anm->Play(looped);
 		anm->Speed() = speed;
