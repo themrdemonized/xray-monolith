@@ -71,7 +71,7 @@ void CRender::discard_calculations()
 #endif
 	wait_calculation_tasks();
 #if RENDER == R_R4
-	m_sun_render_async = false;
+	m_sun_recording = SunRecording::Pending;
 #endif
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -130,7 +130,7 @@ void CRender::Calculate()
 	VERIFY(!m_sun_pending);
 	m_sun_pending = false;
 #if RENDER == R_R4
-	VERIFY(!m_sun_render_async);
+	VERIFY(m_sun_recording == SunRecording::Pending);
 	m_cancel_sun_details.store(false, std::memory_order_release);
 	m_scene_pass_complete.reset();
 #endif
@@ -185,6 +185,10 @@ void CRender::Calculate()
 		return;
 
 #if RENDER == R_R4
+	// Eviction must finish before shadow workers check and bind this frame's textures.
+	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
+		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+
 	// Publish the wind values before any shadow workers can render the same trees.
 	FTreeVisual::update_wind();
 #endif
@@ -238,8 +242,10 @@ void CRender::Calculate()
 	{
 		m_sun_pending = true;
 #if RENDER == R_R4
-		const bool record_async = o.mt_render && ps_r2_mt_render_sun_task;
-		m_sun_render_async = record_async;
+		// Without arrays, each cascade submits its list during recording.
+		const bool record_async = o.mt_render && o.support_rt_arrays && ps_r2_mt_render_sun_task;
+		if (record_async)
+			m_sun_recording = SunRecording::Async;
 #else
 		const bool record_async = false;
 #endif

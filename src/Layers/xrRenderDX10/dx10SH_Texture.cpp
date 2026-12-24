@@ -292,6 +292,9 @@ void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
     }
 
     PostLoad();
+#ifdef USE_DX11
+    publish_async_binding();
+#endif
     if (bind == xr_make_delegate(this, &CTexture::apply_load))
     {
         // This should not happen - if bind is still apply_load, fall back to apply_normal
@@ -374,8 +377,6 @@ void CTexture::ProcessStaging()
 	*/
 
 
-	flags.bLoadedAsStaging = FALSE;
-
 	//	Check if texture was not copied _before_ it was converted.
 	ULONG RefCnt = pSurface->Release();
 	pSurface = 0;
@@ -385,6 +386,10 @@ void CTexture::ProcessStaging()
 	surface_set(pTargetSurface);
 
 	_RELEASE(pTargetSurface);
+	flags.bLoadedAsStaging = FALSE;
+#ifdef USE_DX11
+	publish_async_binding();
+#endif
 }
 
 void CTexture::Apply(CBackend& cmd_list, u32 dwStage)
@@ -850,6 +855,10 @@ void CTexture::Load()
 	PostLoad();
 	flags.bLoading = false;
 	flags.bLoaded = true;
+#ifdef USE_DX11
+	if (bCreateView)
+		publish_async_binding();
+#endif
 }
 
 void CTexture::Unload()
@@ -870,6 +879,9 @@ void CTexture::Unload()
 
 	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
 
+#ifdef USE_DX11
+	m_async_bind_ready.store(false, std::memory_order_release);
+#endif
 	flags.bLoaded = FALSE;
 	flags.bLoadedAsStaging = FALSE;
 	if (!seqDATA.empty())

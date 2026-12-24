@@ -35,10 +35,9 @@ public:
 	void __stdcall apply_normal(CBackend& cmd_list, u32 stage);
 #ifdef USE_DX11
 	void set_slice(int slice);
-	bool can_bind_async()
+	bool can_bind_async() const
 	{
-		return flags.bLoaded && !flags.bLoading && !flags.bLoadedAsStaging &&
-			bind == xr_make_delegate(this, &CTexture::apply_normal);
+		return m_async_bind_ready.load(std::memory_order_acquire);
 	}
 #endif
 
@@ -106,6 +105,18 @@ public: //	Public class members (must be encapsulated furthur)
 	xr_atomic_u32 dwLastUsedFrame{0}; // Multiple deferred contexts can bind the same texture.
     // Set by owners that copy the surface instead of applying it, eviction skips these
     bool bNoEvict = false;
+
+#ifdef USE_DX11
+private:
+	// Workers can check readiness while the loader is still updating flags and bind.
+	xr_atomic_bool m_async_bind_ready{false};
+	void publish_async_binding()
+	{
+		if (!flags.bLoadedAsStaging && bind == xr_make_delegate(this, &CTexture::apply_normal))
+			m_async_bind_ready.store(true, std::memory_order_release);
+	}
+public:
+#endif
 
 	xr_delegate<void(CBackend&, u32)> bind;
 

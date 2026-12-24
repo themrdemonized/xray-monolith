@@ -215,9 +215,6 @@ void CRender::Render()
 		return;
 	}
 
-	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
-		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
-
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
 	wait_main_calculation();

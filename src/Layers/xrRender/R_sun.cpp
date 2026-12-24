@@ -34,6 +34,13 @@ void CRender::init_cacades()
 	/// 	m_sun_cascades[m_sun_cascades.size()-1].size = 80;
 }
 
+#if RENDER == R_R4
+static bool needs_sun_shadow_update(const CRender& renderer, u32 i)
+{
+	return !renderer.o.ssfx_core || renderer.m_sun_frame[i] == 0 || Device.dwFrame > renderer.m_sun_frame[i];
+}
+#endif
+
 void CRender::calculate_sun_cascades()
 {
     PROF_EVENT("calculate_sun_cascades", PROF_CAT(Rendering))
@@ -103,6 +110,10 @@ void CRender::calculate_sun_cascades()
 		CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
 		sun::cascade& cascade = m_sun_cascades[cascade_ind];
 
+#if RENDER == R_R4
+		// Each gather owns its graph until the parallel capture joins.
+		dsgraph.sun_textures_ready = o.mt_render && o.support_rt_arrays && needs_sun_shadow_update(*this, cascade_ind);
+#endif
 		dsgraph.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
 		dsgraph.r_dsgraph_capture(false, true);
 	};
@@ -114,6 +125,41 @@ void CRender::calculate_sun_cascades()
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 			gather_cascade(cascade_ind);
 	}
+}
+
+namespace
+{
+bool has_forward_sun_shadows(const CDSGraphManager& dsgraph)
+{
+	const auto& graph = dsgraph.RGraph;
+	return graph.mapStaticPasses[1][0].size() || graph.mapDynamicPasses[1][0].size() ||
+		graph.mapStaticSorted.Sorted.size() || graph.mapDynamicSorted.Sorted.size();
+}
+
+#if RENDER == R_R4
+bool can_record_sun_cascades(CRender& renderer)
+{
+	// Check the entire batch before any cascade consumes packets or updates its shadow cache.
+	bool draw_grass = false;
+	for (u32 i = 0; i < renderer.m_sun_cascades.size(); ++i)
+	{
+		if (!needs_sun_shadow_update(renderer, i))
+			continue;
+
+		const auto& dsgraph = renderer.DSGraphPool.get_context(renderer.m_sun_contexts[i]);
+		// The sorted pass also performs an immediate-context copy in render_sorted_hud.
+		if (!dsgraph.sun_textures_ready || has_forward_sun_shadows(dsgraph))
+			return false;
+
+		const auto& graph = dsgraph.RGraph;
+		if (graph.mapStaticPasses[0][0].empty() && graph.mapDynamicPasses[0][0].empty())
+			continue;
+
+		draw_grass |= renderer.m_sun_cascades[i].draw_grass;
+	}
+	return !draw_grass || renderer.Details->CanBindTexturesAsync();
+}
+#endif
 }
 
 void CRender::render_sun_cascades()
@@ -130,25 +176,27 @@ void CRender::render_sun_cascades()
 	};
 
 #if RENDER == R_R4
-	if (o.mt_render && o.support_rt_arrays)
-		xr_parallel_for<u32>(0, u32(m_sun_cascades.size()), render_cascade);
-	else
-#endif
+	if (o.mt_render && o.support_rt_arrays && m_sun_recording != SunRecording::Serial)
 	{
-		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
-			render_cascade(cascade_ind);
+		if (can_record_sun_cascades(*this))
+		{
+			xr_parallel_for<u32>(0, u32(m_sun_cascades.size()), render_cascade);
+			return;
+		}
+		if (m_sun_recording == SunRecording::Async)
+		{
+			// Leave all graphs intact for the render thread after it joins this task.
+			m_sun_recording = SunRecording::Serial;
+			return;
+		}
 	}
+#endif
+	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+		render_cascade(cascade_ind);
 }
 
 namespace
 {
-bool has_forward_sun_shadows(const CDSGraphManager& dsgraph)
-{
-	const auto& graph = dsgraph.RGraph;
-	return graph.mapStaticPasses[1][0].size() || graph.mapDynamicPasses[1][0].size() ||
-		graph.mapStaticSorted.Sorted.size() || graph.mapDynamicSorted.Sorted.size();
-}
-
 void finish_sun_shadow_map(CRender& renderer, u32 cascade_ind, CDSGraphManager& dsgraph, bool draw_forward)
 {
 	const sun::cascade& cascade = renderer.m_sun_cascades[cascade_ind];
@@ -183,13 +231,12 @@ void CRender::sync_sun_cascades()
 		return;
 
 #if RENDER == R_R4
-	if (m_sun_render_async)
-		m_sun_render_async = false;
-	else
+	if (m_sun_recording != SunRecording::Async)
 #endif
-	{
 		render_sun_cascades();
-	}
+#if RENDER == R_R4
+	m_sun_recording = SunRecording::Pending;
+#endif
 
 	flush_sun_cascades();
 	m_sun_pending = false;
@@ -441,7 +488,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
 	if (o.ssfx_core)
 	{
-		const bool update_shadow = m_sun_frame[cascade_ind] == 0 || Device.dwFrame > m_sun_frame[cascade_ind];
+		const bool update_shadow = needs_sun_shadow_update(*this, cascade_ind);
 		if (update_shadow)
 		{
 			m_sun_frame[cascade_ind] = Device.dwFrame + u32(ps_ssfx_sun_delay[cascade_ind]);
@@ -485,7 +532,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
 				// Keep opaque recording early, then resume on this same cascade
 				// context before the translucent pass changes the shadow state.
-				if (m_sun_cascades[cascade_ind].draw_grass && m_sun_render_async)
+				if (m_sun_cascades[cascade_ind].draw_grass && m_sun_recording == SunRecording::Async)
 				{
 					PROF_EVENT("Sun grass: wait for scene end", PROF_CAT(Rendering));
 					m_scene_pass_complete.wait();

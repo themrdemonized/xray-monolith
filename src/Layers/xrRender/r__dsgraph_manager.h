@@ -59,6 +59,10 @@ public:
 	bool bus_mask_runs() const { return bus_mask_on; }
 	// inserts go to the hidden mask list alone, for an object the game does not draw
 	bool									bus_mask_only = false;
+#ifdef USE_DX11
+	// Only sun capture opts in. The first unsafe packet disables further checks for this graph.
+	bool sun_textures_ready = false;
+#endif
 	// the leaves of hidden tagged objects this frame, drawn into the mask after the sorted draw
 	R_dsgraph::mapDSGraphItems<float, false>	bus_hidden;
 	// the screen rectangles of the hidden objects listed this frame, where the scene depth is resolved
@@ -200,6 +204,9 @@ public:
 		bus_forward_xforms.clear();
 		bus_mask_on = false;
 		bus_mask_only = false;
+#ifdef USE_DX11
+		sun_textures_ready = false;
+#endif
 		val_busTag = 0;
 		renderable_ui.clear();
 		owned_transforms.clear();

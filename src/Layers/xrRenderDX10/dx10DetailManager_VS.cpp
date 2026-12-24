@@ -144,7 +144,13 @@ bool CDetailManager::BeginFrame()
 
 bool CDetailManager::CanRecordAsync() const
 {
-	if (!m_detail_frame.outdoor_visible || objects.empty())
+	return m_detail_frame.outdoor_visible && CanBindTexturesAsync();
+}
+
+bool CDetailManager::CanBindTexturesAsync() const
+{
+	// Sun capture can run before BeginFrame publishes the main view's visibility.
+	if (objects.empty())
 		return false;
 
 	// Both detail variants bind the first model's shader. First-use uploads
