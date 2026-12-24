@@ -103,6 +103,10 @@ bool CSE_ALifeDynamicObject::synchronize_location()
 		if (!ai().level_graph().valid_vertex_id(vertex_id))
 			return false;
 
+		// Mismatched level/cross-table builds: indices do not correspond and the cross lookup below could read out of range; defer.
+		if (ai().level_graph().header().vertex_count() != ai().cross_table().header().level_vertex_count())
+			return false;
+
 		m_tNodeID = vertex_id;
 		recovered = true;
 	}
