@@ -800,10 +800,10 @@ void CWeaponMagazined::state_Fire(float dt)
 			// demonized: Add support for arbitrary shot burst at rpm_mode_2
 			if (GetCurrentFireMode() >= 2 || cycleDownCheck())
 			{
-				fShotTimeCounter = fModeShotTime;
+				fShotTimeCounter += fModeShotTime;
 			}
 			else
-				fShotTimeCounter = fOneShotTime;
+				fShotTimeCounter += fOneShotTime;
 			//Alundaio: END
 
 			++m_iShotNum;

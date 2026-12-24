@@ -527,13 +527,13 @@ void CWeaponSSRS::state_Fire(float dt)
 			// demonized: Add support for arbitrary shot burst at rpm_mode_2
 			if (GetCurrentFireMode() >= 2 || cycleDownCheck())
 			{
-				fShotTimeCounter = fModeShotTime;
+				fShotTimeCounter += fModeShotTime;
 			}
 			// NPCs fire at ai_rpm and leave the weapon's own rpm alone
 			else if (fAiOneShotTime > 0.f && smart_cast<CAI_Stalker*>(H_Parent()))
-				fShotTimeCounter = 60.f / fAiOneShotTime;
+				fShotTimeCounter += 60.f / fAiOneShotTime;
 			else
-				fShotTimeCounter = fOneShotTime;
+				fShotTimeCounter += fOneShotTime;
 			//Alundaio: END
 
 			if (E)
