@@ -223,6 +223,10 @@ public:
 	// BOOL b_is_Ready;
 	// BOOL b_is_Active;
 	void OnWM_Activate(WPARAM wParam, LPARAM lParam);
+	// An -unattended run starts as if the user had alt-tabbed out of it: it runs, but doesn't take the
+	// focus, the input or the mouse cursor until the user switches to its window. True while another
+	// window is in the foreground. Exclusive fullscreen needs the foreground, so it is never "background".
+	bool unattended_background() const;
 public:
 	//ref_shader m_WireShader;
 	//ref_shader m_SelectionShader;

@@ -77,6 +77,7 @@ public:
 	// -unattended (automated runs): a failure is logged as usual (as far as the log can be
 	// written), then the process exits with one of these codes instead of waiting on a dialog.
 	// An unhandled SEH exception exits with its own exception code (e.g. 0xC0000005).
+	// The game window also opens without taking the focus: CRenderDevice::unattended_background.
 	enum EUnattendedExitCode
 	{
 		UNATTENDED_EXIT_FATAL_ERROR = 101,   // R_ASSERT, FATAL, R_CHK, Lua errors, CRT handlers, graphics

@@ -740,7 +740,8 @@ void CRenderDevice::Run()
 	seqAppStart.Process(rp_AppStart);
 
 	//m_pRender->ClearTarget();
-	SetForegroundWindow(m_hWnd);
+	if (!unattended_background())
+		SetForegroundWindow(m_hWnd);
 	message_loop();
 
 	seqAppEnd.Process(rp_AppEnd);
@@ -890,13 +891,19 @@ bool CRenderDevice::Paused()
 	return g_pauseMngr().Paused();
 }
 
+bool CRenderDevice::unattended_background() const
+{
+	return xrDebug::unattended() && g_screenmode != 2 && GetForegroundWindow() != m_hWnd;
+}
+
 void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 {
 	u16 fActive = LOWORD(wParam);
 	BOOL fMinimized = (BOOL)HIWORD(wParam);
 	BOOL bActive = ((fActive != WA_INACTIVE) && (!fMinimized)) ? TRUE : FALSE;
 
-	if (psDeviceFlags2.test(rsAlwaysActive) && g_screenmode != 2)
+	// an -unattended run goes on without the focus, whatever g_always_active is
+	if ((psDeviceFlags2.test(rsAlwaysActive) || xrDebug::unattended()) && g_screenmode != 2)
 	{
 		Device.b_is_Active = TRUE;
 
