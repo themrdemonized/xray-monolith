@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "control_path_builder.h"
+#include "control_path_builder_base.h"
 #include "control_manager.h"
 #include "BaseMonster/base_monster.h"
 #include "../../game_location_selector.h"
@@ -65,6 +66,8 @@ void CControlPathBuilder::update_schedule()
 			if (!accessible(m_data.target_position) ||
 				((m_data.target_node != u32(-1)) && (!accessible(m_data.target_node))))
 			{
+				// a fixed target would stay inaccessible, and the monster would stand still
+				inherited_com::m_object->path().drop_target_found();
 				return;
 			}
 		}

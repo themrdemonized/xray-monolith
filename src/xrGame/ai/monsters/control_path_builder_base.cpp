@@ -113,7 +113,7 @@ void CControlPathBuilderBase::set_target_accessible(STarget& target, const Fvect
 {
 	if (!m_man->path_builder().accessible(position))
 	{
-		Fvector new_position;
+		Fvector new_position = position; // accessible_nearest leaves it alone when it finds nothing
 		target.set_node(m_man->path_builder().restrictions().accessible_nearest(position, new_position));
 		target.set_position(new_position);
 	}
