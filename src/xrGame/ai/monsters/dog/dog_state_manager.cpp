@@ -135,12 +135,7 @@ void CStateManagerDog::execute()
 
 			if (check_eat())
 			{
-				state_id = eStateEat;
-				if (!object->EatedCorpse)
-				{
-					object->EatedCorpse = object->CorpseMan.get_corpse();
-					const_cast<CEntityAlive *>(object->EatedCorpse)->set_lock_corpse(true);
-				}
+				state_id = eStateEat; // picks and locks EatedCorpse
 			}
 			else
 			{

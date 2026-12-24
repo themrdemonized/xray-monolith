@@ -53,6 +53,21 @@ TEMPLATE_SPECIALIZATION
 void CStateGroupEatAbstract::initialize()
 {
 	inherited::initialize();
+	pick_corpse();
+}
+
+// Here and not in CStateManagerDog::execute, as a script can start the state too (eGA_Eat, script_combat_substate)
+TEMPLATE_SPECIALIZATION
+void CStateGroupEatAbstract::pick_corpse()
+{
+	CEntityAlive* picked = const_cast<CEntityAlive*>(object->CorpseMan.get_corpse());
+	if (!object->EatedCorpse && picked && !picked->is_locked_corpse())
+	{
+		object->EatedCorpse = picked;
+		picked->set_lock_corpse(true);
+		// a corpse forced by a script may not be in the memory, and CBaseMonster::UpdateCL drops one that isn't
+		object->CorpseMemory.add_corpse(picked);
+	}
 	corpse = object->EatedCorpse;
 }
 
@@ -102,6 +117,20 @@ void CStateGroupEatAbstract::critical_finalize()
 TEMPLATE_SPECIALIZATION
 void CStateGroupEatAbstract::reselect_state()
 {
+	// only while a script keeps the state going: no corpse, or one that is still locked. Wait for one
+	if (!object->EatedCorpse)
+	{
+		pick_corpse();
+		if (!object->EatedCorpse)
+		{
+			select_state(eStateEat_Rest);
+			return;
+		}
+		// a new meal
+		prev_substate = u32(-1);
+		time_state_started = time();
+	}
+
 	if (object->b_state_check)
 	{
 		select_state(eStateCustom);
@@ -332,7 +361,7 @@ void CStateGroupEatAbstract::setup_substates()
 TEMPLATE_SPECIALIZATION
 bool CStateGroupEatAbstract::check_completion()
 {
-	if (corpse != object->EatedCorpse) return true;
+	if (!object->EatedCorpse || corpse != object->EatedCorpse) return true;
 	if (!hungry()) return true;
 
 	return false;
@@ -353,10 +382,14 @@ bool CStateGroupEatAbstract::check_start_conditions()
 // The approach ends at the end of its path, and the path builder can move that end away from the corpse
 // (CControlPathBuilderBase::find_target_point_set): the dog then walks through the corpse and on. End the
 // approach as soon as the corpse is in reach; reselect_state then picks drag or eat.
+// Without a corpse (forgotten, or its object is gone) end any substate: they use EatedCorpse unchecked.
 TEMPLATE_SPECIALIZATION
 void CStateGroupEatAbstract::check_force_state()
 {
-	if (current_substate == eStateEat_CorpseApproachWalk && corpse_in_reach())
+	if (current_substate == u32(-1) || current_substate == eStateEat_Rest)
+		return;
+
+	if (!object->EatedCorpse || (current_substate == eStateEat_CorpseApproachWalk && corpse_in_reach()))
 	{
 		get_state_current()->critical_finalize();
 		current_substate = u32(-1);
