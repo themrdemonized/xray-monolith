@@ -51,6 +51,7 @@ public:
 
 	//	Device state
 	virtual DeviceState GetDeviceState() = 0;
+	virtual bool IsFullscreen() = 0; // for exclusive fullscreen: whether the device really is
 	virtual BOOL GetForceGPU_REF() = 0;
 	virtual u32 GetCacheStatPolys() = 0;
 	virtual void Begin() = 0;

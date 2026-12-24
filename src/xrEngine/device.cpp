@@ -681,7 +681,10 @@ void CRenderDevice::message_loop()
 		}
 #ifndef DEDICATED_SERVER
 		if (xrDebug::unattended())
+		{
 			update_unattended_focus();
+			retry_unattended_fullscreen();
+		}
 #endif
 		on_idle();
 	}
@@ -938,6 +941,23 @@ void CRenderDevice::update_unattended_focus()
 		seqAppActivate.Process(rp_AppActivate);
 	}
 	take_cursor_and_input(cursor_is_ours());
+}
+
+void CRenderDevice::retry_unattended_fullscreen()
+{
+	static bool checked = false;
+	if (g_screenmode != 2 || !cursor_is_ours())
+	{
+		checked = false;
+		return;
+	}
+	// not while a level loads: its tasks use what a reset destroys
+	if (checked || !b_is_Ready || !b_is_Active || !g_loading_events.empty() || dwPrecacheFrame)
+		return;
+
+	checked = true;
+	if (!m_pRender->IsFullscreen())
+		Reset(g_pGameLevel != nullptr); // precaching before the first load would hold up the events that end it
 }
 
 void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)

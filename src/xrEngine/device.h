@@ -235,6 +235,9 @@ public:
 	// foreground window, also where no WM_ACTIVATE says so, and a game that exclusive fullscreen has stopped
 	// goes on after leaving it.
 	void update_unattended_focus();
+	// DX10 and DX11 can't become exclusive fullscreen while another window is in the foreground. Between
+	// two frames: tries again, once, each time the user switches to the game.
+	void retry_unattended_fullscreen();
 	void take_cursor_and_input(BOOL take);
 public:
 	//ref_shader m_WireShader;
