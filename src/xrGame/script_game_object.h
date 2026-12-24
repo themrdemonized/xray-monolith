@@ -1383,7 +1383,8 @@ struct SafeWrapBase
 
     static void log(LPCSTR error)
     {
-        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "[BusyHandsDebug] Error: %s", error);
+        Msg("! [BusyHandsDebug] Error: %s", error);
+        ai().script_engine().print_stack();
     }
 
     static void log_and_callback(LPCSTR error)
