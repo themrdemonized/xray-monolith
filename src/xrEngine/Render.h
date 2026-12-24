@@ -338,6 +338,7 @@ public:
 
 	virtual void level_Load(IReader*) = 0;
 	virtual void level_Unload() = 0;
+	virtual void set_mt_render_allowed(bool allowed) {}
 
 	virtual size_t SectorsCount() { return size_t(0); }
 
