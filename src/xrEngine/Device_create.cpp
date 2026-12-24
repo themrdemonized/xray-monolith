@@ -248,7 +248,8 @@ PROTECT_API void CRenderDevice::Create()
 	}
 	else
 	{
-		ClipCursor(&winRect);
+		if (cursor_is_ours())
+			ClipCursor(&winRect);
 		SetActiveWindow(m_hWnd);
 	}
 

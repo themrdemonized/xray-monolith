@@ -170,7 +170,7 @@ namespace xr_imgui
             if (imgui_metrics)  ImGui::ShowMetricsWindow(&imgui_metrics);
         }
 
-        if (io.WantSetMousePos && !Device.unattended_background())
+        if (io.WantSetMousePos && Device.cursor_is_ours())
         {
             POINT pos = { (int)io.MousePos.x, (int)io.MousePos.y };
             ClientToScreen(Device.m_hWnd, &pos);

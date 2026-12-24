@@ -679,6 +679,10 @@ void CRenderDevice::message_loop()
 			DispatchMessage(&msg);
 			continue;
 		}
+#ifndef DEDICATED_SERVER
+		if (xrDebug::unattended())
+			update_unattended_focus();
+#endif
 		on_idle();
 	}
 }
@@ -890,6 +894,11 @@ bool CRenderDevice::unattended_background() const
 	return xrDebug::unattended() && g_screenmode != 2 && GetForegroundWindow() != m_hWnd;
 }
 
+bool CRenderDevice::cursor_is_ours() const
+{
+	return !xrDebug::unattended() || (GetForegroundWindow() == m_hWnd && !IsIconic(m_hWnd));
+}
+
 void CRenderDevice::take_cursor_and_input(BOOL take)
 {
 	if (b_hide_cursor == take)
@@ -906,35 +915,29 @@ void CRenderDevice::take_cursor_and_input(BOOL take)
 			MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
 			ClipCursor(&winRect);
 		}
-		pInput->OnAppActivate();
+		if (pInput)
+			pInput->OnAppActivate();
 	}
 	else
 	{
 		ShowCursor(TRUE);
 		ClipCursor(NULL);
-		pInput->OnAppDeactivate();
+		if (pInput)
+			pInput->OnAppDeactivate();
 	}
 }
 
-void CRenderDevice::unattended_mode_changed()
+void CRenderDevice::update_unattended_focus()
 {
-	if (!xrDebug::unattended())
-		return;
-
-	if (g_screenmode == 2)
+	if (g_screenmode != 2 && b_app_deactivated)
 	{
-		b_hide_cursor = b_is_Active;
-		return;
-	}
-
-	if (!b_is_Active)
-	{
-		// alt-tabbed out of exclusive fullscreen, which stops the game: go on in the background
+		// left exclusive fullscreen after having alt-tabbed out of it: go on in the background
+		b_app_deactivated = false;
 		b_is_Active = TRUE;
 		app_inactive_time += TimerMM.GetElapsed_ms() - app_inactive_time_start;
 		seqAppActivate.Process(rp_AppActivate);
 	}
-	take_cursor_and_input(!unattended_background());
+	take_cursor_and_input(cursor_is_ours());
 }
 
 void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
@@ -948,20 +951,25 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 	{
 		Device.b_is_Active = TRUE;
 
-		take_cursor_and_input(bActive);
+		take_cursor_and_input(bActive && cursor_is_ours());
 		return;
 	}
 
 	if (bActive != Device.b_is_Active)
 	{
 		Device.b_is_Active = bActive;
-		if (xrDebug::unattended())
-			Device.b_hide_cursor = bActive; // for unattended_mode_changed
 
 		if (Device.b_is_Active)
 		{
 			Device.seqAppActivate.Process(rp_AppActivate);
 			app_inactive_time += TimerMM.GetElapsed_ms() - app_inactive_time_start;
+			b_app_deactivated = false;
+
+			if (xrDebug::unattended())
+			{
+				take_cursor_and_input(cursor_is_ours());
+				return;
+			}
 
 #ifndef DEDICATED_SERVER
 # ifdef INGAME_EDITOR
@@ -981,6 +989,14 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 		{
 			app_inactive_time_start = TimerMM.GetElapsed_ms();
 			Device.seqAppDeactivate.Process(rp_AppDeactivate);
+			b_app_deactivated = true;
+
+			if (xrDebug::unattended())
+			{
+				take_cursor_and_input(FALSE);
+				return;
+			}
+
 			ShowCursor(TRUE);
 			ClipCursor(NULL);
 		}
