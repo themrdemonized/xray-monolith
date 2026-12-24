@@ -343,6 +343,9 @@ void CBaseMonster::UpdateCL()
 
 	if (EatedCorpse && !CorpseMemory.is_valid_corpse(EatedCorpse))
 	{
+		// forgotten before the meal was over (e.g. an approach that never arrived): unlock it here, as the eat
+		// states only unlock EatedCorpse, or no monster can pick it again
+		const_cast<CEntityAlive*>(EatedCorpse)->set_lock_corpse(false);
 		EatedCorpse = NULL;
 	}
 
