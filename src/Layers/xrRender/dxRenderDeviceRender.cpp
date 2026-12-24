@@ -685,7 +685,8 @@ static void FinalizeMonitorGeometry(const MONITORINFO& mi, HWND hWnd,
         wy = monY;
     }
     SetWindowPos(hWnd, HWND_TOP, wx, wy, ww, wh,
-                 SWP_FRAMECHANGED | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+                 SWP_FRAMECHANGED | SWP_NOCOPYBITS | SWP_DRAWFRAME |
+                 (Device.unattended_background() ? SWP_NOACTIVATE : 0));
 }
 
 bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,
