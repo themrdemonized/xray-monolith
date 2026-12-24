@@ -685,7 +685,8 @@ void CHW::updateWindowProps(HWND m_hWnd)
                          monY + m_rcWindowBounds.top,
                          (m_rcWindowBounds.right - m_rcWindowBounds.left),
                          (m_rcWindowBounds.bottom - m_rcWindowBounds.top),
-                         SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+                         SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME |
+                             (Device.unattended_background() ? SWP_NOACTIVATE : 0));
         }
     }
     else
@@ -695,7 +696,7 @@ void CHW::updateWindowProps(HWND m_hWnd)
     }
 
 #ifndef _EDITOR
-    if (!g_dedicated_server)
+    if (!g_dedicated_server && !Device.unattended_background())
     {
         ShowCursor(FALSE);
         SetForegroundWindow(m_hWnd);

@@ -130,7 +130,8 @@ void CRenderDevice::Reset(bool precache)
         GetMonitorResolution(w, h);
         GetMonitorPosition(monX, monY);
         SetWindowLongPtr(Device.m_hWnd, GWL_STYLE, WS_VISIBLE | WS_POPUP);
-        SetWindowPos(Device.m_hWnd, HWND_TOP, monX, monY, w, h, SWP_FRAMECHANGED);
+        SetWindowPos(Device.m_hWnd, HWND_TOP, monX, monY, w, h,
+                     SWP_FRAMECHANGED | (unattended_background() ? SWP_NOACTIVATE : 0));
     }
 
 #ifndef DEDICATED_SERVER
@@ -140,7 +141,8 @@ void CRenderDevice::Reset(bool precache)
     clientWidth = winRect.right;
     clientHeight = winRect.bottom;
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (!unattended_background())
+        ClipCursor(&winRect);
 #endif
 
     m_imgui.OnDeviceResetEnd();
@@ -226,7 +228,8 @@ bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)
     clientWidth = winRect.right;
     clientHeight = winRect.bottom;
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (!unattended_background())
+        ClipCursor(&winRect);
 #endif
 
     m_imgui.OnDeviceResetEnd();

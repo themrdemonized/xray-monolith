@@ -578,7 +578,8 @@ void CMainMenu::OnDeviceCreate()
     RECT winRect;
     GetClientRect(Device.m_hWnd, &winRect);
     MapWindowPoints(Device.m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (!Device.unattended_background())
+        ClipCursor(&winRect);
 }
 
 void CMainMenu::Screenshot(IRender_interface::ScreenshotMode mode, LPCSTR name)

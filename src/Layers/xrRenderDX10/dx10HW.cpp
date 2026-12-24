@@ -865,6 +865,8 @@ void CHW::Reset(HWND hwnd)
 #endif
     }
 
+    // ResizeTarget activates the window; in the background, updateWindowProps below sizes it alone
+    const bool resize_target = !Device.unattended_background();
 #if defined(USE_DX11)
     DXGI_MODE_DESC mode;
     ZeroMemory(&mode, sizeof(mode));
@@ -873,9 +875,11 @@ void CHW::Reset(HWND hwnd)
     mode.Height = cd.Height;
     mode.Format = cd.Format;
     mode.RefreshRate = cd_fs.RefreshRate;
-    CHK_DX(m_pSwapChain->ResizeTarget(&mode));
+    if (resize_target)
+        CHK_DX(m_pSwapChain->ResizeTarget(&mode));
 #elif defined(USE_DX10)
-    CHK_DX(m_pSwapChain->ResizeTarget(&desc));
+    if (resize_target)
+        CHK_DX(m_pSwapChain->ResizeTarget(&desc));
 #endif
 
 #ifdef DEBUG
@@ -1273,13 +1277,17 @@ void CHW::updateWindowProps(HWND m_hWnd)
                          monY + m_rcWindowBounds.top,
                          (m_rcWindowBounds.right - m_rcWindowBounds.left),
                          (m_rcWindowBounds.bottom - m_rcWindowBounds.top),
-                         SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+                         SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME |
+                             (Device.unattended_background() ? SWP_NOACTIVATE : 0));
         }
     }
     else
     {
         SetWindowLong(m_hWnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
     }
+
+    if (Device.unattended_background())
+        return;
 
     ShowCursor(FALSE);
     SetForegroundWindow(m_hWnd);
