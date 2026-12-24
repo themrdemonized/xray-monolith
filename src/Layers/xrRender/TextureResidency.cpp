@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "TextureResidency.h"
+#include "TextureStreaming.h"
 
 #if defined(USE_DX11)
 
@@ -47,6 +48,7 @@ bool class_enabled(u8 res_class)
 	case trc_weather: return ps_r__tex_res_weather != 0;
 	case trc_weapon: return ps_r__tex_res_weapon != 0;
 	case trc_character: return ps_r__tex_res_character != 0;
+	case trc_level: return ps_r__tex_res_level != 0;
 	default: return false;
 	}
 }
@@ -168,6 +170,8 @@ bool scope_in_class(u8 res_class, u16 innermost)
 	case trc_weather: return innermost == tlc_weather;
 	case trc_weapon:
 	case trc_character: return item_scope(innermost);
+	// Moving objects that draw with a level texture report their demand too
+	case trc_level: return item_scope(innermost) || innermost == tlc_level_load;
 	default: return false;
 	}
 }
@@ -207,9 +211,13 @@ void res_class_lookup(CTexture* T, u16 innermost)
 		return;
 	const bool was_lazy = res_class_lazy(T);
 	T->res_class.store(trc_legacy, std::memory_order_relaxed);
+	T->res_create_lod.store(0xFF, std::memory_order_relaxed);
+	const bool was_deferred = T->res_level_deferred.load(std::memory_order_relaxed) && !T->loaded_once;
+	if (was_deferred)
+		res_stream_forget_deferred(T);
 	// A texture left unloaded only because its class was lazy is loaded now,
 	// as it would have been had it been legacy from the start
-	if (was_lazy && !T->loaded_once && RDEVICE.b_is_Ready)
+	if ((was_lazy || was_deferred) && !T->loaded_once && RDEVICE.b_is_Ready)
 		texture_load_queue(T);
 	// Legacy textures are at their normal resolution. One created at the floor
 	// (or demoted) is promoted to its normal lod now, not at its next Apply(). A swap
@@ -222,7 +230,8 @@ void res_class_lookup(CTexture* T, u16 innermost)
 bool res_class_lazy(const CTexture* T)
 {
 	// A floor-mode class is created at the floor instead (floor creation)
-	return ps_r__tex_res_lazy != 0 && res_effective_class(T) != trc_legacy && res_floor_lod(T) < 0;
+	const u8 res_class = res_effective_class(T);
+	return ps_r__tex_res_lazy != 0 && res_class != trc_legacy && res_class != trc_level && res_floor_lod(T) < 0;
 }
 
 bool res_lazy_particle(const CTexture* T)
@@ -258,13 +267,15 @@ u8 res_effective_class(const CTexture* T)
 
 bool res_any_class_enabled()
 {
-	return ps_r__tex_res_weather != 0 || ps_r__tex_res_weapon != 0 || ps_r__tex_res_character != 0;
+	return ps_r__tex_res_weather != 0 || ps_r__tex_res_weapon != 0 || ps_r__tex_res_character != 0 ||
+		ps_r__tex_res_level != 0;
 }
 
 void res_update_tagging()
 {
 	// Lazy particles need the particles scope
 	g_tex_res_tagging = (res_any_class_enabled() || ps_r__tex_res_lazy_particles != 0) ? 1 : 0;
+	res_stream_on_changed();
 }
 
 bool res_always_legacy_name(LPCSTR name)
@@ -405,7 +416,8 @@ void CResourceManager::ResidencyPass()
 		CTexture* tex = I->second;
 		// Refcount is ignored: the class owner decides, through pins and bound frames
 		const u8 res_class = res_effective_class(tex);
-		if (res_class == trc_legacy)
+		// Demand decides for level textures, not age
+		if (res_class == trc_legacy || res_class == trc_level)
 			continue;
 		if (!tex->is_loaded())
 			continue;
@@ -589,11 +601,13 @@ void pressure_tick(bool from_interval)
 	if (!budget_active())
 	{
 		s_band = pb_off;
+		res_stream_level_bias_set(0);
 		return;
 	}
 	if (!read_budget())
 	{
 		s_band = pb_no_dxgi;
+		res_stream_level_bias_set(0);
 		return;
 	}
 	// No sample yet (budget turned on in a level reached without a menu or loading
@@ -608,6 +622,16 @@ void pressure_tick(bool from_interval)
 		s_blocked = false;
 	if (s_band == pb_below)
 	{
+		// The level bias goes back one step once what that would load again fits well under
+		// the target, so it does not push the total over it
+		const int bias = res_stream_level_bias();
+		if (from_interval && bias > 0 && res_stream_level_bias_settled())
+		{
+			const u64 margin = band_bytes(ps_r__tex_stream_bias_headroom);
+			const u64 limit = target_bytes() > margin ? target_bytes() - margin : 0;
+			if (s_pressure + res_stream_level_growth(bias - 1) <= limit)
+				res_stream_level_bias_set(bias - 1);
+		}
 		return;
 	}
 	// Between the target and budget_hi only at the normal interval; above it every frame
@@ -623,6 +647,11 @@ void pressure_tick(bool from_interval)
 	args.cap = u32(ps_r__tex_res_pressure_batch);
 	args.min_age = u32(ps_r__tex_res_min_age);
 	dxRenderDeviceRender::Instance().Resources->ResidencyPressurePass(args);
+
+	// Nothing else is left: every level texture gets one more mip less than it asks for
+	if (ps_r__tex_res_level && args.need_left && args.level_spent &&
+		res_stream_level_bias() < 2 && res_stream_level_bias_settled())
+		res_stream_level_bias_set(res_stream_level_bias() + 1);
 
 	if (args.exhausted)
 	{
@@ -679,6 +708,9 @@ u64 res_resident_bytes()
 
 void res_frame()
 {
+	// Every frame, whether or not the scene is drawn, so its time limit holds
+	res_settle_tick();
+
 	if (!RDEVICE.b_is_Ready)
 		return;
 	// The baseline: the main menu, up for a moment with no level, once per session
@@ -753,14 +785,15 @@ void CResourceManager::ResidencyPressurePass(res_pressure_pass_args& args)
 		u32 saving;
 		u8 floor;
 	};
-	// In this order: floor-mode textures demoted to the floor (they stay bindable), weather
-	// evicted, then weapon and character textures already at the floor or not eligible for
-	// it evicted
-	enum { tier_demote, tier_weather, tier_floor, tier_count };
+	// In this order: level textures finer than their demand reduced to it, floor-mode
+	// textures reduced to the floor (they stay bindable), weather unloaded, then weapon and
+	// character textures already at the floor or not eligible for it unloaded
+	enum { tier_level, tier_demote, tier_weather, tier_floor, tier_count };
 	xr_vector<candidate> tiers[tier_count];
 
 	// Unload() runs under creationGuard, as in ResidencyPass()
 	xrCriticalSectionGuard guard(creationGuard);
+	args.level_spent = true;
 	for (auto& it : m_textures)
 	{
 		CTexture* tex = it.second;
@@ -777,9 +810,26 @@ void CResourceManager::ResidencyPressurePass(res_pressure_pass_args& args)
 		if (tex->res_pending_state.load(std::memory_order_relaxed) != tps_none)
 		{
 			args.inflight += tex->res_pressure_saving;
+			if (res_class == trc_level && tex->res_pressure_saving)
+				args.level_spent = false;
 			continue;
 		}
 		tex->res_pressure_saving = 0;
+		// No age limit here. What a level texture needs only the bias can free, so it counts
+		// as legacy. Not in hints, whose demand is for the place being left.
+		if (res_class == trc_level)
+		{
+			u8 target;
+			u32 saving;
+			if (!args.demote_only && res_stream_level_excess(tex, target, saving))
+			{
+				tiers[tier_level].push_back({tex, tex->bound_frame.load(std::memory_order_relaxed), saving, target});
+				args.level_spent = false;
+			}
+			else
+				args.legacy_bytes += tex->res_counted_bytes.load(std::memory_order_relaxed);
+			continue;
+		}
 		if (tex->res_pinned())
 			continue;
 		const u32 bound = tex->bound_frame.load(std::memory_order_relaxed);
@@ -811,9 +861,12 @@ void CResourceManager::ResidencyPressurePass(res_pressure_pass_args& args)
 	for (u32 tier = 0; tier < tier_count && need && acted < args.cap; ++tier)
 	{
 		xr_vector<candidate>& list = tiers[tier];
-		// Oldest bound frame first
-		std::sort(list.begin(), list.end(),
-			[cur_frame](const candidate& a, const candidate& b) { return cur_frame - a.bound_frame > cur_frame - b.bound_frame; });
+		// Level textures are mostly in view, so the largest saving first. The others by age.
+		if (tier == tier_level)
+			std::sort(list.begin(), list.end(), [](const candidate& a, const candidate& b) { return a.saving > b.saving; });
+		else
+			std::sort(list.begin(), list.end(),
+				[cur_frame](const candidate& a, const candidate& b) { return cur_frame - a.bound_frame > cur_frame - b.bound_frame; });
 		// The last tier only runs when it finishes the job: what the others freed, the
 		// demotions in flight and what it could evict in this pass must together bring
 		// pressure below budget_hi. Otherwise its textures stay resident.
@@ -838,7 +891,7 @@ void CResourceManager::ResidencyPressurePass(res_pressure_pass_args& args)
 		{
 			if (!need || acted >= args.cap)
 				break;
-			if (tier == tier_demote)
+			if (tier <= tier_demote)
 			{
 				if (!texture_swap_queue(c.texture, c.floor, tlp_soon))
 					continue;
@@ -857,6 +910,7 @@ void CResourceManager::ResidencyPressurePass(res_pressure_pass_args& args)
 			need = need > c.saving ? need - c.saving : 0;
 		}
 	}
+	args.need_left = need;
 	// Out of candidates with bytes still to free. Not when the last tier was skipped
 	// because the others already got below budget_hi.
 	const bool below_hi = args.inflight + args.demoted_bytes + args.evicted_bytes >= args.hi_need;

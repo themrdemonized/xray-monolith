@@ -16,6 +16,7 @@ enum texture_res_class : u8
 	trc_weather,
 	trc_weapon, // weapons, attachments and items
 	trc_character,
+	trc_level, // drawn by the static level (TextureStreaming.h)
 	trc_count
 };
 
@@ -176,6 +177,8 @@ struct res_pressure_pass_args
 	// when the others can't free it (0: it never runs).
 	u64 hi_need = 0;
 	bool exhausted = false;	// ran out of candidates before freeing need
+	bool level_spent = false;	// no level texture can or is about to give anything more
+	u64 need_left = 0;
 };
 
 // The class policy pass (CResourceManager::ResidencyPass). Render thread, in the frame

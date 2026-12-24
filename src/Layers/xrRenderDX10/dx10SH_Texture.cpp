@@ -349,7 +349,14 @@ void CTexture::Apply(u32 dwStage)
 	const u8 normal_lod = res_normal_lod.load(std::memory_order_relaxed);
 	if (res_loaded_lod.load(std::memory_order_relaxed) > normal_lod &&
 		res_pending_state.load(std::memory_order_relaxed) == tps_none)
-		texture_swap_queue(this, normal_lod, tlp_now);
+	{
+		// The stream pass orders and limits what a level texture gets once its demand is
+		// known. One created low for having none waits for the next pass.
+		const bool streamed = res_effective_class(this) == trc_level &&
+			(res_stream_wanted.load(std::memory_order_relaxed) != 0xFF || res_created_low.load(std::memory_order_relaxed));
+		if (!streamed)
+			texture_swap_queue(this, normal_lod, tlp_now);
+	}
 #endif
 
 	if (flags.bLoadedAsStaging.load(std::memory_order_acquire))
@@ -545,6 +552,9 @@ bool CTexture::Load()
 		return false;
 	if (!flags.load_state.compare_exchange_strong(state, lsLoading, std::memory_order_acq_rel))
 		return false;
+#ifdef USE_DX11
+	res_level_deferred.store(false, std::memory_order_relaxed);
+#endif
 
 	desc_cache = 0;
 	if (pSurface)
@@ -762,12 +772,17 @@ bool CTexture::Load()
 		u32 mem = 0;
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
 #ifdef USE_DX11
+		int lod_floor = res_floor_lod(this);
+		const u8 create_lod = res_create_lod.exchange(0xFF, std::memory_order_relaxed);
+		if (create_lod != 0xFF && res_effective_class(this) == trc_level)
+			lod_floor = create_lod;
 		texture_load_info info;
-		pSurface = ::RImplementation.texture_load(*cName, mem, true, -1, &info, res_floor_lod(this));
+		pSurface = ::RImplementation.texture_load(*cName, mem, true, -1, &info, lod_floor);
 		mips_full = u8(_min(info.mips_full, 255u));
 		max_lod = u8(_min(info.max_lod, 255u));
 		res_loaded_lod.store(u8(info.lod), std::memory_order_relaxed);
 		// What a plain load gives, which can be less than the settings ask for
+		res_created_low.store(info.lod > info.normal_lod, std::memory_order_relaxed);
 		res_normal_lod.store(u8(_min(info.normal_lod, _max(info.max_lod, info.lod))), std::memory_order_relaxed);
 		res_promote_futile.store(0xFF, std::memory_order_relaxed);
 		res_plain_2d.store(pSurface && !info.cube && info.depth == 1 && info.array_size == 1,
@@ -884,6 +899,7 @@ void CTexture::store_size()
 	res_width.store(top.Width, std::memory_order_relaxed);
 	res_height.store(top.Height, std::memory_order_relaxed);
 	res_mips.store(top.MipLevels, std::memory_order_relaxed);
+	res_format.store(u32(top.Format), std::memory_order_relaxed);
 	res_size_valid.store(true, std::memory_order_release);
 }
 
@@ -912,7 +928,7 @@ void CTexture::res_release_pending()
 {
 	_RELEASE(res_pending_surface);
 	_RELEASE(res_pending_srv);
-	res_pending_state.store(tps_none, std::memory_order_relaxed);
+	texture_swap_state(this, tps_none);
 }
 
 void CTexture::res_swap_pending()
@@ -938,6 +954,8 @@ void CTexture::res_swap_pending()
 	flags.MemoryUsage.store(res_pending_mem, std::memory_order_relaxed);
 	res_bytes_track(this, res_pending_mem);
 	res_loaded_lod.store(res_pending_lod, std::memory_order_relaxed);
+	if (res_pending_lod > live_lod || res_pending_lod <= res_normal_lod.load(std::memory_order_relaxed))
+		res_created_low.store(false, std::memory_order_relaxed);
 	res_promote_futile.store(0xFF, std::memory_order_relaxed);
 	if (res_pending_lod < live_lod)
 		res_promote_frame.store(RDEVICE.dwFrame, std::memory_order_relaxed);

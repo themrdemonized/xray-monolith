@@ -3,6 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#if defined(USE_DX11)
+#include "TextureStreaming.h"
+#endif
 #pragma hdrstop
 
 #pragma warning(disable:4995)
@@ -202,6 +205,10 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 #endif	//	USE_DX10
 		}
 	}
+
+#if defined(USE_DX11)
+	res_stream_model_density(this, data);
+#endif
 
 	if (dwFlags & VLOAD_NOVERTICES)
 		return;

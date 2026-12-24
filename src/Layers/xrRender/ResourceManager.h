@@ -33,6 +33,11 @@ bool texture_swap_queue(CTexture* texture, u8 lod, texture_load_priority priorit
 void texture_swap_cancel(CTexture* texture);
 // Render thread at frame start: at most r__tex_res_swaps_per_frame swaps
 void texture_swaps_run();
+// Every change of CTexture::res_pending_state, which keeps the count below
+void texture_swap_state(CTexture* texture, u8 state);
+// Textures with a swap queued, loading or ready
+u32 texture_swaps_pending();
+u32 texture_loads_waiting(texture_load_priority priority);
 #endif
 // Returns once every queued load has finished
 void texture_loads_wait();

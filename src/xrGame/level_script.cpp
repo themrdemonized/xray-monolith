@@ -2631,6 +2631,18 @@ void texture_pressure_hint(LPCSTR reason)
 	Device.m_pRender->ResourcesPressureHint(reason);
 }
 
+// Starts waiting for urgent texture loads, as behind a fast travel's fade. Poll
+// texture_settled() until it is true. A timeout of 0 is r__tex_stream_settle_ms.
+void texture_settle(LPCSTR reason, u32 timeout_ms)
+{
+	Device.m_pRender->ResourcesSettleBegin(reason, timeout_ms);
+}
+
+bool texture_settled()
+{
+	return Device.m_pRender->ResourcesSettled();
+}
+
 void prefetch_model(LPCSTR name)
 {
 	::Render->models_PrefetchOne(name);
@@ -3727,6 +3739,8 @@ void CLevel::script_register(lua_State* L)
 		def("prefetch_texture", prefetch_texture),
 		def("prefetch_texture", prefetch_texture_priority),
 		def("texture_pressure_hint", texture_pressure_hint),
+		def("texture_settle", texture_settle),
+		def("texture_settled", texture_settled),
 		def("prefetch_model", prefetch_model),
 		def("model_prefetched", model_prefetched),
 		def("get_visual_userdata", GetVisualUserdata),

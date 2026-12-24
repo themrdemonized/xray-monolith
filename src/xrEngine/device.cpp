@@ -128,7 +128,10 @@ void CRenderDevice::End(void)
 	if (dwPrecacheFrame)
 	{
 		::Sound->set_master_volume(0.f);
-		dwPrecacheFrame--;
+		// The countdown waits above the frames that end the loading screen for the textures of
+		// the first view, up to a time limit
+		if (dwPrecacheFrame != 3 || !m_pRender->ResourcesSettleHold())
+			dwPrecacheFrame--;
 
 		if (!dwPrecacheFrame)
 		{

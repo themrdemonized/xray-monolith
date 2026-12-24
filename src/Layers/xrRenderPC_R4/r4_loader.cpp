@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrRender/TextureStreaming.h"
 #include "r4.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/fbasicvisual.h"
@@ -121,12 +122,17 @@ void CRender::level_Load(IReader* fs)
 
 	// signal loaded
 	b_loaded = TRUE;
+
+	res_stream_level_load();
 }
 
 void CRender::level_Unload()
 {
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
+
+	// The stream table points at the visuals
+	res_stream_level_unload();
 
 	GMBase.clear();
 	GMRainWet.clear();

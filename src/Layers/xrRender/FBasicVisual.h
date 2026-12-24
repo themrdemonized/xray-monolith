@@ -69,6 +69,10 @@ public:
 	s32 skinning;
     bool hud;
 	bool hud_def; // hud state at load, restored when the instance returns to the pool
+	// Texture streaming: a level visual's entry in the stream table, -1 if none, and a
+	// model's world metres per UV unit at scale 1, 0 if not known
+	u32 stream_instance = u32(-1);
+	float stream_density = 0.f;
 
 	virtual void Render(float LOD)
 	{

@@ -13,6 +13,7 @@
 #include "ResourceManager.h"
 #ifdef USE_DX11
 #include "TextureResidency.h"
+#include "TextureStreaming.h"
 #endif
 #include "tss.h"
 #include "blenders\blender.h"
@@ -392,6 +393,8 @@ namespace texture_loads
 #ifdef USE_DX11
 	// Textures whose pending slot holds a result, oldest first. Under texture_swap_lock.
 	static xr_vector<CTexture*> swaps_ready;
+	// Textures whose pending slot is in use
+	static std::atomic<int> swaps_pending{0};
 
 	// Whether a load at `lod` would change what is loaded. Under texture_swap_lock.
 	static bool swap_changes(const CTexture* texture, u8 lod)
@@ -415,14 +418,14 @@ namespace texture_loads
 			lod = texture->res_pending_target;
 			if (!texture->is_loaded() || !swap_changes(texture, lod))
 			{
-				texture->res_pending_state.store(tps_none, std::memory_order_relaxed);
+				texture_swap_state(texture, tps_none);
 				return;
 			}
-			texture->res_pending_state.store(tps_loading, std::memory_order_relaxed);
+			texture_swap_state(texture, tps_loading);
 		}
 		const bool loaded = texture->res_load_pending(lod);
 		xrCriticalSectionGuard guard(texture_swap_lock);
-		texture->res_pending_state.store(loaded ? tps_ready : tps_none, std::memory_order_relaxed);
+		texture_swap_state(texture, loaded ? tps_ready : tps_none);
 		if (loaded)
 			swaps_ready.push_back(texture);
 	}
@@ -479,6 +482,22 @@ bool texture_load_queue(CTexture* texture, texture_load_priority priority)
 #ifdef USE_DX11
 xrCriticalSection texture_swap_lock;
 
+void texture_swap_state(CTexture* texture, u8 state)
+{
+	const u8 was = texture->res_pending_state.exchange(state, std::memory_order_relaxed);
+	texture_loads::swaps_pending.fetch_add(int(state != tps_none) - int(was != tps_none), std::memory_order_relaxed);
+}
+
+u32 texture_swaps_pending()
+{
+	return u32(texture_loads::swaps_pending.load(std::memory_order_relaxed));
+}
+
+u32 texture_loads_waiting(texture_load_priority priority)
+{
+	return texture_loads::queue.waiting(priority);
+}
+
 bool texture_swap_queue(CTexture* texture, u8 lod, texture_load_priority priority)
 {
 	using namespace texture_loads;
@@ -500,7 +519,7 @@ bool texture_swap_queue(CTexture* texture, u8 lod, texture_load_priority priorit
 	if (state != tps_none || !swap_changes(texture, lod))
 		return false;
 	texture->res_pending_target = lod;
-	texture->res_pending_state.store(tps_queued, std::memory_order_relaxed);
+	texture_swap_state(texture, tps_queued);
 	queue.set_limit(u32(ps_r__texture_upload_threads));
 	if (queue.push(texture->swap_entry, priority))
 		submit();
@@ -513,7 +532,7 @@ void texture_swap_cancel(CTexture* texture)
 	{
 		xrCriticalSectionGuard guard(texture_swap_lock);
 		if (queue.drop(texture->swap_entry))
-			texture->res_pending_state.store(tps_none, std::memory_order_relaxed);
+			texture_swap_state(texture, tps_none);
 	}
 	queue.wait_taken(texture->swap_entry);
 	xrCriticalSectionGuard guard(texture_swap_lock);
@@ -560,7 +579,7 @@ void texture_loads_cancel()
 #ifdef USE_DX11
 		if (load.swap)
 		{
-			load.texture->res_pending_state.store(tps_none, std::memory_order_relaxed);
+			texture_swap_state(load.texture, tps_none);
 			return;
 		}
 #endif
@@ -615,7 +634,7 @@ void CResourceManager::DeferredUpload()
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 #ifdef USE_DX11
-		if (res_lazy(texture._get()))
+		if (res_lazy(texture._get()) || texture->res_level_deferred.load(std::memory_order_relaxed))
 			return;
 #endif
 		texture->Load();

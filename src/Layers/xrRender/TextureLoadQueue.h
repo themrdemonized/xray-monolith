@@ -44,6 +44,7 @@ class texture_load_queue_core
 	{
 		texture_queue_entry* head = nullptr;
 		texture_queue_entry* tail = nullptr;
+		unsigned size = 0;
 	};
 
 	mutable std::mutex m_lock;
@@ -61,6 +62,7 @@ class texture_load_queue_core
 		e.next = nullptr;
 		(l.tail ? l.tail->next : l.head) = &e;
 		l.tail = &e;
+		++l.size;
 		e.priority.store(priority, std::memory_order_release);
 	}
 
@@ -69,6 +71,7 @@ class texture_load_queue_core
 		list& l = m_lists[e.priority.load(std::memory_order_relaxed)];
 		(e.prev ? e.prev->next : l.head) = e.next;
 		(e.next ? e.next->prev : l.tail) = e.prev;
+		--l.size;
 		e.prev = e.next = nullptr;
 		e.priority.store(tlp_none, std::memory_order_release);
 	}
@@ -183,6 +186,12 @@ public:
 				cancelled(*e);
 			}
 		m_idle.wait(guard, [this] { return m_active == 0; });
+	}
+
+	unsigned waiting(int priority) const
+	{
+		std::lock_guard<std::mutex> guard(m_lock);
+		return m_lists[clamp(priority)].size;
 	}
 
 	bool idle() const

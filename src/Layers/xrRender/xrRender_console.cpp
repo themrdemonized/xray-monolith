@@ -605,6 +605,21 @@ int ps_r__tex_res_pressure_batch = 100;
 int ps_r__tex_res_hint_age = 300;
 int ps_r__tex_res_hint_batch = 1000;
 int ps_r__tex_res_baseline_mb = 0;
+int ps_r__tex_res_level = 0;
+int ps_r__tex_res_level_floor = 2;
+int ps_r__tex_res_level_swap_mb = 16;
+int ps_r__tex_res_level_arrival = 1;
+int ps_r__tex_stream_interval = 10;
+int ps_r__tex_stream_sample = 4;
+int ps_r__tex_stream_window = 600;
+int ps_r__tex_stream_bias = 0;
+int ps_r__tex_stream_hidden_bias = 1;
+int ps_r__tex_stream_margin = 1;
+int ps_r__tex_stream_demote_hold = 3600;
+int ps_r__tex_stream_bias_dwell = 3600;
+int ps_r__tex_stream_bias_headroom = 10;
+int ps_r__tex_stream_settle_ms = 3000;
+int ps_r__tex_stream_settle_inflight_mb = 256;
 
 //AVO: detail draw radius
 Flags32 ps_common_flags = {0}; // r1-only
@@ -2310,6 +2325,21 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r__tex_res_hint_age", &ps_r__tex_res_hint_age, 60, 3600);
 	CMD4(CCC_Integer, "r__tex_res_hint_batch", &ps_r__tex_res_hint_batch, 10, 5000);
 	CMD4(CCC_Integer, "r__tex_res_baseline_mb", &ps_r__tex_res_baseline_mb, 0, 16384);
+	CMD2(CCC_TexResClass, "r__tex_res_level", &ps_r__tex_res_level);
+	CMD4(CCC_Integer, "r__tex_res_level_floor", &ps_r__tex_res_level_floor, 1, 4);
+	CMD4(CCC_Integer, "r__tex_res_level_swap_mb", &ps_r__tex_res_level_swap_mb, 0, 256);
+	CMD4(CCC_Integer, "r__tex_res_level_arrival", &ps_r__tex_res_level_arrival, 0, 1);
+	CMD4(CCC_Integer, "r__tex_stream_interval", &ps_r__tex_stream_interval, 1, 600);
+	CMD4(CCC_Integer, "r__tex_stream_sample", &ps_r__tex_stream_sample, 1, 60);
+	CMD4(CCC_Integer, "r__tex_stream_window", &ps_r__tex_stream_window, 30, 3600);
+	CMD4(CCC_Integer, "r__tex_stream_bias", &ps_r__tex_stream_bias, -2, 2);
+	CMD4(CCC_Integer, "r__tex_stream_hidden_bias", &ps_r__tex_stream_hidden_bias, 0, 4);
+	CMD4(CCC_Integer, "r__tex_stream_margin", &ps_r__tex_stream_margin, 0, 2);
+	CMD4(CCC_Integer, "r__tex_stream_demote_hold", &ps_r__tex_stream_demote_hold, 60, 36000);
+	CMD4(CCC_Integer, "r__tex_stream_bias_dwell", &ps_r__tex_stream_bias_dwell, 0, 36000);
+	CMD4(CCC_Integer, "r__tex_stream_bias_headroom", &ps_r__tex_stream_bias_headroom, 0, 40);
+	CMD4(CCC_Integer, "r__tex_stream_settle_ms", &ps_r__tex_stream_settle_ms, 0, 30000);
+	CMD4(CCC_Integer, "r__tex_stream_settle_inflight_mb", &ps_r__tex_stream_settle_inflight_mb, 16, 4096);
 #endif
 	CMD3(CCC_Mask, "r__use_precompiled_shaders", &psDeviceFlags2, rsPrecompiledShaders); //Alundaio
 	CMD3(CCC_Mask, "r__enable_grass_shadow", &psDeviceFlags2, rsGrassShadow); //Alundaio

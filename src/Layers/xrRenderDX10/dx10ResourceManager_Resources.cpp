@@ -14,6 +14,7 @@
 #include "../xrRender/ResourceManager.h"
 #if defined(USE_DX11)
 #include "../xrRender/TextureResidency.h"
+#include "../xrRender/TextureStreaming.h"
 #endif
 #include "../xrRender/tss.h"
 #include "../xrRender/blenders/blender.h"
@@ -738,12 +739,16 @@ ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 			m_textures.insert(mk_pair(*T->cName, T));
 #ifdef USE_DX11
 		if (tex_tagging_active())
+		{
+			T->res_create_context = tex_load_context_get();
 			res_class_assign(T, tex_load_context_get());
+		}
 #endif
 		T->Preload();
 #ifdef USE_DX11
-		// A lazy texture loads when it is pinned, prefetched or first used
-		if (Device.b_is_Ready && !res_lazy(T))
+		// A lazy texture loads when it is pinned, prefetched or first used, and one of the
+		// level when the camera is known
+		if (Device.b_is_Ready && !res_lazy(T) && !res_stream_defer_create(T))
 #else
 		if (Device.b_is_Ready)
 #endif
@@ -758,6 +763,10 @@ void CResourceManager::_DeleteTexture(const CTexture* T)
 
 	if (0 == (T->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
 	xrCriticalSectionGuard guard(creationGuard);
+#ifdef USE_DX11
+	if (T->res_deferred_listed)
+		res_stream_forget_deferred(const_cast<CTexture*>(T));
+#endif
 	LPSTR N = LPSTR(*T->cName);
 	map_Texture::iterator I = m_textures.find(N);
 	if (I != m_textures.end())

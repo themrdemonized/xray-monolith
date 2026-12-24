@@ -219,8 +219,23 @@ public: //	Public class members (must be encapsulated furthur)
 	std::atomic<u32> res_width{0};
 	std::atomic<u32> res_height{0};
 	std::atomic<u32> res_mips{0};
+	std::atomic<u32> res_format{0};	// DXGI_FORMAT
 	std::atomic<bool> res_size_valid{false};
 	std::atomic<bool> loaded_once{false};
+	// Level streaming (TextureStreaming.h). The scope it was created in.
+	u8 res_create_context = 0;
+	// Its entry in the stream table, -1 if no level visual draws with it. Render thread.
+	u32 res_stream_index = u32(-1);
+	// The mips to skip for the current demand, 0xFF without any
+	std::atomic<u8> res_stream_wanted{0xFF};
+	// Created during a level load and not queued until its first resolution is known
+	std::atomic<bool> res_level_deferred{false};
+	// It was put on the list of those. Under creationGuard.
+	bool res_deferred_listed = false;
+	// The mips the next Load() skips, 0xFF for the usual. Taken by that Load().
+	std::atomic<u8> res_create_lod{0xFF};
+	// Load() left out mips that no swap has added yet
+	std::atomic<bool> res_created_low{false};
 	// Written by Load() before it publishes Loaded
 	u8 mips_full = 0; // in the file, 0 if it isn't a single .dds
 	u8 max_lod = 0; // the most top mips a load of the file can skip

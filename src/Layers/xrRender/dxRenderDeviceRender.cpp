@@ -4,6 +4,7 @@
 #include "ResourceManager.h"
 #if defined(USE_DX11)
 #include "TextureResidency.h"
+#include "TextureStreaming.h"
 #endif
 #include "../../xrEngine/shader_bus.h"
 #if defined(USE_DX11)
@@ -425,6 +426,32 @@ void dxRenderDeviceRender::ResourcesLevelLoadStart()
 {
 #if defined(USE_DX11)
 	res_level_load_start();
+	res_stream_level_load_start();
+#endif
+}
+
+bool dxRenderDeviceRender::ResourcesSettleHold()
+{
+#if defined(USE_DX11)
+	return res_settle_hold();
+#else
+	return false;
+#endif
+}
+
+void dxRenderDeviceRender::ResourcesSettleBegin(LPCSTR reason, u32 timeout_ms)
+{
+#if defined(USE_DX11)
+	res_settle_begin(reason, timeout_ms);
+#endif
+}
+
+bool dxRenderDeviceRender::ResourcesSettled()
+{
+#if defined(USE_DX11)
+	return res_settled();
+#else
+	return true;
 #endif
 }
 
