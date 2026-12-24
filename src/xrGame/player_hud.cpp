@@ -1888,7 +1888,6 @@ void player_hud::update(const Fmatrix& cam_trans)
 		Fmatrix blend = anm->XFORM();
 		if (anm->m_pivot_bone.size())
 		{
-			// Both hands share the primary item's local pivot, even if their bone poses differ.
 			const bool left = anm->m_part == 1 || (anm->m_part == 2 && !m_attached_items[0] && m_attached_items[1]);
 			IKinematics* model = (left ? m_model_2 : m_model)->dcast_PKinematics();
 			const u16 bone_id = model ? model->LL_BoneID(anm->m_pivot_bone) : u16(-1);
