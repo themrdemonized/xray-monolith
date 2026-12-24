@@ -992,6 +992,12 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 
 			if (xrDebug::unattended())
 			{
+				if (g_screenmode != 2)
+				{
+					// a receiver has left exclusive fullscreen, and the later ones have stopped the game again
+					b_app_deactivated = true;
+					app_inactive_time_start = TimerMM.GetElapsed_ms();
+				}
 				take_cursor_and_input(FALSE);
 				return;
 			}

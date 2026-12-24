@@ -429,6 +429,8 @@ void dxRenderDeviceRender::ResourcesDumpMemoryUsage()
 	dxRenderDeviceRender::Instance().Resources->_DumpMemoryUsage();
 }
 
+extern u32 g_screenmode;
+
 dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 {
 	HW.Validate();
@@ -444,6 +446,19 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 
 		// Check if the device is ready to be reset
 		if (DXGI_ERROR_DEVICE_RESET == _hr)
+			return dsNeedReset;
+	}
+
+	// An -unattended run can't become exclusive fullscreen while another window is in the foreground.
+	// Try again, once, when the user switches to it.
+	static bool fullscreen_checked = false;
+	if (!xrDebug::unattended() || g_screenmode != 2 || !Device.cursor_is_ours())
+		fullscreen_checked = false;
+	else if (!fullscreen_checked)
+	{
+		fullscreen_checked = true;
+		BOOL is_fullscreen = TRUE;
+		if (SUCCEEDED(HW.m_pSwapChain->GetFullscreenState(&is_fullscreen, NULL)) && !is_fullscreen)
 			return dsNeedReset;
 	}
 #else	//	USE_DX10
