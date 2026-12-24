@@ -183,8 +183,6 @@ void IGame_Persistent::Prefetch()
 	size_t mem_0 = Memory.mem_usage();
 
 	PROF_EVENT("Prefetch", PROF_CAT(Streaming));
-	static DWORD this_thread_id = 0;
-	this_thread_id = GetCurrentThreadId();
 	prefetch_task.run([this]()
 	{
 		{

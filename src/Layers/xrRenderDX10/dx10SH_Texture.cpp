@@ -34,7 +34,7 @@ void fix_texture_name(LPSTR fn);
 #define		PROF_WAIT_LOADING()
 #endif
 
-// Background PPL task group used to (re)load textures off the calling thread.
+// Background task group used to (re)load textures off the calling thread.
 // Defined in dx10ResourceManager_Resources.cpp; CResourceManager::_CreateTexture
 // dispatches brand-new textures' initial Load() through it whenever the device is
 // ready. apply_load() below reuses the same queue for evicted textures instead of
@@ -203,11 +203,8 @@ void CTexture::apply_load(u32 dwStage)
             Msg("* [TexReload] queued: %s", cName.c_str());
 #endif // DEBUG
             CTexture* self = this;
-            static DWORD this_thread_id = 0;
-            this_thread_id = GetCurrentThreadId();
             textures_load_tasks.run([self]()
             {
-                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
                 self->Load();
             });
         }
