@@ -958,12 +958,12 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 	if (bActive != Device.b_is_Active)
 	{
 		Device.b_is_Active = bActive;
+		b_app_deactivated = !bActive; // before the receivers, which can cause another WM_ACTIVATE
 
 		if (Device.b_is_Active)
 		{
 			Device.seqAppActivate.Process(rp_AppActivate);
 			app_inactive_time += TimerMM.GetElapsed_ms() - app_inactive_time_start;
-			b_app_deactivated = false;
 
 			if (xrDebug::unattended())
 			{
@@ -989,7 +989,6 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 		{
 			app_inactive_time_start = TimerMM.GetElapsed_ms();
 			Device.seqAppDeactivate.Process(rp_AppDeactivate);
-			b_app_deactivated = true;
 
 			if (xrDebug::unattended())
 			{

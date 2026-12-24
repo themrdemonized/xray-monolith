@@ -139,6 +139,9 @@ void CRenderDevice::Reset(bool precache)
 	MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
 	if (cursor_is_ours())
 		ClipCursor(&winRect);
+	// here too, because another screen mode change can come before the next frame
+	if (xrDebug::unattended())
+		update_unattended_focus();
 #endif
 
 	m_imgui.OnDeviceResetEnd();
