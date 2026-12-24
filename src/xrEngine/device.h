@@ -227,6 +227,11 @@ public:
 	// focus, the input or the mouse cursor until the user switches to its window. True while another
 	// window is in the foreground. Exclusive fullscreen needs the foreground, so it is never "background".
 	bool unattended_background() const;
+	// Exclusive fullscreen stops the game when it loses the focus, the other modes of an -unattended run
+	// don't. Reset calls this, so that a switch between them leaves the game running and the cursor and
+	// the input with the window that is in the foreground.
+	void unattended_mode_changed();
+	void take_cursor_and_input(BOOL take);
 public:
 	//ref_shader m_WireShader;
 	//ref_shader m_SelectionShader;

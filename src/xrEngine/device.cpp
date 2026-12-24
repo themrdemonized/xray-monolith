@@ -896,6 +896,53 @@ bool CRenderDevice::unattended_background() const
 	return xrDebug::unattended() && g_screenmode != 2 && GetForegroundWindow() != m_hWnd;
 }
 
+void CRenderDevice::take_cursor_and_input(BOOL take)
+{
+	if (b_hide_cursor == take)
+		return;
+
+	b_hide_cursor = take;
+	if (take)
+	{
+		ShowCursor(FALSE);
+		if (m_hWnd)
+		{
+			RECT winRect;
+			GetClientRect(m_hWnd, &winRect);
+			MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
+			ClipCursor(&winRect);
+		}
+		pInput->OnAppActivate();
+	}
+	else
+	{
+		ShowCursor(TRUE);
+		ClipCursor(NULL);
+		pInput->OnAppDeactivate();
+	}
+}
+
+void CRenderDevice::unattended_mode_changed()
+{
+	if (!xrDebug::unattended())
+		return;
+
+	if (g_screenmode == 2)
+	{
+		b_hide_cursor = b_is_Active;
+		return;
+	}
+
+	if (!b_is_Active)
+	{
+		// alt-tabbed out of exclusive fullscreen, which stops the game: go on in the background
+		b_is_Active = TRUE;
+		app_inactive_time += TimerMM.GetElapsed_ms() - app_inactive_time_start;
+		seqAppActivate.Process(rp_AppActivate);
+	}
+	take_cursor_and_input(!unattended_background());
+}
+
 void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 {
 	u16 fActive = LOWORD(wParam);
@@ -907,36 +954,15 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 	{
 		Device.b_is_Active = TRUE;
 
-		if (Device.b_hide_cursor != bActive)
-		{
-			Device.b_hide_cursor = bActive;
-
-			if (Device.b_hide_cursor)
-			{
-				ShowCursor(FALSE);
-				if (m_hWnd)
-				{
-					RECT winRect;
-					GetClientRect(m_hWnd, &winRect);
-					MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-					ClipCursor(&winRect);
-				}
-				pInput->OnAppActivate();
-			}
-			else
-			{
-				ShowCursor(TRUE);
-				ClipCursor(NULL);
-				pInput->OnAppDeactivate();
-			}
-		}
-
+		take_cursor_and_input(bActive);
 		return;
 	}
 
 	if (bActive != Device.b_is_Active)
 	{
 		Device.b_is_Active = bActive;
+		if (xrDebug::unattended())
+			Device.b_hide_cursor = bActive; // for unattended_mode_changed
 
 		if (Device.b_is_Active)
 		{

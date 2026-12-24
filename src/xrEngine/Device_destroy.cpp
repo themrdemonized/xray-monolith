@@ -85,6 +85,10 @@ void CRenderDevice::Reset(bool precache)
 
 	use_reshade = false;
 
+	// losing the focus in exclusive fullscreen has minimized the window
+	if (!b_is_Active && unattended_background() && IsIconic(m_hWnd))
+		ShowWindow(m_hWnd, SW_SHOWNOACTIVATE);
+
 	m_imgui.OnDeviceResetBegin();
 
 	u32 dwWidth_before = dwWidth;
@@ -134,6 +138,7 @@ void CRenderDevice::Reset(bool precache)
 	MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
 	if (!unattended_background())
 		ClipCursor(&winRect);
+	unattended_mode_changed();
 #endif
 
 	m_imgui.OnDeviceResetEnd();
