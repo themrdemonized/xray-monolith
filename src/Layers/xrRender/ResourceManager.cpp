@@ -377,6 +377,95 @@ void CResourceManager::Delete(const Shader* S)
 	Msg("! ERROR: Failed to find complete shader");
 }
 
+// Asynchronous texture loads: new textures from _CreateTexture and reloads from
+// CTexture::apply_load. The render path never waits for them, it binds nothing until the
+// texture is Loaded. CPU-side readers in CTexture::wait_for_loading() claim a queued load
+// and run it themselves. The runner that takes the entry later then finds nothing to do.
+namespace texture_loads
+{
+	static texture_load_queue_core queue;
+	static xr_task_group tasks;
+
+	static void run(DWORD submitter)
+	{
+		if (submitter != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		queue.run([](texture_queue_entry& entry)
+		{
+			CTexture* texture = static_cast<texture_load_entry&>(entry).texture;
+			// Anything else: another thread loaded it while it waited, and may have
+			// unloaded it since, which nobody asked to undo
+			if (texture->flags.load_state.load(std::memory_order_acquire) == CTexture::lsQueued)
+				texture->Load();
+		});
+	}
+
+	static void unqueue(CTexture* texture)
+	{
+		u8 expected = CTexture::lsQueued;
+		texture->flags.load_state.compare_exchange_strong(expected, CTexture::lsUnloaded, std::memory_order_acq_rel);
+	}
+}
+
+bool texture_load_queue(CTexture* texture, texture_load_priority priority)
+{
+	using namespace texture_loads;
+	if (!texture->try_queue())
+	{
+		if (texture->load_entry.waiting())
+			queue.raise(texture->load_entry, priority);
+		return false;
+	}
+	queue.set_limit(u32(ps_r__texture_upload_threads));
+	if (queue.push(texture->load_entry, priority))
+	{
+		const DWORD submitter = GetCurrentThreadId();
+		tasks.run([submitter]() { texture_loads::run(submitter); });
+	}
+	return true;
+}
+
+void texture_load_forget(CTexture* texture)
+{
+	using namespace texture_loads;
+	if (queue.drop(texture->load_entry))
+		unqueue(texture);
+	queue.wait_taken(texture->load_entry);
+}
+
+void texture_loads_wait()
+{
+	texture_loads::tasks.wait();
+}
+
+void texture_loads_cancel()
+{
+	using namespace texture_loads;
+	queue.drain([](texture_queue_entry& entry) { unqueue(static_cast<texture_load_entry&>(entry).texture); });
+	tasks.wait();
+}
+
+void CTexture::wait_for_loading()
+{
+	for (;;)
+	{
+		const u8 state = flags.load_state.load(std::memory_order_acquire);
+		if (state == lsLoaded)
+			return;
+		// Before the device is ready nothing is queued and DeferredUpload loads everything
+		if (state == lsUnloaded && !RDEVICE.b_is_Ready)
+			return;
+		if (state == lsUnloaded || state == lsQueued)
+		{
+			// Help instead of waiting, since a queued load may not have a thread yet
+			if (Load())
+				return;
+			continue;
+		}
+		// Loading or Unloading: another thread is running it, so this ends
+		SwitchToThread();
+	}
+}
+
 void CResourceManager::DeferredUpload()
 {
 	PROF_EVENT("CResourceManager::DeferredUpload", PROF_CAT(Streaming));
@@ -436,7 +525,7 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
         if (!texture)
             continue;
 
-        if (texture->flags.bUser)
+        if (texture->isUser())
             continue;
 
         // Keep $ textures alive since they are bound to runtime render targets or other important parts
@@ -503,7 +592,7 @@ void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u
 	map_Texture::iterator E = m_textures.end();
 	for (; I != E; I++)
 	{
-		u32 m = I->second->flags.MemoryUsage;
+		u32 m = I->second->flags.MemoryUsage.load(std::memory_order_relaxed);
 		if (strstr(I->first, "lmap"))
 		{
 			c_lmaps ++;
@@ -527,7 +616,7 @@ void CResourceManager::_DumpMemoryUsage()
 		map_Texture::iterator E = m_textures.end();
 		for (; I != E; I++)
 		{
-			u32 m = I->second->flags.MemoryUsage;
+			u32 m = I->second->flags.MemoryUsage.load(std::memory_order_relaxed);
 			shared_str n = I->second->cName;
 			mtex.insert(mk_pair(m, mk_pair(I->second->dwReference.load(std::memory_order_relaxed), n)));
 		}
@@ -589,7 +678,7 @@ void CResourceManager::EvictStalledTextures() {
   u32 scanned = 0;
   for (; I != m_textures.end() && scanned < batch_size; ++I, ++scanned) {
     CTexture *tex = I->second;
-    if (tex->flags.bUser || tex->bNoEvict) {
+    if (tex->isUser() || tex->bNoEvict) {
 #ifdef DEBUG
       skip_user++;
 #endif // DEBUG
@@ -607,7 +696,7 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
       continue;
     }
-    if (!tex->flags.bLoaded) {
+    if (!tex->is_loaded()) {
 #ifdef DEBUG
       skip_unloaded++;
 #endif // DEBUG
@@ -638,7 +727,7 @@ void CResourceManager::EvictStalledTextures() {
     }
 
 #ifdef DEBUG
-    evicted_kb += tex->flags.MemoryUsage / 1024;
+    evicted_kb += tex->flags.MemoryUsage.load(std::memory_order_relaxed) / 1024;
 #endif // DEBUG
     tex->Unload();
 #ifdef DEBUG

@@ -685,8 +685,6 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 }
 
 //--------------------------------------------------------------------------------------------------------------
-xr_task_group textures_load_tasks;
-
 // The texture with a reference, or null if it is being destroyed. Under creationGuard:
 // the destructor removes the entry under it, so the object is still there.
 static ref_texture texture_acquire(CTexture* T)
@@ -733,15 +731,7 @@ ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 			m_textures.insert(mk_pair(*T->cName, T));
 		T->Preload();
 		if (Device.b_is_Ready)
-		{
-			static DWORD this_thread_id = 0;
-			this_thread_id = GetCurrentThreadId();
-			textures_load_tasks.run([=]()
-			{
-				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				T->Load();
-			});
-		}
+			texture_load_queue(T);
 		return created;
 	}
 }

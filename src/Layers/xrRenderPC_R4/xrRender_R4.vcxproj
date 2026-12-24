@@ -512,6 +512,7 @@
     <ClInclude Include="..\xrRender\SH_Matrix.h" />
     <ClInclude Include="..\xrRender\SH_RT.h" />
     <ClInclude Include="..\xrRender\SH_Texture.h" />
+    <ClInclude Include="..\xrRender\TextureLoadQueue.h" />
     <ClInclude Include="..\xrRender\SkeletonAnimated.h" />
     <ClInclude Include="..\xrRender\SkeletonCustom.h" />
     <ClInclude Include="..\xrRender\SkeletonX.h" />

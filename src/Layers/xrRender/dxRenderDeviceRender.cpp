@@ -21,8 +21,6 @@ struct bus_texture_slot
 	ID3DBaseTexture* applied;
 };
 
-extern xr_task_group textures_load_tasks;
-
 static xr_vector<bus_texture_slot> bus_texture_slots;
 static u32 bus_texture_serial = 0;
 
@@ -61,11 +59,8 @@ static void bus_textures_update()
 				continue;
 
 			// create loads only a new texture, so one that eviction already dropped is queued here
-			if (known && !slot.target->flags.bLoaded && !slot.target->flags.bLoading)
-			{
-				ref_texture target = slot.target;
-				textures_load_tasks.run([target]() { target->Load(); });
-			}
+			if (known)
+				texture_load_queue(slot.target.operator->());
 
 			string_path alias;
 			bus_alias(alias, sizeof(alias), id.c_str(), false, false);
@@ -155,6 +150,8 @@ void dxRenderDeviceRender::ValidateHW()
 
 void dxRenderDeviceRender::DestroyHW()
 {
+	// A running load uses both
+	texture_loads_cancel();
 	xr_delete(Resources);
 	HW.DestroyDevice();
 }

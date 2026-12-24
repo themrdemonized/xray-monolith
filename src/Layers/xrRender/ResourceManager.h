@@ -14,6 +14,17 @@ struct lua_State;
 
 class dx10ConstantBuffer;
 
+// Queues CTexture::Load() on the task group, at most r__texture_upload_threads at once.
+// True if this call moved the texture from Unloaded to Queued. A texture that already
+// waits only moves up to the given priority.
+bool texture_load_queue(CTexture* texture, texture_load_priority priority = tlp_soon);
+// For the destructor: takes the texture out of the queue and waits for its runner
+void texture_load_forget(CTexture* texture);
+// Returns once every queued load has finished
+void texture_loads_wait();
+// Drops the loads that wait and returns once the running ones have finished
+void texture_loads_cancel();
+
 // defs
 class ECORE_API CResourceManager
 {

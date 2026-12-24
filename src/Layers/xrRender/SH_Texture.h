@@ -3,10 +3,20 @@
 #pragma once
 
 #include "../../xrCore/xr_resource.h"
+#include "TextureLoadQueue.h"
 
 class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
 class CGIFAnimationPlayer;
+
+class CTexture;
+
+// A texture's place in the load queue
+struct texture_load_entry : texture_queue_entry
+{
+	CTexture* const texture;
+	explicit texture_load_entry(CTexture* t) : texture(t) {}
+};
 
 class ECORE_API CTexture : public xr_resource_named
 {
@@ -25,6 +35,21 @@ public:
 		rstInvalid = rstCompute + 256
 	};
 
+	// flags.load_state. Each claim is one compare-exchange:
+	//   Unloaded -> Queued        try_queue(), from texture_load_queue() only
+	//   Unloaded/Queued -> Loading    Load() claiming the load; a failed claim returns
+	//   Loading -> Loaded         Load() finishing, a release store after every resource is written
+	//   Loaded -> Unloading       Unload() claiming the teardown
+	//   Unloading -> Unloaded     Unload() finishing, a release store after every resource is released
+	enum load_state_t : u8
+	{
+		lsUnloaded = 0,
+		lsQueued,
+		lsLoading,
+		lsLoaded,
+		lsUnloading
+	};
+
 public:
 	void __stdcall apply_load(u32 stage);
 	void __stdcall apply_theora(u32 stage);
@@ -34,7 +59,8 @@ public:
 	void __stdcall apply_normal(u32 stage);
 
 	void Preload();
-	void Load();
+	// False if the claim failed: another Load() owns or finished it
+	bool Load();
 	void PostLoad();
 	void Unload(void);
 	//	void								Apply			(u32 dwStage);
@@ -42,7 +68,24 @@ public:
 	void surface_set(ID3DBaseTexture* surf);
 	ID3DBaseTexture* surface_get();
 
-	IC BOOL isUser() { return flags.bUser; }
+	IC BOOL isUser() { return flags.bUser.load(std::memory_order_relaxed); }
+	IC bool is_loaded() const { return flags.load_state.load(std::memory_order_acquire) == lsLoaded; }
+	// Queued, Loading or Unloading: a load or unload will write the resources
+	IC bool is_loading() const
+	{
+		const u8 state = flags.load_state.load(std::memory_order_acquire);
+		return state == lsQueued || state == lsLoading || state == lsUnloading;
+	}
+	// Unloaded -> Queued. Only the caller that wins this may queue a Load()
+	IC bool try_queue()
+	{
+		u8 expected = lsUnloaded;
+		return flags.load_state.compare_exchange_strong(expected, lsQueued, std::memory_order_acq_rel);
+	}
+	// For CPU-side readers (never the render path): returns once the texture is Loaded.
+	// Queued or Unloaded: claims the load and runs it on this thread. Loading or
+	// Unloading: spins, since another thread is running it. Defined in ResourceManager.cpp.
+	void wait_for_loading();
 	IC u32 get_Width()
 	{
 		desc_enshure();
@@ -70,27 +113,35 @@ public:
 #endif	//	USE_DX10
 
 private:
-	IC void wait_for_loading() const { while (flags.bLoading){SwitchToThread();} }
+	// Render path: if the texture isn't Loaded, queues it (if nothing is in flight) and
+	// binds nothing at dwStage for this draw. Never waits. Returns true if it did that.
+	bool apply_unloaded(u32 dwStage);
 	IC BOOL desc_valid() { wait_for_loading(); return pSurface==desc_cache; }
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
 #if defined(USE_DX10) || defined(USE_DX11)
 	void								Apply			(u32 dwStage);
+	void								bind_srv		(u32 dwStage, ID3DShaderResourceView* view);
 	void								ProcessStaging();
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10
 
 	//	Class data
 public: //	Public class members (must be encapsulated furthur)
+	// Separate atomics, not a bitfield: loader tasks, the render thread, eviction and
+	// surface_set() write them concurrently, and a read-modify-write of a shared word
+	// could write back a stale neighbour (a resurrected Loading, a lost bLoadedAsStaging)
 	struct
 	{
-		u32 bLoaded : 1;
-		u32 bLoading : 1;
-		u32 bUser : 1;
-		u32 seqCycles : 1;
-		u32 MemoryUsage : 27;
+		std::atomic<u8> load_state;
+		// Written by Load() and by surface_set() on other threads
+		std::atomic<bool> bUser;
+		// Written by whichever worker's Load() wins the claim
+		std::atomic<bool> seqCycles;
+		std::atomic<u32> MemoryUsage;
 #if defined(USE_DX10) || defined(USE_DX11)
-		u32					bLoadedAsStaging: 1;
+		// Set once by the Load() that won the claim, cleared by staging_untrack()'s exchange
+		std::atomic<bool>	bLoadedAsStaging;
 #endif	//	USE_DX10
 	} flags;
 
@@ -100,6 +151,7 @@ public: //	Public class members (must be encapsulated furthur)
 	// The resource manager holds one reference until the first owner asks for this texture.
 	// Protected by CResourceManager::creationGuard.
 	bool prefetched = false;
+	texture_load_entry load_entry{this};
 
 	xr_delegate<void(u32)> bind;
 
