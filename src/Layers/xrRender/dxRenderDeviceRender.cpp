@@ -529,7 +529,6 @@ void dxRenderDeviceRender::ResourcesDumpMemoryUsage()
 }
 
 bool ScreenshotPending();
-extern u32 g_screenmode;
 
 dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 {
@@ -546,19 +545,6 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 
         // Check if the device is ready to be reset
         if (DXGI_ERROR_DEVICE_RESET == _hr)
-            return dsNeedReset;
-    }
-
-    // An -unattended run can't become exclusive fullscreen while another window is in the foreground.
-    // Try again, once, when the user switches to it.
-    static bool fullscreen_checked = false;
-    if (!xrDebug::unattended() || g_screenmode != 2 || !Device.cursor_is_ours())
-        fullscreen_checked = false;
-    else if (!fullscreen_checked)
-    {
-        fullscreen_checked = true;
-        BOOL is_fullscreen = TRUE;
-        if (SUCCEEDED(HW.m_pSwapChain->GetFullscreenState(&is_fullscreen, NULL)) && !is_fullscreen)
             return dsNeedReset;
     }
 #else  //	USE_DX10
@@ -580,6 +566,16 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
     const bool hidden = Device.isRendering.load(std::memory_order_acquire) && !Device.dwPrecacheFrame && IsIconic(Device.m_hWnd) &&
                         !Device.imgui_shown() && !ScreenshotPending();
     return hidden ? dsLost : dsOK;
+}
+
+bool dxRenderDeviceRender::IsFullscreen()
+{
+#if defined(USE_DX10) || defined(USE_DX11)
+    BOOL fullscreen = TRUE;
+    return FAILED(HW.m_pSwapChain->GetFullscreenState(&fullscreen, NULL)) || fullscreen;
+#else
+    return true; // DX9 reports a lost device instead
+#endif
 }
 
 BOOL dxRenderDeviceRender::GetForceGPU_REF()
