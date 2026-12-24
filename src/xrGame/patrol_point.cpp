@@ -197,6 +197,9 @@ bool CPatrolPoint::resolve_offmesh(const CLevelGraph* level_graph, const CGameLe
 	// Restrict the nearest-node search to cells owned by the compiled game vertex.
 	if (nodes_by_vertex.empty())
 	{
+		// Mismatched level/cross-table builds: node indices do not correspond, leave the point unresolved.
+		if (level_graph->header().vertex_count() != cross->header().level_vertex_count())
+			return false;
 		nodes_by_vertex.resize(game_graph->header().vertex_count());
 		for (u32 node = 0; node < level_graph->header().vertex_count(); ++node)
 		{

@@ -92,22 +92,25 @@ void CSE_ALifeDynamicObject::add_offline(const xr_vector<ALife::_OBJECT_ID>& sav
 
 bool CSE_ALifeDynamicObject::synchronize_location()
 {
+	bool recovered = false;
 	if (!ai().level_graph().valid_vertex_id(m_tNodeID))
 	{
 		Msg("! [%s] has invalid level vertex [%u] on synchronize_location", name_replace(), m_tNodeID);
 		if (!ai().level_graph().valid_vertex_position(o_Position))
-			return true;
+			return false;
 
 		u32 const vertex_id = ai().level_graph().vertex_id(o_Position);
 		if (!ai().level_graph().valid_vertex_id(vertex_id))
-			return true;
+			return false;
 
 		m_tNodeID = vertex_id;
+		recovered = true;
 	}
 
-	if (!ai().level_graph().valid_vertex_position(o_Position) || ai().level_graph().inside(
+	// A recovered node may belong to another game vertex: reconcile m_tGraphID/m_fDistance below instead of early-out.
+	if (!recovered && (!ai().level_graph().valid_vertex_position(o_Position) || ai().level_graph().inside(
 		ai().level_graph().vertex(m_tNodeID),
-		o_Position))
+		o_Position)))
 		return (true);
 
 	u32 const new_vertex_id = ai().level_graph().vertex(m_tNodeID, o_Position);
