@@ -53,6 +53,7 @@ void CMonsterCorpseMemory::update()
 void CMonsterCorpseMemory::add_corpse(const CEntityAlive* corpse)
 {
 	if (!corpse) return;
+	if (corpse->m_fFood < 1) return; // eaten up: remove_non_actual forgets it, don't remember it again
 	if (is_locked_by_other(monster, corpse)) return;
 	SMonsterCorpse corpse_info;
 	corpse_info.position = corpse->Position();
