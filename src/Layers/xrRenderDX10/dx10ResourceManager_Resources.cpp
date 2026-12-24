@@ -12,6 +12,10 @@
 #include <D3DX10Core.h>
 
 #include "../xrRender/ResourceManager.h"
+#if defined(USE_DX11)
+#include "../xrRender/TextureResidency.h"
+#include "../xrRender/TextureStreaming.h"
+#endif
 #include "../xrRender/tss.h"
 #include "../xrRender/blenders/blender.h"
 #include "../xrRender/blenders/blender_recorder.h"
@@ -685,8 +689,14 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 }
 
 //--------------------------------------------------------------------------------------------------------------
-xr_task_group textures_load_tasks;
-CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
+// The texture with a reference, or null if it is being destroyed. Under creationGuard:
+// the destructor removes the entry under it, so the object is still there.
+static ref_texture texture_acquire(CTexture* T)
+{
+	return T && T->add_ref_if_alive() ? ref_texture(T, false) : ref_texture();
+}
+
+ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 {
 	PROF_EVENT("_CreateTexture", PROF_CAT(Streaming));
 	// DBG_VerifyTextures	();
@@ -700,24 +710,50 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
+	ref_texture found = texture_acquire(I != m_textures.end() ? I->second : nullptr);
+	if (found)
+	{
+		if (found->prefetched)
+		{
+			// The caller owns it from here on
+			found->prefetched = false;
+			found->dwReference.fetch_sub(1, std::memory_order_relaxed);
+		}
+#ifdef USE_DX11
+		if (tex_tagging_active())
+			res_class_lookup(found._get(), tex_load_context_get());
+#endif
+		return found;
+	}
 	else
 	{
 		CTexture* T = xr_new<CTexture>();
+		ref_texture created(T);
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		m_textures.insert(mk_pair(T->set_name(Name), T));
-		T->Preload();
-		if (Device.b_is_Ready)
+		T->set_name(Name);
+		// An entry that is being destroyed is replaced. Its key stays valid, since equal
+		// shared strings share their storage and T holds this one.
+		if (I != m_textures.end())
+			I->second = T;
+		else
+			m_textures.insert(mk_pair(*T->cName, T));
+#ifdef USE_DX11
+		if (tex_tagging_active())
 		{
-			static DWORD this_thread_id = 0;
-			this_thread_id = GetCurrentThreadId();
-			textures_load_tasks.run([=]()
-			{
-				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				T->Load();
-			});
+			T->res_create_context = tex_load_context_get();
+			res_class_assign(T, tex_load_context_get());
 		}
-		return T;
+#endif
+		T->Preload();
+#ifdef USE_DX11
+		// A lazy texture loads when it is pinned, prefetched or first used, and one of the
+		// level when the camera is known
+		if (Device.b_is_Ready && !res_lazy(T) && !res_stream_defer_create(T))
+#else
+		if (Device.b_is_Ready)
+#endif
+			texture_load_queue(T);
+		return created;
 	}
 }
 
@@ -727,17 +763,23 @@ void CResourceManager::_DeleteTexture(const CTexture* T)
 
 	if (0 == (T->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
 	xrCriticalSectionGuard guard(creationGuard);
+#ifdef USE_DX11
+	if (T->res_deferred_listed)
+		res_stream_forget_deferred(const_cast<CTexture*>(T));
+#endif
 	LPSTR N = LPSTR(*T->cName);
 	map_Texture::iterator I = m_textures.find(N);
 	if (I != m_textures.end())
 	{
-		m_textures.erase(I);
+		// Otherwise a new texture of the same name has replaced this one
+		if (I->second == T)
+			m_textures.erase(I);
 		return;
 	}
 	Msg("! ERROR: Failed to find texture surface '%s'", *T->cName);
 }
 
-CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
+ref_texture CResourceManager::_FindTexture(LPCSTR _Name)
 {
 	if (!_Name || !_Name[0]) return 0;
 	if (0 == xr_strcmp(_Name, "null")) return 0;
@@ -748,7 +790,28 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 
 	xrCriticalSectionGuard guard(creationGuard);
 	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : 0;
+	return texture_acquire(I != m_textures.end() ? I->second : nullptr);
+}
+
+void CResourceManager::_PrefetchTexture(LPCSTR Name)
+{
+	ref_texture T = _CreateTexture(Name);
+	xrCriticalSectionGuard guard(creationGuard);
+	// More than one reference: it already has an owner
+	if (T && !T->prefetched && T->dwReference.load(std::memory_order_relaxed) == 1)
+	{
+		T->prefetched = true;
+		T->dwReference.fetch_add(1, std::memory_order_relaxed);
+	}
+}
+
+void CResourceManager::_GetTextures(xr_vector<ref_texture>& textures)
+{
+	xrCriticalSectionGuard guard(creationGuard);
+	textures.reserve(m_textures.size());
+	for (auto& pair : m_textures)
+		if (pair.second->add_ref_if_alive())
+			textures.push_back(ref_texture(pair.second, false));
 }
 
 #ifdef DEBUG

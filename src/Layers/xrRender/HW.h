@@ -42,6 +42,11 @@ public:
 #if defined(USE_DX10) || defined(USE_DX11)
 	IDXGIOutput* FindOutputOnCurrentAdapter(HMONITOR hMon);
 #endif
+#if defined(USE_DX11)
+	// DXGI_MEMORY_SEGMENT_GROUP_LOCAL budget and current usage, in bytes. False when
+	// IDXGIAdapter3 is unavailable or the query fails.
+	bool QueryVideoMemory(u64& budget, u64& usage);
+#endif
 
 	void selectResolution(u32& dwWidth, u32& dwHeight, BOOL bWindowed);
 	D3DFORMAT selectDepthStencil(D3DFORMAT);
@@ -68,6 +73,9 @@ public:
 public:
     IDXGIFactory2*          m_pFactory; //  DXGI factory
 	IDXGIAdapter1*			m_pAdapter;	//	pD3D equivalent
+	// m_pAdapter as IDXGIAdapter3, for QueryVideoMemory(); null where that interface is
+	// missing (older Windows, wined3d)
+	IDXGIAdapter3*			m_pAdapter3 = nullptr;
 	IDXGIOutput*			m_pOutput;	//	the output we render to (belongs to m_pAdapter)
 	ID3D11Device1*			pDevice;	//	combine with DX9 pDevice via typedef
 	ID3D11DeviceContext1*   pContext;	//	combine with DX9 pDevice via typedef

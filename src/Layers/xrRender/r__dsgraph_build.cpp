@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#if defined(USE_DX11)
+#include "TextureStreaming.h"
+#endif
 
 #include "fhierrarhyvisual.h"
 #include "SkeletonCustom.h"
@@ -160,6 +163,12 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 	u32 shader_priority = sh->flags.iPriority/2;
 	if (!i_mask[shader_priority])
 		return;
+
+#if defined(USE_DX11)
+	// Main view and scope only
+	if (i_mask[CDSGraphManager::fl_normal])
+		res_stream_record_dynamic(pVisual, sh, distSQ, xform);
+#endif
 
 	// Create common node
 	// NOTE: Invisible elements exist only in R1
@@ -423,6 +432,11 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 	u32 shader_priority = sh->flags.iPriority / 2;
 	if (!i_mask[shader_priority])
 		return;
+
+#if defined(USE_DX11)
+	if (i_mask[CDSGraphManager::fl_normal])
+		res_stream_stamp(pVisual->stream_instance);
+#endif
 
 	// Water rendering
 #if RENDER==R_R4

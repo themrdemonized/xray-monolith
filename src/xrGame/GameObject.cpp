@@ -1,5 +1,6 @@
 #include "pch_script.h"
 #include "GameObject.h"
+#include "../xrCore/tex_load_context.h"
 //#include "../Include/xrRender/RenderVisual.h"
 #include "../Include/xrRender/RenderVisual.h"
 #include "../xrphysics/PhysicsShell.h"
@@ -384,6 +385,7 @@ BOOL CGameObject::net_Spawn(CSE_Abstract* DC)
 	const CSE_Visual* visual = smart_cast<const CSE_Visual*>(E);
 	if (visual)
 	{
+		tex_load_scope load_scope(tlc_spawn);
 		auto visualName = visual_name(E);
 
 		// If model doesn't exist, and object config has "visual" field, try to update the model

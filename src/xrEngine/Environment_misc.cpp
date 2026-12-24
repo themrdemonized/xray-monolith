@@ -7,6 +7,7 @@
 #include "rain.h"
 
 #include "IGame_Level.h"
+#include "../xrCore/tex_load_context.h"
 #include "../xrServerEntities/object_broker.h"
 #include "../xrServerEntities/LevelGameDef.h"
 
@@ -361,6 +362,7 @@ void CEnvDescriptor::load(CEnvironment& environment, CInifile& config)
 
 void CEnvDescriptor::on_device_create()
 {
+	tex_load_scope load_scope(tlc_weather);
 	m_pDescriptor->OnDeviceCreate(*this);
 	/*
 	if (sky_texture_name.size())

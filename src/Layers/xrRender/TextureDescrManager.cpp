@@ -203,6 +203,18 @@ shared_str CTextureDescrMngr::GetBumpName(const shared_str& tex_name) const
 	return "";
 }
 
+float CTextureDescrMngr::GetDetailScale(const shared_str& tex_name, shared_str& detail_name) const
+{
+	map_TD::const_iterator I = m_texture_details.find(tex_name);
+	if (I == m_texture_details.end() || !I->second.m_assoc)
+		return 0.f;
+	map_CS::const_iterator It2 = m_detail_scalers.find(tex_name);
+	if (It2 == m_detail_scalers.end() || !It2->second)
+		return 0.f;
+	detail_name = I->second.m_assoc->detail_name;
+	return It2->second->scale;
+}
+
 BOOL CTextureDescrMngr::UseSteepParallax(const shared_str& tex_name) const
 {
 	map_TD::const_iterator I = m_texture_details.find(tex_name);

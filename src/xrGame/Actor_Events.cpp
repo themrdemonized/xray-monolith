@@ -361,6 +361,7 @@ void CActor::OnEvent(NET_Packet& P, u16 type)
 
 void CActor::MoveActor(Fvector NewPos, Fvector NewDir)
 {
+	Device.m_pRender->ResourcesPressureHint("teleport");
 	Fmatrix M = XFORM();
 	M.translate(NewPos);
 	r_model_yaw = NewDir.y;

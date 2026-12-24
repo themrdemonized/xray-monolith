@@ -27,6 +27,7 @@
 #include "../xrcore/xrCore.h"
 
 #include "../Include/xrRender/EnvironmentRender.h"
+#include "../xrCore/tex_load_context.h"
 #include "../Include/xrRender/LensFlareRender.h"
 #include "../Include/xrRender/RainRender.h"
 #include "../Include/xrRender/ThunderboltRender.h"
@@ -293,6 +294,8 @@ float CEnvironment::TimeWeight(float val, float min_t, float max_t)
 void CEnvironment::ChangeGameTime(float game_time)
 {
 	fGameTime = NormalizeTime(fGameTime + game_time);
+	// Sleep and level.change_game_time(): queue the new successors at once
+	m_keyframes_time_jumped = true;
 };
 
 void CEnvironment::SetGameTime(float game_time, float time_factor)
@@ -306,6 +309,12 @@ void CEnvironment::SetGameTime(float game_time, float time_factor)
 #endif
 	if (bWFX)
 		wfx_time -= TimeDiff(fGameTime, game_time);
+	// Called every frame by the level. A step well past what this frame's time factor
+	// accounts for (or backwards) is a jump: the alife clock was changed, a save was
+	// loaded, or the time was set directly. 60 game seconds of slack covers hitches.
+	if (g_tex_res_tagging &&
+		TimeDiff(fGameTime, game_time) > 2.f * Device.fTimeDelta * _max(time_factor, fTimeFactor) + 60.f)
+		m_keyframes_time_jumped = true;
 	fGameTime = game_time;
 	fTimeFactor = time_factor;
 }
@@ -339,6 +348,7 @@ void CEnvironment::SetWeather(shared_str name, bool forced)
 			CurrentWeatherName = it->first;
 		}
 		if (forced) { SelectEnvs(fGameTime); }
+		notify_keyframes(true);
 #ifdef WEATHER_LOGGING
         Msg("Starting Cycle: %s [%s]", *name, forced ? "forced" : "deferred");
 #endif
@@ -406,6 +416,7 @@ bool CEnvironment::SetWeatherFX(shared_str name)
 
 		Current[0] = C0;
 		Current[1] = C1;
+		notify_keyframes(true);
 #ifdef WEATHER_LOGGING
         Msg("Starting WFX: '%s' - %3.2f sec", *name, wfx_time);
         // for (EnvIt l_it=CurrentWeather->begin(); l_it!=CurrentWeather->end(); l_it++)
@@ -430,6 +441,7 @@ bool CEnvironment::StartWeatherFXFromTime(shared_str name, float time)
 		(*it)->exec_time = NormalizeTime((*it)->exec_time - wfx_time + time);
 
 	wfx_time = time;
+	notify_keyframes(true);
 	return true;
 }
 
@@ -440,6 +452,7 @@ void CEnvironment::StopWFX()
 	SetWeather(CurrentCycleName, false);
 	Current[0] = WFX_end_desc[0];
 	Current[1] = WFX_end_desc[1];
+	notify_keyframes();
 #ifdef WEATHER_LOGGING
     Msg("WFX - end. Weather: '%s' Desc: '%s'/'%s' GameTime: %3.2f", CurrentWeatherName.c_str(), Current[0]->m_identifier.c_str(), Current[1]->m_identifier.c_str(), fGameTime);
 #endif
@@ -487,6 +500,7 @@ void CEnvironment::SelectEnvs(float gt)
 		VERIFY(!bWFX);
 		// first or forced start
 		SelectEnvs(CurrentWeather, Current[0], Current[1], gt);
+		notify_keyframes();
 	}
 	else
 	{
@@ -504,11 +518,90 @@ void CEnvironment::SelectEnvs(float gt)
 		{
 			Current[0] = Current[1];
 			SelectEnv(CurrentWeather, Current[1], gt);
+			notify_keyframes();
 #ifdef WEATHER_LOGGING
             Msg("Weather: '%s' Desc: '%s' Time: %3.2f/%3.2f", CurrentWeatherName.c_str(), Current[1]->m_identifier.c_str(), Current[1]->exec_time, fGameTime);
 #endif
 		}
 	}
+}
+
+IC bool ub_env_pred(float val, const CEnvDescriptor* x)
+{
+	return val < x->exec_time;
+}
+
+// The descriptor SelectEnv() picks once the game time passes gt: the first one after gt,
+// wrapping to the front at the end of the day
+static CEnvDescriptor* env_after(CEnvironment::EnvVec* envs, float gt)
+{
+	if (!envs || envs->empty())
+		return nullptr;
+	CEnvironment::EnvIt env = std::upper_bound(envs->begin(), envs->end(), gt, ub_env_pred);
+	return env == envs->end() ? envs->front() : *env;
+}
+
+void CEnvironment::collect_successors(EnvVec& successors)
+{
+	successors.clear();
+	auto add = [&](CEnvDescriptor* d)
+	{
+		if (d && d != Current[0] && d != Current[1] &&
+			std::find(successors.begin(), successors.end(), d) == successors.end())
+			successors.push_back(d);
+	};
+
+	// The next keyframe in the weather being played
+	add(env_after(CurrentWeather, Current[1]->exec_time));
+
+	// A weather effect playing: the cycle it returns to. SetWeather() during an effect
+	// changes only CurrentCycleName, so this is also the pending cycle.
+	if (CurrentCycleName.size() && CurrentCycleName != CurrentWeatherName)
+	{
+		EnvsMapIt cycle = WeatherCycles.find(CurrentCycleName);
+		if (cycle != WeatherCycles.end())
+		{
+			add(env_after(&cycle->second, Current[1]->exec_time));
+			if (bWFX)
+			{
+				for (CEnvDescriptor* end : WFX_end_desc)
+				{
+					if (!end)
+						continue;
+					add(end);
+					add(env_after(&cycle->second, end->exec_time));
+				}
+			}
+		}
+	}
+}
+
+void CEnvironment::notify_keyframes(bool cycle_change)
+{
+	if (!g_tex_res_tagging || !Current[0] || !Current[1])
+		return;
+	EnvVec successors;
+	collect_successors(successors);
+	xr_vector<IEnvDescriptorRender*> next;
+	next.reserve(successors.size());
+	for (CEnvDescriptor* d : successors)
+		next.push_back(&*d->m_pDescriptor);
+	m_pRender->OnKeyframes(&*Current[0]->m_pDescriptor, &*Current[1]->m_pDescriptor,
+		next.empty() ? nullptr : next.data(), u32(next.size()), cycle_change);
+}
+
+void CEnvironment::prefetch_cycle(shared_str name)
+{
+	if (!g_tex_res_tagging || !Current[1] || !name.size())
+		return;
+	EnvsMapIt cycle = WeatherCycles.find(name);
+	if (cycle == WeatherCycles.end())
+	{
+		Msg("! weather_prefetch: invalid weather name: %s", name.c_str());
+		return;
+	}
+	if (CEnvDescriptor* d = env_after(&cycle->second, Current[1]->exec_time))
+		m_pRender->OnWeatherPrefetch(&*d->m_pDescriptor);
 }
 
 int get_ref_count(IUnknown* ii)
@@ -528,6 +621,11 @@ void CEnvironment::lerp(float& current_weight)
 
 	SelectEnvs(fGameTime);
 	VERIFY(Current[0] && Current[1]);
+	if (m_keyframes_time_jumped)
+	{
+		m_keyframes_time_jumped = false;
+		notify_keyframes(true);
+	}
 
 	current_weight = TimeWeight(fGameTime, Current[0]->exec_time, Current[1]->exec_time);
 	// modifiers
@@ -585,6 +683,7 @@ void CEnvironment::set_lerp(float current_weight)
 
     Current[0]->exec_time = new_t0;
     Current[1]->exec_time = new_t1;
+    notify_keyframes();
 }
 
 void CEnvironment::OnFrame()

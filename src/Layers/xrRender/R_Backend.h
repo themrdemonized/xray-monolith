@@ -271,10 +271,8 @@ public:
 			VERIFY(!"Invalid texture stage");
 		}
 #endif
-		while (T&&!T->flags.bLoaded)
-		{
-			SwitchToThread();
-		}
+		// No wait: this runs on the render path (apply_object reads m_material, set by
+		// Preload). Callers that need the surface go through get_Width() etc., which do.
 		return T;
 	}
 

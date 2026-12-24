@@ -274,6 +274,11 @@ private:
 	float TimeDiff(float prev, float cur);
 	float TimeWeight(float val, float min_t, float max_t);
 	void SelectEnvs(EnvVec* envs, CEnvDescriptor*& e0, CEnvDescriptor*& e1, float tm);
+	// The descriptors that can become Current[1] next, for notify_keyframes()
+	void collect_successors(EnvVec& successors);
+	// The game time jumped (ChangeGameTime, or SetGameTime off its normal pace): lerp()
+	// calls notify_keyframes(true) once SelectEnvs() has picked the pair for the new time
+	bool m_keyframes_time_jumped = false;
 
 	void calculate_dynamic_sun_dir();
 	void calculate_config_sun_dir();
@@ -370,6 +375,14 @@ public:
 	void StopWFX();
 
 	void SetWeather(shared_str name, bool forced = false);
+	// Texture residency: tells the render the current pair and its successors
+	// (IEnvironmentRender::OnKeyframes). Does nothing while no residency class is on.
+	// Call after any change to Current[0]/Current[1], their times, or the cycle.
+	void notify_keyframes(bool cycle_change = false);
+	// level.weather_prefetch(): the Lua weather manager announces its next cycle before
+	// calling SetWeather(), so the keyframe it will switch to (the one after Current[1]'s
+	// time in that cycle) is queued early. Does nothing while no residency class is on.
+	void prefetch_cycle(shared_str name);
 	shared_str GetWeather() { return CurrentWeatherName; }
 	void ChangeGameTime(float game_time);
 	void SetGameTime(float game_time, float time_factor);

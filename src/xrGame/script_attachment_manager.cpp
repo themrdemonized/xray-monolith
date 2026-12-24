@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "script_attachment_manager.h"
+#include "../xrCore/tex_load_context.h"
 #include "player_hud.h"
 #include "actor.h"
 #include "ui\UIScriptWnd.h"
@@ -2441,6 +2442,7 @@ float script_attachment::Radius() const
 
 void script_attachment::SetShaderTexture(int id, LPCSTR shader, LPCSTR texture)
 {
+    tex_load_scope load_scope(tlc_script);
     if (!Visual()) return;
     xr_vector<IRenderVisual*>* children = Visual()->get_children();
     xr_vector<IRenderVisual*>* children_invisible = Visual()->get_children_invisible();

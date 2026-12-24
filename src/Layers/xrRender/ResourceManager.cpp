@@ -11,6 +11,10 @@
 #pragma warning(default:4995)
 
 #include "ResourceManager.h"
+#ifdef USE_DX11
+#include "TextureResidency.h"
+#include "TextureStreaming.h"
+#endif
 #include "tss.h"
 #include "blenders\blender.h"
 #include "blenders\blender_recorder.h"
@@ -377,6 +381,235 @@ void CResourceManager::Delete(const Shader* S)
 	Msg("! ERROR: Failed to find complete shader");
 }
 
+// Asynchronous texture loads: new textures from _CreateTexture and reloads from
+// CTexture::apply_load. The render path never waits for them, it binds nothing until the
+// texture is Loaded. CPU-side readers in CTexture::wait_for_loading() claim a queued load
+// and run it themselves. The runner that takes the entry later then finds nothing to do.
+namespace texture_loads
+{
+	static texture_load_queue_core queue;
+	static xr_task_group tasks;
+
+#ifdef USE_DX11
+	// Textures whose pending slot holds a result, oldest first. Under texture_swap_lock.
+	static xr_vector<CTexture*> swaps_ready;
+	// Textures whose pending slot is in use
+	static std::atomic<int> swaps_pending{0};
+
+	// Whether a load at `lod` would change what is loaded. Under texture_swap_lock.
+	static bool swap_changes(const CTexture* texture, u8 lod)
+	{
+		if (!texture->res_plain_2d.load(std::memory_order_relaxed))
+			return false;
+		const u8 current = texture->res_loaded_lod.load(std::memory_order_relaxed);
+		const u8 target = _min(lod, texture->max_lod);
+		if (target == current)
+			return false;
+		return target > current || current != texture->res_promote_futile.load(std::memory_order_relaxed);
+	}
+
+	static void run_swap(CTexture* texture)
+	{
+		u8 lod;
+		{
+			xrCriticalSectionGuard guard(texture_swap_lock);
+			if (texture->res_pending_state.load(std::memory_order_relaxed) != tps_queued)
+				return;
+			lod = texture->res_pending_target;
+			if (!texture->is_loaded() || !swap_changes(texture, lod))
+			{
+				texture_swap_state(texture, tps_none);
+				return;
+			}
+			texture_swap_state(texture, tps_loading);
+		}
+		const bool loaded = texture->res_load_pending(lod);
+		xrCriticalSectionGuard guard(texture_swap_lock);
+		texture_swap_state(texture, loaded ? tps_ready : tps_none);
+		if (loaded)
+			swaps_ready.push_back(texture);
+	}
+#endif
+
+	static void run(DWORD submitter)
+	{
+		if (submitter != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		queue.run([](texture_queue_entry& entry)
+		{
+			CTexture* texture = static_cast<texture_load_entry&>(entry).texture;
+#ifdef USE_DX11
+			if (static_cast<texture_load_entry&>(entry).swap)
+			{
+				run_swap(texture);
+				return;
+			}
+#endif
+			// Anything else: another thread loaded it while it waited, and may have
+			// unloaded it since, which nobody asked to undo
+			if (texture->flags.load_state.load(std::memory_order_acquire) == CTexture::lsQueued)
+				texture->Load();
+		});
+	}
+
+	static void submit()
+	{
+		const DWORD submitter = GetCurrentThreadId();
+		tasks.run([submitter]() { texture_loads::run(submitter); });
+	}
+
+	static void unqueue(CTexture* texture)
+	{
+		u8 expected = CTexture::lsQueued;
+		texture->flags.load_state.compare_exchange_strong(expected, CTexture::lsUnloaded, std::memory_order_acq_rel);
+	}
+}
+
+bool texture_load_queue(CTexture* texture, texture_load_priority priority)
+{
+	using namespace texture_loads;
+	if (!texture->try_queue())
+	{
+		if (texture->load_entry.waiting())
+			queue.raise(texture->load_entry, priority);
+		return false;
+	}
+	queue.set_limit(u32(ps_r__texture_upload_threads));
+	if (queue.push(texture->load_entry, priority))
+		submit();
+	return true;
+}
+
+#ifdef USE_DX11
+xrCriticalSection texture_swap_lock;
+
+void texture_swap_state(CTexture* texture, u8 state)
+{
+	const u8 was = texture->res_pending_state.exchange(state, std::memory_order_relaxed);
+	texture_loads::swaps_pending.fetch_add(int(state != tps_none) - int(was != tps_none), std::memory_order_relaxed);
+}
+
+u32 texture_swaps_pending()
+{
+	return u32(texture_loads::swaps_pending.load(std::memory_order_relaxed));
+}
+
+u32 texture_loads_waiting(texture_load_priority priority)
+{
+	return texture_loads::queue.waiting(priority);
+}
+
+bool texture_swap_queue(CTexture* texture, u8 lod, texture_load_priority priority)
+{
+	using namespace texture_loads;
+	if (!RDEVICE.b_is_Ready)
+		return false;
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	// Unload() claims the texture first and cancels under this lock after that, so it
+	// finds every request that passes this check
+	if (!texture->is_loaded())
+		return false;
+	const u8 state = texture->res_pending_state.load(std::memory_order_relaxed);
+	if (state == tps_queued)
+	{
+		// Its runner compares again, so a target that is loaded already costs no read
+		texture->res_pending_target = lod;
+		queue.raise(texture->swap_entry, priority);
+		return true;
+	}
+	if (state != tps_none || !swap_changes(texture, lod))
+		return false;
+	texture->res_pending_target = lod;
+	texture_swap_state(texture, tps_queued);
+	queue.set_limit(u32(ps_r__texture_upload_threads));
+	if (queue.push(texture->swap_entry, priority))
+		submit();
+	return true;
+}
+
+void texture_swap_cancel(CTexture* texture)
+{
+	using namespace texture_loads;
+	{
+		xrCriticalSectionGuard guard(texture_swap_lock);
+		if (queue.drop(texture->swap_entry))
+			texture_swap_state(texture, tps_none);
+	}
+	queue.wait_taken(texture->swap_entry);
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	if (texture->res_pending_state.load(std::memory_order_relaxed) != tps_ready)
+		return;
+	auto it = std::find(swaps_ready.begin(), swaps_ready.end(), texture);
+	if (it != swaps_ready.end())
+		swaps_ready.erase(it);
+	texture->res_release_pending();
+}
+
+void texture_swaps_run()
+{
+	using namespace texture_loads;
+	// Under the lock throughout, so a texture on the list can't be destroyed: its
+	// destructor takes it off first
+	xrCriticalSectionGuard guard(texture_swap_lock);
+	const u32 count = _min(u32(ps_r__tex_res_swaps_per_frame), u32(swaps_ready.size()));
+	for (u32 i = 0; i < count; ++i)
+		swaps_ready[i]->res_swap_pending();
+	swaps_ready.erase(swaps_ready.begin(), swaps_ready.begin() + count);
+}
+#endif
+
+void texture_load_forget(CTexture* texture)
+{
+	using namespace texture_loads;
+	if (queue.drop(texture->load_entry))
+		unqueue(texture);
+	queue.wait_taken(texture->load_entry);
+}
+
+void texture_loads_wait()
+{
+	texture_loads::tasks.wait();
+}
+
+void texture_loads_cancel()
+{
+	using namespace texture_loads;
+	queue.drain([](texture_queue_entry& entry)
+	{
+		texture_load_entry& load = static_cast<texture_load_entry&>(entry);
+#ifdef USE_DX11
+		if (load.swap)
+		{
+			texture_swap_state(load.texture, tps_none);
+			return;
+		}
+#endif
+		unqueue(load.texture);
+	});
+	tasks.wait();
+}
+
+void CTexture::wait_for_loading()
+{
+	for (;;)
+	{
+		const u8 state = flags.load_state.load(std::memory_order_acquire);
+		if (state == lsLoaded)
+			return;
+		// Before the device is ready nothing is queued and DeferredUpload loads everything
+		if (state == lsUnloaded && !RDEVICE.b_is_Ready)
+			return;
+		if (state == lsUnloaded || state == lsQueued)
+		{
+			// Help instead of waiting, since a queued load may not have a thread yet
+			if (Load())
+				return;
+			continue;
+		}
+		// Loading or Unloading: another thread is running it, so this ends
+		SwitchToThread();
+	}
+}
+
 void CResourceManager::DeferredUpload()
 {
 	PROF_EVENT("CResourceManager::DeferredUpload", PROF_CAT(Streaming));
@@ -387,23 +620,23 @@ void CResourceManager::DeferredUpload()
 	CTimer timer;
 	timer.Start();
 
-	// Snapshot the pointers under creationGuard so this walk doesn't run
+	// Snapshot the textures under creationGuard so this walk doesn't run
 	// concurrently with _CreateTexture's insert into the same std::map, then
 	// release the lock before running Load() across PPL worker threads (some
 	// of which may themselves need creationGuard, e.g. via _CreateTexture).
-	xr_vector<CTexture*> textures;
-	{
-		xrCriticalSectionGuard guard(creationGuard);
-		textures.reserve(m_textures.size());
-		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
-	}
+	// The references keep each texture alive once the lock is released.
+	xr_vector<ref_texture> textures;
+	_GetTextures(textures);
 
 	static DWORD this_thread_id = 0;
 	this_thread_id = GetCurrentThreadId();
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+#ifdef USE_DX11
+		if (res_lazy(texture._get()) || texture->res_level_deferred.load(std::memory_order_relaxed))
+			return;
+#endif
 		texture->Load();
 	});
 
@@ -415,15 +648,10 @@ void CResourceManager::DeferredUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
-	xr_vector<CTexture*> textures;
-	{
-		xrCriticalSectionGuard guard(creationGuard);
-		textures.reserve(m_textures.size());
-		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
-	}
+	xr_vector<ref_texture> textures;
+	_GetTextures(textures);
 
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		texture->Unload();
 	});
@@ -445,7 +673,7 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
         if (!texture)
             continue;
 
-        if (texture->flags.bUser)
+        if (texture->isUser())
             continue;
 
         // Keep $ textures alive since they are bound to runtime render targets or other important parts
@@ -512,7 +740,7 @@ void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u
 	map_Texture::iterator E = m_textures.end();
 	for (; I != E; I++)
 	{
-		u32 m = I->second->flags.MemoryUsage;
+		u32 m = I->second->flags.MemoryUsage.load(std::memory_order_relaxed);
 		if (strstr(I->first, "lmap"))
 		{
 			c_lmaps ++;
@@ -536,7 +764,7 @@ void CResourceManager::_DumpMemoryUsage()
 		map_Texture::iterator E = m_textures.end();
 		for (; I != E; I++)
 		{
-			u32 m = I->second->flags.MemoryUsage;
+			u32 m = I->second->flags.MemoryUsage.load(std::memory_order_relaxed);
 			shared_str n = I->second->cName;
 			mtex.insert(mk_pair(m, mk_pair(I->second->dwReference.load(std::memory_order_relaxed), n)));
 		}
@@ -598,7 +826,10 @@ void CResourceManager::EvictStalledTextures() {
   u32 scanned = 0;
   for (; I != m_textures.end() && scanned < batch_size; ++I, ++scanned) {
     CTexture *tex = I->second;
-    if (tex->flags.bUser || tex->bNoEvict) {
+    // A texture in an enabled class belongs to ResidencyPass()
+    if (res_effective_class(tex) != trc_legacy)
+      continue;
+    if (tex->isUser() || tex->res_pinned()) {
 #ifdef DEBUG
       skip_user++;
 #endif // DEBUG
@@ -616,7 +847,7 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
       continue;
     }
-    if (!tex->flags.bLoaded) {
+    if (!tex->is_loaded()) {
 #ifdef DEBUG
       skip_unloaded++;
 #endif // DEBUG
@@ -647,7 +878,7 @@ void CResourceManager::EvictStalledTextures() {
     }
 
 #ifdef DEBUG
-    evicted_kb += tex->flags.MemoryUsage / 1024;
+    evicted_kb += tex->flags.MemoryUsage.load(std::memory_order_relaxed) / 1024;
 #endif // DEBUG
     tex->Unload();
 #ifdef DEBUG

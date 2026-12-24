@@ -162,16 +162,18 @@ void CResourceManager::StoreNecessaryTextures()
 	// directly with no lock at all, racing _CreateTexture's guarded insert on
 	// other threads. Release the lock before calling T.create(), since that
 	// re-enters _CreateTexture and takes creationGuard itself.
-	xr_vector<LPCSTR> texture_names;
+	// The strings are held too, since a map key lives only as long as its texture.
+	xr_vector<shared_str> texture_names;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		texture_names.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			texture_names.push_back(pair.first);
+			texture_names.push_back(shared_str(pair.first));
 	}
 
-	for (LPCSTR texture_name : texture_names)
+	for (const shared_str& name : texture_names)
 	{
+		LPCSTR texture_name = *name;
 		if (strstr(texture_name, "\\levels\\")) continue;
 		if (!strchr(texture_name, '\\')) continue;
 

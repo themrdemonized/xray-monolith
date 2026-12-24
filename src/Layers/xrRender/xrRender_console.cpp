@@ -575,10 +575,51 @@ int ps_r3_dyn_wet_surf_sm_res = 256; // 256
 Flags32 psDeviceFlags2 = { 0 };
 Flags32 ps_actor_shadow_flags = {0}; //Swartz: actor shadow
 
+int ps_r__texture_upload_threads = 0; // 0 = unlimited
 int ps_r__tex_evict_enabled    = 0;
 int ps_r__tex_evict_age_frames = 1800;
 int ps_r__tex_evict_batch_size = 200;
 int ps_r__tex_evict_interval   = 600;
+int ps_r__tex_res_swaps_per_frame = 8;
+int ps_r__tex_res_weather = 0;
+int ps_r__tex_res_weapon = 0;
+int ps_r__tex_res_character = 0;
+int ps_r__tex_res_lazy_particles = 0;
+int ps_r__tex_res_weather_age = 1800;
+int ps_r__tex_res_weather_lead = 60;
+int ps_r__tex_res_interval = 300;
+int ps_r__tex_res_batch = 400;
+int ps_r__tex_res_lazy = 0;
+int ps_r__tex_res_promote_hold = 600;
+int ps_r__tex_res_weapon_age = 1500;
+int ps_r__tex_res_weapon_mode = 1;
+int ps_r__tex_res_weapon_floor = 2;
+int ps_r__tex_res_character_age = 1500;
+int ps_r__tex_res_character_mode = 1;
+int ps_r__tex_res_character_floor = 2;
+int ps_r__tex_res_budget = 0;
+int ps_r__tex_res_budget_target = 80;
+int ps_r__tex_res_budget_hi = 90;
+int ps_r__tex_res_min_age = 300;
+int ps_r__tex_res_pressure_batch = 100;
+int ps_r__tex_res_hint_age = 300;
+int ps_r__tex_res_hint_batch = 1000;
+int ps_r__tex_res_baseline_mb = 0;
+int ps_r__tex_res_level = 0;
+int ps_r__tex_res_level_floor = 2;
+int ps_r__tex_res_level_swap_mb = 16;
+int ps_r__tex_res_level_arrival = 1;
+int ps_r__tex_stream_interval = 10;
+int ps_r__tex_stream_sample = 4;
+int ps_r__tex_stream_window = 600;
+int ps_r__tex_stream_bias = 0;
+int ps_r__tex_stream_hidden_bias = 1;
+int ps_r__tex_stream_margin = 1;
+int ps_r__tex_stream_demote_hold = 3600;
+int ps_r__tex_stream_bias_dwell = 3600;
+int ps_r__tex_stream_bias_headroom = 10;
+int ps_r__tex_stream_settle_ms = 3000;
+int ps_r__tex_stream_settle_inflight_mb = 256;
 
 //AVO: detail draw radius
 Flags32 ps_common_flags = {0}; // r1-only
@@ -1691,6 +1732,24 @@ public:
 };
 
 //-----------------------------------------------------------------------
+#if defined(USE_DX11)
+#include "TextureResidency.h"
+
+// Switches a residency class. Textures created while every class is off have none, so set
+// these before a level is loaded.
+class CCC_TexResClass : public CCC_Integer
+{
+public:
+	CCC_TexResClass(LPCSTR N, int* V) : CCC_Integer(N, V, 0, 1) {}
+
+	virtual void Execute(LPCSTR args)
+	{
+		CCC_Integer::Execute(args);
+		res_update_tagging();
+	}
+};
+#endif
+
 void xrRender_initconsole()
 {
 	CMD3(CCC_Preset, "_preset", &ps_Preset, qpreset_token);
@@ -2235,10 +2294,53 @@ void xrRender_initconsole()
 	CMD4(CCC_detail_radius, "r__detail_radius", &ps_r__detail_radius, 10, 350);
 	CMD3(CCC_Mask, "r__clear_models_on_unload", &psDeviceFlags2, rsClearModels); //Alundaio
 	CMD3(CCC_Mask, "r__clear_resources_on_unload", &psDeviceFlags2, rsClearAllResources);
+	CMD4(CCC_Integer, "r__texture_upload_threads", &ps_r__texture_upload_threads, 0, 256);
 	CMD4(CCC_Integer, "r__tex_evict_enabled",    &ps_r__tex_evict_enabled,    0,   1    );
 	CMD4(CCC_Integer, "r__tex_evict_age_frames", &ps_r__tex_evict_age_frames, 300, 36000);
 	CMD4(CCC_Integer, "r__tex_evict_batch_size", &ps_r__tex_evict_batch_size, 10,  1000 );
 	CMD4(CCC_Integer, "r__tex_evict_interval",   &ps_r__tex_evict_interval,   60,  3600 );
+#ifdef USE_DX11
+	CMD4(CCC_Integer, "r__tex_res_swaps_per_frame", &ps_r__tex_res_swaps_per_frame, 1, 64);
+	CMD2(CCC_TexResClass, "r__tex_res_weather", &ps_r__tex_res_weather);
+	CMD2(CCC_TexResClass, "r__tex_res_weapon", &ps_r__tex_res_weapon);
+	CMD2(CCC_TexResClass, "r__tex_res_character", &ps_r__tex_res_character);
+	CMD2(CCC_TexResClass, "r__tex_res_lazy_particles", &ps_r__tex_res_lazy_particles);
+	CMD4(CCC_Integer, "r__tex_res_weather_age", &ps_r__tex_res_weather_age, 300, 36000);
+	CMD4(CCC_Integer, "r__tex_res_weather_lead", &ps_r__tex_res_weather_lead, 5, 600);
+	CMD4(CCC_Integer, "r__tex_res_interval", &ps_r__tex_res_interval, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_batch", &ps_r__tex_res_batch, 10, 2000);
+	CMD4(CCC_Integer, "r__tex_res_lazy", &ps_r__tex_res_lazy, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_promote_hold", &ps_r__tex_res_promote_hold, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_weapon_age", &ps_r__tex_res_weapon_age, 300, 36000);
+	CMD4(CCC_Integer, "r__tex_res_weapon_mode", &ps_r__tex_res_weapon_mode, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_weapon_floor", &ps_r__tex_res_weapon_floor, 1, 4);
+	CMD4(CCC_Integer, "r__tex_res_character_age", &ps_r__tex_res_character_age, 300, 36000);
+	CMD4(CCC_Integer, "r__tex_res_character_mode", &ps_r__tex_res_character_mode, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_character_floor", &ps_r__tex_res_character_floor, 1, 4);
+	CMD4(CCC_Integer, "r__tex_res_budget", &ps_r__tex_res_budget, 0, 1);
+	CMD4(CCC_Integer, "r__tex_res_budget_target", &ps_r__tex_res_budget_target, 40, 95);
+	CMD4(CCC_Integer, "r__tex_res_budget_hi", &ps_r__tex_res_budget_hi, 50, 100);
+	CMD4(CCC_Integer, "r__tex_res_min_age", &ps_r__tex_res_min_age, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_pressure_batch", &ps_r__tex_res_pressure_batch, 10, 1000);
+	CMD4(CCC_Integer, "r__tex_res_hint_age", &ps_r__tex_res_hint_age, 60, 3600);
+	CMD4(CCC_Integer, "r__tex_res_hint_batch", &ps_r__tex_res_hint_batch, 10, 5000);
+	CMD4(CCC_Integer, "r__tex_res_baseline_mb", &ps_r__tex_res_baseline_mb, 0, 16384);
+	CMD2(CCC_TexResClass, "r__tex_res_level", &ps_r__tex_res_level);
+	CMD4(CCC_Integer, "r__tex_res_level_floor", &ps_r__tex_res_level_floor, 1, 4);
+	CMD4(CCC_Integer, "r__tex_res_level_swap_mb", &ps_r__tex_res_level_swap_mb, 0, 256);
+	CMD4(CCC_Integer, "r__tex_res_level_arrival", &ps_r__tex_res_level_arrival, 0, 1);
+	CMD4(CCC_Integer, "r__tex_stream_interval", &ps_r__tex_stream_interval, 1, 600);
+	CMD4(CCC_Integer, "r__tex_stream_sample", &ps_r__tex_stream_sample, 1, 60);
+	CMD4(CCC_Integer, "r__tex_stream_window", &ps_r__tex_stream_window, 30, 3600);
+	CMD4(CCC_Integer, "r__tex_stream_bias", &ps_r__tex_stream_bias, -2, 2);
+	CMD4(CCC_Integer, "r__tex_stream_hidden_bias", &ps_r__tex_stream_hidden_bias, 0, 4);
+	CMD4(CCC_Integer, "r__tex_stream_margin", &ps_r__tex_stream_margin, 0, 2);
+	CMD4(CCC_Integer, "r__tex_stream_demote_hold", &ps_r__tex_stream_demote_hold, 60, 36000);
+	CMD4(CCC_Integer, "r__tex_stream_bias_dwell", &ps_r__tex_stream_bias_dwell, 0, 36000);
+	CMD4(CCC_Integer, "r__tex_stream_bias_headroom", &ps_r__tex_stream_bias_headroom, 0, 40);
+	CMD4(CCC_Integer, "r__tex_stream_settle_ms", &ps_r__tex_stream_settle_ms, 0, 30000);
+	CMD4(CCC_Integer, "r__tex_stream_settle_inflight_mb", &ps_r__tex_stream_settle_inflight_mb, 16, 4096);
+#endif
 	CMD3(CCC_Mask, "r__use_precompiled_shaders", &psDeviceFlags2, rsPrecompiledShaders); //Alundaio
 	CMD3(CCC_Mask, "r__enable_grass_shadow", &psDeviceFlags2, rsGrassShadow); //Alundaio
 	CMD3(CCC_Mask, "r__no_scale_on_fade", &psDeviceFlags2, rsNoScale); //Alundaio

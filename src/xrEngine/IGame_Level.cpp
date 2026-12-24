@@ -10,6 +10,7 @@
 #include "xrLevel.h"
 #include "CameraManager.h"
 #include "xr_object.h"
+#include "../xrCore/tex_load_context.h"
 #include "feel_sound.h"
 #include "shader_bus.h"
 
@@ -94,6 +95,7 @@ bool IGame_Level::Load(u32 dwNum)
 {
 	PROF_EVENT("IGame_Level::Load", PROF_CAT(Scene));
 	xrCriticalSectionGuard guard(&lloadcs);
+	tex_load_scope load_scope(tlc_level_load);
 	if (bReady) return TRUE;
 	extern xr_task_group prefetch_task;
 #if XRCORE_PROFILER == PROFILER_OPTICK
@@ -104,6 +106,7 @@ bool IGame_Level::Load(u32 dwNum)
 #else
 	prefetch_task.wait();
 #endif
+	Device.m_pRender->ResourcesLevelLoadStart();
 	//SECUROM_MARKER_PERFORMANCE_ON(10)
 
 	// Initialize level data

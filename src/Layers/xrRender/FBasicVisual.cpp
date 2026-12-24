@@ -223,4 +223,5 @@ void dxRender_Visual::Copy(dxRender_Visual* pFrom)
 	PCOPY(skinning);
     PCOPY(hud);
 	PCOPY(hud_def);
+	PCOPY(stream_density);
 }

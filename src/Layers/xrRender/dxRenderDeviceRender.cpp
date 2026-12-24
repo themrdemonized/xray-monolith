@@ -2,6 +2,10 @@
 #include "dxRenderDeviceRender.h"
 
 #include "ResourceManager.h"
+#if defined(USE_DX11)
+#include "TextureResidency.h"
+#include "TextureStreaming.h"
+#endif
 #include "../../xrEngine/shader_bus.h"
 #if defined(USE_DX11)
 #include "../xrRenderDX10/dx10GpuTimeline.h"
@@ -20,8 +24,6 @@ struct bus_texture_slot
 	ref_texture target;
 	ID3DBaseTexture* applied;
 };
-
-extern xr_task_group textures_load_tasks;
 
 static xr_vector<bus_texture_slot> bus_texture_slots;
 static u32 bus_texture_serial = 0;
@@ -54,18 +56,15 @@ static void bus_textures_update()
 			if (!name.size())
 				continue;
 
-			const bool known = DEV->_FindTexture(name.c_str()) != nullptr;
+			const bool known = !!DEV->_FindTexture(name.c_str());
 			bus_texture_slot slot;
 			slot.target.create(name.c_str());
 			if (!slot.target)
 				continue;
 
 			// create loads only a new texture, so one that eviction already dropped is queued here
-			if (known && !slot.target->flags.bLoaded && !slot.target->flags.bLoading)
-			{
-				ref_texture target = slot.target;
-				textures_load_tasks.run([target]() { target->Load(); });
-			}
+			if (known)
+				texture_load_queue(slot.target.operator->());
 
 			string_path alias;
 			bus_alias(alias, sizeof(alias), id.c_str(), false, false);
@@ -155,6 +154,8 @@ void dxRenderDeviceRender::ValidateHW()
 
 void dxRenderDeviceRender::DestroyHW()
 {
+	// A running load uses both
+	texture_loads_cancel();
 	xr_delete(Resources);
 	HW.DestroyDevice();
 }
@@ -406,9 +407,57 @@ void dxRenderDeviceRender::ResourcesDeferredUnload()
 	Resources->DeferredUnload();
 }
 
+void dxRenderDeviceRender::ResourcesPrefetchTexture(LPCSTR name, int priority)
+{
+	Resources->_PrefetchTexture(name);
+#if defined(USE_DX11)
+	res_prefetch(Resources->_FindTexture(name)._get(), texture_load_priority(priority));
+#endif
+}
+
+void dxRenderDeviceRender::ResourcesPressureHint(LPCSTR reason)
+{
+#if defined(USE_DX11)
+	res_pressure_hint(reason);
+#endif
+}
+
+void dxRenderDeviceRender::ResourcesLevelLoadStart()
+{
+#if defined(USE_DX11)
+	res_level_load_start();
+	res_stream_level_load_start();
+#endif
+}
+
+bool dxRenderDeviceRender::ResourcesSettleHold()
+{
+#if defined(USE_DX11)
+	return res_settle_hold();
+#else
+	return false;
+#endif
+}
+
+void dxRenderDeviceRender::ResourcesSettleBegin(LPCSTR reason, u32 timeout_ms)
+{
+#if defined(USE_DX11)
+	res_settle_begin(reason, timeout_ms);
+#endif
+}
+
+bool dxRenderDeviceRender::ResourcesSettled()
+{
+#if defined(USE_DX11)
+	return res_settled();
+#else
+	return true;
+#endif
+}
+
 void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 {
-	Resources->_CreateTexture(name);
+	Resources->_PrefetchTexture(name);
 }
 
 xrCriticalSection resources_lock;
@@ -486,6 +535,10 @@ void dxRenderDeviceRender::Begin()
 #if defined(USE_DX11)
 	if (ps_r__gpu_timeline)
 		gpu_timeline::frame_start();
+	// Before OnFrameBegin() clears the cache of bound views
+	texture_swaps_run();
+	res_mark_render_thread();
+	res_frame();
 #endif
 
 	RCache.OnFrameBegin();

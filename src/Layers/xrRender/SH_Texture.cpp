@@ -38,17 +38,21 @@ CTexture::CTexture()
 	desc_cache = 0;
 	ZeroMemory(&desc, sizeof(desc));
 	seqMSPF = 0;
-	flags.MemoryUsage = 0;
-	flags.bLoaded = false;
-	flags.bLoading = false;
-	flags.bUser = false;
-	flags.seqCycles = FALSE;
+	flags.load_state.store(lsUnloaded, std::memory_order_relaxed);
+	flags.MemoryUsage.store(0, std::memory_order_relaxed);
+	flags.bUser.store(false, std::memory_order_relaxed);
+	flags.seqCycles.store(false, std::memory_order_relaxed);
 	m_material = 1.0f;
 	bind = xr_make_delegate(this, &CTexture::apply_load);
 }
 
 CTexture::~CTexture()
 {
+	// Leave the queue, or wait for the runner that already took this texture. Then let
+	// an unload on another thread finish.
+	texture_load_forget(this);
+	while (is_loading())
+		SwitchToThread();
 	Unload();
 
 	// release external reference
@@ -57,10 +61,7 @@ CTexture::~CTexture()
 
 void CTexture::surface_set(ID3DBaseTexture* surf)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (surf) surf->AddRef();
 
 	_RELEASE(pSurface);
@@ -70,10 +71,7 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 
 ID3DBaseTexture* CTexture::surface_get()
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pSurface) pSurface->AddRef();
 	return pSurface;
 }
@@ -87,9 +85,23 @@ void CTexture::PostLoad()
 	else bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
+bool CTexture::apply_unloaded(u32 dwStage)
+{
+	if (is_loaded())
+		return false;
+	// Render path: never waits. Queue the load if nothing is in flight (no-op while
+	// Queued or Loading; fails while Unloading, and a later frame retries) and bind
+	// nothing for this draw
+	texture_load_queue(this);
+	CHK_DX(HW.pDevice->SetTexture(dwStage, NULL));
+	return true;
+}
+
 void CTexture::apply_load(u32 dwStage)
 {
-    if (!flags.bLoaded) Load();
+    // A failed claim (another thread is loading or unloading it) leaves bind at
+    // apply_load, and apply_normal() below binds nothing for this draw
+    if (!is_loaded()) Load();
     else PostLoad();
     if (bind == xr_make_delegate(this, &CTexture::apply_load))
     {
@@ -106,10 +118,8 @@ void CTexture::apply_load(u32 dwStage)
 
 void CTexture::apply_theora(u32 dwStage)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	if (apply_unloaded(dwStage))
+		return;
 	if (pTheora->Update(m_play_time != 0xFFFFFFFF ? m_play_time : RDEVICE.dwTimeContinual))
 	{
 		R_ASSERT(D3DRTYPE_TEXTURE == pSurface->GetType());
@@ -135,10 +145,8 @@ void CTexture::apply_theora(u32 dwStage)
 
 void CTexture::apply_avi(u32 dwStage)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	if (apply_unloaded(dwStage))
+		return;
 	if (pAVI->NeedUpdate())
 	{
 		R_ASSERT(D3DRTYPE_TEXTURE == pSurface->GetType());
@@ -161,14 +169,12 @@ void CTexture::apply_avi(u32 dwStage)
 
 void CTexture::apply_seq(u32 dwStage)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	if (apply_unloaded(dwStage))
+		return;
 	// SEQ
 	u32 frame = RDEVICE.dwTimeContinual / seqMSPF; //RDEVICE.dwTimeGlobal
 	u32 frame_data = seqDATA.size();
-	if (flags.seqCycles)
+	if (flags.seqCycles.load(std::memory_order_relaxed))
 	{
 		u32 frame_id = frame % (frame_data * 2);
 		if (frame_id >= frame_data) frame_id = (frame_data - 1) - (frame_id % frame_data);
@@ -184,10 +190,8 @@ void CTexture::apply_seq(u32 dwStage)
 
 void CTexture::apply_gif(u32 dwStage)
 {
-    while (flags.bLoading)
-    {
-	SwitchToThread();
-    }
+    if (apply_unloaded(dwStage))
+		return;
     if (gifPlayer->UpdateFrame())
     {
         const CGIFAnimationPlayer::Frame* const gifFrame = gifPlayer->GetActiveFrame();
@@ -200,10 +204,8 @@ void CTexture::apply_gif(u32 dwStage)
 
 void CTexture::apply_normal(u32 dwStage)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	if (apply_unloaded(dwStage))
+		return;
 	dwLastUsedFrame = Device.dwFrame;
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
@@ -216,34 +218,36 @@ void CTexture::Preload()
 	m_material = DEV->m_textures_description.GetMaterial(cName);
 }
 
-void CTexture::Load()
+bool CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
-	if (flags.bLoaded || flags.bLoading) return;
-	flags.bLoading = true;
-	flags.bLoaded = false;
+	// Claim: (Unloaded or Queued) -> Loading. Anything else means another Load() owns
+	// or finished this texture, so return without touching it.
+	u8 state = flags.load_state.load(std::memory_order_acquire);
+	if (state != lsUnloaded && state != lsQueued)
+		return false;
+	if (!flags.load_state.compare_exchange_strong(state, lsLoading, std::memory_order_acq_rel))
+		return false;
+
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
-		flags.bLoaded = true;
-		return;
+		flags.load_state.store(lsLoaded, std::memory_order_release);
+		return true;
 	}
 
-	flags.bUser = false;
-	flags.MemoryUsage = 0;
+	flags.bUser.store(false, std::memory_order_relaxed);
+	flags.MemoryUsage.store(0, std::memory_order_relaxed);
 	if (0==_stricmp(*cName,"$null"))
 	{
-		flags.bLoading = false;
-		flags.bLoaded = true;
-		return;
+		flags.load_state.store(lsLoaded, std::memory_order_release);
+		return true;
 	}
 	if (0!=strstr(*cName,"$user$"))	
 	{
-		flags.bUser	= true;
-		flags.bLoading = false;
-		flags.bLoaded = true;
-		return;
+		flags.bUser.store(true, std::memory_order_relaxed);
+		flags.load_state.store(lsLoaded, std::memory_order_release);
+		return true;
 	}
 
 	Preload();
@@ -267,7 +271,7 @@ void CTexture::Load()
 			}
 			else
 			{
-				flags.MemoryUsage = pTheora->Width(true) * pTheora->Height(true) * 4;
+				flags.MemoryUsage.store(pTheora->Width(true) * pTheora->Height(true) * 4, std::memory_order_relaxed);
 				BOOL bstop_at_end = (0 != strstr(cName.c_str(), "intro\\")) || (0 != strstr(cName.c_str(), "outro\\"));
 				pTheora->Play(!bstop_at_end, RDEVICE.dwTimeContinual);
 
@@ -301,7 +305,7 @@ void CTexture::Load()
 			}
 			else
 			{
-				flags.MemoryUsage = pAVI->m_dwWidth * pAVI->m_dwHeight * 4;
+				flags.MemoryUsage.store(pAVI->m_dwWidth * pAVI->m_dwHeight * 4, std::memory_order_relaxed);
 
 				// Now create texture
 				ID3DTexture2D* pTexture = 0;
@@ -325,11 +329,11 @@ void CTexture::Load()
 			string256 buffer;
 			IReader* _fs = FS.r_open(fn);
 
-			flags.seqCycles = FALSE;
+			flags.seqCycles.store(false, std::memory_order_relaxed);
 			_fs->r_string(buffer, sizeof(buffer));
 			if (0 == stricmp(buffer, "cycled"))
 			{
-				flags.seqCycles = TRUE;
+				flags.seqCycles.store(true, std::memory_order_relaxed);
 				_fs->r_string(buffer, sizeof(buffer));
 			}
 			u32 fps = atoi(buffer);
@@ -367,7 +371,7 @@ void CTexture::Load()
 					{
 						// pSurface->SetPriority	(PRIORITY_LOW);
 						seqDATA.push_back(pSurface);
-						flags.MemoryUsage += mem;
+						flags.MemoryUsage.fetch_add(mem, std::memory_order_relaxed);
 						seq_names.push_back(name);
 					}
 				}
@@ -385,7 +389,7 @@ void CTexture::Load()
             }
             else
             {
-                flags.MemoryUsage = gifPlayer->GetUsedMemory();
+                flags.MemoryUsage.store(gifPlayer->GetUsedMemory(), std::memory_order_relaxed);
 
                 gifPlayer->Play();
 
@@ -403,25 +407,25 @@ void CTexture::Load()
 			if (pSurface)
 			{
 				// pSurface->SetPriority	(PRIORITY_NORMAL);
-				flags.MemoryUsage = mem;
+				flags.MemoryUsage.store(mem, std::memory_order_relaxed);
 			}
 		}
 		//#endif
 	}
 	PostLoad();
-	flags.bLoading = false;
-	flags.bLoaded = true;
+	// Publishes pSurface and the rest to every acquire load of the state
+	flags.load_state.store(lsLoaded, std::memory_order_release);
+	return true;
 }
 
 void CTexture::Unload()
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
-
-	// Already unloaded or never loaded: nothing to do.
-	if (!flags.bLoaded)
+	// Claim the teardown: Loaded -> Unloading. Fails if not loaded, if a load is queued
+	// or running, or if another Unload() won: nothing to do (eviction retries on a
+	// later pass). While Unloading, try_queue() fails and waiters spin, so nothing
+	// reads or rewrites the resources released below.
+	u8 loaded = lsLoaded;
+	if (!flags.load_state.compare_exchange_strong(loaded, lsUnloading, std::memory_order_acq_rel))
 		return;
 
 #ifdef DEBUG
@@ -431,7 +435,6 @@ void CTexture::Unload()
 
 	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
 
-	flags.bLoaded = FALSE;
 	if (!seqDATA.empty())
 	{
 		for (u32 I = 0; I < seqDATA.size(); I++)
@@ -441,7 +444,7 @@ void CTexture::Unload()
 		seqDATA.clear();
 		pSurface = 0;
 	}
-	flags.MemoryUsage = 0;
+	flags.MemoryUsage.store(0, std::memory_order_relaxed);
 
     if (gifPlayer)
     {
@@ -459,14 +462,13 @@ void CTexture::Unload()
 	xr_delete(pTheora);
 
 	bind = xr_make_delegate(this, &CTexture::apply_load);
+	// Publishes the released state; a reload can be queued from here on
+	flags.load_state.store(lsUnloaded, std::memory_order_release);
 }
 
 void CTexture::desc_update()
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	desc_cache = pSurface;
 	if (pSurface && (D3DRTYPE_TEXTURE == pSurface->GetType()))
 	{
@@ -477,36 +479,24 @@ void CTexture::desc_update()
 
 void CTexture::video_Play(BOOL looped, u32 _time)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora) pTheora->Play(looped, (_time != 0xFFFFFFFF) ? (m_play_time = _time) : RDEVICE.dwTimeContinual);
 }
 
 void CTexture::video_Pause(BOOL state)
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora) pTheora->Pause(state);
 }
 
 void CTexture::video_Stop()
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	if (pTheora) pTheora->Stop();
 }
 
 BOOL CTexture::video_IsPlaying()
 {
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_for_loading();
 	return (pTheora) ? pTheora->IsPlaying() : FALSE;
 }

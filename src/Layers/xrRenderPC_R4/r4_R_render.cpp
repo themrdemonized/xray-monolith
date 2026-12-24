@@ -10,6 +10,8 @@
 
 #include	"../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
+#include "../xrRender/TextureResidency.h"
+#include "../xrRender/TextureStreaming.h"
 
 namespace
 {
@@ -127,6 +129,9 @@ void CRender::Render()
 
 	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
 		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+	if ((Device.dwFrame % (u32)ps_r__tex_res_interval) == 0)
+		res_pass();
+	res_stream_frame();
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 

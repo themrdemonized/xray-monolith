@@ -114,7 +114,17 @@ void dxEnvDescriptorMixerRender::Copy(IEnvDescriptorMixerRender& _in)
 
 void dxEnvironmentRender::Copy(IEnvironmentRender& _in)
 {
-	*this = *(dxEnvironmentRender*)&_in;
+	// Pins belong to one owner and are not copied
+	const dxEnvironmentRender& other = *(dxEnvironmentRender*)&_in;
+	m_b_skybox = other.m_b_skybox;
+	sh_2sky = other.sh_2sky;
+	sh_2geom = other.sh_2geom;
+	sh_2sky_mv = other.sh_2sky_mv;
+	clouds_sh = other.clouds_sh;
+	clouds_geom = other.clouds_geom;
+	tonemap = other.tonemap;
+	tsky0 = other.tsky0;
+	tsky1 = other.tsky1;
 }
 
 particles_systems::library_interface const& dxEnvironmentRender::particles_systems_library()
@@ -215,6 +225,15 @@ void dxEnvDescriptorRender::OnDeviceDestroy()
 	clouds_texture.destroy();
 }
 
+void dxEnvDescriptorRender::get_textures(xr_vector<CTexture*>& textures) const
+{
+	for (const ref_texture* texture : {&sky_texture, &sky_texture_env, &clouds_texture})
+	{
+		if (texture->_get())
+			textures.push_back(texture->_get());
+	}
+}
+
 dxEnvironmentRender::dxEnvironmentRender()
 {
 	tsky0 = DEV->_CreateTexture("$user$sky0");
@@ -254,6 +273,31 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 	tsky1->surface_set(e1);
 	_RELEASE(e1);
 
+#if defined(USE_DX11)
+	if (!ps_r__tex_res_weather)
+	{
+		// Switched off: the frame clock takes the weather textures back
+		if (m_res_synced || m_res_pins.size() || m_res_hint.size())
+			res_release();
+	}
+	else
+	{
+		// Switched on during play, or released by a device reset
+		if (!m_res_synced)
+			env.notify_keyframes(true);
+
+		// The next switch is r__tex_res_weather_lead real seconds away
+		if (m_res_synced && !m_res_next_queued && env.Current[1] && env.fTimeFactor > 0.f)
+		{
+			float to_switch = env.Current[1]->exec_time - env.GetGameTime();
+			if (to_switch < 0.f)
+				to_switch += DAY_LENGTH;
+			if (to_switch / env.fTimeFactor <= float(ps_r__tex_res_weather_lead))
+				res_queue_successors();
+		}
+	}
+#endif
+
 	// ******************** Environment params (setting)
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: Implement environment parameters setting for DX10 (if necessary)
@@ -272,6 +316,101 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 #endif	//	USE_DX10
 }
 
+void dxEnvironmentRender::OnKeyframes(IEnvDescriptorRender* cur0, IEnvDescriptorRender* cur1,
+	IEnvDescriptorRender* const* next, u32 next_count, bool cycle_change)
+{
+#if defined(USE_DX11)
+	if (!ps_r__tex_res_weather)
+		return;
+
+	// A descriptor names a handful of textures, so these lists stay short
+	xr_vector<CTexture*> current, first_next, listed;
+	if (cur0)
+		static_cast<dxEnvDescriptorRender*>(cur0)->get_textures(current);
+	if (cur1)
+		static_cast<dxEnvDescriptorRender*>(cur1)->get_textures(current);
+	// next[0] is the next keyframe of the weather being played
+	if (next_count)
+		static_cast<dxEnvDescriptorRender*>(next[0])->get_textures(first_next);
+	for (u32 i = 1; i < next_count; ++i)
+		static_cast<dxEnvDescriptorRender*>(next[i])->get_textures(listed);
+
+	xr_vector<CTexture*> successors;
+	m_res_next.clear();
+	auto add = [&](const xr_vector<CTexture*>& textures, texture_load_priority priority)
+	{
+		for (CTexture* T : textures)
+		{
+			if (std::find(current.begin(), current.end(), T) != current.end() ||
+				std::find(successors.begin(), successors.end(), T) != successors.end())
+				continue;
+			successors.push_back(T);
+			m_res_next.emplace_back(ref_texture(T), priority);
+		}
+	};
+	add(first_next, tlp_soon);
+	add(listed, tlp_background);
+
+	// Pin what is new before unpinning what left, so a texture that stays never drops to
+	// zero pins. The current ones are needed now, which queues any that isn't loaded. The
+	// others are only held here and queued by the lead time.
+	for (CTexture* T : current)
+		m_res_pins.pin(T, rpk_hard);
+	for (CTexture* T : successors)
+		m_res_pins.pin(T, rpk_hold);
+	xr_unordered_set<CTexture*> wanted(current.begin(), current.end());
+	wanted.insert(successors.begin(), successors.end());
+	m_res_pins.retain([&wanted](CTexture* T) { return wanted.find(T) != wanted.end(); });
+
+	// The announced cycle is playing or was replaced
+	if (cycle_change)
+		m_res_hint.clear();
+
+	m_res_synced = true;
+	m_res_next_queued = false;
+	if (cycle_change)
+		res_queue_successors();
+#endif
+}
+
+void dxEnvironmentRender::OnWeatherPrefetch(IEnvDescriptorRender* desc)
+{
+#if defined(USE_DX11)
+	if (!ps_r__tex_res_weather || !desc)
+		return;
+	// The new textures are held before the previous announcement is released
+	xr_vector<CTexture*> textures;
+	static_cast<dxEnvDescriptorRender*>(desc)->get_textures(textures);
+	res_pin_set hint;
+	for (CTexture* T : textures)
+	{
+		hint.pin(T, rpk_hold);
+		res_prefetch(T, tlp_soon);
+	}
+	std::swap(m_res_hint, hint);
+#endif
+}
+
+#if defined(USE_DX11)
+void dxEnvironmentRender::res_queue_successors()
+{
+	m_res_next_queued = true;
+	if (!RDEVICE.b_is_Ready)
+		return;
+	for (const auto& next : m_res_next)
+		res_prefetch(next.first._get(), next.second);
+}
+
+void dxEnvironmentRender::res_release()
+{
+	m_res_pins.clear();
+	m_res_hint.clear();
+	m_res_next.clear();
+	m_res_synced = false;
+	m_res_next_queued = false;
+}
+#endif
+
 void dxEnvironmentRender::OnLoad()
 {
 	tonemap = DEV->_CreateTexture("$user$tonemap"); //. hack
@@ -280,6 +419,9 @@ void dxEnvironmentRender::OnLoad()
 void dxEnvironmentRender::OnUnload()
 {
 	tonemap = 0;
+#if defined(USE_DX11)
+	res_release();
+#endif
 }
 
 void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
@@ -421,6 +563,9 @@ void dxEnvironmentRender::OnDeviceCreate()
 
 void dxEnvironmentRender::OnDeviceDestroy()
 {
+#if defined(USE_DX11)
+	res_release();
+#endif
 	tsky0->surface_set(NULL);
 	tsky1->surface_set(NULL);
 

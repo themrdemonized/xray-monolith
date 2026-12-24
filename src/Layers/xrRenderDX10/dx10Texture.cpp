@@ -12,6 +12,9 @@
 #include <D3DX10Tex.h>
 
 #include "../xrRender/dxRenderDeviceRender.h"
+#ifdef USE_DX11
+#include "TextureMips.h"
+#endif
 
 // #include "std_classes.h"
 // #include "xr_avi.h"
@@ -330,7 +333,75 @@ IC u32 it_height_rev_base(u32 d, u32 s)	{	return	color_rgba	(
 	(color_get_R(s)+color_get_G(s)+color_get_B(s))/3	);	// height
 }
 */
+#ifdef USE_DX11
+static void fill_load_info(ID3DBaseTexture* texture, u32 file_mips, texture_load_info* info)
+{
+	if (!info || !texture)
+		return;
+	*info = texture_load_info();
+	info->mips_full = file_mips;
+	D3D_RESOURCE_DIMENSION type;
+	texture->GetType(&type);
+	if (type == D3D_RESOURCE_DIMENSION_TEXTURE2D)
+	{
+		D3D_TEXTURE2D_DESC desc;
+		static_cast<ID3DTexture2D*>(texture)->GetDesc(&desc);
+		info->width = desc.Width;
+		info->height = desc.Height;
+		info->array_size = desc.ArraySize;
+		info->mips_loaded = desc.MipLevels;
+		info->format = u32(desc.Format);
+	}
+	else if (type == D3D_RESOURCE_DIMENSION_TEXTURE3D)
+	{
+		D3D_TEXTURE3D_DESC desc;
+		static_cast<ID3DTexture3D*>(texture)->GetDesc(&desc);
+		info->width = desc.Width;
+		info->height = desc.Height;
+		info->depth = desc.Depth;
+		info->mips_loaded = desc.MipLevels;
+		info->format = u32(desc.Format);
+	}
+	// From the texture, not the request, which can ask for more than the file has
+	info->lod = file_mips > info->mips_loaded ? file_mips - info->mips_loaded : 0;
+}
+
+bool texture_header(LPCSTR name, texture_load_info& info)
+{
+	info = texture_load_info();
+	string_path fname, fn;
+	xr_strcpy(fname, name);
+	fix_texture_name(fname);
+	if (!FS.exist(fn, "$level$", fname, ".dds") && !FS.exist(fn, "$game_saves$", fname, ".dds") &&
+		!FS.exist(fn, "$game_textures$", fname, ".dds"))
+		return false;
+	IReader* S = FS.r_open(fn);
+	if (!S)
+		return false;
+	D3DX11_IMAGE_INFO IMG;
+	ZeroMemory(&IMG, sizeof(IMG));
+	const HRESULT hr = D3DX11GetImageInfoFromMemory(S->pointer(), S->length(), 0, &IMG, 0);
+	FS.r_close(S);
+	if (FAILED(hr))
+		return false;
+	strlwr(fn);
+	info.width = IMG.Width;
+	info.height = IMG.Height;
+	info.depth = IMG.Depth;
+	info.array_size = IMG.ArraySize;
+	info.mips_full = IMG.MipLevels;
+	info.format = u32(IMG.Format);
+	info.cube = (IMG.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE) != 0;
+	info.normal_lod = u32(get_texture_load_lod(fn));
+	info.max_lod = texture_mips::max_skip(IMG.Format, IMG.Width, IMG.Height, IMG.MipLevels);
+	return true;
+}
+
+ID3DBaseTexture* CRender::texture_load(LPCSTR fRName, u32& ret_msize, bool bStaging, int lod_override,
+                                       texture_load_info* info, int lod_floor)
+#else
 ID3DBaseTexture* CRender::texture_load(LPCSTR fRName, u32& ret_msize, bool bStaging)
+#endif
 {
 	//	Moved here just to avoid warning
 #ifdef USE_DX11
@@ -495,6 +566,11 @@ _DDS:
 			// OK
 			mip_cnt = IMG.MipLevels;
 			ret_msize = calc_texture_size(img_loaded_lod, mip_cnt, img_size);
+#ifdef USE_DX11
+			fill_load_info(pTexture2D, mip_cnt, info);
+			if (info)
+				info->cube = true;
+#endif
 			return pTexture2D;
 		}
 	_DDS_2D:
@@ -519,6 +595,11 @@ _DDS:
 			//	), fn);
 
 			img_loaded_lod = get_texture_load_lod(fn);
+#ifdef USE_DX11
+			const u32 normal_lod = u32(img_loaded_lod);
+			const u32 max_lod = texture_mips::max_skip(IMG.Format, IMG.Width, IMG.Height, IMG.MipLevels);
+			img_loaded_lod = int(texture_mips::pick_skip(normal_lod, max_lod, lod_override, lod_floor));
+#endif
 
 			//	Inited to default by provided default constructor
 #ifdef USE_DX11
@@ -582,6 +663,14 @@ _DDS:
 			mip_cnt = IMG.MipLevels;
 			// OK
 			ret_msize = calc_texture_size(img_loaded_lod, mip_cnt, img_size);
+#ifdef USE_DX11
+			fill_load_info(pTexture2D, mip_cnt, info);
+			if (info)
+			{
+				info->normal_lod = normal_lod;
+				info->max_lod = max_lod;
+			}
+#endif
 			return pTexture2D;
 		}
 	}

@@ -55,6 +55,12 @@ public:
 	virtual void ResourcesStoreNecessaryTextures();
 	virtual void ResourcesDumpMemoryUsage();
 	virtual void ResourcesPrefetchCreateTexture(LPCSTR name);
+	virtual void ResourcesPrefetchTexture(LPCSTR name, int priority);
+	virtual void ResourcesPressureHint(LPCSTR reason);
+	virtual void ResourcesLevelLoadStart();
+	virtual bool ResourcesSettleHold();
+	virtual void ResourcesSettleBegin(LPCSTR reason, u32 timeout_ms);
+	virtual bool ResourcesSettled();
 
 	//	HWSupport
 	virtual bool HWSupportsShaderYUV2RGB();

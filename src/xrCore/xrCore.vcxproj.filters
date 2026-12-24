@@ -93,6 +93,9 @@
     <ClCompile Include="xrCore.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
+    <ClCompile Include="tex_load_context.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
     <ClCompile Include="_compressed_normal.cpp">
       <Filter>Math</Filter>
     </ClCompile>
@@ -619,6 +622,9 @@
       <Filter>Profiling</Filter>
     </ClInclude>
     <ClInclude Include="_thread_types.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="tex_load_context.h">
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="DateTime.hpp">

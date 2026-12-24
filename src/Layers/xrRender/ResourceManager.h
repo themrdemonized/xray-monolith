@@ -14,6 +14,36 @@ struct lua_State;
 
 class dx10ConstantBuffer;
 
+// Queues CTexture::Load() on the task group, at most r__texture_upload_threads at once.
+// True if this call moved the texture from Unloaded to Queued. A texture that already
+// waits only moves up to the given priority.
+bool texture_load_queue(CTexture* texture, texture_load_priority priority = tlp_soon);
+// For the destructor: takes the texture out of the queue and waits for its runner
+void texture_load_forget(CTexture* texture);
+#ifdef USE_DX11
+// Held to swap or release a surface, and by a reader that can run while the render thread
+// swaps. Never held while waiting for a load.
+extern xrCriticalSection texture_swap_lock;
+// Asks for a Loaded texture to be loaded again with `lod` top mips skipped. The result
+// replaces the live surface at a later frame start. A request that still waits takes the
+// new lod. Refused while an earlier result loads or waits for its frame, and when nothing
+// would change.
+bool texture_swap_queue(CTexture* texture, u8 lod, texture_load_priority priority);
+// Drops a request and its result, or waits for the load that is running
+void texture_swap_cancel(CTexture* texture);
+// Render thread at frame start: at most r__tex_res_swaps_per_frame swaps
+void texture_swaps_run();
+// Every change of CTexture::res_pending_state, which keeps the count below
+void texture_swap_state(CTexture* texture, u8 state);
+// Textures with a swap queued, loading or ready
+u32 texture_swaps_pending();
+u32 texture_loads_waiting(texture_load_priority priority);
+#endif
+// Returns once every queued load has finished
+void texture_loads_wait();
+// Drops the loads that wait and returns once the running ones have finished
+void texture_loads_cancel();
+
 // defs
 class ECORE_API CResourceManager
 {
@@ -123,8 +153,14 @@ public:
 #endif
 
 	// Low level resource creation
-	CTexture* _CreateTexture(LPCSTR Name);
-	CTexture* _FindTexture(LPCSTR Name);
+	// Lookups return an owner. A plain pointer could be destroyed by another thread's
+	// release before the caller takes its reference.
+	ref_texture _CreateTexture(LPCSTR Name);
+	ref_texture _FindTexture(LPCSTR Name);
+	// Creates the texture and keeps it alive until its first owner asks for it
+	void _PrefetchTexture(LPCSTR Name);
+	// Every live texture, each with a reference
+	void _GetTextures(xr_vector<ref_texture>& textures);
 	void _DeleteTexture(const CTexture* T);
 
 	CMatrix* _CreateMatrix(LPCSTR Name);
@@ -240,6 +276,11 @@ public:
 	void UnloadAllTexturesOnLevelUnload();
 	void Evict();
     void EvictStalledTextures();
+#ifdef USE_DX11
+	// TextureResidency.cpp
+	void ResidencyPass();
+	void ResidencyPressurePass(struct res_pressure_pass_args& args);
+#endif
 	void StoreNecessaryTextures();
 	void DestroyNecessaryTextures();
 	void PinShader(const ref_shader& S);

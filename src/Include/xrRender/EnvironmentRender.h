@@ -37,6 +37,15 @@ public:
 	virtual ~IEnvironmentRender() { ; }
 	virtual void Copy(IEnvironmentRender& _in) = 0;
 	virtual void OnFrame(CEnvironment& env) = 0;
+	// Texture residency: called after any change to the current keyframe pair or the cycle.
+	// cur0 and cur1 are the current pair, next the descriptors that can become current next.
+	// cycle_change: the cycle or weather effect changed, so the successors' textures are
+	// queued at once instead of at the next switch.
+	virtual void OnKeyframes(IEnvDescriptorRender* cur0, IEnvDescriptorRender* cur1,
+		IEnvDescriptorRender* const* next, u32 next_count, bool cycle_change) = 0;
+	// Texture residency: the weather announced its next cycle. desc is the keyframe after
+	// Current[1]. Its textures are held and queued until the next cycle change.
+	virtual void OnWeatherPrefetch(IEnvDescriptorRender* desc) = 0;
 	virtual void OnLoad() = 0;
 	virtual void OnUnload() = 0;
 	virtual void RenderSky(CEnvironment& env, bool only_MV = false) = 0;

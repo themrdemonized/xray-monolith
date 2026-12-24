@@ -10,7 +10,6 @@
 
 #if !defined(USE_DX10) && !defined(USE_DX11)
 bool g_dx9_reset_in_progress = false;
-extern xr_task_group textures_load_tasks;
 #endif
 
 void CResourceManager::reset_begin()
@@ -18,7 +17,7 @@ void CResourceManager::reset_begin()
 #if !defined(USE_DX10) && !defined(USE_DX11)
 	g_dx9_reset_in_progress = true;
 	// Finish background texture creation before the device enters its lost/reset state.
-	textures_load_tasks.wait();
+	texture_loads_wait();
 	// Drop device-owned references before checking which resources survive teardown.
 	// A lost device only permits Reset, TestCooperativeLevel and Release calls.
 	if (HW.pDevice->TestCooperativeLevel() == D3D_OK)

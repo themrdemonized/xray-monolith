@@ -11,6 +11,7 @@
 #include "level.h"
 #include "actor.h"
 #include "script_game_object.h"
+#include "../xrCore/tex_load_context.h"
 #include "patrol_path_storage.h"
 #include "xrServer.h"
 #include "client_spawn_manager.h"
@@ -182,6 +183,16 @@ void set_weather(LPCSTR weather_name, bool forced)
 	if (!Device.editor())
 #endif // #ifdef INGAME_EDITOR
 	g_pGamePersistent->Environment().SetWeather(weather_name, forced);
+}
+
+// Texture residency: announces the cycle the next set_weather() will switch to, so its
+// next keyframe's textures are loaded ahead of the switch
+void weather_prefetch(LPCSTR weather_name)
+{
+#ifdef INGAME_EDITOR
+    if (!Device.editor())
+#endif // #ifdef INGAME_EDITOR
+    g_pGamePersistent->Environment().prefetch_cycle(weather_name);
 }
 
 // demonized: Sets weather and force updates next environment so the interpolation will happen between current environment and next weather's environment
@@ -2603,7 +2614,33 @@ void actor_set_safemode(bool status)
 
 void prefetch_texture(LPCSTR name)
 {
+	tex_load_scope load_scope(tlc_script);
 	Device.m_pRender->ResourcesPrefetchCreateTexture( name );
+}
+
+// The same with a load priority: 0 needed now, 1 soon, 2 in the background
+void prefetch_texture_priority(LPCSTR name, int priority)
+{
+	tex_load_scope load_scope(tlc_script);
+	Device.m_pRender->ResourcesPrefetchTexture(name, _min(_max(priority, 0), 2));
+}
+
+// Much video memory is about to be needed, as before a fast travel
+void texture_pressure_hint(LPCSTR reason)
+{
+	Device.m_pRender->ResourcesPressureHint(reason);
+}
+
+// Starts waiting for urgent texture loads, as behind a fast travel's fade. Poll
+// texture_settled() until it is true. A timeout of 0 is r__tex_stream_settle_ms.
+void texture_settle(LPCSTR reason, u32 timeout_ms)
+{
+	Device.m_pRender->ResourcesSettleBegin(reason, timeout_ms);
+}
+
+bool texture_settled()
+{
+	return Device.m_pRender->ResourcesSettled();
 }
 
 void prefetch_model(LPCSTR name)
@@ -3348,6 +3385,7 @@ void CLevel::script_register(lua_State* L)
             def("get_weather_weight", get_weather_weight),
             def("set_weather_weight", set_weather_weight),
             def("set_weather_smooth", set_weather_smooth),
+            def("weather_prefetch", weather_prefetch),
 
 			def("environment", environment),
 
@@ -3699,6 +3737,10 @@ void CLevel::script_register(lua_State* L)
 		def("actor_weapon_lowered", actor_safemode),
 		def("actor_lower_weapon", actor_set_safemode),
 		def("prefetch_texture", prefetch_texture),
+		def("prefetch_texture", prefetch_texture_priority),
+		def("texture_pressure_hint", texture_pressure_hint),
+		def("texture_settle", texture_settle),
+		def("texture_settled", texture_settled),
 		def("prefetch_model", prefetch_model),
 		def("model_prefetched", model_prefetched),
 		def("get_visual_userdata", GetVisualUserdata),

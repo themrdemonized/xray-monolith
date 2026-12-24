@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "player_hud.h"
 #include "Level.h"
+#include "../xrCore/tex_load_context.h"
 #include "HudItem.h"
 #include "ui_base.h"
 #include "actor.h"
@@ -635,9 +636,13 @@ void attachable_hud_item::load(const shared_str& sect_name)
 
 	// Visual
 	LPCSTR visual_name = pSettings->r_string(sect_name, "item_visual");
-	::Render->hud_loading = true;
-	IKinematicsAnimated* visual = ::Render->model_Create(visual_name)->dcast_PKinematicsAnimated();
-	::Render->hud_loading = false;
+	IKinematicsAnimated* visual;
+	{
+		tex_load_scope load_scope(tlc_hud);
+		::Render->hud_loading = true;
+		visual = ::Render->model_Create(visual_name)->dcast_PKinematicsAnimated();
+		::Render->hud_loading = false;
+	}
 	R_ASSERT2(visual, make_string("item visual %s has no motions, section %s", visual_name, sect_name.c_str()));
 	m_model = smart_cast<IKinematics*>(visual);
     if (m_model)
@@ -930,8 +935,11 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 	const shared_str& model_name = pSettings->r_string(player_hud_sect, "visual");
 	::Render->hud_loading = true;
 	force_hands_bone_parts = true;
-	m_model = smart_cast<IKinematicsAnimated*>(::Render->model_Create(model_name.c_str()));
-	m_model_2 = smart_cast<IKinematicsAnimated*>(::Render->model_Create(pSettings->line_exist(player_hud_sect, "visual_2") ? pSettings->r_string(player_hud_sect, "visual_2") : model_name.c_str()));
+	{
+		tex_load_scope load_scope(tlc_hud);
+		m_model = smart_cast<IKinematicsAnimated*>(::Render->model_Create(model_name.c_str()));
+		m_model_2 = smart_cast<IKinematicsAnimated*>(::Render->model_Create(pSettings->line_exist(player_hud_sect, "visual_2") ? pSettings->r_string(player_hud_sect, "visual_2") : model_name.c_str()));
+	}
 
     if (m_model)
     {
@@ -2665,9 +2673,12 @@ void play_blend(player_hud* hud, u8 pid, const MotionID& M, BOOL bMixIn, float s
 
 void player_hud::create_script_anim_item_model(LPCSTR section)
 {
-	::Render->hud_loading = true;
-	script_anim_item_model = ::Render->model_Create(pSettings->r_string(section, "item_visual"))->dcast_PKinematicsAnimated();
-	::Render->hud_loading = false;
+	{
+		tex_load_scope load_scope(tlc_hud);
+		::Render->hud_loading = true;
+		script_anim_item_model = ::Render->model_Create(pSettings->r_string(section, "item_visual"))->dcast_PKinematicsAnimated();
+		::Render->hud_loading = false;
+	}
 
 	::luabind::functor<void> funct;
 	if (ai().script_engine().functor("_G.player_hud__OnCreateHudMotionItem", funct))

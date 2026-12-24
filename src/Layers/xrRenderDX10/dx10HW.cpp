@@ -98,6 +98,19 @@ IDXGIOutput* CHW::FindOutputOnCurrentAdapter(HMONITOR hMon)
 }
 
 #if defined(USE_DX11)
+bool CHW::QueryVideoMemory(u64& budget, u64& usage)
+{
+    budget = usage = 0;
+    if (!m_pAdapter3)
+        return false;
+    DXGI_QUERY_VIDEO_MEMORY_INFO info = {};
+    if (FAILED(m_pAdapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
+        return false;
+    budget = info.Budget;
+    usage = info.CurrentUsage;
+    return true;
+}
+
 void CHW::SelectAdapterAndOutput(HMONITOR hTargetMonitor)
 {
     m_pAdapter = nullptr;
@@ -287,6 +300,9 @@ void CHW::DestroyD3D()
     _SHOW_REF("refCount:m_pOutput", m_pOutput);
     _RELEASE(m_pOutput);
 
+#if defined(USE_DX11)
+    _RELEASE(m_pAdapter3);
+#endif
     _SHOW_REF("refCount:m_pAdapter", m_pAdapter);
     _RELEASE(m_pAdapter);
 
@@ -658,6 +674,24 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     R_CHK(R);
 
     _SHOW_REF("* CREATE: DeviceREF:", HW.pDevice);
+
+#if defined(USE_DX11)
+    // Video memory budget for texture residency. Optional: without it the budget is
+    // reported as unavailable and nothing else changes.
+    _RELEASE(m_pAdapter3);
+    const HRESULT adapter3 = m_pAdapter->QueryInterface(IID_PPV_ARGS(&m_pAdapter3));
+    if (FAILED(adapter3))
+    {
+        m_pAdapter3 = nullptr;
+        Msg("! DXGI: IDXGIAdapter3 unavailable (0x%08x), video memory budget unavailable", adapter3);
+    }
+    else
+    {
+        u64 budget, usage;
+        if (!QueryVideoMemory(budget, usage))
+            Msg("! DXGI: QueryVideoMemoryInfo failed, video memory budget unavailable");
+    }
+#endif
     /*
     switch (GPU)
     {
