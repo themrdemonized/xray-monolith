@@ -132,13 +132,16 @@ void CStateGroupEatAbstract::reselect_state()
 			return; 
 		}*/
 
-	if (prev_substate == u32(-1))
+	// Skip the approach when the corpse is already in reach, as it often is right after the kill: asked to
+	// walk to a point about where it stands (within 0.5 m on each axis), the path builder takes a random
+	// point up to 30 m away instead (CControlPathBuilderBase::find_target_point_set), and the dog walks off.
+	if (prev_substate == u32(-1) && !corpse_in_reach())
 	{
 		select_state(eStateEat_CorpseApproachWalk);
 		return;
 	}
 
-	if (prev_substate == eStateEat_CorpseApproachWalk)
+	if (prev_substate == u32(-1) || prev_substate == eStateEat_CorpseApproachWalk)
 	{
 		// Lain: added
 		if (object->ability_can_drag() && object->check_eated_corpse_draggable())
@@ -312,7 +315,9 @@ void CStateGroupEatAbstract::setup_substates()
 		data.accelerated = true;
 		data.braking = true;
 		data.accel_type = eAT_Calm;
-		data.completion_dist = object->db().m_fDistToCorpse;
+		// end the walk within eating reach (corpse_in_reach: 0.5 m inside distance_to_corpse), or a corpse that
+		// can't be dragged is approached again and again on a path that is already short enough to be over
+		data.completion_dist = _max(object->db().m_fDistToCorpse - 0.6f, 0.2f);
 		data.action.sound_type = MonsterSound::eMonsterSoundIdle;
 		data.action.sound_delay = object->db().m_dwIdleSndDelay;
 
@@ -340,6 +345,36 @@ bool CStateGroupEatAbstract::check_start_conditions()
 		hungry() &&
 		!const_cast<CEntityAlive *>(object->CorpseMan.get_corpse())->is_locked_corpse()
 	);
+}
+
+// The approach ends at the end of its path, and the path builder can move that end away from the corpse
+// (CControlPathBuilderBase::find_target_point_set): the dog then walks through the corpse and on. End the
+// approach as soon as the corpse is in reach; reselect_state then picks drag or eat.
+TEMPLATE_SPECIALIZATION
+void CStateGroupEatAbstract::check_force_state()
+{
+	if (current_substate == eStateEat_CorpseApproachWalk && corpse_in_reach())
+	{
+		get_state_current()->critical_finalize();
+		current_substate = u32(-1);
+	}
+}
+
+TEMPLATE_SPECIALIZATION
+bool CStateGroupEatAbstract::corpse_in_reach()
+{
+	const CEntityAlive* eated = object->EatedCorpse;
+	if (!eated)
+		return false;
+
+	Fvector nearest_bone_pos;
+	if ((eated->m_pPhysicsShell == NULL) || (!eated->m_pPhysicsShell->isActive()))
+		nearest_bone_pos = eated->Position();
+	else
+		nearest_bone_pos = object->character_physics_support()->movement()->PHCaptureGetNearestElemPos(eated);
+
+	// the distance CStateGroupEating::check_start_conditions starts eating at
+	return nearest_bone_pos.distance_to(object->Position()) + 0.5f < object->db().m_fDistToCorpse;
 }
 
 TEMPLATE_SPECIALIZATION
