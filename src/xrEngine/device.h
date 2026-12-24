@@ -232,7 +232,7 @@ public:
 	// the foreground window, in every screen mode: Windows can refuse exclusive fullscreen the foreground,
 	// and a cursor confined from the background would stay confined after the process ends.
 	bool cursor_is_ours() const;
-	// Each frame of an -unattended run and after each device reset: the cursor and the input follow the
+	// Each frame of an -unattended run and at the end of Reset: the cursor and the input follow the
 	// foreground window, also where no WM_ACTIVATE says so, and a game that exclusive fullscreen has stopped
 	// goes on after leaving it.
 	void update_unattended_focus();
