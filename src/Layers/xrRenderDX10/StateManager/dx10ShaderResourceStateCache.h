@@ -19,6 +19,8 @@ public:
 	void SetHSResource(u32 uiSlot, ID3DShaderResourceView* pRes);
 	void SetCSResource(u32 uiSlot, ID3DShaderResourceView* pRes);
 #endif
+	// Texture streaming can swap a texture's view mid-frame: point every slot that holds the old view at the new one
+	void ReplaceView(ID3DShaderResourceView* from, ID3DShaderResourceView* to);
 
 private:
 	ID3DShaderResourceView* m_PSViews[CBackend::mtMaxPixelShaderTextures];
