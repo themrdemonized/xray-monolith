@@ -686,7 +686,15 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 
 //--------------------------------------------------------------------------------------------------------------
 xr_task_group textures_load_tasks;
-CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
+
+// The texture with a reference, or null if it is being destroyed. Under creationGuard:
+// the destructor removes the entry under it, so the object is still there.
+static ref_texture texture_acquire(CTexture* T)
+{
+	return T && T->add_ref_if_alive() ? ref_texture(T, false) : ref_texture();
+}
+
+ref_texture CResourceManager::_CreateTexture(LPCSTR _Name)
 {
 	PROF_EVENT("_CreateTexture", PROF_CAT(Streaming));
 	// DBG_VerifyTextures	();
@@ -700,12 +708,29 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
+	ref_texture found = texture_acquire(I != m_textures.end() ? I->second : nullptr);
+	if (found)
+	{
+		if (found->prefetched)
+		{
+			// The caller owns it from here on
+			found->prefetched = false;
+			found->dwReference.fetch_sub(1, std::memory_order_relaxed);
+		}
+		return found;
+	}
 	else
 	{
 		CTexture* T = xr_new<CTexture>();
+		ref_texture created(T);
 		T->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		m_textures.insert(mk_pair(T->set_name(Name), T));
+		T->set_name(Name);
+		// An entry that is being destroyed is replaced. Its key stays valid, since equal
+		// shared strings share their storage and T holds this one.
+		if (I != m_textures.end())
+			I->second = T;
+		else
+			m_textures.insert(mk_pair(*T->cName, T));
 		T->Preload();
 		if (Device.b_is_Ready)
 		{
@@ -717,7 +742,7 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 				T->Load();
 			});
 		}
-		return T;
+		return created;
 	}
 }
 
@@ -731,13 +756,15 @@ void CResourceManager::_DeleteTexture(const CTexture* T)
 	map_Texture::iterator I = m_textures.find(N);
 	if (I != m_textures.end())
 	{
-		m_textures.erase(I);
+		// Otherwise a new texture of the same name has replaced this one
+		if (I->second == T)
+			m_textures.erase(I);
 		return;
 	}
 	Msg("! ERROR: Failed to find texture surface '%s'", *T->cName);
 }
 
-CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
+ref_texture CResourceManager::_FindTexture(LPCSTR _Name)
 {
 	if (!_Name || !_Name[0]) return 0;
 	if (0 == xr_strcmp(_Name, "null")) return 0;
@@ -748,7 +775,28 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 
 	xrCriticalSectionGuard guard(creationGuard);
 	map_TextureIt I = m_textures.find(LPSTR(Name));
-	return I != m_textures.end() ? I->second : 0;
+	return texture_acquire(I != m_textures.end() ? I->second : nullptr);
+}
+
+void CResourceManager::_PrefetchTexture(LPCSTR Name)
+{
+	ref_texture T = _CreateTexture(Name);
+	xrCriticalSectionGuard guard(creationGuard);
+	// More than one reference: it already has an owner
+	if (T && !T->prefetched && T->dwReference.load(std::memory_order_relaxed) == 1)
+	{
+		T->prefetched = true;
+		T->dwReference.fetch_add(1, std::memory_order_relaxed);
+	}
+}
+
+void CResourceManager::_GetTextures(xr_vector<ref_texture>& textures)
+{
+	xrCriticalSectionGuard guard(creationGuard);
+	textures.reserve(m_textures.size());
+	for (auto& pair : m_textures)
+		if (pair.second->add_ref_if_alive())
+			textures.push_back(ref_texture(pair.second, false));
 }
 
 #ifdef DEBUG

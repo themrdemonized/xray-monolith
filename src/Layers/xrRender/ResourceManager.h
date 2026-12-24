@@ -123,8 +123,14 @@ public:
 #endif
 
 	// Low level resource creation
-	CTexture* _CreateTexture(LPCSTR Name);
-	CTexture* _FindTexture(LPCSTR Name);
+	// Lookups return an owner. A plain pointer could be destroyed by another thread's
+	// release before the caller takes its reference.
+	ref_texture _CreateTexture(LPCSTR Name);
+	ref_texture _FindTexture(LPCSTR Name);
+	// Creates the texture and keeps it alive until its first owner asks for it
+	void _PrefetchTexture(LPCSTR Name);
+	// Every live texture, each with a reference
+	void _GetTextures(xr_vector<ref_texture>& textures);
 	void _DeleteTexture(const CTexture* T);
 
 	CMatrix* _CreateMatrix(LPCSTR Name);

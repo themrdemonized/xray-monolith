@@ -15,6 +15,17 @@ public:
 	xr_resource() : dwReference(0) {}
 	xr_resource(const xr_resource&) : dwReference(0) {}
 	xr_resource& operator=(const xr_resource&) { return *this; }
+
+	// Adds a reference unless the count is zero. Zero means that the last owner is gone and
+	// the object is being destroyed, so a lookup must not hand it out again.
+	bool add_ref_if_alive()
+	{
+		u32 count = dwReference.load(std::memory_order_relaxed);
+		while (count != 0)
+			if (dwReference.compare_exchange_weak(count, count + 1, std::memory_order_acquire, std::memory_order_relaxed))
+				return true;
+		return false;
+	}
 };
 
 class XRCORE_API xr_resource_flagged : public xr_resource

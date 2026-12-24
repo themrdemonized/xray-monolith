@@ -54,7 +54,7 @@ static void bus_textures_update()
 			if (!name.size())
 				continue;
 
-			const bool known = DEV->_FindTexture(name.c_str()) != nullptr;
+			const bool known = !!DEV->_FindTexture(name.c_str());
 			bus_texture_slot slot;
 			slot.target.create(name.c_str());
 			if (!slot.target)
@@ -408,7 +408,7 @@ void dxRenderDeviceRender::ResourcesDeferredUnload()
 
 void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 {
-	Resources->_CreateTexture(name);
+	Resources->_PrefetchTexture(name);
 }
 
 xrCriticalSection resources_lock;
