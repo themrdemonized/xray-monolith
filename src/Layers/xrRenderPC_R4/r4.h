@@ -234,7 +234,6 @@ public:
 	CBackend scene_dynamic_cmd_list;
 	xr_task_group scene_static_tasks[RenderContext::SceneStaticCount];
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
-	bool m_mt_render_allowed = false;
 	bool m_sun_render_async = false;
 	xr_concurrency_event m_scene_pass_complete;
 	xr_atomic_bool m_cancel_sun_details{ false };
@@ -339,7 +338,6 @@ public:
 
 	virtual void level_Load(IReader*);
 	virtual void level_Unload();
-	void set_mt_render_allowed(bool allowed) override;
 
 	ID3DBaseTexture* texture_load(LPCSTR fname, u32& msize, bool bStaging = false);
 	virtual HRESULT shader_compile(
