@@ -128,7 +128,7 @@ void CUICursor::UpdateCursorPosition(int _dx, int _dy)
 void CUICursor::SetUICursorPosition(Fvector2 pos)
 {
 	vPos = pos;
-	if (Device.unattended_background())
+	if (!Device.cursor_is_ours())
 		return;
 
 	POINT p;

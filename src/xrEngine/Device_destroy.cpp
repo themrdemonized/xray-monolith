@@ -85,8 +85,9 @@ void CRenderDevice::Reset(bool precache)
 
 	use_reshade = false;
 
-	// losing the focus in exclusive fullscreen has minimized the window
-	if (!b_is_Active && unattended_background() && IsIconic(m_hWnd))
+	// A minimized window has no client area to take the resolution from. The user has minimized it, or
+	// exclusive fullscreen did when it lost the focus.
+	if (unattended_background() && IsIconic(m_hWnd))
 		ShowWindow(m_hWnd, SW_SHOWNOACTIVATE);
 
 	m_imgui.OnDeviceResetBegin();
@@ -136,9 +137,8 @@ void CRenderDevice::Reset(bool precache)
 	clientWidth = winRect.right;
 	clientHeight = winRect.bottom;
 	MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-	if (!unattended_background())
+	if (cursor_is_ours())
 		ClipCursor(&winRect);
-	unattended_mode_changed();
 #endif
 
 	m_imgui.OnDeviceResetEnd();
@@ -218,7 +218,7 @@ bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)
 	clientWidth  = winRect.right;
 	clientHeight = winRect.bottom;
 	MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-	if (!unattended_background())
+	if (cursor_is_ours())
 		ClipCursor(&winRect);
 #endif
 

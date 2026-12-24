@@ -82,6 +82,7 @@ public:
 	BOOL b_is_Ready;
 	BOOL b_is_Active;
 	BOOL b_hide_cursor;
+	bool b_app_deactivated; // seqAppDeactivate has run and seqAppActivate hasn't yet
 public:
 
 	// Engine flow-control
@@ -227,10 +228,13 @@ public:
 	// focus, the input or the mouse cursor until the user switches to its window. True while another
 	// window is in the foreground. Exclusive fullscreen needs the foreground, so it is never "background".
 	bool unattended_background() const;
-	// Exclusive fullscreen stops the game when it loses the focus, the other modes of an -unattended run
-	// don't. Reset calls this, so that a switch between them leaves the game running and the cursor and
-	// the input with the window that is in the foreground.
-	void unattended_mode_changed();
+	// Whether the game may confine and move the cursor. In an -unattended run only while its window is
+	// the foreground window, in every screen mode: Windows can refuse exclusive fullscreen the foreground,
+	// and a cursor confined from the background would stay confined after the process ends.
+	bool cursor_is_ours() const;
+	// Each frame of an -unattended run: the cursor and the input follow the foreground window, also where
+	// no WM_ACTIVATE says so, and a game that exclusive fullscreen has stopped goes on after leaving it.
+	void update_unattended_focus();
 	void take_cursor_and_input(BOOL take);
 public:
 	//ref_shader m_WireShader;
@@ -361,6 +365,7 @@ public:
 		b_is_Active = FALSE;
 		b_is_Ready = FALSE;
 		b_hide_cursor = FALSE;
+		b_app_deactivated = false;
 		Timer.Start();
 		m_bNearer = FALSE;
 		frame_record_on = false;

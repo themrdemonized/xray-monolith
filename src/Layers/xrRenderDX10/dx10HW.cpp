@@ -1264,7 +1264,8 @@ void CHW::updateWindowProps(HWND m_hWnd)
     RECT winRect;
     GetClientRect(m_hWnd, &winRect);
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (Device.cursor_is_ours())
+        ClipCursor(&winRect);
 }
 
 
