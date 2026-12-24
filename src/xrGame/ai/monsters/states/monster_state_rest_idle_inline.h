@@ -78,6 +78,18 @@ void CStateMonsterRestIdleAbstract::reselect_state()
 	select_state(eStateRest_Idle);
 }
 
+// An anomaly around the cover may have become a restrictor since it was chosen: the walk ends only at that point,
+// and the path builder would lead the monster to random points. End the walk where the monster is.
+TEMPLATE_SPECIALIZATION
+void CStateMonsterRestIdleAbstract::check_force_state()
+{
+	if (current_substate == eStateRest_WalkToCover && !object->control().path_builder().accessible(m_target_node))
+	{
+		get_state_current()->critical_finalize();
+		current_substate = u32(-1);
+	}
+}
+
 TEMPLATE_SPECIALIZATION
 void CStateMonsterRestIdleAbstract::setup_substates()
 {

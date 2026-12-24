@@ -18,6 +18,11 @@ void CStateMonsterRestMoveToHomePointAbstract::initialize()
 TEMPLATE_SPECIALIZATION
 void CStateMonsterRestMoveToHomePointAbstract::execute()
 {
+	// an anomaly around the node may have become a restrictor since it was chosen: check_completion waits for
+	// this node, and the path builder would lead the monster to random points forever
+	if (!object->control().path_builder().accessible(m_target_node))
+		m_target_node = object->Home->get_place_in_mid_home();
+
 	object->path().set_target_point(ai().level_graph().vertex_position(m_target_node), m_target_node);
 	object->anim().accel_activate(EAccelType(object->Home->is_aggressive() ? eAT_Aggressive : eAT_Calm));
 	object->anim().accel_set_braking(true);
