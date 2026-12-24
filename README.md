@@ -126,10 +126,13 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 ## How to make my own modded exe?
 1. Fork this xray-monolith repo, the default branch is `main` (MT); `main-legacy` contains the legacy version
 2. Download the fork onto your pc
-3. Open Git Bash or terminal in the downloaded folder and run `git submodule update --init --recursive` to pull git submodules
-4. Compile the `src/engine-vs2026.sln` solution with Visual Studio 2026
-5. For batch builds of all release configurations use `src/batch_build.bat`
-6. Install the **Desktop development with C++ workload, MSVC v145 build tools, MFC and ATL libraries for v145, and a Windows 10/11 SDK**
+3. Open Git Bash or terminal in the downloaded folder and run
+  * `git submodule update --init --recursive`
+  * `git lfs install`
+  * `git lfs pull`
+4. Install Visual Studio 2026 with the **Desktop development with C++ workload, MSVC v145 build tools, MFC and ATL libraries for v145, and a Windows 10/11 SDK**
+5. Compile the `src/engine-vs2026.sln` solution with Visual Studio 2026
+6. For batch builds of all release configurations use `src/batch_build.bat`
 
 ### Working with Hot Reload feature using VS2026 for quick feedback flow (by lulnope):
 1. Follow the "How to compile exes" guide above
