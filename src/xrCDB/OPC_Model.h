@@ -41,6 +41,7 @@ struct OPCODE_API OPCODECREATE
 
 class OPCODE_API OPCODE_Model
 {
+	friend struct LevelTreeBuilder;
 public:
 	// Constructor/Destructor
 	OPCODE_Model();
