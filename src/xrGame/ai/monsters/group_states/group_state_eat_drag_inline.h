@@ -12,6 +12,8 @@
 
 #define CStateGroupDragAbstract CStateGroupDrag<_Object>
 
+#define MAX_TIME_DRAG 60000
+
 TEMPLATE_SPECIALIZATION
 CStateGroupDragAbstract::CStateGroupDrag(_Object* obj) : inherited(obj)
 {
@@ -187,6 +189,12 @@ bool CStateGroupDragAbstract::check_completion()
 		return true;
 	}
 
+	// the corpse is stuck (execute keeps it in memory, so it doesn't expire): eat it here
+	if (time_state_started + MAX_TIME_DRAG < time())
+	{
+		return true;
+	}
+
 	if (m_cover_vertex_id != u32(-1))
 	{
 		// valid vertex so wait path end
@@ -205,3 +213,4 @@ bool CStateGroupDragAbstract::check_completion()
 
 #undef TEMPLATE_SPECIALIZATION
 #undef CStateGroupDragAbstract
+#undef MAX_TIME_DRAG

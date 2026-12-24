@@ -19,6 +19,7 @@
 #define CStateGroupEatAbstract CStateGroupEat<_Object>
 
 #define TIME_NOT_HUNGRY 20000
+#define TIME_TO_START_DRAG 60000
 
 TEMPLATE_SPECIALIZATION
 CStateGroupEatAbstract::CStateGroupEat(_Object* obj) : inherited(obj)
@@ -144,7 +145,9 @@ void CStateGroupEatAbstract::reselect_state()
 	if (prev_substate == u32(-1) || prev_substate == eStateEat_CorpseApproachWalk)
 	{
 		// Lain: added
-		if (object->ability_can_drag() && object->check_eated_corpse_draggable())
+		// no new drag late in the meal: a corpse that slips away again and again would never be eaten
+		if (time_state_started + TIME_TO_START_DRAG > time() &&
+			object->ability_can_drag() && object->check_eated_corpse_draggable())
 		{
 			select_state(eStateEat_Drag);
 		}
@@ -392,3 +395,4 @@ void CStateGroupEatAbstract::remove_links(CObject* object)
 
 #undef TEMPLATE_SPECIALIZATION
 #undef CStateGroupEatAbstract
+#undef TIME_TO_START_DRAG
