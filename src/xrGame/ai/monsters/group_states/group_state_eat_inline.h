@@ -67,6 +67,12 @@ void CStateGroupEatAbstract::pick_corpse()
 		picked->set_lock_corpse(true);
 		// a corpse forced by a script may not be in the memory, and CBaseMonster::UpdateCL drops one that isn't
 		object->CorpseMemory.add_corpse(picked);
+
+		// left over when the last meal or an idle animation was interrupted: reselect_state would start with eating
+		// wherever the corpse lies, or take the animation for the end of this meal
+		if (object->saved_state == eStateEat_Eat)
+			object->saved_state = u32(-1);
+		object->b_state_check = false;
 	}
 	corpse = object->EatedCorpse;
 }
