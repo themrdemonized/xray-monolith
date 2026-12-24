@@ -79,6 +79,7 @@ private:
 	cdb container{cdb::allocator_type(&index_bytes)};
 #endif
 public:
+	// Returns one owned reference.
 	smem_value* dock(u32 dwCRC, u32 dwLength, void* ptr);
 	void clean();
 	void dump();
@@ -132,7 +133,6 @@ public:
 	void create(u32 dwCRC, u32 dwLength, T* ptr)
 	{
 		smem_value* v = g_pSharedMemoryContainer->dock(dwCRC, dwLength * sizeof(T), ptr);
-		if (0 != v) v->dwReference.fetch_add(1, std::memory_order_relaxed);
 		_dec();
 		p_ = v;
 	}

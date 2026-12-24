@@ -37,6 +37,8 @@ smem_value* smem_container::dock(u32 dwCRC, u32 dwLength, void* ptr)
 		container.emplace(key{dwCRC, dwLength, result->value, content_hash}, result);
 	}
 
+	// Acquire under cs so clean() cannot free the block between lookup and use.
+	result->dwReference.fetch_add(1, std::memory_order_relaxed);
 	return result;
 }
 
@@ -46,7 +48,7 @@ void smem_container::clean()
 	for (cdb::iterator it = container.begin(); it != container.end();)
 	{
 		smem_value* value = it->second;
-		if (value->dwReference.load(std::memory_order_relaxed) == 0)
+		if (value->dwReference.load(std::memory_order_acquire) == 0)
 		{
 			it = container.erase(it);
 			xr_free(value);
