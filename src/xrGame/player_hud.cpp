@@ -16,12 +16,6 @@
 
 extern int g_nearwall;
 
-int ps_hud_sprint_freelook = 1;
-float ps_hud_sprint_pitch_up = 1.f;
-float ps_hud_sprint_pitch_down = .5f;
-float ps_hud_sprint_blend_time = .3f;
-float ps_hud_sprint_offset_mul = 1.f;
-
 int ps_hud_ik_compensation = 0;
 float ps_hud_ik_tolerance = .2f;
 float ps_hud_ik_tolerance_offset = .01f;
@@ -1706,8 +1700,6 @@ void player_hud::update(const Fmatrix& cam_trans)
 	float& control_factor = Actor()->freelook_cam_control;
 	u8 cam_freelook = Actor()->cam_freelook;
 	float sub_z = 0.f;
-	float yaw_offset = 0.f;
-	const float freelook_weight = control_factor;
 
 	if (control_factor > 0)
 	{
@@ -1723,8 +1715,7 @@ void player_hud::update(const Fmatrix& cam_trans)
 		if (final_pitch < 0.f)
 			sub_z += final_pitch * .35f;
 
-		yaw_offset = abs(diff_yaw) * .1f;
-		sub_z -= yaw_offset;
+		sub_z -= abs(diff_yaw) * .1f;
 		clamp(sub_z, -.2f, 0.f);
 
 		float new_yaw = trans.k.getH() + diff_yaw * psHUD_FOV;
@@ -1742,31 +1733,6 @@ void player_hud::update(const Fmatrix& cam_trans)
 
 	clamp(control_factor, 0.f, 1.f);
 
-	const bool sprinting = ps_hud_sprint_freelook && (Actor()->MovingState() & ACTOR_DEFS::mcSprint);
-	const float step = Device.fTimeDelta / ps_hud_sprint_blend_time;
-	m_sprint_pitch_factor += sprinting ? step : -step;
-	clamp(m_sprint_pitch_factor, 0.f, 1.f);
-
-	float z_factor = sub_z * control_factor;
-	if (m_sprint_pitch_factor > 0.f && freelook_weight < 1.f)
-	{
-		// Target the original camera pitch so manual freelook never gets compensated twice.
-		const float pitch = cam_trans.k.getP();
-		const float strength = pitch > 0.f ? ps_hud_sprint_pitch_up : ps_hud_sprint_pitch_down;
-		const float normal = pitch > 0.f ? 1.f : .5f;
-		const float scale = strength + (normal - strength) * freelook_weight;
-		const float target = pitch * (1.f - psHUD_FOV * scale);
-		float heading, current, bank;
-		trans.getHPB(heading, current, bank);
-		trans.setHPB(heading, angle_lerp(current, target, m_sprint_pitch_factor), bank).translate_over(cam_trans.c);
-
-		// Preserve manual yaw compensation and the per-hand offsets applied below.
-		const float offset = ps_hud_sprint_offset_mul + (1.f - ps_hud_sprint_offset_mul) * freelook_weight;
-		float sprint_z = _min(target, 0.f) * .35f * offset - yaw_offset * control_factor;
-		clamp(sprint_z, -.2f, 0.f);
-		z_factor += (sprint_z - z_factor) * m_sprint_pitch_factor;
-	}
-
 	Fvector m1pos = attach_pos(0);
 	Fvector m2pos = attach_pos(1);
 
@@ -1774,9 +1740,10 @@ void player_hud::update(const Fmatrix& cam_trans)
 	Fvector m2rot = attach_rot(1);
 
 	// freelook pitch compensation (avoid seeing missing arm parts or weapon parts that are not meant to be visible)
-	if ((m_attached_items[0] || m_attached_items[1]) && z_factor < 0.f)
+	if ((m_attached_items[0] || m_attached_items[1]) && control_factor > 0 && sub_z < 0)
 	{
-		float z1, z2;
+		float z1, z2, z_factor;
+		z_factor = (sub_z * control_factor);
 		z1 = (g_freelook_z_offset ? g_freelook_z_offset : m_attached_items[m_attached_items[0] ? 0 : 1]->m_measures.m_fFreelookZOffset);
 		z2 = (g_freelook_z_offset ? g_freelook_z_offset : m_attached_items[m_attached_items[1] ? 1 : 0]->m_measures.m_fFreelookZOffset);
 

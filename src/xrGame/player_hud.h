@@ -586,8 +586,6 @@ public:
 	bool inertion_allowed();
 
 private:
-	float m_sprint_pitch_factor = 0.f;
-
 	void setup_hands(const shared_str& player_hud_sect, bool b_reload);
 	void notify_hands_changed(const shared_str& prev_sect);
 	void update_bare_hands();
