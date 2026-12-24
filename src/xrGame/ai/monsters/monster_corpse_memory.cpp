@@ -22,6 +22,13 @@ void CMonsterCorpseMemory::init_external(CBaseMonster* M, TTime mem_time)
     time_memory = mem_time;
 }
 
+// A locked corpse is being eaten: other monsters forget it. The monster that locked it (a dog locks
+// its EatedCorpse) keeps it, or CBaseMonster::UpdateCL drops its EatedCorpse right after the lock.
+static bool is_locked_by_other(const CBaseMonster* monster, const CEntityAlive* corpse)
+{
+    return corpse != monster->EatedCorpse && const_cast<CEntityAlive*>(corpse)->is_locked_corpse();
+}
+
 void CMonsterCorpseMemory::update()
 {
     for (xr_vector<const CGameObject*>::const_iterator I = monster->memory().item().objects().begin(); I != monster
@@ -48,7 +55,7 @@ void CMonsterCorpseMemory::add_corpse(const CEntityAlive* corpse)
 {
     if (!corpse)
         return;
-    if (const_cast<CEntityAlive*>(corpse)->is_locked_corpse())
+    if (is_locked_by_other(monster, corpse))
         return;
     SMonsterCorpse corpse_info;
     corpse_info.position = corpse->Position();
@@ -95,7 +102,7 @@ void CMonsterCorpseMemory::remove_non_actual()
             continue;
         }
 
-        if (const_cast<CEntityAlive*>(it->first)->is_locked_corpse())
+        if (is_locked_by_other(monster, it->first))
         {
             m_objects.erase(it);
             continue;
@@ -108,7 +115,7 @@ const CEntityAlive* CMonsterCorpseMemory::get_corpse()
     CORPSE_MAP_IT it = find_best_corpse();
     if (it != m_objects.end())
     {
-        if (const_cast<CEntityAlive*>(it->first)->is_locked_corpse())
+        if (is_locked_by_other(monster, it->first))
             return (0);
 
         return it->first;
