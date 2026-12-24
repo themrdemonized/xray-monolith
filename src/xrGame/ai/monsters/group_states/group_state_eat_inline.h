@@ -20,12 +20,14 @@
 
 #define TIME_NOT_HUNGRY 20000
 #define TIME_TO_START_DRAG 60000
+#define TIME_TO_REACH 60000
 
 TEMPLATE_SPECIALIZATION
 CStateGroupEatAbstract::CStateGroupEat(_Object* obj) : inherited(obj)
 {
 	corpse = NULL;
 	m_time_last_eat = 0;
+	m_time_in_reach = 0;
 	add_state(eStateEat_CorpseApproachRun, xr_new<CStateMonsterMoveToPoint<_Object>>(obj));
 	add_state(eStateEat_CorpseApproachWalk, xr_new<CStateMonsterMoveToPoint<_Object>>(obj));
 	add_state(eStateEat_CheckCorpse, xr_new<CStateMonsterCustomAction<_Object>>(obj));
@@ -67,6 +69,7 @@ void CStateGroupEatAbstract::pick_corpse()
 		picked->set_lock_corpse(true);
 		// a corpse forced by a script may not be in the memory, and CBaseMonster::UpdateCL drops one that isn't
 		object->CorpseMemory.add_corpse(picked);
+		m_time_in_reach = time();
 
 		// left over when the last meal or an idle animation was interrupted: reselect_state would start with eating
 		// wherever the corpse lies, or take the animation for the end of this meal
@@ -392,10 +395,22 @@ bool CStateGroupEatAbstract::check_start_conditions()
 TEMPLATE_SPECIALIZATION
 void CStateGroupEatAbstract::check_force_state()
 {
-	if (current_substate == u32(-1) || current_substate == eStateEat_Rest)
+	if (current_substate == eStateEat_Rest)
 		return;
 
-	if (!object->EatedCorpse || (current_substate == eStateEat_CorpseApproachWalk && corpse_in_reach()))
+	// Also between substates: when the path ends short of the corpse, every new approach is over at once and is
+	// never the current substate here.
+	bool const in_reach = corpse_in_reach();
+	if (in_reach || object->character_physics_support()->movement()->PHCapture())
+		m_time_in_reach = time();
+	else if ((current_substate == u32(-1) || current_substate == eStateEat_CorpseApproachWalk) &&
+		object->EatedCorpse && m_time_in_reach + TIME_TO_REACH < time())
+		m_time_last_eat = time(); // give up: not being hungry ends the state (check_completion) and unlocks the corpse
+
+	if (current_substate == u32(-1))
+		return;
+
+	if (!object->EatedCorpse || (current_substate == eStateEat_CorpseApproachWalk && in_reach))
 	{
 		get_state_current()->critical_finalize();
 		current_substate = u32(-1);
@@ -435,3 +450,4 @@ void CStateGroupEatAbstract::remove_links(CObject* object)
 #undef TEMPLATE_SPECIALIZATION
 #undef CStateGroupEatAbstract
 #undef TIME_TO_START_DRAG
+#undef TIME_TO_REACH

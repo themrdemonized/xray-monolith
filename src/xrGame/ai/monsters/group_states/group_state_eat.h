@@ -12,6 +12,7 @@ protected:
 	const CEntityAlive* corpse;
 
 	u32 m_time_last_eat;
+	u32 m_time_in_reach; // when the corpse was last in reach, or picked
 
 public:
 	CStateGroupEat(_Object* obj);
