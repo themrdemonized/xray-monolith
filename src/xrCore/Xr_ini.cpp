@@ -1403,23 +1403,11 @@ void CInifile::Load(IReader* F, LPCSTR path
 	}
 
 	// Cleanup
-	OverrideToFilename.clear();
-	SectionToFilename.clear();
-	SectionsToDelete.clear();
-	BaseParentDataMap.clear();
-	BaseData.clear();
-	OverrideParentDataMap.clear();
-	OverrideData.clear();
-	OverrideModifyListData.clear();
-
-	OverrideToFilename.rehash(0);
-	SectionToFilename.rehash(0);
-	SectionsToDelete.rehash(0);
-	BaseParentDataMap.rehash(0);
-	BaseData.rehash(0);
-	OverrideParentDataMap.rehash(0);
-	OverrideData.rehash(0);
-	OverrideModifyListData.rehash(0);
+	// Swap with empty maps: rehash(0) allocates the smallest table for each of them, also for a map that was
+	// never used, and the file keeps it for as long as it is open.
+	const auto release = [](auto&... maps) { (std::decay_t<decltype(maps)>().swap(maps), ...); };
+	release(OverrideToFilename, SectionToFilename, SectionsToDelete, BaseParentDataMap,
+		BaseData, OverrideParentDataMap, OverrideData, OverrideModifyListData);
 }
 
 // demonized: print DLTX override info
