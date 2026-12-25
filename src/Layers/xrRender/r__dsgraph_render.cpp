@@ -319,6 +319,9 @@ void CDSGraphManager::r_dsgraph_render_bus_mask()
 	ID3DRenderTargetView* saved[4];
 	const bool ids = RImplementation.Target->rt_bus_object_id;
 	const u32 layer = bus_layer_bits;
+#ifdef USE_DX11
+    	PIX_EVENT_CTX(cmd_list, DEFER_BUS_MASK);
+#endif
 	bus_mask_bind(cmd_list, saved);
 	r_dsgraph_render_graph<true>(RGraph.mapDynamicPasses, 0, !ids && !layer, false);
 	// the object ids draw in a second walk of the same items with the same depth test

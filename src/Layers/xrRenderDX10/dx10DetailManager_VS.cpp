@@ -362,6 +362,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         return 0;
 
     const int BendersQty = m_detail_benders_count;
+    PIX_EVENT_CTX(cmd_list, HW_RENDER_DUMP);
     //Render state, shaders & so on [only 1st pass]
     {
         PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
