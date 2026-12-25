@@ -168,29 +168,21 @@ XRCORE_API extern intrusive_ptr<str_container> g_pStringContainer;
 class shared_str
 {
 private:
+	// The container outlives every string, see xrMemory::_destroy
 	intrusive_ptr<str_value> p_ = nullptr;
-	intrusive_ptr<str_container> container_ptr = nullptr;
 
 public:
 	void _set(str_c rhs)
 	{
-		auto gc = g_pStringContainer;
-		if (gc)
-		{
-			p_ = gc->dock(rhs);
-			container_ptr = gc;
-		}
+		if (g_pStringContainer)
+			p_ = g_pStringContainer->dock(rhs);
 		else
-		{
 			p_ = nullptr;
-			container_ptr = nullptr;
-		}
 	}
 
 	void _set(shared_str const& rhs)
 	{
 		p_ = rhs.p_;
-		container_ptr = rhs.container_ptr;
 	}
 
 	const str_value* _get() const { return p_.get(); }
@@ -236,7 +228,6 @@ public:
 	void swap(shared_str& rhs)
 	{
 		std::swap(p_, rhs.p_);
-		std::swap(container_ptr, rhs.container_ptr);
 	}
 
 	bool equal(const shared_str& rhs) const { return (p_ == rhs.p_); }

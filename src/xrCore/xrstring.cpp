@@ -156,6 +156,7 @@ void str_container::dump(IWriter* W)
 void str_container::dump_console()
 {
 	u32 total_strings = 0;
+	u32 references = 0;
 	float load_factor = 0.0f;
 	u32 max_collisions = 0;
 
@@ -166,6 +167,7 @@ void str_container::dump_console()
 		for (const auto& s : list)
 		{
 			Msg("ref[%d]-len[%d] : %s\n", s.intrusive_ref_count(), xr_strlen(s.value), s.value);
+			references += s.intrusive_ref_count();
 			count++;
 		}
 		if (count > max_collisions)
@@ -180,7 +182,7 @@ void str_container::dump_console()
 		total_strings,
 		load_factor,
 		max_collisions,
-		intrusive_ref_count() - 1
+		references
 	);
 }
 
@@ -188,6 +190,7 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 {
 	float load_factor = 0.0f;
 	u32 max_collisions = 0;
+	u32 references = 0;
 	count = 0;
 	u32 size = 0;
 
@@ -195,7 +198,7 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 	rwlock.AcquireShared();
 	__try
 	{
-		size = sizeof(*this) + sizeof(shared_str) * intrusive_ref_count() - 1;
+		size = sizeof(*this);
 		size += buffer_size * sizeof(xr_forward_list<str_value>);
 		for (const auto& block : storage) {
 			size += block.capacity;
@@ -207,6 +210,7 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 			for (const auto& s : list)
 			{
 				c++;
+				references += s.intrusive_ref_count();
 				size += sizeof(str_value) + sizeof(void*);
 			}
 			if (c > max_collisions)
@@ -214,13 +218,14 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 			count += c;
 		}
 		unique = count;
+		size += sizeof(shared_str) * references;
 		load_factor = (float)count / (float)buffer_size;
 		Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu], shared_str objects[%lu]",
 			storage.size(),
 			count,
 			load_factor,
 			max_collisions,
-			intrusive_ref_count() - 1
+			references
 		);
 	}
 	__finally
