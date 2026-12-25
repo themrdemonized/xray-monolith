@@ -346,7 +346,13 @@ void CRender::render_indirect(light* L)
 		float Emin = 1.f / 255.f;
 		float x = (Emax - Emin) / Emin;
 		if (x < 0.1f) continue;
-		LIGEN.set_range(x);
+		// Set directly, set_range skips a change under 10%
+		LIGEN.range = x;
+		LIGEN.spatial_move();
+
+		// Clear the frame guard so xform_calc runs for each reflected light
+		LIGEN.m_parent_u_frame = 0;
+		LIGEN.xform_calc();
 
 		Target->accum_reflected(&LIGEN);
 	}

@@ -52,9 +52,9 @@ void CRenderTarget::phase_nightvision()
 	
 #if defined(USE_DX10) || defined(USE_DX11)
     if (RImplementation.o.ssfx_core)
-        HW.pContext->CopyResource(rt_sceneAA->pTexture->surface_get(), rt_sceneFinal->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_sceneAA->pSurface, rt_sceneFinal->pSurface);
     else
-        HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_Generic_0->pSurface, dest_rt->pSurface);
 #endif
 };
 
@@ -108,9 +108,9 @@ void CRenderTarget::phase_fakescope()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
     if (RImplementation.o.ssfx_core)
-        HW.pContext->CopyResource(rt_sceneAA->pTexture->surface_get(), rt_sceneFinal->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_sceneAA->pSurface, rt_sceneFinal->pSurface);
     else
-	    HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	    HW.pContext->CopyResource(rt_Generic_0->pSurface, dest_rt->pSurface);
 #else
 	//Main pass (we avoid write-read from the same buffer)
 	u_setrt(rt_Generic_PingPong, nullptr, nullptr, nullptr);
@@ -209,9 +209,9 @@ void CRenderTarget::phase_heatvision()
 
 #if defined(USE_DX10) || defined(USE_DX11)
     if (RImplementation.o.ssfx_core)
-        HW.pContext->CopyResource(rt_sceneAA->pTexture->surface_get(), rt_sceneFinal->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_sceneAA->pSurface, rt_sceneFinal->pSurface);
     else
-	    HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	    HW.pContext->CopyResource(rt_Generic_0->pSurface, dest_rt->pSurface);
 #endif
 };
 //--DSR-- HeatVision_start
@@ -221,15 +221,15 @@ void CRenderTarget::phase_3DSSReticle()
 {
     if (!RImplementation.o.ssfx_core)
     {
-        HW.pContext->CopyResource(rt_Generic_2->pTexture->surface_get(), RImplementation.Target->rt_Position->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_Generic_2->pSurface, RImplementation.Target->rt_Position->pSurface);
 
-        HW.pContext->CopyResource(rt_Generic_temp->pTexture->surface_get(), rt_Generic_0->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_Generic_temp->pSurface, rt_Generic_0->pSurface);
 
         u_setrt(RImplementation.Target->rt_Generic_0, RImplementation.Target->rt_Position, 0, HW.pBaseZB);
     }
     else
     {
-        HW.pContext->CopyResource(rt_sceneFinal->pTexture->surface_get(), rt_sceneAA->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_sceneFinal->pSurface, rt_sceneAA->pSurface);
         u_setrt(rt_sceneAA, 0, 0, rt_tempzb->pZRT);
     }
 
