@@ -150,6 +150,31 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 13. A short video demonstration of the entire process: https://youtu.be/MmZwyM2QO38
 
 ## Changelog
+**2026.12.26**
+* Fixed possible crash with `attempt to index field 'actor' (a nil value)` when trying to leave the level while talk window is active
+* Fixed memory leaks in weapon files
+* Fixed memory leaks after SSS update
+* CPU affinity disabled by default, use `-cpu_affinity` param in `commandline.txt` to enable it
+* `r2_detail_instancing_buffer_size` cvar to tweak maximum buffer size for grass instancing, default is 8192
+* 0x647262: fix(hud): reserve the 10 vertices the wire crosshair writes (https://github.com/themrdemonized/xray-monolith/pull/974)
+* DarkSunRise: DXML: compare names before taking attributes apart (https://github.com/themrdemonized/xray-monolith/pull/982)
+* devinhorowitz:
+  * Log a line when an object loses its scripts (https://github.com/themrdemonized/xray-monolith/pull/980)
+  * Keep alife():register() from deleting an object that is already registered (https://github.com/themrdemonized/xray-monolith/pull/979)
+  * Fix a crash when an NPC takes over an enemy that is being removed (https://github.com/themrdemonized/xray-monolith/pull/978)
+  * Write the \[BusyHandsDebug\] line that the warning window points to (https://github.com/themrdemonized/xray-monolith/pull/991)
+* lulnope: alternative camera collision modes (not debug draw) (https://github.com/themrdemonized/xray-monolith/pull/819)
+* NikitaP2001:
+  * bugfix, encoding: DirectInput returns key names which ANSI code page … (https://github.com/themrdemonized/xray-monolith/pull/977)
+  * bugfix, sss: dangling light slot after a light takes a slot by eviction (https://github.com/themrdemonized/xray-monolith/pull/1019)
+* TheLostInPlace:
+  * physics: apply shell\_scale to held item visuals (mt) (https://github.com/themrdemonized/xray-monolith/pull/963)
+  * texture and memory fixes: loading textures stay alive, memory stats no longer hang the menu, screenshot formats (https://github.com/themrdemonized/xray-monolith/pull/985)
+* vacwave: Fix weapon RPM being framerate dependent (https://github.com/themrdemonized/xray-monolith/pull/993)
+* DissidentEast: Reset stalker path search policy when switching movement states (https://github.com/themrdemonized/xray-monolith/pull/938)
+* Ncenka: Fix and Improve PDA XML interface switching (https://github.com/themrdemonized/xray-monolith/pull/934)
+* Um-Yeah-No: Weather thunderbolt (https://github.com/themrdemonized/xray-monolith/pull/941)
+
 **2026.12.21**
 * DX8:
   * Fixed https://github.com/themrdemonized/xray-monolith/issues/468
