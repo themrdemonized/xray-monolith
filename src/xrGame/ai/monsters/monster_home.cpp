@@ -221,8 +221,11 @@ u32 CMonsterHome::get_place_in_mid_home()
 			result = ai().level_graph().vertex_id(m_dest_direction);
 			input_node = result;
 		}
-		else
+
+		// no point there, or one inside a restrictor
+		if (!ai().level_graph().valid_vertex_id(result) || !m_object->control().path_builder().accessible(result))
 		{
+			result = u32(-1);
 			input_node = m_object->ai_location().level_vertex_id();
 			m_object->control().path_builder().get_node_in_radius(input_node, m_res_dist - 1, m_res_dist, 5, result);
 		}

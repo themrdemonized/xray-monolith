@@ -27,6 +27,7 @@ void CStateGroupRestIdleAbstract::initialize()
 	inherited::initialize();
 
 	m_target_node = u32(-1);
+	m_walk_node = u32(-1);
 
 	if (object->b_end_state_eat)
 	{
@@ -112,6 +113,21 @@ void CStateGroupRestIdleAbstract::reselect_state()
 	select_state(eStateRest_WalkGraphPoint);
 }
 
+// An anomaly around the point may have become a restrictor since it was chosen: the walk ends only at that point,
+// and the path builder would lead the dog to random points. End the walk where the dog is.
+TEMPLATE_SPECIALIZATION
+void CStateGroupRestIdleAbstract::check_force_state()
+{
+	if (current_substate != eStateRest_WalkGraphPoint && current_substate != eStateRest_WalkToCover)
+		return;
+
+	if (!object->control().path_builder().accessible(m_walk_node))
+	{
+		get_state_current()->critical_finalize();
+		current_substate = u32(-1);
+	}
+}
+
 TEMPLATE_SPECIALIZATION
 void CStateGroupRestIdleAbstract::setup_substates()
 {
@@ -125,6 +141,7 @@ void CStateGroupRestIdleAbstract::setup_substates()
 		{
 			data.vertex = object->ai_location().level_vertex_id();
 		}
+		m_walk_node = data.vertex;
 		data.point = ai().level_graph().vertex_position(data.vertex);
 		if (object->Position().distance_to(data.point) > 8.f)
 		{
@@ -166,6 +183,7 @@ void CStateGroupRestIdleAbstract::setup_substates()
 		{
 			data.vertex = object->ai_location().level_vertex_id();
 		}
+		m_walk_node = data.vertex;
 		data.point = ai().level_graph().vertex_position(data.vertex);
 		if (object->Position().distance_to(data.point) > 8.f)
 		{

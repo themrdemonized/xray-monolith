@@ -152,6 +152,7 @@ public:
 	IC void set_distance_to_end(float dist);
 
 	void prepare_builder();
+	void drop_target_found();
 	void detour_graph_points(u32 game_graph_vertex_id = u32(-1));
 	IC void set_generic_parameters();
 

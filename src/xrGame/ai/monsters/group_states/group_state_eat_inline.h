@@ -19,12 +19,15 @@
 #define CStateGroupEatAbstract CStateGroupEat<_Object>
 
 #define TIME_NOT_HUNGRY 20000
+#define TIME_TO_START_DRAG 60000
+#define TIME_TO_REACH 60000
 
 TEMPLATE_SPECIALIZATION
 CStateGroupEatAbstract::CStateGroupEat(_Object* obj) : inherited(obj)
 {
 	corpse = NULL;
 	m_time_last_eat = 0;
+	m_time_in_reach = 0;
 	add_state(eStateEat_CorpseApproachRun, xr_new<CStateMonsterMoveToPoint<_Object>>(obj));
 	add_state(eStateEat_CorpseApproachWalk, xr_new<CStateMonsterMoveToPoint<_Object>>(obj));
 	add_state(eStateEat_CheckCorpse, xr_new<CStateMonsterCustomAction<_Object>>(obj));
@@ -52,6 +55,28 @@ TEMPLATE_SPECIALIZATION
 void CStateGroupEatAbstract::initialize()
 {
 	inherited::initialize();
+	pick_corpse();
+}
+
+// Here and not in CStateManagerDog::execute, as a script can start the state too (eGA_Eat, script_combat_substate)
+TEMPLATE_SPECIALIZATION
+void CStateGroupEatAbstract::pick_corpse()
+{
+	CEntityAlive* picked = const_cast<CEntityAlive*>(object->CorpseMan.get_corpse());
+	if (!object->EatedCorpse && picked && !picked->is_locked_corpse())
+	{
+		object->EatedCorpse = picked;
+		picked->set_lock_corpse(true);
+		// a corpse forced by a script may not be in the memory, and CBaseMonster::UpdateCL drops one that isn't
+		object->CorpseMemory.add_corpse(picked);
+		m_time_in_reach = time();
+
+		// left over when the last meal or an idle animation was interrupted: reselect_state would start with eating
+		// wherever the corpse lies, or take the animation for the end of this meal
+		if (object->saved_state == eStateEat_Eat)
+			object->saved_state = u32(-1);
+		object->b_state_check = false;
+	}
 	corpse = object->EatedCorpse;
 }
 
@@ -87,6 +112,12 @@ void CStateGroupEatAbstract::critical_finalize()
 	if (object->EnemyMan.get_enemy())
 		if (object->character_physics_support()->movement()->PHCapture())
 			object->character_physics_support()->movement()->PHReleaseObject();
+	// interrupted before the meal was over: unlock the corpse too, or no monster can pick it again
+	if (object->EatedCorpse)
+	{
+		const_cast<CEntityAlive *>(object->EatedCorpse)->m_use_timeout = object->m_corpse_use_timeout;
+		const_cast<CEntityAlive *>(object->EatedCorpse)->set_lock_corpse(false);
+	}
 	object->EatedCorpse = NULL;
 	object->b_end_state_eat = true;
 }
@@ -95,6 +126,20 @@ void CStateGroupEatAbstract::critical_finalize()
 TEMPLATE_SPECIALIZATION
 void CStateGroupEatAbstract::reselect_state()
 {
+	// only while a script keeps the state going: no corpse, or one that is still locked. Wait for one
+	if (!object->EatedCorpse)
+	{
+		pick_corpse();
+		if (!object->EatedCorpse)
+		{
+			select_state(eStateEat_Rest);
+			return;
+		}
+		// a new meal
+		prev_substate = u32(-1);
+		time_state_started = time();
+	}
+
 	if (object->b_state_check)
 	{
 		select_state(eStateCustom);
@@ -126,21 +171,21 @@ void CStateGroupEatAbstract::reselect_state()
 			return; 
 		}*/
 
-	if (prev_substate == u32(-1))
+	// Skip the approach when the corpse is already in reach, as it often is right after the kill: asked to
+	// walk to a point about where it stands (within 0.5 m on each axis), the path builder takes a random
+	// point up to 30 m away instead (CControlPathBuilderBase::find_target_point_set), and the dog walks off.
+	if (prev_substate == u32(-1) && !corpse_in_reach())
 	{
 		select_state(eStateEat_CorpseApproachWalk);
 		return;
 	}
 
-	if (prev_substate == eStateEat_CorpseApproachWalk)
+	if (prev_substate == u32(-1) || prev_substate == eStateEat_CorpseApproachWalk)
 	{
-		if (!get_state(eStateEat_CorpseApproachWalk)->check_completion())
-		{
-			select_state(eStateEat_CorpseApproachWalk);
-			return;
-		}
 		// Lain: added
-		if (object->ability_can_drag() && object->check_eated_corpse_draggable())
+		// no new drag late in the meal: a corpse that slips away again and again would never be eaten
+		if (time_state_started + TIME_TO_START_DRAG > time() &&
+			object->ability_can_drag() && object->check_eated_corpse_draggable())
 		{
 			select_state(eStateEat_Drag);
 		}
@@ -311,7 +356,9 @@ void CStateGroupEatAbstract::setup_substates()
 		data.accelerated = true;
 		data.braking = true;
 		data.accel_type = eAT_Calm;
-		data.completion_dist = object->db().m_fDistToCorpse;
+		// end the walk within eating reach (corpse_in_reach: 0.5 m inside distance_to_corpse), or a corpse that
+		// can't be dragged is approached again and again on a path that is already short enough to be over
+		data.completion_dist = _max(object->db().m_fDistToCorpse - 0.6f, 0.2f);
 		data.action.sound_type = MonsterSound::eMonsterSoundIdle;
 		data.action.sound_delay = object->db().m_dwIdleSndDelay;
 
@@ -323,7 +370,7 @@ void CStateGroupEatAbstract::setup_substates()
 TEMPLATE_SPECIALIZATION
 bool CStateGroupEatAbstract::check_completion()
 {
-	if (corpse != object->EatedCorpse) return true;
+	if (!object->EatedCorpse || corpse != object->EatedCorpse) return true;
 	if (!hungry()) return true;
 
 	return false;
@@ -341,6 +388,52 @@ bool CStateGroupEatAbstract::check_start_conditions()
 	);
 }
 
+// The approach ends at the end of its path, and the path builder can move that end away from the corpse
+// (CControlPathBuilderBase::find_target_point_set): the dog then walks through the corpse and on. End the
+// approach as soon as the corpse is in reach; reselect_state then picks drag or eat.
+// Without a corpse (forgotten, or its object is gone) end any substate: they use EatedCorpse unchecked.
+TEMPLATE_SPECIALIZATION
+void CStateGroupEatAbstract::check_force_state()
+{
+	if (current_substate == eStateEat_Rest)
+		return;
+
+	// Also between substates: when the path ends short of the corpse, every new approach is over at once and is
+	// never the current substate here.
+	bool const in_reach = corpse_in_reach();
+	if (in_reach || object->character_physics_support()->movement()->PHCapture())
+		m_time_in_reach = time();
+	else if ((current_substate == u32(-1) || current_substate == eStateEat_CorpseApproachWalk) &&
+		object->EatedCorpse && m_time_in_reach + TIME_TO_REACH < time())
+		m_time_last_eat = time(); // give up: not being hungry ends the state (check_completion) and unlocks the corpse
+
+	if (current_substate == u32(-1))
+		return;
+
+	if (!object->EatedCorpse || (current_substate == eStateEat_CorpseApproachWalk && in_reach))
+	{
+		get_state_current()->critical_finalize();
+		current_substate = u32(-1);
+	}
+}
+
+TEMPLATE_SPECIALIZATION
+bool CStateGroupEatAbstract::corpse_in_reach()
+{
+	const CEntityAlive* eated = object->EatedCorpse;
+	if (!eated)
+		return false;
+
+	Fvector nearest_bone_pos;
+	if ((eated->m_pPhysicsShell == NULL) || (!eated->m_pPhysicsShell->isActive()))
+		nearest_bone_pos = eated->Position();
+	else
+		nearest_bone_pos = object->character_physics_support()->movement()->PHCaptureGetNearestElemPos(eated);
+
+	// the distance CStateGroupEating::check_start_conditions starts eating at
+	return nearest_bone_pos.distance_to(object->Position()) + 0.5f < object->db().m_fDistToCorpse;
+}
+
 TEMPLATE_SPECIALIZATION
 bool CStateGroupEatAbstract::hungry()
 {
@@ -356,3 +449,5 @@ void CStateGroupEatAbstract::remove_links(CObject* object)
 
 #undef TEMPLATE_SPECIALIZATION
 #undef CStateGroupEatAbstract
+#undef TIME_TO_START_DRAG
+#undef TIME_TO_REACH

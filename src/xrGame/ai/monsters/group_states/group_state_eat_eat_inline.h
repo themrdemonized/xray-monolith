@@ -29,6 +29,9 @@ void CStateGroupEatingAbstract::execute()
 {
 	if (object->EatedCorpse != corpse) return;
 
+	// keep the corpse in memory while eating it, as while dragging it (CStateGroupDrag::execute)
+	object->CorpseMemory.add_corpse(corpse);
+
 	object->set_action(ACT_EAT);
 	object->set_state_sound(MonsterSound::eMonsterSoundEat);
 

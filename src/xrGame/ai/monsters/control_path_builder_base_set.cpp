@@ -30,6 +30,22 @@ void CControlPathBuilderBase::prepare_builder()
 }
 
 //////////////////////////////////////////////////////////////////////////
+// Method: drop_target_found
+// Desc: choose the point to walk to again at the next update, for the same
+// target: the chosen one became inaccessible (space restrictions changed)
+//////////////////////////////////////////////////////////////////////////
+void CControlPathBuilderBase::drop_target_found()
+{
+	m_target_actual = false;
+	m_last_time_target_set = 0; // don't wait for a path to the old point or for the rebuild time
+
+	// update_target_point only chooses a point for a level path and while moving is enabled: otherwise the
+	// point is left over from the last level path, and the monster would wait for it forever
+	if (!m_enable || m_path_type != MovementManager::ePathTypeLevelPath)
+		set_target_accessible(m_target_found, m_object->Position());
+}
+
+//////////////////////////////////////////////////////////////////////////
 // Method: set_target_point
 // Desc: just set desirable position and update actuality 
 // all checkings will be made on update stage

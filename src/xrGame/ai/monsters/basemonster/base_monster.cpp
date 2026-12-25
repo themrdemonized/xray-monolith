@@ -343,6 +343,9 @@ void CBaseMonster::UpdateCL()
 
 	if (EatedCorpse && !CorpseMemory.is_valid_corpse(EatedCorpse))
 	{
+		// forgotten before the meal was over (e.g. an approach that never arrived): unlock it here, as the eat
+		// states only unlock EatedCorpse, or no monster can pick it again
+		const_cast<CEntityAlive*>(EatedCorpse)->set_lock_corpse(false);
 		EatedCorpse = NULL;
 	}
 
@@ -798,6 +801,10 @@ DLL_Pure* CBaseMonster::_construct()
 void CBaseMonster::net_Relcase(CObject* O)
 {
 	inherited::net_Relcase(O);
+
+	// the eat states refresh EatedCorpse in the corpse memory: don't keep a pointer to an object that goes away
+	if (EatedCorpse == O)
+		EatedCorpse = NULL;
 
 	StateMan->remove_links(O);
 

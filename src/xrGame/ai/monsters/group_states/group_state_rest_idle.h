@@ -9,6 +9,7 @@ class CStateGroupRestIdle : public CState<_Object>
 	typedef CState<_Object>* state_ptr;
 
 	u32 m_target_node;
+	u32 m_walk_node; // where the current walk goes
 	int m_move_type;
 
 public:
@@ -20,6 +21,7 @@ public:
 
 	virtual void reselect_state();
 	virtual void setup_substates();
+	virtual void check_force_state();
 };
 
 #include "group_state_rest_idle_inline.h"

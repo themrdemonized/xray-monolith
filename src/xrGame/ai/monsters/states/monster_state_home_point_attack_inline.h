@@ -90,7 +90,10 @@ void CStateMonsterAttackMoveToHomePointAbstract::execute()
 	else
 	{
 		float const dist_to_target = object->Position().distance_to_xz(m_target_pos);
-		if (dist_to_target < 2)
+		// an anomaly around the target may have become a restrictor since it was chosen
+		bool const became_inaccessible = current_time() > m_selected_target_time + 500 &&
+			!object->control().path_builder().accessible(m_target_node);
+		if (dist_to_target < 2 || became_inaccessible)
 			select_target();
 	}
 
