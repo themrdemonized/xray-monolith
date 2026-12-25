@@ -1163,6 +1163,12 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 
 		Engine.External.CreateRendererList();
 
+		// The renderer flags stay unset without a renderer line in the config
+		extern xr_token* vid_quality_token;
+		string64 renderer_cmd;
+		strconcat(sizeof(renderer_cmd), renderer_cmd, "renderer ", vid_quality_token[0].name);
+		Console->Execute(renderer_cmd);
+
 		LPCSTR benchName = "-batch_benchmark ";
 		if (strstr(lpCmdLine, benchName))
 		{
