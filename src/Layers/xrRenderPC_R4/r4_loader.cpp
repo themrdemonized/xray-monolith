@@ -22,8 +22,6 @@
 
 void CRender::level_Load(IReader* fs)
 {
-    // demonized: Hack, disallow mt render before level loading, shitty fix for occasional crashes
-	set_mt_render_allowed(false);
 	R_ASSERT(0!=g_pGameLevel);
 	R_ASSERT(!b_loaded);
 
@@ -127,11 +125,10 @@ void CRender::level_Load(IReader* fs)
 
 void CRender::level_Unload()
 {
-    // demonized: Hack, disallow mt render before level unloading, shitty fix for occasional crashes
-	set_mt_render_allowed(false);
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
+	discard_calculations();
 	DSGraphPool.reset_all();
 
 	u32 I;

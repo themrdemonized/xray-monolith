@@ -234,7 +234,6 @@ public:
 	CBackend scene_dynamic_cmd_list;
 	xr_task_group scene_static_tasks[RenderContext::SceneStaticCount];
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
-	bool m_mt_render_allowed = false;	
 	enum class SunRecording : u8 { Pending, Async, Serial };
 	SunRecording m_sun_recording = SunRecording::Pending;
 	xr_concurrency_event m_scene_pass_complete;
@@ -340,7 +339,6 @@ public:
 
 	virtual void level_Load(IReader*);
 	virtual void level_Unload();
-	void set_mt_render_allowed(bool allowed) override;
 
 	ID3DBaseTexture* texture_load(LPCSTR fname, u32& msize, bool bStaging = false);
 	virtual HRESULT shader_compile(

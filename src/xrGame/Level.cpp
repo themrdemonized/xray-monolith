@@ -294,8 +294,6 @@ extern CAI_Space* g_ai_space;
 
 CLevel::~CLevel()
 {
-    // demonized: Hack, disallow mt render before level unloading, shitty fix for occasional crashes
-	Render->set_mt_render_allowed(false);
     PROF_EVENT("CLevel::~CLevel", PROF_CAT(Scene));
     //crash_saving::save_impl = nullptr; // CLevel not available, disable crash save
     xr_delete(g_player_hud);
