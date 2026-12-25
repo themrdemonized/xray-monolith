@@ -288,12 +288,24 @@ void GetMonitorPosition(int& x, int& y)
 
 float GetMonitorRefresh()
 {
+	// The same override the DX11 mode choice reads
+	if (psDeviceFlags.is(rsRefresh60hz) || Core.ParamsData.test(ECoreParams::_60hz))
+		return 1.f / 60.f;
+
 	DEVMODE lpDevMode;
 	memset(&lpDevMode, 0, sizeof(DEVMODE));
 	lpDevMode.dmSize = sizeof(DEVMODE);
 	lpDevMode.dmDriverExtra = 0;
 
-	if (EnumDisplaySettings(NULL, ENUM_CURRENT_SETTINGS, &lpDevMode) == 0)
+	LPCSTR display = NULL;
+	// The game can sit on another monitor than the primary one
+	MONITORINFOEXA mi;
+	mi.cbSize = sizeof(mi);
+	if (GetMonitorInfoA(MonitorFromWindow(Device.m_hWnd, MONITOR_DEFAULTTONEAREST), &mi))
+		display = mi.szDevice;
+
+	// Windows reports 0 or 1 for the hardware default rate, which counts as unknown
+	if (EnumDisplaySettings(display, ENUM_CURRENT_SETTINGS, &lpDevMode) == 0 || lpDevMode.dmDisplayFrequency <= 1)
 	{
 		return 1.f / 60.f;
 	}
@@ -340,6 +352,39 @@ void CRenderDevice::SetStreamlineMarker(sl::PCLMarker marker)
 #else
 	(void)marker;
 #endif
+}
+
+// Holds the frame until the limiter, the menu or the pause lets the next one start
+static void WaitFrameCap()
+{
+	if (Device.frame_record_on)
+		Device.frame_record.cap[0] = CPU::QPC();
+#ifdef ECO_RENDER // ECO_RENDER START
+	if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
+	{
+		PROF_EVENT("Eco Render", PROF_CAT(Wait));
+
+		if (refresh_rate == 0)
+			refresh_rate = GetMonitorRefresh();
+
+		float rr;
+
+		if (ps_framelimiter)
+			rr = 1.f / ps_framelimiter;
+		else
+			rr = refresh_rate;
+
+		time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+		while (time_span.count() < rr)
+		{
+			tcurrentf = std::chrono::high_resolution_clock::now();
+			time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+		}
+		tlastf = std::chrono::high_resolution_clock::now();
+	}
+#endif // ECO_RENDER END
+	if (Device.frame_record_on)
+		Device.frame_record.cap[1] = CPU::QPC();
 }
 
 void CRenderDevice::on_idle()
@@ -438,6 +483,13 @@ void CRenderDevice::on_idle()
 
 		Device.seqParallelBeforRender.clear();
 	}
+
+	// FrameMove reads the input, so the waits come first
+#if defined(STATIC_RENDERER_R4)
+	if (PCL_currentFrame)
+		slReflexSleep(*PCL_currentFrame);
+#endif
+	WaitFrameCap();
 
 	// The perf hub raises the gate in seqFrame, so it holds from FrameMove to the next
 	if (frame_record_on)
@@ -539,41 +591,7 @@ void CRenderDevice::on_idle()
 	Device.LuaGCDone = false;
 	Device.LuaGCCount = 0;
 
-#if defined(STATIC_RENDERER_R4)
-    if (PCL_currentFrame)
-        slReflexSleep(*PCL_currentFrame);
-#endif
-
 	secondary_tasks.run(&XRay::Engine::GameThread);
-	
-	if (record)
-		frame_record.cap[0] = CPU::QPC();
-#ifdef ECO_RENDER // ECO_RENDER START
-	if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
-	{
-		PROF_EVENT("Eco Render", PROF_CAT(Wait));
-
-		if (refresh_rate == 0)
-			refresh_rate = GetMonitorRefresh();
-
-		float rr;
-
-		if (ps_framelimiter)
-			rr = 1.f / ps_framelimiter;
-		else
-			rr = refresh_rate;
-
-		time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
-		while (time_span.count() < rr)
-		{
-			tcurrentf = std::chrono::high_resolution_clock::now();
-			time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
-		}
-		tlastf = std::chrono::high_resolution_clock::now();
-	}
-#endif // ECO_RENDER END
-	if (record)
-		frame_record.cap[1] = CPU::QPC();
 
 	bool frame_skipped = false;
 #ifndef DEDICATED_SERVER
