@@ -13,6 +13,19 @@ public:
 	xr_resource& operator=(const xr_resource&) { return *this; }
 
 	xr_atomic_u32 ref_count{0};
+
+	// count the final release leaves behind while the resource is being deleted
+	static constexpr u32 DYING = 1u << 31;
+
+	// takes a reference unless the final release already marked the resource dying
+	bool try_acquire()
+	{
+		u32 c = ref_count.load(std::memory_order_relaxed);
+		while (!(c & DYING))
+			if (ref_count.compare_exchange_weak(c, c + 1, std::memory_order_relaxed))
+				return true;
+		return false;
+	}
 };
 
 class XRCORE_API xr_resource_flagged : public xr_resource
@@ -55,7 +68,13 @@ protected:
 	void _dec()
 	{
 		if (0 == p_) return;
-		if (p_->ref_count.fetch_sub(1, std::memory_order_acq_rel) == 1) xr_delete(p_);
+		// the final release marks the resource dying so lookups skip it
+		u32 c = p_->ref_count.load(std::memory_order_relaxed);
+		while (!p_->ref_count.compare_exchange_weak(c, c == 1 ? xr_resource::DYING : c - 1,
+		                                              std::memory_order_acq_rel, std::memory_order_relaxed))
+		{
+		}
+		if (c == 1) xr_delete(p_);
 	}
 
 public:

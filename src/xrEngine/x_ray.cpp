@@ -80,6 +80,9 @@ extern void unregister_reshade();
 extern void GetMonitorResolution(u32& horizontal, u32& vertical);
 extern void GetMonitorPosition(int& x, int& y);
 
+extern void stop_mem_stats_async();
+extern void allow_mem_stats_async();
+
 //ImGui
 #pragma comment(lib, "imgui.lib")
 
@@ -588,6 +591,8 @@ void clearDiscordPresence()
 
 void Startup()
 {
+	allow_mem_stats_async();
+
 #ifndef DEDICATED_SERVER
 	fill_vid_monitor_list();
 #endif
@@ -673,6 +678,7 @@ void Startup()
 	//Memory.mem_usage();
 
 	Device.Run();
+	stop_mem_stats_async();
 
 	// Discord
 	clearDiscordPresence();
@@ -1561,7 +1567,10 @@ void CApplication::LoadEnd()
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
 		if (Core.isDebug())
 		{
-			Msg("* phase cmem: %lld K", Memory.mem_usage() / 1024);
+			if (size_t cmem = Memory.mem_usage())
+				Msg("* phase cmem: %lld K", cmem / 1024);
+			else
+				Msg("* phase cmem: unavailable");
 			Console->Execute("stat_memory");
 		}
 		g_appLoaded = TRUE;

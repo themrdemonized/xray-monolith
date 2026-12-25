@@ -968,12 +968,12 @@ public :
 
 	virtual void Execute(LPCSTR args)
 	{
-		u32 m_base = 0;
+		u64 m_base = 0;
 		u32 c_base = 0;
-		u32 m_lmaps = 0;
+		u64 m_lmaps = 0;
 		u32 c_lmaps = 0;
 
-		dxRenderDeviceRender::Instance().ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+		const bool textures_measured = dxRenderDeviceRender::Instance().ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 
 		Msg("memory usage  mb \t \t video    \t managed      \t system \n");
 
@@ -994,7 +994,10 @@ public :
 		Msg("index buffer      \t \t %f \t %f \t %f ", ib_video, ib_managed, ib_system);
 
 		float textures_managed = (float)(m_base + m_lmaps) / 1024 / 1024;
-		Msg("textures          \t \t %f \t %f \t %f ", 0.f, textures_managed, 0.f);
+		if (textures_measured)
+			Msg("textures          \t \t %f \t %f \t %f ", 0.f, textures_managed, 0.f);
+		else
+			Msg("textures          \t \t unavailable, left out of the total");
 
 		float rt_video = (float)HW.stats_manager.memory_usage_summary[enum_stats_buffer_type_rtarget][D3DPOOL_DEFAULT] /
 			1024 / 1024;

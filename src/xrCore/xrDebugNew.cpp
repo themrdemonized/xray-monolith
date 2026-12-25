@@ -516,7 +516,10 @@ int out_of_memory_handler(size_t size)
 		int eco_strings = (int)g_pStringContainer->stat_economy(eco_strings_count, eco_strings_unique_count);
 		size_t smem_usage = 0;
 		s64 eco_smem = g_pSharedMemoryContainer->stat_economy(&smem_usage);
-		Msg("* [x-ray]: process heap[%llu K]", process_heap / 1024);
+		if (process_heap)
+			Msg("* [x-ray]: process heap[%llu K]", process_heap / 1024);
+		else
+			Msg("* [x-ray]: process heap[unavailable]");
 		Msg("* [x-ray]: strings: memory[%ld K], count[%lu], unique[%lu]", eco_strings / 1024, eco_strings_count, eco_strings_unique_count);
 		Msg("* [x-ray]: shared memory: memory[%zu K], economy[%lld K]", smem_usage / 1024, eco_smem / 1024);
 	}

@@ -92,19 +92,22 @@ private:
 public: //	Public class members (must be encapsulated furthur)
 	struct
 	{
-		u32 bLoaded : 1;
-		u32 bLoading : 1;
+		// Loader threads write these, so they live outside the shared bitfield word
+		std::atomic<bool> bLoaded;
+		std::atomic<bool> bLoading;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
-		u32 MemoryUsage : 27;
 #if defined(USE_DX10) || defined(USE_DX11)
 		u32					bLoadedAsStaging: 1;
 #endif	//	USE_DX10
+		u32 MemoryUsage;
 	} flags;
 
 	xr_atomic_u32 dwLastUsedFrame{0}; // Multiple deferred contexts can bind the same texture.
     // Set by owners that copy the surface instead of applying it, eviction skips these
     bool bNoEvict = false;
+    // Set while the manager holds a reference that keeps the texture cached
+    bool bPrefetched = false;
 
 #ifdef USE_DX11
 private:

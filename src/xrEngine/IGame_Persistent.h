@@ -209,6 +209,8 @@ public:
 	virtual float OnThunderboltSound(LPCSTR file, float distance) { return 1.0f; }
 	// looped rain ambient volume gate, overridden by the game layer to ask Lua. Returns 1.0 for vanilla.
 	virtual float OnRainSound(LPCSTR file) { return 1.0f; }
+	// text queued by the game logic is emptied only by a drawn frame, so a skipped one drops it
+	virtual void OnFrameSkipped() {}
 
 	struct pda_data
 	{
@@ -235,6 +237,7 @@ public:
 	virtual void Activate(bool bActive) = 0;
 	virtual bool IsActive() = 0;
 	virtual bool CanSkipSceneRendering() = 0;
+	virtual bool SaveScreenshotPending() = 0;
 	virtual void DestroyInternal(bool bForce) = 0;
 };
 

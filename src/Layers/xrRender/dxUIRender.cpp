@@ -164,12 +164,8 @@ bool dxUIRender::GetTextureResolution(LPCSTR name, Fvector2& res)
 {
 	res.set(0.f, 0.f);
 
-	CTexture* T = DEV->_FindTexture(name);
-	if (!T || !T->flags.bLoaded) return false;
-
-	u32 w = T->get_Width();
-	u32 h = T->get_Height();
-	if (!w || !h) return false;
+	u32 w, h;
+	if (!DEV->_GetTextureSize(name, w, h) || !w || !h) return false;
 
 	res.set(float(w), float(h));
 	return true;
