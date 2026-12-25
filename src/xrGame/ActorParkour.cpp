@@ -990,7 +990,9 @@ bool CActorParkour::Query(const Options& options)
     xr_vector<Reachable> reachable;
     bool sawLedge = false;
     bool routeRejected = false;
-    const u8 routes = (m_options.allowClimb ? 1 : 0) | (m_options.allowMantle ? 2 : 0) | (m_options.allowVault ? 4 : 0) |
+    // What a refusal is remembered for: the routes allowed, and the stance the way up starts in
+    // (Build), so crouching in front of an edge that was refused standing tries it at once.
+    const u8 routes = (Movement()->BoxID() ? 64 : 0) | (m_options.allowClimb ? 1 : 0) | (m_options.allowMantle ? 2 : 0) | (m_options.allowVault ? 4 : 0) |
         (m_options.allowClimbVault ? 8 : 0) | (m_options.forwardControl ? 16 : 0) | (m_options.lowCrouch ? 32 : 0);
 
     auto consider = [&](const Fvector& lip, float rise)
