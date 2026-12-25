@@ -217,8 +217,6 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 
-    PIX_EVENT(HW_RENDER_DUMP);
-
 	static shared_str strConsts("consts");
 	static shared_str strWave("wave");
 	static shared_str strDir2D("dir2D");
@@ -270,6 +268,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         }
     }
 
+    PIX_EVENT(HW_RENDER_DUMP);
     //Render state, shaders & so on [only 1st pass]
     {
         PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
