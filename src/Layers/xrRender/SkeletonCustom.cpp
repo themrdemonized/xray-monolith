@@ -823,7 +823,7 @@ void CKinematics::CalculateWallmarks()
 {
 	PROF_EVENT("Calculate Wallmarks", PROF_CAT(VFX));
 	xrCriticalSectionGuard guard(wallmarks_cs);
-	if (!wallmarks.empty() && (wm_frame != RDEVICE.dwFrame))
+	if (wm_frame != RDEVICE.dwFrame)
 	{
 		wm_frame = RDEVICE.dwFrame;
 		for (SkeletonWMVecIt it = wallmarks.begin(); it != wallmarks.end();)
@@ -870,6 +870,11 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 	VERIFY2(bone_instances, "Invalid visual. bone_instances already deleted.");
 
 	if ((wm == 0) || (0 == bones) || (0 == bone_instances)) return;
+
+	wm->XFORM()->transform_tiny(wm->m_Bounds.P, wm->m_LocalBounds.P);
+
+	// the model wasn't drawn this frame
+	if (wm_frame != RDEVICE.dwFrame) return;
 
 	// skin vertices
 	const u32 last_face = _min(first_face + faces, u32(wm->m_Faces.size()));
@@ -945,7 +950,6 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 			V++;
 		}
 	}
-	wm->XFORM()->transform_tiny(wm->m_Bounds.P, wm->m_LocalBounds.P);
 }
 
 void CKinematics::ClearWallmarks()

@@ -358,8 +358,15 @@ void CWallmarksEngine::AddSkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
 	// search if similar wallmark exists
 	wm_slot* slot		= FindSlot	(wm->Shader());
 	if (0==slot) slot	= AppendSlot(wm->Shader());
-	// no similar - register _new_
-	slot->skeleton_items.push_back(wm);
+	auto& items			= slot->skeleton_items;
+	auto similar		= std::find_if(items.begin(), items.end(), [&wm, slot](const intrusive_ptr<CSkeletonWallmark>& item)
+	{
+		return item && item->Parent() == wm->Parent() && item->Similar(slot->shader, wm->ContactPoint(), 0.02f);
+	});
+	if (similar != items.end())
+		*similar		= wm;
+	else
+		items.push_back	(wm);
 #ifdef	DEBUG
 	wm->used_in_render	= Device.dwFrame;
 #endif
