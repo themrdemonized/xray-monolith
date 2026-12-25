@@ -18,6 +18,7 @@ private:
 private:
     Objects force_destroy_queue;
 	Objects destroy_queue;
+    bool m_destroy_in_event_order = false;
 	Objects objects_active;
 	Objects objects_sleeping;
 	Objects m_crows[2];
@@ -66,8 +67,9 @@ public:
 
 	void SingleUpdate(CObject* O);
 	void Update(bool bForce);
+    void SetDestroyInEventOrder(bool enabled);
     void ProcessDestroyQueue();
-    void ProcessDestroyQueueImpl(Objects& queue);
+    void ProcessDestroyQueueImpl(Objects& queue, bool in_event_order = false);
     void ClearProcessDestroyQueueFromDevice();
 
 	void net_Register(CObject* O);
