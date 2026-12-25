@@ -295,8 +295,12 @@ void xrLogger::InternalCloseLog()
 	InternalPrintAllRecords();
 	InternalFlushLog();
 
-	IWriter* tempCopy = (IWriter*)logFile;
-	logFile = nullptr;
+	IWriter* tempCopy;
+	{
+		xrCriticalSectionGuard g(logFlushGuard);
+		tempCopy = (IWriter*)logFile;
+		logFile = nullptr;
+	}
 
 	if (tempCopy != nullptr)
 		FS.w_close(tempCopy);
@@ -344,12 +348,16 @@ void xrLogger::InternalOpenLogFile()
 	CHECK_OR_EXIT(logFile, "Can't create log file");
 }
 
-void xrLogger::InternalPrintRecord()
+// Checks and takes in one step. At exit the main thread prints too, next to
+// the log thread, and could find the queue emptied since it looked.
+bool xrLogger::InternalPrintRecord()
 {
 	LogRecord theRecord;
 
 	{
 		xrCriticalSectionGuard g(&logDataGuard);
+		if (logData->empty())
+			return false;
 		theRecord = logData->front();
 		logData->pop();
 	}
@@ -375,6 +383,8 @@ void xrLogger::InternalPrintRecord()
 			OutputDebugStringA("\n");
 		}
 
+		{
+		xrCriticalSectionGuard fileGuard(logFlushGuard); // InternalCloseLog takes the file away
 		// demonized: add tempLogData in case the logFile initialization takes time
 		if (logFile != nullptr)
 		{
@@ -398,6 +408,7 @@ void xrLogger::InternalPrintRecord()
 		{
 			tempLogData.push(finalLine);
 		}
+		}
 
 		xrCriticalSectionGuard guard(&logCallbackGuard);
 		for (const LogCallback& FnCallback : logCallbackList)
@@ -405,19 +416,12 @@ void xrLogger::InternalPrintRecord()
 			FnCallback(finalLine);
 		}
 	}
+	return true;
 }
 
 void xrLogger::InternalPrintAllRecords()
 {
-	while (true)
-	{
-		{
-			xrCriticalSectionGuard g(&logDataGuard);
-			if (logData->empty())
-				break;
-		}
-		InternalPrintRecord();
-	}
+	while (InternalPrintRecord()) {}
 }
 
 void xrLogger::LogThreadEntry()
