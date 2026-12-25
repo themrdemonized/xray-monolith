@@ -217,6 +217,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 	if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 
+    PIX_EVENT(HW_RENDER_DUMP);
+
 	static shared_str strConsts("consts");
 	static shared_str strWave("wave");
 	static shared_str strDir2D("dir2D");
