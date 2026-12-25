@@ -369,9 +369,19 @@ function this.replaceCoroutineFuncs()
             coroutineCreate = coroutine.create;
             coroutine.create = function(...)
                 local co =  coroutineCreate(...)
-                table.insert(coroutinePool,  co);
-                --运行状态下，创建协程即启动hook
-                this.changeCoroutineHookState(co, currentHookState);
+                -- This wrapper is installed when LuaPanda loads, before the C hook library (hookLib)
+                -- is chosen. With hookLib the hook is set by lua_sethook, and under LuaJIT hooks are
+                -- global to the Lua state: debug.sethook(co, ...) here would replace the C hook with
+                -- the Lua one for every coroutine and the main thread, and stops would then report
+                -- LuaPanda's own frames on top of the stack, while the C hook already covers the
+                -- coroutine. So under LuaJIT only the Lua hook needs this. Plain Lua's hooks are per
+                -- thread: a new coroutine has none, so it gets the Lua hook as before, with or
+                -- without hookLib.
+                if hookLib == nil or jit == nil then
+                    table.insert(coroutinePool,  co);
+                    --运行状态下，创建协程即启动hook
+                    this.changeCoroutineHookState(co, currentHookState);
+                end
                 return co;
             end
         end
