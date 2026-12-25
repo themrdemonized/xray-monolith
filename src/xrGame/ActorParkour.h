@@ -135,6 +135,7 @@ public:
     static constexpr float HangLean = .2f;   // chest in to the wall while hanging
     static constexpr float PressLean = .65f; // head and shoulders over the hands, pressing up
     static constexpr float ShoulderPivot = .5f; // lower spine to shoulders
+    static constexpr float KickMoving = 1.f, KickRun = 2.f; // m/s at the wall: now, and in the run-up
     static constexpr float HeadRadius = .12f;
     static constexpr float OverheadReach = .3f; // past the body's radius, how far behind an overhead edge is still grabbed
     void AttachBody(IKinematics* model);
@@ -229,6 +230,8 @@ private:
     float ReachSlack(const Candidate& c) const;
     float ReachCeiling(bool airborne) const;
     bool WallBelow(const Candidate& c);
+    void RememberRunUp();
+    bool KickSpeed(const Fvector& direction) const;
     float WallKick(const Candidate& c);
     void HookBody(bool hook);
     bool SphereClear(const Fvector& center, float radius);
@@ -327,6 +330,8 @@ private:
     u16 m_eyeBones[2] = {u16(-1), u16(-1)};
     bool m_eyeLevel = false;
     Fvector m_startFeet = {0.f, 0.f, 0.f};
+    Fvector m_runUp = {0.f, 0.f, 0.f}; // horizontal, see RememberRunUp
+    u32 m_runUpTime = 0;
 
     const ClipDef* m_clip = nullptr;
     ClipDef m_presented = {};      // the script's clip, valid for the next Start()

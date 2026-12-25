@@ -980,6 +980,10 @@ bool CActorParkour::Query(const Options& options)
     // still inside the screen box, and then tracked while the player closes in.
     const float range = _max(grabRange, m_options.detectRange);
     const float columns[] = {0.f, .12f, -.12f, .24f, -.24f};
+    // A kick off the wall reaches higher still: jumping at one with speed, its face is
+    // searched that much further up.
+    const float faceLimit = m_options.allowClimb && airborne && KickSpeed(dir) ?
+        _max(riseLimit, ReachCeiling(true) - feet.y + _max(0.f,m_options.wallStep)) : riseLimit;
 
     // Two searches share the scan: vaults/mantles judged from the feet and climbs
     // from the shoulders. Each keeps its own best ledge; the choice is made below.
@@ -997,7 +1001,7 @@ bool CActorParkour::Query(const Options& options)
 
     auto consider = [&](const Fvector& lip, float rise)
     {
-        if (lip.y-heightOrigin+EPS_S < m_options.minHeight || rise < .04f || rise > riseLimit) return;
+        if (lip.y-heightOrigin+EPS_S < m_options.minHeight || rise < .04f || rise > faceLimit) return;
         Fvector delta; delta.sub(lip, feet); delta.y = 0.f;
         const float horizontalDistance = delta.magnitude();
         if (horizontalDistance > range + .04f) return;
@@ -1115,7 +1119,7 @@ bool CActorParkour::Query(const Options& options)
         bool blockedBelow = false;
         Fvector face, faceNormal;
         for (float h = _max(.04f, minimumRise - .04f);
-             h <= riseLimit + .12f; h += .08f)
+             h <= faceLimit + .12f; h += .08f)
         {
             Fvector origin, hit, normal;
             origin.mad(feet, right, lateral); origin.y += h;
@@ -1304,13 +1308,40 @@ bool CActorParkour::WallBelow(const Candidate& c)
     return false;
 }
 
+void CActorParkour::RememberRunUp()
+{
+    // The speed the body came with. A wall stops the body the moment it touches, so the
+    // speed of a run-up outlives it: through the jump, and for a step on the ground.
+    auto* movement = Movement();
+    if (m_active || !movement || !movement->CharacterExist()) { m_runUp.set(0.f,0.f,0.f); return; }
+    Fvector velocity = movement->GetVelocity(); velocity.y = 0.f;
+    if (velocity.square_magnitude() < m_runUp.square_magnitude() &&
+        (Airborne() || Device.dwTimeGlobal - m_runUpTime < 150)) return;
+    m_runUp = velocity; m_runUpTime = Device.dwTimeGlobal;
+}
+
+bool CActorParkour::KickSpeed(const Fvector& direction) const
+{
+    // Only speed carries a body up off a kick: still moving at the wall, or stopped by it
+    // after a run (faster than a walk, so never from a standstill in front of it).
+    const Fvector velocity = Movement()->GetVelocity();
+    return velocity.y >= -1.f && (velocity.dotproduct(direction) >= KickMoving || m_runUp.dotproduct(direction) >= KickRun);
+}
+
 float CActorParkour::WallKick(const Candidate& c)
 {
     // Jumping at a wall, one foot pushes off it and adds a little height to the
     // reach. Only while rising or near the top of the jump, never mid-fall, and
-    // moving at the wall: a foot has nothing to push with otherwise.
-    if (m_options.wallStep <= 0.f || !c.airborne || c.velocity.y < -1.f ||
-        c.velocity.dotproduct(c.direction) < 1.f) return 0.f;
+    // with speed: a foot has nothing to push with otherwise.
+    if (m_options.wallStep <= 0.f || !c.airborne || !KickSpeed(c.direction)) return 0.f;
+    if (c.velocity.dotproduct(c.direction) < KickMoving)
+    {
+        // Against the wall already: an edge the rest of the jump brings into reach is
+        // simply grabbed then.
+        Fvector shoulder; float arm;
+        Shoulder(shoulder, arm);
+        if (ReachSlack(c) + ReachCeiling(true) - (shoulder.y + arm) >= 0.f) return 0.f;
+    }
     return WallBelow(c) ? m_options.wallStep : 0.f;
 }
 
@@ -1844,6 +1875,7 @@ void CActorParkour::Reset()
     m_elapsed=0.f;
     StopClip(); m_clip = nullptr;
     m_candidate = Candidate(); m_reason = "idle";
+    m_runUp.set(0.f,0.f,0.f);
 }
 
 CActorParkour::BodyPose CActorParkour::Pose() const
@@ -2387,6 +2419,7 @@ void CActorParkour::RootCallback(CBoneInstance* bone)
 
 void CActorParkour::UpdateBody(float dt)
 {
+    if (m_enabled) RememberRunUp();
     if (!m_enabled || !m_body || !_valid(dt) || dt <= 0.f) return;
     UpdateClip(dt);
     const Fvector up = {0.f, 1.f, 0.f};
