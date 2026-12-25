@@ -336,7 +336,8 @@ void CRender::create()
 
 	// options
 	o.bug = Core.ParamsData.test(ECoreParams::bug);
-	o.sunfilter = Core.ParamsData.test(ECoreParams::sunfilter);
+	// The sun shaders of this renderer have no filtered variant that links
+	o.sunfilter = false;
 	o.sunstatic = r2_sun_static;
 	o.advancedpp = r2_advanced_pp;
 	o.volumetricfog = ps_r2_ls_flags.test(R3FLAG_VOLUMETRIC_SMOKE);
@@ -1531,13 +1532,8 @@ HRESULT CRender::shader_compile(
 	sh_name[len] = '0' + char(o.dx10_sm4_1);
 	++len;
 
-	if (o.dx10_minmax_sm)
-	{
-		defines[def_it].Name = "USE_MINMAX_SM";
-		defines[def_it].Definition = "1";
-		def_it++;
-	}
-	sh_name[len] = '0' + char(o.dx10_minmax_sm != 0);
+	// The min max shaders define USE_MINMAX_SM themselves, its key slot stays off
+	sh_name[len] = '0';
 	++len;
 
 	// add a #define for DX10_1 MSAA support

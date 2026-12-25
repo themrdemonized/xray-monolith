@@ -791,6 +791,9 @@ CRenderTarget::CRenderTarget()
 		if (RImplementation.o.dx10_minmax_sm)
 		{
 			rt_smap_depth_minmax.create(r2_RT_smap_depth_minmax, size / 4, size / 4, D3DFMT_R32F);
+			// Farther than any depth, so a pass that reads the map before it is built never exits early
+			const FLOAT unshadowed[4] = { -FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX };
+			HW.pContext->ClearRenderTargetView(rt_smap_depth_minmax->pRT, unshadowed);
 			CBlender_createminmax TempBlender;
 			s_create_minmax_sm.create(&TempBlender, "null");
 		}
@@ -1597,6 +1600,13 @@ bool CRenderTarget::need_to_render_sunshafts()
 
 bool CRenderTarget::use_minmax_sm_this_frame()
 {
+	// The min max map can't cover a near or far cascade larger than 1.5 times smapsize
+	for (u32 cascade : {SE_SUN_NEAR, SE_SUN_FAR})
+	{
+		if (rt_sun_smap_depth[cascade] && rt_sun_smap_depth[cascade]->dwWidth * 2 > u32(RImplementation.o.smapsize) * 3)
+			return false;
+	}
+
 	switch (RImplementation.o.dx10_minmax_sm)
 	{
 	case CRender::MMSM_ON:

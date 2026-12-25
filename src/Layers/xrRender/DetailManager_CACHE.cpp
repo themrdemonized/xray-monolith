@@ -66,6 +66,9 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 		for (u32 clr = 0; clr < D->G[i].items.size(); clr++)
 			poolSI.destroy(D->G[i].items[clr]);
 		D->G[i].items.clear();
+		D->G[i].r_items[0].clear_not_free();
+		D->G[i].r_items[1].clear_not_free();
+		D->G[i].r_items[2].clear_not_free();
 	}
 
 	if (old_type != stPending)
@@ -157,13 +160,13 @@ void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
 	}
 
 	// Task performer
-	if(ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE))
+	if(ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE))
 	{
-		for (u32 iteration=0; iteration<cache_task.size(); iteration++)
+		while (cache_task.size())
 		{
 			// Decompress and remove task
-			cache_Decompress	(cache_task[iteration]);
-			cache_task.erase	(iteration);
+			cache_Decompress	(cache_task.back());
+			cache_task.pop_back	();
 		}
 	}
 	else

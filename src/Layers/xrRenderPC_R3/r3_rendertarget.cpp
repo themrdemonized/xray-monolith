@@ -509,6 +509,9 @@ CRenderTarget::CRenderTarget()
 		if (RImplementation.o.dx10_minmax_sm)
 		{
 			rt_smap_depth_minmax.create(r2_RT_smap_depth_minmax, size / 4, size / 4, D3DFMT_R32F);
+			// Farther than any depth, so a pass that reads the map before it is built never exits early
+			const FLOAT unshadowed[4] = { -FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX };
+			HW.pDevice->ClearRenderTargetView(rt_smap_depth_minmax->pRT, unshadowed);
 			CBlender_createminmax TempBlender;
 			s_create_minmax_sm.create(&TempBlender, "null");
 		}

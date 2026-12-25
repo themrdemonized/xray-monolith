@@ -146,6 +146,9 @@ public:
 
 	ref_input_sign					_CreateInputSignature(ID3DBlob* pBlob);
 	void							_DeleteInputSignature(const SInputSignature* pSignature);
+
+	// Finds a shader by its device object
+	shared_str						FindShaderName(const void* shader);
 #endif	//	USE_DX10
 
 #ifdef USE_DX11

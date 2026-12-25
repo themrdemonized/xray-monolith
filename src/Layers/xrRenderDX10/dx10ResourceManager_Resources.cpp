@@ -986,6 +986,27 @@ ref_cbuffer CResourceManager::_CreateConstantBuffer(ID3DShaderReflectionConstant
 }
 
 //--------------------------------------------------------------------------------------------------------------
+shared_str CResourceManager::FindShaderName(const void* shader)
+{
+	xrCriticalSectionGuard guard(creationGuard);
+	for (const auto& it : m_vs)
+		if (it.second->vs == shader) return it.second->cName;
+	for (const auto& it : m_ps)
+		if (it.second->ps == shader) return it.second->cName;
+	for (const auto& it : m_gs)
+		if (it.second->gs == shader) return it.second->cName;
+#ifdef USE_DX11
+	for (const auto& it : m_hs)
+		if (it.second->sh == shader) return it.second->cName;
+	for (const auto& it : m_ds)
+		if (it.second->sh == shader) return it.second->cName;
+	for (const auto& it : m_cs)
+		if (it.second->sh == shader) return it.second->cName;
+#endif
+	return "unknown";
+}
+
+//--------------------------------------------------------------------------------------------------------------
 void CResourceManager::_DeleteConstantBuffer(const dx10ConstantBuffer* pBuffer)
 {
 	if (0 == (pBuffer->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;

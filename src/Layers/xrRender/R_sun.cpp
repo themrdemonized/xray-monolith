@@ -328,20 +328,21 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 bool bDeffered_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[0][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[0][0].size();
                 bool bForward_Shadows = cascade.GMCascade.RGraph.mapStaticPasses[1][0].size() || cascade.GMCascade.RGraph.mapDynamicPasses[1][0].size() || cascade.GMCascade.RGraph.mapStaticSorted.Sorted.size() || cascade.GMCascade.RGraph.mapDynamicSorted.Sorted.size();
                 const bool bGrassShadows = Details && Details->dtSlots && psDeviceFlags2.test(rsGrassShadow) && cascade_ind < ps_ssfx_grass_shadows.x;
+    #if defined(USE_DX10) || defined(USE_DX11)
+                PIX_EVENT(SE_SUN_SMAP);
+    #endif
+                // Clears the map too, so a cascade without casters does not keep old shadows
+    #if defined(USE_DX11)
+                Target->phase_smap_direct(fuckingsun, RImplementation.o.ssfx_core ? cascade_ind : SE_SUN_FAR);
+    #else
+                Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
+    #endif
 #if RENDER==R_R2
                 if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
 #else
                 if (bDeffered_Shadows || bForward_Shadows)
 #endif
                 {
-    #if defined(USE_DX10) || defined(USE_DX11)
-                    PIX_EVENT(SE_SUN_SMAP);
-    #endif
-    #if defined(USE_DX11)
-                    Target->phase_smap_direct(fuckingsun, RImplementation.o.ssfx_core ? cascade_ind : SE_SUN_FAR);
-    #else
-                    Target->phase_smap_direct(fuckingsun, SE_SUN_FAR);
-    #endif
                     RCache.set_xform_world(Fidentity);
                     RCache.set_xform_view(Fidentity);
                     RCache.set_xform_project(fuckingsun->X.D.combine);
@@ -382,7 +383,11 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if defined(USE_DX10) || defined(USE_DX11)
 		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
 #endif
+#if defined(USE_DX11)
+		Target->create_minmax_SM(cascade_ind);
+#else
 		Target->create_minmax_SM();
+#endif
 	}
 #endif
 

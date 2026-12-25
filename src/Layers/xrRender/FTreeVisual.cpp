@@ -9,6 +9,7 @@
 #include "../../build_config_defines.h"
 
 #include "ftreevisual.h"
+#include "DetailManager.h"
 
 shared_str m_xform;
 shared_str m_xform_v;
@@ -191,55 +192,10 @@ void FTreeVisual::Render(float LOD)
 		RCache.set_c(c_c_BendersSetup, ps_ssfx_int_grass_params_1);
 
 		// Grass benders data ( Player + Characters )
-		IGame_Persistent::grass_data& GData = g_pGamePersistent->grass_shader_data;
-		Fvector4 player_pos = { 0, 0, 0, 0 };
-		int BendersQty = _min(16, ps_ssfx_grass_interactive.y + 1);
-
-		// Add Player?
-		if (ps_ssfx_grass_interactive.x > 0)
-		{
-			player_pos.set(Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z, -1);
-		}
-
-		Fvector4* c_grass;
-		{
-			void* GrassData;
-			RCache.get_ConstantDirect(c_c_BendersPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
-
-			c_grass = (Fvector4*)GrassData;
-		}
-		VERIFY(c_grass);
-
-		if (c_grass)
-		{
-			c_grass[0].set(player_pos);
-			c_grass[16].set(0.0f, -99.0f, 0.0f, 1.0f);
-
-			for (int Bend = 1; Bend < BendersQty; Bend++)
-			{
-				c_grass[Bend].set(GData.pos[Bend].x, GData.pos[Bend].y, GData.pos[Bend].z, GData.radius_curr[Bend]);
-				c_grass[Bend + 16].set(GData.dir[Bend].x, GData.dir[Bend].y, GData.dir[Bend].z, GData.str[Bend]);
-			}
-		}
-
-		Fvector4* c_prevgrass;
-		{
-			void* prevGrassData;
-			RCache.get_ConstantDirect(c_c_PrevBendersPos, BendersQty * sizeof(Fvector4) * 2, &prevGrassData, 0, 0);
-
-			c_prevgrass = (Fvector4*)prevGrassData;
-		}
-		VERIFY(c_prevgrass);
-
-		if (c_prevgrass)
-		{
-			for (int Bend = 0; Bend < BendersQty; Bend++)
-			{
-				c_prevgrass[Bend].set(GData.prev_pos[Bend]);
-				c_prevgrass[Bend + 16].set(GData.prev_dir[Bend]);
-			}
-		}
+		set_benders(c_c_BendersPos, c_c_PrevBendersPos);
 	}
+	clear_unused_benders(c_c_BendersPos);
+	clear_unused_benders(c_c_PrevBendersPos);
 #endif
 }
 

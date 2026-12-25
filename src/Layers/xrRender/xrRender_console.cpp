@@ -2232,7 +2232,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r3_depth_clip", &ps_r3_depth_clip, 0, 1);
 #endif
 
-	CMD3(CCC_Mask, "r__fast_details_update" ,&ps_r2_ls_flags, R2FLAG_FAST_DETAILS_UPDATE);
+	CMD3(CCC_Mask, "r__fast_details_update" ,&ps_r2_ls_flags_ext, R2FLAGEXT_FAST_DETAILS_UPDATE);
 
 #ifdef DETAIL_RADIUS
 	CMD4(CCC_detail_radius, "r__detail_radius", &ps_r__detail_radius, 10, 350);
