@@ -3284,7 +3284,10 @@ void CLevel::script_register(lua_State* L)
 				]
 		];
 
-	module(L, "level")
+	module(L, "level").doc(
+		"The level the actor is on: its online objects (object_by_id, nearest_object), game time and weather,\n"
+		"AI graph vertices and covers, camera and post-process effectors, map spots, input and HUD indicators,\n"
+		"delayed calls (add_call). level.present() tells whether a level is loaded.")
 		[
 			//Alundaio: Extend level namespace exports
 #ifdef NAMESPACE_LEVEL_EXPORTS
@@ -3328,7 +3331,8 @@ void CLevel::script_register(lua_State* L)
 			//Alundaio: END
 			// obsolete\deprecated
 			// demonized: add u16 override for better performance
-			def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)),
+			def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)).args("id")
+				.doc("The online object with this id, or nil when there is none on the level (offline or no such id)."),
 			def("object_by_id", ((CScriptGameObject* (*)()) & get_object_by_id)),
 			def("object_by_id", ((CScriptGameObject* (*)(const ::luabind::object&)) & get_object_by_id)),
 #ifdef DEBUG
@@ -3604,7 +3608,9 @@ void CLevel::script_register(lua_State* L)
 		def("set_community_relation", &g_set_community_relation),
 		def("get_general_goodwill_between", &g_get_general_goodwill_between)
 	];
-	module(L, "game")
+	module(L, "game").doc(
+		"Game-wide functions: game time (get_game_time, time; the CTime class), string table texts (translate_string),\n"
+		"tutorials, HUD animations and motions, hand poses, world/UI coordinate conversion, resource prefetching.")
 	[
 		class_<xrTime>("CTime")
 		.enum_("date_format")
@@ -3653,7 +3659,10 @@ void CLevel::script_register(lua_State* L)
 		def("stop_tutorial", &stop_tutorial),
 		def("has_active_tutorial", &has_active_tutotial),
 		def("active_tutorial_name", &tutorial_name),
-		def("translate_string", &translate_string),
+		def("translate_string", &translate_string).args("string_id")
+			.doc("The string table's text for an id in the current language. Without an entry there, the English text\n"
+			     "when use_english_text_for_missing_translations was on (default) as the table was loaded (English\n"
+			     "files are loaded first, then the current language's over them); the id itself when no entry exists."),
 		def("reload_language", &reload_language),
 		def("get_resolutions", &vid_modes_string),
 		def("set_hand_pose", set_hand_pose),

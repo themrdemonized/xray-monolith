@@ -42,7 +42,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 	return std::move(instance)
 		.enum_("relation")
 		[
-			value("friend", int(ALife::eRelationTypeFriend)),
+			value("friend", int(ALife::eRelationTypeFriend)).doc("A relation (relation(), set_relation()): friendly."),
 			value("neutral", int(ALife::eRelationTypeNeutral)),
 			value("enemy", int(ALife::eRelationTypeEnemy)),
 			value("dummy", int(ALife::eRelationTypeDummy))
@@ -75,6 +75,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 
 		//		.def_readonly("health",				&CScriptGameObject::GetHealth,			&CScriptGameObject::SetHealth)
 		.property("health", &CScriptGameObject::GetHealth, &CScriptGameObject::SetHealth)
+			.doc("Health of a living object, normally 0 to 1; assigning sets it (change_health adds to it).\n"
+			     "Other objects: reading logs a script error and gives -1, assigning logs one and does nothing.")
 		.property("psy_health", &CScriptGameObject::GetPsyHealth, &CScriptGameObject::SetPsyHealth)
 		.property("power", &CScriptGameObject::GetPower, &CScriptGameObject::SetPower)
 		.property("satiety", &CScriptGameObject::GetSatiety, &CScriptGameObject::SetSatiety)
@@ -97,7 +99,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("bounding_box", SAFE_WRAP(&CScriptGameObject::bounding_box))
 
 		.def("center", SAFE_WRAP(&CScriptGameObject::Center))
-		.def("position", &CScriptGameObject::Position)
+		.def("position", &CScriptGameObject::Position).doc("The object's world position (a copy).")
 		.def("direction", &CScriptGameObject::Direction)
 		.def("clsid", SAFE_WRAP(&CScriptGameObject::clsid))
 		.def("id", &CScriptGameObject::ID)

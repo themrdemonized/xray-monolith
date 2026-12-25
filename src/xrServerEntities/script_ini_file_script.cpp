@@ -166,7 +166,8 @@ void CScriptIniFile::script_register(lua_State* L)
 	module(L)
 	[
 		class_<CScriptIniFile>("ini_file")
-		.def(constructor<LPCSTR>())
+		.def(constructor<LPCSTR>()).args("file_name")
+			.doc("Opens an LTX file read-only; file_name is relative to gamedata\\configs (\"system.ltx\").")
 		//Alundaio: Extend script ini file
 #ifdef INI_FILE_EXTENDED_EXPORTS
 		.def(constructor<IReader*, LPCSTR>())

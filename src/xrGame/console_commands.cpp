@@ -1856,7 +1856,8 @@ public:
 	}
 };
 
-#ifdef DEBUG
+// Lists the classes and functions exported to Lua, in every build (names only unless luabind keeps
+// the signatures: see script_engine_help.cpp)
 extern void print_help(lua_State *L);
 
 struct CCC_LuaHelp : public IConsole_Command
@@ -1869,6 +1870,7 @@ struct CCC_LuaHelp : public IConsole_Command
 	}
 };
 
+#ifdef DEBUG
 struct CCC_ShowSmartCastStats : public IConsole_Command
 {
 	CCC_ShowSmartCastStats(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
@@ -3115,8 +3117,8 @@ void CCC_RegisterCommands()
 	psActorFlags.set(AF_IMPORTANT_SAVE, TRUE);
 	CMD3(CCC_Mask, "g_important_save", &psActorFlags, AF_IMPORTANT_SAVE);
 
-#ifdef DEBUG
 	CMD1(CCC_LuaHelp, "lua_help");
+#ifdef DEBUG
 	CMD1(CCC_ShowSmartCastStats, "show_smart_cast_stats");
 	CMD1(CCC_ClearSmartCastStats, "clear_smart_cast_stats");
 

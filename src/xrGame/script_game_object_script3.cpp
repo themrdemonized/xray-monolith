@@ -194,10 +194,15 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("bone_name", SAFE_WRAP((LPCSTR(CScriptGameObject::*)(u16))(&CScriptGameObject::bone_name)))
 		.def("bone_name", SAFE_WRAP((LPCSTR(CScriptGameObject::*)(u16, bool))(&CScriptGameObject::bone_name)))
 
-		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(u16))(&CScriptGameObject::bone_position)))
-		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(u16, bool))(&CScriptGameObject::bone_position)))
-		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(LPCSTR))(&CScriptGameObject::bone_position)))
-		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(LPCSTR, bool))(&CScriptGameObject::bone_position)))
+		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(u16))(&CScriptGameObject::bone_position))).args("bone_id")
+		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(u16, bool))(&CScriptGameObject::bone_position))).args("bone_id, hud")
+			.doc("World position of a bone of the object's visual, or with hud = true of its HUD model (a held HUD\n"
+			     "item's, or the actor's hands). Bone id 65535 (none) gives the root bone. A visual without bones (not\n"
+			     "skinned) gives (0, 0, 0), and so does hud = true on an object that is neither a HUD item nor the actor.\n"
+			     "Not checked: the object must have a visual, and with hud = true a HUD item must be held.")
+		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(LPCSTR))(&CScriptGameObject::bone_position))).args("bone_name")
+		.def("bone_position", SAFE_WRAP((Fvector(CScriptGameObject::*)(LPCSTR, bool))(&CScriptGameObject::bone_position))).args("bone_name, hud")
+			.doc("As bone_position(bone_id, hud), with the bone found by name (an unknown name gives the root bone).")
 
 		.def("bone_direction", SAFE_WRAP((Fvector(CScriptGameObject::*)(u16))(&CScriptGameObject::bone_direction)))
 		.def("bone_direction", SAFE_WRAP((Fvector(CScriptGameObject::*)(u16, bool))(&CScriptGameObject::bone_direction)))
@@ -380,7 +385,10 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("character_icon", &CScriptGameObject::CharacterIcon)
 		.def("character_rank", &CScriptGameObject::CharacterRank)
 		.def("character_dialogs", &CScriptGameObject::CharacterDialogs)
-		.def("set_character_rank", &CScriptGameObject::SetCharacterRank)
+		.def("set_character_rank", &CScriptGameObject::SetCharacterRank).args("rank")
+			.doc("Sets the rank of an inventory owner (a stalker, a trader, the actor), its server object's too. Does\n"
+			     "nothing when the object has no ALife server object that is a trader (CSE_ALifeTraderAbstract).\n"
+			     "On an object that isn't an inventory owner: logs a script error.")
 		.def("change_character_rank", &CScriptGameObject::ChangeCharacterRank)
 		.def("character_reputation", &CScriptGameObject::CharacterReputation)
 		.def("set_character_reputation", &CScriptGameObject::SetCharacterReputation)

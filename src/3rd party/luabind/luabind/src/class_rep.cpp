@@ -819,7 +819,10 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 		m.match = i->second.match;
+#endif
+#ifdef LUABIND_SIGNATURES
 		m.sig = i->second.sig;
+		m.doc = i->second.doc;
 #endif
 	}
 
@@ -833,6 +836,8 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 		m.match = i->second.match;
+#endif
+#ifdef LUABIND_SIGNATURES
 		m.sig = i->second.sig;
 #endif
 	}
@@ -843,6 +848,14 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 	{
 		int& v = m_static_constants[i->first];
 		v = i->second;
+#ifdef LUABIND_SIGNATURES
+		// the base's value wins: so does its doc, or its lack of one
+		map_class<const char*, const char*, ltstr>::const_iterator d = bcrep->m_static_constant_docs.find(i->first);
+		if (d != bcrep->m_static_constant_docs.end())
+			m_static_constant_docs[i->first] = d->second;
+		else
+			m_static_constant_docs.erase(i->first);
+#endif
 	}
 
 	// import all operators
