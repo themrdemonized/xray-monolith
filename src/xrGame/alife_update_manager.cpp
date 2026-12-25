@@ -321,7 +321,11 @@ void CALifeUpdateManager::load(LPCSTR game_name, bool no_assert, bool new_only)
 		Level().OnAlifeSimulatorLoaded();
 
 #ifdef DEBUG
-	Msg									("* Loading alife simulator is successfully completed (%7.3f Mb)",float(Memory.mem_usage() - memory_usage)/1048576.0);
+	size_t									memory_usage_end = Memory.mem_usage();
+	if (memory_usage && memory_usage_end)
+		Msg								("* Loading alife simulator is successfully completed (%7.3f Mb)",float(memory_usage_end - memory_usage)/1048576.0);
+	else
+		Msg								("* Loading alife simulator is successfully completed");
 #endif
 	//	g_pGamePersistent->LoadTitle		("st_server_connecting");
 	g_pGamePersistent->LoadTitle(true, g_pGameLevel->name());

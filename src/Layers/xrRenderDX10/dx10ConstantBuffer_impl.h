@@ -46,11 +46,7 @@ IC void dx10ConstantBuffer::set(R_constant* C, R_constant_load& L, const Fmatrix
 		it[3].set(A._14, A._24, A._34, A._44);
 		break;
 	default:
-#ifdef DEBUG
-		Debug.fatal		(DEBUG_INFO,"Invalid constant run-time-type for '%s'",*C->name);
-#else
-		NODEFAULT;
-#endif
+		break;
 	}
 }
 
@@ -156,11 +152,7 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 		it[3].set(A._14, A._24, A._34, A._44);
 		break;
 	default:
-#ifdef DEBUG
-		Debug.fatal		(DEBUG_INFO,"Invalid constant run-time-type for '%s'",*C->name);
-#else
-		NODEFAULT;
-#endif
+		break;
 	}
 }
 

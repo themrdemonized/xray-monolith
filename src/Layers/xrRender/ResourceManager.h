@@ -87,6 +87,8 @@ private:
 	xr_vector<Shader*> v_shaders;
 
 	xr_vector<ref_texture> m_necessary;
+	// Keeps prefetched textures cached until the manager goes
+	xr_vector<ref_texture> m_prefetched;
 	xr_vector<ref_shader> m_pinned_shaders;
 	// misc
 	xrCriticalSection creationGuard;
@@ -106,7 +108,7 @@ public:
 	void _ParseList(sh_list& dest, LPCSTR names);
 	IBlender* _GetBlender(LPCSTR Name);
 	IBlender* _FindBlender(LPCSTR Name);
-	void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
+	bool _GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps);
 	void _DumpMemoryUsage();
 	//.	BOOL							_GetDetailTexture	(LPCSTR Name, LPCSTR& T, R_constant_setup* &M);
 
@@ -123,8 +125,10 @@ public:
 #endif
 
 	// Low level resource creation
-	CTexture* _CreateTexture(LPCSTR Name);
-	CTexture* _FindTexture(LPCSTR Name);
+	ref_texture _CreateTexture(LPCSTR Name);
+	void _PrefetchTexture(LPCSTR Name);
+	ref_texture _FindTexture(LPCSTR Name);
+	bool _GetTextureSize(LPCSTR Name, u32& w, u32& h);
 	void _DeleteTexture(const CTexture* T);
 
 	CMatrix* _CreateMatrix(LPCSTR Name);
@@ -133,14 +137,14 @@ public:
 	CConstant* _CreateConstant(LPCSTR Name);
 	void _DeleteConstant(const CConstant* C);
 
-	R_constant_table* _CreateConstantTable(R_constant_table& C);
+	ref_ctable _CreateConstantTable(R_constant_table& C);
 	void _DeleteConstantTable(const R_constant_table* C);
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	dx10ConstantBuffer*				_CreateConstantBuffer(ID3DShaderReflectionConstantBuffer* pTable);
+	ref_cbuffer						_CreateConstantBuffer(ID3DShaderReflectionConstantBuffer* pTable);
 	void							_DeleteConstantBuffer(const dx10ConstantBuffer* pBuffer);
 
-	SInputSignature*				_CreateInputSignature(ID3DBlob* pBlob);
+	ref_input_sign					_CreateInputSignature(ID3DBlob* pBlob);
 	void							_DeleteInputSignature(const SInputSignature* pSignature);
 #endif	//	USE_DX10
 
@@ -156,55 +160,55 @@ public:
 	//	DX10 cut CRTC*							_CreateRTC			(LPCSTR Name, u32 size,	D3DFORMAT f);
 	//	DX10 cut void							_DeleteRTC			(const CRTC*	RT	);
 #if defined(USE_DX10) || defined(USE_DX11)
-	SGS*							_CreateGS			(LPCSTR Name);
+	ref_gs							_CreateGS			(LPCSTR Name);
 	void							_DeleteGS			(const SGS*	GS	);
 #endif	//	USE_DX10
 
 #ifdef USE_DX11
-	SHS*							_CreateHS			(LPCSTR Name);
+	ref_hs							_CreateHS			(LPCSTR Name);
 	void							_DeleteHS			(const SHS*	HS	);
 
-	SDS*							_CreateDS			(LPCSTR Name);
+	ref_ds							_CreateDS			(LPCSTR Name);
 	void							_DeleteDS			(const SDS*	DS	);
 
-    SCS*							_CreateCS			(LPCSTR Name);
+    ref_cs							_CreateCS			(LPCSTR Name);
 	void							_DeleteCS			(const SCS*	CS	);
 #endif	//	USE_DX10
 
-	SPS* _CreatePS(LPCSTR Name);
+	ref_ps _CreatePS(LPCSTR Name);
 	void _DeletePS(const SPS* PS);
 
-	SVS* _CreateVS(LPCSTR Name);
+	ref_vs _CreateVS(LPCSTR Name);
 	void _DeleteVS(const SVS* VS);
 
-	SPass* _CreatePass(const SPass& proto);
+	ref_pass _CreatePass(const SPass& proto);
 	void _DeletePass(const SPass* P);
 
 	// Shader compiling / optimizing
-	SState* _CreateState(SimulatorStates& Code);
+	ref_state _CreateState(SimulatorStates& Code);
 	void _DeleteState(const SState* SB);
 
-	SDeclaration* _CreateDecl(D3DVERTEXELEMENT9* dcl);
+	ref_declaration _CreateDecl(D3DVERTEXELEMENT9* dcl);
 	void _DeleteDecl(const SDeclaration* dcl);
 
-	STextureList* _CreateTextureList(STextureList& L);
+	ref_texture_list _CreateTextureList(STextureList& L);
 	void _DeleteTextureList(const STextureList* L);
 
 	SMatrixList* _CreateMatrixList(SMatrixList& L);
 	void _DeleteMatrixList(const SMatrixList* L);
 
-	Shader* _CreateShader(Shader* InShader);
+	ref_shader _CreateShader(Shader* InShader);
 
-	SConstantList* _CreateConstantList(SConstantList& L);
+	ref_constant_list _CreateConstantList(SConstantList& L);
 	void _DeleteConstantList(const SConstantList* L);
 
-	ShaderElement* _CreateElement(ShaderElement& L);
+	ref_selement _CreateElement(ShaderElement& L);
 	void _DeleteElement(const ShaderElement* L);
 
-	Shader* _cpp_Create(LPCSTR s_shader, LPCSTR s_textures = 0, LPCSTR s_constants = 0, LPCSTR s_matrices = 0);
-	Shader* _cpp_Create(IBlender* B, LPCSTR s_shader = 0, LPCSTR s_textures = 0, LPCSTR s_constants = 0,
-	                    LPCSTR s_matrices = 0);
-	Shader* _lua_Create(LPCSTR s_shader, LPCSTR s_textures);
+	ref_shader _cpp_Create(LPCSTR s_shader, LPCSTR s_textures = 0, LPCSTR s_constants = 0, LPCSTR s_matrices = 0);
+	ref_shader _cpp_Create(IBlender* B, LPCSTR s_shader = 0, LPCSTR s_textures = 0, LPCSTR s_constants = 0,
+	                       LPCSTR s_matrices = 0);
+	ref_shader _lua_Create(LPCSTR s_shader, LPCSTR s_textures);
 	BOOL _lua_HasShader(LPCSTR s_shader);
 
 	CResourceManager() : bDeferredLoad(TRUE)
@@ -221,9 +225,9 @@ public:
 	void reset_end();
 
 	// Creation/Destroying
-	Shader* Create(LPCSTR s_shader = 0, LPCSTR s_textures = 0, LPCSTR s_constants = 0, LPCSTR s_matrices = 0);
-	Shader* Create(IBlender* B, LPCSTR s_shader = 0, LPCSTR s_textures = 0, LPCSTR s_constants = 0,
-	               LPCSTR s_matrices = 0);
+	ref_shader Create(LPCSTR s_shader = 0, LPCSTR s_textures = 0, LPCSTR s_constants = 0, LPCSTR s_matrices = 0);
+	ref_shader Create(IBlender* B, LPCSTR s_shader = 0, LPCSTR s_textures = 0, LPCSTR s_constants = 0,
+	                  LPCSTR s_matrices = 0);
 	void Delete(const Shader* S);
 
 	void RegisterConstantSetup(LPCSTR name, R_constant_setup* s)
@@ -231,13 +235,14 @@ public:
 		v_constant_setup.push_back(mk_pair(shared_str(name), s));
 	}
 
-	SGeometry* CreateGeom(D3DVERTEXELEMENT9* decl, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib);
-	SGeometry* CreateGeom(u32 FVF, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib);
+	ref_geom CreateGeom(D3DVERTEXELEMENT9* decl, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib);
+	ref_geom CreateGeom(u32 FVF, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib);
 	void DeleteGeom(const SGeometry* VS);
 	void DeferredLoad(BOOL E) { bDeferredLoad = E; }
 	void DeferredUpload();
 	void DeferredUnload();
 	void UnloadAllTexturesOnLevelUnload();
+	void ReloadTextureFile(LPCSTR path);
 	void Evict();
     void EvictStalledTextures();
 	void StoreNecessaryTextures();
@@ -247,6 +252,9 @@ public:
 	void Dump(bool bBrief);
 
 private:
+	// Returns the texture with a reference taken for the caller
+	CTexture* _RegisterTexture(LPCSTR Name);
+
 #ifdef USE_DX11
 	map_DS	m_ds;
 	map_HS	m_hs;
@@ -256,7 +264,7 @@ private:
 	T& GetShaderMap();
 
 	template<typename T>
-	T* CreateShader(const char* name);
+	resptr_core<T, resptr_base<T>> CreateShader(const char* name);
 
 	template<typename T>
 	void DestroyShader(const T* sh);

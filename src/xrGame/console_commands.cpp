@@ -384,6 +384,21 @@ extern		u32 game_lua_memory_usage();
 typedef void (*full_memory_stats_callback_type)(bool);
 extern XRCORE_API full_memory_stats_callback_type g_full_memory_stats_callback;
 static xr_atomic_bool g_mem_stats_async_in_progress = false;
+static xr_atomic_bool g_mem_stats_async_quit = false;
+
+// Blocks new stats threads and waits up to 2 s for a running one
+void stop_mem_stats_async()
+{
+	g_mem_stats_async_quit.store(true, std::memory_order_release);
+	for (int i = 0; i < 200 && g_mem_stats_async_in_progress.load(std::memory_order_acquire); ++i)
+		Sleep(10);
+}
+
+// Allows stats threads again after a stop
+void allow_mem_stats_async()
+{
+	g_mem_stats_async_quit.store(false, std::memory_order_release);
+}
 
 static void full_memory_stats(bool assert = true)
 {
@@ -400,18 +415,25 @@ static void full_memory_stats(bool assert = true)
 	int _eco_strings = (int)g_pStringContainer->stat_economy(_eco_strings_count, _eco_strings_unique_count);
 	size_t _smem_usage = 0;
 	s64 _eco_smem = g_pSharedMemoryContainer->stat_economy(&_smem_usage);
-	u32 m_base = 0, c_base = 0, m_lmaps = 0, c_lmaps = 0;
+	u64 m_base = 0, m_lmaps = 0;
+	u32 c_base = 0, c_lmaps = 0;
 
 	//if (Device.Resources)	Device.Resources->_GetMemoryUsage	(m_base,c_base,m_lmaps,c_lmaps);
 	//	Resource check moved to m_pRender
-	if (Device.m_pRender) Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+	const bool textures_measured = Device.m_pRender && Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 
 	log_vminfo();
 
-	Msg("* [ D3D ]: textures[%d K]", (m_base + m_lmaps) / 1024);
+	if (textures_measured)
+		Msg("* [ D3D ]: textures[%llu K]", (m_base + m_lmaps) / 1024);
+	else
+		Msg("* [ D3D ]: textures[unavailable]");
 
 #ifndef SEVERAL_ALLOCATORS
-	Msg("* [x-ray]: process heap[%u K]", _process_heap / 1024);
+	if (_process_heap)
+		Msg("* [x-ray]: process heap[%u K]", _process_heap / 1024);
+	else
+		Msg("* [x-ray]: process heap[unavailable]");
 #else // SEVERAL_ALLOCATORS
 	Msg("* [x-ray]: process heap[%u K], game lua[%d K], render[%d K]", _process_heap / 1024, _game_lua / 1024, _render / 1024);
 #endif // SEVERAL_ALLOCATORS
@@ -465,11 +487,16 @@ static void mem_stats_async_thread(void*)
     try
     {
         PROF_EVENT("mem_stats_async_thread", PROF_CAT(Debug));
-        full_memory_stats(false);
+        if (!g_mem_stats_async_quit.load(std::memory_order_acquire))
+        {
+            Msg("* [x-ray]: stat_memory_async thread begin");
+            full_memory_stats(false);
+            Msg("* [x-ray]: stat_memory_async thread end");
+        }
     }
     catch (...)
     {
-        // do nothing
+        Msg("! [x-ray]: stat_memory_async thread %lu failed", GetCurrentThreadId());
     }
 	g_mem_stats_async_in_progress.store(false, std::memory_order_release);
 }
@@ -485,6 +512,9 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
+		if (g_mem_stats_async_quit.load(std::memory_order_acquire))
+			return;
+
 		if (g_mem_stats_async_in_progress.exchange(true, std::memory_order_acq_rel))
 		{
 			Msg("* [x-ray]: stat_memory_async is already running");

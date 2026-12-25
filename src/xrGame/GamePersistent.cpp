@@ -1105,6 +1105,12 @@ void CGamePersistent::OnSectorChanged(int sector)
 		CurrentGameUI()->UIMainIngameWnd->OnSectorChanged(sector);
 }
 
+void CGamePersistent::OnFrameSkipped()
+{
+	if (!g_dedicated_server)
+		UI().Font().pFontDI->Clear();
+}
+
 void CGamePersistent::OnAssetsChanged()
 {
 	IGame_Persistent::OnAssetsChanged();

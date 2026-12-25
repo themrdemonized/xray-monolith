@@ -189,35 +189,44 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 	float load_factor = 0.0f;
 	u32 max_collisions = 0;
 	count = 0;
+	u32 size = 0;
 
-	xrSRWLockGuard guard(&rwlock, true);
-	u32 size = sizeof(*this) + sizeof(shared_str) * intrusive_ref_count() - 1;
-	size += buffer_size * sizeof(xr_forward_list<str_value>);
-	for (const auto& block : storage) {
-		size += block.capacity;
-	}
-
-	for (const auto& list : buffer)
+	// __finally releases the lock on an exception, xrCore builds without C++ unwinding
+	rwlock.AcquireShared();
+	__try
 	{
-		u32 c = 0;
-		for (const auto& s : list)
-		{
-			c++;
-			size += sizeof(str_value) + sizeof(void*);
+		size = sizeof(*this) + sizeof(shared_str) * intrusive_ref_count() - 1;
+		size += buffer_size * sizeof(xr_forward_list<str_value>);
+		for (const auto& block : storage) {
+			size += block.capacity;
 		}
-		if (c > max_collisions)
-			max_collisions = c;
-		count += c;
+
+		for (const auto& list : buffer)
+		{
+			u32 c = 0;
+			for (const auto& s : list)
+			{
+				c++;
+				size += sizeof(str_value) + sizeof(void*);
+			}
+			if (c > max_collisions)
+				max_collisions = c;
+			count += c;
+		}
+		unique = count;
+		load_factor = (float)count / (float)buffer_size;
+		Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu], shared_str objects[%lu]",
+			storage.size(),
+			count,
+			load_factor,
+			max_collisions,
+			intrusive_ref_count() - 1
+		);
 	}
-	unique = count;
-	load_factor = (float)count / (float)buffer_size;
-	Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu], shared_str objects[%lu]",
-		storage.size(),
-		count,
-		load_factor,
-		max_collisions,
-		intrusive_ref_count() - 1
-	);
+	__finally
+	{
+		rwlock.ReleaseShared();
+	}
 	return size;
 }
 

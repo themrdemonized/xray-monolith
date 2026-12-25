@@ -29,6 +29,13 @@ R_constant_table::~R_constant_table()
 void R_constant_table::fatal(LPCSTR S, LPCSTR name)
 {
 	//Debug.fatal(DEBUG_INFO, "%s (constant '%s')", S, name);
+	// shaders are created on several threads and repeat constants, so each line goes out once
+	static xrCriticalSection lock;
+	static xr_set<std::pair<xr_string, xr_string>> logged;
+
+	xrCriticalSectionGuard guard(lock);
+	if (logged.emplace(S, name).second)
+		Msg("! %s (constant '%s')", S, name);
 }
 
 void R_constant_table::_copy(const R_constant_table& Other)
@@ -99,6 +106,13 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 				case 4:
 					switch (T->Rows)
 					{
+					case 2:
+						// the setter writes two registers, so one used row has no room
+						if (it->RegisterCount != 1)
+							r_type = RC_2x4;
+						else
+							fatal("MATRIX_ROWS: unsupported number of RegisterCount", name);
+						break;
 					case 3:
 						switch (it->RegisterCount)
 						{
@@ -107,7 +121,6 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 						case 3: r_type = RC_3x4;
 							break;
 						default:
-							Msg("Invalid matrix dimension:%dx%d in constant %s", it->RegisterCount, T->Columns, name);
 							fatal("MATRIX_ROWS: unsupported number of RegisterCount", name);
 							break;
 						}
