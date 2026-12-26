@@ -812,6 +812,7 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 	}
 	wm->WeldFaces();
 
+	wm_end_time = _max(wm_end_time, wm->TimeEnd() == -1.f ? flt_max : wm->TimeStart() + wm->TimeEnd());
 	wallmarks.push_back(wm);
 }
 
@@ -865,6 +866,15 @@ struct zero_wm_pred
 void CKinematics::CalculateWallmarks()
 {
 	PROF_EVENT("Calculate Wallmarks", PROF_CAT(VFX));
+	// marks are skinned after the body, keep both on the same pose
+	float end_time;
+	{
+		xrCriticalSectionGuard guard(wallmarks_cs);
+		end_time = wm_end_time;
+	}
+	if (end_time > RDEVICE.fTimeGlobal)
+		CalculateBones(TRUE);
+
 	xrCriticalSectionGuard guard(wallmarks_cs);
 	if (wm_frame != RDEVICE.dwFrame)
 	{
@@ -1004,6 +1014,7 @@ void CKinematics::ClearWallmarks()
 	//	for (SkeletonWMVecIt it=wallmarks.begin(); it!=wallmarks.end(); it++)
 	//		xr_delete	(*it);
 	wallmarks.clear();
+	wm_end_time = 0.f;
 }
 
 int CKinematics::LL_GetBoneGroups(xr_vector<xr_vector<u16>>& groups)

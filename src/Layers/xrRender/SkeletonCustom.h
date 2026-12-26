@@ -140,6 +140,7 @@ public:
 protected:
 	SkeletonWMVec wallmarks;
 	u32 wm_frame;
+	float wm_end_time = 0.f;
 	u32 CurrentFrame;
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
