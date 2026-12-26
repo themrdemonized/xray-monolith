@@ -337,15 +337,17 @@ void CSheduler::ProcessStep()
 	u32 ItemsCount = Items.size();
 	float target = psShedulerTarget;
 
-    u32 batchSize = g_pGameLevel && g_pGameLevel->schedulerFlush ? 65536 : SchedulerBatchSize;
+	const u32 batchSize = g_pGameLevel && g_pGameLevel->schedulerFlush ? 65536 : SchedulerBatchSize;
+	const auto budget_expired = [this]()
+	{
+		return Device.dwPrecacheFrame == 0 && CPU::QPC() >= cycles_limit;
+	};
 
 	{
 		xrSRWLockGuard g(ItemsLock);
 		while (!Items.empty() && Top().dwTimeForExecute < dwTime && ItemsBatch.size() < batchSize)
 		{
-			// Optional: Also stop collecting if we are already out of time
-			// (Prevents grabbing items we won't even touch)
-			if (Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
+			if (budget_expired())
 				break;
 
 			// Add item to batch
@@ -358,6 +360,7 @@ void CSheduler::ProcessStep()
 		}
 	}
 
+	PROF_TAG("Scheduler batch", u32(ItemsBatch.size()));
 	if (ItemsBatch.empty())
 	{
 		// always try to decrease target
@@ -375,8 +378,8 @@ void CSheduler::ProcessStep()
 			if (m_bTerminating)
 				break;
 
-			// Stop if really underestimated the cost of batch, check every 8th item
-			if ((i % 8) == 0 && Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
+			// A single NPC update can use the remaining budget. Leave later items due.
+			if (budget_expired())
 			{
 				psShedulerTarget += (psShedulerReaction * 3);
 				break;
@@ -411,6 +414,8 @@ void CSheduler::ProcessStep()
 		}
 	}
 
+	PROF_TAG("Scheduler processed", u32(ItemsProcessed.size()));
+	PROF_TAG("Scheduler requeued", u32(ItemsBatch.size() - i));
 	if (SchedulerLog)
 		Msg("Sheduler: cycles_start[%llu] cycles_limit[%llu] qpc_freq[%llu] Target[%f] psShedulerReaction[%f] NewTarget[%f] ItemsCount[%d] ItemsBatch[%d], ItemsActuallyProcessed [%d]",
 			cycles_start,
@@ -518,8 +523,10 @@ void CSheduler::UpdateDeferred()
 {
 	PROF_EVENT(PROF_CAT(GameLogic));
 
+	PROF_TAG("Scheduler budget ms", Device.dwPrecacheFrame ? 0.f : psShedulerCurrent);
 	cycles_start = CPU::QPC();
-	cycles_limit = CPU::qpc_freq * u64(iCeil(psShedulerCurrent)) / 1000ull + cycles_start;
+	// Keep the adaptive target's fractional milliseconds when converting to ticks.
+	cycles_limit = cycles_start + u64(double(CPU::qpc_freq) * psShedulerCurrent / 1000.0 + 0.5);
 
 	// Normal (sheduled)
 	m_processing_now = true;
