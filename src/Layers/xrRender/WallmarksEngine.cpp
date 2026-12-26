@@ -580,6 +580,16 @@ void CWallmarksEngine::Render()
                     }
 #endif
 
+                    try
+                    {
+                        W->UpdateBounds();
+                    }
+                    catch (...)
+                    {
+                        Msg("! Failed to update dynamic wallmark bounds");
+                        continue;
+                    }
+
                     if (!RImplementation.ViewBase.testSphere_dirty(W->m_Bounds.P, W->m_Bounds.R))
                         continue;
 

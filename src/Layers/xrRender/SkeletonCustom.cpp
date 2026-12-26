@@ -893,6 +893,7 @@ void CKinematics::CalculateWallmarks()
 			if (w < 1.f)
 			{
 				// append wm to WallmarkEngine
+				wm->UpdateBounds();
 				if (::Render->ViewBase.testSphere_dirty(wm->m_Bounds.P, wm->m_Bounds.R))
 				{
 					::RImplementation.add_SkeletonWallmark(std::move(wm));
@@ -923,8 +924,6 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 	VERIFY2(bone_instances, "Invalid visual. bone_instances already deleted.");
 
 	if ((wm == 0) || (0 == bones) || (0 == bone_instances)) return;
-
-	wm->XFORM()->transform_tiny(wm->m_Bounds.P, wm->m_LocalBounds.P);
 
 	// the model wasn't drawn this frame
 	if (wm_frame != RDEVICE.dwFrame) return;

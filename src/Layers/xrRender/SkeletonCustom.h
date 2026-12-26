@@ -86,6 +86,7 @@ public:
 	IC float TimeStart() { return m_fTimeStart; }
 	IC float TimeEnd() { return m_fTimeEnd; }
 	IC const Fmatrix* XFORM() { return m_XForm; }
+	IC void UpdateBounds() { m_XForm->transform_tiny(m_Bounds.P, m_LocalBounds.P); }
 	IC const Fvector3& ContactPoint() { return m_ContactPoint; }
 	IC ref_shader Shader() { return m_Shader; }
 };
