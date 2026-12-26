@@ -1026,8 +1026,18 @@ void CKinematics::ClearWallmarks()
 	wm_end_time = 0.f;
 }
 
-void CKinematics::TakeWallmarks(const Fmatrix* xf)
+void CKinematics::TakeWallmarks(IKinematics* _from, const Fmatrix* xf)
 {
+	// marks that were never drawn are still on the old model
+	SkeletonWMVec pending;
+	if (CKinematics* from = smart_cast<CKinematics*>(_from))
+	{
+		xrCriticalSectionGuard guard(wallmarks_cs);
+		pending.swap(from->wallmarks);
+	}
+	for (intrusive_ptr<CSkeletonWallmark>& wm : pending)
+		::RImplementation.add_SkeletonWallmark(std::move(wm));
+
 	const float end_time = ::RImplementation.Wallmarks->MoveSkeletonWallmarks(xf, this);
 
 	xrCriticalSectionGuard guard(wallmarks_cs);

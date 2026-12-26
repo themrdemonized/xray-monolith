@@ -193,7 +193,7 @@ public:
 	void CalculateWallmarks();
 	void RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* & verts, u32 first_face, u32 faces);
 	void ClearWallmarks();
-	void TakeWallmarks(const Fmatrix* xf);
+	void TakeWallmarks(IKinematics* _from, const Fmatrix* xf);
 	// copies of a model share its bones
 	bool SameModel(const CKinematics* K) const { return bones == K->bones; }
 public:

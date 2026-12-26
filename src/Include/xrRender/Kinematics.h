@@ -97,7 +97,7 @@ public:
 	// Copy the current bone transforms of another model
 	virtual bool CopyBonesFrom(IKinematics* from) = 0;
 	// shows the object's wallmarks made on this model, hides the rest
-	virtual void TakeWallmarks(const Fmatrix* xf) = 0;
+	virtual void TakeWallmarks(IKinematics* from, const Fmatrix* xf) = 0;
 	virtual void Callback(UpdateCallback C, void* Param) = 0;
 
 	//	Callback: data manipulation
