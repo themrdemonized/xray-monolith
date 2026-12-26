@@ -483,6 +483,16 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 	return hidden ? dsLost : dsOK;
 }
 
+bool dxRenderDeviceRender::IsFullscreen()
+{
+#if defined(USE_DX10) || defined(USE_DX11)
+	BOOL fullscreen = TRUE;
+	return FAILED(HW.m_pSwapChain->GetFullscreenState(&fullscreen, NULL)) || fullscreen;
+#else
+	return true; // DX9 reports a lost device instead
+#endif
+}
+
 BOOL dxRenderDeviceRender::GetForceGPU_REF()
 {
 	return HW.Caps.bForceGPU_REF;
@@ -705,7 +715,8 @@ static void FinalizeMonitorGeometry(const MONITORINFO& mi, HWND hWnd,
         wy = monY;
     }
     SetWindowPos(hWnd, HWND_TOP, wx, wy, ww, wh,
-                 SWP_FRAMECHANGED | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+                 SWP_FRAMECHANGED | SWP_NOCOPYBITS | SWP_DRAWFRAME |
+                 (Device.unattended_background() ? SWP_NOACTIVATE : 0));
 }
 
 bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,

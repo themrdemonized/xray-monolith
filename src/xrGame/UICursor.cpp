@@ -128,6 +128,9 @@ void CUICursor::UpdateCursorPosition(int _dx, int _dy)
 void CUICursor::SetUICursorPosition(Fvector2 pos)
 {
 	vPos = pos;
+	if (!Device.cursor_is_ours())
+		return;
+
 	POINT p;
 	p.x = iFloor(vPos.x / (UI_BASE_WIDTH / (float)Device.clientWidth));
 	p.y = iFloor(vPos.y / (UI_BASE_HEIGHT / (float)Device.clientHeight));

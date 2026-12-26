@@ -651,6 +651,8 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 		    "CreateDevice returned 0x%08x", R
 		);
         xrLogger::FlushLog();
+		if (xrDebug::unattended())
+			xrDebug::unattended_exit(xrDebug::UNATTENDED_EXIT_FATAL_ERROR);
 		MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
             MB_OK | MB_ICONERROR);
         TerminateProcess(GetCurrentProcess(), 0);
@@ -832,6 +834,8 @@ void CHW::Reset(HWND hwnd)
 #endif
     }
 
+    // ResizeTarget activates the window; in the background, updateWindowProps below sizes it alone
+    const bool resize_target = !Device.unattended_background();
 #if defined(USE_DX11)
     DXGI_MODE_DESC mode;
     ZeroMemory(&mode, sizeof(mode));
@@ -840,9 +844,11 @@ void CHW::Reset(HWND hwnd)
     mode.Height      = cd.Height;
     mode.Format      = cd.Format;
     mode.RefreshRate = cd_fs.RefreshRate;
-    CHK_DX(m_pSwapChain->ResizeTarget(&mode));
+    if (resize_target)
+        CHK_DX(m_pSwapChain->ResizeTarget(&mode));
 #elif defined(USE_DX10)
-    CHK_DX(m_pSwapChain->ResizeTarget(&desc));
+    if (resize_target)
+        CHK_DX(m_pSwapChain->ResizeTarget(&desc));
 #endif
 
 
@@ -1241,7 +1247,8 @@ void CHW::updateWindowProps(HWND m_hWnd)
                 monY + m_rcWindowBounds.top,
                 (m_rcWindowBounds.right - m_rcWindowBounds.left),
                 (m_rcWindowBounds.bottom - m_rcWindowBounds.top),
-                SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+                SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME |
+                (Device.unattended_background() ? SWP_NOACTIVATE : 0));
         }
 	}
 	else
@@ -1249,12 +1256,16 @@ void CHW::updateWindowProps(HWND m_hWnd)
         SetWindowLong(m_hWnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
     }
 
+    if (Device.unattended_background())
+        return;
+
     ShowCursor(FALSE);
     SetForegroundWindow(m_hWnd);
     RECT winRect;
     GetClientRect(m_hWnd, &winRect);
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (Device.cursor_is_ours())
+        ClipCursor(&winRect);
 }
 
 

@@ -73,6 +73,23 @@ public:
 	void backend(const char* reason, const char* expression, const char* argument0, const char* argument1,
 	             const char* file, int line, const char* function, bool& ignore_always);
 	void do_exit(const std::string& message);
+
+	// -unattended (automated runs): a failure is logged as usual (as far as the log can be
+	// written), then the process exits with one of these codes instead of waiting on a dialog.
+	// An unhandled SEH exception exits with its own exception code (e.g. 0xC0000005).
+	// The game window also opens without taking the focus: CRenderDevice::unattended_background.
+	enum EUnattendedExitCode
+	{
+		UNATTENDED_EXIT_FATAL_ERROR = 101,   // R_ASSERT, FATAL, R_CHK, Lua errors, CRT handlers, graphics
+		                                     // device creation; VERIFY only in builds where it is fatal
+		UNATTENDED_EXIT_CHECK_OR_EXIT = 102, // CHECK_OR_EXIT
+	};
+	static bool unattended();
+	// Reads -unattended from the command line, and from commandline.txt once Core.Params holds it.
+	// Called at startup, where it may allocate: the failure handlers only read the result.
+	static void detect_unattended();
+	// Flushes the log and ends the process with exit_code.
+	static __declspec(noreturn) void unattended_exit(int exit_code);
 };
 
 // warning

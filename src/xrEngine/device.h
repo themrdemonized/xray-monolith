@@ -82,6 +82,7 @@ public:
 	BOOL b_is_Ready;
 	BOOL b_is_Active;
 	BOOL b_hide_cursor;
+	bool b_app_deactivated; // stopped by seqAppDeactivate, and not resumed by seqAppActivate since
 public:
 
 	// Engine flow-control
@@ -223,6 +224,22 @@ public:
 	// BOOL b_is_Ready;
 	// BOOL b_is_Active;
 	void OnWM_Activate(WPARAM wParam, LPARAM lParam);
+	// An -unattended run starts as if the user had alt-tabbed out of it: it runs, but doesn't take the
+	// focus, the input or the mouse cursor until the user switches to its window. True while another
+	// window is in the foreground. Exclusive fullscreen needs the foreground, so it is never "background".
+	bool unattended_background() const;
+	// Whether the game may confine and move the cursor. In an -unattended run only while its window is
+	// the foreground window, in every screen mode: Windows can refuse exclusive fullscreen the foreground,
+	// and a cursor confined from the background would stay confined after the process ends.
+	bool cursor_is_ours() const;
+	// Each frame of an -unattended run and at the end of Reset: the cursor and the input follow the
+	// foreground window, also where no WM_ACTIVATE says so, and a game that exclusive fullscreen has stopped
+	// goes on after leaving it.
+	void update_unattended_focus();
+	// DX10 and DX11 can't become exclusive fullscreen while another window is in the foreground. Between
+	// two frames: tries again, once, each time the user switches to the game.
+	void retry_unattended_fullscreen();
+	void take_cursor_and_input(BOOL take);
 public:
 	//ref_shader m_WireShader;
 	//ref_shader m_SelectionShader;
@@ -352,6 +369,7 @@ public:
 		b_is_Active = FALSE;
 		b_is_Ready = FALSE;
 		b_hide_cursor = FALSE;
+		b_app_deactivated = false;
 		Timer.Start();
 		m_bNearer = FALSE;
 		frame_record_on = false;

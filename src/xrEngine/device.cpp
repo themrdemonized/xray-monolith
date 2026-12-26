@@ -685,6 +685,13 @@ void CRenderDevice::message_loop()
 			DispatchMessage(&msg);
 			continue;
 		}
+#ifndef DEDICATED_SERVER
+		if (xrDebug::unattended())
+		{
+			update_unattended_focus();
+			retry_unattended_fullscreen();
+		}
+#endif
 		on_idle();
 	}
 }
@@ -740,7 +747,8 @@ void CRenderDevice::Run()
 	seqAppStart.Process(rp_AppStart);
 
 	//m_pRender->ClearTarget();
-	SetForegroundWindow(m_hWnd);
+	if (!unattended_background())
+		SetForegroundWindow(m_hWnd);
 	message_loop();
 
 	seqAppEnd.Process(rp_AppEnd);
@@ -897,51 +905,104 @@ bool CRenderDevice::Paused()
 	return g_pauseMngr().Paused();
 }
 
+bool CRenderDevice::unattended_background() const
+{
+	return xrDebug::unattended() && g_screenmode != 2 && GetForegroundWindow() != m_hWnd;
+}
+
+bool CRenderDevice::cursor_is_ours() const
+{
+	return !xrDebug::unattended() || (GetForegroundWindow() == m_hWnd && !IsIconic(m_hWnd));
+}
+
+void CRenderDevice::take_cursor_and_input(BOOL take)
+{
+	if (b_hide_cursor == take)
+		return;
+
+	b_hide_cursor = take;
+	if (take)
+	{
+		ShowCursor(FALSE);
+		if (m_hWnd)
+		{
+			RECT winRect;
+			GetClientRect(m_hWnd, &winRect);
+			MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
+			ClipCursor(&winRect);
+		}
+		if (pInput)
+			pInput->OnAppActivate();
+	}
+	else
+	{
+		ShowCursor(TRUE);
+		ClipCursor(NULL);
+		if (pInput)
+			pInput->OnAppDeactivate();
+	}
+}
+
+void CRenderDevice::update_unattended_focus()
+{
+	if (g_screenmode != 2 && b_app_deactivated)
+	{
+		// left exclusive fullscreen after having alt-tabbed out of it: go on in the background
+		b_app_deactivated = false;
+		b_is_Active = TRUE;
+		app_inactive_time += TimerMM.GetElapsed_ms() - app_inactive_time_start;
+		seqAppActivate.Process(rp_AppActivate);
+	}
+	take_cursor_and_input(cursor_is_ours());
+}
+
+void CRenderDevice::retry_unattended_fullscreen()
+{
+	static bool checked = false;
+	if (g_screenmode != 2 || !cursor_is_ours())
+	{
+		checked = false;
+		return;
+	}
+	// not while a level loads: its tasks use what a reset destroys
+	if (checked || !b_is_Ready || !b_is_Active || !g_loading_events.empty() || dwPrecacheFrame)
+		return;
+
+	checked = true;
+	if (!m_pRender->IsFullscreen())
+		Reset(g_pGameLevel != nullptr); // precaching before the first load would hold up the events that end it
+}
+
 void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 {
 	u16 fActive = LOWORD(wParam);
 	BOOL fMinimized = (BOOL)HIWORD(wParam);
 	BOOL bActive = ((fActive != WA_INACTIVE) && (!fMinimized)) ? TRUE : FALSE;
 
-	if (psDeviceFlags2.test(rsAlwaysActive) && g_screenmode != 2)
+	// an -unattended run goes on without the focus, whatever g_always_active is
+	if ((psDeviceFlags2.test(rsAlwaysActive) || xrDebug::unattended()) && g_screenmode != 2)
 	{
 		Device.b_is_Active = TRUE;
 
-		if (Device.b_hide_cursor != bActive)
-		{
-			Device.b_hide_cursor = bActive;
-
-			if (Device.b_hide_cursor)
-			{
-				ShowCursor(FALSE);
-				if (m_hWnd)
-				{
-					RECT winRect;
-					GetClientRect(m_hWnd, &winRect);
-					MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-					ClipCursor(&winRect);
-				}
-				pInput->OnAppActivate();
-			}
-			else
-			{
-				ShowCursor(TRUE);
-				ClipCursor(NULL);
-				pInput->OnAppDeactivate();
-			}
-		}
-
+		take_cursor_and_input(bActive && cursor_is_ours());
 		return;
 	}
 
 	if (bActive != Device.b_is_Active)
 	{
 		Device.b_is_Active = bActive;
+		b_app_deactivated = !bActive; // before the receivers, which can cause another WM_ACTIVATE
 
 		if (Device.b_is_Active)
 		{
 			Device.seqAppActivate.Process(rp_AppActivate);
 			app_inactive_time += TimerMM.GetElapsed_ms() - app_inactive_time_start;
+
+			if (xrDebug::unattended())
+			{
+				take_cursor_and_input(cursor_is_ours());
+				return;
+			}
 
 #ifndef DEDICATED_SERVER
 # ifdef INGAME_EDITOR
@@ -961,6 +1022,19 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 		{
 			app_inactive_time_start = TimerMM.GetElapsed_ms();
 			Device.seqAppDeactivate.Process(rp_AppDeactivate);
+
+			if (xrDebug::unattended())
+			{
+				if (g_screenmode != 2)
+				{
+					// a receiver has left exclusive fullscreen, and the later ones have stopped the game again
+					b_app_deactivated = true;
+					app_inactive_time_start = TimerMM.GetElapsed_ms();
+				}
+				take_cursor_and_input(FALSE);
+				return;
+			}
+
 			ShowCursor(TRUE);
 			ClipCursor(NULL);
 		}
