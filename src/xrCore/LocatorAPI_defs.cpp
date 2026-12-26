@@ -97,6 +97,8 @@ void FS_Path::_set(LPCSTR add)
 	append_path_separator(temp, sizeof(temp));
 	LPSTR duplicated_path = xr_strdup_lwr(temp);
 
+	// _update() may be reading m_Path on another thread
+	xrSRWLockGuard guard(m_PathLock);
 	xr_free(m_Add);
 	m_Add = duplicated_add;
 	xr_free(m_Path);
@@ -117,6 +119,7 @@ void FS_Path::_set_root(LPCSTR root)
 	append_path_separator(temp, sizeof(temp));
 	LPSTR duplicated_path = xr_strdup_lwr(temp);
 
+	xrSRWLockGuard guard(m_PathLock);
 	xr_free(m_Root);
 	m_Root = duplicated_root;
 
@@ -130,7 +133,15 @@ LPCSTR FS_Path::_update(string_path& dest, LPCSTR src) const
 	R_ASSERT(src);
 	string_path temp;
 	xr_strcpy(temp, sizeof(temp), src);
-	strconcat(sizeof(dest), dest, m_Path, temp);
+
+	// Copy m_Path under the lock and concatenate outside it: strconcat can fail fatally, and the
+	// fatal handler uses the file system.
+	string_path base;
+	{
+		xrSRWLockGuard guard(m_PathLock, true);
+		xr_strcpy(base, sizeof(base), m_Path);
+	}
+	strconcat(sizeof(dest), dest, base, temp);
 	return xr_strlwr(dest);
 }
 

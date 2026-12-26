@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "xrSyncronize.h"
+
 enum FS_List
 {
 	FS_ListFiles = (1 << 0),
@@ -29,6 +31,9 @@ public:
 	LPSTR m_DefExt;
 	LPSTR m_FilterCaption;
 	Flags32 m_Flags;
+private:
+	// Guards m_Path, m_Root and m_Add against _set() and _set_root() while _update() reads m_Path
+	mutable xrSRWLock m_PathLock;
 public:
 	FS_Path(LPCSTR _Root, LPCSTR _Add, LPCSTR _DefExt = 0, LPCSTR _FilterString = 0, u32 flags = 0);
 	FS_Path(const FS_Path&) = delete;
