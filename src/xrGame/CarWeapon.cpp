@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CarWeapon.h"
+#include "cameralook.h"
 #include "../xrphysics/PhysicsShell.h"
 #include "PhysicsShellHolder.h"
 #include "../Include/xrRender/Kinematics.h"
@@ -153,44 +154,69 @@ void CCarWeapon::ResetBoneCallbacks()
 	//	m_object->PPhysicsShell()->EnabledCallbacks(TRUE);
 }
 
-void CCarWeapon::UpdateBarrelDir()
+void CCarWeapon::AimFromCamera(const Fvector& eye, const Fvector& direction)
+{
+	// A chase camera looks through the vehicle. Converge from the fixed turret pivot,
+	// never from a muzzle that moves with last frame's aim.
+	Fvector pivot = m_bind_y;
+	pivot.y = m_bind_x.y;
+	m_object->XFORM().transform_tiny(pivot);
+	const Fvector offset = Fvector().sub(pivot, eye);
+	const float along = offset.dotproduct(direction);
+	const float range = fireDistance + _max(along, 0.f);
+	const float hit = GetPickResult(eye, direction, range, m_object).range;
+	m_destEnemyDir = direction;
+	if (hit >= range || hit <= along) return;
+
+	Fvector aim = Fvector().mul(direction, hit).sub(offset);
+	// A near-vertical view or a wall between camera and hull must not flip the traverse.
+	const Fvector& up = m_object->XFORM().j;
+	if (aim.dotproduct(direction) > aim.dotproduct(up) * direction.dotproduct(up))
+		m_destEnemyDir.normalize_safe(aim);
+}
+
+void CCarWeapon::UpdateFireTransform()
 {
 	IKinematics* K = smart_cast<IKinematics*>(m_object->Visual());
 	m_fire_bone_xform = K->LL_GetTransform(m_fire_bone);
 
 	m_fire_bone_xform.mulA_43(m_object->XFORM());
-	m_fire_pos.set(0, 0, 0);
-	m_fire_bone_xform.transform_tiny(m_fire_pos);
-	m_fire_dir.set(0, 0, 1);
-	m_fire_bone_xform.transform_dir(m_fire_dir);
-	m_fire_norm.set(0, 1, 0);
-	m_fire_bone_xform.transform_dir(m_fire_norm);
+	m_fire_pos = m_fire_bone_xform.c;
+	m_fire_dir = m_fire_bone_xform.k;
+	m_fire_norm = m_fire_bone_xform.j;
+}
 
-
+void CCarWeapon::UpdateBarrelDir()
+{
+	UpdateFireTransform();
 	m_allow_fire = true;
 	Fmatrix XFi;
 	XFi.invert(m_object->XFORM());
-	Fvector dep;
-	XFi.transform_dir(dep, m_destEnemyDir);
+	Fvector local, dep;
+	XFi.transform_dir(local, m_destEnemyDir);
 	{
-		// x angle
-		m_i_bind_x_xform.transform_dir(dep);
+		// Pitch in the gun's bind frame.
+		m_i_bind_x_xform.transform_dir(dep, local);
 		dep.normalize();
 		m_tgt_x_rot = angle_normalize_signed(m_bind_x_rot - dep.getP());
 		clamp(m_tgt_x_rot, -m_lim_x_rot.y, -m_lim_x_rot.x);
 	}
 	{
-		// y angle
+		// The traversing turret uses the vehicle direction directly. Keep the stock
+		// chained bind transforms for the original limited mounts.
+		if (m_fullTraverse) dep = local;
 		m_i_bind_y_xform.transform_dir(dep);
 		dep.normalize();
 		m_tgt_y_rot = angle_normalize_signed(m_bind_y_rot - dep.getH());
-		clamp(m_tgt_y_rot, -m_lim_y_rot.y, -m_lim_y_rot.x);
+		if (!m_fullTraverse) clamp(m_tgt_y_rot, -m_lim_y_rot.y, -m_lim_y_rot.x);
 	}
 
 	m_cur_x_rot = angle_inertion_var(m_cur_x_rot, m_tgt_x_rot, m_min_gun_speed, m_max_gun_speed, PI, Device.fTimeDelta);
 	m_cur_y_rot = angle_inertion_var(m_cur_y_rot, m_tgt_y_rot, m_min_gun_speed, m_max_gun_speed, PI, Device.fTimeDelta);
 	static float dir_eps = deg2rad(5.0f);
-	if (!fsimilar(m_cur_x_rot, m_tgt_x_rot, dir_eps) || !fsimilar(m_cur_y_rot, m_tgt_y_rot, dir_eps))
+	const bool aligned = m_fullTraverse ? angle_difference(m_cur_y_rot, m_tgt_y_rot) < dir_eps :
+		fsimilar(m_cur_y_rot, m_tgt_y_rot, dir_eps);
+	if (!fsimilar(m_cur_x_rot, m_tgt_x_rot, dir_eps) || !aligned)
 		m_allow_fire = FALSE;
 
 #if (0)
@@ -268,7 +294,12 @@ void CCarWeapon::Action(u16 id, u32 flags)
 		break;
 	case eWpnActivate:
 		{
-			if (flags == 1) m_bActive = true;
+			if (flags == 1)
+			{
+				// HUD rendering can precede the first armed UpdateCL after a toggle.
+				if (!m_bActive) UpdateFireTransform();
+				m_bActive = true;
+			}
 			else
 			{
 				m_bActive = false;

@@ -6,6 +6,9 @@
 #include "HUDItem.h"
 #include "Actor.h"
 #include "Weapon.h"
+#include "Car.h"
+#include "cameralook.h"
+#include "Actor_Flags.h"
 
 Flags32 psCrosshair_Flags = {};
 
@@ -113,11 +116,14 @@ static float remap(float value, float from1, float to1, float from2, float to2) 
 	return (value - from1) / (to1 - from1) * (to2 - from2) + from2;
 }
 
-static bool is_occluded(Fvector pos)
+static bool is_occluded(Fvector pos, CObject* mounted_on)
 {
 	Fvector dir = Fvector().sub(pos, Device.vCameraPosition);
 	float dist = dir.magnitude();
-	dir.normalize();
+	if (dist <= EPS_L) return false;
+	dir.div(dist);
+	if (mounted_on)
+		return GetPickResult(Device.vCameraPosition, dir, dist * .99f, mounted_on).range < dist * .99f;
 	SPickParam op = SPickParam(CDB::OPT_CULL | CDB::OPT_ONLYFIRST);
 	op.defs.start = Device.vCameraPosition;
 	op.defs.dir = dir;
@@ -132,7 +138,7 @@ void TargetCrosshair::IntegratePosition(const SPickParam& pp, float dist, bool i
 	
 	Fmatrix mat = pp.barrel_matrix;
 	CActor* actor = Actor();
-	if (actor && actor->HUDview())
+	if (!pp.mounted_on && actor && actor->HUDview())
 		Device.hud_to_world(mat);
 
 	// Ensure no NaNs creep into interpolation
@@ -217,9 +223,8 @@ void TargetCrosshair::Update(const SPickParam& pp, bool is_far)
 	}
 	crosshair.SetTransform(mat_aim);
 
-	bool occluded = is_occluded(Fvector().add(pp.defs.start, Fvector().mul(pp.defs.dir, dist)));
 	float opacity_target = 1.f;
-	if (!is_far && occluded && !pp.barrel_blocked)
+	if (!is_far && !pp.barrel_blocked && is_occluded(Fvector().mad(pp.defs.start, pp.defs.dir, dist), pp.mounted_on))
 		opacity_target = settings.occluded_opacity;
 
 	IntegrateOpacity(pp, opacity_target);
@@ -227,6 +232,9 @@ void TargetCrosshair::Update(const SPickParam& pp, bool is_far)
 
 void TargetCrosshair::Render(const SPickParam& pp)
 {
+	// A traversing barrel can still be pointing behind the camera.
+	if (pp.mounted_on && pos.z <= EPS_L) return;
+
 	if (Is(CROSSHAIR_RECON))
 		recon.Render();
 
@@ -262,11 +270,15 @@ void CrosshairPair::Update(const SPickParam& pp)
 	crosshair_far.crosshair.SetScale(far_size);
 }
 
-void CrosshairPair::RenderAimLine(
-	Fvector va,
-	Fvector vb
-) const
+void CrosshairPair::RenderAimLine(const SPickParam& pp) const
 {
+	Fvector vb = pp.barrel_matrix.c;
+	Fvector va = Fvector().mad(vb, pp.barrel_matrix.k, -.05f);
+	if (pp.mounted_on && (crosshair_near.pos.z <= EPS_L || crosshair_far.pos.z <= EPS_L ||
+	    Fvector().sub(va, Device.vCameraPosition).dotproduct(Device.vCameraDirection) <= EPS_L ||
+	    Fvector().sub(vb, Device.vCameraPosition).dotproduct(Device.vCameraDirection) <= EPS_L))
+		return;
+
 	Fvector2 scr_size = {
 		float(::Render->getTarget()->get_width()),
 		float(::Render->getTarget()->get_height())
@@ -281,14 +293,14 @@ void CrosshairPair::RenderAimLine(
 	UIRender->StartPrimitive(verts, IUIRender::ptLineStrip, UI().m_currentPointType);
 
 	CActor* actor = Actor();
-	if (actor && actor->HUDview())
+	if (!pp.mounted_on && actor && actor->HUDview())
 		Device.hud_to_world(va);
 
 	Device.mFullTransform.transform(va);
 	va.x = (va.x + 1.f) * 0.5f * scr_size.x;
 	va.y = (-va.y + 1.f) * 0.5f * scr_size.y;
 
-	if (actor && actor->HUDview())
+	if (!pp.mounted_on && actor && actor->HUDview())
 		Device.hud_to_world(vb);
 
 	Device.mFullTransform.transform(vb);
@@ -336,10 +348,7 @@ void CrosshairPair::Render(const SPickParam& pp)
 		crosshair_far.Render(pp);
 
 	if (crosshair_near.Is(CROSSHAIR_LINE) || crosshair_far.Is(CROSSHAIR_LINE))
-		RenderAimLine(
-			Fvector().sub(pp.barrel_matrix.c, Fvector().mul(pp.barrel_matrix.k, .05f)),
-			pp.barrel_matrix.c
-		);
+		RenderAimLine(pp);
 }
 
 CHUDTarget::CHUDTarget() :
@@ -367,12 +376,47 @@ void CHUDTarget::ShowCrosshair(bool b)
 	m_bShowCrosshair = b;
 }
 
+static void RenderMountedCrosshair(CrosshairPair& pair, CCar& car, const Fmatrix* muzzle)
+{
+	SPickParam pick;
+	pick.CameraPick();
+	pick.mounted_on = &car;
+	if (muzzle)
+	{
+		pick.barrel_matrix = *muzzle;
+		pick.defs.start = muzzle->c;
+		pick.defs.dir = muzzle->k;
+	}
+	pick.result = GetPickResult(pick.defs.start, pick.defs.dir, pick.defs.range, &car);
+	pair.crosshair_near.recon.SetDoTransform(muzzle != nullptr);
+	pair.crosshair_far.recon.SetDoTransform(muzzle != nullptr);
+	pair.Update(pick);
+	pair.Render(pick);
+}
+
 void CHUDTarget::Render()
 {
 	CActor* pActor = Actor();
 
 	if (!pActor)
 		return;
+
+	// A mounted gun has no attached hand item. Keep the player's HUD and dialog gates.
+	if (CCar* car = smart_cast<CCar*>(pActor->Holder()))
+	{
+		if (const Fmatrix* muzzle = car->ActiveTurretMuzzle())
+		{
+			if (!psHUD_Flags.is(HUD_CROSSHAIR | HUD_CROSSHAIR_RT | HUD_CROSSHAIR_RT2)) return;
+			bool barrel = psActorFlags.test(AF_FIREPOS | AF_AIMPOS);
+#ifdef CAR_NEW
+			if (car->IsCameraZoom()) barrel = psActorFlags.test(AF_FIREPOS_ZOOM | AF_AIMPOS_ZOOM);
+#endif
+			RenderMountedCrosshair(m_weapon, *car, barrel ? muzzle : nullptr);
+			if (psCrosshair_Flags.is(CROSSHAIR_INDEPENDENT))
+				RenderMountedCrosshair(m_camera, *car, nullptr);
+			return;
+		}
+	}
 
 	if (!m_bShowCrosshair)
 		return;

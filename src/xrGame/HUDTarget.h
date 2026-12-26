@@ -105,10 +105,7 @@ struct CrosshairPair {
 	void Update(const SPickParam& pp);
 	void Render(const SPickParam& pp);
 
-	void RenderAimLine(
-		Fvector va,
-		Fvector vb
-	) const;
+	void RenderAimLine(const SPickParam& pp) const;
 };
 
 class CHUDTarget

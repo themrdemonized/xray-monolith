@@ -265,8 +265,19 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 		}
 
 
-		if (pushing_neg)
+		if (pushing_neg && !(usr_data_1 && usr_data_1->push_keeps_mu) && !(usr_data_2 && usr_data_2->push_keeps_mu))
 			surface.mu = flt_max;
+		dBodyID contact_body_1 = dGeomGetBody(g1), contact_body_2 = dGeomGetBody(g2);
+		if (usr_data_1 && usr_data_1->contact_immovable)
+		{
+			usr_data_1->contact_immovable = false;
+			contact_body_1 = 0;
+		}
+		if (usr_data_2 && usr_data_2->contact_immovable)
+		{
+			usr_data_2->contact_immovable = false;
+			contact_body_2 = 0;
+		}
 		if (do_collide && collided_contacts < MAX_CONTACTS)
 		{
 			++collided_contacts;
@@ -276,7 +287,30 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 #endif
 			dJointID contact_joint = dJointCreateContact(0, jointGroup, &c);
 			world->ConnectJoint(contact_joint);
-			dJointAttach(contact_joint, dGeomGetBody(g1), dGeomGetBody(g2));
+			dJointAttach(contact_joint, contact_body_1, contact_body_2);
+			bool listed = false, feedback = false;
+			for (int side = 0; side < 2; ++side)
+			{
+				dxGeomUserData* ud = side ? usr_data_2 : usr_data_1;
+				dxContactFeedbackSlots* slots = ud ? ud->contact_fb : NULL;
+				if (slots && slots->used < dxContactFeedbackSlots::MAX_CONTACTS)
+				{
+					// a null first body is swapped by dJointAttach, so the other body's force comes back in f1
+					slots->first[slots->used] = side == 0 || !contact_body_1;
+					slots->joint[slots->used] = contact_joint;
+					slots->owner[slots->used] = !listed;
+					listed = true;
+					// a joint reports to one place only
+					if (slots->want_fb && !feedback)
+					{
+						dJointSetFeedback(contact_joint, &slots->fb[slots->used]);
+						feedback = true;
+					}
+					else
+						slots->fb[slots->used] = {};
+					++slots->used;
+				}
+			}
 		}
 	}
 	return collided_contacts;
@@ -553,4 +587,13 @@ const dReal* dJointGetPositionContact(dJointID joint)
 	VERIFY2(dJointGetType(joint)==dJointTypeContact, "not a contact!");
 	dxJointContact* c_joint = (dxJointContact*)joint;
 	return c_joint->contact.geom.pos;
+}
+
+// A vehicle tyre touching n triangles gets n contacts, each with its own slip2, and their side compliances act in
+// parallel: the tyre would be n times as stiff sideways. The car multiplies each by n once the pass is complete.
+void PHContactScaleSlip2(dJointID joint, float k)
+{
+	if (!joint || dJointGetType(joint) != dJointTypeContact) return;
+	dxJointContact* c_joint = (dxJointContact*)joint;
+	if (c_joint->contact.surface.mode & dContactSlip2) c_joint->contact.surface.slip2 *= k;
 }

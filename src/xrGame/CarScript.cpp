@@ -1,14 +1,61 @@
 #include "pch_script.h"
 #include "alife_space.h"
 #include "Car.h"
+#include "Actor.h"
+#include "../xrEngine/FDemoRecord.h"
+
+extern xr_unordered_set<CDemoRecord*> pDemoRecords;
+void SetDriverZoneCarsHands(CCar* car, bool visible);
+void SetDriverZoneCarsGesture(CCar* car, bool busy);
+void SetDriverZoneCarsPalms(CCar* car, const Fmatrix& left, const Fmatrix& right);
+void SetDriverZoneCarsWrists(CCar* car, const Fvector& left, const Fvector& right);
+
+static bool DriverNeedsLegacyHands(CCar* car)
+{
+	if (!car || !car->DriverPoseActive()) return true;
+	CActor* driver = Actor();
+	return car->HUDView() && pDemoRecords.empty() && (!driver || driver->Holder() != car || !driver->m_legs_controller.is_active());
+}
 #include "CarWeapon.h"
 #include "script_game_object.h"
+#include "CustomZone.h"
+#include "VehicleAnomaly.h"
 
 using namespace luabind;
+
+LPCSTR vho_engine_stage();
+
+// vehicle_anomaly.fire(zone, car, kind, severity): a registered event of kind ("pull", "core", "push", "throw") for a car
+// inside the zone, at severity 0..1 (below 0: from the car's distance); once per visit like the zone's own. True when
+// it fired.
+static bool vehicle_anomaly_fire(CScriptGameObject* zone, CScriptGameObject* car, LPCSTR kind, float severity)
+{
+	CCustomZone* z = zone ? smart_cast<CCustomZone*>(&zone->object()) : nullptr;
+	const u8 bit = vehicle_anomaly::kind_bit(kind);
+	return z && car && bit && z->VhoFire(&car->object(), bit, severity);
+}
 
 #pragma optimize("s",on)
 void CCar::script_register(lua_State* L)
 {
+	module(L)[def("CCar__VHOEngineStage", &vho_engine_stage)];
+
+	// Vehicle anomaly events (VehicleAnomaly.h), for scripts that register anomaly behaviour (Vehicle Handling
+	// Overhaul's vho_anomalies.script). Emptied and inactive at every script engine start.
+	vehicle_anomaly::reset();
+	module(L, "vehicle_anomaly")
+	[
+		def("clear", &vehicle_anomaly::clear),
+		def("add", &vehicle_anomaly::add),
+		def("set", &vehicle_anomaly::set),
+		def("remove", &vehicle_anomaly::remove),
+		def("set_active", &vehicle_anomaly::set_active),
+		def("is_active", &vehicle_anomaly::is_active),
+		def("set_global", &vehicle_anomaly::set_global),
+		def("count", &vehicle_anomaly::count),
+		def("fire", &vehicle_anomaly_fire)
+	];
+
 	module(L)
 	[
 #ifdef CAR_NEW
@@ -42,7 +89,7 @@ void CCar::script_register(lua_State* L)
 		.def("SetWheelFriction", &CCar::SetWheelFriction)
 		.def("TransmissionUp", &CCar::TransmissionUp)
 		.def("TransmissionDown", &CCar::TransmissionDown)
-		.def("CurrentTransmission", &CCar::CurrentTransmission)
+		.def("CurrentTransmission", &CCar::CurrentTransmissionScript)
 		.def("Transmission", &CCar::Transmission)
 		.def("RefWheelMaxSpeed", &CCar::RefWheelMaxSpeed)
 		.def("EnginePower", &CCar::EnginePower)
@@ -75,6 +122,86 @@ void CCar::script_register(lua_State* L)
 		.def("ReleaseHandBreak", &CCar::ReleaseHandBreak)
 		.def("GetRPM", &CCar::GetRPM)
 		.def("SetRPM", &CCar::SetRPM)
+
+		// Vehicle Handling Overhaul
+		.def("IsHandlingEnabled", &CCar::IsHandlingEnabled)
+		.def("SetHandlingEnabled", &CCar::SetHandlingEnabled)
+		.def("LoadHandling", &CCar::LoadHandling)
+		.def("GetHandlingSection", &CCar::GetHandlingSection)
+		.def("GetHandlingParam", &CCar::GetHandlingParam)
+		.def("HasHandlingParam", &CCar::HasHandlingParam)
+		.def("SetHandlingParam", &CCar::SetHandlingParam)
+		.def("SetHandlingGears", &CCar::SetHandlingGears)
+		.def("SetHandlingSurface", &CCar::SetHandlingSurface)
+		.def("ClearHandlingSurfaces", &CCar::ClearHandlingSurfaces)
+		.def("SetHandlingHeavyPushers", &CCar::SetHandlingHeavyPushers)
+		.def("SetHandlingDriveThrough", &CCar::SetHandlingDriveThrough)
+		.def("GetPhysicsMass", &CCar::GetPhysicsMass)
+		.def("SetGear", &CCar::SetGear)
+		.def("ShiftGear", &CCar::ShiftGear)
+		.def("GetEngineRPM", &CCar::GetEngineRPM)
+		.def("GetGearCount", &CCar::GetGearCount)
+		.def("GetGear", &CCar::GetGear)
+		.def("SetClutchPedal", &CCar::SetClutchPedal)
+		.def("IsClutchHeld", &CCar::IsClutchHeld)
+		.def("SetDriverPose", &CCar::SetDriverPose)
+		.def("DriverPoseActive", &CCar::DriverPoseActive)
+		.def("DriverNeedsLegacyHands", &DriverNeedsLegacyHands)
+		.def("DriverCockpitView", &CCar::HUDView)
+		.def("DriverWheelAngle", &CCar::DriverWheelAngle)
+		.def("DriverGrip", &CCar::DriverGrip)
+		.def("SetDriverZoneCarsHands", &SetDriverZoneCarsHands)
+		.def("SetDriverZoneCarsGesture", &SetDriverZoneCarsGesture)
+		.def("SetDriverZoneCarsWrists", &SetDriverZoneCarsWrists)
+		.def("SetDriverZoneCarsPalms", &SetDriverZoneCarsPalms)
+		.def("SetNeutral", &CCar::SetNeutral)
+		.def("IsNeutral", &CCar::IsNeutral)
+		.def("GetCogHeight", &CCar::GetCogHeight)
+		.def("GetStallCount", &CCar::GetStallCount)
+		.def("GetStallReason", &CCar::GetStallReason)
+		.def("GetCrashCount", &CCar::GetCrashCount)
+		.def("GetLastCrashSpeed", &CCar::GetLastCrashSpeed)
+		.def("SetLowRange", &CCar::SetLowRange)
+		.def("IsLowRange", &CCar::IsLowRange)
+		.def("SetDiffLock", &CCar::SetDiffLock)
+		.def("IsDiffLocked", &CCar::IsDiffLocked)
+		.def("GetGroundSpeed", &CCar::GetGroundSpeed)
+		.def("SetHandBrakeLatched", &CCar::SetHandBrakeLatched)
+		.def("EditorLook", &CCar::EditorLook)
+		.def("IsHandBrakeLatched", &CCar::IsHandBrakeLatched)
+		.def("IsFlipped", &CCar::IsFlipped)
+		.def("RecoverFlip", &CCar::RecoverFlip)
+		.def("GetWaterDepth", &CCar::GetWaterDepth)
+		.def("IsFlooded", &CCar::IsFlooded)
+		.def("IsCranking", &CCar::IsCranking)
+		.def("GetEngineTemp", &CCar::GetEngineTemp)
+		.def("HeadLightsOn", &CCar::HeadLightsOn)
+		.def("SetHeadLights", &CCar::SetHeadLights)
+		.def("SetStartBlocked", &CCar::SetStartBlocked)
+		.def("IsStartBlocked", &CCar::IsStartBlocked)
+		.def("GetWheelDistance", &CCar::GetWheelDistance)
+		.def("GetRedlineRPM", &CCar::GetRedlineRPM)
+		.def("GetIdleRPM", &CCar::GetIdleRPM)
+		.def("GetDriverEyePos", &CCar::GetDriverEyePos)
+		.def("GetDetectorMountPos", &CCar::GetDetectorMountPos)
+		.def("GetThrottle", &CCar::GetThrottle)
+		.def("GetBrake", &CCar::GetBrake)
+		.def("GetClutch", &CCar::GetClutch)
+		.def("GetSteerInput", &CCar::GetSteerInput)
+		.def("IsOverRevving", &CCar::IsOverRevving)
+		.def("GetSurface", &CCar::GetSurface)
+		.def("GetWheelDebug", &CCar::GetWheelDebug)
+		.def("SetHandlingTraceInfo", &CCar::SetHandlingTraceInfo)
+		.def("HandlingTestBegin", &CCar::HandlingTestBegin)
+		.def("HandlingTestEnd", &CCar::HandlingTestEnd)
+		.def("SetTestKeys", &CCar::SetTestKeys)
+		.def("TestPlace", &CCar::TestPlace)
+		.def("TestSideslip", &CCar::TestSideslip)
+		.def("TestGroundSpeed", &CCar::TestGroundSpeed)
+		.def("HandlingLogStart", &CCar::HandlingLogStart)
+		.def("HandlingLogStop", &CCar::HandlingLogStop)
+		.def("HandlingLogNote", &CCar::HandlingLogNote)
+		.def("GetHandlingFlags", &CCar::GetHandlingFlags)
 		/*************************************************** added by Ray Twitty (aka Shadows) END ***************************************************/
 
 #ifdef CAR_NEW

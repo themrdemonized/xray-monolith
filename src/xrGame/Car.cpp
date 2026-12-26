@@ -12,6 +12,10 @@
 #include "cameralook.h"
 #include "camerafirsteye.h"
 #include "Actor.h"
+#include "../xrEngine/FDemoRecord.h"
+
+extern xr_unordered_set<CDemoRecord*> pDemoRecords;
+bool vho_lua_allows(LPCSTR section);
 #include "ActorEffector.h"
 #include "math.h"
 #include "script_entity_action.h"
@@ -26,6 +30,8 @@
 #include "../xrEngine/gamemtllib.h"
 //#include "PHActivationShape.h"
 #include "CharacterPhysicsSupport.h"
+#include "CustomZone.h"
+#include "VehicleAnomaly.h"
 #include "car_memory.h"
 #include "../xrphysics/IPHWorld.h"
 BONE_P_MAP CCar::bone_map = BONE_P_MAP();
@@ -50,11 +56,11 @@ CCar::CCar()
 	camera[ectFirst]->tag = ectFirst;
 	camera[ectFirst]->Load("car_firsteye_cam");
 
-	camera[ectChase] = xr_new<CCameraLook>(this, CCameraBase::flRelativeLink);
+	camera[ectChase] = xr_new<CCameraCarLook>(this, CCameraBase::flRelativeLink);
 	camera[ectChase]->tag = ectChase;
 	camera[ectChase]->Load("car_look_cam");
 
-	camera[ectFree] = xr_new<CCameraLook>(this);
+	camera[ectFree] = xr_new<CCameraCarLook>(this);
 	camera[ectFree]->tag = ectFree;
 	camera[ectFree]->Load("car_free_cam");
 	OnCameraChange(ectFirst);
@@ -100,6 +106,10 @@ CCar::CCar()
 	m_speed_governed = false;
 	m_target_speed = 0.f;
 	m_throttle = 1.f;
+	m_vho.enabled = false;
+	m_vho.s = {};
+	SetHandlingHeavyPushers("giant=0.2,chimera=8,burer=0.015");
+	SetHandlingDriveThrough("");
 #ifdef DEBUG
 	InitDebug();
 #endif
@@ -124,6 +134,8 @@ CCar::CCar()
 
 CCar::~CCar(void)
 {
+	if (m_vho.enabled) --IRenderable::rain_occluders;
+	ClearDriverPose();
 	xr_delete(camera[0]);
 	xr_delete(camera[1]);
 	xr_delete(camera[2]);
@@ -153,27 +165,6 @@ void CCar::reload(LPCSTR section)
 	CEntity::reload(section);
 	if (m_memory)
 		m_memory->reload(section);
-}
-
-void CCar::cb_Steer(CBoneInstance* B)
-{
-#ifdef DEBUG
-	VERIFY2(fsimilar(DET(B->mTransform),1.f,DET_CHECK_EPS), "Bones receive returns 0 matrix");
-#endif
-	CCar* C = static_cast<CCar*>(B->callback_param());
-	Fmatrix m;
-
-
-	m.rotateZ(C->m_steer_angle);
-
-	B->mTransform.mulB_43(m);
-#ifdef DEBUG
-	if( !fsimilar(DET(B->mTransform),1.f,DET_CHECK_EPS) ){
-	
-		Log("RotatingZ angle=",C->m_steer_angle);	
-		VERIFY2(0,"Bones callback returns BAD!!! matrix");
-	}
-#endif
 }
 
 // Core events
@@ -208,6 +199,7 @@ BOOL CCar::net_Spawn(CSE_Abstract* DC)
 	CSE_ALifeCar *car = smart_cast<CSE_ALifeCar*>(e);
 
 	CPHSkeleton::Spawn(e);
+	m_vho.s.fresh_spawn = !car->_flags.test(CSE_PHSkeleton::flSavedData);
 	
 	IKinematics* K = smart_cast<IKinematics*>(Visual());
 	IKinematicsAnimated	*A = smart_cast<IKinematicsAnimated*>(Visual());
@@ -301,7 +293,15 @@ BOOL CCar::net_Spawn(CSE_Abstract* DC)
     m_visual_camera.net_Spawn(DC);
 #endif
 
-	return (CScriptEntity::net_Spawn(DC));
+	if (!CScriptEntity::net_Spawn(DC))
+		return (FALSE);
+
+	// lets scripts (Vehicle Handling Overhaul) configure the car once it exists
+	::luabind::functor<void> spawn_funct;
+	if (ai().script_engine().functor("_G.CCar__OnSpawn", spawn_funct))
+		spawn_funct(lua_game_object());
+
+	return (TRUE);
 }
 
 void CCar::ActorObstacleCallback(bool& do_colide, bool bo1, dContact& c, SGameMtl* material_1, SGameMtl* material_2)
@@ -350,6 +350,9 @@ void CCar::net_Destroy()
 	{
 		pKinematics->LL_GetBoneInstance(m_bone_steer).reset_callback();
 	}
+	if (m_vho.enabled) SetHandlingEnabled(false);
+	m_vho.stock.gears.clear();
+	m_vho.section = "";
 	CScriptEntity::net_Destroy();
 	inherited::net_Destroy();
 	CExplosive::net_Destroy();
@@ -368,6 +371,7 @@ void CCar::net_Destroy()
 	m_damage_particles.Clear();
 	CPHDestroyable::RespawnInit();
 	CPHCollisionDamageReceiver::Clear();
+	m_vho.s.chassis = NULL; // an element of the shell deleted below: VHO must not keep pointing at it
 	if (m_pPhysicsShell)
 	{
 		m_pPhysicsShell->Deactivate();
@@ -506,7 +510,8 @@ void CCar::shedule_Update(u32 dt)
 	if (CPHDestroyable::Destroyed())CPHDestroyable::SheduleUpdate(dt);
 	else CPHSkeleton::Update(dt);
 
-	if (CDelayedActionFuse::isActive() && CDelayedActionFuse::Update(GetfHealth()))
+	// the handling overhaul pauses the burn-out fuse unless an explosion caused it
+	if (CDelayedActionFuse::isActive() && HandlingAllowFuse() && CDelayedActionFuse::Update(GetfHealth()))
 	{
 		//CarExplode();
 	}
@@ -529,9 +534,14 @@ void CCar::UpdateEx(float fov)
 	if (OwnerActor() && OwnerActor()->IsMyCamera())
 	{
 		cam_Update(Device.fTimeDelta, fov);
+		if (HandlingActive() && m_car_weapon && m_car_weapon->IsActive() && !Remote())
+			m_car_weapon->AimFromCamera(Camera()->Position(), Camera()->Direction());
 		OwnerActor()->Cameras().UpdateFromCamera(Camera());
 #ifdef CAR_NEW
-        OwnerActor()->Cameras().ApplyDevice((m_viewport_near < 0) ? VIEWPORT_NEAR : m_viewport_near);
+		const float nearPlane = m_viewport_near < 0.f ? VIEWPORT_NEAR : m_viewport_near;
+		const bool cockpit = m_vho.enabled && HUDView() && !IsRemoteControl() &&
+			!Level().Cameras().GetCamEffector(cefDemo);
+		OwnerActor()->Cameras().ApplyDevice(cockpit ? _min(nearPlane, .04f) : nearPlane);
 #else
 		if (eacFirstEye == active_camera->tag && !Level().Cameras().GetCamEffector(cefDemo))
 			OwnerActor()->Cameras().ApplyDevice(VIEWPORT_NEAR);
@@ -561,6 +571,11 @@ void CCar::UpdateCL()
 			                     m_car_weapon->ViewCameraNorm());
 	}
 	ASCUpdate();
+	if (m_vho.enabled)
+		HandlingUpdateCL();
+	// the driver's steering pose follows the front wheels' achieved angle, once a frame (not the keys)
+	if (HandlingActive())
+		if (CActor* driver = OwnerActor()) driver->steer_Vehicle_pose(DriverPoseActive() ? 0.f : m_vho.s.steer_vis);
 	if (Owner()) return;
 	//	UpdateEx			(g_fov);
 	VisualUpdate(90);
@@ -574,6 +589,7 @@ void CCar::VisualUpdate(float fov)
 	{
 		m_pPhysicsShell->InterpolateGlobalTransform(&XFORM());
 		IKinematics* K = smart_cast<IKinematics*>(Visual());
+		if (m_driver_presentation && OwnerActor()) UpdateDriverPose();
 		K->CalculateBones();
 	}
 
@@ -588,7 +604,7 @@ void CCar::VisualUpdate(float fov)
 #endif
 	if (Owner())
 	{
-		if (m_pPhysicsShell->isEnabled())
+		if (m_pPhysicsShell->isEnabled() && !DriverPoseActive())
 		{
 			Owner()->XFORM().mul_43(XFORM(), m_sits_transforms[0]);
 		}
@@ -620,6 +636,16 @@ void CCar::renderable_Render(IDSGraphManager* DM)
 	inherited::renderable_Render(DM);
 	if (m_car_weapon)
 		m_car_weapon->Render_internal();
+
+	CActor* driver = OwnerActor();
+	if (driver && driver->IsMyCamera() && HUDView() && DriverPoseActive() &&
+		pDemoRecords.empty() && ::Render->active_phase() == 0)
+	{
+		IRenderable* const owner = DM->get_Object();
+		DM->set_Object(driver);
+		driver->m_legs_controller.render(DM);
+		DM->set_Object(owner);
+	}
 }
 
 void CCar::net_Export(NET_Packet& P)
@@ -665,11 +691,15 @@ void CCar::Hit(SHit* pHDS)
 	//{
 	//	CExplosive::SetInitiator(HDS.who->ID());
 	//}
+	// handling overhaul: psy is mental damage, nothing a car takes (a psy anomaly's shove still moves it)
+	if (m_vho.enabled && HDS.hit_type == ALife::eHitTypeTelepatic) HDS.power = 0.f;
 	WheelHit(HDS.damage(), HDS.bone(), HDS.hit_type);
 	DoorHit(HDS.damage(), HDS.bone(), HDS.hit_type);
 	float hitScale = 1.f, woundScale = 1.f;
 	if (HDS.hit_type != ALife::eHitTypeStrike) CDamageManager::HitScale(HDS.bone(), hitScale, woundScale);
 	HDS.power *= GetHitImmunity(HDS.hit_type) * hitScale;
+	if (m_vho.enabled)
+		HandlingHit(HDS, pHDS->damage());
 
 #ifdef CAR_NEW
 	if (m_on_before_hit_callback && strlen(m_on_before_hit_callback))
@@ -696,7 +726,7 @@ void CCar::Hit(SHit* pHDS)
 		hitFunct(lua_game_object(), whoGO ? whoGO->lua_game_object() : (CScriptGameObject*)0, &tLuaHit, HDS.boneID);
 	}
 
-	if (!CDelayedActionFuse::isActive())
+	if (!CDelayedActionFuse::isActive() && HandlingAllowFuse())
 	{
 		CDelayedActionFuse::CheckCondition(GetfHealth());
 	}
@@ -719,11 +749,43 @@ void CCar::PHHit(SHit& H)
 {
 	if (!m_pPhysicsShell) return;
 	if (m_bone_steer == H.bone()) return;
+	float phys_impulse = H.phys_impulse();
+	if (m_vho.enabled)
+	{
+		// An anomaly's hit: the zone is the hit's weapon (who is the zone's owner when it has one). While the vehicle
+		// anomaly events own this car's anomaly momentum the zone already sent it without an impulse (CCustomZone::
+		// CreateHit), and nothing else of it may move the car; otherwise it moves the car as stock. Explosions (minefields)
+		// are explosions.
+		const bool explosion = H.type() == ALife::eHitTypeExplosion;
+		CObject* weapon = H.weaponID != u16(-1) ? Level().Objects.net_Find(H.weaponID) : nullptr;
+		const bool zone_hit = !explosion && (smart_cast<CCustomZone*>(weapon) || smart_cast<CCustomZone*>(H.who));
+		float push;
+		if (zone_hit)
+		{
+			if (vehicle_anomaly::owns(this))
+			{
+				// audit: an impulse that still reached the car (should never print)
+				if (H.phys_impulse() > 0.f && m_vho.log_on && m_vho.p.debug_trace > 0.f && m_vho.log_notes.size() < 8000)
+				{
+					string256 l;
+					xr_sprintf(l, "# anomaly_leak step=%u zone=%s impulse=%.0f\n", m_vho.s.step_count,
+					           weapon ? *weapon->cNameSect() : "?", H.phys_impulse());
+					m_vho.log_notes += l;
+				}
+				return;
+			}
+			push = 1.f;
+		}
+		else
+			push = HandlingPushScale(H.who, explosion); // creatures; explosions and other cars push fully
+		if (push <= 0.f) return;
+		phys_impulse *= push;
+	}
 	if (CPHUpdateObject::IsActive())
 	{
 		Fvector vimpulse;
 		vimpulse.set(H.direction());
-		vimpulse.mul(H.phys_impulse());
+		vimpulse.mul(phys_impulse);
 		vimpulse.y *= GravityFactorImpulse();
 		float mag = vimpulse.magnitude();
 		if (!fis_zero(mag))
@@ -734,7 +796,7 @@ void CCar::PHHit(SHit& H)
 	}
 	else
 	{
-		m_pPhysicsShell->applyHit(H.bone_space_position(), H.direction(), H.phys_impulse(), H.bone(), H.type());
+		m_pPhysicsShell->applyHit(H.bone_space_position(), H.direction(), phys_impulse, H.bone(), H.type());
 	}
 }
 
@@ -748,7 +810,7 @@ void CCar::ApplyDamage(u16 level)
 		break;
 	case 2:
 		{
-			if (!CDelayedActionFuse::isActive())
+			if (!CDelayedActionFuse::isActive() && HandlingAllowFuse())
 			{
 				CDelayedActionFuse::CheckCondition(GetfHealth());
 			}
@@ -762,17 +824,27 @@ void CCar::ApplyDamage(u16 level)
 void CCar::detach_Actor()
 {
 	if (!Owner()) return;
+	ClearDriverPose();
 	Owner()->setVisible(1);
 	CHolderCustom::detach_Actor();
+	if (m_vho.enabled) HandlingSightUpdate();
 	PPhysicsShell()->remove_ObjectContactCallback(ActorObstacleCallback);
 	NeutralDrive();
 	Unclutch();
 	ResetKeys();
 	m_current_rpm = m_min_rpm;
-	//	CurrentGameUI()->UIMainIngameWnd->CarPanel().Show(false);
-	///Break();
-	//H_SetParent(NULL);
-	HandBreak();
+	if (m_vho.enabled)
+	{
+		auto& s = m_vho.s;
+		s.neutral = true;
+		s.locked = s.clutch_held = s.sprint = s.park_hold = brp = false;
+		s.hand_tap = 0;
+		s.hand_k = s.throttle = s.brake = s.brake_hold = 0.f;
+		s.foot_thr = s.foot_brk = 1.f;
+		// Only the driver's double-tap latch survives leaving the seat.
+		ReleaseHandBreak();
+	}
+	else HandBreak();
 	processing_deactivate();
 #ifdef DEBUG
 	DBgClearPlots();
@@ -790,19 +862,20 @@ bool CCar::attach_Actor(CGameObject* actor)
 {
 	if (Owner() || CPHDestroyable::Destroyed()) return false;
 	CHolderCustom::attach_Actor(actor);
+	if (m_vho.enabled) HandlingSightUpdate();
 
 	IKinematics* K = smart_cast<IKinematics*>(Visual());
 	CInifile* ini = K->LL_UserData();
-	int id;
+	u16 id = BI_NONE;
 	if (ini->line_exist("car_definition", "driver_place"))
 		id = K->LL_BoneID(ini->r_string("car_definition", "driver_place"));
-	else
+	if (id == BI_NONE)
 	{
 		Owner()->setVisible(0);
 		id = K->LL_GetBoneRoot();
 	}
-	CBoneInstance& instance = K->LL_GetBoneInstance(u16(id));
-	m_sits_transforms.push_back(instance.mTransform);
+	m_sits_transforms.clear();
+	m_sits_transforms.push_back(K->LL_GetTransform(id));
 
 	OnCameraChange(ectFirst);
 	PPhysicsShell()->Enable();
@@ -810,6 +883,13 @@ bool CCar::attach_Actor(CGameObject* actor)
 	//	VisualUpdate();
 	processing_activate();
 	ReleaseHandBreak();
+	// handling overhaul: left parked out of gear, the car is found in 1st, ready to pull away; with the clutch pedal
+	// the gear is the driver's to choose
+	if (m_vho.enabled && m_vho.s.neutral && !HandlingClutchMode() && m_gear_ratious.size() > 1)
+	{
+		m_vho.s.neutral = false;
+		HandlingShift(1);
+	}
 	//	CurrentGameUI()->UIMainIngameWnd->CarPanel().Show(true);
 	//	CurrentGameUI()->UIMainIngameWnd->CarPanel().SetCarHealth(fEntityHealth/100.f);
 	//CurrentGameUI()->UIMainIngameWnd.ShowBattery(true);
@@ -1031,7 +1111,15 @@ void CCar::CreateSkeleton(CSE_Abstract* po)
 	m_pPhysicsShell->Activate(true);
 	m_pPhysicsShell->SetAirResistance(0.f,0.f);
 	*/
-	m_pPhysicsShell = P_build_Shell(this, false, &bone_map);
+	if (vho_lua_allows(*cNameSect()))
+	{
+		Fvector cog_saved;
+		const u16 cog_bone = HandlingCogFix(cog_saved);
+		m_pPhysicsShell = HandlingBuildShell();
+		HandlingCogRestore(cog_bone, cog_saved);
+	}
+	else
+		m_pPhysicsShell = P_build_Shell(this, false, &bone_map);
 	//-Alundaio
 	m_pPhysicsShell->SetPrefereExactIntegration();
 
@@ -1179,6 +1267,7 @@ void CCar::NeutralDrive()
 
 void CCar::ReleaseHandBreak()
 {
+	m_vho.s.hold_brake = false;
 	xr_vector<SWheelBreak>::iterator i, e;
 	i = m_breaking_wheels.begin();
 	e = m_breaking_wheels.end();
@@ -1205,6 +1294,8 @@ void CCar::Drive()
 void CCar::StartEngine()
 {
 	if (m_fuel < EPS || b_engine_on) return;
+	if (m_vho.enabled && GetfHealth() <= m_vho.p.disable_health) return;
+	if (HandlingActive() && HandlingCrankStart()) return;
 	PlayExhausts();
 	m_car_sound->Start();
 	b_engine_on = true;
@@ -1214,6 +1305,11 @@ void CCar::StartEngine()
 
 void CCar::StopEngine()
 {
+	if (m_vho.s.crank_timer > 0.f) // still cranking: it must not catch afterwards
+	{
+		m_vho.s.crank_timer = 0.f;
+		AscCall(ascSndStall);
+	}
 	if (!b_engine_on) return;
 	//m_car_sound->Stop();
 	//StopExhausts();
@@ -1221,7 +1317,7 @@ void CCar::StopEngine()
 	AscCall(ascExhoustStop);
 	NeutralDrive(); //set zero speed
 	b_engine_on = false;
-	UpdatePower(); //set engine friction;
+	if (!HandlingActive()) UpdatePower(); //set engine friction;
 	m_current_rpm = 0.f;
 }
 
@@ -1233,7 +1329,7 @@ void CCar::Stall()
 	AscCall(ascExhoustStop);
 	NeutralDrive(); //set zero speed
 	b_engine_on = false;
-	UpdatePower(); //set engine friction;
+	if (!HandlingActive()) UpdatePower(); //set engine friction;
 	m_current_rpm = 0.f;
 }
 
@@ -1324,6 +1420,12 @@ void CCar::SetSteer(float k)
 {
 	if (k < -1.f) k = -1.f;
 	else if (k > 1.f) k = 1.f;
+	if (HandlingActive())
+	{
+		m_vho.s.script_steer = k;
+		m_vho.s.script_steer_on = _abs(k) >= 0.01f;
+		return;
+	}
 	if (_abs(k) < 0.01f)
 	{
 		SteerIdle();
@@ -1352,6 +1454,8 @@ void CCar::LimitWheels()
 
 void CCar::HandBreak()
 {
+	// with the handling overhaul the motors are rebuilt every step, so remember the request instead
+	m_vho.s.hold_brake = true;
 	xr_vector<SWheelBreak>::iterator i, e;
 	i = m_breaking_wheels.begin();
 	e = m_breaking_wheels.end();
@@ -1581,6 +1685,8 @@ void CCar::PhTune(float step)
 			e->applyForce(0, e->getMass() * AntiGravityAccel(), 0);
 		//dBodyAddForce(e->get_body(),0,e->getMass()*AntiGravityAccel(),0);
 	}
+	if (HandlingActive())
+		HandlingPhTune(step);
 }
 
 float CCar::EffectiveGravity()
@@ -1701,6 +1807,19 @@ bool CCar::Use(const Fvector& pos, const Fvector& dir, const Fvector& foot_pos)
 	if (!Owner())
 	{
 		if (Enter(pos, dir, foot_pos)) return true;
+		// handling overhaul easy_enter: within that many metres of the driver's seat, for models whose door
+		// needs a very exact spot to be used (the buggy)
+		if (m_vho.enabled && m_vho.p.easy_enter > 0.f)
+		{
+			IKinematics* K = smart_cast<IKinematics*>(Visual());
+			CInifile* ini = K->LL_UserData();
+			u16 id = ini && ini->line_exist("car_definition", "driver_place") ?
+				K->LL_BoneID(ini->r_string("car_definition", "driver_place")) : BI_NONE;
+			if (id == BI_NONE) id = K->LL_GetBoneRoot();
+			Fvector seat;
+			XFORM().transform_tiny(seat, K->LL_GetTransform(id).c);
+			if (seat.distance_to(foot_pos) < m_vho.p.easy_enter) return true;
+		}
 	}
 
 	RQR.r_clear();
@@ -1977,23 +2096,27 @@ void CCar::PhDataUpdate(float step)
 #endif
 
 	if (m_repairing)Revert();
-	LimitWheels();
-	UpdateFuel(step);
-
-
-	//if(fwp)
+	if (HandlingActive())
 	{
+		HandlingFuel(step);
+		HandlingPhUpdate(step);
+	}
+	else
+	{
+		LimitWheels();
+		UpdateFuel(step);
+
 		UpdatePower();
 		if (b_engine_on && !b_starting && m_current_rpm < m_min_rpm && !m_speed_governed)Stall();
-	}
 
-	if (bkp)
-	{
-		UpdateBack();
-	}
+		if (bkp)
+		{
+			UpdateBack();
+		}
 
-	if (brp)
-		HandBreak();
+		if (brp)
+			HandBreak();
+	}
 	//////////////////////////////////////////////////////////
 	for (int k = 0; k < (int)m_doors_update.size(); ++k)
 	{
@@ -2009,7 +2132,20 @@ void CCar::PhDataUpdate(float step)
 		}
 	}
 
-	m_steer_angle = m_steering_wheels.begin()->GetSteerAngle() * 0.1f + m_steer_angle * 0.9f;
+	float steer_bone = m_steering_wheels.begin()->GetSteerAngle();
+	if (HandlingActive())
+	{
+		// The visuals follow the steering the front joints have actually reached (steer_vis), never the keys.
+		// steer_wheel_ratio > 0: the cockpit steering wheel turns by that centre-line angle times the ratio, in the bone's own
+		// convention (that of the first steering joint, GetSteerAngle); 0 keeps the stock 1:1 with the first joint
+		if (m_vho.p.steer_wheel_ratio > 0.f)
+		{
+			const SWheelSteer& first = *m_steering_wheels.begin();
+			const float dir = first.pos_right * (first.pwheel ? first.pwheel->vho_steer_dir : 1.f);
+			steer_bone = m_vho.s.steer_vis_rad * m_vho.p.steer_wheel_ratio * dir;
+		}
+	}
+	m_steer_angle = steer_bone * 0.1f + m_steer_angle * 0.9f;
 	VERIFY(_valid(m_steer_angle));
 }
 
@@ -2424,5 +2560,11 @@ Fvector CCar::ExitPosition()
 {
 	if (!m_doors.empty())m_doors.begin()->second.GetExitPosition(m_exit_position);
 	else m_exit_position.set(Position());
+	if (m_vho.enabled) HandlingExitPosition(m_exit_position); // on its side or roof, or the door against a wall
 	return m_exit_position;
 }
+
+// Build the vehicle implementations once through the existing Car.cpp project entry.
+#include "CarHandling.cpp"
+#include "CarDriver.cpp"
+#include "VehicleAnomaly.cpp"

@@ -16,6 +16,8 @@ IRenderable::IRenderable()
 
 extern ENGINE_API xr_atomic_bool g_bRendering;
 
+xr_atomic_s32 IRenderable::rain_occluders{0};
+
 IRenderable::~IRenderable()
 {
 	VERIFY(!g_bRendering);

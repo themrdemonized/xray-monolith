@@ -34,7 +34,8 @@ void CCar::OnMouseMove(int dx, int dy)
 		float d = ((psMouseInvert.test(1)) ? -1 : 1) * float(dy) * scale * psMouseSensVerticalK * 3.f / 4.f;
 		C->Move((d > 0) ? kUP : kDOWN, _abs(d));
 	}
-	if (m_car_weapon && m_car_weapon->IsActive())
+	// The local VHO turret follows the updated camera every frame in UpdateEx.
+	if (m_car_weapon && m_car_weapon->IsActive() && !(HandlingActive() && OwnerActor() && OwnerActor()->IsMyCamera()))
 	{
 		Fvector pos = active_camera->Position();
 		Fvector cam_dir = active_camera->Direction();
@@ -177,6 +178,9 @@ void CCar::OnKeyboardPress(int cmd)
     }
 #endif
 
+	if (HandlingActive() && HandlingInput(cmd, true))
+		return;
+
 	switch (cmd)
 	{
 	case kCAM_1: OnCameraChange(ectFirst);
@@ -235,6 +239,9 @@ void CCar::OnKeyboardRelease(int cmd)
 		return;
 	}
 #endif
+
+	if (HandlingActive() && HandlingInput(cmd, false))
+		return;
 
 	switch (cmd)
 	{
@@ -364,6 +371,16 @@ bool CCar::isObjectVisible(CScriptGameObject* O_)
 		BOOL res = Level().ObjectSpace.RayTest(from_point, dir_to_object, ray_length, collide::rqtStatic, NULL, NULL);
 		return (0 == res);
 	}
+}
+
+const Fmatrix* CCar::ActiveTurretMuzzle()
+{
+	if (!HandlingActive() || !m_car_weapon || !m_car_weapon->IsActive() || Remote())
+		return nullptr;
+	CActor* driver = OwnerActor();
+	if (!driver || !driver->IsMyCamera() || driver != Level().CurrentEntity() || !driver->g_Alive())
+		return nullptr;
+	return &m_car_weapon->FireTransform();
 }
 
 bool CCar::HasWeapon()

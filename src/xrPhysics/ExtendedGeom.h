@@ -114,10 +114,38 @@ public:
 class CGameObject;
 class Iscript_attachment;
 
+// The contacts of one body in one collision pass: their joints, valid until the contact group is emptied after the step
+// (a vehicle tyre rescales them in its PhTune, between collision and step), and, only while tracing (want_fb), the
+// solver's force on each. Asking for feedback does not change the solution.
+struct dxContactFeedbackSlots
+{
+	enum { MAX_CONTACTS = 32 };
+	dJointFeedback fb[MAX_CONTACTS];
+	dJointID joint[MAX_CONTACTS];
+	bool first[MAX_CONTACTS]; // the body is the joint's first
+	bool owner[MAX_CONTACTS]; // of two bodies listing one contact (tyre against tyre) only the first rescales it
+	u32 used;
+	bool want_fb;
+	dxContactFeedbackSlots() : used(0), want_fb(false) {}
+};
+// multiplies a contact joint's force-dependent slip across the tyre (slip2), when it has one
+XRPHYSICS_API void PHContactScaleSlip2(dJointID contact, float k);
+
 struct dxGeomUserData
 {
 	dVector3 last_pos;
 	bool pushing_neg, pushing_b_neg, b_static_colide;
+	// set by a contact callback (the handling overhaul's tyres) for the contact being made: being pushed back out of
+	// a triangle it passed does not take unlimited friction, so a tyre that went under the ground still rolls out
+	bool push_keeps_mu;
+	// VHO ground slope threshold (cosine) for tyres and internal road seams under body boxes.
+	// Zero keeps stock collision normals.
+	float ground_face;
+	// set by a contact callback for the contact being made (the handling overhaul's car against a creature): that side
+	// takes no force from it, as a wall would not. Cleared with the contact.
+	bool contact_immovable;
+	// set by a tyre's contact callback while a handling trace runs: the solver reports its force on this contact there
+	struct dxContactFeedbackSlots* contact_fb;
 	CDB::TRI *neg_tri, *b_neg_tri;
 	CPHObject* ph_object;
 	IPhysicsShellHolder* ph_ref_object;
@@ -187,6 +215,10 @@ IC void dGeomCreateUserData(dxGeom* geom)
 	dGeomSetData(geom, xr_new<dxGeomUserData>());
 	(dGeomGetUserData(geom))->pushing_neg = false;
 	(dGeomGetUserData(geom))->pushing_b_neg = false;
+	(dGeomGetUserData(geom))->push_keeps_mu = false;
+	(dGeomGetUserData(geom))->ground_face = 0.f;
+	(dGeomGetUserData(geom))->contact_immovable = false;
+	(dGeomGetUserData(geom))->contact_fb = NULL;
 	(dGeomGetUserData(geom))->b_static_colide = true;
 
 	(dGeomGetUserData(geom))->last_pos[0] = -dInfinity;
