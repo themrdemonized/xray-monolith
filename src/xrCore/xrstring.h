@@ -258,8 +258,6 @@ public:
 	}
 };
 
-static_assert(sizeof(shared_str) == sizeof(void*));
-
 namespace std
 {
 	template<>

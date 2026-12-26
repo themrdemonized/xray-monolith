@@ -106,7 +106,7 @@ void CUIWindow::ResetPPMode()
 }
 
 // latched once so an untouched game never pays for the ancestor lookup in the draw path
-static std::atomic<bool> s_clip_used{false};
+static xr_atomic_bool s_clip_used{false};
 
 void CUIWindow::EnableClip(bool enable)
 {

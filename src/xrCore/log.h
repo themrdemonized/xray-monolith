@@ -1,6 +1,6 @@
 #pragma once
 #include "DateTime.hpp"
-#include <atomic>
+
 #define VPUSH(a)	((a).x), ((a).y), ((a).z)
 
 void 	XRCORE_API		Msg	(const char* format, ...);

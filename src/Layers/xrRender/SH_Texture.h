@@ -85,8 +85,8 @@ public: //	Public class members (must be encapsulated furthur)
 	struct
 	{
 		// Loader threads write these, so they live outside the shared bitfield word
-		std::atomic<bool> bLoaded;
-		std::atomic<bool> bLoading;
+		xr_atomic_bool bLoaded;
+		xr_atomic_bool bLoading;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
 #if defined(USE_DX10) || defined(USE_DX11)

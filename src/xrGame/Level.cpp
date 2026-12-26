@@ -1042,8 +1042,8 @@ void CLevel::SkipMusicTrack()
 BOOL mt_ph_commander = FALSE;
 BOOL mt_TaskManager = FALSE;
 #if XRCORE_PROFILER == PROFILER_OPTICK
-extern std::atomic<u32> g_prof_stalker_updates;
-extern std::atomic<u32> g_prof_binder_updates;
+extern xr_atomic_u32 g_prof_stalker_updates;
+extern xr_atomic_u32 g_prof_binder_updates;
 #endif
 void CLevel::OnFrame()
 {
