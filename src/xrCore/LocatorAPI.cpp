@@ -219,6 +219,17 @@ CLocatorAPI::~CLocatorAPI()
 	_dump_open_files(1);
 }
 
+// Set while this thread allocates with the exclusive file lock held
+static thread_local bool file_add_allocates = false;
+
+void CLocatorAPI::unlock_failed_file_add()
+{
+	if (!file_add_allocates)
+		return;
+	file_add_allocates = false;
+	m_files_lock.ReleaseExclusive();
+}
+
 void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real, u32 size_compressed, u32 modif)
 {
 	//Msg("Register[%d] [%s]",vfs,name);
@@ -256,6 +267,7 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 		}
 		else
 		{
+			file_add_allocates = true;
 			desc.name = xr_strdup(desc.name);
 		}
 
@@ -291,6 +303,7 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 		if (xr_strlen(temp)) temp[xr_strlen(temp) - 1] = 0;
 		vfs_id = 0xffffffff;
 	}
+	file_add_allocates = false;
 }
 
 IReader* open_chunk(void* ptr, u32 ID)
@@ -1682,8 +1695,10 @@ void CLocatorAPI::file_rename(LPCSTR src, LPCSTR dest, bool bOwerwrite)
 			m_files.erase(S);
 			xr_free(str);
 			// insert updated item
+			file_add_allocates = true;
 			new_desc.name = xr_strlwr(xr_strdup(dest));
 			m_files.insert(new_desc);
+			file_add_allocates = false;
 			renamed = true;
 		}
 	}

@@ -147,6 +147,8 @@ public:
 	~CLocatorAPI();
 	void _initialize(u32 flags, LPCSTR target_folder = 0, LPCSTR fs_name = 0);
 	void _destroy();
+	// Frees the lock when the calling thread ran out of memory while adding a file and will not return there
+	void unlock_failed_file_add();
 
 	CStreamReader* rs_open(LPCSTR initial, LPCSTR N);
 	IReader* r_open(LPCSTR initial, LPCSTR N);
