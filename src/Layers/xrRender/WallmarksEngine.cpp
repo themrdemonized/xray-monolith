@@ -415,6 +415,16 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(const Fmatrix* xf)
     }
 }
 
+void CWallmarksEngine::RemoveSkeletonWallmarksFromModel(const CKinematics* K)
+{
+    xrCriticalSectionGuard g(lock);
+    for (wm_slot* slot : marks)
+    {
+        auto& items = slot->skeleton_items;
+        items.erase(std::remove_if(items.begin(), items.end(), [K](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm && wm->Parent() == K; }), items.end());
+    }
+}
+
 float CWallmarksEngine::MoveSkeletonWallmarks(const Fmatrix* xf, CKinematics* K)
 {
     float end_time = 0.f;
@@ -444,8 +454,8 @@ void CWallmarksEngine::UpdateWallmarks()
     if (marks.empty())
         return;
 
-    // Toggle the lock if update is going to be in a separate thread
-    // xrCriticalSectionGuard g(lock);
+    // models can be freed on the loading thread
+    xrCriticalSectionGuard g(lock);
     for (wm_slot* slot : marks)
     {
         // static wallmarks

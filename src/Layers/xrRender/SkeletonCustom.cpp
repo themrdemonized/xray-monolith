@@ -106,9 +106,11 @@ CKinematics::CKinematics()
 
 CKinematics::~CKinematics()
 {
-	IBoneInstances_Destroy();
 	// wallmarks
 	ClearWallmarks();
+	if (::RImplementation.Wallmarks)
+		::RImplementation.Wallmarks->RemoveSkeletonWallmarksFromModel(this);
+	IBoneInstances_Destroy();
 
 	if (m_lod)
 	{
