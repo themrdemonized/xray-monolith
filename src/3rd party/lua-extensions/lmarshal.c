@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 
 #include "lua.h"
 #include "lualib.h"
@@ -306,40 +307,54 @@ static int mar_encode_table(lua_State *L, mar_Buffer *buf, size_t *idx)
 #define mar_incr_ptr(l) \
     if (((*p)-buf)+(l) > len) luaL_error(L, "bad code"); (*p) += (l);
 
-#define mar_next_len(l,T) \
-    if (((*p)-buf)+sizeof(T) > len) luaL_error(L, "bad code"); \
+/* Raise before reading l bytes at *p that the buffer does not hold. */
+#define mar_check_len(l,what) \
+    if ((size_t)(l) > len - (size_t)((*p)-buf)) \
+        luaL_error(L, "marshal: corrupt data, %s needs %f bytes but %f remain", what, \
+                   (lua_Number)(l), (lua_Number)(len - (size_t)((*p)-buf)));
+
+#define mar_next_len(l,T,what) \
+    mar_check_len(sizeof(T), what); \
     l = *(T*)*p; (*p) += sizeof(T);
 
 static void mar_decode_value
     (lua_State *L, const char *buf, size_t len, const char **p, size_t *idx)
 {
     size_t l;
-    char val_type = **p;
+    char val_type;
+    mar_check_len(MAR_CHR, "type tag");
+    val_type = **p;
     mar_incr_ptr(MAR_CHR);
     switch (val_type) {
     case LUA_TBOOLEAN:
+        mar_check_len(MAR_CHR, "boolean");
         lua_pushboolean(L, *(char*)*p);
         mar_incr_ptr(MAR_CHR);
         break;
     case LUA_TNUMBER:
+        mar_check_len(MAR_I64, "number");
         lua_pushnumber(L, *(lua_Number*)*p);
         mar_incr_ptr(MAR_I64);
         break;
     case LUA_TSTRING:
-        mar_next_len(l, uint32_t);
+        mar_next_len(l, uint32_t, "string length");
+        mar_check_len(l, "string");
         lua_pushlstring(L, *p, l);
         mar_incr_ptr(l);
         break;
     case LUA_TTABLE: {
-        char tag = *(char*)*p;
+        char tag;
+        mar_check_len(MAR_CHR, "table tag");
+        tag = *(char*)*p;
         mar_incr_ptr(MAR_CHR);
         if (tag == MAR_TREF) {
             int ref;
-            mar_next_len(ref, int);
+            mar_next_len(ref, int, "table reference");
             lua_rawgeti(L, SEEN_IDX, ref);
         }
         else if (tag == MAR_TVAL) {
-            mar_next_len(l, uint32_t);
+            mar_next_len(l, uint32_t, "table length");
+            mar_check_len(l, "table");
             lua_newtable(L);
             lua_pushvalue(L, -1);
             lua_rawseti(L, SEEN_IDX, (*idx)++);
@@ -347,7 +362,8 @@ static void mar_decode_value
             mar_incr_ptr(l);
         }
         else if (tag == MAR_TUSR) {
-            mar_next_len(l, uint32_t);
+            mar_next_len(l, uint32_t, "table length");
+            mar_check_len(l, "table");
             lua_newtable(L);
             mar_decode_table(L, *p, l, idx);
             lua_rawgeti(L, -1, 1);
@@ -363,18 +379,19 @@ static void mar_decode_value
         break;
     }
     case LUA_TFUNCTION: {
-        size_t nups;
-        int i;
         mar_Buffer dec_buf;
-        char tag = *(char*)*p;
+        char tag;
+        mar_check_len(MAR_CHR, "function tag");
+        tag = *(char*)*p;
         mar_incr_ptr(1);
         if (tag == MAR_TREF) {
             int ref;
-            mar_next_len(ref, int);
+            mar_next_len(ref, int, "function reference");
             lua_rawgeti(L, SEEN_IDX, ref);
         }
         else {
-            mar_next_len(l, uint32_t);
+            mar_next_len(l, uint32_t, "function length");
+            mar_check_len(l, "function");
             dec_buf.data = (char*)*p;
             dec_buf.size = l;
             dec_buf.head = l;
@@ -389,13 +406,21 @@ static void mar_decode_value
             lua_pushvalue(L, -1);
             lua_rawseti(L, SEEN_IDX, (*idx)++);
 
-            mar_next_len(l, uint32_t);
+            mar_next_len(l, uint32_t, "upvalues length");
+            mar_check_len(l, "upvalues");
             lua_newtable(L);
             mar_decode_table(L, *p, l, idx);
-            nups = lua_objlen(L, -1);
-            for (i=1; i <= nups; i++) {
-                lua_rawgeti(L, -1, i);
-                lua_setupvalue(L, -3, i);
+            /* Nil upvalues are not stored, so the table can have holes. Walk it by key. */
+            lua_pushnil(L);
+            while (lua_next(L, -2) != 0) {
+                lua_Number n = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
+                if (!(n >= 1 && n <= INT_MAX && n == (int)n)) {
+                    luaL_error(L, "marshal: invalid upvalue index");
+                }
+                /* On an out of range index lua_setupvalue returns NULL */
+                if (lua_setupvalue(L, -4, (int)n) == NULL) {
+                    luaL_error(L, "marshal: upvalue %d out of range", (int)n);
+                }
             }
             lua_pop(L, 1);
             mar_incr_ptr(l);
@@ -403,15 +428,18 @@ static void mar_decode_value
         break;
     }
     case LUA_TUSERDATA: {
-        char tag = *(char*)*p;
+        char tag;
+        mar_check_len(MAR_CHR, "userdata tag");
+        tag = *(char*)*p;
         mar_incr_ptr(MAR_CHR);
         if (tag == MAR_TREF) {
             int ref;
-            mar_next_len(ref, int);
+            mar_next_len(ref, int, "userdata reference");
             lua_rawgeti(L, SEEN_IDX, ref);
         }
         else if (tag == MAR_TUSR) {
-            mar_next_len(l, uint32_t);
+            mar_next_len(l, uint32_t, "userdata length");
+            mar_check_len(l, "userdata");
             lua_newtable(L);
             mar_decode_table(L, *p, l, idx);
             lua_rawgeti(L, -1, 1);
@@ -441,6 +469,7 @@ static int mar_decode_table(lua_State *L, const char* buf, size_t len, size_t *i
     p = buf;
     while (p - buf < len) {
         mar_decode_value(L, buf, len, &p, idx);
+        if (p - buf >= len) luaL_error(L, "marshal: corrupt data, table key has no value");
         mar_decode_value(L, buf, len, &p, idx);
         lua_settable(L, -3);
     }
