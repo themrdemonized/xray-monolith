@@ -60,6 +60,7 @@ public:
 		u32 ssfx_taa : 1;
 		u32 ssfx_motionvectors : 1;
 		u32 ssfx_glass : 1;
+		u32 ssfx_upscale_depth : 1;
 
 		u32 bug : 1;
 

@@ -1155,39 +1155,6 @@ public:
 };
 
 
-class CCC_DlssPreset_Mode : public CCC_Token
-{
-public:
-    void apply()
-    {
-        ps_r_dlsspreset_token = *value;
-
-        g_SLWrapper.Update_DLSSOptions();
-    }
-
-    CCC_DlssPreset_Mode(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T)
-    {
-    };
-
-    void Message()
-    {
-
-    }
-
-    virtual void Execute(LPCSTR args)
-    {
-        CCC_Token::Execute(args);
-        apply();
-    }
-
-    virtual void Status(TStatus& S)
-    {
-        CCC_Token::Status(S);
-        Message();
-    }
-};
-
-
 class CCC_NvReflex : public CCC_Token
 {
 public:
@@ -2018,7 +1985,7 @@ void xrRender_initconsole()
 
     CMD3(CCC_NvReflex, "ssfx_reflex", &ps_r_nvreflex_token, nvreflex_token);
 
-    CMD3(CCC_DlssPreset_Mode, "ssfx_dlss_preset", &ps_r_dlsspreset_token, dlsspreset_token);
+    CMD3(CCC_Token, "ssfx_dlss_preset", &ps_r_dlsspreset_token, dlsspreset_token);
     CMD3(CCC_Upscaler_Qual, "ssfx_upscaler_resolution", &ps_r_upscaler_qual_token, upscaler_qual_token);
     CMD3(CCC_Upscaling_Mode, "ssfx_upscaler", &ps_r_upscaler_token, upscaler_token);
     CMD4(CCC_Float, "ssfx_upscaler_sharp", &ps_ssfx_upscaler_sharp, 0.0f, 2.0f);

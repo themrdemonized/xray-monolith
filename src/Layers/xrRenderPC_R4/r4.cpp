@@ -514,6 +514,7 @@ void CRender::create()
         o.ssfx_motionblur = FS.exist(fn, "$game_shaders$", "r3\\ssfx_motion_blur", ".ps") ? 1 : 0;
         o.ssfx_motionvectors = FS.exist(fn, "$game_shaders$", "r3\\screenspace_mvectors", ".h") ? 1 : 0;
         o.ssfx_glass = FS.exist(fn, "$game_shaders$", "r3\\ssfx_glass", ".ps") ? 1 : 0;
+        o.ssfx_upscale_depth = FS.exist(fn, "$game_shaders$", "r3\\upscale_depth", ".ps") ? 1 : 0;
     }
 
     Msg("- Supports SSS UPDATE 24 Hotfix1 - MT [ Release ]");
@@ -536,6 +537,7 @@ void CRender::create()
 	Msg("- SSS GLASS SHADER INSTALLED %i", o.ssfx_glass);
 	Msg("- SSS MOTION BLUR SHADER INSTALLED %i", o.ssfx_motionblur);
 	Msg("- SSS TAA SHADER INSTALLED %i", o.ssfx_taa);
+	Msg("- SSS UPSCALE DEPTH SHADER INSTALLED %i", o.ssfx_upscale_depth);
 
     for (int iter = 0; iter < 72; iter++)
     {
@@ -543,6 +545,7 @@ void CRender::create()
         Device.HaltonJittering[iter].y = (Halton_Seq(iter + 1, 3) - 0.5f);
     }
     
+    bool upscaler_available = false;
     if (o.ssfx_core && o.dx10_msaa == 0)
     {
         g_SLWrapper.SL_Init();
@@ -556,17 +559,21 @@ void CRender::create()
 
         // Init FSR
         g_FSR3Wrapper.InitFSR3();
-    }
-    else
-    {
-        if (o.dx10_msaa)
-            Msg("! UPSCALING ERROR : Initialization failed. MSAA is enabled.");
 
+        // The saved upscaler may not run on this card
+        upscaler_available = ps_ssfx_upscaler == Device.Upscalers::DLSS ? g_SLWrapper.SL_DLSS_Available() : g_FSR3Wrapper.IsAvailable();
+    }
+    else if (o.dx10_msaa)
+        Msg("! UPSCALING ERROR : Initialization failed. MSAA is enabled.");
+
+    if (!upscaler_available)
+    {
         // Disable any upscaler & restore resolution
         ps_ssfx_upscaler = 0;
 
         Device.Real_Width = Device.Target_Width;
         Device.Real_Height = Device.Target_Height;
+        SSManager.SetMipLODBias(ps_r__tf_Mipbias);
     }
 
 	// constants

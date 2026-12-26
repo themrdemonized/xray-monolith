@@ -202,4 +202,7 @@ public:
 };
 #pragma pack(pop)
 
+// The jitter the upscalers undo in render pixels, zero while no compiled pass moves its vertices by ssfx_jitter
+Fvector2 UpscalerJitter();
+
 #endif // !defined(AFX_BLENDER_RECORDER_H__1F549674_8674_4EB2_95E6_E6BC19218A6C__INCLUDED_)
