@@ -438,6 +438,8 @@ void CEntityAlive::PlaceBloodWallmark(const Fvector& dir, const Fvector& start_p
 
 		if (pMaterial->Flags.is(SGameMtl::flBloodmark))
 			::Render->add_SkeletonWallmark(&result.O->renderable.xform, pK, pwallmarks_vector, end_point, dir, wallmark_size);
+
+		return;
 	}
 
 	//если кровь долетела до статического объекта
