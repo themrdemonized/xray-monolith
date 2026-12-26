@@ -80,6 +80,14 @@ extern ENGINE_API u32 psCurrentVidMode[];
 void CRenderDevice::Reset(bool precache)
 {
 	PROF_EVENT("CRenderDevice::Reset", PROF_CAT(Rendering));
+
+	// The main thread may be rendering, so it runs the reset at the start of its next frame
+	if (!IsMainThread())
+	{
+		Engine.Event.Defer("KERNEL:console", size_t(xr_strdup("vid_restart")));
+		return;
+	}
+
 	if (use_reshade)
 		unregister_reshade();
 

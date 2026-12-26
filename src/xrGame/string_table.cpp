@@ -165,7 +165,8 @@ void CStringTable::ReloadLanguage()
 		MainMenu()->Activate(TRUE);
 	}
 
-	if (!g_pGameLevel)
+	// a level queued this frame has no game UI yet
+	if (!g_pGameLevel || !CurrentGameUI())
 		return;
 
 	//refresh npc names

@@ -54,6 +54,7 @@ CUIGameCustom::~CUIGameCustom()
 {
 	delete_data(CustomStatics);
 	g_b_ClearGameCaptions = false;
+	xr_delete(UIMainIngameWnd);
 }
 
 void CUIGameCustom::OnFrame()
@@ -281,7 +282,14 @@ void CUIGameCustom::UnLoad()
 	xr_delete(ActorMenu);
 	xr_delete(PdaMenu);
 	xr_delete(Window);
-	xr_delete(UIMainIngameWnd);
+	if (UIMainIngameWnd)
+	{
+		// scripts keep this pointer, so an empty window is rebuilt at the same address
+		// the constructor needs zeroed memory like xr_new gives it
+		UIMainIngameWnd->~CUIMainIngameWnd();
+		ZeroMemory(UIMainIngameWnd, sizeof(CUIMainIngameWnd));
+		new(UIMainIngameWnd) CUIMainIngameWnd();
+	}
 	xr_delete(m_pMessagesWnd);
 }
 
@@ -298,8 +306,8 @@ void CUIGameCustom::Load()
 	PdaMenu = xr_new<CUIPdaWnd>();
 	R_ASSERT(!Window);
 	Window = xr_new<CUIWindow>();
-	R_ASSERT(!UIMainIngameWnd);
-	UIMainIngameWnd = xr_new<CUIMainIngameWnd>();
+	if (!UIMainIngameWnd)
+		UIMainIngameWnd = xr_new<CUIMainIngameWnd>();
 	UIMainIngameWnd->Init();
 	R_ASSERT(!m_pMessagesWnd);
 	m_pMessagesWnd = xr_new<CUIMessagesWindow>();
@@ -312,7 +320,8 @@ void CUIGameCustom::OnConnected()
 {
 	if (!g_pGameLevel)
 		return;
-	if (!UIMainIngameWnd)
+	// Load creates MsgConfig first and UnLoad deletes it
+	if (!MsgConfig)
 		Load();
 	UIMainIngameWnd->OnConnected();
 }
@@ -324,17 +333,20 @@ void CUIGameCustom::CommonMessageOut(LPCSTR text)
 
 void CUIGameCustom::UpdatePda()
 {
-	GetPdaMenu().UpdatePda();
+	if (PdaMenu)
+		PdaMenu->UpdatePda();
 }
 
 void CUIGameCustom::update_fake_indicators(u8 type, float power)
 {
-	UIMainIngameWnd->get_hud_states()->FakeUpdateIndicatorType(type, power);
+	if (UIMainIngameWnd && UIMainIngameWnd->get_hud_states())
+		UIMainIngameWnd->get_hud_states()->FakeUpdateIndicatorType(type, power);
 }
 
 void CUIGameCustom::enable_fake_indicators(bool enable)
 {
-	UIMainIngameWnd->get_hud_states()->EnableFakeIndicators(enable);
+	if (UIMainIngameWnd && UIMainIngameWnd->get_hud_states())
+		UIMainIngameWnd->get_hud_states()->EnableFakeIndicators(enable);
 }
 
 void CUIGameCustom::TalkMenuSetVisible(bool vis)

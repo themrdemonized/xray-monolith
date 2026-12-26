@@ -393,6 +393,9 @@ public:
 
 	bool ChangeOutputMonitor(HMONITOR hTargetMon);
 
+	// The main thread created the render window
+	bool IsMainThread() const { return GetWindowThreadProcessId(m_hWnd, nullptr) == GetCurrentThreadId(); }
+
 	void Initialize(void);
 	void ShutDown(void);
 
