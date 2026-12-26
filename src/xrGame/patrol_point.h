@@ -53,6 +53,7 @@ public:
 	// false = reason, the point is unusable.
 	bool load_from_config(const CInifile* ini_paths, LPCSTR patrol_name, LPCSTR point_name, const CGameGraph* game_graph, const GameGraph::SLevel* level, string256& reason);
 	bool resolve(const CLevelGraph* level_graph, const CGameLevelCrossTable* cross, const CGameGraph* game_graph);
+	bool resolve_offmesh(const CLevelGraph* level_graph, const CGameLevelCrossTable* cross, const CGameGraph* game_graph, xr_vector<xr_vector<u32>>& nodes_by_vertex);
 	void relocate(const CGameGraph& graph, GameGraph::_GRAPH_ID vertex_id, bool approximate);
 	void set_lvid_from_position(const CLevelGraph* level_graph);
 	IC const Fvector& position() const;
