@@ -3,6 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#ifdef USE_DX11
+#include "../xrRenderPC_R4/TextureBudget.h"
+#endif
 #include "xrRender_console.h"
 #pragma hdrstop
 
@@ -400,13 +403,31 @@ void CResourceManager::DeferredUpload()
 	// concurrently with _CreateTexture's insert into the same std::map, then
 	// release the lock before running Load() across PPL worker threads (some
 	// of which may themselves need creationGuard, e.g. via _CreateTexture).
+#ifdef USE_DX11
+	const bool adaptive = TextureBudget::Enabled();
+	xr_vector<ref_texture> cold;
+	u32 deferred = 0;
+#endif
 	xr_vector<ref_texture> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			if (pair.second->try_acquire())
-				textures.push_back(ref_texture(pair.second, false));
+		{
+			CTexture* t = pair.second;
+			if (!t->try_acquire()) continue;
+			ref_texture pin(t, false);
+#ifdef USE_DX11
+			// Neither the snapshot nor the prefetch cache is a material owner.
+			if (adaptive && t->cold && !t->bNoEvict && !t->directAccess.load(std::memory_order_relaxed) &&
+				t->dwReference.load(std::memory_order_relaxed) <= (t->bPrefetched ? 4u : 3u))
+			{
+				cold.push_back(pin);
+				continue;
+			}
+#endif
+			textures.push_back(pin);
+		}
 	}
 
 	const DWORD this_thread_id = GetCurrentThreadId();
@@ -416,6 +437,32 @@ void CResourceManager::DeferredUpload()
 		texture->Load();
 	});
 
+#ifdef USE_DX11
+	if (adaptive)
+	{
+		// Recheck after the new level's uploads. A later lookup cancels deferral.
+		const bool pressure = !cold.empty() && TextureBudget::Read(true).MaxEdge() != 0;
+		textures.clear();
+		{
+			xrCriticalSectionGuard guard(creationGuard);
+			for (auto& pin : cold)
+			{
+				CTexture* t = pin._get();
+				const u32 refs = t->dwReference.load(std::memory_order_relaxed);
+				if (refs == 1) continue; // Only the temporary pin remains.
+				if (pressure && refs <= (t->bPrefetched ? 4u : 3u) && t->cold && !t->bNoEvict &&
+					!t->directAccess.load(std::memory_order_relaxed))
+				{
+					++deferred; // Unload restored apply_load, which queues a reload on use.
+					continue;
+				}
+				textures.push_back(pin);
+			}
+		}
+		xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& t) { t->Load(); });
+		TextureBudget::LogStats(deferred);
+	}
+#endif
 	Msg("texture loading time: %d", timer.GetElapsed_ms());
 }
 
@@ -445,34 +492,37 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
+    xr_vector<ref_texture> textures_to_unload;
     xrCriticalSectionGuard guard(creationGuard);
-
-    xr_vector<CTexture*> textures_to_unload;
     textures_to_unload.reserve(m_textures.size());
 
     for (const auto& pair : m_textures)
     {
-        CTexture* texture = pair.second;
-        if (!texture)
-            continue;
+        if (pair.second->try_acquire())
+            textures_to_unload.emplace_back(pair.second, false);
+    }
 
+    for (const ref_texture& texture : textures_to_unload)
+    {
         if (texture->flags.bUser)
             continue;
 
-        // Keep $ textures alive since they are bound to runtime render targets or other important parts
-        if (strstr(*texture->cName, "$"))
+        // Preserve runtime targets and UI across level changes.
+        LPCSTR name = *texture->cName;
+        if (strstr(name, "$") || !strncmp(name, "ui\\", 3) || !strncmp(name, "ui/", 3))
             continue;
 
-        // Keep UI textures
-        LPCSTR name = pair.first;
-        if (strncmp(name, "ui\\", 3) == 0 || strncmp(name, "ui/", 3) == 0)
-            continue;
-
-        textures_to_unload.push_back(texture);
-    }
-
-    for (CTexture* texture : textures_to_unload)
         texture->Unload();
+#ifdef USE_DX11
+        if (TextureBudget::Enabled())
+        {
+            texture->cold = texture->regularDDS.load(std::memory_order_acquire) &&
+                texture->previousUse == texture->dwLastUsedFrame &&
+                TextureBudget::IsMaterial(*texture->cName);
+            texture->previousUse = texture->dwLastUsedFrame;
+        }
+#endif
+    }
 }
 
 // Drops the loaded copy of a rewritten texture file, the next draw loads the new one
