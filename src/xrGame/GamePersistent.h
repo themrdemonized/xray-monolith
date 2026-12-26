@@ -31,6 +31,8 @@ class CGamePersistent :
 
 	CUISequencer* m_intro;
 	EVENT eQuickLoad;
+	EVENT eReloadHud;
+	EVENT eReloadLanguage;
 	Fvector m_dof [4]; // 0-dest 1-current 2-from 3-original
 
 	xr_delegate<void()> m_intro_event;

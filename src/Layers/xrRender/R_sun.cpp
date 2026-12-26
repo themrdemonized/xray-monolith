@@ -536,21 +536,22 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         {
             bool bDeffered_Shadows = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
             const bool bForward_Shadows = has_forward_sun_shadows(dsgraph);
+            // Clear every refreshed map, even if this cascade has no casters.
+            CBackend& commands = dsgraph.render_backend();
+#if RENDER == R_R4
+            begin_smap_pass(cascade_ind, false);
+#else
+            Target->phase_smap_direct(commands, fuckingsun, cascade_ind);
+#endif
+#if defined(USE_DX10) || defined(USE_DX11)
+            PIX_EVENT_CTX(commands, SE_SUN_SMAP);
+#endif
 #if RENDER == R_R2
             if (bDeffered_Shadows || bForward_Shadows || m_sun_cascades[cascade_ind].draw_grass)
 #else
             if (bDeffered_Shadows || bForward_Shadows)
 #endif
             {
-                CBackend& commands = dsgraph.render_backend();
-#if RENDER == R_R4
-                begin_smap_pass(cascade_ind, false);
-#else
-                Target->phase_smap_direct(commands, fuckingsun, cascade_ind);
-#endif
-#if defined(USE_DX10) || defined(USE_DX11)
-                PIX_EVENT_CTX(commands, SE_SUN_SMAP);
-#endif
                 commands.set_xform_world(Fidentity);
                 commands.set_xform_view(Fidentity);
                 commands.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
@@ -599,10 +600,14 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 #endif
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	if (cascade_ind == SE_SUN_NEAR && Target->use_minmax_sm_this_frame())
+	if (Target->use_minmax_sm_this_frame())
 	{
 		PIX_EVENT_CTX(cmd_list, SE_SUN_NEAR_MINMAX_GENERATE);
+#if RENDER == R_R4
+		Target->create_minmax_SM(cmd_list, cascade_ind);
+#else
 		Target->create_minmax_SM(cmd_list);
+#endif
 	}
 #endif
 

@@ -17,12 +17,6 @@ void CRenderTarget::accum_reflected(CBackend& cmd_list, light* L)
 	bIntersect = enable_scissor(L);
 	enable_dbt_bounds(L);
 
-	// *****************************	Minimize overdraw	*************************************
-	// Select shader (front or back-faces), *** back, if intersect near plane
-	cmd_list.set_ColorWriteEnable();
-	if (bIntersect) cmd_list.set_CullMode(CULL_CW); // back
-	else cmd_list.set_CullMode(CULL_CCW); // front
-
 	// 2D texgen (texture adjustment matrix)
 	Fmatrix m_Texgen;
 	{
@@ -52,6 +46,12 @@ void CRenderTarget::accum_reflected(CBackend& cmd_list, light* L)
 	{
 		// Lighting
 		cmd_list.set_Shader(shader);
+
+		// *****************************	Minimize overdraw	*************************************
+		// Select shader (front or back-faces), *** back, if intersect near plane
+		cmd_list.set_ColorWriteEnable();
+		if (bIntersect) cmd_list.set_CullMode(CULL_CW); // back
+		else cmd_list.set_CullMode(CULL_CCW); // front
 
 		// Constants
 		cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, 1 / (L->range * L->range));

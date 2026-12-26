@@ -7,6 +7,35 @@
 
 #include "../xrRenderDX10/dx10BufferUtils.h"
 
+// Some shaders declare only the position rows. Clear unused rows on the
+// bound backend so a reduced bender count also reaches idle contexts on reuse.
+void upload_benders(CBackend& cmd_list, shared_str& name, int count,
+	const Fvector4* positions, const Fvector4* directions)
+{
+	R_constant* constant = cmd_list.get_c(name);
+	if (!constant || !(constant->destination & RC_dest_vertex))
+		return;
+
+	const u32 rows = _min(32u, u32(constant->vs.size / sizeof(Fvector4)));
+	if (!rows)
+		return;
+
+	void* data = nullptr;
+	cmd_list.get_ConstantDirect(name, rows * sizeof(Fvector4), &data, nullptr, nullptr);
+	if (!data)
+		return;
+
+	VERIFY(count >= 0 && count <= 16);
+	auto* dst = static_cast<Fvector4*>(data);
+	for (u32 offset = 0; offset < rows; offset += 16)
+	{
+		const u32 capacity = _min(16u, rows - offset);
+		const u32 used = _min(capacity, u32(count));
+		CopyMemory(dst + offset, offset ? directions : positions, used * sizeof(Fvector4));
+		ZeroMemory(dst + offset + used, (capacity - used) * sizeof(Fvector4));
+	}
+}
+
 const int quant = 16384;
 extern int r2_detail_instancing_buffer_size;
 #ifndef USE_DX11
@@ -390,47 +419,13 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         cmd_list.set_c(strDir2DPrev, prev_wind);
     }
 
-    if (BendersQty > 1)
     {
         PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
-        cmd_list.set_c(strGrassSetup, frame.bender_setup);
-
-        Fvector4* c_grass;
-        {
-            void* GrassData;
-            cmd_list.get_ConstantDirect(strPos, sizeof(m_detail_grass_pos) + sizeof(m_detail_grass_dir), &GrassData, 0, 0);
-            c_grass = (Fvector4*)GrassData;
-        }
-        VERIFY(c_grass);
-
-        if (c_grass)
-        {
-            c_grass[0].set(m_detail_grass_pos[0]);
-            c_grass[16].set(m_detail_grass_dir[0]);
-
-            for (int Bend = 1; Bend < BendersQty; Bend++)
-            {
-                c_grass[Bend].set(m_detail_grass_pos[Bend]);
-                c_grass[Bend + 16].set(m_detail_grass_dir[Bend]);
-            }
-        }
-
-        Fvector4* c_prev_grass;
-        {
-            void* prev_GrassData;
-            cmd_list.get_ConstantDirect(strPrevPos, sizeof(m_detail_grass_prev_pos) + sizeof(m_detail_grass_prev_dir), &prev_GrassData, 0, 0);
-            c_prev_grass = (Fvector4*)prev_GrassData;
-        }
-        VERIFY(c_prev_grass);
-
-        if (c_prev_grass)
-        {
-            for (int Bend = 0; Bend < BendersQty; Bend++)
-            {
-                c_prev_grass[Bend].set(m_detail_grass_prev_pos[Bend]);
-                c_prev_grass[Bend + 16].set(m_detail_grass_prev_dir[Bend]);
-            }
-        }
+        if (BendersQty > 1)
+            cmd_list.set_c(strGrassSetup, frame.bender_setup);
+        const int used = BendersQty > 1 ? BendersQty : 0;
+        upload_benders(cmd_list, strPos, used, m_detail_grass_pos, m_detail_grass_dir);
+        upload_benders(cmd_list, strPrevPos, used, m_detail_grass_prev_pos, m_detail_grass_prev_dir);
     }
 
     const auto& buffers = detailBuffer_map[cmd_list.context_id];
@@ -593,45 +588,20 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 				cmd_list.set_c(strDir2DPrev, prev_wind);
 
 				if (BendersQty > 1)
-				{
 					cmd_list.set_c(strGrassSetup, ps_ssfx_int_grass_params_1);
+				const int used = BendersQty > 1 ? BendersQty : 0;
+				upload_benders(cmd_list, strPos, used, m_detail_grass_pos, m_detail_grass_dir);
+				upload_benders(cmd_list, strPrevPos, used, m_detail_grass_prev_pos, m_detail_grass_prev_dir);
 
-					Fvector4* c_grass;
-					{
-						void* GrassData;
-						cmd_list.get_ConstantDirect(strPos, sizeof(m_detail_grass_pos) + sizeof(m_detail_grass_dir),
-							&GrassData, 0, 0);
-						c_grass = (Fvector4*)GrassData;
-					}
-					VERIFY(c_grass);
-
-					if (c_grass)
-					{
-						for (int Bend = 0; Bend < BendersQty; Bend++)
-						{
-							c_grass[Bend].set(m_detail_grass_pos[Bend]);
-							c_grass[Bend + 16].set(m_detail_grass_dir[Bend]);
-						}
-					}
-
-					Fvector4* c_prev_grass;
-					{
-						void* prev_GrassData;
-						cmd_list.get_ConstantDirect(strPrevPos,
-							sizeof(m_detail_grass_prev_pos) + sizeof(m_detail_grass_prev_dir), &prev_GrassData, 0, 0);
-						c_prev_grass = (Fvector4*)prev_GrassData;
-					}
-					VERIFY(c_prev_grass);
-
-					if (c_prev_grass)
-					{
-						for (int Bend = 0; Bend < BendersQty; Bend++)
-						{
-							c_prev_grass[Bend].set(m_detail_grass_prev_pos[Bend]);
-							c_prev_grass[Bend + 16].set(m_detail_grass_prev_dir[Bend]);
-						}
-					}
-				}
+				// A shader pack can declare arrays shorter than a full batch
+				u32 dwCapacity = hw_BatchSize;
+				if (R_constant* C = cmd_list.get_c(strArray))
+					dwCapacity = _min(dwCapacity, C->vs.size / u32(sizeof(InstanceDataDX10)));
+				if (R_constant* C = cmd_list.get_c(strExData))
+					if (C->vs.size)
+						dwCapacity = _min(dwCapacity, C->vs.size / u32(sizeof(Fvector4)));
+				if (!dwCapacity)
+					continue;
 
 				Fvector4* c_ExData = nullptr;
 				InstanceDataDX10* c_storage = nullptr;
@@ -663,8 +633,8 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 
 						if (dwBatch == 0)
 						{
-							cmd_list.get_ConstantDirect(strExData, hw_BatchSize * sizeof(Fvector4), (void**)&c_ExData, 0, 0);
-							cmd_list.get_ConstantDirect(strArray, hw_BatchSize * sizeof(InstanceDataDX10), (void**)&c_storage, 0, 0);
+							cmd_list.get_ConstantDirect(strExData, dwCapacity * sizeof(Fvector4), (void**)&c_ExData, 0, 0);
+							cmd_list.get_ConstantDirect(strArray, dwCapacity * sizeof(InstanceDataDX10), (void**)&c_storage, 0, 0);
 						}
 						if (!c_storage) continue;
 
@@ -685,7 +655,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 						c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated * scale, Instance.pos, Instance.c_hemi};
 						dwBatch ++;
 
-						if (dwBatch == hw_BatchSize)
+						if (dwBatch == dwCapacity)
 						{
 							// flush
 							Device.Statistic->RenderDUMP_DT_Count += dwBatch;

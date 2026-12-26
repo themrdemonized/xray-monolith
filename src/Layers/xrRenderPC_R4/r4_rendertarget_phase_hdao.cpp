@@ -42,5 +42,8 @@ void CRenderTarget::phase_hdao()
 		HW.get_context(CHW::IMM_CTX_ID)->CSSetUnorderedAccessViews(0, 1, uav, &UAVInitialCounts);
 		HW.get_context(CHW::IMM_CTX_ID)->CSSetShaderResources(0, 16, srv);
 		HW.get_context(CHW::IMM_CTX_ID)->OMSetRenderTargets(8, oldrtv, olddsv);
+		for (u32 i = 0; i < 8; ++i)
+			_RELEASE(oldrtv[i]);
+		_RELEASE(olddsv);
 	}
 }

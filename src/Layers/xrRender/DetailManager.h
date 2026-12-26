@@ -401,3 +401,8 @@ public:
 
 extern bool details_reload_pending;
 void details_reload(CDetailManager*& D);
+
+#if defined(USE_DX10) || defined(USE_DX11)
+void upload_benders(CBackend& cmd_list, shared_str& name, int count,
+	const Fvector4* positions, const Fvector4* directions);
+#endif

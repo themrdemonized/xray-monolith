@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-void CRenderTarget::create_minmax_SM(CBackend& cmd_list)
+void CRenderTarget::create_minmax_SM(CBackend& cmd_list, u32 sub_phase)
 {
 	u32 Offset;
 	float d_Z = EPS_S, d_W = 1.f;
@@ -19,7 +19,8 @@ void CRenderTarget::create_minmax_SM(CBackend& cmd_list)
 	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_2UV->vb_stride);
 	//u_setrt	(rt_smap_depth_minmax_temp,NULL,NULL,NULL);
 	u_setrt(cmd_list, rt_smap_depth_minmax,NULL,NULL,NULL);
-	cmd_list.set_Element(s_create_minmax_sm->E[0]);
+	RImplementation.rmNormal(cmd_list);
+	cmd_list.set_Element(s_create_minmax_sm->E[sub_phase]);
 	cmd_list.set_Geometry(g_combine_2UV);
 	cmd_list.StateManager.SetStencil(FALSE, D3DCMP_ALWAYS, 0x80, 0xFF, 0x80, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
 	                        D3DSTENCILOP_KEEP);

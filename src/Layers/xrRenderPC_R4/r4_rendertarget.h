@@ -537,7 +537,7 @@ public:
 	void phase_hdr10_lens_flare();
 
 	//	Generates min/max sm
-	void create_minmax_SM(CBackend& cmd_list);
+	void create_minmax_SM(CBackend& cmd_list, u32 sub_phase);
 
 	void phase_rain(CBackend& cmd_list);
 	void draw_rain(CBackend& cmd_list, light& RainSetup);

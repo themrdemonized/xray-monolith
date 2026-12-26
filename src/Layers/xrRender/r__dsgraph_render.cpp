@@ -870,7 +870,9 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
 	PROF_EVENT("r_dsgraph_render_sorted_hud", PROF_CAT(Rendering));
 	PIX_EVENT_CTX(commands, dsgraph_render_sorted_hud);
 #if	RENDER==R_R4
-	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
+	// Glass on camera attachments reads this copy, and only HDR10 gives both targets one format
+	if (RImplementation.o.dx11_hdr10)
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
 #endif
 	CHudInitializer initializer(commands, true);
 
@@ -1160,7 +1162,7 @@ void CDSGraphManager::r_dsgraph_capture_static()
 					}
 				}
 
-				add_Static_MultiFrustum((IRenderVisual*)pair.key->root(), frustums, masks);
+				add_Static_MultiFrustum((IRenderVisual*)pair.key->root(), frustums, masks.data());
 			}
 		}
 	}
