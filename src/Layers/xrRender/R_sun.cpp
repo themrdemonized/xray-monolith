@@ -96,15 +96,28 @@ void CRender::calculate_sun_cascades()
 	};
 	D3DXMatrixInverse((D3DXMATRIX*)&frame.m_viewport_inv, 0, (D3DXMATRIX*)&frame.m_viewport);
 
+	// Keep the full cascade chain for accumulation, but gather only maps we will redraw.
+	u32 gather_indices[light::DirectionalDataCount];
+	u32 gather_count = 0;
 	for (u32 i = 0; i < m_sun_cascades.size(); ++i)
+	{
 		calculate_sun_cascade(i, frame);
+#if RENDER == R_R4
+		if (!needs_sun_shadow_update(*this, i))
+			continue;
+#endif
+		gather_indices[gather_count++] = i;
+	}
+	PROF_TAG("Sun cascades gathered", gather_count);
 
 	if (b_need_to_render_sunshafts)
 		m_sun_cascades[m_sun_cascades.size() - 1].reset_chain = last_cascade_chain_mode;
 
-	const auto gather_cascade = [this](u32 cascade_ind)
+	const auto gather_cascade = [this, &gather_indices](u32 index)
 	{
 		PROF_EVENT("Gather Cascade", PROF_CAT(Rendering));
+		const u32 cascade_ind = gather_indices[index];
+		PROF_TAG("Sun cascade index", cascade_ind);
 		VERIFY(cascade_ind < light::DirectionalDataCount);
 
 		CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
@@ -112,18 +125,18 @@ void CRender::calculate_sun_cascades()
 
 #if RENDER == R_R4
 		// Each gather owns its graph until the parallel capture joins.
-		dsgraph.sun_textures_ready = o.mt_render && o.support_rt_arrays && needs_sun_shadow_update(*this, cascade_ind);
+		dsgraph.sun_textures_ready = o.mt_render && o.support_rt_arrays;
 #endif
 		dsgraph.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
 		dsgraph.r_dsgraph_capture(false, true);
 	};
 
-	if (o.mt_calculate)
-		xr_parallel_for<u32>(0, u32(m_sun_cascades.size()), gather_cascade);
+	if (o.mt_calculate && gather_count > 1)
+		xr_parallel_for<u32>(0, gather_count, gather_cascade);
 	else
 	{
-		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
-			gather_cascade(cascade_ind);
+		for (u32 i = 0; i < gather_count; ++i)
+			gather_cascade(i);
 	}
 }
 
