@@ -32,6 +32,7 @@ void xrServer::SLS_Default()
 		for (IReader* S = SP->open_chunk_iterator(S_id); S; S = SP->open_chunk_iterator(S_id, S))
 		{
 			P.B.count = S->length();
+			R_ASSERT2(P.B.count <= NET_PacketSizeLimit, make_string("SLS_Default: spawn packet of %u bytes exceeds 16 KB packet limit", P.B.count));
 			S->r(P.B.data, P.B.count);
 
 			u16 ID;
