@@ -142,6 +142,17 @@ void CRender::calculate_sun_cascades()
 
 namespace
 {
+// Playback executes each shadow map and its lighting together. Keep the
+// same order on the immediate context, including cached cascades.
+bool defer_sun_accumulation(const CRender& renderer)
+{
+#if RENDER == R_R4
+	return renderer.o.mt_render && renderer.o.support_rt_arrays;
+#else
+	return renderer.o.support_rt_arrays;
+#endif
+}
+
 bool has_forward_sun_shadows(const CDSGraphManager& dsgraph)
 {
 	const auto& graph = dsgraph.RGraph;
@@ -181,15 +192,16 @@ void CRender::render_sun_cascades()
 	VERIFY(m_sun_pending);
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
-	const auto render_cascade = [this](u32 cascade_ind)
+	const bool defer_accumulation = defer_sun_accumulation(*this);
+	const auto render_cascade = [this, defer_accumulation](u32 cascade_ind)
 	{
 		render_sun_cascade(cascade_ind);
-		if (!o.support_rt_arrays)
+		if (!defer_accumulation)
 			accumulate_cascade(cascade_ind);
 	};
 
 #if RENDER == R_R4
-	if (o.mt_render && o.support_rt_arrays && m_sun_recording != SunRecording::Serial)
+	if (defer_accumulation && m_sun_recording != SunRecording::Serial)
 	{
 		if (can_record_sun_cascades(*this))
 		{
@@ -212,13 +224,14 @@ namespace
 {
 void finish_sun_shadow_map(CRender& renderer, u32 cascade_ind, CDSGraphManager& dsgraph, bool draw_forward)
 {
+	CBackend& commands = dsgraph.render_backend();
 	const sun::cascade& cascade = renderer.m_sun_cascades[cascade_ind];
 	if (cascade.draw_grass)
 	{
 #if defined(USE_DX10) || defined(USE_DX11)
-		PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP_GRASS);
+		PIX_EVENT_CTX(commands, SE_SUN_SMAP_GRASS);
 #endif
-		renderer.Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), cascade.grass_shadow_fade);
+		renderer.Details->Render(commands, dsgraph.get_phase(), cascade.grass_shadow_fade);
 	}
 
 	light* sun = (light*)renderer.Lights.sun_adapted._get();
@@ -228,7 +241,7 @@ void finish_sun_shadow_map(CRender& renderer, u32 cascade_ind, CDSGraphManager& 
 #if RENDER == R_R4
 		renderer.begin_smap_pass(cascade_ind, true);
 #else
-		renderer.Target->phase_smap_direct_tsh(dsgraph.cmd_list, sun, cascade_ind);
+		renderer.Target->phase_smap_direct_tsh(commands, sun, cascade_ind);
 #endif
 		dsgraph.r_dsgraph_render_graph(1);
 		dsgraph.r_dsgraph_render_sorted();
@@ -262,15 +275,15 @@ void CRender::flush_sun_cascades()
 #if RENDER == R_R4
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
 
-	if (o.support_rt_arrays)
+	if (defer_sun_accumulation(*this))
 	{
 		for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
 			accumulate_cascade(cascade_ind);
 	}
 
-	// Cascade command lists include both shadow rendering and accumulation.
-	// Their execution changes immediate state outside this backend's mirrors.
-	cmd_list.Invalidate();
+	// Only command-list playback resets the immediate pipeline.
+	if (o.mt_render)
+		cmd_list.Invalidate();
 
 #endif
 
@@ -284,8 +297,8 @@ void CRender::begin_smap_pass(u32 cascade_ind, bool translucent_shadows)
 {
 	VERIFY(cascade_ind < light::DirectionalDataCount);
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_sun_contexts[cascade_ind]);
-	CBackend& cmd_list = dsgraph.cmd_list;
-	VERIFY(cmd_list.context_id == cascade_ind);
+	CBackend& cmd_list = dsgraph.render_backend();
+	VERIFY(cmd_list.context_id == (o.mt_render ? cascade_ind : CHW::IMM_CTX_ID));
 
 	if (translucent_shadows)
 	{
@@ -529,17 +542,18 @@ void CRender::render_sun_cascade(u32 cascade_ind)
             if (bDeffered_Shadows || bForward_Shadows)
 #endif
             {
+                CBackend& commands = dsgraph.render_backend();
 #if RENDER == R_R4
                 begin_smap_pass(cascade_ind, false);
 #else
-                Target->phase_smap_direct(dsgraph.cmd_list, fuckingsun, cascade_ind);
+                Target->phase_smap_direct(commands, fuckingsun, cascade_ind);
 #endif
 #if defined(USE_DX10) || defined(USE_DX11)
-                PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_SMAP);
+                PIX_EVENT_CTX(commands, SE_SUN_SMAP);
 #endif
-                dsgraph.cmd_list.set_xform_world(Fidentity);
-                dsgraph.cmd_list.set_xform_view(Fidentity);
-                dsgraph.cmd_list.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
+                commands.set_xform_world(Fidentity);
+                commands.set_xform_view(Fidentity);
+                commands.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
                 dsgraph.r_dsgraph_render_graph(0);
 
 #if RENDER == R_R4
@@ -572,7 +586,7 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
 
 #if RENDER == R_R4
-	CBackend& cmd_list = dsgraph.cmd_list;
+	CBackend& cmd_list = dsgraph.render_backend();
 #else
 	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	cmd_list.Invalidate();
@@ -618,8 +632,8 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 	}
 
 #if RENDER == R_R4
-	VERIFY(cmd_list.context_id != CHW::IMM_CTX_ID);
-	cmd_list.submit();
+	if (o.mt_render)
+		cmd_list.submit();
 
 	DSGraphPool.release_context(context_id);
 	context_id = CDSGraphManagerPool::ContextInvalid;

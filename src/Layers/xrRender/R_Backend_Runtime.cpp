@@ -32,6 +32,7 @@ void CBackend::gpu_mark_end()
 void CBackend::submit()
 {
 	VERIFY(context_id < CHW::IMM_CTX_ID);
+	PROF_TAG("DX11 command lists submitted", 1u);
 
 	ID3D11CommandList* command_list = nullptr;
 	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
@@ -54,6 +55,7 @@ void CBackend::submit()
 void CBackend::discard()
 {
 	VERIFY(context_id < CHW::IMM_CTX_ID);
+	PROF_TAG("DX11 command lists discarded", 1u);
 
 	// Finishing and releasing without execution is the D3D11 discard path.
 	// It also releases every resource retained by the abandoned recording.

@@ -94,7 +94,8 @@ public:
 template<typename T, bool Reverse, bool BusMask>
 void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T, Reverse>& graph, bool _clear)
 {
-    PIX_EVENT_CTX(cmd_list, dsgraph_render_graph_sorted);
+	CBackend& commands = render_backend();
+    PIX_EVENT_CTX(commands, dsgraph_render_graph_sorted);
 
     if (graph.empty())
         return;
@@ -106,26 +107,26 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 	{
 		dxRender_Visual* V = item.pVisual;
 		VERIFY(V && V->shader._get());
-		cmd_list.set_Element(item.pSE);
+		commands.set_Element(item.pSE);
 #if defined(USE_DX10) || defined(USE_DX11)
 		if constexpr (BusMask)
-			bus_mask_apply(cmd_list, item.bus_tag);
+			bus_mask_apply(commands, item.bus_tag);
 #endif
-		CCustomFOVInitializer projection(cmd_list, item.fov);
-		cmd_list.set_xform_world(*item.pMatrix);
-		RImplementation.apply_object(cmd_list, item.pObject);
-		cmd_list.apply_lmaterial();
+		CCustomFOVInitializer projection(commands, item.fov);
+		commands.set_xform_world(*item.pMatrix);
+		RImplementation.apply_object(commands, item.pObject);
+		commands.apply_lmaterial();
 		//if (item.b_hud_mode)
 		//{
 		//	//new feature
 		//}
-		V->Render(cmd_list, calcLOD(item.ssa, V->vis.sphere.R), i_phase);
+		V->Render(commands, calcLOD(item.ssa, V->vis.sphere.R), i_phase);
 	}
 
 	if (_clear)
 		graph.clear();
 
-	cmd_list.set_xform_world(Fidentity);
+	commands.set_xform_world(Fidentity);
 }
 
 void CDSGraphManager::sort_render_queue(RenderQueue& queue)
@@ -273,15 +274,16 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 template<bool BusMask>
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)
 {
-	PIX_EVENT_CTX(cmd_list, dsgraph_render_graph);
-	cmd_list.set_xform_world(Fidentity);
+	CBackend& commands = render_backend();
+	PIX_EVENT_CTX(commands, dsgraph_render_graph);
+	commands.set_xform_world(Fidentity);
 	for (auto& queue : queues[_priority])
 	{
 		if (queue.empty())
 			continue;
 		if constexpr (!BusMask)
 			sort_render_queue(queue);
-		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry);
+		render_queue_range<BusMask>(commands, queue.data(), u32(queue.size()), i_phase, static_geometry);
 		if (_clear)
 			queue.clear();
 	}
@@ -770,7 +772,7 @@ void CDSGraphManager::r_dsgraph_render_sorted(bool render_hud)
 	r_dsgraph_render_ui();
 	{
 		PROF_EVENT("r_dsgraph_render_sorted", PROF_CAT(Rendering));
-		PIX_EVENT_CTX(cmd_list, dsgraph_render_sorted);
+		PIX_EVENT_CTX(render_backend(), dsgraph_render_sorted);
 		// Rendering
 		r_dsgraph_render_graph_sorted(RGraph.mapStaticSorted.Sorted, true);
 		r_dsgraph_render_graph_sorted(RGraph.mapDynamicSorted.Sorted, true);
@@ -864,18 +866,19 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted_fix(int phase)  //  Redotix99
 
 void CDSGraphManager::r_dsgraph_render_sorted_hud()
 {
+	CBackend& commands = render_backend();
 	PROF_EVENT("r_dsgraph_render_sorted_hud", PROF_CAT(Rendering));
-	PIX_EVENT_CTX(cmd_list, dsgraph_render_sorted_hud);
+	PIX_EVENT_CTX(commands, dsgraph_render_sorted_hud);
 #if	RENDER==R_R4
 	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
 #endif
-	CHudInitializer initializer(cmd_list, true);
+	CHudInitializer initializer(commands, true);
 
-	RImplementation.rmNear(cmd_list);
+	RImplementation.rmNear(commands);
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, true);
 	initializer.SetCamMode();
 	r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
-	RImplementation.rmNormal(cmd_list);
+	RImplementation.rmNormal(commands);
 }
 
 //////////////////////////////////////////////////////////////////////////

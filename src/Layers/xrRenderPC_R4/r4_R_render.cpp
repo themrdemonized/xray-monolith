@@ -94,7 +94,7 @@ extern u32 g_r;
 extern int ps_r2_mt_render_details;
 
 // Recording lives entirely inside Render(), after all skipped-frame exits.
-// Both paths record the same command list and play it back after light queries.
+// Both paths draw after light queries. Only MT rendering records a command list.
 namespace
 {
 struct MainDetailPass
@@ -102,6 +102,7 @@ struct MainDetailPass
 	CBackend* commands = nullptr;
 	u32 submitted = 0;
 	bool async = false;
+	bool immediate_pending = false;
 
 	void record(CRender& renderer)
 	{
@@ -120,6 +121,14 @@ struct MainDetailPass
 		if (!renderer.Details || !renderer.Details->BeginFrame())
 			return;
 
+		if (!renderer.o.mt_render)
+		{
+			immediate_pending = true;
+			PROF_TAG("Details async", 0u);
+			PROF_TAG("Details context", CHW::IMM_CTX_ID);
+			return;
+		}
+
 		// submit/discard invalidate the backend and reset its context ID.
 		commands = &renderer.detail_cmd_list;
 		commands->context_id = RenderContext::DetailContext;
@@ -131,7 +140,7 @@ struct MainDetailPass
 		commands->set_xform_view_prev(camera.m_v_prev);
 		commands->set_xform_project_prev(camera.m_p_prev);
 
-		async = renderer.o.mt_render && ps_r2_mt_render_details && renderer.Details->CanRecordAsync();
+		async = ps_r2_mt_render_details && renderer.Details->CanRecordAsync();
 		PROF_TAG("Details async", static_cast<u32>(async));
 		PROF_TAG("Details context", commands->context_id);
 		if (async)
@@ -153,6 +162,20 @@ struct MainDetailPass
 		}
 		else if (commands)
 			record(renderer);
+	}
+
+	void draw_immediate(CRender& renderer, CBackend& immediate)
+	{
+		// The second scene pass has restored the G-buffer and anisotropy.
+		Device.Statistic->RenderDUMP_DT_Count = 0;
+		if (!renderer.Details->PrepareFrame())
+			return;
+
+		PIX_EVENT_CTX(immediate, DEFER_DETAILS);
+		renderer.rmNormal(immediate);
+		immediate.set_xform_world_prev(Fidentity);
+		Device.Statistic->RenderDUMP_DT_Count = renderer.Details->Render(immediate, CRender::PHASE_NORMAL);
+		renderer.Target->bind_scene_targets(immediate);
 	}
 
 	void submit(CRender& renderer, CBackend& immediate)
@@ -218,6 +241,7 @@ void CRender::Render()
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
 	wait_main_calculation();
+	PROF_TAG("DX11 MT rendering", u32(o.mt_render));
 	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	Target->phase_bus(ShaderBus::stage_frame);
 
@@ -309,6 +333,8 @@ void CRender::Render()
 		// level
 		details.submit(*this, cmd_list);
 		Target->phase_scene_begin();
+		if (details.immediate_pending)
+			details.draw_immediate(*this, cmd_list);
 		if (o.ssfx_core) HW.get_context(CHW::IMM_CTX_ID)->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Position->pSurface);
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);

@@ -46,6 +46,17 @@ public:
 	ref_geom								f_geom;
 	CBackend								cmd_list;
 
+	// Shadow queues keep their own CPU graph even when they draw through
+	// the immediate context. Only one backend may cache its pipeline state.
+	CBackend& render_backend()
+	{
+#ifdef USE_DX11
+		if (cmd_list.context_id == CHW::IMM_CTX_ID)
+			return RCache;
+#endif
+		return cmd_list;
+	}
+
 	// shader bus object mask bits live this frame, read once at the render start
 	static u32								bus_live_bits;
 	// mask layer bits this frame, 0 in a second viewport frame or while no layer target exists

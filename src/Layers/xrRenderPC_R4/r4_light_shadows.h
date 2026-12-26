@@ -13,6 +13,7 @@ class LocalShadowAtlas
 	u32 next_cached = 0;
 	u32 workers = 0;
 	u32 contexts = 0;
+	u32 immediate_draws_before = 0;
 
 	static ID id(u32 index)
 	{
@@ -93,14 +94,16 @@ public:
 		if (!workers)
 			cached.clear();
 		contexts = workers + (parallel_calculation ? std::min(count, Pool::WorkerContextCount - workers) : 1u);
+		if (!renderer.o.mt_render)
+			immediate_draws_before = renderer.get_imm_command_list().stat.calls;
 		PROF_TAG("Local shadow workers", workers);
 		PROF_TAG("Local shadow maps on workers", u32(cached.size()));
 		for (u32 i = 0; i < contexts; ++i)
 		{
 			renderer.DSGraphPool.allocate_shadow_context(id(i), 0, STYPE_RENDERABLE | STYPE_RENDERABLESHADOW,
 				{ true, false, false, false, true, false, false }, CRender::PHASE_SMAP);
-			auto& commands = renderer.DSGraphPool.get_context(id(i)).cmd_list;
-			commands.stat = {};
+			if (renderer.o.mt_render)
+				renderer.DSGraphPool.get_context(id(i)).cmd_list.stat = {};
 		}
 		for (u32 i = 0; i < workers; ++i)
 		{
@@ -135,18 +138,22 @@ public:
 		// Opaque static depth precedes the remaining casters. Accumulation
 		// reads this atlas before the immediate context clears the next one.
 		PROF_EVENT("Local shadows: submit", PROF_CAT(Rendering));
-		u32 draws = 0, lists = 0;
+		u32 draws = renderer.o.mt_render ? 0 : renderer.get_imm_command_list().stat.calls - immediate_draws_before;
+		u32 lists = 0;
 		for (u32 i = 0; i < contexts; ++i)
 		{
-			auto& commands = renderer.DSGraphPool.get_context(id(i)).cmd_list;
-			if (commands.stat.calls)
+			if (renderer.o.mt_render)
 			{
-				draws += commands.stat.calls;
-				++lists;
-				commands.submit();
+				auto& commands = renderer.DSGraphPool.get_context(id(i)).cmd_list;
+				if (commands.stat.calls)
+				{
+					draws += commands.stat.calls;
+					++lists;
+					commands.submit();
+				}
+				else
+					commands.discard();
 			}
-			else
-				commands.discard();
 			renderer.DSGraphPool.release_context(id(i));
 		}
 		PROF_TAG("Local shadow command lists", lists);

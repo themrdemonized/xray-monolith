@@ -122,7 +122,9 @@ void CDSGraphManagerPool::allocate_shadow_context(
 {
 	acquire_graph(context_id, options, doptions, mask, phase);
 #ifdef USE_DX11
-	m_contexts[context_id].cmd_list.context_id = command_context_for_graph(context_id);
+	// acquire_graph leaves the owned backend invalidated for immediate draws.
+	if (RImplementation.o.mt_render)
+		m_contexts[context_id].cmd_list.context_id = command_context_for_graph(context_id);
 #endif
 }
 

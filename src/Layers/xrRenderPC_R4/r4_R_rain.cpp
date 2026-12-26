@@ -205,7 +205,8 @@ void CRender::render_rain()
 	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 
 	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
-	PIX_EVENT_CTX(dsgraph.cmd_list, render_rain);
+	CBackend& commands = dsgraph.render_backend();
+	PIX_EVENT_CTX(commands, render_rain);
 	light& RainLight = *Lights.rain_light;
 
 	// Render shadow-map
@@ -214,10 +215,10 @@ void CRender::render_rain()
 		const bool bNormal = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
 		if (bNormal)
 		{
-			Target->phase_smap_direct(dsgraph.cmd_list, &RainLight, SE_SUN_RAIN_SMAP);
-			dsgraph.cmd_list.set_xform_world(Fidentity);
-			dsgraph.cmd_list.set_xform_view(Fidentity);
-			dsgraph.cmd_list.set_xform_project(RainLight.X.D[0].combine);
+			Target->phase_smap_direct(commands, &RainLight, SE_SUN_RAIN_SMAP);
+			commands.set_xform_world(Fidentity);
+			commands.set_xform_view(Fidentity);
+			commands.set_xform_project(RainLight.X.D[0].combine);
 			dsgraph.r_dsgraph_render_graph(0);
 		}
 	}
@@ -246,15 +247,15 @@ void CRender::flush_rain()
 	VERIFY(m_rain_pending);
 	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 
-	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
-	VERIFY(dsgraph.cmd_list.context_id != CHW::IMM_CTX_ID);
-	dsgraph.cmd_list.submit();
+	CBackend& cmd_list = get_imm_command_list();
+	if (o.mt_render)
+	{
+		DSGraphPool.get_context(m_rain_context).cmd_list.submit();
+		cmd_list.Invalidate();
+	}
 
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
-
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
-	cmd_list.Invalidate();
 
 	// Restore XForms
 	cmd_list.set_xform_world(Fidentity);
