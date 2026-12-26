@@ -482,40 +482,60 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
             storage = nullptr;
         };
 
+        const auto map_buffer = [&]()
+        {
+            PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
+            D3D11_MAPPED_SUBRESOURCE mapped = {};
+            const HRESULT result = HW.get_context(cmd_list.context_id)->Map(currentBuffer, 0,
+                D3D_MAP_WRITE_DISCARD, 0, &mapped);
+            if (FAILED(result))
+            {
+                Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
+                PROF_TAG("Grass Map failure", static_cast<u32>(result));
+                return false;
+            }
+            storage = static_cast<InstanceData*>(mapped.pData);
+            return true;
+        };
+
+        const InstanceData* instances = frame.instances.data() + model.first;
+        if (!pass.shadow)
+        {
+            PROF_EVENT("Grass bulk upload", PROF_CAT(Rendering));
+            for (u32 offset = 0; offset < model.count;)
+            {
+                if (!map_buffer())
+                    break;
+                instanceCount = _min(currentSize, model.count - offset);
+                memcpy(storage, instances + offset, instanceCount * sizeof(InstanceData));
+                offset += instanceCount;
+                flush();
+            }
+        }
+        else
         {
             PROF_EVENT("Grass cull and fill", PROF_CAT(Rendering));
-            for (u32 i = model.first; i < model.first + model.count; ++i)
+            const float* distances = frame.distances.data() + model.first;
+            for (u32 i = 0; i < model.count; ++i)
             {
-                const VisibleInstance& instance = frame.instances[i];
+                const InstanceData& instance = instances[i];
                 float shadow_scale = 1.f;
                 if (pass.local_light)
                 {
-                    if (pass.light_position.distance_to_sqr(instance.data.pos) >= pass.range_sqr)
+                    if (pass.light_position.distance_to_sqr(instance.pos) >= pass.range_sqr)
                         continue;
-                    shadow_scale -= instance.data.pos.distance_to_xz_sqr(pass.light_position) * 0.005f;
+                    shadow_scale -= instance.pos.distance_to_xz_sqr(pass.light_position) * 0.005f;
                 }
-                else if (pass.shadow && instance.distance > pass.fade_distance)
-                    shadow_scale -= (instance.distance - pass.fade_distance) * 0.005f;
+                else if (distances[i] > pass.fade_distance)
+                    shadow_scale -= (distances[i] - pass.fade_distance) * 0.005f;
 
                 if (shadow_scale <= 0.f)
                     continue;
 
-                if (!storage)
-                {
-                    PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
-                    D3D11_MAPPED_SUBRESOURCE mapped = {};
-                    const HRESULT result = HW.get_context(cmd_list.context_id)->Map(currentBuffer, 0,
-                        D3D_MAP_WRITE_DISCARD, 0, &mapped);
-                    if (FAILED(result))
-                    {
-                        Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
-                        PROF_TAG("Grass Map failure", static_cast<u32>(result));
-                        break;
-                    }
-                    storage = static_cast<InstanceData*>(mapped.pData);
-                }
+                if (!storage && !map_buffer())
+                    break;
 
-                InstanceData data = instance.data;
+                InstanceData data = instance;
                 data.scale *= shadow_scale;
                 storage[instanceCount++] = data;
                 if (instanceCount == currentSize)

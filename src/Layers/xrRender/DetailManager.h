@@ -77,15 +77,17 @@ public:
 	{
 		// один кустик
 		Fvector hpb;
-		float scale_calculated;
 		Fvector pos;
+		Fvector normal;
 		float c_hemi;
+#ifndef USE_DX11
+		float scale_calculated;
 		float c_sun;
 		float distance;
 		Fvector position;
-		Fvector normal;
 		float alpha;
 		float alpha_target;
+#endif
 #if RENDER==R_R1
 		Fvector c_rgb;
 #endif
@@ -96,18 +98,45 @@ public:
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
 
+#ifdef USE_DX11
+	struct InstanceData
+	{
+		Fvector hpb;
+		float scale;
+		Fvector pos;
+		float hemi;
+		Fvector4 exdata;
+	};
+	static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the shader structured-buffer stride");
+
+	using RenderItems = xr_vector<InstanceData>;
+	struct VisibleSlot
+	{
+		const InstanceData* data;
+		u32 count;
+		float distance;
+	};
+#else
+	using RenderItems = SlotItemVec;
+	using VisibleSlot = const SlotItemVec*;
+#endif
+
 	class VisibleSlotList
 	{
-		xr_vector<const SlotItemVec*> m_slots;
+		xr_vector<VisibleSlot> m_slots;
 		u32 m_total_items = 0;
 
 	public:
 		// Slot lists must be finalized before insertion and remain unchanged until clear.
-		void add(const SlotItemVec& items)
+		void add(const RenderItems& items, float distance)
 		{
 			if (items.empty())
 				return;
+#ifdef USE_DX11
+			m_slots.push_back({items.data(), u32(items.size()), distance});
+#else
 			m_slots.push_back(&items);
+#endif
 			m_total_items += items.size();
 		}
 
@@ -128,7 +157,7 @@ public:
 		// 
 		u32 id; // ID модельки
 		SlotItemVec items; // список кустиков
-		SlotItemVec r_items[3]; // список кустиков for render
+		RenderItems r_items[3]; // список кустиков for render
 	};
 
 	enum SlotType
@@ -154,7 +183,10 @@ public:
 		int sx, sz; // координаты слота X x Y
 		vis_data vis; // 
 		SlotPart G[dm_obj_in_slot]; // 
-		bool hidden;
+		float distance = 0.f; // Squared distance at the last visibility classification.
+#ifndef USE_DX11
+		bool hidden = false;
+#endif
 
 		Slot()
 		{
@@ -290,22 +322,6 @@ public:
 		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr) const;
 
 private:
-	struct InstanceData
-	{
-		Fvector hpb;
-		float scale;
-		Fvector pos;
-		float hemi;
-		Fvector4 exdata;
-	};
-	static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the shader structured-buffer stride");
-
-	struct VisibleInstance
-	{
-		InstanceData data;
-		float distance; // Squared camera distance used for sun shadow fade.
-	};
-
 	struct ModelRange
 	{
 		u32 model, first, count, slots;
@@ -315,7 +331,8 @@ private:
 	// before scene end publishes it to the sun workers.
 	struct DetailFrame
 	{
-		xr_vector<VisibleInstance> instances;
+		xr_vector<InstanceData> instances;
+		xr_vector<float> distances; // Sun shadow fade only, outside the GPU payload.
 		xr_vector<ModelRange> models[3];
 		Fvector4 blender_mode, bender_setup, wave_consts;
 		Fvector4 wave[2], prev_wave[2], wind[2];
