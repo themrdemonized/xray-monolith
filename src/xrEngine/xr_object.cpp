@@ -103,6 +103,7 @@ void CObject::cNameVisual_set(shared_str N)
 		{
 			new_k->SetUpdateCallback(old_k->GetUpdateCallback());
 			new_k->SetUpdateCallbackParam(old_k->GetUpdateCallbackParam());
+			new_k->TakeWallmarks(old_k, &renderable.xform);
 		}
 
         OnChangeVisual();

@@ -237,8 +237,9 @@ void CGameObject::net_Destroy()
     {
         IKinematics* K = Visual()->dcast_PKinematics();
         K->Callback(0, 0);
-        ::Render->remove_SkeletonWallmarksFromObject(K);
     }
+    // includes marks left on a model that was swapped out
+    ::Render->remove_SkeletonWallmarksFromObject(&renderable.xform);
 
 	if (m_instance_holder) m_instance_holder->ClearModelInstance();
 
