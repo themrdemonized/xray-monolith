@@ -1886,38 +1886,25 @@ void player_hud::update(const Fmatrix& cam_trans)
 		}
 
 		Fmatrix blend = anm->XFORM();
+		if (anm->m_pivot_bone.size())
+		{
+			const bool left = anm->m_part == 1 || (anm->m_part == 2 && !m_attached_items[0] && m_attached_items[1]);
+			IKinematics* model = (left ? m_model_2 : m_model)->dcast_PKinematics();
+			const u16 bone_id = model ? model->LL_BoneID(anm->m_pivot_bone) : u16(-1);
+			if (bone_id != u16(-1))
+			{
+				const Fmatrix& pivot = model->LL_GetTransform(bone_id);
+				Fmatrix inverse;
+				inverse.invert(pivot);
+				blend.mulA_43(pivot);
+				blend.mulB_43(inverse);
+			}
+		}
 
 		if (anm->m_part == 0 || anm->m_part == 2)
-        {
-			IKinematics* K = m_model->dcast_PKinematics();
-			u16 bone_id = K ? K->LL_BoneID(anm->m_pivot_bone) : u16(-1);
-			if (bone_id != u16(-1))
-			{
-				Fmatrix B = K->LL_GetTransform(bone_id);
-				Fmatrix invB; invB.invert(B);
-				Fmatrix tmp; tmp.mul_43(B, blend);
-				tmp.mulB_43(invB);
-				m_transform.mulB_43(tmp);
-			}
-			else
-				m_transform.mulB_43(blend);
-        }
-
+			m_transform.mulB_43(blend);
 		if (anm->m_part == 1 || anm->m_part == 2)
-        {
-			IKinematics* K = m_model_2->dcast_PKinematics();
-			u16 bone_id = K ? K->LL_BoneID(anm->m_pivot_bone) : u16(-1);
-			if (bone_id != u16(-1))
-			{
-				Fmatrix B = K->LL_GetTransform(bone_id);
-				Fmatrix invB; invB.invert(B);
-				Fmatrix tmp; tmp.mul_43(B, blend);
-				tmp.mulB_43(invB);
-				m_transform_2.mulB_43(tmp);
-			}
-			else
-				m_transform_2.mulB_43(blend);
-        }
+			m_transform_2.mulB_43(blend);
 	}
 
 	for (u8 part = 0; part < 2; ++part)
