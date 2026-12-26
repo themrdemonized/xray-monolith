@@ -157,7 +157,9 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 * CPU affinity disabled by default, use `-cpu_affinity` param in `commandline.txt` to enable it
 * `r2_detail_instancing_buffer_size` cvar to tweak maximum buffer size for grass instancing, default is 8192
 * 0x647262: fix(hud): reserve the 10 vertices the wire crosshair writes (https://github.com/themrdemonized/xray-monolith/pull/974)
-* DarkSunRise: DXML: compare names before taking attributes apart (https://github.com/themrdemonized/xray-monolith/pull/982)
+* DarkSunRise:
+  * DXML: compare names before taking attributes apart (https://github.com/themrdemonized/xray-monolith/pull/982)
+  * perf(xrCore): free the DLTX tables after a config is loaded (https://github.com/themrdemonized/xray-monolith/pull/1022)
 * devinhorowitz:
   * Log a line when an object loses its scripts (https://github.com/themrdemonized/xray-monolith/pull/980)
   * Keep alife():register() from deleting an object that is already registered (https://github.com/themrdemonized/xray-monolith/pull/979)
@@ -170,6 +172,8 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 * TheLostInPlace:
   * physics: apply shell\_scale to held item visuals (mt) (https://github.com/themrdemonized/xray-monolith/pull/963)
   * texture and memory fixes: loading textures stay alive, memory stats no longer hang the menu, screenshot formats (https://github.com/themrdemonized/xray-monolith/pull/985)
+  * threads: fix hangs and races in decals, model loading, particles and the log (https://github.com/themrdemonized/xray-monolith/pull/996)
+  * wallmark fixes: blood on characters no longer eats fps or flickers (https://github.com/themrdemonized/xray-monolith/pull/1024)
 * vacwave: Fix weapon RPM being framerate dependent (https://github.com/themrdemonized/xray-monolith/pull/993)
 * DissidentEast: Reset stalker path search policy when switching movement states (https://github.com/themrdemonized/xray-monolith/pull/938)
 * Ncenka: Fix and Improve PDA XML interface switching (https://github.com/themrdemonized/xray-monolith/pull/934)
