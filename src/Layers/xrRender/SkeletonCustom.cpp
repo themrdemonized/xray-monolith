@@ -876,9 +876,12 @@ void CKinematics::CalculateWallmarks()
 	if (end_time > RDEVICE.fTimeGlobal)
 		CalculateBones(TRUE);
 
-	xrCriticalSectionGuard guard(wallmarks_cs);
-	if (wm_frame != RDEVICE.dwFrame)
+	SkeletonWMVec visible;
 	{
+		xrCriticalSectionGuard guard(wallmarks_cs);
+		if (wm_frame == RDEVICE.dwFrame)
+			return;
+
 		wm_frame = RDEVICE.dwFrame;
 		for (SkeletonWMVecIt it = wallmarks.begin(); it != wallmarks.end();)
 		{
@@ -897,7 +900,7 @@ void CKinematics::CalculateWallmarks()
 				wm->UpdateBounds();
 				if (::Render->ViewBase.testSphere_dirty(wm->m_Bounds.P, wm->m_Bounds.R))
 				{
-					::RImplementation.add_SkeletonWallmark(std::move(wm));
+					visible.push_back(std::move(wm));
 					it = wallmarks.erase(it);
 				}
 				else
@@ -913,6 +916,10 @@ void CKinematics::CalculateWallmarks()
 			}
 		}
 	}
+
+	// AddWallmark runs under the engine lock and takes wallmarks_cs, so hand over without it
+	for (intrusive_ptr<CSkeletonWallmark>& wm : visible)
+		::RImplementation.add_SkeletonWallmark(std::move(wm));
 }
 
 // skins faces [first_face, first_face + faces) of the mark, three vertices each
