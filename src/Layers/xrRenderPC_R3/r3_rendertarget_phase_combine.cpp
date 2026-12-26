@@ -28,6 +28,7 @@ void CRenderTarget::DoAsyncScreenshot()
 		ID3D10Texture2D* pBuffer;
 		hr = HW.m_pSwapChain->GetBuffer(0, __uuidof( ID3D10Texture2D), (LPVOID*)&pBuffer);
 		HW.pDevice->CopyResource(t_ss_async, pBuffer);
+		_RELEASE(pBuffer);
 
 
 		RImplementation.m_bMakeAsyncSS = false;

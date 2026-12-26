@@ -203,12 +203,14 @@ void CTexture::apply_load(u32 dwStage)
             Msg("* [TexReload] queued: %s", cName.c_str());
 #endif // DEBUG
             CTexture* self = this;
-            static DWORD this_thread_id = 0;
-            this_thread_id = GetCurrentThreadId();
-            textures_load_tasks.run([self]()
+            self->dwReference.fetch_add(1, std::memory_order_relaxed);
+            const DWORD this_thread_id = GetCurrentThreadId();
+            textures_load_tasks.run([self, this_thread_id]()
             {
                 if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-                self->Load();
+                // Frees the texture when every other holder let go during the load
+                ref_texture pin(self, false);
+                pin->Load();
             });
         }
         // Bind nothing (or whatever is already there, e.g. mid-flight from an
@@ -521,14 +523,20 @@ void CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
 
-	if (flags.bLoaded || flags.bLoading) return;
-	flags.bLoading = true;
-	flags.bLoaded = false;
+	if (flags.bLoaded) return;
+	bool idle = false;
+	if (!flags.bLoading.compare_exchange_strong(idle, true)) return;
+	// Another thread may have finished between the two checks
+	if (flags.bLoaded)
+	{
+		flags.bLoading = false;
+		return;
+	}
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -536,15 +544,15 @@ void CTexture::Load()
 	flags.MemoryUsage = 0;
 	if (0 == stricmp(*cName, "$null"))
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 	if (0 != strstr(*cName, "$user$"))
 	{
 		flags.bUser = true;
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -761,21 +769,23 @@ void CTexture::Load()
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
 	}
 	PostLoad();
-	flags.bLoading = false;
 	flags.bLoaded = true;
+	flags.bLoading = false;
 }
 
 void CTexture::Unload()
 {
 	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
+	// Takes the load claim so no Load() marks a surface loaded while it is released here
+	for (bool idle = false; !flags.bLoading.compare_exchange_weak(idle, true); idle = false)
 		SwitchToThread();
-	}
 
 	// Already unloaded or never loaded: nothing to do.
 	if (!flags.bLoaded)
+	{
+		flags.bLoading = false;
 		return;
+	}
 #ifdef DEBUG
 	string_path				msg_buff;
 	xr_sprintf				(msg_buff,sizeof(msg_buff),"* Unloading texture [%s] pSurface RefCount=",cName.c_str());
@@ -783,7 +793,7 @@ void CTexture::Unload()
 
 	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
 
-	flags.bLoaded = FALSE;
+	flags.bLoaded = false;
 	flags.bLoadedAsStaging = FALSE;
 	if (!seqDATA.empty())
 	{
@@ -815,6 +825,7 @@ void CTexture::Unload()
 	xr_delete(pTheora);
 
 	bind = xr_make_delegate(this, &CTexture::apply_load);
+	flags.bLoading = false;
 }
 
 void CTexture::desc_update()

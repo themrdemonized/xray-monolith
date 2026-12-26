@@ -40,6 +40,10 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 	//Msg						("dbg_lods: shader[%X]",u32((void*)firstV->shader._get()));
 	//Msg						("dbg_lods: shader_E[%X]",u32((void*)cur_S._get()));
 
+#ifdef USE_DX11
+    PIX_EVENT(DEFER_LOD);
+#endif
+
 	for (u32 i = 0; i < RGraph.mapLOD.size(); i++)
 	{
 		const u32 iBatchSize = _min((u32)RGraph.mapLOD.size() - i, uiImpostersFit);

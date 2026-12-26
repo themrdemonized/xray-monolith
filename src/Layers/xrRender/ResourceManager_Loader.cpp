@@ -186,6 +186,15 @@ void CResourceManager::DestroyNecessaryTextures()
 	m_necessary.clear();
 }
 
+void CResourceManager::_PrefetchTexture(LPCSTR Name)
+{
+	xrCriticalSectionGuard guard(creationGuard);
+	const ref_texture T = _CreateTexture(Name);
+	if (!T || T->bPrefetched) return;
+	T->bPrefetched = true;
+	m_prefetched.push_back(T);
+}
+
 void CResourceManager::PinShader(const ref_shader& S)
 {
 	xrCriticalSectionGuard guard(creationGuard);

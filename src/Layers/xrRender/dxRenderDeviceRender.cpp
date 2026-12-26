@@ -54,7 +54,9 @@ static void bus_textures_update()
 			if (!name.size())
 				continue;
 
-			const bool known = DEV->_FindTexture(name.c_str()) != nullptr;
+			// held until create so a texture nothing references yet is not freed in between
+			const ref_texture existing = DEV->_FindTexture(name.c_str());
+			const bool known = !!existing;
 			bus_texture_slot slot;
 			slot.target.create(name.c_str());
 			if (!slot.target)
@@ -155,6 +157,8 @@ void dxRenderDeviceRender::ValidateHW()
 
 void dxRenderDeviceRender::DestroyHW()
 {
+	// A load task can free its texture, which needs the manager
+	textures_load_tasks.wait();
 	xr_delete(Resources);
 	HW.DestroyDevice();
 }
@@ -408,15 +412,25 @@ void dxRenderDeviceRender::ResourcesDeferredUnload()
 
 void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 {
-	Resources->_CreateTexture(name);
+	Resources->_PrefetchTexture(name);
 }
 
 xrCriticalSection resources_lock;
-void dxRenderDeviceRender::ResourcesGetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
+bool dxRenderDeviceRender::ResourcesGetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
-    xrCriticalSectionGuard g(resources_lock);
-	if (Resources)
-		Resources->_GetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+	bool measured = false;
+	// __finally releases the lock on an exception, the renderer builds without C++ unwinding
+	resources_lock.Enter();
+	__try
+	{
+		if (Resources)
+			measured = Resources->_GetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+	}
+	__finally
+	{
+		resources_lock.Leave();
+	}
+	return measured;
 }
 
 void dxRenderDeviceRender::ResourcesStoreNecessaryTextures()
@@ -428,6 +442,8 @@ void dxRenderDeviceRender::ResourcesDumpMemoryUsage()
 {
 	dxRenderDeviceRender::Instance().Resources->_DumpMemoryUsage();
 }
+
+bool ScreenshotPending();
 
 dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 {
@@ -461,7 +477,10 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 	}
 #endif	//	USE_DX10
 
-	return dsOK;
+	// Nobody sees a minimised window, so only loads, queued screenshots and an open editor still draw there
+	const bool hidden = Device.isRendering && !Device.dwPrecacheFrame && IsIconic(Device.m_hWnd) &&
+		!Device.imgui_shown() && !ScreenshotPending();
+	return hidden ? dsLost : dsOK;
 }
 
 BOOL dxRenderDeviceRender::GetForceGPU_REF()
@@ -533,6 +552,7 @@ void dxRenderDeviceRender::End()
 	RCache.OnFrameEnd();
 	Memory.dbg_check();
 
+	Device.m_SecondViewport.isFrameHidden = Device.m_SecondViewport.IsSVPFrame() || Device.m_SecondViewport.isCamReady;
 	{
 		PROF_EVENT("Async Screenshot", PROF_CAT(IO));
 		DoAsyncScreenshot();

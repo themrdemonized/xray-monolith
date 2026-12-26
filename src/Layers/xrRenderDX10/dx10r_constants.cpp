@@ -14,6 +14,9 @@
 
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
 
+// a constant the shader never reads gets no line
+#define UNSUPPORTED(text, name) if (VarDesc.uFlags & D3D_SVF_USED) fatal(text, name)
+
 IC bool p_sort(ref_constant C1, ref_constant C2)
 {
 	return xr_strcmp(C1->name, C2->name) < 0;
@@ -26,6 +29,10 @@ BOOL R_constant_table::parseConstants(ID3DShaderReflectionConstantBuffer* pTable
 	VERIFY(pTable);
 	D3D_SHADER_BUFFER_DESC TableDesc;
 	CHK_DX(pTable->GetDesc(&TableDesc));
+
+	// a structured buffer lists its element layout here, which holds no constant
+	if (D3D_CT_RESOURCE_BIND_INFO == TableDesc.Type)
+		return TRUE;
 
 	//D3DXSHADER_CONSTANTTABLE* desc	= (D3DXSHADER_CONSTANTTABLE*) _desc;
 	//D3DXSHADER_CONSTANTINFO* it		= (D3DXSHADER_CONSTANTINFO*) (LPBYTE(desc)+desc->ConstantInfo);
@@ -66,11 +73,11 @@ BOOL R_constant_table::parseConstants(ID3DShaderReflectionConstantBuffer* pTable
 		case D3D10_SVT_UINT:
 			// shader bus lanes take raw unsigned values, any other uint stays unsupported
 			if (0 != strncmp(name, "bus_", 4))
-				fatal("R_constant_table::parse: unexpected shader variable type.", name);
+				UNSUPPORTED("R_constant_table::parse: unexpected shader variable type.", name);
 			type = RC_uint;
 			break;
 		default:
-			fatal("R_constant_table::parse: unexpected shader variable type.", name);
+			UNSUPPORTED("R_constant_table::parse: unexpected shader variable type.", name);
 		}
 
 		// Rindex,Rcount
@@ -103,7 +110,7 @@ BOOL R_constant_table::parseConstants(ID3DShaderReflectionConstantBuffer* pTable
 					r_type = RC_1x2;
 					break;
 				default:
-					fatal("Vector: 1 components is scalar - there is special case for this!!!!!", name);
+					UNSUPPORTED("Vector: 1 components is scalar - there is special case for this!!!!!", name);
 					break;
 				}
 			}
@@ -137,21 +144,21 @@ BOOL R_constant_table::parseConstants(ID3DShaderReflectionConstantBuffer* pTable
 						//VERIFY(4 == it->RegisterCount); 
 						break;
 					default:
-						fatal("MATRIX_ROWS: unsupported number of Rows", name);
+						UNSUPPORTED("MATRIX_ROWS: unsupported number of Rows", name);
 						break;
 					}
 					break;
 				default:
-					fatal("MATRIX_ROWS: unsupported number of Columns", name);
+					UNSUPPORTED("MATRIX_ROWS: unsupported number of Columns", name);
 					break;
 				}
 			}
 			break;
 		case D3D10_SVC_MATRIX_COLUMNS:
-			fatal("Pclass MATRIX_COLUMNS unsupported", name);
+			UNSUPPORTED("Pclass MATRIX_COLUMNS unsupported", name);
 			break;
 		case D3D10_SVC_STRUCT:
-			fatal("Pclass D3DXPC_STRUCT unsupported", name);
+			UNSUPPORTED("Pclass D3DXPC_STRUCT unsupported", name);
 			break;
 		case D3D10_SVC_OBJECT:
 			{

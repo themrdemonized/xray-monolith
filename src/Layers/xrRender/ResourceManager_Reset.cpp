@@ -188,11 +188,13 @@ void mdump(C c)
 CResourceManager::~CResourceManager()
 {
 	DestroyNecessaryTextures();
+	m_prefetched.clear();
 	Dump(false);
 }
 
 void CResourceManager::Dump(bool bBrief)
 {
+	xrCriticalSectionGuard guard(creationGuard);
 	Msg("* RM_Dump: textures  : %d", m_textures.size());
 	if (!bBrief) mdump(m_textures);
 	Msg("* RM_Dump: rtargets  : %d", m_rtargets.size());

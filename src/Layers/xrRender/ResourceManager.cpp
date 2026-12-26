@@ -142,7 +142,7 @@ void CResourceManager::_ParseList(sh_list& dest, LPCSTR names)
 	}
 }
 
-ShaderElement* CResourceManager::_CreateElement(ShaderElement& S)
+ref_selement CResourceManager::_CreateElement(ShaderElement& S)
 {
 	if (S.passes.empty()) return 0;
 
@@ -150,14 +150,14 @@ ShaderElement* CResourceManager::_CreateElement(ShaderElement& S)
 
 	// Search equal in shaders array
 	for (u32 it = 0; it < v_elements.size(); it++)
-		if (S.equal(*(v_elements[it]))) return v_elements[it];
+		if (S.equal(*(v_elements[it])) && v_elements[it]->try_acquire()) return ref_selement(v_elements[it], false);
 
 	// Create _new_ entry
 	ShaderElement* N = xr_new<ShaderElement>(S);
 	//N->_copy(S);
 	N->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	v_elements.push_back(N);
-	return N;
+	return ref_selement(N);
 }
 
 void CResourceManager::_DeleteElement(const ShaderElement* S)
@@ -168,8 +168,8 @@ void CResourceManager::_DeleteElement(const ShaderElement* S)
 	Msg("! ERROR: Failed to find compiled 'shader-element'");
 }
 
-Shader* CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants,
-                                      LPCSTR s_matrices)
+ref_shader CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants,
+                                         LPCSTR s_matrices)
 {
 	xrCriticalSectionGuard guard(compileGuard);
 
@@ -269,11 +269,10 @@ Shader* CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_tex
 	}
 
 	// Search equal in shaders array, or create _new_ entry (under creationGuard)
-	Shader* ResultShader = _CreateShader(&S);
-	return ResultShader;
+	return _CreateShader(&S);
 }
 
-Shader* CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
+ref_shader CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
 {
 	//#ifndef DEDICATED_SERVER
 #ifndef _EDITOR
@@ -299,7 +298,7 @@ Shader* CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR
 	//#endif
 }
 
-Shader* CResourceManager::Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
+ref_shader CResourceManager::Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
 {
 	//#ifndef DEDICATED_SERVER
 #ifndef _EDITOR
@@ -318,7 +317,7 @@ Shader* CResourceManager::Create(IBlender* B, LPCSTR s_shader, LPCSTR s_textures
 	}
 }
 
-Shader* CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
+ref_shader CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_constants, LPCSTR s_matrices)
 {
 	//#ifndef DEDICATED_SERVER
 #ifndef _EDITOR
@@ -331,7 +330,7 @@ Shader* CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_co
 			return _lua_Create(s_shader, s_textures);
 		else
 		{
-			Shader* pShader = _cpp_Create(s_shader, s_textures, s_constants, s_matrices);
+			ref_shader pShader = _cpp_Create(s_shader, s_textures, s_constants, s_matrices);
 			if (pShader)
 				return pShader;
 			else
@@ -377,6 +376,16 @@ void CResourceManager::Delete(const Shader* S)
 	Msg("! ERROR: Failed to find complete shader");
 }
 
+bool CResourceManager::_GetTextureSize(LPCSTR Name, u32& w, u32& h)
+{
+	const ref_texture T = _FindTexture(Name);
+	if (!T || !T->flags.bLoaded) return false;
+
+	w = T->get_Width();
+	h = T->get_Height();
+	return true;
+}
+
 void CResourceManager::DeferredUpload()
 {
 	PROF_EVENT("CResourceManager::DeferredUpload", PROF_CAT(Streaming));
@@ -391,17 +400,17 @@ void CResourceManager::DeferredUpload()
 	// concurrently with _CreateTexture's insert into the same std::map, then
 	// release the lock before running Load() across PPL worker threads (some
 	// of which may themselves need creationGuard, e.g. via _CreateTexture).
-	xr_vector<CTexture*> textures;
+	xr_vector<ref_texture> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
+			if (pair.second->try_acquire())
+				textures.push_back(ref_texture(pair.second, false));
 	}
 
-	static DWORD this_thread_id = 0;
-	this_thread_id = GetCurrentThreadId();
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	const DWORD this_thread_id = GetCurrentThreadId();
+	xr_parallel_foreach(textures.begin(), textures.end(), [this_thread_id](const ref_texture& texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		texture->Load();
@@ -415,15 +424,17 @@ void CResourceManager::DeferredUnload()
 	if (!RDEVICE.b_is_Ready)
 		return;
 
-	xr_vector<CTexture*> textures;
+	// Held so no release frees them here, a dying texture unloads itself
+	xr_vector<ref_texture> textures;
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		textures.reserve(m_textures.size());
 		for (auto& pair : m_textures)
-			textures.push_back(pair.second);
+			if (pair.second->try_acquire())
+				textures.push_back(ref_texture(pair.second, false));
 	}
 
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
 	{
 		texture->Unload();
 	});
@@ -464,6 +475,37 @@ void CResourceManager::UnloadAllTexturesOnLevelUnload()
         texture->Unload();
 }
 
+// Drops the loaded copy of a rewritten texture file, the next draw loads the new one
+void CResourceManager::ReloadTextureFile(LPCSTR path)
+{
+	for (LPCSTR root : { "$game_saves$", "$game_textures$" })
+	{
+		string_path folder, name;
+		FS.update_path(folder, root, "");
+		const size_t length = xr_strlen(folder);
+		if (_strnicmp(path, folder, length) != 0)
+			continue;
+
+		xr_strcpy(name, path + length);
+		fix_texture_name(name);
+
+		xr_vector<ref_texture> textures;
+		{
+			xrCriticalSectionGuard guard(creationGuard);
+			for (const auto& pair : m_textures)
+				if (0 == stricmp(pair.first, name))
+					if (pair.second->try_acquire())
+						textures.push_back(ref_texture(pair.second, false));
+		}
+		if (textures.empty())
+			return;
+
+		// Unload can wait for a loading thread, so it runs without the lock
+		for (const ref_texture& texture : textures)
+			texture->Unload();
+	}
+}
+
 #ifdef _EDITOR
 void	CResourceManager::ED_UpdateTextures(AStringVec* names)
 {
@@ -484,15 +526,15 @@ void	CResourceManager::ED_UpdateTextures(AStringVec* names)
 }
 #endif
 
-Shader* CResourceManager::_CreateShader(Shader* InShader)
+ref_shader CResourceManager::_CreateShader(Shader* InShader)
 {
 	xrCriticalSectionGuard guard(creationGuard);
 
 	// Search equal in shaders array
 	for (Shader* it : v_shaders)
 	{
-		if (InShader->equal(it))
-			return it;
+		if (InShader->equal(it) && it->try_acquire())
+			return ref_shader(it, false);
 	}
 
 	// Create _new_ entry
@@ -501,12 +543,17 @@ Shader* CResourceManager::_CreateShader(Shader* InShader)
 	N->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	v_shaders.push_back(N);
 
-	return N;
+	return ref_shader(N);
 }
 
-void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
+bool CResourceManager::_GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
+	// The stats thread walks the textures while loads add and remove them
+	// An out of memory report can hold other locks here, so a busy lock returns false without waiting
+	xrCriticalSectionTryGuard guard(creationGuard);
 	m_base = c_base = m_lmaps = c_lmaps = 0;
+	if (!guard.owns_lock())
+		return false;
 
 	map_Texture::iterator I = m_textures.begin();
 	map_Texture::iterator E = m_textures.end();
@@ -524,6 +571,7 @@ void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u
 			m_base += m;
 		}
 	}
+	return true;
 }
 
 void CResourceManager::_DumpMemoryUsage()
@@ -532,6 +580,7 @@ void CResourceManager::_DumpMemoryUsage()
 
 	// sort
 	{
+		xrCriticalSectionGuard guard(creationGuard);
 		map_Texture::iterator I = m_textures.begin();
 		map_Texture::iterator E = m_textures.end();
 		for (; I != E; I++)
@@ -630,7 +679,8 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
       continue;
     }
-    if (tex->dwReference.load(std::memory_order_relaxed) > 1) {
+    // The prefetch reference does not count as a user
+    if (tex->dwReference.load(std::memory_order_relaxed) > (tex->bPrefetched ? 2u : 1u)) {
 #ifdef DEBUG
       u32 refs = tex->dwReference.load(std::memory_order_relaxed);
       if (refs > 2)

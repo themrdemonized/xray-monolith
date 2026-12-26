@@ -268,6 +268,7 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
         }
     }
 
+    PIX_EVENT(HW_RENDER_DUMP);
     //Render state, shaders & so on [only 1st pass]
     {
         PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
