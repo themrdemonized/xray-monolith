@@ -1,14 +1,14 @@
 #include "stdafx.h"
 #include "dx10StateManager.h"
 
+#include "../../xrRender/R_Backend.h"
 #include "../dx10StateUtils.h"
 #include "dx10StateCache.h"
 
-dx10StateManager StateManager;
-
 //	DX10: TODO: Implement alpha referense control
 
-dx10StateManager::dx10StateManager()
+dx10StateManager::dx10StateManager(CBackend& cmd_list_in)
+	: cmd_list(cmd_list_in)
 {
 	//	If dx10StateManager would ever own any object
 	//	implement correct state manager
@@ -112,14 +112,14 @@ void dx10StateManager::SetAlphaRef(UINT uiAlphaRef)
 	if (m_uiAlphaRef != uiAlphaRef)
 	{
 		m_uiAlphaRef = uiAlphaRef;
-		if (m_cAlphaRef) RCache.set_c(m_cAlphaRef, (float)m_uiAlphaRef / 255.0f);
+		if (m_cAlphaRef) cmd_list.set_c(m_cAlphaRef, (float)m_uiAlphaRef / 255.0f);
 	}
 }
 
 void dx10StateManager::BindAlphaRef(R_constant* C)
 {
 	m_cAlphaRef = C;
-	if (m_cAlphaRef) RCache.set_c(m_cAlphaRef, (float)m_uiAlphaRef / 255.0f);
+	if (m_cAlphaRef) cmd_list.set_c(m_cAlphaRef, (float)m_uiAlphaRef / 255.0f);
 }
 
 //	Runtime override for DepthClipEnable (console: r3_depth_clip).
@@ -204,7 +204,7 @@ void dx10StateManager::Apply()
 
 		ApplyDepthClipOverride();
 
-		HW.pContext->RSSetState(m_pRState);
+		HW.get_context(cmd_list.context_id)->RSSetState(m_pRState);
 		m_bRSNeedApply = false;
 	}
 
@@ -217,7 +217,7 @@ void dx10StateManager::Apply()
 			m_bDSSChanged = false;
 		}
 
-		HW.pContext->OMSetDepthStencilState(m_pDepthStencilState, m_uiStencilRef);
+		HW.get_context(cmd_list.context_id)->OMSetDepthStencilState(m_pDepthStencilState, m_uiStencilRef);
 		m_bDSSNeedApply = false;
 	}
 
@@ -230,7 +230,7 @@ void dx10StateManager::Apply()
 			m_bBSChanged = false;
 		}
 
-		HW.pContext->OMSetBlendState(m_pBlendState, m_BlendFactor, m_uiSampleMask);
+		HW.get_context(cmd_list.context_id)->OMSetBlendState(m_pBlendState, m_BlendFactor, m_uiSampleMask);
 		m_bBSNeedApply = false;
 	}
 }

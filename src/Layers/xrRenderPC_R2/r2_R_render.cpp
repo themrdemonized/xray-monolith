@@ -6,7 +6,7 @@
 #include "../xrRender/SkeletonCustom.h"
 #include "../../xrParticles/ParticlesAsyncManager.h"
 
-void CRender::render_menu()
+void CRender::RenderMenu()
 {
 	//	Globals
 	RCache.set_CullMode(CULL_CCW);
@@ -15,18 +15,18 @@ void CRender::render_menu()
 
 	// Main Render
 	{
-		Target->u_setrt(Target->rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
+		Target->u_setrt(RCache, Target->rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
 		g_pGamePersistent->OnRenderPPUI_main(); // PP-UI
 	}
 	// Distort
 	{
-		Target->u_setrt(Target->rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
+		Target->u_setrt(RCache, Target->rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
 		CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, color_rgba(127,127,0,127), 1.0f, 0L));
 		g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI
 	}
 
 	// Actual Display
-	Target->u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+	Target->u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	RCache.set_Shader(Target->s_menu);
 	RCache.set_Geometry(Target->g_menu);
 
@@ -40,7 +40,7 @@ void CRender::render_menu()
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
 
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, Target->g_menu->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, Target->g_menu->vb_stride, Offset);
 	pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);
 	pv++;
 	pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);
@@ -49,7 +49,7 @@ void CRender::render_menu()
 	pv++;
 	pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, Target->g_menu->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, Target->g_menu->vb_stride);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
@@ -57,20 +57,18 @@ extern u32 g_r;
 
 void CRender::Render()
 {
-	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
-	if (_menu_pp)
-	{
-		render_menu();
-		return;
-	};
-
 	IMainMenu* pMainMenu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : 0;
 	bool bMenu = pMainMenu ? pMainMenu->CanSkipSceneRendering() : false;
 
-	if (!(g_pGameLevel && g_hud) || bMenu) return;
+	if (!(g_pGameLevel && g_hud) || bMenu)
+	{
+		discard_calculations();
+		return;
+	}
 
 	if (m_bFirstFrameAfterReset)
 	{
+		discard_calculations();
 		for (light* L : v_all_lights)//critical!!!
 			L->m_moving_frames = 0;
 
@@ -80,31 +78,14 @@ void CRender::Render()
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
-	// Configure
-	RImplementation.o.distortion = FALSE; // disable distorion
-	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
-	BOOL bSUN = ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS);
-	if (o.sunstatic) bSUN = FALSE;
-	// Msg						("sstatic: %s, sun: %s",o.sunstatic?"true":"false", bSUN?"true":"false");
-
-	// HOM
-	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-    HOM.MT_RENDER();
+	wait_main_calculation();
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 
 	Target->phase_scene_prepare();
 
-	//******* Main calc - DEFERRER RENDERER
-	// Main calc
-	Device.Statistic->RenderCALC.Begin();
-	phase = PHASE_NORMAL;
-	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
-	GMBase.r_dsgraph_capture(false, true);
-	GMBase.r_dsgraph_capture_hud();
-	Device.Statistic->RenderCALC.End();
-
 	if (ps_r2_ls_flags.test(R2FLAG_TERRAIN_PREPASS))
 	{
-		Target->u_setrt(Device.dwWidth, Device.dwHeight, NULL, NULL, NULL, HW.pBaseZB);
+		Target->u_setrt(RCache, Device.dwWidth, Device.dwHeight, NULL, NULL, NULL, HW.pBaseZB);
 	}
 
 	//******* Main render :: PART-0	-- first
@@ -129,7 +110,7 @@ void CRender::Render()
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
-		if (Details) Details->Render();
+		if (Details) Details->Render(cmd_list, GMBase.get_phase());
 		Target->phase_scene_end();
 	}
 
@@ -142,39 +123,39 @@ void CRender::Render()
 	}
 
 	// Directional light - fucking sun
-	if (bSUN)
+	if (m_sun_pending)
 	{
 		RImplementation.stats.l_visible ++;
-		render_sun_cascades();
-		Target->increment_light_marker();
-		Target->accum_direct_blend();
+		sync_sun_cascades();
+		Target->increment_light_marker(cmd_list);
+		Target->accum_direct_blend(cmd_list);
 	}
 
 	{
-		Target->phase_accumulator();
+		Target->phase_accumulator(cmd_list);
 		// Render emissive geometry, stencil - write 0x0 at pixel pos
-		RCache.set_xform_project(Device.mProject);
-		RCache.set_xform_view(Device.mView);
+		cmd_list.set_xform_project(Device.mProject);
+		cmd_list.set_xform_view(Device.mView);
 		// Stencil - write 0x1 at pixel pos - 
-		RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
+		cmd_list.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
 		                   D3DSTENCILOP_KEEP);
 		//RCache.set_Stencil						(TRUE,D3DCMP_ALWAYS,0x00,0xff,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE,D3DSTENCILOP_KEEP);
-		RCache.set_CullMode(CULL_CCW);
-		RCache.set_ColorWriteEnable();
+		cmd_list.set_CullMode(CULL_CCW);
+		cmd_list.set_ColorWriteEnable();
 		GMBase.r_dsgraph_render_emissive();
 
 		// Stencil	- draw only where stencil >= 0x1
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-		RCache.set_CullMode(CULL_NONE);
-		RCache.set_ColorWriteEnable();
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
+		cmd_list.set_CullMode(CULL_NONE);
+		cmd_list.set_ColorWriteEnable();
 	}
 
 	// Lighting, non dependant on OCCQ
-	Target->phase_accumulator();
-	render_lights(LP_normal);
+	Target->phase_accumulator(cmd_list);
+	render_lights(cmd_list, LP_normal);
 
 	// Lighting, dependant on OCCQ
-	render_lights(LP_pending);
+	render_lights(cmd_list, LP_pending);
 
 	// All grass shadow passes have finished; release this frame's visibility lists.
 	if (Details)
@@ -244,14 +225,11 @@ void CRender::RenderUI3DDirect()
 
 void CRender::render_forward()
 {
-	RImplementation.o.distortion = RImplementation.o.distortion_enabled; // enable distorion
-
 	//******* Main render - second order geometry (the one, that doesn't support deffering)
 	//.todo: should be done inside "combine" with estimation of of luminance, tone-mapping, etc.
 	{
 		HOM.Enable();
 		// level
-		phase = PHASE_NORMAL;
 		//	Igor: we don't want to render old lods on next frame.
 		GMBase.r_dsgraph_render_static(1);					// normal level, secondary priority
 		CParticlesAsync::Wait();
@@ -260,8 +238,6 @@ void CRender::render_forward()
 		GMBase.r_dsgraph_render_sorted();					// strict-sorted geoms
 		g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
 	}
-
-	RImplementation.o.distortion = FALSE; // disable distorion
 }
 
 void CRender::RenderToTarget(RRT target)

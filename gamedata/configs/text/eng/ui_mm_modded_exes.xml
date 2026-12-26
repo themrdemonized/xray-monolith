@@ -1306,6 +1306,48 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt">
 		<text>Multithreaded visibility tests and grass rendering (r2_mt)</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate">
+		<text>Parallel scene and shadow calculation (r2_mt_calculate)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
+		<text>Calculates visible scene geometry, sun cascades and rain shadow geometry on worker threads. Controls CPU scene calculation independently of r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights">
+		<text>Parallel local-light shadow calculation (r2_mt_calculate_lights)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights_desc">
+		<text>Requires r2_mt_calculate. Calculates shadow geometry for local lights in parallel. May reduce performance depending on the scene due to threading overhead. Disabled by default.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render">
+		<text>Multithreaded rendering (DX11) (r2_mt_render)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_desc">
+		<text>Global switch for worker threads to record rendering commands.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static">
+		<text>Parallel static geometry rendering (DX11) (r2_mt_render_static)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_desc">
+		<text>Requires r2_mt_render. Splits eligible static geometry between worker threads. Preserves draw order and uses serial rendering when needed.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task">
+		<text>Parallel sun shadow rendering (DX11) (r2_mt_render_sun_task)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task_desc">
+		<text>Requires r2_mt_render. Records sun cascade shadow rendering on a worker thread.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details">
+		<text>Parallel grass and detail rendering (DX11) (r2_mt_render_details)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details_desc">
+		<text>Requires r2_mt_render. Records main-view grass and detail geometry on a worker thread when supported.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights">
+		<text>Parallel local-light shadow rendering (DX11) (r2_mt_render_lights)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
+		<text>Requires r2_mt_render. Records eligible cached static shadow geometry for local lights on worker threads.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Multithreaded bullets calculations (mt_bullets)</text>
 	</string>

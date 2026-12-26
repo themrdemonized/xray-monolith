@@ -9,7 +9,7 @@ const u32 delay_large_min = 10;
 const u32 delay_large_max = 20;
 const u32 cullfragments = 4;
 
-void light::vis_prepare()
+void light::vis_prepare(CBackend& cmd_list)
 {
     if (int(indirect_photons) != ps_r2_GI_photons)
         gi_generate();
@@ -70,17 +70,20 @@ void light::vis_prepare()
         return;
 
     vis.pending = true;
-    RCache.set_xform_world(m_xform);
+    cmd_list.set_xform_world(m_xform);
     CHK_DX(BeginQuery(vis.Q));
     //	Hack: Igor. Light is visible if it's frutum is visible. (Only for volumetric)
     //	Hope it won't slow down too much since there's not too much volumetric lights
     //	TODO: sort for performance improvement if this technique hurts
     if ((flags.type == IRender_Light::SPOT) && flags.bShadow && flags.bVolumetric)
-        RCache.set_Stencil(FALSE);
+        cmd_list.set_Stencil(FALSE);
     else
-        RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-    RImplementation.Target->draw_volume(this);
+        cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
+    RImplementation.Target->draw_volume(cmd_list, this);
     CHK_DX(EndQuery(vis.Q));
+#if RENDER == R_R4
+    ++RImplementation.stats.light_queries_issued;
+#endif
 }
 
 void light::vis_update()
@@ -97,6 +100,15 @@ void light::vis_update()
     R_occlusion::occq_result fragments = 0;
     HRESULT hr = GetData(vis.Q, &fragments, sizeof(fragments), 0x1 /*D3D11_ASYNC_GETDATA_DONOTFLUSH*/);
 
+#if RENDER == R_R4
+    auto& stats = RImplementation.stats;
+    ++stats.light_queries_polled;
+    if (hr == S_FALSE)
+        ++stats.light_queries_not_ready;
+    else if (hr != S_OK)
+        ++stats.light_queries_failed;
+#endif
+
     vis.pending = hr != S_OK;
     if (hr != S_OK)
     {
@@ -112,5 +124,11 @@ void light::vis_update()
     }
     
     vis.visible = (fragments > cullfragments);
+#if RENDER == R_R4
+    if (vis.visible)
+        ++stats.light_queries_visible;
+    else
+        ++stats.light_queries_culled;
+#endif
     vis.frame2test = vis.visible ? (frame + ::Random.randI(delay_large_min, delay_large_max)) : (frame + 1);
 }

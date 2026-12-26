@@ -29,6 +29,7 @@ class IRenderVisual;
 class IKinematics;
 class CGameFont;
 class CObject;
+class CBackend;
 //class IRenderDetailModel;
 
 #ifndef _EDITOR
@@ -189,8 +190,8 @@ public:
 	virtual void set_color_gray(u32 f) = 0;
 	//virtual void set_color_add (u32 f) = 0;
 	virtual void set_color_add(const Fvector& f) = 0;
-	virtual u32 get_width() = 0;
-	virtual u32 get_height() = 0;
+	virtual u32 get_width(CBackend& cmd_list) = 0;
+	virtual u32 get_height(CBackend& cmd_list) = 0;
 	virtual void set_cm_imfluence(float f) = 0;
 	virtual void set_cm_interpolate(float f) = 0;
 	virtual void set_cm_textures(const shared_str& tex0, const shared_str& tex1) = 0;
@@ -236,6 +237,7 @@ public:
 
 	virtual void set_Object(IRenderable* O = nullptr) = 0;
 	IRenderable* get_Object() { return val_pObject; }
+	virtual u32 get_phase() const = 0;
 
 	virtual void set_HUD(bool V = false) { i_mask[fl_hud]=V; val_busTag = 0; }
 	virtual bool get_HUD() { return i_mask[fl_hud]; }
@@ -268,7 +270,6 @@ public:
 		MMSM_AUTO,
 		MMSM_AUTODETECT
 	};
-	u32 phase = PHASE_NORMAL;
 	BOOL b_loaded = FALSE;
 
 	enum GenerationLevel
@@ -362,6 +363,7 @@ public:
 	virtual IRenderVisual* getVisual(int id) = 0;
 	virtual IRender_Sector* detectSector(const Fvector& P) = 0;
 	virtual IRender_Target* getTarget() = 0;
+	virtual CBackend& get_imm_command_list() = 0;
 
 	// Main
 	virtual IDSGraphManager* GetUI3DGraph() = 0;
@@ -437,6 +439,7 @@ public:
 	// Main
 	virtual void Calculate() = 0;
 	virtual void Render() = 0;
+	virtual void RenderMenu() = 0;
 	virtual void RenderUI3DDirect() = 0;
 	// Renderers without an atlas use RenderUI3DDirect for each icon.
 	// Return allocated dimensions, not pending console settings; resolution is the live icon scale.
@@ -460,11 +463,10 @@ public:
 	}
 
 	// Render mode
-	virtual void rmNear() = 0;
-	virtual void rmFar() = 0;
-	virtual void rmNormal() = 0;
+	virtual void rmNear(CBackend& cmd_list) = 0;
+	virtual void rmFar(CBackend& cmd_list) = 0;
+	virtual void rmNormal(CBackend& cmd_list) = 0;
 	virtual u32 memory_usage() { return 0; }
-	virtual u32 active_phase() = 0; //Swartz: actor shadow
 	virtual void RenderToTarget(RRT target) = 0;
 
 	// GPU timeline scope around a pass drawn from outside the renderer

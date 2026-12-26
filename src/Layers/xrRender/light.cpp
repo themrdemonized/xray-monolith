@@ -568,7 +568,7 @@ void light::export_()
 		case IRender_Light::POINT:
 			{
 				// tough: update 6 shadowed lights
-				vis_prepare();
+				vis_prepare(RCache);
 				for (int f = 0; f < 6; f++)
 				{
 					light* L = omnipart[f];
@@ -612,7 +612,7 @@ void light::export_()
 					L->xform_calc();
 					if (ps_r2_shadow_omnipart_vischeck)
 					{
-						L->vis_prepare();
+						L->vis_prepare(RCache);
 					}
 					else
 					{
@@ -629,7 +629,7 @@ void light::export_()
 		case IRender_Light::SPOT:
 			{
 				this->set_volumetric_intensity(m_volumetric_intensity);
-				vis_prepare();
+				vis_prepare(RCache);
 
 				if (vis.pending && !vis.visible)
 					RImplementation.LP_pending.v_shadowed.push_back(this);
@@ -645,7 +645,7 @@ void light::export_()
 		{
 			case IRender_Light::POINT:
 				{
-					vis_prepare();
+					vis_prepare(RCache);
 					if (vis.pending && !vis.visible)
 						RImplementation.LP_pending.v_point.push_back(this);
 					else
@@ -654,7 +654,7 @@ void light::export_()
 				break;
 			case IRender_Light::SPOT:
 				{
-					vis_prepare();
+					vis_prepare(RCache);
 					if (vis.pending && !vis.visible)
 						RImplementation.LP_pending.v_spot.push_back(this);
 					else

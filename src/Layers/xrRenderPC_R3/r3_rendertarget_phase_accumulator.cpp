@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-void CRenderTarget::phase_accumulator()
+void CRenderTarget::phase_accumulator(CBackend& cmd_list)
 {
 	// Targets
 	if (dwAccumulatorClearMark == Device.dwFrame)
@@ -8,13 +8,13 @@ void CRenderTarget::phase_accumulator()
 		// normal operation - setup
 		if (!RImplementation.o.dx10_msaa)
 		{
-			if (RImplementation.o.fp16_blend) u_setrt(rt_Accumulator, NULL,NULL, HW.pBaseZB);
-			else u_setrt(rt_Accumulator_temp, NULL,NULL, HW.pBaseZB);
+			if (RImplementation.o.fp16_blend) u_setrt(cmd_list, rt_Accumulator, NULL,NULL, HW.pBaseZB);
+			else u_setrt(cmd_list, rt_Accumulator_temp, NULL,NULL, HW.pBaseZB);
 		}
 		else
 		{
-			if (RImplementation.o.fp16_blend) u_setrt(rt_Accumulator, NULL,NULL, rt_MSAADepth->pZRT);
-			else u_setrt(rt_Accumulator_temp, NULL,NULL, rt_MSAADepth->pZRT);
+			if (RImplementation.o.fp16_blend) u_setrt(cmd_list, rt_Accumulator, NULL,NULL, rt_MSAADepth->pZRT);
+			else u_setrt(cmd_list, rt_Accumulator_temp, NULL,NULL, rt_MSAADepth->pZRT);
 		}
 	}
 	else
@@ -24,11 +24,11 @@ void CRenderTarget::phase_accumulator()
 
 		// clear
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Accumulator, NULL,NULL, HW.pBaseZB);
+			u_setrt(cmd_list, rt_Accumulator, NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(rt_Accumulator, NULL,NULL, rt_MSAADepth->pZRT);
+			u_setrt(cmd_list, rt_Accumulator, NULL,NULL, rt_MSAADepth->pZRT);
 		//dwLightMarkerID						= 5;					// start from 5, increment in 2 units
-		reset_light_marker();
+		reset_light_marker(cmd_list);
 		//	Igor: AMD bug workaround. Should be fixed in 8.7 catalyst
 		//	Need for MSAA to work correctly.
 		if (RImplementation.o.dx10_msaa)
@@ -38,7 +38,7 @@ void CRenderTarget::phase_accumulator()
 		//		u32		clr4clear					= color_rgba(0,0,0,0);	// 0x00
 		//CHK_DX	(HW.pDevice->Clear			( 0L, NULL, D3DCLEAR_TARGET, clr4clear, 1.0f, 0L));
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pDevice->ClearRenderTargetView(rt_Accumulator->pRT, ColorRGBA);
+		cmd_list.ClearRT(rt_Accumulator->pRT, ColorRGBA);
 
 		//	render this after sun to avoid troubles with sun
 		/*
@@ -53,38 +53,38 @@ void CRenderTarget::phase_accumulator()
 		RImplementation.r_dsgraph_render_emissive	();
 		*/
 		// Stencil	- draw only where stencil >= 0x1
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-		RCache.set_CullMode(CULL_NONE);
-		RCache.set_ColorWriteEnable();
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
+		cmd_list.set_CullMode(CULL_NONE);
+		cmd_list.set_ColorWriteEnable();
 	}
 
 	//	Restore viewport after shadow map rendering
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(cmd_list);
 }
 
-void CRenderTarget::phase_vol_accumulator()
+void CRenderTarget::phase_vol_accumulator(CBackend& cmd_list)
 {
 	if (!m_bHasActiveVolumetric)
 	{
 		m_bHasActiveVolumetric = true;
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Generic_2, NULL,NULL, HW.pBaseZB);
+			u_setrt(cmd_list, rt_Generic_2, NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(rt_Generic_2, NULL,NULL, RImplementation.Target->rt_MSAADepth->pZRT);
+			u_setrt(cmd_list, rt_Generic_2, NULL,NULL, RImplementation.Target->rt_MSAADepth->pZRT);
 		//u32		clr4clearVol				= color_rgba(0,0,0,0);	// 0x00
 		//CHK_DX	(HW.pDevice->Clear			( 0L, NULL, D3DCLEAR_TARGET, clr4clearVol, 1.0f, 0L));
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pDevice->ClearRenderTargetView(rt_Generic_2->pRT, ColorRGBA);
+		cmd_list.ClearRT(rt_Generic_2->pRT, ColorRGBA);
 	}
 	else
 	{
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Generic_2, NULL,NULL, HW.pBaseZB);
+			u_setrt(cmd_list, rt_Generic_2, NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(rt_Generic_2, NULL,NULL, RImplementation.Target->rt_MSAADepth->pZRT);
+			u_setrt(cmd_list, rt_Generic_2, NULL,NULL, RImplementation.Target->rt_MSAADepth->pZRT);
 	}
 
-	RCache.set_Stencil(FALSE);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_ColorWriteEnable();
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_ColorWriteEnable();
 }

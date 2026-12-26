@@ -55,6 +55,7 @@ class CHUDManager :
 {
 	friend class CUI;
 private:
+	xrCriticalSection render_lock;
 	//.	CUI*					pUI;
 	CUIGameCustom* pUIGame;
 	CHitMarker HitMarker;

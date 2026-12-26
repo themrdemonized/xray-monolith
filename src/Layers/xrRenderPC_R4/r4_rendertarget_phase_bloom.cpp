@@ -71,7 +71,7 @@ void CRenderTarget::phase_bloom()
 	u32 Offset;
 
 	// Targets
-	u_setrt(rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
+	u_setrt(RCache, rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
 	//RImplementation.rmNormal();
 
 	// Clear	- don't clear - it's stupid here :)
@@ -104,7 +104,7 @@ void CRenderTarget::phase_bloom()
 		Fvector2 b_3 = {1 + a_3.x, 1 + a_3.y};
 
 		// Fill vertex buffer
-		v_build* pv = (v_build*)RCache.Vertex.Lock(4, g_bloom_build->vb_stride, Offset);
+		v_build* pv = (v_build*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_bloom_build->vb_stride, Offset);
 		pv->p.set(EPS, float(th + EPS), EPS, 1.f);
 		pv->uv0.set(a_0.x, b_0.y);
 		pv->uv1.set(a_1.x, b_1.y);
@@ -129,7 +129,7 @@ void CRenderTarget::phase_bloom()
 		pv->uv2.set(b_2.x, a_2.y);
 		pv->uv3.set(b_3.x, a_3.y);
 		pv++;
-		RCache.Vertex.Unlock(4, g_bloom_build->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_bloom_build->vb_stride);
 
 		// Perform combine (all scalers must account for 4 samples + final diffuse multiply);
 		float s = ps_r2_ls_bloom_threshold; // scale
@@ -164,7 +164,7 @@ void CRenderTarget::phase_bloom()
 		Fvector2 p1;
 		p1.set((_w + .5f) / _w, (_h + .5f) / _h);
 
-		v_build* pv = (v_build*)RCache.Vertex.Lock(4, g_bloom_build->vb_stride, Offset);
+		v_build* pv = (v_build*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_bloom_build->vb_stride, Offset);
 		pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 		pv->uv0.set(p0.x - ddw, p1.y - ddh);
 		pv->uv1.set(p0.x + ddw, p1.y + ddh);
@@ -189,16 +189,16 @@ void CRenderTarget::phase_bloom()
 		pv->uv2.set(p1.x + ddw, p0.y - ddh);
 		pv->uv3.set(p1.x - ddw, p0.y + ddh);
 		pv++;
-		RCache.Vertex.Unlock(4, g_bloom_build->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_bloom_build->vb_stride);
 		RCache.set_Geometry(g_bloom_build);
 
 		// P0
-		u_setrt(rt_Bloom_2,NULL,NULL,NULL); // No need for ZBuffer at all
+		u_setrt(RCache, rt_Bloom_2,NULL,NULL,NULL); // No need for ZBuffer at all
 		RCache.set_Element(s_bloom->E[3]);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 		// P1
-		u_setrt(rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
+		u_setrt(RCache, rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
 		RCache.set_Element(s_bloom->E[4]);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -222,7 +222,7 @@ void CRenderTarget::phase_bloom()
 			Fvector4 a_7 = {a_6.x - two.x, half.y, half.y, a_6.w + two.x}; // -7,+7i
 
 			// Fill vertex buffer
-			v_filter* pv = (v_filter*)RCache.Vertex.Lock(4, g_bloom_filter->vb_stride, Offset);
+			v_filter* pv = (v_filter*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_bloom_filter->vb_stride, Offset);
 
 			// 0 - LB
 			pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
@@ -271,13 +271,13 @@ void CRenderTarget::phase_bloom()
 			pv->uv6.set(1 + a_6.x, a_6.y, a_6.z, 1 + a_6.w);
 			pv->uv7.set(1 + a_7.x, a_7.y, a_7.z, 1 + a_7.w);
 			pv++;
-			RCache.Vertex.Unlock(4, g_bloom_filter->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_bloom_filter->vb_stride);
 
 			// Perform filtering
 			Fvector4 w0, w1;
 			float kernel = ps_r2_ls_bloom_kernel_g;
 			CalcGauss_wave(w0, w1, kernel, kernel / 3.f, ps_r2_ls_bloom_kernel_scale);
-			u_setrt(rt_Bloom_2,NULL,NULL,NULL); // No need for ZBuffer at all
+			u_setrt(RCache, rt_Bloom_2,NULL,NULL,NULL); // No need for ZBuffer at all
 			RCache.set_Element(s_bloom->E[1]);
 			RCache.set_ca("weight", 0, w0);
 			RCache.set_ca("weight", 1, w1);
@@ -302,7 +302,7 @@ void CRenderTarget::phase_bloom()
 			Fvector4 a_7 = {half.x, a_6.y - two.y, two.y + a_6.z, half.x}; // -7,+7i
 
 			// Fill vertex buffer
-			v_filter* pv = (v_filter*)RCache.Vertex.Lock(4, g_bloom_filter->vb_stride, Offset);
+			v_filter* pv = (v_filter*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_bloom_filter->vb_stride, Offset);
 
 			// 0 - LB
 			pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
@@ -351,13 +351,13 @@ void CRenderTarget::phase_bloom()
 			pv->uv6.set(1 + a_6.x, a_6.y, a_6.z, 1 + a_6.w);
 			pv->uv7.set(1 + a_7.x, a_7.y, a_7.z, 1 + a_7.w);
 			pv++;
-			RCache.Vertex.Unlock(4, g_bloom_filter->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_bloom_filter->vb_stride);
 
 			// Perform filtering
 			Fvector4 w0, w1;
 			float kernel = ps_r2_ls_bloom_kernel_g * float(Device.dwHeight) / float(Device.dwWidth);
 			CalcGauss_wave(w0, w1, kernel, kernel / 3.f, ps_r2_ls_bloom_kernel_scale);
-			u_setrt(rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
+			u_setrt(RCache, rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
 			RCache.set_Element(s_bloom->E[2]);
 			RCache.set_ca("weight", 0, w0);
 			RCache.set_ca("weight", 1, w1);
@@ -374,7 +374,7 @@ void CRenderTarget::phase_bloom()
 	{
 		//CHK_DX				(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	0,	1.0f, 0L));
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 	};
 
 	// re-enable z-buffer
@@ -396,19 +396,19 @@ void CRenderTarget::phase_ssfx_bloom()
 
 	// BLOOM BUILD ////////////////////////////////////////////////////
 	// Half resolution is the max size for everything
-	set_viewport_size(HW.pContext, w / 2.0f, h / 2.0f);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 2.0f, h / 2.0f);
 
-	u_setrt(rt_ssfx_bloom1, 0, 0, NULL);
+	u_setrt(RCache, rt_ssfx_bloom1, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 	pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 	pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 	pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_bloom->E[0]);
@@ -418,19 +418,19 @@ void CRenderTarget::phase_ssfx_bloom()
 	// BLOOM LENS /////////////////////////////////////////////////////
 	if (ps_r2_mask_control.x > 0)
 	{
-		set_viewport_size(HW.pContext, w / 4.0f, h / 4.0f);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / 4.0f, h / 4.0f);
 
-		u_setrt(rt_ssfx_bloom_tmp4, 0, 0, NULL);
+		u_setrt(RCache, rt_ssfx_bloom_tmp4, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
 		// Fill vertex buffer
-		pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 		pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 		pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 		pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_bloom_lens->E[0]);
@@ -442,17 +442,17 @@ void CRenderTarget::phase_ssfx_bloom()
 
 		for (int lensblur = 0; lensblur < 2; lensblur++)
 		{
-			u_setrt(*rt_LensBlur[lensblur], 0, 0, NULL);
+			u_setrt(RCache, *rt_LensBlur[lensblur], 0, 0, NULL);
 			RCache.set_CullMode(CULL_NONE);
 			RCache.set_Stencil(FALSE);
 
 			// Fill vertex buffer
-			pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+			pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 			pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 			pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 			pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 			pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-			RCache.Vertex.Unlock(4, g_combine->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 			// Draw COLOR
 			RCache.set_Element(s_ssfx_bloom_lens->E[1 + lensblur]);
@@ -474,19 +474,19 @@ void CRenderTarget::phase_ssfx_bloom()
 	{
 		SampleScale = 1 << (downsample + 1);
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / SampleScale, h / SampleScale);
 
-		u_setrt(*rt_Down[downsample], 0, 0, NULL);
+		u_setrt(RCache, *rt_Down[downsample], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
 		// Fill vertex buffer
-		pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 		pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 		pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 		pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_bloom_downsample->E[downsample]);
@@ -505,19 +505,19 @@ void CRenderTarget::phase_ssfx_bloom()
 	{
 		SampleScale = 1 << (5 - upsample);
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / SampleScale, h / SampleScale);
 
-		u_setrt(*rt_Up[upsample], 0, 0, NULL);
+		u_setrt(RCache, *rt_Up[upsample], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
 		// Fill vertex buffer
-		pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 		pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 		pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 		pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_bloom_upsample->E[upsample]);
@@ -529,17 +529,17 @@ void CRenderTarget::phase_ssfx_bloom()
 	// The Upsample ends with `Half Res`
 
 	// BLOOM COMBINE ///////////////////////////////////////////////
-	u_setrt(rt_ssfx_bloom1, 0, 0, NULL);
+	u_setrt(RCache, rt_ssfx_bloom1, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 	pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 	pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 	pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_bloom->E[1]);
@@ -549,5 +549,5 @@ void CRenderTarget::phase_ssfx_bloom()
 
 
 	// Restore Viewport
-	set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), Device.dwWidth, Device.dwHeight);
 }

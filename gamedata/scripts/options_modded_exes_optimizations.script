@@ -15,6 +15,13 @@ PAGE = filter_false(page {
 	line{},
 
 	get_item_if_exists(check { id = "r2_mt", def = true }),
+	get_item_if_exists(list_bool { id = "r2_mt_calculate", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_calculate_lights", def = "0" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render_static", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render_sun_task", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render_details", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render_lights", def = "1" }),
 	get_item_if_exists(check { id = "mt_bullets", def = true }),
 	get_item_if_exists(check { id = "mt_particles", def = get_modded_exes_name():find("MT") ~= nil }),
 	get_item_if_exists(list_bool { id = "mt_scheduler", def = "1" }),

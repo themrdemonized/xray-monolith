@@ -11,6 +11,7 @@
 // The class itself
 class CKinematicsAnimated;
 class CKinematics;
+class CBackend;
 class IParticleCustom;
 
 struct IRender_Mesh
@@ -70,7 +71,7 @@ public:
     bool hud;
 	bool hud_def; // hud state at load, restored when the instance returns to the pool
 
-	virtual void Render(float LOD)
+	virtual void Render(CBackend& cmd_list, float LOD, u32 phase)
 	{
 	}; // LOD - Level Of Detail  [0..1], Ignored
 	virtual void Load(const char* N, IReader* data, u32 dwFlags);

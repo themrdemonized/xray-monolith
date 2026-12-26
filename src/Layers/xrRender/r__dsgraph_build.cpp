@@ -77,7 +77,7 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
         // Match main's DX11 icon classification and SSA test, outside world HOM culling.
         const float icon_ssa = pVisual->vis.sphere.R / (distance_squared + EPS);
         if (icon_ssa <= r_ssaDISCARD) return;
-        ShaderElement* shader = RImplementation.rimp_select_sh_dynamic(pVisual, distance_squared + EPS);
+        ShaderElement* shader = RImplementation.rimp_select_sh_dynamic(pVisual, distance_squared + EPS, i_phase);
         if (!shader) return;
 #endif
         owned_transforms.push_back(*xform);
@@ -132,7 +132,7 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 	// an object the game does not draw goes to the object mask alone
 	if (bus_mask_only)
 	{
-		if (ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ))
+		if (ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ, i_phase))
 			bus_hidden.emplace_back(distSQ, SSA, val_pObject, pVisual, xform, sh, false, val_fCustomFOV, val_busTag);
 		return;
 	}
@@ -153,7 +153,7 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 	}
 
 	// Select shader
-	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ);
+	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ, i_phase);
 
 	if (0==sh)
 		return;
@@ -416,7 +416,7 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 		RGraph.mapStaticSorted.Distort.emplace_back(distSQ, SSA, nullptr, pVisual, &Fidentity, sh_d, false);
 
 	// Select shader
-	ShaderElement* sh = RImplementation.rimp_select_sh_static(pVisual, distSQ);
+	ShaderElement* sh = RImplementation.rimp_select_sh_static(pVisual, distSQ, i_phase);
 
 	if (0 == sh)
 		return;
@@ -493,6 +493,23 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
 		}
 	}
 
+#if RENDER == R_R4
+	if (sun_textures_ready)
+	{
+		const auto* textures = pass.T._get();
+		if (textures && (queue.empty() || queue.back().pTextures != textures))
+		{
+			for (const auto& entry : *textures)
+			{
+				if (auto* texture = entry.second._get(); texture && !texture->can_bind_async())
+				{
+					sun_textures_ready = false;
+					break;
+				}
+			}
+		}
+	}
+#endif
 	queue.emplace_back(item, pass);
 }
 
@@ -555,7 +572,7 @@ void CDSGraphManager::add_Dynamic(IRenderVisual* piVisual, Fmatrix* xform)
 			// R1 redraws the same pose for local lights after the base pass.
 			if (
 #if RENDER==R_R1
-				RImplementation.phase == CRender::PHASE_NORMAL ||
+				i_phase == CRender::PHASE_NORMAL ||
 #endif
 				get_UI3D() || ((val_busTag & ~ShaderBus::hud_mask_bits) && bus_mask_runs()))
 				pV->CalculateBones(TRUE);
@@ -628,7 +645,7 @@ void CDSGraphManager::add_Dynamic(dxRender_Visual* pVisual, Fmatrix* xform)
 			// R1 redraws the same pose for local lights after the base pass.
 			if (
 #if RENDER==R_R1
-				RImplementation.phase == CRender::PHASE_NORMAL ||
+				i_phase == CRender::PHASE_NORMAL ||
 #endif
 				get_UI3D() || ((val_busTag & ~ShaderBus::hud_mask_bits) && bus_mask_runs()))
 				pV->CalculateBones(TRUE);

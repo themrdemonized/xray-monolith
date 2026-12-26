@@ -14,7 +14,7 @@
 using namespace PAPI;
 using namespace PS;
 
-static void ApplyTexgen(const Fmatrix& mVP)
+static void ApplyTexgen(CBackend& cmd_list, const Fmatrix& mVP)
 {
 	Fmatrix mTexgen;
 
@@ -41,7 +41,7 @@ static void ApplyTexgen(const Fmatrix& mVP)
 #endif	//	USE_DX10
 
 	mTexgen.mul(mTexelAdjust, mVP);
-	RCache.set_c("mVPTexgen", mTexgen);
+	cmd_list.set_c("mVPTexgen", mTexgen);
 }
 
 void PS::OnEffectParticleBirth(void* owner, u32, PAPI::Particle& m, u32)
@@ -312,7 +312,7 @@ void CParticleEffect::OnDeviceCreate()
 	{
 		if (m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
-			geom.create(FVF::F_LIT, RCache.Vertex.Buffer(), RCache.QuadIB);
+			geom.create(FVF::F_LIT, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 			if (m_Def) shader = m_Def->m_CachedShader;
 		}
 	}
@@ -650,7 +650,7 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 	return false;
 }
 
-void CParticleEffect::Render(float)
+void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 {
 #ifdef _GPA_ENABLED
 		TAL_SCOPED_TASK_NAMED( "CParticleEffect::Render()" );
@@ -666,14 +666,14 @@ void CParticleEffect::Render(float)
 	{
 		if (m_Def && m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
-			FVF::LIT* pv_start = (FVF::LIT*)RCache.Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
+			FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
 			bool NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this);
 
 			dwCount = p_cnt << 2;
 
 			// an effect with its own obj_tint value multiplies its vertex colours by it
 			Fvector4 tint;
-			IRenderable* O = ShaderBus::tint_lane ? RCache.bus_object.object() : nullptr;
+			IRenderable* O = ShaderBus::tint_lane ? cmd_list.bus_object.object() : nullptr;
 			if (O && ShaderBus::object_tint(O->renderable.bus_values, tint))
 				for (u32 i = 0; i < p_cnt; ++i)
 				{
@@ -683,7 +683,7 @@ void CParticleEffect::Render(float)
 						pv_start[i * 4 + k].color = clr;
 				}
 
-			RCache.Vertex.Unlock(dwCount, geom->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, geom->vb_stride);
 
 			if (NeedExit)
 				return;
@@ -691,29 +691,29 @@ void CParticleEffect::Render(float)
 			if (dwCount)
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(false);
+				CHudInitializer initalizer(cmd_list, false);
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
-					RImplementation.rmNear();
-					ApplyTexgen(Device.mFullTransform);
+					RImplementation.rmNear(cmd_list);
+					ApplyTexgen(cmd_list, initalizer.GetFullTransform());
 				}
 #endif
 
-				RCache.set_xform_world(Fidentity);
-				RCache.set_Geometry(geom);
+				cmd_list.set_xform_world(Fidentity);
+				cmd_list.set_Geometry(geom);
 
-				RCache.set_CullMode(m_Def->m_Flags.is(CPEDef::dfCulling)
+				cmd_list.set_CullMode(m_Def->m_Flags.is(CPEDef::dfCulling)
 					                    ? (m_Def->m_Flags.is(CPEDef::dfCullCCW) ? CULL_CCW : CULL_CW)
 					                    : CULL_NONE);
-				RCache.Render(D3DPT_TRIANGLELIST, dwOffset, 0, dwCount, 0, dwCount / 2);
-				RCache.set_CullMode(CULL_CCW);
+				cmd_list.Render(D3DPT_TRIANGLELIST, dwOffset, 0, dwCount, 0, dwCount / 2);
+				cmd_list.set_CullMode(CULL_CCW);
 #ifndef _EDITOR
 				if (GetHudMode())
 				{
-					RImplementation.rmNormal();
+					RImplementation.rmNormal(cmd_list);
 					initalizer.SetDefaultMode();
-					ApplyTexgen(Device.mFullTransform);
+					ApplyTexgen(cmd_list, initalizer.GetFullTransform());
 				}
 #endif
 			}
@@ -773,7 +773,7 @@ IC void FillSprite	(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const
 	pv->set		(b.x+pos.x,b.y+pos.y,b.z+pos.z,	clr, rb.x,lt.y);	pv++;
 }
 
-void CParticleEffect::Render(float )
+void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 {
 	u32			dwOffset,dwCount;
 	// Get a pointer to the particles in gp memory
@@ -783,7 +783,7 @@ void CParticleEffect::Render(float )
 
 	if(p_cnt>0){
 		if (m_Def&&m_Def->m_Flags.is(CPEDef::dfSprite)){
-			FVF::LIT* pv_start	= (FVF::LIT*)RCache.Vertex.Lock(p_cnt*4*4,geom->vb_stride,dwOffset);
+			FVF::LIT* pv_start	= (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt*4*4,geom->vb_stride,dwOffset);
 			FVF::LIT* pv		= pv_start;
 
 			for(u32 i = 0; i < p_cnt; i++){
@@ -851,31 +851,31 @@ void CParticleEffect::Render(float )
 				}
 			}
 			dwCount 			= u32(pv-pv_start);
-			RCache.Vertex.Unlock(dwCount,geom->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount,geom->vb_stride);
 			if (dwCount)    
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(false);
+				CHudInitializer initalizer(cmd_list, false);
 				if (GetHudMode())
 				{
 					initalizer.SetHudMode();
-					RImplementation.rmNear();
-					ApplyTexgen(Device.mFullTransform);
+					RImplementation.rmNear(cmd_list);
+					ApplyTexgen(cmd_list, initalizer.GetFullTransform());
 				}
 #endif
 
-				RCache.set_xform_world	(Fidentity);
-				RCache.set_Geometry		(geom);
+				cmd_list.set_xform_world	(Fidentity);
+				cmd_list.set_Geometry		(geom);
 
-                RCache.set_CullMode		(m_Def->m_Flags.is(CPEDef::dfCulling)?(m_Def->m_Flags.is(CPEDef::dfCullCCW)?CULL_CCW:CULL_CW):CULL_NONE);
-				RCache.Render	   		(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);
-                RCache.set_CullMode		(CULL_CCW	); 
+                cmd_list.set_CullMode		(m_Def->m_Flags.is(CPEDef::dfCulling)?(m_Def->m_Flags.is(CPEDef::dfCullCCW)?CULL_CCW:CULL_CW):CULL_NONE);
+				cmd_list.Render	   		(D3DPT_TRIANGLELIST,dwOffset,0,dwCount,0,dwCount/2);
+                cmd_list.set_CullMode		(CULL_CCW	);
 #ifndef _EDITOR
 				if(GetHudMode())
 				{
-					RImplementation.rmNormal();
+					RImplementation.rmNormal(cmd_list);
 					initalizer.SetDefaultMode();
-					ApplyTexgen(Device.mFullTransform);
+					ApplyTexgen(cmd_list, initalizer.GetFullTransform());
 				}
 #endif
 			}

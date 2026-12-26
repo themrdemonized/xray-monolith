@@ -13,8 +13,14 @@ public:
 
 	bool Similar(dx10ConstantBuffer& _in);
 	ID3DBuffer* GetBuffer() { return m_pBuffer; }
+	LPCSTR GetBufferName() const { return m_strBufferName.c_str(); }
 
-	void Flush();
+#ifdef USE_DX11
+	// Context registry the buffer belongs to.
+	u32 m_context_id{u32(-1)};
+#endif
+
+	void Flush(u32 context_id);
 
 	//	Set copy data into constant buffer
 	//	Plain buffer member

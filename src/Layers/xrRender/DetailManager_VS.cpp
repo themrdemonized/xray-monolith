@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "detailmanager.h"
+#include "r__dsgraph_manager.h"
 
 #ifdef _EDITOR
 #	include "igame_persistent.h"
@@ -38,6 +39,7 @@ struct InstanceData
 	Fvector pos;
 	float hemi;
 };
+static_assert(sizeof(InstanceData) == 32, "DX9 detail instances must occupy two float4 rows");
 
 short QC(float v)
 {
@@ -191,11 +193,11 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_array = T1.get("array");
 }
 
-void CDetailManager::hw_Render(light* L)
+void CDetailManager::hw_Render(CBackend& cmd_list, u32 phase, light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("CDetailManager::hw_Render");
 #if RENDER==R_R2
-	if (RImplementation.phase == CRender::PHASE_SMAP && !psDeviceFlags2.test(rsGrassShadow))
+	if (phase == CRender::PHASE_SMAP && !psDeviceFlags2.test(rsGrassShadow))
 		return;
 #endif
 	// Render-prepare
@@ -219,35 +221,40 @@ void CDetailManager::hw_Render(light* L)
 	dir2.set(_sin(tm_rot2), 0, _cos(tm_rot2), 0).normalize().mul(swing_current.amp2);
 
 	// Setup geometry and DMA
-	RCache.set_Geometry(hw_Geom);
+	cmd_list.set_Geometry(hw_Geom);
 
 	// Wave0
 	float scale = 1.f / float(quant);
 	Fvector4 wave;
 	//wave.set				(1.f/5.f,		1.f/7.f,	1.f/3.f,	RDEVICE.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos);
-	RCache.set_c(&*hwc_consts, scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient); // consts
-	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
-	RCache.set_c(&*hwc_wind, dir1); // wind-dir
-	hw_Render_dump(&*hwc_array, 1, 0, c_hdr, L);
+	cmd_list.set_c(&*hwc_consts, scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient); // consts
+	cmd_list.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
+	cmd_list.set_c(&*hwc_wind, dir1); // wind-dir
+	hw_Render_dump(cmd_list, &*hwc_array, 1, 0, c_hdr, phase, L, shadow_graph);
 
 	// Wave1
 	//wave.set				(1.f/3.f,		1.f/7.f,	1.f/5.f,	RDEVICE.fTimeGlobal*swing_current.speed);
 	wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
-	RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
-	RCache.set_c(&*hwc_wind, dir2); // wind-dir
-	hw_Render_dump(&*hwc_array, 2, 0, c_hdr, L);
+	cmd_list.set_c(&*hwc_wave, wave.div(PI_MUL_2)); // wave
+	cmd_list.set_c(&*hwc_wind, dir2); // wind-dir
+	hw_Render_dump(cmd_list, &*hwc_array, 2, 0, c_hdr, phase, L, shadow_graph);
 
 	// Still
-	RCache.set_c(&*hwc_s_consts, scale, scale, scale, 1.f);
-	RCache.set_c(&*hwc_s_xform, RDEVICE.mFullTransform);
-	hw_Render_dump(&*hwc_s_array, 0, 1, c_hdr, L);
+	cmd_list.set_c(&*hwc_s_consts, scale, scale, scale, 1.f);
+	cmd_list.set_c(&*hwc_s_xform, RDEVICE.mFullTransform);
+	hw_Render_dump(cmd_list, &*hwc_s_array, 0, 1, c_hdr, phase, L, shadow_graph);
 }
 
-void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, light* L)
+void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u32 var_id, u32 lod_id, u32 c_offset, u32 phase,
+	light* L, CDSGraphManager* shadow_graph)
 {
+	static shared_str strBlenderMode("m_blender_mode");
+	Fvector4 blender_mode = g_pGamePersistent->m_pGShaderConstants->m_blender_mode;
+	blender_mode.w = 1.f;
+
 #if RENDER==R_R2
-	const bool isShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
+	const bool isShadowPass = phase == CRender::PHASE_SMAP;
 	const u32 shaderPass = isShadowPass ? 1 : 0;
 	const bool isLocalShadow = isShadowPass && L;
 	const float lightRangeSqr = isLocalShadow ? _sqr(L->range) : 0.f;
@@ -273,10 +280,11 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 		if (!vis.empty())
 		{
 			// Setup matrices + colors (and flush it as nesessary)
-			RCache.set_Element(Object.shader->E[lod_id], shaderPass);
-			RImplementation.apply_lmaterial();
+			cmd_list.set_Element(Object.shader->E[lod_id], shaderPass);
+			cmd_list.apply_lmaterial();
+			cmd_list.set_c(strBlenderMode, blender_mode);
 			u32 c_base = x_array->vs.index;
-			InstanceData* c_storage = (InstanceData*)RCache.get_ConstantCache_Vertex().get_array_f().access(c_base);
+			InstanceData* c_storage = (InstanceData*)cmd_list.get_ConstantCache_Vertex().get_array_f().access(c_base);
 
 			u32 dwBatch = 0;
 
@@ -297,7 +305,8 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 #if RENDER==R_R2
 					if (isLocalShadow)
 					{
-						if (!L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
+						CDSGraphManager& light_graph = shadow_graph ? *shadow_graph : L->GMLight;
+						if (!light_graph.is_sector_visible(RImplementation.pOutdoorSector))
 							continue;
 
 						if (L->position.distance_to_sqr(Instance.pos) >= lightRangeSqr)
@@ -320,7 +329,7 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 					}
 #endif
 					c_storage[dwBatch] = {Instance.hpb, scale, Instance.pos, Instance.c_hemi};
-					
+
 					dwBatch ++;
 					if (dwBatch == hw_BatchSize)
 					{
@@ -328,10 +337,10 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 						RDEVICE.Statistic->RenderDUMP_DT_Count += dwBatch;
 						u32 dwCNT_verts = dwBatch * Object.number_vertices;
 						u32 dwCNT_prims = (dwBatch * Object.number_indices) / 3;
-						RCache.get_ConstantCache_Vertex().b_dirty = TRUE;
-						RCache.get_ConstantCache_Vertex().get_array_f().dirty(c_base, c_base + dwBatch * 4);
-						RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-						RCache.stat.r.s_details.add(dwCNT_verts);
+						cmd_list.get_ConstantCache_Vertex().b_dirty = TRUE;
+						cmd_list.get_ConstantCache_Vertex().get_array_f().dirty(c_base, c_base + dwBatch * 2);
+						cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
+						cmd_list.stat.r.s_details.add(dwCNT_verts);
 
 						// restart
 						dwBatch = 0;
@@ -344,10 +353,10 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 				RDEVICE.Statistic->RenderDUMP_DT_Count += dwBatch;
 				u32 dwCNT_verts = dwBatch * Object.number_vertices;
 				u32 dwCNT_prims = (dwBatch * Object.number_indices) / 3;
-				RCache.get_ConstantCache_Vertex().b_dirty = TRUE;
-				RCache.get_ConstantCache_Vertex().get_array_f().dirty(c_base, c_base + dwBatch * 4);
-				RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-				RCache.stat.r.s_details.add(dwCNT_verts);
+				cmd_list.get_ConstantCache_Vertex().b_dirty = TRUE;
+				cmd_list.get_ConstantCache_Vertex().get_array_f().dirty(c_base, c_base + dwBatch * 2);
+				cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
+				cmd_list.stat.r.s_details.add(dwCNT_verts);
 			}
 			// R2 reuses visibility for sun and local-light shadows, then clears it at frame end.
 #if RENDER!=R_R2

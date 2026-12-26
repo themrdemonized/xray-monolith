@@ -17,6 +17,8 @@
 #include "D3DX10Core.h"
 
 CRender RImplementation;
+LPCSTR c_lmaterial = "L_material";
+LPCSTR c_sbase = "s_base";
 
 //////////////////////////////////////////////////////////////////////////
 class CGlow : public IRender_Glow
@@ -65,10 +67,10 @@ bool CRender::is_sun()
 
 float r_dtex_range = 50.f;
 //////////////////////////////////////////////////////////////////////////
-ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq)
+ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
 	int id = SE_R2_SHADOW;
-	if (CRender::PHASE_NORMAL == RImplementation.phase)
+	if (CRender::PHASE_NORMAL == phase)
 	{
 		id = ((_sqrt(cdist_sq) - pVisual->vis.sphere.R) < r_dtex_range) ? SE_R2_NORMAL_HQ : SE_R2_NORMAL_LQ;
 	}
@@ -76,10 +78,10 @@ ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float c
 }
 
 //////////////////////////////////////////////////////////////////////////
-ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq)
+ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
 	int id = SE_R2_SHADOW;
-	if (CRender::PHASE_NORMAL == RImplementation.phase)
+	if (CRender::PHASE_NORMAL == phase)
 	{
 		id = ((_sqrt(cdist_sq) - pVisual->vis.sphere.R) < r_dtex_range) ? SE_R2_NORMAL_HQ : SE_R2_NORMAL_LQ;
 	}
@@ -88,84 +90,84 @@ ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cd
 
 static class cl_parallax : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float h = ps_r2_df_parallax_h;
-		RCache.set_c(C, h, -h / 2.f, 1.f / r_dtex_range, 1.f / r_dtex_range);
+		cmd_list.set_c(C, h, -h / 2.f, 1.f / r_dtex_range, 1.f / r_dtex_range);
 	}
 } binder_parallax;
 
 static class cl_pos_decompress_params : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float VertTan = -1.0f * tanf(deg2rad(Device.fFOV / 2.0f));
 		float HorzTan = - VertTan / Device.fASPECT;
 
-		RCache.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
+		cmd_list.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
 		             (2.0f * VertTan) / (float)Device.dwHeight);
 	}
 } binder_pos_decompress_params;
 
 static class cl_pos_decompress_params2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, (float)Device.dwWidth, (float)Device.dwHeight, 1.0f / (float)Device.dwWidth,
+		cmd_list.set_c(C, (float)Device.dwWidth, (float)Device.dwHeight, 1.0f / (float)Device.dwWidth,
 		             1.0f / (float)Device.dwHeight);
 	}
 } binder_pos_decompress_params2;
 
 static class cl_water_intensity : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fWaterIntensity;
-		RCache.set_c(C, fValue, fValue, fValue, 0);
+		cmd_list.set_c(C, fValue, fValue, fValue, 0);
 	}
 } binder_water_intensity;
 
 #ifdef TREE_WIND_EFFECT
 static class cl_tree_amplitude_intensity : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fTreeAmplitudeIntensity;
-		RCache.set_c(C, fValue, fValue, fValue, 0);
+		cmd_list.set_c(C, fValue, fValue, fValue, 0);
 	}
 } binder_tree_amplitude_intensity;
 #endif
 
 static class cl_sun_shafts_intensity : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
 		float fValue = E.m_fSunShaftsIntensity;
-		RCache.set_c(C, fValue, fValue, fValue, 0);
+		cmd_list.set_c(C, fValue, fValue, fValue, 0);
 	}
 } binder_sun_shafts_intensity;
 
 static class cl_alpha_ref : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		StateManager.BindAlphaRef(C);
+        cmd_list.StateManager.BindAlphaRef(C);
 	}
 } binder_alpha_ref;
 
 static class cl_meatchunks_stuff : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
+    virtual void setup(CBackend& cmd_list, R_constant* C)
     {
         CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
         float fValue1 = E.m_fHemiVibrance;
 		float fValue2 = E.m_fHemiContrast;
 		float fValue3 = E.m_fWetSurfaces;
 
-        RCache.set_c(C, fValue1, fValue2, fValue3, 0);
+        cmd_list.set_c(C, fValue1, fValue2, fValue3, 0);
     }
 } binder_meatchunks_stuff;
 
@@ -183,6 +185,7 @@ void CRender::create()
 
 	// hardware
 	o.smapsize = 2048;
+	o.support_rt_arrays = false;
 	o.mrt = (HW.Caps.raster.dwMRT_count >= 3);
 	o.mrtmixdepth = (HW.Caps.raster.b_MRT_mixdepth);
 
@@ -450,9 +453,6 @@ void CRender::create()
 	RM->RegisterConstantSetup("pos_decompression_params2", &binder_pos_decompress_params2);
 	RM->RegisterConstantSetup("hmodel_stuff", &binder_meatchunks_stuff);
 
-	c_lmaterial = "L_material";
-	c_sbase = "s_base";
-
 	m_bMakeAsyncSS = false;
 
 	Target = xr_new<CRenderTarget>(); // Main target
@@ -461,9 +461,11 @@ void CRender::create()
 	PSLibrary.OnCreate();
 	HWOCC.occq_create(occq_size);
 
-	rmNormal();
+	rmNormal(RCache);
 
-	GMBase.initialize();
+	DSGraphPool.initialize();
+	DSGraphPool.on_device_create(false);
+	DSGraphPool.setup_states(false);
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
 	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
@@ -475,7 +477,10 @@ void CRender::destroy()
 {
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
-	GMBase.destroy();
+	discard_calculations();
+	GMUI3D.clear();
+	DSGraphPool.on_device_destroy();
+	DSGraphPool.destroy();
 
 	HWOCC.occq_destroy();
 	xr_delete(Models);
@@ -487,6 +492,10 @@ void CRender::destroy()
 
 void CRender::reset_begin()
 {
+	discard_calculations();
+	GMUI3D.clear();
+	dxRenderDeviceRender::Instance().Resources->reset_begin();
+
 	//AVO: let's reload details while changed details options on vid_restart
 	if (b_loaded && ((dm_current_size != dm_size) || (ps_r__Detail_density != ps_current_detail_density) || (
 		ps_r__Detail_height != ps_current_detail_height)))
@@ -717,6 +726,7 @@ FSlideWindowItem* CRender::getSWI(int id)
 }
 
 IRender_Target* CRender::getTarget() { return Target; }
+CBackend& CRender::get_imm_command_list() { return GMBase.cmd_list; }
 
 IRender_Light* CRender::light_create() { return Lights.Create(); }
 IRender_Glow* CRender::glow_create() { return xr_new<CGlow>(); }
@@ -799,31 +809,28 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 }
 
 
-void CRender::rmNear()
+void CRender::rmNear(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 0.02f};
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0, 0.02f};
 
-	HW.pDevice->RSSetViewports(1, &VP);
-	//CHK_DX				(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmFar()
+void CRender::rmFar(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0.99999f, 1.f};
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0.99999f, 1.f};
 
-	HW.pDevice->RSSetViewports(1, &VP);
-	//CHK_DX				(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmNormal()
+void CRender::rmNormal(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, T->get_width(), T->get_height(), 0, 1.f};
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0, 1.f};
 
-	HW.pDevice->RSSetViewports(1, &VP);
-	//CHK_DX				(HW.pDevice->SetViewport(&VP));
+	cmd_list.SetViewport(VP);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -918,11 +925,7 @@ static HRESULT create_shader(
 	if (pTarget[0] == 'p')
 	{
 		SPS* sps_result = (SPS*)result;
-#ifdef USE_DX11
-		_result			= HW.pDevice->CreatePixelShader(buffer, buffer_size, 0, &sps_result->ps);
-#else // #ifdef USE_DX11
 		_result = HW.pDevice->CreatePixelShader(buffer, buffer_size, &sps_result->ps);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! PS: ", file_name);
@@ -932,11 +935,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
-		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-#else
 		_result = D3D10ReflectShader(buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -970,11 +969,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'v')
 	{
 		SVS* svs_result = (SVS*)result;
-#ifdef USE_DX11
-		_result			= HW.pDevice->CreateVertexShader(buffer, buffer_size, 0, &svs_result->vs);
-#else // #ifdef USE_DX11
 		_result = HW.pDevice->CreateVertexShader(buffer, buffer_size, &svs_result->vs);
-#endif // #ifdef USE_DX11
 
 		if (!SUCCEEDED(_result))
 		{
@@ -984,11 +979,7 @@ static HRESULT create_shader(
 		}
 
 		ID3DShaderReflection* pReflection = 0;
-#ifdef USE_DX11
-		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-#else
 		_result = D3D10ReflectShader(buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1024,11 +1015,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'g')
 	{
 		SGS* sgs_result = (SGS*)result;
-#ifdef USE_DX11
-		_result			= HW.pDevice->CreateGeometryShader(buffer, buffer_size, 0, &sgs_result->gs);
-#else // #ifdef USE_DX11
 		_result = HW.pDevice->CreateGeometryShader(buffer, buffer_size, &sgs_result->gs);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! GS: ", file_name);
@@ -1038,11 +1025,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
-		_result			= D3DReflect( buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
-#else
 		_result = D3D10ReflectShader(buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob

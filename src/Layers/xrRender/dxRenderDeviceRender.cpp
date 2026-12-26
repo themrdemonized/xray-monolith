@@ -96,6 +96,7 @@ static void bus_textures_update()
 }
 
 #if defined(USE_DX10) || defined(USE_DX11)
+#include "../xrRenderDX10/dx10BufferUtils.h"
 void bus_device_destroy();
 void bus_device_reset();
 void bus_frame_begin();
@@ -106,6 +107,8 @@ void bus_readback_poll();
 
 dxRenderDeviceRender::dxRenderDeviceRender()
 	: Resources(0)
+	, QuadIB(nullptr)
+	, old_QuadIB(nullptr)
 {
 	;
 }
@@ -147,7 +150,18 @@ void dxRenderDeviceRender::OnDeviceDestroy(BOOL bKeepTextures)
 	bus_texture_slots.clear();
 	bus_texture_serial = 0;
 	Resources->OnDeviceDestroy(bKeepTextures);
+#if RENDER == R_R1
 	RCache.OnDeviceDestroy();
+#endif
+
+    // Quad
+    QuadIB->Release();
+
+	Index.Destroy();
+	Vertex.Destroy();
+
+	HW.stats_manager.decrement_stats_ib(QuadIB);
+	_RELEASE(QuadIB);
 }
 
 void dxRenderDeviceRender::ValidateHW()
@@ -169,11 +183,16 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
     _SHOW_REF("*ref -CRenderDevice::ResetTotal: DeviceREF:",HW.pDevice);
 #endif // DEBUG
 
+#if RENDER != R_R1
+	// Deferred recordings may reference texture aliases and bus resources.
+	// Drain their tasks before changing surfaces or releasing resources.
+	RImplementation.discard_calculations();
+#endif
 	bus_textures_release();
 #if defined(USE_DX10) || defined(USE_DX11)
 	bus_device_reset();
 #endif
-	Resources->reset_begin();
+	::Render->reset_begin();
 	Memory.mem_compact();
 
 #if !defined(USE_DX10) && !defined(USE_DX11)
@@ -217,63 +236,22 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 
 void dxRenderDeviceRender::SetupStates()
 {
-	HW.Caps.Update();
-
-#if defined(USE_DX10) || defined(USE_DX11)
-	//	TODO: DX10: Implement Resetting of render states into default mode
-	//VERIFY(!"dxRenderDeviceRender::SetupStates not implemented.");
-	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
-	SSManager.SetMipLODBias(ps_r__tf_Mipbias);
-#else	//	USE_DX10
-	for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
-	{
-		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MAXANISOTROPY, ps_r__tf_Anisotropic));
-		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MIPMAPLODBIAS, *(LPDWORD)&ps_r__tf_Mipbias));
-		CHK_DX(HW.pDevice->SetSamplerState ( i, D3DSAMP_MINFILTER, D3DTEXF_LINEAR ));
-		CHK_DX(HW.pDevice->SetSamplerState ( i, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR ));
-		CHK_DX(HW.pDevice->SetSamplerState ( i, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR ));
-	}
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_DITHERENABLE, TRUE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_COLORVERTEX, TRUE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_ZENABLE, TRUE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_SHADEMODE, D3DSHADE_GOURAUD ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_CULLMODE, D3DCULL_CCW ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_ALPHAFUNC, D3DCMP_GREATER ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_LOCALVIEWER, TRUE ));
-
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_MATERIAL ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_SPECULARMATERIALSOURCE,D3DMCS_MATERIAL ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_AMBIENTMATERIALSOURCE, D3DMCS_MATERIAL ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_EMISSIVEMATERIALSOURCE,D3DMCS_COLOR1 ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_MULTISAMPLEANTIALIAS, FALSE ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_NORMALIZENORMALS, TRUE ));
-
-	if (psDeviceFlags.test(rsWireframe))
-		RCache.set_FillMode(D3DFILL_WIREFRAME);
-	else
-		RCache.set_FillMode(D3DFILL_SOLID);
-
-	// ******************** Fog parameters
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGCOLOR, 0 ));
-	CHK_DX(HW.pDevice->SetRenderState( D3DRS_RANGEFOGENABLE, FALSE ));
-	if (HW.Caps.bTableFog)
-	{
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGTABLEMODE, D3DFOG_LINEAR ));
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGVERTEXMODE, D3DFOG_NONE ));
-	}
-	else
-	{
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGTABLEMODE, D3DFOG_NONE ));
-		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR ));
-	}
-
-#endif	//	USE_DX10
+	RCache.SetupStates();
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+		RImplementation.DSGraphPool.setup_states(false);
+#endif
 }
 
 void dxRenderDeviceRender::OnDeviceCreate(LPCSTR shName)
 {
 	// Signal everyone - device created
+	CreateQuadIB();
+	Vertex.Create();
+	Index.Create();
+
 	RCache.OnDeviceCreate();
+	RCache.SetupStates();
 	m_Gamma.Update();
 	Resources->OnDeviceCreate(shName);
 	::Render->create();
@@ -320,6 +298,109 @@ void dxRenderDeviceRender::Create(HWND hWnd, u32& dwWidth, u32& dwHeight, float&
 	fHeight_2 = float(dwHeight / 2);
 	Resources = xr_new<CResourceManager>();
 }
+
+#if defined(USE_DX10) || defined(USE_DX11)
+
+void dxRenderDeviceRender::RestoreQuadIBData()
+{
+}
+
+void dxRenderDeviceRender::CreateQuadIB()
+{
+	constexpr u32 dwTriCount = 4 * (4096 * 8);
+	constexpr u32 dwIdxCount = dwTriCount * 2 * 3;
+	static u16 IndexBuffer[dwIdxCount];
+	u16* Indices = IndexBuffer;
+
+	D3D_BUFFER_DESC desc;
+	desc.ByteWidth = dwIdxCount * 2;
+
+	desc.Usage = D3D_USAGE_DEFAULT;
+	desc.BindFlags = D3D_BIND_INDEX_BUFFER;
+	desc.CPUAccessFlags = 0;
+	desc.MiscFlags = 0;
+
+	D3D_SUBRESOURCE_DATA subData;
+	subData.pSysMem = IndexBuffer;
+
+	{
+		int Cnt = 0;
+		int ICnt = 0;
+		for (int i = 0; i < dwTriCount; i++)
+		{
+			Indices[ICnt++] = u16(Cnt + 0);
+			Indices[ICnt++] = u16(Cnt + 1);
+			Indices[ICnt++] = u16(Cnt + 2);
+
+			Indices[ICnt++] = u16(Cnt + 3);
+			Indices[ICnt++] = u16(Cnt + 2);
+			Indices[ICnt++] = u16(Cnt + 1);
+
+			Cnt += 4;
+		}
+	}
+
+	R_CHK(HW.pDevice->CreateBuffer(&desc, &subData, &QuadIB));
+	HW.stats_manager.increment_stats_ib(QuadIB);
+}
+
+#else	//	USE_DX10 || USE_DX11
+
+void dxRenderDeviceRender::RestoreQuadIBData()
+{
+	const u32 dwTriCount = 4 * 1024;
+	u16* Indices = 0;
+	R_CHK(QuadIB->Lock(0, 0, (void**)&Indices, 0));
+	{
+		int Cnt = 0;
+		int ICnt = 0;
+		for (int i = 0; i < dwTriCount; i++)
+		{
+			Indices[ICnt++] = u16(Cnt + 0);
+			Indices[ICnt++] = u16(Cnt + 1);
+			Indices[ICnt++] = u16(Cnt + 2);
+
+			Indices[ICnt++] = u16(Cnt + 3);
+			Indices[ICnt++] = u16(Cnt + 2);
+			Indices[ICnt++] = u16(Cnt + 1);
+
+			Cnt += 4;
+		}
+	}
+	R_CHK(QuadIB->Unlock());
+}
+
+void dxRenderDeviceRender::CreateQuadIB()
+{
+	const u32 dwTriCount = 4 * 1024;
+	const u32 dwIdxCount = dwTriCount * 2 * 3;
+	u16* Indices = 0;
+	u32 dwUsage = D3DUSAGE_WRITEONLY;
+	if (HW.Caps.geometry.bSoftware) dwUsage |= D3DUSAGE_SOFTWAREPROCESSING;
+	R_CHK(HW.pDevice->CreateIndexBuffer(dwIdxCount * 2, dwUsage, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &QuadIB, NULL));
+	HW.stats_manager.increment_stats_ib(QuadIB);
+
+	R_CHK(QuadIB->Lock(0, 0, (void**)&Indices, 0));
+	{
+		int Cnt = 0;
+		int ICnt = 0;
+		for (int i = 0; i < dwTriCount; i++)
+		{
+			Indices[ICnt++] = u16(Cnt + 0);
+			Indices[ICnt++] = u16(Cnt + 1);
+			Indices[ICnt++] = u16(Cnt + 2);
+
+			Indices[ICnt++] = u16(Cnt + 3);
+			Indices[ICnt++] = u16(Cnt + 2);
+			Indices[ICnt++] = u16(Cnt + 1);
+
+			Cnt += 4;
+		}
+	}
+	R_CHK(QuadIB->Unlock());
+}
+
+#endif	//	USE_DX10 || USE_DX11
 
 void dxRenderDeviceRender::SetupGPU(BOOL bForceGPU_SW, BOOL bForceGPU_NonPure, BOOL bForceGPU_REF)
 {
@@ -495,6 +576,11 @@ u32 dxRenderDeviceRender::GetCacheStatPolys()
 
 void dxRenderDeviceRender::Begin()
 {
+#if RENDER == R_R4
+	// Reset before any scene or menu draws, even while rs_stats is disabled.
+	RImplementation.stats = {};
+	Device.Statistic->RenderDUMP_DT_Count = 0;
+#endif
 #if !defined(USE_DX10) && !defined(USE_DX11)
 	const HRESULT sceneResult = HW.pDevice->BeginScene();
 	if (SUCCEEDED(sceneResult))
@@ -507,9 +593,18 @@ void dxRenderDeviceRender::Begin()
 		gpu_timeline::frame_start();
 #endif
 
-	RCache.OnFrameBegin();
-	RCache.set_CullMode(CULL_CW);
-	RCache.set_CullMode(CULL_CCW);
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+		RImplementation.DSGraphPool.on_frame_begin();
+	else
+#endif
+	{
+		RCache.OnFrameBegin();
+		RCache.set_CullMode(CULL_CW);
+		RCache.set_CullMode(CULL_CCW);
+	}
+    Vertex.Flush();
+    Index.Flush();
 	if (HW.Caps.SceneMode) overdrawBegin();
 	bus_textures_update();
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -520,13 +615,12 @@ void dxRenderDeviceRender::Begin()
 void dxRenderDeviceRender::Clear()
 {
 #if defined(USE_DX10) || defined(USE_DX11)
-	HW.pContext->ClearDepthStencilView(RCache.get_ZB(),
-	                                   D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+	RCache.ClearZB(RCache.get_ZB(), 1.0f, 0);
 
 	if (psDeviceFlags.test(rsClearBB))
 	{
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+		RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 	}
 #else	//	USE_DX10
 	CHK_DX(HW.pDevice->Clear(0,0,
@@ -549,7 +643,12 @@ void dxRenderDeviceRender::End()
 	// Draw calls and polys this frame
 	PROF_TAG("draws", RCache.stat.calls);
 	PROF_TAG("polys", RCache.stat.polys);
-	RCache.OnFrameEnd();
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+		RImplementation.DSGraphPool.on_frame_end();
+	else
+#endif
+		RCache.OnFrameEnd();
 	Memory.dbg_check();
 
 	Device.m_SecondViewport.isFrameHidden = Device.m_SecondViewport.IsSVPFrame() || Device.m_SecondViewport.isCamReady;
@@ -623,7 +722,7 @@ void dxRenderDeviceRender::ClearTarget()
 {
 #if defined(USE_DX10) || defined(USE_DX11)
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+	RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 #else	//	USE_DX10
 	CHK_DX(HW.pDevice->Clear(0,0,D3DCLEAR_TARGET,D3DCOLOR_XRGB(0,0,0),1,0));
 #endif	//	USE_DX10
@@ -631,12 +730,26 @@ void dxRenderDeviceRender::ClearTarget()
 
 void dxRenderDeviceRender::SetCacheXform(Fmatrix& mView, Fmatrix& mProject)
 {
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+	{
+		RImplementation.DSGraphPool.set_cache_xform(mView, mProject);
+		return;
+	}
+#endif
 	RCache.set_xform_view(mView);
 	RCache.set_xform_project(mProject);
 }
 
 void dxRenderDeviceRender::SetCacheXform_prev(Fmatrix& mView, Fmatrix& mProject)
 {
+#if RENDER != R_R1
+	if (RImplementation.DSGraphPool.initialized())
+	{
+		RImplementation.DSGraphPool.set_cache_xform_prev(mView, mProject);
+		return;
+	}
+#endif
 	RCache.set_xform_view_prev(mView);
 	RCache.set_xform_project_prev(mProject);
 }

@@ -2,8 +2,56 @@
 #include "../../xrEngine/xr_object.h"
 #include "FBasicVisual.h"
 #include "SkeletonCustom.h"
+#if RENDER == R_R4
+#include "../../xrEngine/Fmesh.h"
+#include "../xrRenderPC_R4/r4_light_shadows.h"
+#endif
 
 extern int ps_r2_shadow_omnipart_vischeck;
+
+static constexpr u32 StaticCacheWarmupFrames = 32;
+
+namespace
+{
+void swap_static_graph(CDSGraphManager& first, CDSGraphManager& second)
+{
+	std::swap(first.RGraph.mapStaticPasses, second.RGraph.mapStaticPasses);
+	std::swap(first.RGraph.mapStaticSorted, second.RGraph.mapStaticSorted);
+}
+
+class ScopedStaticGraphTransfer
+{
+public:
+	ScopedStaticGraphTransfer(CDSGraphManager& cache, CDSGraphManager& context, bool enabled)
+		: m_cache(cache), m_context(context), m_enabled(enabled)
+	{
+		if (m_enabled)
+			swap_static_graph(m_cache, m_context);
+	}
+
+	~ScopedStaticGraphTransfer()
+	{
+		if (m_enabled)
+			swap_static_graph(m_cache, m_context);
+	}
+
+	ScopedStaticGraphTransfer(const ScopedStaticGraphTransfer&) = delete;
+	ScopedStaticGraphTransfer& operator=(const ScopedStaticGraphTransfer&) = delete;
+
+private:
+	CDSGraphManager& m_cache;
+	CDSGraphManager& m_context;
+	bool m_enabled;
+};
+
+struct ShadowLightBatchEntry
+{
+	light* source;
+	CDSGraphManagerPool::GraphContextID context_id;
+	bool decorative;
+	bool static_recorded = false;
+};
+}
 
 bool check_grass_shadow(light* L, CFrustum VB)
 {
@@ -26,7 +74,7 @@ bool check_grass_shadow(light* L, CFrustum VB)
 	return true;
 }
 
-void CRender::render_lights(light_Package& LP)
+void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 {
 	stats.ls_shadowed_in += (u32)LP.v_shadowed.size();
 	stats.ls_unshadowed_point_in += (u32)LP.v_point.size();
@@ -109,6 +157,11 @@ void CRender::render_lights(light_Package& LP)
 			LP.v_shadowed = refactored;
 		}
 
+#ifdef USE_DX11
+		if (!LP.v_shadowed.empty())
+			Target->rt_smap_depth->set_slice_read(0);
+#endif
+
 		//////////////////////////////////////////////////////////////////////////
 		// sort lights by importance???
 		// while (has_any_lights_that_cast_shadows) {
@@ -122,97 +175,208 @@ void CRender::render_lights(light_Package& LP)
 		//	}
 		//	if (left_some_lights_that_doesn't cast shadows)
 		//		accumulate them
-		while (!LP.v_shadowed.empty())
-		{
-			// if (has_spot_shadowed)
-			static xr_vector<light*> L_spot_s;
-			{
-#if defined(USE_DX10) || defined(USE_DX11)
-				PIX_EVENT(GENERATE_SHMAPS);
-#endif
-				// generate spot shadowmap
-				Target->phase_smap_spot_clear();
-				xr_vector<light*>& source = LP.v_shadowed;
-				light* L = source.back();
-				u16			sid = L->vis.smap_ID;
-				while (!source.empty())
-				{
-					if (source.empty())		break;
-					L = source.back();
-					if (L->vis.smap_ID != sid)	break;
-					source.pop_back();
-					// render
-					phase = PHASE_SMAP;
-#if defined(USE_DX10) || defined(USE_DX11)
-					PIX_EVENT(RENDER_SHADOWS);
-#endif
-					bool decorative_light = false;
-					{
-						if ((L->decor_object[0] && !L->decor_object[0]->getDestroy()) || (L->decor_object[1] && !L->decor_object[1]->getDestroy()) || (L->decor_object[2] && !L->decor_object[2]->getDestroy()) || (L->decor_object[3] && !L->decor_object[3]->getDestroy()) || (L->decor_object[4] && !L->decor_object[4]->getDestroy()) || (L->decor_object[5] && !L->decor_object[5]->getDestroy()))
-						{
-							for (int f = 0; f < 6; f++)
-							{
-								if (L->decor_object[f] && !L->decor_object[f]->getDestroy())
-								{
-									L->decor_object[f]->renderable_Render(&L->GMLight);
-									decorative_light = true;
-								}
-							}
-						}
-						else
-						{
-							if (L->m_moving_frames<32u)
-							{
-								L->GMLight.RGraph.clear_static<false>();
-								L->GMLight.traverse((CSector*)L->SpatialComponent->spatial.sector, L->X.S.frustum, L->position, L->X.S.combine);
-								L->GMLight.r_dsgraph_capture_static();
-								L->m_moving_frames++;
-							}
-							L->GMLight.r_dsgraph_capture_dynamic(L->ignore_object);
-						}
-					}
+		static xr_vector<light*> L_spot_s;
+		static constexpr u32 MaxLightBatchSize = CDSGraphManagerPool::WorkerContextCount;
+		ShadowLightBatchEntry lights_queue[MaxLightBatchSize]{};
+		u32 lights_count = 0;
+		static xr_task_group light_calculate_tasks[MaxLightBatchSize];
+		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
 
-					bool bDeffered_Shadows = L->GMLight.RGraph.mapStaticPasses[0][0].size() || L->GMLight.RGraph.mapDynamicPasses[0][0].size();
-					bool bForward_Shadows = L->GMLight.RGraph.mapStaticPasses[1][0].size() || L->GMLight.RGraph.mapDynamicPasses[1][0].size() || L->GMLight.RGraph.mapStaticSorted.Sorted.size() || L->GMLight.RGraph.mapDynamicSorted.Sorted.size();
-					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) && L->flags.bShadow && !decorative_light;
-#if RENDER==R_R2
-					if (bDeffered_Shadows || bForward_Shadows || bGrassShadows)
+		const auto calculate_light = [this](ShadowLightBatchEntry& entry)
+		{
+			light* L = entry.source;
+			CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
+
+			for (CObject* object : L->decor_object)
+			{
+				if (object && !object->getDestroy())
+				{
+					object->renderable_Render_safed(&dsgraph);
+					entry.decorative = true;
+				}
+			}
+
+			if (entry.decorative)
+				return;
+
+			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
+				L->X.S.frustum, L->position, L->X.S.combine);
+
+			if (!entry.static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
+			{
+				L->GMLight.RGraph.clear_static<false>();
+				dsgraph.r_dsgraph_capture_static();
+				swap_static_graph(L->GMLight, dsgraph);
+				L->m_moving_frames++;
+			}
+
+			dsgraph.r_dsgraph_capture_dynamic(L->ignore_object);
+		};
+
+		const auto flush_lights =
+			[this, &lights_queue, &lights_count, parallel_calculation, &calculate_light]()
+		{
+			if (!lights_count)
+				return;
+
+			if (parallel_calculation && lights_count > 1)
+			{
+				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
+				{
+					ShadowLightBatchEntry* entry = &lights_queue[batch_index];
+					light_calculate_tasks[batch_index].run(
+						[calculate_light, entry]() { calculate_light(*entry); });
+				}
+			}
+			else
+			{
+				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
+					calculate_light(lights_queue[batch_index]);
+			}
+
+			for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
+			{
+				if (parallel_calculation && lights_count > 1)
+					light_calculate_tasks[batch_index].wait();
+
+				ShadowLightBatchEntry& entry = lights_queue[batch_index];
+				light* L = entry.source;
+				CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
+
+				{
+#if defined(USE_DX10) || defined(USE_DX11)
+					PIX_EVENT_CTX(dsgraph.cmd_list, RENDER_SHADOWS);
+#endif
+					// A worker owns the cached queues until the atlas is joined.
+					ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative && !entry.static_recorded);
+
+					const bool bDeferred_Shadows = entry.static_recorded ||
+						dsgraph.RGraph.mapStaticPasses[0][0].size() ||
+						dsgraph.RGraph.mapDynamicPasses[0][0].size();
+					const bool bForward_Shadows =
+						dsgraph.RGraph.mapStaticPasses[1][0].size() ||
+						dsgraph.RGraph.mapDynamicPasses[1][0].size() ||
+						dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
+						dsgraph.RGraph.mapDynamicSorted.Sorted.size();
+
+					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
+						L->flags.bShadow && !entry.decorative;
+#if RENDER == R_R2
+					if (bDeferred_Shadows || bForward_Shadows || bGrassShadows)
 #else
-					if (bDeffered_Shadows || bForward_Shadows)
+					if (bDeferred_Shadows || bForward_Shadows)
 #endif
 					{
+						stats.s_merged++;
 						L_spot_s.push_back(L);
-						Target->phase_smap_spot(L);
-						RCache.set_xform_world(Fidentity);
-						RCache.set_xform_view(L->X.S.view);
-						RCache.set_xform_project(L->X.S.project);
-						L->GMLight.r_dsgraph_render_static(0, false);
-						L->GMLight.r_dsgraph_render_dynamic(0, true);
-						if (bGrassShadows)
+						if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
+							bGrassShadows || bForward_Shadows)
 						{
-							Details->fade_distance = -1; // Use light position to calc "fade"
-							Details->light_position.set(L->position);
-							Details->hw_Render(L);
+							Target->phase_smap_spot(dsgraph.cmd_list, L);
+							dsgraph.cmd_list.set_xform_world(Fidentity);
+							dsgraph.cmd_list.set_xform_view(L->X.S.view);
+							dsgraph.cmd_list.set_xform_project(L->X.S.project);
+							if (!entry.static_recorded)
+								dsgraph.r_dsgraph_render_static(0, false);
+							dsgraph.r_dsgraph_render_dynamic(0, true);
+
+							if (bGrassShadows)
+								Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
 						}
-					
-						L->X.S.transluent = FALSE;
+
+						L->X.S.transluent = bForward_Shadows;
 						if (bForward_Shadows)
 						{
-							L->X.S.transluent = TRUE;
-							Target->phase_smap_spot_tsh(L);
-					
-							L->GMLight.r_dsgraph_render_static(1, false);
-							L->GMLight.r_dsgraph_render_dynamic(1, true);
-					
-							L->GMLight.r_dsgraph_render_sorted();			// strict-sorted geoms
+							Target->phase_smap_spot_tsh(dsgraph.cmd_list, L);
+							dsgraph.r_dsgraph_render_static(1, false);
+							dsgraph.r_dsgraph_render_dynamic(1, true);
+							dsgraph.r_dsgraph_render_sorted();
 						}
 					}
 					else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
 					{
 						L_spot_s.push_back(L);
 					}
+					else
+					{
+						stats.s_finalclip++;
+					}
 				}
+
+#if RENDER == R_R4
+				// Preserve the backend and its recording across lights in this atlas.
+				dsgraph.clear_scene();
+#else
+				DSGraphPool.release_context(entry.context_id);
+#endif
 			}
+
+			lights_count = 0;
+		};
+
+#if RENDER == R_R4
+		LocalShadowAtlas atlas(*this);
+#endif
+		while (!LP.v_shadowed.empty())
+		{
+			// if (has_spot_shadowed)
+			stats.s_used++;
+			{
+#if defined(USE_DX10) || defined(USE_DX11)
+				PIX_EVENT(GENERATE_SHMAPS);
+#endif
+				// generate spot shadowmap
+				Target->phase_smap_spot_clear(cmd_list);
+				xr_vector<light*>& source = LP.v_shadowed;
+				const u16 sid = source.back()->vis.smap_ID;
+#if RENDER == R_R4
+				atlas.begin(source, parallel_calculation, StaticCacheWarmupFrames);
+				const u32 batch_size = atlas.batch_size();
+#else
+				const u32 batch_size = parallel_calculation ? MaxLightBatchSize : 1;
+#endif
+				while (!source.empty() && source.back()->vis.smap_ID == sid)
+				{
+					light* L = source.back();
+
+					const u32 batch_index = lights_count;
+					VERIFY(batch_index < MaxLightBatchSize);
+#if RENDER == R_R4
+					const auto context_id = atlas.capture_context(batch_index);
+					const bool static_recorded = atlas.take_static(L);
+#else
+					const bool static_recorded = false;
+					const CDSGraphManagerPool::GraphContextID context_id = DSGraphPool.allocate_context(
+						u32(0), u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
+						{ true, false, false, false, true, false, false }, PHASE_SMAP);
+					if (context_id == CDSGraphManagerPool::ContextInvalid)
+					{
+						VERIFY(lights_count != 0);
+						flush_lights();
+						continue;
+					}
+#endif
+					source.pop_back();
+					++lights_count;
+					lights_queue[batch_index] = { L, context_id, false, static_recorded };
+
+					if (lights_count == batch_size)
+						flush_lights();
+				}
+
+				flush_lights();
+#if RENDER == R_R4
+				atlas.finish();
+#endif
+			}
+			// The shadow pass replaced the immediate pipeline state.
+			cmd_list.Invalidate();
+#if RENDER == R_R4
+			cmd_list.set_xform_world(Fidentity);
+			cmd_list.set_xform_view(Device.mView);
+			cmd_list.set_xform_project(Device.mProject);
+			rmNormal(cmd_list);
+#endif
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{
@@ -223,8 +387,8 @@ void CRender::render_lights(light_Package& LP)
 				stats.ls_shadowed_rendered += (u32)L_spot_s.size();
 				for (light* L : L_spot_s)
 				{
-					Target->accum_spot(L);
-					render_indirect(L);
+					Target->accum_spot(cmd_list, L);
+					render_indirect(cmd_list, L);
 					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
 					{
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -235,18 +399,18 @@ void CRender::render_lights(light_Package& LP)
 						float h = float(Device.dwHeight);
 
 						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.pContext, w / RImplementation.o.volsize, h / RImplementation.o.volsize);
+							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / RImplementation.o.volsize, h / RImplementation.o.volsize);
 #endif
 
 						if (ps_pfx_volumetric_mode == 1)
-							Target->accum_volumetric_lv(L);
+							Target->accum_volumetric_lv(cmd_list, L);
 						else
-							Target->accum_volumetric(L);
+							Target->accum_volumetric(cmd_list, L);
 
 #ifdef USE_DX11
 						// Restore resolution
 						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.pContext, w, h);
+							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 #endif
 					}
 				}
@@ -275,9 +439,9 @@ void CRender::render_lights(light_Package& LP)
 					if (!L->vis.visible)
 						continue;
 
-					Target->accum_point(L);
+					Target->accum_point(cmd_list, L);
 					++stats.ls_unshadowed_point_rendered;
-					render_indirect(L);
+					render_indirect(cmd_list, L);
 				}
 				LP.v_point.clear();
 			}
@@ -295,9 +459,9 @@ void CRender::render_lights(light_Package& LP)
 					if (!L->vis.visible)
 						continue;
 
-					Target->accum_spot(L);
+					Target->accum_spot(cmd_list, L);
 					++stats.ls_unshadowed_spot_rendered;
-					render_indirect(L);
+					render_indirect(cmd_list, L);
 				}
 				LP.v_spot.clear();
 			}
@@ -307,7 +471,7 @@ void CRender::render_lights(light_Package& LP)
 
 }
 
-void CRender::render_indirect(light* L)
+void CRender::render_indirect(CBackend& cmd_list, light* L)
 {
 	if (!ps_r2_ls_flags.test(R2FLAG_GI)) return;
 
@@ -348,6 +512,6 @@ void CRender::render_indirect(light* L)
 		if (x < 0.1f) continue;
 		LIGEN.set_range(x);
 
-		Target->accum_reflected(&LIGEN);
+		Target->accum_reflected(cmd_list, &LIGEN);
 	}
 }

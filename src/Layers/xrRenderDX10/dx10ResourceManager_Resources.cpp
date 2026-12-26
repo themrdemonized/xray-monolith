@@ -292,6 +292,9 @@ void CResourceManager::_DeleteVS(const SVS* vs)
 		xr_vector<SDeclaration*>::iterator iDecl;
 		for (iDecl = v_declarations.begin(); iDecl != v_declarations.end(); ++iDecl)
 		{
+#ifdef USE_DX11
+			xrSRWLockGuard guard_layout((*iDecl)->layout_lock);
+#endif
 			xr_map<ID3DBlob*, ID3DInputLayout*>::iterator iLayout;
 			iLayout = (*iDecl)->vs_to_layout.find(vs->signature->signature);
 			if (iLayout != (*iDecl)->vs_to_layout.end())
@@ -595,12 +598,15 @@ void CResourceManager::_DeleteConstantTable(const R_constant_table* C)
 
 //--------------------------------------------------------------------------------------------------------------
 #ifdef USE_DX11
-CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV, bool mips)
+CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV, bool mips)
 #else
 CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool mips)
 #endif
 {
 	R_ASSERT(Name && Name[0] && w && h);
+#ifdef USE_DX11
+	R_ASSERT(slices_num >= 1);
+#endif
 
 	// ***** first pass - search already created RT
 	LPSTR N = LPSTR(Name);
@@ -613,7 +619,7 @@ CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 Sam
 		RT->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 		m_rtargets.insert(mk_pair(RT->set_name(Name), RT));
 #ifdef USE_DX11
-		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, useUAV, mips);
+		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, slices_num, useUAV, mips);
 #else
 		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, mips);
 #endif
@@ -728,11 +734,11 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
 		// The caller's reference, taken before the load task can let go of its own
-		T->dwReference.fetch_add(1, std::memory_order_relaxed);
+		T->ref_count.fetch_add(1, std::memory_order_relaxed);
 		if (Device.b_is_Ready)
 		{
 			// Pin keeps T alive while the task runs
-			T->dwReference.fetch_add(1, std::memory_order_relaxed);
+			T->ref_count.fetch_add(1, std::memory_order_relaxed);
 			const DWORD this_thread_id = GetCurrentThreadId();
 			textures_load_tasks.run([T, this_thread_id]()
 			{
@@ -808,7 +814,7 @@ CMatrix* CResourceManager::_CreateMatrix(LPCSTR Name)
 	{
 		CMatrix* M = xr_new<CMatrix>();
 		M->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		M->dwReference.store(1, std::memory_order_relaxed);
+		M->ref_count.store(1, std::memory_order_relaxed);
 		m_matrices.insert(mk_pair(M->set_name(Name), M));
 		return M;
 	}
@@ -842,7 +848,7 @@ CConstant* CResourceManager::_CreateConstant(LPCSTR Name)
 	{
 		CConstant* C = xr_new<CConstant>();
 		C->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		C->dwReference.store(1, std::memory_order_relaxed);
+		C->ref_count.store(1, std::memory_order_relaxed);
 		m_constants.insert(mk_pair(C->set_name(Name), C));
 		return C;
 	}
@@ -964,15 +970,27 @@ void CResourceManager::_DeleteConstantList(const SConstantList* L)
 }
 
 //--------------------------------------------------------------------------------------------------------------
+#ifdef USE_DX11
+ref_cbuffer CResourceManager::_CreateConstantBuffer(u32 context_id, ID3DShaderReflectionConstantBuffer* pTable)
+#else
 ref_cbuffer CResourceManager::_CreateConstantBuffer(ID3DShaderReflectionConstantBuffer* pTable)
+#endif
 {
 	VERIFY(pTable);
+#ifdef USE_DX11
+	VERIFY(context_id < RenderContext::ContextCount);
+#endif
 	xrCriticalSectionGuard guard(creationGuard);
 	dx10ConstantBuffer* pTempBuffer = xr_new<dx10ConstantBuffer>(pTable);
+#ifdef USE_DX11
+	auto& constant_buffer = v_constant_buffer[context_id];
+#else
+	auto& constant_buffer = v_constant_buffer;
+#endif
 
-	for (u32 it = 0; it < v_constant_buffer.size(); it++)
+	for (u32 it = 0; it < constant_buffer.size(); it++)
 	{
-		dx10ConstantBuffer* buf = v_constant_buffer[it];
+		dx10ConstantBuffer* buf = constant_buffer[it];
 		if (pTempBuffer->Similar(*buf) && buf->try_acquire())
 		{
 			xr_delete(pTempBuffer);
@@ -980,18 +998,36 @@ ref_cbuffer CResourceManager::_CreateConstantBuffer(ID3DShaderReflectionConstant
 		}
 	}
 
+#ifdef USE_DX11
+	pTempBuffer->m_context_id = context_id;
+#endif
 	pTempBuffer->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-	v_constant_buffer.push_back(pTempBuffer);
+	constant_buffer.push_back(pTempBuffer);
 	return ref_cbuffer(pTempBuffer);
 }
 
 //--------------------------------------------------------------------------------------------------------------
+#ifdef USE_DX11
+void CResourceManager::_DeleteConstantBuffer(u32 context_id, const dx10ConstantBuffer* pBuffer)
+#else
 void CResourceManager::_DeleteConstantBuffer(const dx10ConstantBuffer* pBuffer)
+#endif
 {
 	if (0 == (pBuffer->dwFlags & xr_resource_flagged::RF_REGISTERED)) return;
+#ifdef USE_DX11
+	VERIFY(context_id < RenderContext::ContextCount);
+#endif
 	xrCriticalSectionGuard guard(creationGuard);
+#ifdef USE_DX11
+	if (reclaim(v_constant_buffer[context_id], pBuffer)) return;
+#ifndef MASTER_GOLD
+	Msg("! ERROR: Failed to find compiled constant buffer '%s' in context [%u]",
+		pBuffer->GetBufferName(), context_id);
+#endif
+#else
 	if (reclaim(v_constant_buffer, pBuffer)) return;
 	Msg("! ERROR: Failed to find compiled constant buffer");
+#endif
 }
 
 //--------------------------------------------------------------------------------------------------------------

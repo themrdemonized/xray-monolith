@@ -2188,7 +2188,7 @@ void CActor::SetVisibilityFromObject(u16 who_id, float value)
 
 void CActor::RenderCamAttached(IDSGraphManager* DM)
 {
-	if (cam_active == eacFirstEye && ::Render->active_phase() == 0)
+	if (cam_active == eacFirstEye && DM->get_phase() == IRender_interface::PHASE_NORMAL)
 	{
 		if (GetAttachments()->size())
 		{
@@ -2260,7 +2260,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
 
 	if (cam_active == eacFirstEye)
 	{
-		if (::Render->active_phase() == 0) // can render first person body here
+		if (DM->get_phase() == IRender_interface::PHASE_NORMAL) // can render first person body here
 		{
 			if (canRenderLegs(this, m_holder))
 			{
@@ -2312,7 +2312,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                         auto& v = pItem->object();
                         if (needAdjust)
                             v.XFORM().c.mad(diff, m);
-                        v.renderable_Render(DM);
+                        v.renderable_Render_safed(DM);
                     }
 
                     // Move torch
@@ -2323,7 +2323,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                             auto& v = I->object();
                             if (needAdjust)
                                 v.XFORM().c.mad(diff, m);
-                            v.renderable_Render(DM);
+                            v.renderable_Render_safed(DM);
                         }
                     }
 

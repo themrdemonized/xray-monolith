@@ -1,0 +1,57 @@
+#include "common.h"
+#include "mblur.h"
+
+float4 e_barrier;
+float4 e_weights;
+float4 e_kernel;
+
+#ifdef USE_DISTORT
+#ifndef USE_MSAA
+Texture2D s_distort;
+#elif defined(SM_5)
+Texture2DMS<float4> s_distort;
+#else
+Texture2DMS<float4, MSAA_SAMPLES> s_distort;
+#endif
+#endif
+
+// Match stub_notransform_aa_AA.vs. The vertex input's POSITIONT would shift
+// every interpolated UV by one register in the pixel shader.
+float4 main(v2p_aa_AA I) : SV_Target
+{
+    gbuffer_data c = gbuffer_load_data(I.Tex0, I.HPos.xy);
+    gbuffer_data lt = gbuffer_load_data_offset(I.Tex0, I.Tex1, I.HPos.xy);
+    gbuffer_data rb = gbuffer_load_data_offset(I.Tex0, I.Tex2, I.HPos.xy);
+    gbuffer_data rt = gbuffer_load_data_offset(I.Tex0, I.Tex3, I.HPos.xy);
+    gbuffer_data lb = gbuffer_load_data_offset(I.Tex0, I.Tex4, I.HPos.xy);
+
+    float4 normals = float4(dot(c.N, lt.N), dot(c.N, rb.N), dot(c.N, rt.N), dot(c.N, lb.N));
+    float normalWeight = saturate(dot(step(e_barrier.xxxx, normals), e_weights.xxxx));
+
+    // Tex5 and Tex6 each pack two opposite neighbors in xy and wz.
+    float leftZ = gbuffer_load_data_offset(I.Tex0, I.Tex5.xy, I.HPos.xy).P.z;
+    float rightZ = gbuffer_load_data_offset(I.Tex0, I.Tex5.wz, I.HPos.xy).P.z;
+    float topZ = gbuffer_load_data_offset(I.Tex0, I.Tex6.xy, I.HPos.xy).P.z;
+    float bottomZ = gbuffer_load_data_offset(I.Tex0, I.Tex6.wz, I.HPos.xy).P.z;
+    float4 pairs = float4(lt.P.z + rb.P.z, rt.P.z + lb.P.z, leftZ + rightZ, topZ + bottomZ);
+    float4 depthDelta = abs(2.0 * c.P.z - pairs);
+    float depthWeight = saturate(dot(step(depthDelta, e_barrier.yyyy), e_weights.yyyy));
+    float w = (1.0 - depthWeight * normalWeight) * e_kernel.x;
+
+    float2 center = I.Tex0;
+#ifdef USE_DISTORT
+#ifdef USE_MSAA
+    float2 distort = s_distort.Load(int2(I.HPos.xy), 0).xy;
+#else
+    float2 distort = s_distort.Sample(smp_nofilter, I.Tex0).xy;
+#endif
+    center += (distort - 127.0 / 255.0) * def_distort;
+#endif
+
+    float3 color = s_image.Sample(smp_rtlinear, lerp(center, I.Tex1, w)).rgb;
+    color += s_image.Sample(smp_rtlinear, lerp(center, I.Tex2, w)).rgb;
+    color += s_image.Sample(smp_rtlinear, lerp(center, I.Tex3, w)).rgb;
+    color += s_image.Sample(smp_rtlinear, lerp(center, I.Tex4, w)).rgb;
+    color = mblur(center, c.P, color * 0.25);
+    return combine_bloom(color, s_bloom.Sample(smp_rtlinear, I.Tex0));
+}

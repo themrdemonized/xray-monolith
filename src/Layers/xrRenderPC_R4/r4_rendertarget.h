@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../xrRender/ColorMapManager.h"
+#include "../xrRender/render_context_defs.h"
 #include "../xrRender/light_db.h"
 #include "../../xrEngine/shader_bus.h"
 class light;
@@ -12,12 +13,15 @@ class light;
 //	no less than 2
 #define	VOLUMETRIC_SLICES	100
 
+class CBackend;
+
 class CRenderTarget : public IRender_Target
 {
 private:
-	u32 dwWidth;
-	u32 dwHeight;
+	u32 dwWidth[RenderContext::ContextCount];
+	u32 dwHeight[RenderContext::ContextCount];
 	u32 dwAccumulatorClearMark;
+	void set_context_size(CBackend& cmd_list, u32 width, u32 height);
 public:
 	enum eStencilOptimizeMode
 	{
@@ -453,14 +457,16 @@ public:
 	void accum_volumetric_geom_create();
 	void accum_volumetric_geom_destroy();
 
-	void u_stencil_optimize(eStencilOptimizeMode eSOM = SO_Light);
-	void u_compute_texgen_screen(Fmatrix& dest);
-	void u_compute_texgen_jitter(Fmatrix& dest);
-	void u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, ID3DDepthStencilView* zb);
-	void u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, ID3DDepthStencilView* zb);
-	void u_setrt(const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb);
-	void u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
+	void u_stencil_optimize(CBackend& cmd_list, eStencilOptimizeMode eSOM = SO_Light);
+	void u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& dest);
+	void u_compute_texgen_jitter(CBackend& cmd_list, Fmatrix& dest);
+	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4,
 	             ID3DDepthStencilView* zb);
+	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3,
+	             ID3DDepthStencilView* zb);
+	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb);
+	void u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2,
+	             ID3DRenderTargetView* _3, ID3DDepthStencilView* zb);
 	void u_calc_tc_noise(Fvector2& p0, Fvector2& p1);
 	void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
 	BOOL u_need_PP();
@@ -481,6 +487,7 @@ public:
 	void phase_smaa();
 	void phase_scene_prepare();
 	void phase_scene_begin();
+	void bind_scene_targets(CBackend& cmd_list);
 	void phase_scene_end();
 	void phase_occq();
 	void phase_ssao();
@@ -488,13 +495,13 @@ public:
 	void phase_bus(u32 stage);
 	void phase_downsamp();
 	void phase_wallmarks();
-	void phase_smap_direct(light* L, u32 sub_phase);
-	void phase_smap_direct_tsh(light* L, u32 sub_phase);
-	void phase_smap_spot_clear();
-	void phase_smap_spot(light* L);
-	void phase_smap_spot_tsh(light* L);
-	void phase_accumulator();
-	void phase_vol_accumulator();
+	void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
+	void phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase);
+	void phase_smap_spot_clear(CBackend& cmd_list);
+	void phase_smap_spot(CBackend& cmd_list, light* L);
+	void phase_smap_spot_tsh(CBackend& cmd_list, light* L);
+	void phase_accumulator(CBackend& cmd_list);
+	void phase_vol_accumulator(CBackend& cmd_list);
 	void shadow_direct(light* L, u32 dls_phase);
 
 	// SSS Stuff
@@ -530,10 +537,10 @@ public:
 	void phase_hdr10_lens_flare();
 
 	//	Generates min/max sm
-	void create_minmax_SM();
+	void create_minmax_SM(CBackend& cmd_list);
 
-	void phase_rain();
-	void draw_rain(light& RainSetup);
+	void phase_rain(CBackend& cmd_list);
+	void draw_rain(CBackend& cmd_list, light& RainSetup);
 
 	void mark_msaa_edges();
 
@@ -545,19 +552,19 @@ public:
 
 	void disable_aniso();
 
-	void draw_volume(light* L);
-	void accum_direct(u32 sub_phase);
-	void accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
-	void accum_direct_f(u32 sub_phase);
-	void accum_direct_lum();
-	void accum_direct_blend();
-	void accum_direct_volumetric(u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
-	void accum_point(light* L);
-	void accum_spot(light* L);
-	void accum_reflected(light* L);
+	void draw_volume(CBackend& cmd_list, light* L);
+	void accum_direct(CBackend& cmd_list, u32 sub_phase);
+	void accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
+	void accum_direct_f(CBackend& cmd_list, u32 sub_phase);
+	void accum_direct_lum(CBackend& cmd_list);
+	void accum_direct_blend(CBackend& cmd_list);
+	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
+	void accum_point(CBackend& cmd_list, light* L);
+	void accum_spot(CBackend& cmd_list, light* L);
+	void accum_reflected(CBackend& cmd_list, light* L);
 	//	Igor: for volumetric lights
-	void accum_volumetric(light* L);
-	void accum_volumetric_lv(light* L);
+	void accum_volumetric(CBackend& cmd_list, light* L);
+	void accum_volumetric_lv(CBackend& cmd_list, light* L);
 	void phase_bloom();
 	void phase_luminance();
 	void phase_combine();
@@ -576,8 +583,8 @@ public:
 	virtual void set_color_gray(u32 f) { param_color_gray = f; }
 	virtual void set_color_add(const Fvector& f) { param_color_add = f; }
 
-	virtual u32 get_width() { return dwWidth; }
-	virtual u32 get_height() { return dwHeight; }
+	virtual u32 get_width(CBackend& cmd_list);
+	virtual u32 get_height(CBackend& cmd_list);
 
 	virtual void set_cm_imfluence(float f) { param_color_map_influence = f; }
 	virtual void set_cm_interpolate(float f) { param_color_map_interpolate = f; }
@@ -589,8 +596,8 @@ public:
 
 	//	Need to reset stencil only when marker overflows.
 	//	Don't clear when render for the first time
-	void reset_light_marker(bool bResetStencil = false);
-	void increment_light_marker();
+	void reset_light_marker(CBackend& cmd_list, bool bResetStencil = false);
+	void increment_light_marker(CBackend& cmd_list);
 
 	void DoAsyncScreenshot();
 

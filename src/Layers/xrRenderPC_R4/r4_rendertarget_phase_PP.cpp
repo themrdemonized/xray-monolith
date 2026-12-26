@@ -3,7 +3,8 @@
 
 void CRenderTarget::u_calc_tc_noise(Fvector2& p0, Fvector2& p1)
 {
-	CTexture* T = RCache.get_ActiveTexture(2);
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CTexture* T = cmd_list.get_ActiveTexture(2);
 	VERIFY2(T, "Texture #3 in noise shader should be setted up");
 	u32 tw = iCeil(float(T->get_Width()) * param_noise_scale + EPS_S);
 	u32 th = iCeil(float(T->get_Height()) * param_noise_scale + EPS_S);
@@ -37,9 +38,10 @@ void CRenderTarget::u_calc_tc_noise(Fvector2& p0, Fvector2& p1)
 void CRenderTarget::u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
 {
 	// Calculate ordinaty TCs from blur and SS
-	float tw = float(dwWidth);
-	float th = float(dwHeight);
-	if (dwHeight != Device.dwHeight) param_blur = 1.f;
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	float tw = float(get_width(cmd_list));
+	float th = float(get_height(cmd_list));
+	if (get_height(cmd_list) != Device.dwHeight) param_blur = 1.f;
 	Fvector2 shift, p0, p1;
 	shift.set(.5f / tw, .5f / th);
 	shift.mul(param_blur);
@@ -114,7 +116,7 @@ struct TL_2c3uv
 void CRenderTarget::phase_pp()
 {
 	// combination/postprocess
-	u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+	u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	//	Element 0 for for normal post-process
 	//	Element 4 for color map post-process
 	bool bCMap = u_need_CM();
@@ -151,7 +153,7 @@ void CRenderTarget::phase_pp()
 
 	// Fill vertex buffer
 	float du = ps_r1_pps_u, dv = ps_r1_pps_v;
-	TL_2c3uv* pv = (TL_2c3uv*)RCache.Vertex.Lock(4, g_postprocess.stride(), Offset);
+	TL_2c3uv* pv = (TL_2c3uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_postprocess.stride(), Offset);
 	pv->set(du + 0, dv + float(_h), p_color, p_gray, r0.x, r1.y, l0.x, l1.y, n0.x, n1.y);
 	pv++;
 	pv->set(du + 0, dv + 0, p_color, p_gray, r0.x, r0.y, l0.x, l0.y, n0.x, n0.y);
@@ -160,7 +162,7 @@ void CRenderTarget::phase_pp()
 	pv++;
 	pv->set(du + float(_w), dv + 0, p_color, p_gray, r1.x, r0.y, l1.x, l0.y, n1.x, n0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_postprocess.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_postprocess.stride());
 
 	// Actual rendering
 	static shared_str s_brightness = "c_brightness";

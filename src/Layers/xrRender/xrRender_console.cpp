@@ -220,6 +220,13 @@ int ps_r1_SoftwareSkinning = 0; // r1-only
 float ps_r2_ssaLOD_A = 64.f;
 float ps_r2_ssaLOD_B = 48.f;
 BOOL ps_r2_particle_dt = FALSE;
+int ps_r2_mt_calculate = 1;
+int ps_r2_mt_calculate_lights = 0;
+int ps_r2_mt_render = 1;
+int ps_r2_mt_render_sun_task = 1;
+int ps_r2_mt_render_details = 1;
+int ps_r2_mt_render_lights = 1;
+int ps_r2_mt_render_static = 1;
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -844,7 +851,7 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
-		RCache.RestoreQuadIBData();
+		dxRenderDeviceRender::Instance().RestoreQuadIBData();
 	}
 };
 
@@ -1501,10 +1508,10 @@ public:
 			if (l->registered)
 				Msg("[SHADER-BUS] bus_%s owner '%s' = %s %s [%s changes %d writes %d bound frame %d]%s",
 				    l->id.c_str(), l->owner.c_str(), ShaderBus::value_text(l, l->bound, value), l->description.c_str(),
-				    l->is_forced ? "forced" : "registered", l->changes, l->writes, l->bound_frame, tags);
+				    l->is_forced ? "forced" : "registered", l->changes, l->writes, l->bound_frame.load(std::memory_order_relaxed), tags);
 			else
 				Msg("[SHADER-BUS] bus_%s declared by shaders, not registered [%s changes %d writes %d bound frame %d]%s",
-				    l->id.c_str(), l->is_forced ? "forced" : "declared", l->changes, l->writes, l->bound_frame, tags);
+				    l->id.c_str(), l->is_forced ? "forced" : "declared", l->changes, l->writes, l->bound_frame.load(std::memory_order_relaxed), tags);
 		}
 
 		for (u32 i = 0; i < sizeof(legacy_lanes) / sizeof(legacy_lanes[0]); ++i)
@@ -1821,6 +1828,15 @@ void xrRender_initconsole()
 	CMD3(CCC_Token, "r_screenshot_mode", &ps_r_screenshot_token, screenshot_mode_token);
 
 	CMD3(CCC_Mask, "r2_mt", &ps_r2_ls_flags, R2FLAG_EXP_MT_CALC);
+	CMD4(CCC_Integer, "r2_mt_calculate", &ps_r2_mt_calculate, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_calculate_lights", &ps_r2_mt_calculate_lights, 0, 1);
+#if RENDER == R_R4
+	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_static", &ps_r2_mt_render_static, 0, 1);
+#endif
 
 #ifdef DEBUG
 	CMD3(CCC_Mask,		"r2_use_nvdbt",			&ps_r2_ls_flags,			R2FLAG_USE_NVDBT);

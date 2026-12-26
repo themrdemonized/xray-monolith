@@ -20,7 +20,7 @@ void CRenderTarget::phase_ssao()
 	u32 Offset = 0;
 
 	// Targets
-	u_setrt(rt_ssao_temp,NULL,NULL,NULL); // No need for ZBuffer at all
+	u_setrt(RCache, rt_ssao_temp,NULL,NULL,NULL); // No need for ZBuffer at all
 	u32 clr4clear = color_rgba(0, 0, 0, 0); // 0x00
 	CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, clr4clear, 1.0f, 0L));
 
@@ -29,7 +29,7 @@ void CRenderTarget::phase_ssao()
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	if (RImplementation.o.nvstencil)
 	{
-		u_stencil_optimize(FALSE);
+		u_stencil_optimize(RCache, FALSE);
 		RCache.set_ColorWriteEnable();
 	}
 
@@ -53,7 +53,7 @@ void CRenderTarget::phase_ssao()
 		float scale_X = _w / float(TEX_jitter);
 		float scale_Y = _h / float(TEX_jitter);
 
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
 		pv->set(hclip(EPS, _w), hclip(_h + EPS, _h), p0.x, p1.y, 0, 0, scale_Y);
 		pv++;
 		pv->set(hclip(EPS, _w), hclip(EPS, _h), p0.x, p0.y, 0, 0, 0);
@@ -62,7 +62,7 @@ void CRenderTarget::phase_ssao()
 		pv++;
 		pv->set(hclip(_w + EPS, _w), hclip(EPS, _h), p1.x, p0.y, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine_VP->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_VP->vb_stride);
 
 		RCache.set_Element(s_ssao->E[0]);
 		RCache.set_Geometry(g_combine_VP);
@@ -94,7 +94,7 @@ void CRenderTarget::phase_downsamp()
 	u32 Offset = 0;
 
 	// Targets
-	u_setrt(rt_half_depth,NULL,NULL,NULL); // No need for ZBuffer at all
+	u_setrt(RCache, rt_half_depth,NULL,NULL,NULL); // No need for ZBuffer at all
 	u32 clr4clear = color_rgba(0, 0, 0, 0); // 0x00
 	CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, clr4clear, 1.0f, 0L));
 
@@ -112,7 +112,7 @@ void CRenderTarget::phase_downsamp()
 		float scale_X = _w / float(TEX_jitter);
 		float scale_Y = _h / float(TEX_jitter);
 
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
 		pv->set(hclip(EPS, _w), hclip(_h + EPS, _h), p0.x, p1.y, 0, 0, scale_Y);
 		pv++;
 		pv->set(hclip(EPS, _w), hclip(EPS, _h), p0.x, p0.y, 0, 0, 0);
@@ -121,7 +121,7 @@ void CRenderTarget::phase_downsamp()
 		pv++;
 		pv->set(hclip(_w + EPS, _w), hclip(EPS, _h), p1.x, p0.y, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine_VP->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_VP->vb_stride);
 
 		RCache.set_Element(s_ssao->E[1]);
 		RCache.set_Geometry(g_combine_VP);

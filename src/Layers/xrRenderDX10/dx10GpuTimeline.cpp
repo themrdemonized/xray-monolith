@@ -490,7 +490,7 @@ namespace
 	bool wait_query(ID3D11Query* q, void* data, UINT size)
 	{
 		HRESULT hr;
-		while ((hr = HW.pContext->GetData(q, data, size, 0)) == S_FALSE)
+		while ((hr = HW.get_context(CHW::IMM_CTX_ID)->GetData(q, data, size, 0)) == S_FALSE)
 			;
 		return hr == S_OK;
 	}
@@ -506,21 +506,21 @@ namespace
 
 		const u32 base = prof_clock.size();
 		bool ok = true;
-		HW.pContext->Begin(prof_disjoint);
+		HW.get_context(CHW::IMM_CTX_ID)->Begin(prof_disjoint);
 		for (u32 i = 0; ok && i < clock_burst; ++i)
 		{
 			BOOL done = FALSE;
-			HW.pContext->End(prof_idle);
+			HW.get_context(CHW::IMM_CTX_ID)->End(prof_idle);
 			ok = wait_query(prof_idle, &done, sizeof(done));
 			clock_sample c;
 			c.before = CPU::QPC();
-			HW.pContext->End(prof_stamp);
-			HW.pContext->Flush();
+			HW.get_context(CHW::IMM_CTX_ID)->End(prof_stamp);
+			HW.get_context(CHW::IMM_CTX_ID)->Flush();
 			ok = ok && wait_query(prof_stamp, &c.gpu, sizeof(c.gpu));
 			c.after = CPU::QPC();
 			prof_clock.push_back(c);
 		}
-		HW.pContext->End(prof_disjoint);
+		HW.get_context(CHW::IMM_CTX_ID)->End(prof_disjoint);
 		D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
 		if (!wait_query(prof_disjoint, &dj, sizeof(dj)) || dj.Disjoint || !dj.Frequency || !ok)
 		{
@@ -805,7 +805,7 @@ namespace
 			if (!s.pending)
 				continue;
 			D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
-			if (HW.pContext->GetData(s.disjoint, &dj, sizeof(dj), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
+			if (HW.get_context(CHW::IMM_CTX_ID)->GetData(s.disjoint, &dj, sizeof(dj), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
 				continue;
 			s.pending = false;
 			if (dj.Disjoint || !dj.Frequency)
@@ -817,14 +817,14 @@ namespace
 			UINT64 bracket[4] = {};
 			bool ok = true;
 			for (u32 i = 0; ok && i < poll_stamps.size(); ++i)
-				ok = HW.pContext->GetData(s.stamps[i], &poll_stamps[i], sizeof(UINT64), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
+				ok = HW.get_context(CHW::IMM_CTX_ID)->GetData(s.stamps[i], &poll_stamps[i], sizeof(UINT64), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
 			const bool written[4] = {s.started, s.ended, s.presented, s.followed};
 			for (u32 i = 0; ok && i < 4; ++i)
 				if (written[i])
-					ok = HW.pContext->GetData(s.bracket[i], &bracket[i], sizeof(UINT64), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
+					ok = HW.get_context(CHW::IMM_CTX_ID)->GetData(s.bracket[i], &bracket[i], sizeof(UINT64), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
 			poll_pipes.resize(s.pipes_used);
 			for (u32 i = 0; ok && i < s.pipes_used; ++i)
-				ok = HW.pContext->GetData(s.pipes[i], &poll_pipes[i], sizeof(D3D11_QUERY_DATA_PIPELINE_STATISTICS), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
+				ok = HW.get_context(CHW::IMM_CTX_ID)->GetData(s.pipes[i], &poll_pipes[i], sizeof(D3D11_QUERY_DATA_PIPELINE_STATISTICS), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
 			if (!ok)
 			{
 				++frames_dropped;
@@ -855,7 +855,7 @@ namespace
 		{
 			if (cur)
 			{
-				HW.pContext->End(cur->disjoint);
+				HW.get_context(CHW::IMM_CTX_ID)->End(cur->disjoint);
 				cur->pending = cur->ended;
 				cur = nullptr;
 			}
@@ -1134,10 +1134,10 @@ namespace
 			// The presented frame's last stamp marks where this frame's GPU work begins
 			if (cur->presented)
 			{
-				HW.pContext->End(cur->bracket[3]);
+				HW.get_context(CHW::IMM_CTX_ID)->End(cur->bracket[3]);
 				cur->followed = true;
 			}
-			HW.pContext->End(cur->disjoint);
+			HW.get_context(CHW::IMM_CTX_ID)->End(cur->disjoint);
 			// Frames left open while recording was off are stale, their slots are reused unread
 			cur->pending = cur->frame + 1 == Device.dwFrame;
 		}
@@ -1187,7 +1187,7 @@ namespace
 		s.ended = false;
 		s.presented = false;
 		s.followed = false;
-		HW.pContext->Begin(s.disjoint);
+		HW.get_context(CHW::IMM_CTX_ID)->Begin(s.disjoint);
 		cur = &s;
 		return true;
 	}
@@ -2062,7 +2062,7 @@ void frame_start()
 		return;
 	if (!cur->started)
 	{
-		HW.pContext->End(cur->bracket[0]);
+		HW.get_context(CHW::IMM_CTX_ID)->End(cur->bracket[0]);
 		cur->cpu_begin = CPU::QPC();
 		cur->started = true;
 	}
@@ -2073,7 +2073,7 @@ void frame_end()
 	if (!cur || !cur->started || cur->ended || cur->frame != Device.dwFrame || !stack.empty() || GetCurrentThreadId() != thread)
 		return;
 	cur->cpu_end = CPU::QPC();
-	HW.pContext->End(cur->bracket[1]);
+	HW.get_context(CHW::IMM_CTX_ID)->End(cur->bracket[1]);
 	cur->ended = true;
 }
 
@@ -2081,11 +2081,11 @@ void frame_presented()
 {
 	if (!cur || !cur->ended || cur->presented || cur->frame != Device.dwFrame || !stack.empty() || GetCurrentThreadId() != thread)
 		return;
-	HW.pContext->End(cur->bracket[2]);
+	HW.get_context(CHW::IMM_CTX_ID)->End(cur->bracket[2]);
 	cur->presented = true;
 	// Submit the stamp after Present now so the wait for the next frame follows it
 	PROF_EVENT("gpu_timeline present flush", PROF_CAT(Debug));
-	HW.pContext->Flush();
+	HW.get_context(CHW::IMM_CTX_ID)->Flush();
 }
 
 u32 scope_begin(LPCWSTR name)
@@ -2117,7 +2117,7 @@ u32 scope_begin(LPCWSTR name)
 
 	s.scopes.push_back({name, stack.empty() ? no_scope : stack.back(), u32(stack.size()), 0, 0, RCache.stat.calls, RCache.stat.polys,
 		RCache.stat.verts, no_scope});
-	HW.pContext->End(s.stamps[2 * index]);
+	HW.get_context(CHW::IMM_CTX_ID)->End(s.stamps[2 * index]);
 	// Scopes one level below the top never overlap, so one statistics query runs at a time
 	if (stack.size() == 1)
 	{
@@ -2127,7 +2127,7 @@ u32 scope_begin(LPCWSTR name)
 		{
 			if (q)
 				s.pipes.push_back(q);
-			HW.pContext->Begin(s.pipes[s.pipes_used]);
+			HW.get_context(CHW::IMM_CTX_ID)->Begin(s.pipes[s.pipes_used]);
 			s.scopes.back().pipe = s.pipes_used++;
 		}
 	}
@@ -2144,8 +2144,8 @@ void scope_end(u32 scope)
 	scope_rec& r = cur->scopes[scope];
 	r.cpu_end = CPU::QPC();
 	if (r.pipe != no_scope)
-		HW.pContext->End(cur->pipes[r.pipe]);
-	HW.pContext->End(cur->stamps[2 * scope + 1]);
+		HW.get_context(CHW::IMM_CTX_ID)->End(cur->pipes[r.pipe]);
+	HW.get_context(CHW::IMM_CTX_ID)->End(cur->stamps[2 * scope + 1]);
 	r.draws = RCache.stat.calls - r.draws;
 	r.polys = RCache.stat.polys - r.polys;
 	r.verts = RCache.stat.verts - r.verts;

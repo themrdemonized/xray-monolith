@@ -2,6 +2,8 @@
 #define	dx10StateCache_included
 #pragma once
 
+class SimulatorStates;
+
 template <class IDeviceState, class StateDecs>
 class dx10StateCache
 {
@@ -35,6 +37,9 @@ private:
 	//	Private data
 private:
 	//	This must be cleared on device destroy
+#ifdef USE_DX11
+	xrSRWLock m_state_lock;
+#endif
 	xr_vector<StateRecord> m_StateArray;
 };
 

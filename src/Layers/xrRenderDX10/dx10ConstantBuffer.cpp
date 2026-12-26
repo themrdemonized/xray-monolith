@@ -3,11 +3,22 @@
 
 #include "dx10BufferUtils.h"
 #include "../xrRender/dxRenderDeviceRender.h"
+#ifdef USE_DX11
+#	include "../xrRender/render_context_defs.h"
+#endif
 
 dx10ConstantBuffer::~dx10ConstantBuffer()
 {
+#ifdef USE_DX11
+	if ((dwFlags & xr_resource_flagged::RF_REGISTERED) && Device.m_pRender && DEV)
+	{
+		VERIFY(m_context_id < RenderContext::ContextCount);
+		DEV->_DeleteConstantBuffer(m_context_id, this);
+	}
+#else
 	if (Device.m_pRender && DEV)
 		DEV->_DeleteConstantBuffer(this);
+#endif
 	//	Flush();
 	_RELEASE(m_pBuffer);
 	xr_free(m_pBufferData);
@@ -81,14 +92,14 @@ bool dx10ConstantBuffer::Similar(dx10ConstantBuffer& _in)
 	return true;
 }
 
-void dx10ConstantBuffer::Flush()
+void dx10ConstantBuffer::Flush(u32 context_id)
 {
     if (m_bChanged)
     {
         void    *pData;
 #ifdef USE_DX11
         D3D11_MAPPED_SUBRESOURCE    pSubRes;
-        CHK_DX(HW.pContext->Map(m_pBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes));
+        CHK_DX(HW.get_context(context_id)->Map(m_pBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes));
         pData = pSubRes.pData;
 #else
         CHK_DX(m_pBuffer->Map(D3D_MAP_WRITE_DISCARD, 0, &pData));
@@ -97,7 +108,7 @@ void dx10ConstantBuffer::Flush()
         VERIFY(m_pBufferData);
         CopyMemory(pData, m_pBufferData, m_uiBufferSize);
 #ifdef USE_DX11
-        HW.pContext->Unmap(m_pBuffer, 0);
+        HW.get_context(context_id)->Unmap(m_pBuffer, 0);
 #else
         m_pBuffer->Unmap();
 #endif

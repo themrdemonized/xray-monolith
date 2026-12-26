@@ -103,13 +103,13 @@ void dxEnvDescriptorMixerRender::Copy(IEnvDescriptorMixerRender& _in)
 	dxEnvDescriptorMixerRender* other = (dxEnvDescriptorMixerRender*)&_in;
 
 	clouds_r_textures.assign(other->clouds_r_textures.begin(), other->clouds_r_textures.end());
-	clouds_r_textures.dwReference++;
+	clouds_r_textures.ref_count.fetch_add(1, std::memory_order_relaxed);
 
 	sky_r_textures.assign(other->sky_r_textures.begin(), other->sky_r_textures.end());
-	sky_r_textures.dwReference++;
+	sky_r_textures.ref_count.fetch_add(1, std::memory_order_relaxed);
 
 	sky_r_textures_env.assign(other->sky_r_textures_env.begin(), other->sky_r_textures_env.end());
-	sky_r_textures_env.dwReference++;
+	sky_r_textures_env.ref_count.fetch_add(1, std::memory_order_relaxed);
 }
 
 void dxEnvironmentRender::Copy(IEnvironmentRender& _in)
@@ -295,12 +295,12 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 	if (env.bNeed_re_create_env)
 	{
 		sh_2sky.create(&m_b_skybox, "skybox_2t");
-		sh_2geom.create(v_skybox_fvf, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+		sh_2geom.create(v_skybox_fvf, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 		clouds_sh.create("clouds", "null");
-		clouds_geom.create(v_clouds_fvf, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+		clouds_geom.create(v_clouds_fvf, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 		env.bNeed_re_create_env = FALSE;
 	}
-	::Render->rmFar();
+	::Render->rmFar(RCache);
 
 	dxEnvDescriptorMixerRender& mixRen = *(dxEnvDescriptorMixerRender*)&*env.CurrentEnv->m_pDescriptorMixer;
 
@@ -314,14 +314,14 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 	                   iFloor(env.CurrentEnv->sky_color.z * 255.f), iFloor(env.CurrentEnv->weight * 255.f));
 
 	// Fill index buffer
-	u16* pib = RCache.Index.Lock(20 * 3, i_offset);
+	u16* pib = dxRenderDeviceRender::Instance().Index.Lock(20 * 3, i_offset);
 	CopyMemory(pib, hbox_faces, 20*3*2);
-	RCache.Index.Unlock(20 * 3);
+	dxRenderDeviceRender::Instance().Index.Unlock(20 * 3);
 
 	// Fill vertex buffer
-	v_skybox* pv = (v_skybox*)RCache.Vertex.Lock(12, sh_2geom.stride(), v_offset);
+	v_skybox* pv = (v_skybox*)dxRenderDeviceRender::Instance().Vertex.Lock(12, sh_2geom.stride(), v_offset);
 	for (u32 v = 0; v < 12; v++) pv[v].set(hbox_verts[v * 2], C, hbox_verts[v * 2 + 1]);
-	RCache.Vertex.Unlock(12, sh_2geom.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(12, sh_2geom.stride());
 
 	// Apply skybox matrix
 	RCache.set_xform_world(mSky);
@@ -348,7 +348,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 	}
 
 	// Sun
-	::Render->rmNormal();
+	::Render->rmNormal(RCache);
 
 	if (!OnlyMV)
 	{
@@ -371,7 +371,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 void dxEnvironmentRender::RenderClouds(CEnvironment& env)
 {
 	PROF_EVENT("EnvironmentRender::RenderClouds", PROF_CAT(Rendering));
-	::Render->rmFar();
+	::Render->rmFar(RCache);
 
 	Fmatrix mXFORM, mScale;
 	mScale.scale(10, 0.4f, 10);
@@ -390,15 +390,15 @@ void dxEnvironmentRender::RenderClouds(CEnvironment& env)
 	                    iFloor(env.CurrentEnv->clouds_color.z * 255.f), iFloor(env.CurrentEnv->clouds_color.w * 255.f));
 
 	// Fill index buffer
-	u16* pib = RCache.Index.Lock(env.CloudsIndices.size(), i_offset);
+	u16* pib = dxRenderDeviceRender::Instance().Index.Lock(env.CloudsIndices.size(), i_offset);
 	CopyMemory(pib, &env.CloudsIndices.front(), env.CloudsIndices.size()*sizeof(u16));
-	RCache.Index.Unlock(env.CloudsIndices.size());
+	dxRenderDeviceRender::Instance().Index.Unlock(env.CloudsIndices.size());
 
 	// Fill vertex buffer
-	v_clouds* pv = (v_clouds*)RCache.Vertex.Lock(env.CloudsVerts.size(), clouds_geom.stride(), v_offset);
+	v_clouds* pv = (v_clouds*)dxRenderDeviceRender::Instance().Vertex.Lock(env.CloudsVerts.size(), clouds_geom.stride(), v_offset);
 	for (FvectorIt it = env.CloudsVerts.begin(); it != env.CloudsVerts.end(); it++, pv++)
 		pv->set(*it, C0, C1);
-	RCache.Vertex.Unlock(env.CloudsVerts.size(), clouds_geom.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(env.CloudsVerts.size(), clouds_geom.stride());
 
 	// Render
 	RCache.set_xform_world(mXFORM);
@@ -408,15 +408,15 @@ void dxEnvironmentRender::RenderClouds(CEnvironment& env)
 	RCache.set_Textures(&mixRen.clouds_r_textures);
 	RCache.Render(D3DPT_TRIANGLELIST, v_offset, 0, env.CloudsVerts.size(), i_offset, env.CloudsIndices.size() / 3);
 
-	::Render->rmNormal();
+	::Render->rmNormal(RCache);
 }
 
 void dxEnvironmentRender::OnDeviceCreate()
 {
 	sh_2sky.create(&m_b_skybox, "skybox_2t");
-	sh_2geom.create(v_skybox_fvf, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+	sh_2geom.create(v_skybox_fvf, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 	clouds_sh.create("clouds", "null");
-	clouds_geom.create(v_clouds_fvf, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+	clouds_geom.create(v_clouds_fvf, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 }
 
 void dxEnvironmentRender::OnDeviceDestroy()

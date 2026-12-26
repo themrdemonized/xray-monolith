@@ -6,7 +6,7 @@
 
 #include "../xrRender/PSLibrary.h"
 
-#include "r2_types.h"
+#include "../xrRender/r2_types.h"
 #include "r2_rendertarget.h"
 
 #include "../xrRender/hom.h"
@@ -71,6 +71,8 @@ public:
 
 		u32 forcegloss : 1;
 		u32 forceskinw : 1;
+		u32 mt_calculate : 1;
+		u32 support_rt_arrays : 1;
 		float forcegloss_v;
 	} o;
 
@@ -133,24 +135,30 @@ public:
 	Fvector3 rainwet_cull_COP;
 	Fmatrix rainwet_cull_xform;
 
-	//CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false });
-	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false });
+	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false }, PHASE_NORMAL);
 	virtual IDSGraphManager* GetUI3DGraph() override { return &GMUI3D; }
 
-	CDSGraphManager GMBase = CDSGraphManager(u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
+	CDSGraphManagerPool DSGraphPool{
+		u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
-		{ true,true,true,true,false,false,false });
-
-	shared_str c_sbase;
-	shared_str c_lmaterial;
-	float o_hemi;
-	float o_hemi_cube[CROS_impl::NUM_FACES];
-	float o_sun;
+		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
+	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 
-	xr_vector<sun::cascade> m_sun_cascades;
+	xr_array<sun::cascade, light::DirectionalDataCount> m_sun_cascades;
+	CDSGraphManagerPool::GraphContextID m_sun_contexts[light::DirectionalDataCount] =
+	{
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+	};
+	bool m_sun_pending = false;
+
+	// CPU scene gathering only. R2 never owns deferred GPU command contexts.
+	xr_task_group main_calculate_task;
+	xr_task_group sun_calculate_task;
 
 	xr_set<light*> v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
@@ -168,16 +176,25 @@ public:
 	IRender_Sector* rimp_detectSector(Fvector& P, Fvector& D);
 	void render_forward();
 	void render_smap_direct(Fmatrix& mCombined);
-	void render_indirect(light* L);
-	void render_lights(light_Package& LP);
-	void render_menu();
+	void render_indirect(CBackend& cmd_list, light* L);
+	void render_lights(CBackend& cmd_list, light_Package& LP);
+	void calculate_main();
+	void wait_main_calculation();
+	void wait_sun_calculation();
+	void wait_calculation_tasks();
+	void discard_calculations();
+	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
+	void calculate_sun_cascades();
 	void render_sun_cascade(u32 cascade_ind);
+	void accumulate_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
+	void sync_sun_cascades();
+	void flush_sun_cascades();
 
 public:
-	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq);
-	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq);
+	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
+	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
 	D3DVERTEXELEMENT9* getVB_Format(int id, BOOL _alt = FALSE);
 	IDirect3DVertexBuffer9* getVB(int id, BOOL _alt = FALSE);
 	IDirect3DIndexBuffer9* getIB(int id, BOOL _alt = FALSE);
@@ -196,38 +213,16 @@ public:
 	IC void occq_end(u32& ID) { HWOCC.occq_end(ID); }
 	IC u32 occq_get(u32& ID) { return HWOCC.occq_get(ID); }
 
-	ICF void apply_object(IRenderable* O)
+	ICF void apply_object(CBackend& cmd_list, IRenderable* O)
 	{
-		RCache.bus_object.apply(O);
+		cmd_list.bus_object.apply(O);
 		if (0 == O) return;
 		if (0 == O->renderable_ROS()) return;
 		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
 		LT.update_smooth(O);
-		o_hemi = 0.75f * LT.get_hemi();
-		o_sun = 0.75f * LT.get_sun();
-		CopyMemory(o_hemi_cube, LT.get_hemi_cube(), CROS_impl::NUM_FACES*sizeof(float));
-	}
-
-	IC void apply_lmaterial()
-	{
-		RCache.bus_object.apply_static();
-		R_constant* C = RCache.get_c(c_sbase); // get sampler
-		if (0 == C) return;
-		VERIFY(RC_dest_sampler == C->destination);
-		VERIFY(RC_sampler == C->type);
-		CTexture* T = RCache.get_ActiveTexture(u32(C->samp.index));
-		VERIFY(T);
-		float mtl = T ? T->m_material : 0.f;
-#ifdef	DEBUG
-        if (ps_r2_ls_flags.test(R2FLAG_GLOBALMATERIAL))	mtl=ps_r2_gmaterial;
-#endif
-		RCache.hemi.set_material(o_hemi, o_sun, 0, (mtl < 5 ? (mtl + .5f) / 4.f : mtl));
-		RCache.hemi.set_pos_faces(o_hemi_cube[CROS_impl::CUBE_FACE_POS_X],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_POS_Y],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_POS_Z]);
-		RCache.hemi.set_neg_faces(o_hemi_cube[CROS_impl::CUBE_FACE_NEG_X],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_NEG_Y],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_NEG_Z]);
+		cmd_list.o_hemi = 0.75f * LT.get_hemi();
+		cmd_list.o_sun = 0.75f * LT.get_sun();
+		CopyMemory(cmd_list.o_hemi_cube, LT.get_hemi_cube(), CROS_impl::NUM_FACES*sizeof(float));
 	}
 
 public:
@@ -264,6 +259,7 @@ public:
 	virtual IRenderVisual* getVisual(int id);
 	virtual IRender_Sector* detectSector(const Fvector& P);
 	virtual IRender_Target* getTarget();
+	virtual CBackend& get_imm_command_list();
 
 	// Main
 	virtual void flush();
@@ -356,6 +352,7 @@ public:
 	// Main
 	virtual void Calculate();
 	virtual void Render();
+	virtual void RenderMenu();
 	virtual void RenderUI3DDirect();
 	virtual void Screenshot(ScreenshotMode mode = SM_NORMAL, LPCSTR name = 0);
 	virtual void Screenshot(ScreenshotMode mode, CMemoryWriter& memory_writer);
@@ -364,10 +361,9 @@ public:
 	virtual void _BCL OnFrame();
 
 	// Render mode
-	virtual void rmNear();
-	virtual void rmFar();
-	virtual void rmNormal();
-	virtual u32 active_phase() { return phase; }; //Swartz: actor shadow
+	virtual void rmNear(CBackend& cmd_list);
+	virtual void rmFar(CBackend& cmd_list);
+	virtual void rmNormal(CBackend& cmd_list);
 	void RenderToTarget(RRT target) override;
 	// Constructor/destructor/loader
 	CRender();

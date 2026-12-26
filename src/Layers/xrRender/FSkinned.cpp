@@ -20,8 +20,6 @@
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
-static shared_str sbones_array;
-
 #pragma pack(push,1)
 float u_P(s16 v)
 {
@@ -399,23 +397,29 @@ void CSkeletonX_ST::Copy(dxRender_Visual* P)
 }
 
 //////////////////////////////////////////////////////////////////////
-void CSkeletonX_PM::Render(float LOD)
+void CSkeletonX_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
-	int lod_id = inherited1::last_lod;
+	int lod_id;
 	if (LOD >= 0.f)
 	{
 		clamp(LOD, 0.f, 1.f);
 		lod_id = iFloor((1.f - LOD) * float(nSWI.count - 1) + 0.5f);
-		inherited1::last_lod = lod_id;
+#if RENDER == R_R4
+		if (phase != CRender::PHASE_SMAP)
+#endif
+			inherited1::last_lod = lod_id;
 	}
+	else
+		lod_id = inherited1::last_lod;
 	VERIFY(lod_id>=0 && lod_id<int(nSWI.count));
 	FSlideWindow& SW = nSWI.sw[lod_id];
-	_Render(rm_geom, SW.num_verts, SW.offset, SW.num_tris);
+	_Render(cmd_list, rm_geom, SW.num_verts, SW.offset, SW.num_tris, phase);
 }
 
-void CSkeletonX_ST::Render(float LOD)
+void CSkeletonX_ST::Render(CBackend& cmd_list, float LOD, u32 phase)
 {
-	_Render(rm_geom, vCount, 0, dwPrimitives);
+	PROF_EVENT("CSkeletonX_ST::Render");
+	_Render(cmd_list, rm_geom, vCount, 0, dwPrimitives, phase);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -467,7 +471,7 @@ void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 	{
 	case RM_SKINNING_SOFT:
 		//Msg					("skinning: software");
-		V.rm_geom.create(vertRenderFVF, RCache.Vertex.Buffer(), V.p_rm_Indices);
+		V.rm_geom.create(vertRenderFVF, dxRenderDeviceRender::Instance().Vertex.Buffer(), V.p_rm_Indices);
 		break;
 	case RM_SINGLE:
 	case RM_SKINNING_1B:
@@ -672,7 +676,7 @@ void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 	{
 	case RM_SKINNING_SOFT:
 		//Msg					("skinning: software");
-		V.rm_geom.create(vertRenderFVF, RCache.Vertex.Buffer(), V.p_rm_Indices);
+		V.rm_geom.create(vertRenderFVF, dxRenderDeviceRender::Instance().Vertex.Buffer(), V.p_rm_Indices);
 		break;
 	case RM_SINGLE:
 	case RM_SKINNING_1B:

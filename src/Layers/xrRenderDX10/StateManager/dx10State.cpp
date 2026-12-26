@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "dx10State.h"
 
+#include "../../xrRender/R_Backend.h"
 //#include "dx10RSManager.h"
 #include "dx10StateCache.h"
 
@@ -47,25 +48,25 @@ dx10State* dx10State::Create(SimulatorStates& state_code)
 	return pState;
 }
 
-HRESULT dx10State::Apply()
+HRESULT dx10State::Apply(CBackend& cmd_list)
 {
 	VERIFY(m_pRasterizerState);
-	StateManager.SetRasterizerState(m_pRasterizerState);
+	cmd_list.StateManager.SetRasterizerState(m_pRasterizerState);
 	VERIFY(m_pDepthStencilState);
-	StateManager.SetDepthStencilState(m_pDepthStencilState);
+	cmd_list.StateManager.SetDepthStencilState(m_pDepthStencilState);
 	if (m_uiStencilRef != -1)
-		StateManager.SetStencilRef(m_uiStencilRef);
+		cmd_list.StateManager.SetStencilRef(m_uiStencilRef);
 	VERIFY(m_pBlendState);
-	StateManager.SetBlendState(m_pBlendState);
-	StateManager.SetAlphaRef(m_uiAlphaRef);
+	cmd_list.StateManager.SetBlendState(m_pBlendState);
+	cmd_list.StateManager.SetAlphaRef(m_uiAlphaRef);
 
-	SSManager.GSApplySamplers(m_GSSamplers);
-	SSManager.VSApplySamplers(m_VSSamplers);
-	SSManager.PSApplySamplers(m_PSSamplers);
+	SSManager.GSApplySamplers(cmd_list.context_id, m_GSSamplers);
+	SSManager.VSApplySamplers(cmd_list.context_id, m_VSSamplers);
+	SSManager.PSApplySamplers(cmd_list.context_id, m_PSSamplers);
 #ifdef USE_DX11
-	SSManager.HSApplySamplers(m_HSSamplers);
-	SSManager.DSApplySamplers(m_DSSamplers);
-	SSManager.CSApplySamplers(m_CSSamplers);
+	SSManager.HSApplySamplers(cmd_list.context_id, m_HSSamplers);
+	SSManager.DSApplySamplers(cmd_list.context_id, m_DSSamplers);
+	SSManager.CSApplySamplers(cmd_list.context_id, m_CSSamplers);
 #endif
 
 	//	static const FLOAT BlendFactor[4] = {0.000f, 0.000f, 0.000f, 0.000f};

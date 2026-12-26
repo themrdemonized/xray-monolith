@@ -163,7 +163,7 @@ void TW_Save(ID3DTexture2D* T, LPCSTR name, LPCSTR prefix, LPCSTR postfix)
 	strconcat(sizeof(fn2), fn2, "debug\\", fn, ".dds");
 	Log("* debug texture save: ", fn2);
 #ifdef USE_DX11
-	R_CHK(D3DX11SaveTextureToFile(HW.pContext, T, D3DX11_IFF_DDS, fn2));
+	R_CHK(D3DX11SaveTextureToFile(HW.get_context(CHW::IMM_CTX_ID), T, D3DX11_IFF_DDS, fn2));
 #else
 	R_CHK(D3DX10SaveTextureToFile(T, D3DX10_IFF_DDS, fn2));
 #endif

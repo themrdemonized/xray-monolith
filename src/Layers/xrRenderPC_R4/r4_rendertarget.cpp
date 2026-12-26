@@ -39,6 +39,61 @@
 
 D3D_VIEWPORT custom_viewport[1] = { 0, 0, 0, 0, 0.f, 1.f };
 
+namespace
+{
+bool is_supported_dsv_dimension(UINT dimension)
+{
+	switch (dimension)
+	{
+	case D3D_DSV_DIMENSION_TEXTURE2D:
+	case D3D_DSV_DIMENSION_TEXTURE2DARRAY:
+	case D3D_DSV_DIMENSION_TEXTURE2DMS:
+	case D3D_DSV_DIMENSION_TEXTURE2DMSARRAY:
+		return true;
+	default:
+		return false;
+	}
+}
+
+void get_dsv_size(ID3DDepthStencilView* zb, u32& width, u32& height)
+{
+	D3D_DEPTH_STENCIL_VIEW_DESC desc;
+	zb->GetDesc(&desc);
+	VERIFY(is_supported_dsv_dimension(desc.ViewDimension));
+
+	ID3DResource* pRes;
+	zb->GetResource(&pRes);
+
+	ID3DTexture2D* pTex = (ID3DTexture2D*)pRes;
+
+	D3D_TEXTURE2D_DESC TexDesc;
+	pTex->GetDesc(&TexDesc);
+
+	width = TexDesc.Width;
+	height = TexDesc.Height;
+	_RELEASE(pRes);
+}
+} // namespace
+
+void CRenderTarget::set_context_size(CBackend& cmd_list, u32 width, u32 height)
+{
+	VERIFY(cmd_list.context_id < RenderContext::ContextCount);
+	dwWidth[cmd_list.context_id] = width;
+	dwHeight[cmd_list.context_id] = height;
+}
+
+u32 CRenderTarget::get_width(CBackend& cmd_list)
+{
+	VERIFY(cmd_list.context_id < RenderContext::ContextCount);
+	return dwWidth[cmd_list.context_id];
+}
+
+u32 CRenderTarget::get_height(CBackend& cmd_list)
+{
+	VERIFY(cmd_list.context_id < RenderContext::ContextCount);
+	return dwHeight[cmd_list.context_id];
+}
+
 void CRenderTarget::set_viewport_size(ID3DDeviceContext * dev, float w, float h)
 {
 	custom_viewport[0].Width = w;
@@ -46,143 +101,97 @@ void CRenderTarget::set_viewport_size(ID3DDeviceContext * dev, float w, float h)
 	dev->RSSetViewports(1, custom_viewport);
 }
 
-void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, ID3DDepthStencilView* zb)
+void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4,
+                            ID3DDepthStencilView* zb)
 {
 	VERIFY(_1 || zb);
 	if (_1)
 	{
-		dwWidth = _1->dwWidth;
-		dwHeight = _1->dwHeight;
+		set_context_size(cmd_list, _1->dwWidth, _1->dwHeight);
 	}
 	else
 	{
-		D3D_DEPTH_STENCIL_VIEW_DESC desc;
-		zb->GetDesc(&desc);
-
-		if (!RImplementation.o.dx10_msaa)
-			VERIFY(desc.ViewDimension == D3D_DSV_DIMENSION_TEXTURE2D);
-
-		ID3DResource* pRes;
-
-		zb->GetResource(&pRes);
-
-		ID3DTexture2D* pTex = (ID3DTexture2D*)pRes;
-
-		D3D_TEXTURE2D_DESC TexDesc;
-
-		pTex->GetDesc(&TexDesc);
-
-		dwWidth = TexDesc.Width;
-		dwHeight = TexDesc.Height;
-		_RELEASE(pRes);
+		u32 width = 0;
+		u32 height = 0;
+		get_dsv_size(zb, width, height);
+		set_context_size(cmd_list, width, height);
 	}
 
-	if (_1) RCache.set_RT(_1->pRT, 0);
-	else RCache.set_RT(NULL, 0);
-	if (_2) RCache.set_RT(_2->pRT, 1);
-	else RCache.set_RT(NULL, 1);
-	if (_3) RCache.set_RT(_3->pRT, 2);
-	else RCache.set_RT(NULL, 2);
-	if (_4) RCache.set_RT(_4->pRT, 3);
-	else RCache.set_RT(NULL, 3);
-	RCache.set_ZB(zb);
+	if (_1) cmd_list.set_RT(_1->pRT, 0);
+	else cmd_list.set_RT(NULL, 0);
+	if (_2) cmd_list.set_RT(_2->pRT, 1);
+	else cmd_list.set_RT(NULL, 1);
+	if (_3) cmd_list.set_RT(_3->pRT, 2);
+	else cmd_list.set_RT(NULL, 2);
+	if (_4) cmd_list.set_RT(_4->pRT, 3);
+	else cmd_list.set_RT(NULL, 3);
+	cmd_list.set_ZB(zb);
 	//	RImplementation.rmNormal				();
 }
 
-void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, ID3DDepthStencilView* zb)
-{
-	VERIFY(_1||zb);
-	if (_1)
-	{
-		dwWidth = _1->dwWidth;
-		dwHeight = _1->dwHeight;
-	}
-	else
-	{
-		D3D_DEPTH_STENCIL_VIEW_DESC desc;
-		zb->GetDesc(&desc);
-
-		if (!RImplementation.o.dx10_msaa)
-			VERIFY(desc.ViewDimension==D3D_DSV_DIMENSION_TEXTURE2D);
-
-		ID3DResource* pRes;
-
-		zb->GetResource(&pRes);
-
-		ID3DTexture2D* pTex = (ID3DTexture2D *)pRes;
-
-		D3D_TEXTURE2D_DESC TexDesc;
-
-		pTex->GetDesc(&TexDesc);
-
-		dwWidth = TexDesc.Width;
-		dwHeight = TexDesc.Height;
-		_RELEASE(pRes);
-	}
-
-	if (_1) RCache.set_RT(_1->pRT, 0);
-	else RCache.set_RT(NULL, 0);
-	if (_2) RCache.set_RT(_2->pRT, 1);
-	else RCache.set_RT(NULL, 1);
-	if (_3) RCache.set_RT(_3->pRT, 2);
-	else RCache.set_RT(NULL, 2);
-	RCache.set_ZB(zb);
-	//	RImplementation.rmNormal				();
-}
-
-void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb)
-{
-	VERIFY(_1||zb);
-	if (_1)
-	{
-		dwWidth = _1->dwWidth;
-		dwHeight = _1->dwHeight;
-	}
-	else
-	{
-		D3D_DEPTH_STENCIL_VIEW_DESC desc;
-		zb->GetDesc(&desc);
-		if (! RImplementation.o.dx10_msaa)
-			VERIFY(desc.ViewDimension==D3D_DSV_DIMENSION_TEXTURE2D);
-
-		ID3DResource* pRes;
-
-		zb->GetResource(&pRes);
-
-		ID3DTexture2D* pTex = (ID3DTexture2D *)pRes;
-
-		D3D_TEXTURE2D_DESC TexDesc;
-
-		pTex->GetDesc(&TexDesc);
-
-		dwWidth = TexDesc.Width;
-		dwHeight = TexDesc.Height;
-		_RELEASE(pRes);
-	}
-
-	if (_1) RCache.set_RT(_1->pRT, 0);
-	else RCache.set_RT(NULL, 0);
-	if (_2) RCache.set_RT(_2->pRT, 1);
-	else RCache.set_RT(NULL, 1);
-	RCache.set_ZB(zb);
-	//	RImplementation.rmNormal				();
-}
-
-void CRenderTarget::u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
+void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3,
                             ID3DDepthStencilView* zb)
 {
-	//VERIFY									(_1);
-	dwWidth = W;
-	dwHeight = H;
-	//VERIFY									(_1);
-	RCache.set_RT(_1, 0);
-	RCache.set_RT(_2, 1);
-	RCache.set_RT(_3, 2);
-	RCache.set_ZB(zb);
+	VERIFY(_1||zb);
+	if (_1)
+	{
+		set_context_size(cmd_list, _1->dwWidth, _1->dwHeight);
+	}
+	else
+	{
+		u32 width = 0;
+		u32 height = 0;
+		get_dsv_size(zb, width, height);
+		set_context_size(cmd_list, width, height);
+	}
+
+	if (_1) cmd_list.set_RT(_1->pRT, 0);
+	else cmd_list.set_RT(NULL, 0);
+	if (_2) cmd_list.set_RT(_2->pRT, 1);
+	else cmd_list.set_RT(NULL, 1);
+	if (_3) cmd_list.set_RT(_3->pRT, 2);
+	else cmd_list.set_RT(NULL, 2);
+	cmd_list.set_ZB(zb);
 	//	RImplementation.rmNormal				();
 }
 
-void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
+void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb)
+{
+	VERIFY(_1||zb);
+	if (_1)
+	{
+		set_context_size(cmd_list, _1->dwWidth, _1->dwHeight);
+	}
+	else
+	{
+		u32 width = 0;
+		u32 height = 0;
+		get_dsv_size(zb, width, height);
+		set_context_size(cmd_list, width, height);
+	}
+
+	if (_1) cmd_list.set_RT(_1->pRT, 0);
+	else cmd_list.set_RT(NULL, 0);
+	if (_2) cmd_list.set_RT(_2->pRT, 1);
+	else cmd_list.set_RT(NULL, 1);
+	cmd_list.set_ZB(zb);
+	//	RImplementation.rmNormal				();
+}
+
+void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2,
+                            ID3DRenderTargetView* _3, ID3DDepthStencilView* zb)
+{
+	//VERIFY									(_1);
+	set_context_size(cmd_list, W, H);
+	//VERIFY									(_1);
+	cmd_list.set_RT(_1, 0);
+	cmd_list.set_RT(_2, 1);
+	cmd_list.set_RT(_3, 2);
+	cmd_list.set_ZB(zb);
+	//	RImplementation.rmNormal				();
+}
+
+void CRenderTarget::u_stencil_optimize(CBackend& cmd_list, eStencilOptimizeMode eSOM)
 {
 	//	TODO: DX10: remove half pixel offset?
 	VERIFY(RImplementation.o.nvstencil);
@@ -194,7 +203,7 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	float eps = 0;
 	float _dw = 0.5f;
 	float _dh = 0.5f;
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(-_dw, _h - _dh, eps, 1.f, C, 0, 0);
 	pv++;
 	pv->set(-_dw, -_dh, eps, 1.f, C, 0, 0);
@@ -203,27 +212,27 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	pv++;
 	pv->set(_w - _dw, -_dh, eps, 1.f, C, 0, 0);
 	pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
-	RCache.set_Element(s_occq->E[1]);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
+	cmd_list.set_Element(s_occq->E[1]);
 
 	switch (eSOM)
 	{
 	case SO_Light:
-		StateManager.SetStencilRef(dwLightMarkerID);
+		cmd_list.StateManager.SetStencilRef(dwLightMarkerID);
 		break;
 	case SO_Combine:
-		StateManager.SetStencilRef(0x01);
+		cmd_list.StateManager.SetStencilRef(0x01);
 		break;
 	default:
 		VERIFY(!"CRenderTarget::u_stencil_optimize. switch no default!");
 	}
 
-	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	cmd_list.set_Geometry(g_combine);
+	cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
 // 2D texgen (texture adjustment matrix)
-void CRenderTarget::u_compute_texgen_screen(Fmatrix& m_Texgen)
+void CRenderTarget::u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& m_Texgen)
 {
 	//float	_w						= float(Device.dwWidth);
 	//float	_h						= float(Device.dwHeight);
@@ -238,11 +247,11 @@ void CRenderTarget::u_compute_texgen_screen(Fmatrix& m_Texgen)
 		//0.5f + o_w,			0.5f + o_h,			0.0f,			1.0f
 		0.5f, 0.5f, 0.0f, 1.0f
 	};
-	m_Texgen.mul(m_TexelAdjust, RCache.xforms.m_wvp);
+	m_Texgen.mul(m_TexelAdjust, cmd_list.xforms.m_wvp);
 }
 
 // 2D texgen for jitter (texture adjustment matrix)
-void CRenderTarget::u_compute_texgen_jitter(Fmatrix& m_Texgen_J)
+void CRenderTarget::u_compute_texgen_jitter(CBackend& cmd_list, Fmatrix& m_Texgen_J)
 {
 	// place into	0..1 space
 	Fmatrix m_TexelAdjust =
@@ -252,7 +261,7 @@ void CRenderTarget::u_compute_texgen_jitter(Fmatrix& m_Texgen_J)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.5f, 0.5f, 0.0f, 1.0f
 	};
-	m_Texgen_J.mul(m_TexelAdjust, RCache.xforms.m_wvp);
+	m_Texgen_J.mul(m_TexelAdjust, cmd_list.xforms.m_wvp);
 
 	// rescale - tile it
 	float scale_X = float(Device.dwWidth) / float(TEX_jitter);
@@ -772,7 +781,8 @@ CRenderTarget::CRenderTarget()
 		if (RImplementation.o.nullrt) nullrt = (D3DFORMAT)MAKEFOURCC('N', 'U', 'L', 'L');
 
 		u32 size = RImplementation.o.smapsize;
-		rt_smap_depth.create(r2_RT_smap_depth, size, size, depth_format);
+		const u32 slices_num = RImplementation.o.support_rt_arrays ? light::DirectionalDataCount : 1;
+		rt_smap_depth.create(r2_RT_smap_depth, size, size, depth_format, 1, slices_num, false);
 
         if (RImplementation.o.ssfx_core)
         {
@@ -948,8 +958,8 @@ CRenderTarget::CRenderTarget()
 			D3DFVF_TEXCOORDSIZE4(6) | D3DFVF_TEXCOORDSIZE4(7);
 		rt_Bloom_1.create(r2_RT_bloom1, w, h, fmt);
 		rt_Bloom_2.create(r2_RT_bloom2, w, h, fmt);
-		g_bloom_build.create(fvf_build, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_bloom_filter.create(fvf_filter, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_bloom_build.create(fvf_build, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_bloom_filter.create(fvf_filter, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 		s_bloom_dbg_1.create("effects\\screen_set", r2_RT_bloom1);
 		s_bloom_dbg_2.create("effects\\screen_set", r2_RT_bloom2);
 		s_bloom.create(b_bloom, "r2\\bloom");
@@ -989,9 +999,9 @@ CRenderTarget::CRenderTarget()
 			rt_LUM_pool[it].create(name.c_str(), 1, 1, D3DFMT_R32F);
 
 			FLOAT ColorRGBA[4] = { 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f };
-			HW.pContext->ClearRenderTargetView(rt_LUM_pool[it]->pRT, ColorRGBA);
+			RCache.ClearRT(rt_LUM_pool[it]->pRT, ColorRGBA);
 		}
-		u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+		u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	}
 
 	// HBAO
@@ -1057,22 +1067,22 @@ CRenderTarget::CRenderTarget()
 		s_combine_dbg_0.create("effects\\screen_set", r2_RT_smap_surf);
 		s_combine_dbg_1.create("effects\\screen_set", r2_RT_luminance_t8);
 		s_combine_dbg_Accumulator.create("effects\\screen_set", r2_RT_accum);
-		g_combine_VP.create(dwDecl, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_combine.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_combine_2UV.create(FVF::F_TL2uv, RCache.Vertex.Buffer(), RCache.QuadIB);
-		g_combine_cuboid.create(dwDecl, RCache.Vertex.Buffer(), RCache.Index.Buffer());
+		g_combine_VP.create(dwDecl, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_combine.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_combine_2UV.create(FVF::F_TL2uv, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
+		g_combine_cuboid.create(dwDecl, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
 
 		u32 fvf_aa_blur = D3DFVF_XYZRHW | D3DFVF_TEX4 | D3DFVF_TEXCOORDSIZE2(0) | D3DFVF_TEXCOORDSIZE2(1) |
 			D3DFVF_TEXCOORDSIZE2(2) | D3DFVF_TEXCOORDSIZE2(3);
-		g_aa_blur.create(fvf_aa_blur, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_aa_blur.create(fvf_aa_blur, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 		u32 fvf_aa_AA = D3DFVF_XYZRHW | D3DFVF_TEX7 | D3DFVF_TEXCOORDSIZE2(0) | D3DFVF_TEXCOORDSIZE2(1) |
 			D3DFVF_TEXCOORDSIZE2(2) | D3DFVF_TEXCOORDSIZE2(3) | D3DFVF_TEXCOORDSIZE2(4) | D3DFVF_TEXCOORDSIZE4(5) |
 			D3DFVF_TEXCOORDSIZE4(6);
-		g_aa_AA.create(fvf_aa_AA, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_aa_AA.create(fvf_aa_AA, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 		u32 fvf_KD = D3DFVF_XYZRHW | D3DFVF_TEX1 | D3DFVF_TEXCOORDSIZE2(0);
-		g_KD.create(fvf_KD, RCache.Vertex.Buffer(), RCache.QuadIB);
+		g_KD.create(fvf_KD, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 		t_envmap_0.create(r2_T_envs0);
 		t_envmap_1.create(r2_T_envs1);
@@ -1352,25 +1362,28 @@ CRenderTarget::CRenderTarget()
 
 				//	Update texture. Generate mips.
 
-				HW.pContext->CopySubresourceRegion(t_noise_surf_mipped, 0, 0, 0, 0, t_noise_surf[0], 0, 0);
+				HW.get_context(CHW::IMM_CTX_ID)->CopySubresourceRegion(t_noise_surf_mipped, 0, 0, 0, 0, t_noise_surf[0], 0, 0);
 
-				D3DX11FilterTexture(HW.pContext, t_noise_surf_mipped, 0, D3DX10_FILTER_POINT);
+				D3DX11FilterTexture(HW.get_context(CHW::IMM_CTX_ID), t_noise_surf_mipped, 0, D3DX10_FILTER_POINT);
 			}
 		}
 	}
 
 	// PP
 	s_postprocess.create("postprocess");
-	g_postprocess.create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3, RCache.Vertex.Buffer(),
-	                     RCache.QuadIB);
+	g_postprocess.create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3, dxRenderDeviceRender::Instance().Vertex.Buffer(),
+	                     dxRenderDeviceRender::Instance().QuadIB);
 
 	// Menu
 	s_menu.create("distort");
-	g_menu.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	g_menu.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 
 	//
-	dwWidth = Device.dwWidth;
-	dwHeight = Device.dwHeight;
+	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+	{
+		dwWidth[context_id] = Device.dwWidth;
+		dwHeight[context_id] = Device.dwHeight;
+	}
 }
 
 void CRenderTarget::phase_ui_3d_icons_postprocess()
@@ -1383,15 +1396,15 @@ void CRenderTarget::phase_ui_3d_icons_postprocess()
 	const u32 color = color_rgba(255, 255, 255, 255);
 	u32 offset;
 
-	u_setrt(rt_ui_3d_icons, nullptr, nullptr, nullptr);
-	set_viewport_size(HW.pContext, rt_ui_3d_icons->dwWidth, rt_ui_3d_icons->dwHeight);
+	u_setrt(RCache, rt_ui_3d_icons, nullptr, nullptr, nullptr);
+	set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), rt_ui_3d_icons->dwWidth, rt_ui_3d_icons->dwHeight);
 
-	FVF::TL* vertices = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, offset);
+	FVF::TL* vertices = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, offset);
 	vertices->set(0.f, h, EPS_S, 1.f, color, 0.f, 1.f); ++vertices;
 	vertices->set(0.f, 0.f, EPS_S, 1.f, color, 0.f, 0.f); ++vertices;
 	vertices->set(w, h, EPS_S, 1.f, color, 1.f, 1.f); ++vertices;
 	vertices->set(w, 0.f, EPS_S, 1.f, color, 1.f, 0.f);
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	RCache.set_Element(s_ui_3d_icons_postprocess->E[0]);
 	RCache.set_Geometry(g_combine);
@@ -1541,7 +1554,7 @@ CRenderTarget::~CRenderTarget()
 	}
 }
 
-void CRenderTarget::reset_light_marker(bool bResetStencil)
+void CRenderTarget::reset_light_marker(CBackend& cmd_list, bool bResetStencil)
 {
 	dwLightMarkerID = 5;
 	if (bResetStencil)
@@ -1553,7 +1566,7 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 		float eps = 0;
 		float _dw = 0.5f;
 		float _dh = 0.5f;
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(-_dw, _h - _dh, eps, 1.f, C, 0, 0);
 		pv++;
 		pv->set(-_dw, -_dh, eps, 1.f, C, 0, 0);
@@ -1562,14 +1575,14 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 		pv++;
 		pv->set(_w - _dw, -_dh, eps, 1.f, C, 0, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
-		RCache.set_Element(s_occq->E[2]);
-		RCache.set_Geometry(g_combine);
-		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
+		cmd_list.set_Element(s_occq->E[2]);
+		cmd_list.set_Geometry(g_combine);
+		cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 }
 
-void CRenderTarget::increment_light_marker()
+void CRenderTarget::increment_light_marker(CBackend& cmd_list)
 {
 	dwLightMarkerID += 2;
 
@@ -1577,7 +1590,7 @@ void CRenderTarget::increment_light_marker()
 	const u32 iMaxMarkerValue = RImplementation.o.dx10_msaa ? 127 : 255;
 
 	if (dwLightMarkerID > iMaxMarkerValue)
-		reset_light_marker(true);
+		reset_light_marker(cmd_list, true);
 }
 
 bool CRenderTarget::need_to_render_sunshafts()

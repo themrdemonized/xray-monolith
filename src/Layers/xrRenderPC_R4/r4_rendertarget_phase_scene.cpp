@@ -7,23 +7,23 @@ void CRenderTarget::phase_scene_prepare()
 
 		//	TODO: DX10: Check if we need to set RT here.
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
+			u_setrt(RCache, Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
 		else
-			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
+			u_setrt(RCache, Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
 
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		HW.pContext->ClearRenderTargetView(rt_Position->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Position->pRT, ColorRGBA);
 
 		//--DSR-- HeatVision_start
-		HW.pContext->ClearRenderTargetView(rt_Heat->pRT, ColorRGBA);
+		RCache.ClearRT(rt_Heat->pRT, ColorRGBA);
 		//--DSR-- HeatVision_end
 
 		if (!RImplementation.o.dx10_msaa)
-			HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+			RCache.ClearZB(HW.pBaseZB, 1.0f, 0);
 		else
 		{
-			HW.pContext->ClearDepthStencilView(rt_MSAADepth->pZRT, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
-			HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+			RCache.ClearZB(rt_MSAADepth->pZRT, 1.0f, 0);
+			RCache.ClearZB(HW.pBaseZB, 1.0f, 0);
 		}
 
 	//	Igor: for volumetric lights
@@ -35,31 +35,21 @@ void CRenderTarget::phase_scene_prepare()
 // begin
 void CRenderTarget::phase_scene_begin()
 {
-	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);	
-	
-	ID3DDepthStencilView* pZB = HW.pBaseZB;
+	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
+	bind_scene_targets(RCache);
+}
 
-	if (RImplementation.o.dx10_msaa)
-		pZB = rt_MSAADepth->pZRT;
+void CRenderTarget::bind_scene_targets(CBackend& cmd_list)
+{
+	ID3DDepthStencilView* depth = RImplementation.o.dx10_msaa ? rt_MSAADepth->pZRT : HW.pBaseZB;
+	const ref_rt& albedo = RImplementation.o.albedo_wo ? rt_Accumulator : rt_Color;
+	u_setrt(cmd_list, rt_Position, albedo, rt_Heat, rt_ssfx_motion_vectors, depth);
 
-	// Targets, use accumulator for temporary storage
-	{
-		//--DSR-- HeatVision_start
-		if (RImplementation.o.albedo_wo) u_setrt(rt_Position, rt_Accumulator, rt_Heat, rt_ssfx_motion_vectors, pZB);
-		else u_setrt(rt_Position, rt_Color, rt_Heat, rt_ssfx_motion_vectors, pZB);		
-		//--DSR-- HeatVision_end
-	}
-
-
-	// Stencil - write 0x1 at pixel pos
-	RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
-	                   D3DSTENCILOP_KEEP);
-
-	// Misc		- draw only front-faces
-	//	TODO: DX10: siable two-sided stencil here
-	//CHK_DX(HW.pDevice->SetRenderState	( D3DRS_TWOSIDEDSTENCILMODE,FALSE				));
-	RCache.set_CullMode(CULL_CCW);
-	RCache.set_ColorWriteEnable();
+	// Mark G-buffer geometry in the low stencil bits, preserving the MSAA edge bit.
+	cmd_list.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
+	                     D3DSTENCILOP_KEEP);
+	cmd_list.set_CullMode(CULL_CCW);
+	cmd_list.set_ColorWriteEnable();
 }
 
 void CRenderTarget::disable_aniso()
@@ -78,12 +68,12 @@ void CRenderTarget::phase_scene_end()
 
 	// transfer from "rt_Accumulator" into "rt_Color"
 	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Color, 0, 0, HW.pBaseZB);
+		u_setrt(RCache, rt_Color, 0, 0, HW.pBaseZB);
 	else
-		u_setrt(rt_Color, 0, 0, rt_MSAADepth->pZRT);
+		u_setrt(RCache, rt_Color, 0, 0, rt_MSAADepth->pZRT);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
-	if (RImplementation.o.nvstencil) u_stencil_optimize(CRenderTarget::SO_Combine);
+	if (RImplementation.o.nvstencil) u_stencil_optimize(RCache, CRenderTarget::SO_Combine);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	RCache.set_ColorWriteEnable();
 
@@ -98,7 +88,7 @@ void CRenderTarget::phase_scene_end()
 	float d_Z = EPS_S, d_W = 1.f;
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);
 	pv++;
 	pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);
@@ -107,7 +97,7 @@ void CRenderTarget::phase_scene_end()
 	pv++;
 	pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// if (stencil>=1 && aref_pass)	stencil = light_id
 	RCache.set_Element(s_accum_mask->E[SE_MASK_ALBEDO]); // masker

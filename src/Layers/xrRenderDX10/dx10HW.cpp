@@ -16,9 +16,8 @@
 #include "../../xrEngine/renderdoc_integration.h"
 #include "../../Include/xrAPI/xrAPI.h"
 #include "../xrRender/xrRender_console.h"
-
-#include "StateManager\dx10SamplerStateCache.h"
-#include "StateManager\dx10StateCache.h"
+#include "StateManager/dx10SamplerStateCache.h"
+#include "StateManager/dx10StateCache.h"
 
 #ifndef _EDITOR
 void fill_vid_mode_list(CHW* _hw);
@@ -49,8 +48,7 @@ CHW::CHW() :
 	m_pOutput(nullptr),
 	pDevice(NULL),
 #if defined(USE_DX11)
-	m_move_window(true),
-	pAnnotation(nullptr)
+	m_move_window(true)
 #else
     m_move_window(true)
 #endif
@@ -577,6 +575,8 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
     R_CHK(device->QueryInterface(&pDevice));
     R_CHK(context->QueryInterface(&pContext));
+	// The context pool owns this reference; pContext remains the immediate-context alias.
+	d3d_contexts_pool[IMM_CTX_ID] = pContext;
 
     _RELEASE(device);
     _RELEASE(context);
@@ -609,7 +609,10 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
     _RELEASE(swapchain3);
 
-    R_CHK(pContext->QueryInterface(__uuidof(ID3DUserDefinedAnnotation), (void**)&pAnnotation));
+	for (u32 id = 0; id < D3DWorkerContextCount; ++id)
+	{
+		R_CHK(pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]));
+	}
 
     renderdoc_set_active_window(pDevice, m_hWnd);
 
@@ -713,18 +716,18 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
 void CHW::DestroyDevice()
 {
-    //	Destroy state managers
-    StateManager.Reset();
-    RSManager.ClearStateArray();
-    DSSManager.ClearStateArray();
-    BSManager.ClearStateArray();
-    SSManager.ClearStateArray();
-
     _SHOW_REF("refCount:pBaseZB", pBaseZB);
     _RELEASE(pBaseZB);
 
     _SHOW_REF("refCount:pBaseRT", pBaseRT);
     _RELEASE(pBaseRT);
+
+    // Immutable D3D state caches are shared by all backends/contexts and must
+    // be released once with the device, not by each CBackend instance.
+    RSManager.ClearStateArray();
+    DSSManager.ClearStateArray();
+    BSManager.ClearStateArray();
+    SSManager.ClearStateArray();
 	//#ifdef DEBUG
     //	_SHOW_REF				("refCount:dwDebugSB",dwDebugSB);
     //	_RELEASE				(dwDebugSB);
@@ -758,7 +761,12 @@ void CHW::DestroyDevice()
     _RELEASE(m_pSwapChain);
 
 #ifdef USE_DX11
-    _RELEASE(pContext);
+	for (u32 id = 0; id < D3DContextCount; ++id)
+	{
+		_SHOW_REF("refCount:pContext", d3d_contexts_pool[id]);
+		_RELEASE(d3d_contexts_pool[id]);
+	}
+	pContext = nullptr;
 #endif
 
 #ifndef USE_DX11
@@ -766,10 +774,6 @@ void CHW::DestroyDevice()
 #endif
     _SHOW_REF("DeviceREF:", HW.pDevice);
     _RELEASE(HW.pDevice);
-
-#if defined(USE_DX11)
-    _RELEASE(pAnnotation);
-#endif
 
     DestroyD3D();
 

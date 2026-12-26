@@ -1,10 +1,10 @@
 #include "stdafx.h"
 
-void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
+void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase)
 {
 	//	TODO: DX10: Check thst we will never need old SMap implementation
 	// Targets
-	if (RImplementation.o.HW_smap) u_setrt(rt_smap_surf, NULL, NULL, rt_smap_depth->pZRT);
+	if (RImplementation.o.HW_smap) cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");
@@ -17,35 +17,33 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 	//if (SE_SUN_NEAR==sub_phase)			{
 	// optimized clear
 	//	D3DRECT		R;
-	//	R.x1		= L->X.D.minX;
-	//	R.x2		= L->X.D.maxX;
-	//	R.y1		= L->X.D.minY;
-	//	R.y2		= L->X.D.maxY;
+	//	R.x1		= L->X.D[0].minX;
+	//	R.x2		= L->X.D[0].maxX;
+	//	R.y1		= L->X.D[0].minY;
+	//	R.y2		= L->X.D[0].maxY;
 	//	CHK_DX							(HW.pDevice->Clear( 1L, &R,	  D3DCLEAR_ZBUFFER,	0xFFFFFFFF, 1.0f, 0L));
 	//} else {
 	// full-clear
 	//	CHK_DX							(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xFFFFFFFF, 1.0f, 0L));
 	//}
 
-	HW.pDevice->ClearDepthStencilView(rt_smap_depth->pZRT, D3D10_CLEAR_DEPTH, 1.0f, 0L);
+	cmd_list.ClearZB(rt_smap_depth->pZRT, 1.0f);
 
 	//	Prepare viewport for shadow map rendering
-	if (sub_phase != SE_SUN_RAIN_SMAP)
-		RImplementation.rmNormal();
-	else
+	if (sub_phase == SE_SUN_RAIN_SMAP)
 	{
 		D3D_VIEWPORT VP = {
-			L->X.D.minX, L->X.D.minY,
-			(L->X.D.maxX - L->X.D.minX),
-			(L->X.D.maxY - L->X.D.minY),
+			(float)L->X.D[0].minX, (float)L->X.D[0].minY,
+			(float)(L->X.D[0].maxX - L->X.D[0].minX),
+			(float)(L->X.D[0].maxY - L->X.D[0].minY),
 			0, 1
 		};
 		//CHK_DX								(HW.pDevice->SetViewport(&VP));
-		HW.pDevice->RSSetViewports(1, &VP);
+		cmd_list.SetViewport(VP);
 	}
 
 	// Stencil	- disable
-	RCache.set_Stencil(FALSE);
+	cmd_list.set_Stencil(FALSE);
 
 	//	TODO: DX10:	Implement culling reverse for DX10
 	// Misc		- draw only front/back-faces
@@ -60,14 +58,14 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 	*/
 }
 
-void CRenderTarget::phase_smap_direct_tsh(light* L, u32 sub_phase)
+void CRenderTarget::phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase)
 {
 	VERIFY(RImplementation.o.Tshadows);
 	//u32		_clr						= 0xffffffff;	//color_rgba(127,127,12,12);
 	FLOAT ColorRGBA[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-	RCache.set_ColorWriteEnable();
+	cmd_list.set_ColorWriteEnable();
 	//	Prepare viewport for shadow map rendering
-	RImplementation.rmNormal();
-	HW.pDevice->ClearRenderTargetView(RCache.get_RT(0), ColorRGBA);
+	RImplementation.rmNormal(cmd_list);
+	cmd_list.ClearRT(cmd_list.get_RT(0), ColorRGBA);
 	//CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	_clr,	1.0f, 0L));
 }

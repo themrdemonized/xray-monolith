@@ -11,6 +11,8 @@ class light;
 //	no less than 2
 #define	VOLUMETRIC_SLICES	100
 
+class CBackend;
+
 class CRenderTarget : public IRender_Target
 {
 private:
@@ -243,12 +245,12 @@ public:
 	void accum_volumetric_geom_create();
 	void accum_volumetric_geom_destroy();
 
-	void u_stencil_optimize(BOOL common_stencil = TRUE);
-	void u_compute_texgen_screen(Fmatrix& dest);
+	void u_stencil_optimize(CBackend& cmd_list, BOOL common_stencil = TRUE);
+	void u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& dest);
 	void u_compute_texgen_screen_asd(Fmatrix& dest);
-	void u_compute_texgen_jitter(Fmatrix& dest);
-	void u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IDirect3DSurface9* zb);
-	void u_setrt(u32 W, u32 H, IDirect3DSurface9* _1, IDirect3DSurface9* _2, IDirect3DSurface9* _3,
+	void u_compute_texgen_jitter(CBackend& cmd_list, Fmatrix& dest);
+	void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IDirect3DSurface9* zb);
+	void u_setrt(CBackend& cmd_list, u32 W, u32 H, IDirect3DSurface9* _1, IDirect3DSurface9* _2, IDirect3DSurface9* _3,
 	             IDirect3DSurface9* zb);
 	void u_calc_tc_noise(Fvector2& p0, Fvector2& p1);
 	void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
@@ -279,13 +281,13 @@ public:
 	void phase_smaa();
 
 	void phase_wallmarks();
-	void phase_smap_direct(light* L, u32 sub_phase);
-	void phase_smap_direct_tsh(light* L, u32 sub_phase);
-	void phase_smap_spot_clear();
-	void phase_smap_spot(light* L);
-	void phase_smap_spot_tsh(light* L);
-	void phase_accumulator();
-	void phase_vol_accumulator();
+	void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
+	void phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase);
+	void phase_smap_spot_clear(CBackend& cmd_list);
+	void phase_smap_spot(CBackend& cmd_list, light* L);
+	void phase_smap_spot_tsh(CBackend& cmd_list, light* L);
+	void phase_accumulator(CBackend& cmd_list);
+	void phase_vol_accumulator(CBackend& cmd_list);
 	void shadow_direct(light* L, u32 dls_phase);
 
 	bool need_to_render_sunshafts();
@@ -295,19 +297,19 @@ public:
 
 	void disable_aniso();
 
-	void draw_volume(light* L);
-	void accum_direct(u32 sub_phase);
-	void accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
-	void accum_direct_f(u32 sub_phase);
-	void accum_direct_lum();
-	void accum_direct_blend();
-	void accum_direct_volumetric(u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
-	void accum_point(light* L);
-	void accum_spot(light* L);
-	void accum_reflected(light* L);
+	void draw_volume(CBackend& cmd_list, light* L);
+	void accum_direct(CBackend& cmd_list, u32 sub_phase);
+	void accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
+	void accum_direct_f(CBackend& cmd_list, u32 sub_phase);
+	void accum_direct_lum(CBackend& cmd_list);
+	void accum_direct_blend(CBackend& cmd_list);
+	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
+	void accum_point(CBackend& cmd_list, light* L);
+	void accum_spot(CBackend& cmd_list, light* L);
+	void accum_reflected(CBackend& cmd_list, light* L);
 	//	Igor: for volumetric lights
-	void accum_volumetric(light* L);
-	void accum_volumetric_lv(light* L);
+	void accum_volumetric(CBackend& cmd_list, light* L);
+	void accum_volumetric_lv(CBackend& cmd_list, light* L);
 	void phase_bloom();
 	void phase_luminance();
 	void phase_combine();
@@ -325,8 +327,8 @@ public:
 	virtual void set_color_gray(u32 f) { param_color_gray = f; }
 	virtual void set_color_add(const Fvector& f) { param_color_add = f; }
 
-	virtual u32 get_width() { return dwWidth; }
-	virtual u32 get_height() { return dwHeight; }
+	virtual u32 get_width(CBackend& cmd_list) { return dwWidth; }
+	virtual u32 get_height(CBackend& cmd_list) { return dwHeight; }
 
 	virtual void set_cm_imfluence(float f) { param_color_map_influence = f; }
 	virtual void set_cm_interpolate(float f) { param_color_map_interpolate = f; }
@@ -338,8 +340,8 @@ public:
 
 	//	Need to reset stencil only when marker overflows.
 	//	Don't clear when render for the first time
-	void reset_light_marker(bool bResetStencil = false);
-	void increment_light_marker();
+	void reset_light_marker(CBackend& cmd_list, bool bResetStencil = false);
+	void increment_light_marker(CBackend& cmd_list);
 
 	void DoAsyncScreenshot();
 

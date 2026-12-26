@@ -19,6 +19,7 @@
 #include "../../xrEngine/fmesh.h"
 
 class dxRender_Visual;
+class CBackend;
 
 // definition
 class CRender : public IRender_interface, public pureFrame
@@ -78,12 +79,12 @@ public:
 	//Fmatrix rainwet_cull_xform;
 	//
 	//CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false });
-	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false });
+	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false }, PHASE_NORMAL);
 	virtual IDSGraphManager* GetUI3DGraph() override { return &GMUI3D; }
 
 	CDSGraphManager GMBase = CDSGraphManager(u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
-		{ true,true,true,true,false,false,false });
+		{ true,true,true,true,false,false,false }, PHASE_NORMAL);
 
 	CRenderTarget* Target; // Render-target
 
@@ -94,7 +95,6 @@ public:
 	cl_light_PR r1_dlight_binder_PR;
 	cl_light_C r1_dlight_binder_color;
 	cl_light_XFORM r1_dlight_binder_xform;
-	shared_str c_ldynamic_props;
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
 	xr_list<light*> v_all_lights_dque;
@@ -108,8 +108,8 @@ private:
 	void LoadSWIs(CStreamReader* fs);
 
 public:
-	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq);
-	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq);
+	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
+	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
 	D3DVERTEXELEMENT9* getVB_Format(int id);
 	IDirect3DVertexBuffer9* getVB(int id);
 	IDirect3DIndexBuffer9* getIB(int id);
@@ -118,11 +118,7 @@ public:
 	IRender_Sector* getSectorActive();
 	IRenderVisual* model_CreatePE(LPCSTR name);
 	void ApplyBlur4(FVF::TL4uv* dest, u32 w, u32 h, float k);
-	void apply_object(IRenderable* O);
-	IC void apply_lmaterial()
-	{
-		RCache.bus_object.apply_static();
-	};
+	void apply_object(CBackend& cmd_list, IRenderable* O);
 public:
 	// feature level
 	virtual GenerationLevel get_generation() { return IRender_interface::GENERATION_R1; }
@@ -163,6 +159,7 @@ public:
 	void							detectSectors_frustum(CSector* sector, FixedSet<IRender_Sector*>& m_sectors, CFrustum* _frustum);
 	int translateSector(IRender_Sector* pSector);
 	virtual IRender_Target* getTarget();
+	virtual CBackend& get_imm_command_list();
 
 	// Main 
 	virtual void flush();
@@ -264,6 +261,7 @@ public:
 	// Main
 	virtual void Calculate();
 	virtual void Render();
+	virtual void RenderMenu();
 	virtual void RenderUI3DDirect();
 	virtual void Screenshot(ScreenshotMode mode = SM_NORMAL, LPCSTR name = 0);
 	virtual void Screenshot(ScreenshotMode mode, CMemoryWriter& memory_writer);
@@ -272,10 +270,9 @@ public:
 	virtual void _BCL OnFrame();
 
 	// Render mode
-	virtual void rmNear();
-	virtual void rmFar();
-	virtual void rmNormal();
-	virtual u32 active_phase() { return phase; }; //Swartz: actor shadow
+	virtual void rmNear(CBackend& cmd_list);
+	virtual void rmFar(CBackend& cmd_list);
+	virtual void rmNormal(CBackend& cmd_list);
 	void RenderToTarget(RRT target) override;
 	// Constructor/destructor/loader
 	CRender();
@@ -290,3 +287,4 @@ private:
 };
 
 extern CRender RImplementation;
+extern LPCSTR c_ldynamic_props;

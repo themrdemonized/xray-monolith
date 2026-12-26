@@ -26,7 +26,7 @@ public:
 };
 
 // creates and clears the shader bus mask target, true when the HUD lists redraw into it
-static bool bus_mask_begin()
+static bool bus_mask_begin(CBackend& cmd_list)
 {
 	if (!ShaderBus::mask_enabled())
 		return false;
@@ -132,19 +132,19 @@ static bool bus_mask_begin()
 	if (T->rt_bus_mask)
 	{
 		const FLOAT zero[4] = { 0.f, 0.f, 0.f, 0.f };
-		HW.pContext->ClearRenderTargetView(T->rt_bus_mask->pRT, zero);
+		HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_mask->pRT, zero);
 		if (T->rt_bus_object_id)
-			HW.pContext->ClearRenderTargetView(T->rt_bus_object_id->pRT, zero);
+			HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_object_id->pRT, zero);
 		if (T->rt_bus_mask_layer)
-			HW.pContext->ClearRenderTargetView(T->rt_bus_mask_layer->pRT, zero);
+			HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_mask_layer->pRT, zero);
 		if (T->rt_bus_particle_mask)
-			HW.pContext->ClearRenderTargetView(T->rt_bus_particle_mask->pRT, zero);
+			HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_particle_mask->pRT, zero);
 		if (T->rt_bus_cover_mask)
-			HW.pContext->ClearRenderTargetView(T->rt_bus_cover_mask->pRT, zero);
+			HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_cover_mask->pRT, zero);
 		if (T->rt_bus_cover_object_id)
-			HW.pContext->ClearRenderTargetView(T->rt_bus_cover_object_id->pRT, zero);
+			HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_cover_object_id->pRT, zero);
 		if (T->rt_bus_cover_layer)
-			HW.pContext->ClearRenderTargetView(T->rt_bus_cover_layer->pRT, zero);
+			HW.get_context(cmd_list.context_id)->ClearRenderTargetView(T->rt_bus_cover_layer->pRT, zero);
 	}
 
 	if (hud)
@@ -181,27 +181,27 @@ static u32 bus_mask_value(IRenderable* object, u32 tag)
 }
 
 // mask pixel shader and states over the draw's own, after set_Element or set_States
-static void bus_mask_apply(u32 tag)
+static void bus_mask_apply(CBackend& cmd_list, u32 tag)
 {
 	CRenderTarget* T = RImplementation.Target;
-	RCache.set_PS(T->s_bus_mask);
-	RCache.set_ZFunc(D3DCMP_EQUAL);
-	RCache.set_Stencil(FALSE);
-	StateManager.SetBlendState(T->bs_bus_mask);
-	StateManager.SetBlendFactor(tag * (1.f / 16777216.f));
+	cmd_list.set_PS(T->s_bus_mask);
+	cmd_list.set_ZFunc(D3DCMP_EQUAL);
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.StateManager.SetBlendState(T->bs_bus_mask);
+	cmd_list.StateManager.SetBlendFactor(tag * (1.f / 16777216.f));
 }
 
 // mask pixel shader and states for a particle, which keeps its own depth test
 // an additive particle covers where it adds light, any other where its alpha reaches half
-static void bus_mask_apply_particle(u32 tag, const SPass* pass)
+static void bus_mask_apply_particle(CBackend& cmd_list, u32 tag, const SPass* pass)
 {
 	CRenderTarget* T = RImplementation.Target;
 	const u8 add = pass->state->bus_add_source;
-	RCache.set_PS(add == SState::bus_add_one ? T->s_bus_mask_particle_add :
+	cmd_list.set_PS(add == SState::bus_add_one ? T->s_bus_mask_particle_add :
 		add == SState::bus_add_alpha ? T->s_bus_mask_particle_alpha_add : T->s_bus_mask_particle);
-	RCache.set_Stencil(FALSE);
-	StateManager.SetBlendState(T->bs_bus_mask);
-	StateManager.SetBlendFactor(tag * (1.f / 16777216.f));
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.StateManager.SetBlendState(T->bs_bus_mask);
+	cmd_list.StateManager.SetBlendFactor(tag * (1.f / 16777216.f));
 }
 
 // whether a forward or hidden mesh element draws into the mask, an additive glow draws nothing
@@ -211,44 +211,44 @@ static bool bus_mask_mesh_draws(const SPass* pass)
 }
 
 // the pass's base texture and sampler also at slot 0, where the mask shaders sample them
-static void bus_mask_base_to_slot0(const SPS* ps)
+static void bus_mask_base_to_slot0(CBackend& cmd_list, const SPS* ps)
 {
 	if (ps->bus_base_t)
-		if (CTexture* base = RCache.get_ActiveTexture(ps->bus_base_t))
-			base->bind(0);
+		if (CTexture* base = cmd_list.get_ActiveTexture(ps->bus_base_t))
+			base->bind(cmd_list, 0);
 	if (ps->bus_base_s)
 	{
 		ID3DSamplerState* s = nullptr;
-		HW.pContext->PSGetSamplers(ps->bus_base_s, 1, &s);
-		HW.pContext->PSSetSamplers(0, 1, &s);
+		HW.get_context(cmd_list.context_id)->PSGetSamplers(ps->bus_base_s, 1, &s);
+		HW.get_context(cmd_list.context_id)->PSSetSamplers(0, 1, &s);
 		_RELEASE(s);
 	}
 }
 
 // slot 0 back to the texture the backend has on record for it
-static void bus_mask_slot0_restore()
+static void bus_mask_slot0_restore(CBackend& cmd_list)
 {
-	if (CTexture* t = RCache.get_ActiveTexture(0))
-		t->bind(0);
+	if (CTexture* t = cmd_list.get_ActiveTexture(0))
+		t->bind(cmd_list, 0);
 	else
-		SRVSManager.SetPSResource(0, nullptr);
+		cmd_list.SRVSManager.SetPSResource(0, nullptr);
 }
 
 // mask pixel shader and states for a forward or hidden mesh, its own depth test with the depth write off
 // an aref pass clips where its own shader clips, a blended one drops fully transparent texels
-static bool bus_mask_apply_mesh(u32 tag, const SPass* pass)
+static bool bus_mask_apply_mesh(CBackend& cmd_list, u32 tag, const SPass* pass)
 {
 	CRenderTarget* T = RImplementation.Target;
 	const bool base = pass->vs->bus_uv_first && pass->ps->bus_base;
 	const bool cutout = base && pass->bus_aref;
 	const bool blend = base && !cutout && pass->state->bus_alpha_blend;
-	RCache.set_PS(cutout ? T->s_bus_mask_cutout : blend ? T->s_bus_mask_blend : T->s_bus_mask);
+	cmd_list.set_PS(cutout ? T->s_bus_mask_cutout : blend ? T->s_bus_mask_blend : T->s_bus_mask);
 	if (cutout || blend)
-		bus_mask_base_to_slot0(pass->ps._get());
-	RCache.set_Stencil(FALSE);
-	StateManager.SetDepthWriteEnable(FALSE);
-	StateManager.SetBlendState(T->bs_bus_mask);
-	StateManager.SetBlendFactor(tag * (1.f / 16777216.f));
+		bus_mask_base_to_slot0(cmd_list, pass->ps._get());
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.StateManager.SetDepthWriteEnable(FALSE);
+	cmd_list.StateManager.SetBlendState(T->bs_bus_mask);
+	cmd_list.StateManager.SetBlendFactor(tag * (1.f / 16777216.f));
 	return (cutout || blend) && pass->ps->bus_base_t;
 }
 
@@ -306,7 +306,7 @@ static Fvector4 bus_hidden_rect(const Fbox3& box)
 
 // the scene depth into the hidden depth target inside the rectangles, the near plane elsewhere
 // one quad per rectangle, or their bounding rectangle when it covers less than their sum
-static void bus_hidden_depth_resolve(const xr_vector<Fvector4>& rects)
+static void bus_hidden_depth_resolve(CBackend& cmd_list, const xr_vector<Fvector4>& rects)
 {
 	CRenderTarget* T = RImplementation.Target;
 	Fvector4 all = rects[0];
@@ -321,7 +321,7 @@ static void bus_hidden_depth_resolve(const xr_vector<Fvector4>& rects)
 	const float sw = float(Device.dwWidth);
 	const float sh = float(Device.dwHeight);
 	u32 offset = 0;
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(quads * 4, T->bus_quad()->vb_stride, offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(quads * 4, T->bus_quad()->vb_stride, offset);
 	for (u32 i = 0; i < quads; ++i)
 	{
 		const Fvector4& r = one ? all : rects[i];
@@ -330,26 +330,26 @@ static void bus_hidden_depth_resolve(const xr_vector<Fvector4>& rects)
 		pv->set(r.z, r.w, EPS_S, 1.0f, 0, r.z / sw, r.w / sh); pv++;
 		pv->set(r.z, r.y, EPS_S, 1.0f, 0, r.z / sw, r.y / sh); pv++;
 	}
-	RCache.Vertex.Unlock(quads * 4, T->bus_quad()->vb_stride);
-	HW.pContext->ClearDepthStencilView(T->rt_bus_hidden_depth->pZRT, D3D_CLEAR_DEPTH, 0.f, 0);
-	RCache.set_RT(nullptr, 0);
-	RCache.set_ZB(T->rt_bus_hidden_depth->pZRT);
-	RCache.set_Element(T->s_bus_hidden_resolve->E[0]);
-	RCache.set_ZFunc(D3DCMP_ALWAYS);
-	RCache.set_Stencil(FALSE);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_Geometry(T->bus_quad());
-	RCache.Render(D3DPT_TRIANGLELIST, offset, 0, quads * 4, 0, quads * 2);
-	RCache.set_CullMode(CULL_CCW);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(quads * 4, T->bus_quad()->vb_stride);
+	HW.get_context(cmd_list.context_id)->ClearDepthStencilView(T->rt_bus_hidden_depth->pZRT, D3D_CLEAR_DEPTH, 0.f, 0);
+	cmd_list.set_RT(nullptr, 0);
+	cmd_list.set_ZB(T->rt_bus_hidden_depth->pZRT);
+	cmd_list.set_Element(T->s_bus_hidden_resolve->E[0]);
+	cmd_list.set_ZFunc(D3DCMP_ALWAYS);
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_Geometry(T->bus_quad());
+	cmd_list.Render(D3DPT_TRIANGLELIST, offset, 0, quads * 4, 0, quads * 2);
+	cmd_list.set_CullMode(CULL_CCW);
 }
 
 // states over a hidden element's own for its depth draw, stencil off and depth written where it passes
-static void bus_hidden_depth_apply()
+static void bus_hidden_depth_apply(CBackend& cmd_list)
 {
-	RCache.set_Stencil(FALSE);
-	RCache.set_ZFunc(D3DCMP_LESSEQUAL);
-	StateManager.SetDepthEnable(TRUE);
-	StateManager.SetDepthWriteEnable(TRUE);
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.set_ZFunc(D3DCMP_LESSEQUAL);
+	cmd_list.StateManager.SetDepthEnable(TRUE);
+	cmd_list.StateManager.SetDepthWriteEnable(TRUE);
 }
 
 // a hidden pass whose own shader sets its coverage through the depth draw, it tests and writes depth and does not blend
@@ -359,37 +359,37 @@ static bool bus_hidden_writes_depth(const SPass* pass)
 }
 
 // binds the mask target alone, keeping the bound targets in saved
-static void bus_mask_bind(ID3DRenderTargetView* saved[4])
+static void bus_mask_bind(CBackend& cmd_list, ID3DRenderTargetView* saved[4])
 {
 	for (u32 i = 0; i < 4; ++i)
-		saved[i] = RCache.get_RT(i);
-	RCache.set_RT(RImplementation.Target->rt_bus_mask->pRT, 0);
-	RCache.set_RT(nullptr, 1);
-	RCache.set_RT(nullptr, 2);
-	RCache.set_RT(nullptr, 3);
-	RCache.bus_object.redraw = true;
+		saved[i] = cmd_list.get_RT(i);
+	cmd_list.set_RT(RImplementation.Target->rt_bus_mask->pRT, 0);
+	cmd_list.set_RT(nullptr, 1);
+	cmd_list.set_RT(nullptr, 2);
+	cmd_list.set_RT(nullptr, 3);
+	cmd_list.bus_object.redraw = true;
 }
 
 // points the world mask walk at another target, the layer pass with no depth buffer bound
-static void bus_mask_pass_begin(u32 pass, ID3DRenderTargetView* rt, u32 layer)
+static void bus_mask_pass_begin(CBackend& cmd_list, u32 pass, ID3DRenderTargetView* rt, u32 layer)
 {
 	bus_mask_pass = pass;
-	RCache.set_RT(rt, 0);
+	cmd_list.set_RT(rt, 0);
 	if (pass == bus_pass_layer)
 	{
 		bus_mask_layer = layer;
-		RCache.set_ZB(nullptr);
+		cmd_list.set_ZB(nullptr);
 	}
 }
 
-static void bus_mask_unbind(ID3DRenderTargetView* saved[4])
+static void bus_mask_unbind(CBackend& cmd_list, ID3DRenderTargetView* saved[4])
 {
 	bus_mask_pass = bus_pass_tag;
-	RCache.bus_object.redraw = false;
-	StateManager.SetBlendFactor(0.f);
+	cmd_list.bus_object.redraw = false;
+	cmd_list.StateManager.SetBlendFactor(0.f);
 	for (u32 i = 0; i < 4; ++i)
-		RCache.set_RT(saved[i], i);
+		cmd_list.set_RT(saved[i], i);
 }
 #else
-static bool bus_mask_begin() { return false; }
+static bool bus_mask_begin(CBackend& cmd_list) { return false; }
 #endif

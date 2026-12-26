@@ -26,9 +26,10 @@
 using namespace R_dsgraph;
 
 CRender RImplementation;
+LPCSTR c_ldynamic_props = "L_dynamic_props";
 
 //////////////////////////////////////////////////////////////////////////
-ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq)
+ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
 	switch (phase)
 	{
@@ -45,7 +46,7 @@ case PHASE_NORMAL: return (L_Projector->shadowing()
 }
 
 //////////////////////////////////////////////////////////////////////////
-ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq)
+ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
 	switch (phase)
 	{
@@ -91,8 +92,6 @@ void CRender::create()
 	o.disasm = Core.ParamsData.test(ECoreParams::disasm);
 	o.forceskinw = Core.ParamsData.test(ECoreParams::skinw);
 	o.no_detail_textures = !ps_r2_ls_flags.test(R1FLAG_DETAIL_TEXTURES);
-	c_ldynamic_props = "L_dynamic_props";
-
 	o.no_ram_textures = Core.ParamsData.test(ECoreParams::noramtex) ? TRUE : ps_r__common_flags.test(RFLAG_NO_RAM_TEXTURES);
 	if (o.no_ram_textures)
 		Msg("* Managed textures disabled");
@@ -117,6 +116,7 @@ void CRender::create()
 void CRender::destroy()
 {
 	m_bMakeAsyncSS = false;
+	GMUI3D.clear();
 	GMBase.destroy();
 	//.	HWOCC.occq_destroy			();
 	PSLibrary.OnDestroy();
@@ -133,6 +133,9 @@ void CRender::destroy()
 
 void CRender::reset_begin()
 {
+	GMUI3D.clear();
+	dxRenderDeviceRender::Instance().Resources->reset_begin();
+
 	//AVO: let's reload details while changed details options on vid_restart
 	if (b_loaded && ((dm_current_size != dm_size) || (ps_r__Detail_density != ps_current_detail_density) || (
 		ps_r__Detail_height != ps_current_detail_height)))
@@ -289,6 +292,7 @@ IDirect3DIndexBuffer9* CRender::getIB(int id)
 }
 
 IRender_Target* CRender::getTarget() { return Target; }
+CBackend& CRender::get_imm_command_list() { return GMBase.cmd_list; }
 
 FSlideWindowItem* CRender::getSWI(int id)
 {
@@ -380,16 +384,16 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 
 #include "../../xrEngine/PS_instance.h"
 
-void CRender::apply_object(IRenderable* O)
+void CRender::apply_object(CBackend& cmd_list, IRenderable* O)
 {
-	RCache.bus_object.apply(O);
+	cmd_list.bus_object.apply(O);
 	if (0 == O) return;
 	if (O->renderable_ROS())
 	{
 		CROS_impl& LT = *((CROS_impl*)O->renderable.pROS);
 		float o_hemi = 0.5f * LT.get_hemi();
 		float o_sun = 0.5f * LT.get_sun();
-		RCache.set_c(c_ldynamic_props, o_sun, o_sun, o_sun, o_hemi);
+		cmd_list.set_c(c_ldynamic_props, o_sun, o_sun, o_sun, o_hemi);
 		// shadowing
 		if ((LT.shadow_recv_frame == Device.dwFrame) && O->renderable_ShadowReceive())
 			L_Projector->setup(LT.shadow_recv_slot);
@@ -405,8 +409,8 @@ IC void gm_SetNearer(BOOL bNearer)
 	if (bNearer != gm_Nearer)
 	{
 		gm_Nearer = bNearer;
-		if (gm_Nearer) RImplementation.rmNear();
-		else RImplementation.rmNormal();
+		if (gm_Nearer) RImplementation.rmNear(RCache);
+		else RImplementation.rmNormal(RCache);
 	}
 }
 
@@ -445,7 +449,8 @@ void CRender::Calculate()
 	// Transfer to global space to avoid deep pointer access
 	IRender_Target* T = getTarget();
 	float fov_factor = _sqr(90.f / Device.fFOV);
-	g_fSCREEN = float(T->get_width() * T->get_height()) * fov_factor * (EPS_S + ps_r__LOD);
+	CBackend& imm_cmd_list = RImplementation.get_imm_command_list();
+	g_fSCREEN = float(T->get_width(imm_cmd_list) * T->get_height(imm_cmd_list)) * fov_factor * (EPS_S + ps_r__LOD);
 	r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
 	r_ssaDONTSORT = _sqr(ps_r__ssaDONTSORT / 3) / g_fSCREEN;
 	r_ssaLOD_A = _sqr(ps_r1_ssaLOD_A / 3) / g_fSCREEN;
@@ -458,7 +463,6 @@ void CRender::Calculate()
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
     HOM.MT_RENDER();
 	gm_SetNearer(FALSE);
-	phase = PHASE_NORMAL;
 
 	// Detect camera-sector
 	if (!vLastCameraPos.similar(Device.vCameraPosition, EPS_S))
@@ -488,27 +492,47 @@ void CRender::Calculate()
 	Device.Statistic->RenderCALC.End();
 }
 
-void CRender::rmNear()
+void CRender::rmNear(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3DVIEWPORT9 VP = {0, 0, T->get_width(), T->get_height(), 0, 0.02f};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0, 0.02f};
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmFar()
+void CRender::rmFar(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3DVIEWPORT9 VP = {0, 0, T->get_width(), T->get_height(), 0.99999f, 1.f};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0.99999f, 1.f};
+	cmd_list.SetViewport(VP);
 }
 
-void CRender::rmNormal()
+void CRender::rmNormal(CBackend& cmd_list)
 {
 	IRender_Target* T = getTarget();
-	D3DVIEWPORT9 VP = {0, 0, T->get_width(), T->get_height(), 0, 1.f};
-	CHK_DX(HW.pDevice->SetViewport(&VP));
+	D3D_VIEWPORT VP = {0, 0, T->get_width(cmd_list), T->get_height(cmd_list), 0, 1.f};
+	cmd_list.SetViewport(VP);
 }
 
+void CRender::RenderMenu()
+{
+	Target->Begin();
+
+	if (g_pGamePersistent)
+		g_pGamePersistent->OnRenderPPUI_main();
+
+	const BOOL perform = Target->Perform();
+	const BOOL menu_pp =
+		o.distortion && (g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : FALSE);
+	if (perform || menu_pp)
+	{
+		Target->phase_distortion();
+
+		if (g_pGamePersistent)
+			g_pGamePersistent->OnRenderPPUI_PP();
+
+		Target->phase_combine(menu_pp, FALSE);
+	}
+}
 
 void CRender::Render()
 {
@@ -523,12 +547,12 @@ void CRender::Render()
 	}
 
 	Device.Statistic->RenderDUMP.Begin();
+	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	// Begin
 	Target->Begin();
-	phase = PHASE_NORMAL;
 	GMBase.r_dsgraph_render_hud(); // hud
 	GMBase.r_dsgraph_render_graph(0); // normal level
-	if (Details)Details->Render(); // grass / details
+	if (Details)Details->Render(cmd_list, GMBase.get_phase()); // grass / details
 	GMBase.r_dsgraph_render_lods(true, false); // lods - FB
 
 	CEnvironment* Env = &g_pGamePersistent->Environment();
@@ -549,7 +573,6 @@ void CRender::Render()
 			GMBase.r_dsgraph_render_cam_ui();
 	}
 
-	phase = PHASE_NORMAL;
 	if (L_Shadows)L_Shadows->render(); // ... and shadows
 	GMBase.r_dsgraph_render_lods(false, true); // lods - FB
 	GMBase.r_dsgraph_render_static(1); // normal level, secondary priority

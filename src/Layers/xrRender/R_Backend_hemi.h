@@ -2,6 +2,8 @@
 #define r_backend_hemiH
 #pragma once
 
+class CBackend;
+
 class ECORE_API R_hemi
 {
 public:
@@ -13,7 +15,7 @@ public:
 	R_constant* c_glowing; //--DSR-- SilencerOverheat
 
 public:
-	R_hemi();
+	explicit R_hemi(CBackend& cmd_list_in);
 	void unmap();
 
 	void set_c_pos_faces(R_constant* C) { c_pos_faces = C; }
@@ -30,5 +32,8 @@ public:
 
 	void set_hotness(float x, float y, float z, float w); //--DSR-- HeatVision
 	void set_glowing(float x, float y, float z, float w); //--DSR-- SilencerOverheat
+
+private:
+	CBackend& cmd_list;
 };
 #endif

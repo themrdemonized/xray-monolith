@@ -18,7 +18,7 @@
 
 // matrices
 #define	BIND_DECLARE(xf)	\
-class cl_xform_##xf	: public R_constant_setup {	virtual void setup (R_constant* C) { RCache.xforms.set_c_##xf (C); } }; \
+class cl_xform_##xf	: public R_constant_setup {	virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.xforms.set_c_##xf (C); } }; \
 	static cl_xform_##xf	binder_##xf
 BIND_DECLARE(w);
 BIND_DECLARE(invw);
@@ -35,7 +35,7 @@ BIND_DECLARE(vp_prev);
 BIND_DECLARE(wvp_prev);
 
 #define DECLARE_TREE_BIND(c)	\
-	class cl_tree_##c: public R_constant_setup	{virtual void setup(R_constant* C) {RCache.tree.set_c_##c(C);} };	\
+	class cl_tree_##c: public R_constant_setup	{virtual void setup(CBackend& cmd_list, R_constant* C) {cmd_list.tree.set_c_##c(C);} };	\
 	static cl_tree_##c	tree_binder_##c
 
 DECLARE_TREE_BIND(m_xform_v);
@@ -49,28 +49,28 @@ DECLARE_TREE_BIND(c_sun);
 
 class cl_hemi_cube_pos_faces : public R_constant_setup
 {
-	virtual void setup(R_constant* C) { RCache.hemi.set_c_pos_faces(C); }
+	virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.hemi.set_c_pos_faces(C); }
 };
 
 static cl_hemi_cube_pos_faces binder_hemi_cube_pos_faces;
 
 class cl_hemi_cube_neg_faces : public R_constant_setup
 {
-	virtual void setup(R_constant* C) { RCache.hemi.set_c_neg_faces(C); }
+	virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.hemi.set_c_neg_faces(C); }
 };
 
 static cl_hemi_cube_neg_faces binder_hemi_cube_neg_faces;
 
 class cl_material : public R_constant_setup
 {
-	virtual void setup(R_constant* C) { RCache.hemi.set_c_material(C); }
+	virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.hemi.set_c_material(C); }
 };
 
 static cl_material binder_material;
 
 class cl_texgen : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fmatrix mTexgen;
 
@@ -96,9 +96,9 @@ class cl_texgen : public R_constant_setup
 		};
 #endif	//	USE_DX10
 
-		mTexgen.mul(mTexelAdjust, RCache.xforms.m_wvp);
+		mTexgen.mul(mTexelAdjust, cmd_list.xforms.m_wvp);
 
-		RCache.set_c(C, mTexgen);
+		cmd_list.set_c(C, mTexgen);
 	}
 };
 
@@ -106,7 +106,7 @@ static cl_texgen binder_texgen;
 
 class cl_VPtexgen : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fmatrix mTexgen;
 
@@ -132,9 +132,9 @@ class cl_VPtexgen : public R_constant_setup
 		};
 #endif	//	USE_DX10
 
-		mTexgen.mul(mTexelAdjust, RCache.xforms.m_vp);
+		mTexgen.mul(mTexelAdjust, cmd_list.xforms.m_vp);
 
-		RCache.set_c(C, mTexgen);
+		cmd_list.set_c(C, mTexgen);
 	}
 };
 
@@ -144,29 +144,22 @@ static cl_VPtexgen binder_VPtexgen;
 #ifndef _EDITOR
 class cl_fog_plane : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			// Plane
-			Fvector4 plane;
-			Fmatrix& M = Device.mFullTransform;
-			plane.x = -(M._14 + M._13);
-			plane.y = -(M._24 + M._23);
-			plane.z = -(M._34 + M._33);
-			plane.w = -(M._44 + M._43);
-			float denom = -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
-			plane.mul(denom);
+		// Plane
+		Fvector4 plane;
+		Fmatrix& M = Device.mFullTransform;
+		plane.x = -(M._14 + M._13);
+		plane.y = -(M._24 + M._23);
+		plane.z = -(M._34 + M._33);
+		plane.w = -(M._44 + M._43);
+		float denom = -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
+		plane.mul(denom);
 
-			// Near/Far
-			float A = g_pGamePersistent->Environment().CurrentEnv->fog_near;
-			float B = 1 / (g_pGamePersistent->Environment().CurrentEnv->fog_far - A);
-			result.set(-plane.x * B, -plane.y * B, -plane.z * B, 1 - (plane.w - A) * B); // view-plane
-		}
-		RCache.set_c(C, result);
+		// Near/Far
+		float A = g_pGamePersistent->Environment().CurrentEnv->fog_near;
+		float B = 1 / (g_pGamePersistent->Environment().CurrentEnv->fog_far - A);
+		cmd_list.set_c(C, -plane.x * B, -plane.y * B, -plane.z * B, 1 - (plane.w - A) * B); // view-plane
 	}
 };
 
@@ -175,20 +168,13 @@ static cl_fog_plane binder_fog_plane;
 // fog-params
 class cl_fog_params : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			// Near/Far
-			float n = g_pGamePersistent->Environment().CurrentEnv->fog_near;
-			float f = g_pGamePersistent->Environment().CurrentEnv->fog_far;
-			float r = 1 / (f - n);
-			result.set(-n * r, n, f, r);
-		}
-		RCache.set_c(C, result);
+		// Near/Far
+		float n = g_pGamePersistent->Environment().CurrentEnv->fog_near;
+		float f = g_pGamePersistent->Environment().CurrentEnv->fog_far;
+		float r = 1 / (f - n);
+		cmd_list.set_c(C, -n * r, n, f, r);
 	}
 };
 
@@ -197,17 +183,10 @@ static cl_fog_params binder_fog_params;
 // fog-color
 class cl_fog_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.fog_color.x, desc.fog_color.y, desc.fog_color.z, desc.fog_density);
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.fog_color.x, desc.fog_color.y, desc.fog_color.z, desc.fog_density);
 	}
 };
 
@@ -215,17 +194,10 @@ static cl_fog_color binder_fog_color;
 
 static class cl_wind_params : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(E.wind_direction, E.wind_velocity, 0.0f, 0.0f);
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptor& E = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, E.wind_direction, E.wind_velocity, 0.0f, 0.0f);
 	}
 } binder_wind_params;
 
@@ -235,10 +207,10 @@ static class cl_wind_params : public R_constant_setup
 // times
 class cl_times : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float t = RDEVICE.fTimeGlobal;
-		RCache.set_c(C, t, t * 10, t / 10, _sin(t));
+		cmd_list.set_c(C, t, t * 10, t / 10, _sin(t));
 	}
 };
 
@@ -247,10 +219,10 @@ static cl_times binder_times;
 // game time
 class cl_game_times : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float t = g_pGamePersistent->Environment().GetGameTime();
-		RCache.set_c(C, t, t / DAY_LENGTH, t / (DAY_LENGTH / 24), floor(t / (DAY_LENGTH / 24)));
+		cmd_list.set_c(C, t, t / DAY_LENGTH, t / (DAY_LENGTH / 24), floor(t / (DAY_LENGTH / 24)));
 	}
 };
 
@@ -259,10 +231,10 @@ static cl_game_times binder_game_times;
 // eye-params
 class cl_eye_P : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraPosition;
-		RCache.set_c(C, V.x, V.y, V.z, 1);
+		cmd_list.set_c(C, V.x, V.y, V.z, 1);
 	}
 };
 static cl_eye_P binder_eye_P;
@@ -275,12 +247,12 @@ extern float scope_fog_travel;
 class cl_eye_PL : public R_constant_setup
 {
 	Fvector tV;
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraPosition;
 		tV = tV.lerp(tV, V, scope_fog_interp);
 
-		RCache.set_c(C, tV.x, tV.y, tV.z, 1);
+		cmd_list.set_c(C, tV.x, tV.y, tV.z, 1);
 	}
 };
 static cl_eye_PL binder_eye_PL;
@@ -288,10 +260,10 @@ static cl_eye_PL binder_eye_PL;
 // eye-params
 class cl_eye_D : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraDirection;
-		RCache.set_c(C, V.x, V.y, V.z, 0);
+		cmd_list.set_c(C, V.x, V.y, V.z, 0);
 	}
 };
 static cl_eye_D binder_eye_D;
@@ -300,12 +272,12 @@ static cl_eye_D binder_eye_D;
 class cl_eye_DL : public R_constant_setup
 {
 	Fvector tV;
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraDirection;
 		tV = tV.lerp(tV, V, scope_fog_interp);
 
-		RCache.set_c(C, tV.x, tV.y, tV.z, 0);
+		cmd_list.set_c(C, tV.x, tV.y, tV.z, 0);
 	}
 };
 static cl_eye_DL binder_eye_DL;
@@ -313,10 +285,10 @@ static cl_eye_DL binder_eye_DL;
 // eye-params
 class cl_eye_N : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector& V = RDEVICE.vCameraTop;
-		RCache.set_c(C, V.x, V.y, V.z, 0);
+		cmd_list.set_c(C, V.x, V.y, V.z, 0);
 	}
 };
 
@@ -330,9 +302,9 @@ extern float scope_scrollpower;
 extern float scope_brightness;
 class cl_fakescope_params : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, scope_scrollpower, scope_innerblur, scope_outerblur, scope_brightness);
+		cmd_list.set_c(C, scope_scrollpower, scope_innerblur, scope_outerblur, scope_brightness);
 	}
 };
 static cl_fakescope_params binder_fakescope_params;
@@ -343,9 +315,9 @@ extern float scope_fog_mattack;
 //extern float scope_fog_travel;
 class cl_fakescope_ca : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, scope_ca, scope_fog_attack, scope_fog_mattack, scope_fog_travel);
+		cmd_list.set_c(C, scope_ca, scope_fog_attack, scope_fog_mattack, scope_fog_travel);
 	}
 };
 static cl_fakescope_ca binder_fakescope_ca;
@@ -356,9 +328,9 @@ extern float scope_fog_sharp;
 //extern float scope_drift_amount;
 class cl_fakescope_params3 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, scope_radius, scope_fog_radius, scope_fog_sharp, 0.0f);
+		cmd_list.set_c(C, scope_radius, scope_fog_radius, scope_fog_sharp, 0.0f);
 	}
 };
 static cl_fakescope_params3 binder_fakescope_params3;
@@ -370,25 +342,25 @@ extern Fvector4 ps_markswitch_color;
 
 static class markswitch_current : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_markswitch_current, 0, 0, 0);
+		cmd_list.set_c(C, ps_markswitch_current, 0, 0, 0);
 	}
 }    markswitch_current;
 
 static class markswitch_count : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_markswitch_count, 0, 0, 0);
+		cmd_list.set_c(C, ps_markswitch_count, 0, 0, 0);
 	}
 }    markswitch_count;
 
 static class markswitch_color : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_markswitch_color.x, ps_markswitch_color.y, ps_markswitch_color.z, ps_markswitch_color.w);
+		cmd_list.set_c(C, ps_markswitch_color.x, ps_markswitch_color.y, ps_markswitch_color.z, ps_markswitch_color.w);
 	}
 }    markswitch_color;
 
@@ -400,33 +372,33 @@ extern Fvector4 ps_s3ds_param_4;
 
 static class s3ds_param_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_s3ds_param_1.x, ps_s3ds_param_1.y, ps_s3ds_param_1.z, ps_s3ds_param_1.w);
+		cmd_list.set_c(C, ps_s3ds_param_1.x, ps_s3ds_param_1.y, ps_s3ds_param_1.z, ps_s3ds_param_1.w);
 	}
 }    s3ds_param_1;
 
 static class s3ds_param_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_s3ds_param_2.x, ps_s3ds_param_2.y, ps_s3ds_param_2.z, ps_s3ds_param_2.w);
+		cmd_list.set_c(C, ps_s3ds_param_2.x, ps_s3ds_param_2.y, ps_s3ds_param_2.z, ps_s3ds_param_2.w);
 	}
 }    s3ds_param_2;
 
 static class s3ds_param_3 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_s3ds_param_3.x, ps_s3ds_param_3.y, ps_s3ds_param_3.z, ps_s3ds_param_3.w);
+		cmd_list.set_c(C, ps_s3ds_param_3.x, ps_s3ds_param_3.y, ps_s3ds_param_3.z, ps_s3ds_param_3.w);
 	}
 }    s3ds_param_3;
 
 static class s3ds_param_4 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_s3ds_param_4.x, ps_s3ds_param_4.y, ps_s3ds_param_4.z, ps_s3ds_param_4.w);
+		cmd_list.set_c(C, ps_s3ds_param_4.x, ps_s3ds_param_4.y, ps_s3ds_param_4.z, ps_s3ds_param_4.w);
 	}
 }    s3ds_param_4;
 
@@ -435,18 +407,18 @@ extern Fvector4 ps_reflex_param;
 
 static class reflex_param : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	void setup(CBackend& cmd_list, R_constant* C) override
 	{
-		RCache.set_c(C, ps_reflex_param.x, ps_reflex_param.y, ps_reflex_param.z, ps_reflex_param.w);
+		cmd_list.set_c(C, ps_reflex_param.x, ps_reflex_param.y, ps_reflex_param.z, ps_reflex_param.w);
 	}
 }    reflex_param;
 
 //--DSR-- SilencerOverheat_start
 static class cl_silencer_glowing : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.hemi.set_c_glowing(C);
+		cmd_list.hemi.set_c_glowing(C);
 	}
 } binder_silencer_glowing;
 //--DSR-- SilencerOverheat_end
@@ -460,41 +432,41 @@ extern Fvector4 heat_vision_args_2;
 
 static class cl_heatvision_hotness : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.hemi.set_c_hotness(C);
+		cmd_list.hemi.set_c_hotness(C);
 	}
 } binder_heatvision_hotness;
 
 static class cl_heatvision_steps : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_r2_heatvision, heat_vision_steps.x, heat_vision_steps.y, heat_vision_steps.z);
+		cmd_list.set_c(C, ps_r2_heatvision, heat_vision_steps.x, heat_vision_steps.y, heat_vision_steps.z);
 	}
 } binder_heatvision_params1;
 
 static class cl_heatvision_blurring : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, heat_vision_blurring.x, heat_vision_blurring.y, heat_vision_blurring.z, heat_vision_mode);
+		cmd_list.set_c(C, heat_vision_blurring.x, heat_vision_blurring.y, heat_vision_blurring.z, heat_vision_mode);
 	}
 } binder_heatvision_params2;
 
 static class cl_heatvision_args1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, heat_vision_args_1.x, heat_vision_args_1.y, heat_vision_args_1.z, heat_vision_args_1.w);
+		cmd_list.set_c(C, heat_vision_args_1.x, heat_vision_args_1.y, heat_vision_args_1.z, heat_vision_args_1.w);
 	}
 } binder_heatvision_args1;
 
 static class cl_heatvision_args2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, heat_vision_args_2.x, heat_vision_args_2.y, heat_vision_args_2.z, heat_vision_args_2.w);
+		cmd_list.set_c(C, heat_vision_args_2.x, heat_vision_args_2.y, heat_vision_args_2.z, heat_vision_args_2.w);
 	}
 } binder_heatvision_args2;
 
@@ -505,21 +477,14 @@ static class cl_heatvision_args2 : public R_constant_setup
 // D-Light0
 class cl_sun0_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			#if RENDER==R_R1 //Lumscale control for R1
-				result.set(desc.sun_color.x * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.x, desc.sun_color.y * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.y, desc.sun_color.z * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.z, 0);
-			#else
-				result.set(desc.sun_color.x, desc.sun_color.y, desc.sun_color.z, 0);
-			#endif
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		#if RENDER==R_R1 //Lumscale control for R1
+			cmd_list.set_c(C, desc.sun_color.x * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.x, desc.sun_color.y * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.y, desc.sun_color.z * ps_r2_sun_lumscale * ps_r2_sun_lumscale_color.z, 0);
+		#else
+			cmd_list.set_c(C, desc.sun_color.x, desc.sun_color.y, desc.sun_color.z, 0);
+		#endif
 	}
 };
 
@@ -527,17 +492,10 @@ static cl_sun0_color binder_sun0_color;
 
 class cl_sun0_dir_w : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.sun_dir.x, desc.sun_dir.y, desc.sun_dir.z, 0);
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.sun_dir.x, desc.sun_dir.y, desc.sun_dir.z, 0);
 	}
 };
 
@@ -545,20 +503,13 @@ static cl_sun0_dir_w binder_sun0_dir_w;
 
 class cl_sun0_dir_e : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			Fvector D;
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			Device.mView.transform_dir(D, desc.sun_dir);
-			D.normalize();
-			result.set(D.x, D.y, D.z, 0);
-		}
-		RCache.set_c(C, result);
+		Fvector D;
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		Device.mView.transform_dir(D, desc.sun_dir);
+		D.normalize();
+		cmd_list.set_c(C, D.x, D.y, D.z, 0);
 	}
 };
 
@@ -567,17 +518,10 @@ static cl_sun0_dir_e binder_sun0_dir_e;
 //
 class cl_amb_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptorMixer& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.ambient.x, desc.ambient.y, desc.ambient.z, desc.weight);
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptorMixer& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.ambient.x, desc.ambient.y, desc.ambient.z, desc.weight);
 	}
 };
 
@@ -585,17 +529,10 @@ static cl_amb_color binder_amb_color;
 
 class cl_hemi_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z, desc.hemi_color.w);
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z, desc.hemi_color.w);
 	}
 };
 
@@ -603,17 +540,10 @@ static cl_hemi_color binder_hemi_color;
 
 class cl_sky_color : public R_constant_setup
 {
-	u32 marker;
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		if (marker != Device.dwFrame)
-		{
-			CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
-			result.set(desc.sky_color.x, desc.sky_color.y, desc.sky_color.z, desc.sky_rotation);
-		}
-		RCache.set_c(C, result);
+		CEnvDescriptor& desc = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, desc.sky_color.x, desc.sky_color.y, desc.sky_color.z, desc.sky_rotation);
 	}
 };
 static cl_sky_color binder_sky_color;
@@ -621,23 +551,20 @@ static cl_sky_color binder_sky_color;
 
 static class cl_screen_res : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, (float)RDEVICE.dwWidth, (float)RDEVICE.dwHeight, 1.0f / (float)RDEVICE.dwWidth,
+		cmd_list.set_c(C, (float)RDEVICE.dwWidth, (float)RDEVICE.dwHeight, 1.0f / (float)RDEVICE.dwWidth,
 		             1.0f / (float)RDEVICE.dwHeight);
 	}
 } binder_screen_res;
 
 static class cl_screen_params : public R_constant_setup
 {
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float fov = float(Device.fFOV);
 		float aspect = float(Device.fASPECT);
-		result.set(fov, aspect, tan(deg2rad(fov) / 2), g_pGamePersistent->Environment().CurrentEnv->far_plane * 0.75f);
-		RCache.set_c(C, result);
+		cmd_list.set_c(C, fov, aspect, tan(deg2rad(fov) / 2), g_pGamePersistent->Environment().CurrentEnv->far_plane * 0.75f);
 	}
 };
 
@@ -645,33 +572,33 @@ static cl_screen_params binder_screen_params;
 
 static class cl_hud_params : public R_constant_setup //--#SM+#--
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->hud_params);
+		cmd_list.set_c(C, g_pGamePersistent->m_pGShaderConstants->hud_params);
 	}
 }	binder_hud_params;
 
 static class cl_hud_fov_params : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->hud_fov_params);
+		cmd_list.set_c(C, g_pGamePersistent->m_pGShaderConstants->hud_fov_params);
 	}
 }	binder_hud_fov_params;
 
 static class cl_script_params : public R_constant_setup //--#SM+#--
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->m_script_params);
+		cmd_list.set_c(C, g_pGamePersistent->m_pGShaderConstants->m_script_params);
 	}
 }	binder_script_params;
 
 static class cl_blend_mode : public R_constant_setup //--#SM+#--
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, g_pGamePersistent->m_pGShaderConstants->m_blender_mode);
+		cmd_list.set_c(C, g_pGamePersistent->m_pGShaderConstants->m_blender_mode);
 	}
 }	binder_blend_mode;
 
@@ -680,12 +607,12 @@ static class cl_rain_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float rainDensity = g_pGamePersistent->Environment().CurrentEnv->rain_density;
 		float rainWetness = g_pGamePersistent->Environment().wetness_factor;
 
-		RCache.set_c(C, rainDensity, rainWetness, 0.0f, 0.0f);
+		cmd_list.set_c(C, rainDensity, rainWetness, 0.0f, 0.0f);
 	}
 } binder_rain_params;
 
@@ -694,14 +621,14 @@ static class cl_actor_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float actorHealth = g_pGamePersistent->actor_data.health;
 		float actorStamina = g_pGamePersistent->actor_data.stamina;
 		float actorBleeding = g_pGamePersistent->actor_data.bleeding;
 		int actorHelmet = g_pGamePersistent->actor_data.helmet;
 
-		RCache.set_c(C, actorHealth, actorStamina, actorBleeding, actorHelmet);
+		cmd_list.set_c(C, actorHealth, actorStamina, actorBleeding, actorHelmet);
 	}
 } binder_actor_data;
 
@@ -709,25 +636,25 @@ static class cl_inv_v : public R_constant_setup
 {
 	u32	marker;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, Device.mInvView);
+		cmd_list.set_c(C, Device.mInvView);
 	}
 } binder_inv_v;
 
 static class pp_image_corrections : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation, 1);
+		cmd_list.set_c(C, ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation, 1);
 	}
 } pp_image_corrections;
 
 static class pp_color_grading : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z, 1);
+		cmd_list.set_c(C, ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z, 1);
 	}
 } pp_color_grading;
 
@@ -736,26 +663,23 @@ static class cl_pda_params : public R_constant_setup
 	u32 marker;
 	Fvector4 result;
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float pda_factor = g_pGamePersistent->pda_shader_data.pda_display_factor;
 		float pda_psy_factor = g_pGamePersistent->pda_shader_data.pda_psy_influence;
 		float pda_display_brightness = g_pGamePersistent->pda_shader_data.pda_displaybrightness;
-		RCache.set_c(C, pda_factor, pda_psy_factor, pda_display_brightness, 0.0f);
+		cmd_list.set_c(C, pda_factor, pda_psy_factor, pda_display_brightness, 0.0f);
 	}
 
 } binder_pda_params;
 
 static class cl_near_far_plane : public R_constant_setup
 {
-	Fvector4 result;
-
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		float nearPlane = float(VIEWPORT_NEAR);
 		float farPlane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
-		result.set(nearPlane, farPlane, 0, 0);
-		RCache.set_c(C, result);
+		cmd_list.set_c(C, nearPlane, farPlane, 0, 0);
 	}
 } binder_near_far_plane;
 
@@ -827,311 +751,311 @@ extern Fvector4 ps_dev_param_8;
 
 static class dev_param_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_1.x, ps_dev_param_1.y, ps_dev_param_1.z, ps_dev_param_1.w);
+		cmd_list.set_c(C, ps_dev_param_1.x, ps_dev_param_1.y, ps_dev_param_1.z, ps_dev_param_1.w);
 	}
 }    dev_param_1;
 
 static class dev_param_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_2.x, ps_dev_param_2.y, ps_dev_param_2.z, ps_dev_param_2.w);
+		cmd_list.set_c(C, ps_dev_param_2.x, ps_dev_param_2.y, ps_dev_param_2.z, ps_dev_param_2.w);
 	}
 }    dev_param_2;
 
 static class dev_param_3 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_3.x, ps_dev_param_3.y, ps_dev_param_3.z, ps_dev_param_3.w);
+		cmd_list.set_c(C, ps_dev_param_3.x, ps_dev_param_3.y, ps_dev_param_3.z, ps_dev_param_3.w);
 	}
 }    dev_param_3;
 
 static class dev_param_4 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_4.x, ps_dev_param_4.y, ps_dev_param_4.z, ps_dev_param_4.w);
+		cmd_list.set_c(C, ps_dev_param_4.x, ps_dev_param_4.y, ps_dev_param_4.z, ps_dev_param_4.w);
 	}
 }    dev_param_4;
 
 static class dev_param_5 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_5.x, ps_dev_param_5.y, ps_dev_param_5.z, ps_dev_param_5.w);
+		cmd_list.set_c(C, ps_dev_param_5.x, ps_dev_param_5.y, ps_dev_param_5.z, ps_dev_param_5.w);
 	}
 }    dev_param_5;
 
 static class dev_param_6 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_6.x, ps_dev_param_6.y, ps_dev_param_6.z, ps_dev_param_6.w);
+		cmd_list.set_c(C, ps_dev_param_6.x, ps_dev_param_6.y, ps_dev_param_6.z, ps_dev_param_6.w);
 	}
 }    dev_param_6;
 
 static class dev_param_7 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_7.x, ps_dev_param_7.y, ps_dev_param_7.z, ps_dev_param_7.w);
+		cmd_list.set_c(C, ps_dev_param_7.x, ps_dev_param_7.y, ps_dev_param_7.z, ps_dev_param_7.w);
 	}
 }    dev_param_7;
 
 static class dev_param_8 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_dev_param_8.x, ps_dev_param_8.y, ps_dev_param_8.z, ps_dev_param_8.w);
+		cmd_list.set_c(C, ps_dev_param_8.x, ps_dev_param_8.y, ps_dev_param_8.z, ps_dev_param_8.w);
 	}
 }    dev_param_8;
 
 static class ssfx_wpn_dof_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_wpn_dof_1.x, ps_ssfx_wpn_dof_1.y, ps_ssfx_wpn_dof_1.z, ps_ssfx_wpn_dof_1.w);
+		cmd_list.set_c(C, ps_ssfx_wpn_dof_1.x, ps_ssfx_wpn_dof_1.y, ps_ssfx_wpn_dof_1.z, ps_ssfx_wpn_dof_1.w);
 	}
 }    ssfx_wpn_dof_1;
 
 static class ssfx_wpn_dof_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_wpn_dof_2, 0, 0, 0);
+		cmd_list.set_c(C, ps_ssfx_wpn_dof_2, 0, 0, 0);
 	}
 }    ssfx_wpn_dof_2;
 
 static class ssfx_blood_decals : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_blood_decals);
+		cmd_list.set_c(C, ps_ssfx_blood_decals);
 	}
 }    ssfx_blood_decals;
 
 static class ssfx_hud_drops_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_hud_drops_1);
+		cmd_list.set_c(C, ps_ssfx_hud_drops_1);
 	}
 }    ssfx_hud_drops_1;
 
 static class ssfx_hud_drops_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_hud_drops_2);
+		cmd_list.set_c(C, ps_ssfx_hud_drops_2);
 	}
 }    ssfx_hud_drops_2;
 
 static class ssfx_lightsetup_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_lightsetup_1);
+		cmd_list.set_c(C, ps_ssfx_lightsetup_1);
 	}
 }    ssfx_lightsetup_1;
 
 static class ssfx_is_underground : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_is_underground, 0, 0, 0);
+		cmd_list.set_c(C, ps_ssfx_is_underground, 0, 0, 0);
 	}
 }    ssfx_is_underground;
 
 static class ssfx_wetsurfaces_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_wetsurfaces_1);
+		cmd_list.set_c(C, ps_ssfx_wetsurfaces_1);
 	}
 }    ssfx_wetsurfaces_1;
 
 static class ssfx_wetsurfaces_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_wetsurfaces_2);
+		cmd_list.set_c(C, ps_ssfx_wetsurfaces_2);
 	}
 }    ssfx_wetsurfaces_2;
 
 static class ssfx_gloss : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_gloss_minmax.x, ps_ssfx_gloss_minmax.y, ps_ssfx_gloss_factor, 0);
+		cmd_list.set_c(C, ps_ssfx_gloss_minmax.x, ps_ssfx_gloss_minmax.y, ps_ssfx_gloss_factor, 0);
 	}
 }    ssfx_gloss;
 
 static class ssfx_florafixes_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_florafixes_1);
+		cmd_list.set_c(C, ps_ssfx_florafixes_1);
 	}
 }    ssfx_florafixes_1;
 
 static class ssfx_florafixes_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_florafixes_2);
+		cmd_list.set_c(C, ps_ssfx_florafixes_2);
 	}
 }    ssfx_florafixes_2;
 
 static class ssfx_wind_grass : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_wind_grass);
+		cmd_list.set_c(C, ps_ssfx_wind_grass);
 	}
 }    ssfx_wind_grass;
 
 static class ssfx_wind_trees : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_wind_trees);
+		cmd_list.set_c(C, ps_ssfx_wind_trees);
 	}
 }    ssfx_wind_trees;
 
 static class ssfx_wind_anim : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, g_pGamePersistent->Environment().wind_anim);
+		cmd_list.set_c(C, g_pGamePersistent->Environment().wind_anim);
 	}
 }    ssfx_wind_anim;
 
 static class ssfx_wind_anim_prev : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, Device.wind_anim_prev);
+		cmd_list.set_c(C, Device.wind_anim_prev);
 	}
 }    ssfx_wind_anim_prev;
 
 static class ssfx_lut : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_lut);
+		cmd_list.set_c(C, ps_ssfx_lut);
 	}
 }    ssfx_lut;
 
 static class ssfx_shadow_bias : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_shadow_bias.x, ps_ssfx_shadow_bias.y, 0, 0);
+		cmd_list.set_c(C, ps_ssfx_shadow_bias.x, ps_ssfx_shadow_bias.y, 0, 0);
 	}
 }    ssfx_shadow_bias;
 
 static class ssfx_terrain_offset : public R_constant_setup
 {
-	virtual void setup(R_constant * C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_terrain_offset);
+		cmd_list.set_c(C, ps_ssfx_terrain_offset);
 	}
 }    ssfx_terrain_offset;
 
 static class ssfx_ssr_2 : public R_constant_setup
 {
-	virtual void setup(R_constant * C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_ssr_2);
+		cmd_list.set_c(C, ps_ssfx_ssr_2);
 	}
 }    ssfx_ssr_2;
 
 static class ssfx_volumetric : public R_constant_setup
 {
-	virtual void setup(R_constant * C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_volumetric);
+		cmd_list.set_c(C, ps_ssfx_volumetric);
 	}
 }    ssfx_volumetric;
 
 static class ssfx_water : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_water);
+		cmd_list.set_c(C, ps_ssfx_water);
 	}
 }    ssfx_water;
 
 static class ssfx_water_setup1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_water_setup1);
+		cmd_list.set_c(C, ps_ssfx_water_setup1);
 	}
 }    ssfx_water_setup1;
 
 static class ssfx_water_setup2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_water_setup2);
+		cmd_list.set_c(C, ps_ssfx_water_setup2);
 	}
 }    ssfx_water_setup2;
 
 static class ssfx_ao : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_ao);
+		cmd_list.set_c(C, ps_ssfx_ao);
 	}
 }    ssfx_ao;
 
 static class ssfx_ao_setup1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_ao_setup1);
+		cmd_list.set_c(C, ps_ssfx_ao_setup1);
 	}
 }    ssfx_ao_setup1;
 
 static class ssfx_il : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_il);
+		cmd_list.set_c(C, ps_ssfx_il);
 	}
 }    ssfx_il;
 
 static class ssfx_il_setup1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_il_setup1);
+		cmd_list.set_c(C, ps_ssfx_il_setup1);
 	}
 }    ssfx_il_setup1;
 
 static class ssfx_hud_hemi : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_hud_hemi, 0, 0, 0);
+		cmd_list.set_c(C, ps_ssfx_hud_hemi, 0, 0, 0);
 	}
 }    ssfx_hud_hemi;
 
 static class ssfx_issvp : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, Device.m_SecondViewport.IsSVPFrame(), 0, 0, 0);
+		cmd_list.set_c(C, Device.m_SecondViewport.IsSVPFrame(), 0, 0, 0);
 	}
 }    ssfx_issvp;
 
 static class ssfx_bloom_1 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		Fvector4 BloomSetup = { 0,0,0,0 };
 		if (ps_ssfx_bloom_use_presets)
@@ -1147,37 +1071,37 @@ static class ssfx_bloom_1 : public R_constant_setup
 			BloomSetup.w = ps_ssfx_bloom_1.w;
 		}
 
-		RCache.set_c(C, BloomSetup);
+		cmd_list.set_c(C, BloomSetup);
 	}
 }    ssfx_bloom_1;
 
 static class ssfx_bloom_2 : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_bloom_2);
+		cmd_list.set_c(C, ps_ssfx_bloom_2);
 	}
 }    ssfx_bloom_2;
 
 static class ssfx_terrain_pom : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_terrain_pom);
+		cmd_list.set_c(C, ps_ssfx_terrain_pom);
 	}
 }    ssfx_terrain_pom;
 
 static class ssfx_pom : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_pom);
+		cmd_list.set_c(C, ps_ssfx_pom);
 	}
 }    ssfx_pom;
 
 static class ssfx_jitter : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
         Fvector2 Jitter = {0,0}, Jitter_Prev = {0,0};
 
@@ -1212,115 +1136,115 @@ static class ssfx_jitter : public R_constant_setup
 
 #endif
 
-		RCache.set_c(C, Jitter.x, Jitter.y, Jitter_Prev.x, Jitter_Prev.y);
+		cmd_list.set_c(C, Jitter.x, Jitter.y, Jitter_Prev.x, Jitter_Prev.y);
 
 	}
 }    ssfx_jitter;
 
 static class ssfx_fTimeDelta : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, Device.fTimeDelta, (float)Device.dwFrame, 0, 0);
+		cmd_list.set_c(C, Device.fTimeDelta, (float)Device.dwFrame, 0, 0);
 	}
 }    ssfx_fTimeDelta;
 
 static class ssfx_motionblur : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_motionblur);
+		cmd_list.set_c(C, ps_ssfx_motionblur);
 	}
 }    ssfx_motionblur;
 
 static class ssfx_fog : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_fog);
+		cmd_list.set_c(C, ps_ssfx_fog);
 	}
 }    ssfx_fog;
 
 static class ssfx_floravariation : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_floravariation);
+		cmd_list.set_c(C, ps_ssfx_floravariation);
 	}
 }    ssfx_floravariation;
 
 static class ssfx_smap_res : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 #if defined(USE_DX11)
-		RCache.set_c(C, RImplementation.o.smapsize, 0,0,0);
+		cmd_list.set_c(C, RImplementation.o.smapsize, 0,0,0);
 #endif
 	}
 }    ssfx_smap_res;
 
 static class ssfx_ice : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_ice);
+		cmd_list.set_c(C, ps_ssfx_ice);
 	}
 }    ssfx_ice;
 
 static class ssfx_ice_color_close : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_ice_color_close );
+		cmd_list.set_c(C, ps_ssfx_ice_color_close );
 	}
 }    ssfx_ice_color_close;
 
 static class ssfx_ice_color_far : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_ice_color_far.x, ps_ssfx_ice_color_far.y, ps_ssfx_ice_color_far.z, 1);
+		cmd_list.set_c(C, ps_ssfx_ice_color_far.x, ps_ssfx_ice_color_far.y, ps_ssfx_ice_color_far.z, 1);
 	}
 }    ssfx_ice_color_far;
 
 static class ssfx_flowmap_setup : public R_constant_setup
 {
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_ssfx_flowmap_setup);
+		cmd_list.set_c(C, ps_ssfx_flowmap_setup);
 	}
 }    ssfx_flowmap_setup;
 
 static class cl_screen_res_real : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
+    virtual void setup(CBackend& cmd_list, R_constant* C)
     {
-        RCache.set_c(C, (float)RDEVICE.Real_Width, (float)RDEVICE.Real_Height, 1.0f / (float)RDEVICE.Real_Width,
+        cmd_list.set_c(C, (float)RDEVICE.Real_Width, (float)RDEVICE.Real_Height, 1.0f / (float)RDEVICE.Real_Width,
             1.0f / (float)RDEVICE.Real_Height);
     }
 }    binder_screen_res_real;
 
 static class ssfx_upscaling_setup : public R_constant_setup
 {
-    virtual void setup(R_constant* C)
+    virtual void setup(CBackend& cmd_list, R_constant* C)
     {
-        RCache.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
+        cmd_list.set_c(C, ps_ssfx_upscaler, Device.Current_RenderScale, ps_ssfx_taa.x, 0 ); // 0 NO - 1 FSR - 2 DLSS
     }
 }    binder_ssfx_upscaling_setup;
 
 static class ssfx_dev_1 : public R_constant_setup
 {
-    virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_dev_1); }
+    virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.set_c(C, ps_ssfx_dev_1); }
 }    ssfx_dev_1;
 
 static class ssfx_dev_2 : public R_constant_setup
 {
-    virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_dev_2); }
+    virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.set_c(C, ps_ssfx_dev_2); }
 }    ssfx_dev_2;
 
 static class ssfx_dev_3 : public R_constant_setup
 {
-    virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_dev_3); }
+    virtual void setup(CBackend& cmd_list, R_constant* C) { cmd_list.set_c(C, ps_ssfx_dev_3); }
 }    ssfx_dev_3;
 
 /* --- HDR10 parameters --- */
@@ -1370,9 +1294,9 @@ extern float ps_r4_hdr10_sun_dusk_end;
 #define DECL_BINDER4F(name, x, y, z, w) \
 	static class cl_##name : public R_constant_setup \
 	{ \
-		virtual void setup(R_constant* C) \
+		virtual void setup(CBackend& cmd_list, R_constant* C) \
 		{ \
-			RCache.set_c( \
+			cmd_list.set_c( \
 				C, \
 				(float)(x), (float)(y), (float)(z), (float)(w) \
 			); \
@@ -1459,9 +1383,9 @@ DECL_BINDER4F( binder_hdr10_parameters10,
 extern Fvector4 ps_vignette_control;
 static class vignette_control : public R_constant_setup
 {
-	virtual void setup(R_constant *C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, ps_vignette_control.x, ps_vignette_control.y, ps_vignette_control.z, ps_vignette_control.w);
+		cmd_list.set_c(C, ps_vignette_control.x, ps_vignette_control.y, ps_vignette_control.z, ps_vignette_control.w);
 	}
 } vignette_control;
 
@@ -1474,10 +1398,10 @@ public:
 	{
 	}
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		lane->bound_frame = Device.dwFrame;
-		RCache.set_c(C, lane->bound.x, lane->bound.y, lane->bound.z, lane->bound.w);
+		lane->bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
+		cmd_list.set_c(C, lane->bound.x, lane->bound.y, lane->bound.z, lane->bound.w);
 	}
 };
 
@@ -1494,10 +1418,10 @@ public:
 	{
 	}
 
-	virtual void setup(R_constant* C)
+	void setup(CBackend& cmd_list, R_constant* C) override
 	{
-		lane->bound_frame = Device.dwFrame;
-		RCache.bus_object.map(C, lane);
+		lane->bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
+		cmd_list.bus_object.map(C, lane);
 	}
 };
 
@@ -1514,13 +1438,13 @@ public:
 	{
 	}
 
-	virtual void setup(R_constant* C)
+	void setup(CBackend& cmd_list, R_constant* C) override
 	{
-		lane->bound_frame = Device.dwFrame;
+		lane->bound_frame.store(Device.dwFrame, std::memory_order_relaxed);
 		if (lane->rows_bound.empty())
-			RCache.set_c_bytes(C, &lane->bound, sizeof(Fvector4));
+			cmd_list.set_c_bytes(C, &lane->bound, sizeof(Fvector4));
 		else
-			RCache.set_c_bytes(C, &lane->rows_bound.front(), u32(lane->rows_bound.size() * sizeof(Fvector4)));
+			cmd_list.set_c_bytes(C, &lane->rows_bound.front(), u32(lane->rows_bound.size() * sizeof(Fvector4)));
 	}
 };
 

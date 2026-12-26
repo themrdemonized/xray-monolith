@@ -9,6 +9,10 @@
 #include "../../xrEngine/environment.h"
 #endif
 
+#ifndef PIX_EVENT_CTX
+#define PIX_EVENT_CTX(C, Name) do { } while (false)
+#endif
+
 extern float r_ssaLOD_A;
 extern float r_ssaLOD_B;
 
@@ -16,6 +20,8 @@ xr_vector<int> lstLODgroups;
 void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 {
 	PROF_EVENT("LODS: Render", PROF_CAT(Rendering));
+	PIX_EVENT_CTX(cmd_list, dsgraph_render_lods);
+
 	if (RGraph.mapLOD.empty())
 		return;
 
@@ -33,23 +39,19 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 	if (ssaRange < EPS_S) ssaRange = EPS_S;
 
 	const u32 uiVertexPerImposter = 4;
-	const u32 uiImpostersFit = RCache.Vertex.GetSize()
+	const u32 uiImpostersFit = dxRenderDeviceRender::Instance().Vertex.GetSize()
 		/ (firstV->geom->vb_stride * uiVertexPerImposter);
 
 	//Msg						("dbg_lods: shid[%d],firstV[%X]",shid,u32((void*)firstV));
 	//Msg						("dbg_lods: shader[%X]",u32((void*)firstV->shader._get()));
 	//Msg						("dbg_lods: shader_E[%X]",u32((void*)cur_S._get()));
 
-#ifdef USE_DX11
-    PIX_EVENT(DEFER_LOD);
-#endif
-
 	for (u32 i = 0; i < RGraph.mapLOD.size(); i++)
 	{
 		const u32 iBatchSize = _min((u32)RGraph.mapLOD.size() - i, uiImpostersFit);
 		int cur_count = 0;
 		u32 vOffset;
-		FLOD::_hw* V = (FLOD::_hw*)RCache.Vertex.Lock(iBatchSize * uiVertexPerImposter, firstV->geom->vb_stride,
+		FLOD::_hw* V = (FLOD::_hw*)dxRenderDeviceRender::Instance().Vertex.Lock(iBatchSize * uiVertexPerImposter, firstV->geom->vb_stride,
 		                                              vOffset);
 
 		for (u32 j = 0; j < iBatchSize; ++j, ++i)
@@ -117,10 +119,10 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 			}
 		}
 		lstLODgroups.push_back(cur_count);
-		RCache.Vertex.Unlock(iBatchSize * uiVertexPerImposter, firstV->geom->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(iBatchSize * uiVertexPerImposter, firstV->geom->vb_stride);
 
 		// *** Render
-		RCache.set_xform_world(Fidentity);
+		cmd_list.set_xform_world(Fidentity);
 		for (u32 uiPass = 0; uiPass < SHADER_PASSES_MAX; ++uiPass)
 		{
 			int current = 0;
@@ -131,11 +133,11 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 				u32 uiNumPasses = RGraph.mapLOD[current].pVisual->shader->E[shid]->passes.size();
 				if (uiPass < uiNumPasses)
 				{
-					RCache.set_Element(RGraph.mapLOD[current].pVisual->shader->E[shid], uiPass);
-					RCache.set_Geometry(firstV->geom);
-					RCache.Render(D3DPT_TRIANGLELIST, vCurOffset, 0, 4 * p_count, 0, 2 * p_count);
+					cmd_list.set_Element(RGraph.mapLOD[current].pVisual->shader->E[shid], uiPass);
+					cmd_list.set_Geometry(firstV->geom);
+					cmd_list.Render(D3DPT_TRIANGLELIST, vCurOffset, 0, 4 * p_count, 0, 2 * p_count);
 				}
-				RCache.stat.r.s_flora_lods.add(4 * p_count);
+				cmd_list.stat.r.s_flora_lods.add(4 * p_count);
 				current += p_count;
 				vCurOffset += 4 * p_count;
 			}

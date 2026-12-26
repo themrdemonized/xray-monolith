@@ -11,6 +11,22 @@
 static PortalTraverseDebugStats g_portal_traverse_dbg_stats;
 static u32 g_portal_traverse_dbg_last_frame = u32(-1);
 
+#ifdef USE_DX11
+namespace
+{
+u32 command_context_for_graph(CDSGraphManagerPool::GraphContextID context_id)
+{
+	if (context_id == CDSGraphManagerPool::ContextImmediate)
+		return CHW::IMM_CTX_ID;
+
+	static_assert(CDSGraphManagerPool::WorkerContextCount == RenderContext::DetailContext);
+	VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0);
+	VERIFY(context_id < CDSGraphManagerPool::ContextCount);
+	return u32(context_id) - u32(CDSGraphManagerPool::ContextSunCascade0);
+}
+} // namespace
+#endif
+
 bool PortalTraverseDbg_Enabled()
 {
 	return !!ps_r__portal_traverse_stats;
@@ -36,6 +52,236 @@ PortalTraverseDebugStats& PortalTraverseDbg_Get()
 const PortalTraverseDebugStats& PortalTraverseDbg_Peek()
 {
 	return g_portal_traverse_dbg_stats;
+}
+
+void CDSGraphManager::configure(u32 options, u32 doptions, const bool* mask, u32 phase)
+{
+	i_options = options;
+	i_doptions = doptions;
+	i_phase = phase;
+	std::fill(i_mask, i_mask + fl_max, false);
+	std::copy(mask, mask + ConfigMaskCount, i_mask);
+}
+
+CDSGraphManagerPool::CDSGraphManagerPool(
+	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	m_contexts[ContextImmediate].configure(options, doptions, mask, phase);
+	m_allocated[ContextImmediate] = true;
+}
+
+CDSGraphManagerPool::~CDSGraphManagerPool()
+{
+	VERIFY(!m_initialized);
+	verify_worker_contexts_released();
+}
+
+void CDSGraphManagerPool::initialize()
+{
+	VERIFY(!m_initialized);
+	verify_worker_contexts_released();
+
+	for (u32 context_id = 0; context_id < ContextCount; ++context_id)
+		m_contexts[context_id].initialize();
+
+	m_initialized = true;
+}
+
+void CDSGraphManagerPool::destroy()
+{
+	VERIFY(m_initialized);
+	reset_all();
+
+	for (u32 context_id = 0; context_id < ContextCount; ++context_id)
+		m_contexts[context_id].destroy();
+
+	m_initialized = false;
+}
+
+CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
+	u32 options, u32 doptions, bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	VERIFY(m_initialized);
+
+	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+	{
+		if (!m_allocated[context_id])
+		{
+			const auto lease_id = static_cast<GraphContextID>(context_id);
+			acquire_graph(lease_id, options, doptions, mask, phase);
+			return lease_id;
+		}
+	}
+
+	return ContextInvalid;
+}
+
+void CDSGraphManagerPool::allocate_shadow_context(
+	GraphContextID context_id, u32 options, u32 doptions,
+	bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
+{
+	acquire_graph(context_id, options, doptions, mask, phase);
+#ifdef USE_DX11
+	m_contexts[context_id].cmd_list.context_id = command_context_for_graph(context_id);
+#endif
+}
+
+void CDSGraphManagerPool::acquire_graph(GraphContextID context_id, u32 options, u32 doptions,
+	const bool* mask, u32 phase)
+{
+	verify_context_id(context_id);
+	VERIFY(m_initialized);
+	VERIFY(context_id != ContextImmediate);
+	VERIFY(!m_allocated[context_id]);
+
+	CDSGraphManager& context = m_contexts[context_id];
+	context.clear();
+	context.configure(options, doptions, mask, phase);
+	m_allocated[context_id] = true;
+}
+
+CDSGraphManager& CDSGraphManagerPool::get_context(GraphContextID context_id)
+{
+	verify_context_id(context_id);
+	VERIFY(context_id == ContextImmediate || m_initialized);
+	VERIFY(m_allocated[context_id]);
+	return m_contexts[context_id];
+}
+
+void CDSGraphManagerPool::reset_context(GraphContextID context_id)
+{
+	verify_context_id(context_id);
+	VERIFY(m_initialized);
+	VERIFY(m_allocated[context_id]);
+
+	m_contexts[context_id].clear();
+}
+
+void CDSGraphManagerPool::release_context(GraphContextID context_id)
+{
+	verify_context_id(context_id);
+	VERIFY(m_initialized);
+	VERIFY(context_id != ContextImmediate);
+	VERIFY(m_allocated[context_id]);
+
+	CDSGraphManager& context = m_contexts[context_id];
+#if defined(USE_DX11)
+	if (context.cmd_list.context_id != CHW::IMM_CTX_ID)
+	{
+		// A submitted command list invalidates its backend before release.
+		// A still-deferred backend therefore owns an abandoned recording that
+		// must be finished without execution before this context can be reused.
+		context.cmd_list.discard();
+		context.clear();
+	}
+#endif
+
+	const bool empty_mask[CDSGraphManager::ConfigMaskCount]{};
+	context.configure(0, 0, empty_mask, IRender_interface::PHASE_NORMAL);
+	m_allocated[context_id] = false;
+}
+
+void CDSGraphManagerPool::reset_all()
+{
+	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+	{
+		if (m_allocated[context_id])
+			release_context(static_cast<GraphContextID>(context_id));
+	}
+
+	reset_context(ContextImmediate);
+}
+
+template <typename Func>
+void CDSGraphManagerPool::for_each_backend(bool include_immediate, Func&& func)
+{
+	const u32 first_context = include_immediate ? ContextImmediate : ContextSunCascade0;
+	for (u32 context_id = first_context; context_id < ContextCount; ++context_id)
+		func(m_contexts[context_id].cmd_list);
+}
+
+void CDSGraphManagerPool::on_device_create(bool include_immediate)
+{
+	VERIFY(m_initialized);
+	const u32 first_context = include_immediate ? ContextImmediate : ContextSunCascade0;
+	for (u32 context_id = first_context; context_id < ContextCount; ++context_id)
+	{
+#if defined(USE_DX11)
+		m_contexts[context_id].cmd_list.context_id = command_context_for_graph(static_cast<GraphContextID>(context_id));
+#endif
+		m_contexts[context_id].cmd_list.OnDeviceCreate();
+	}
+}
+
+void CDSGraphManagerPool::on_device_destroy()
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [](CBackend& cmd_list)
+	{
+		cmd_list.OnDeviceDestroy();
+	});
+}
+
+void CDSGraphManagerPool::setup_states(bool include_immediate)
+{
+	VERIFY(m_initialized);
+	for_each_backend(include_immediate, [](CBackend& cmd_list)
+	{
+		cmd_list.SetupStates();
+	});
+}
+
+void CDSGraphManagerPool::on_frame_begin()
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [](CBackend& cmd_list)
+	{
+		cmd_list.OnFrameBegin();
+		cmd_list.set_CullMode(CULL_CW);
+		cmd_list.set_CullMode(CULL_CCW);
+	});
+}
+
+void CDSGraphManagerPool::on_frame_end()
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [](CBackend& cmd_list)
+	{
+		cmd_list.OnFrameEnd();
+	});
+}
+
+void CDSGraphManagerPool::set_cache_xform(Fmatrix& mView, Fmatrix& mProject)
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [&mView, &mProject](CBackend& cmd_list)
+	{
+		cmd_list.set_xform_view(mView);
+		cmd_list.set_xform_project(mProject);
+	});
+}
+
+void CDSGraphManagerPool::set_cache_xform_prev(Fmatrix& mView, Fmatrix& mProject)
+{
+	VERIFY(m_initialized);
+	for_each_backend(true, [&mView, &mProject](CBackend& cmd_list)
+	{
+		cmd_list.set_xform_view_prev(mView);
+		cmd_list.set_xform_project_prev(mProject);
+	});
+}
+
+void CDSGraphManagerPool::verify_context_id(GraphContextID context_id) const
+{
+	VERIFY(context_id < ContextCount);
+}
+
+void CDSGraphManagerPool::verify_worker_contexts_released() const
+{
+	VERIFY(m_allocated[ContextImmediate]);
+
+	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+		VERIFY(!m_allocated[context_id]);
 }
 
 void CDSGraphManager::traverse(CSector* start, CFrustum& F, Fvector& vBase, Fmatrix& mXFORM)
@@ -87,7 +333,7 @@ void CDSGraphManager::set_Object(IRenderable* O)
 		VERIFY(smart_cast<CObject*>(O) || smart_cast<CPS_Instance*>(O));
 		if (O->renderable.pROS) { VERIFY(smart_cast<CROS_impl*>(O->renderable.pROS)); }
 	}
-	if (CRender::PHASE_NORMAL == RImplementation.phase)
+	if (CRender::PHASE_NORMAL == i_phase)
 	{
 		if (RImplementation.L_Shadows)
 			RImplementation.L_Shadows->set_object(O, *this);
@@ -117,13 +363,14 @@ void CDSGraphManager::fade_portal	(CPortal* _p, float ssa)
 void CDSGraphManager::initialize	()
 {
 	f_shader.create					("portal");
-	f_geom.create					(FVF::F_L, RCache.Vertex.Buffer(), 0);
+	f_geom.create					(FVF::F_L, dxRenderDeviceRender::Instance().Vertex.Buffer(), 0);
 }
 void CDSGraphManager::destroy		()
 {
 	f_geom.destroy					();
 	f_shader.destroy				();
 }
+
 extern float r_ssaDISCARD			;
 extern float r_ssaLOD_A, r_ssaLOD_B ;
 void CDSGraphManager::fade_render	()
@@ -149,7 +396,7 @@ void CDSGraphManager::fade_render	()
 
 	// fill buffers
 	u32			_offset				= 0;
-	FVF::L*		_v					= (FVF::L*)RCache.Vertex.Lock(_pcount*3,f_geom.stride(),_offset);
+	FVF::L*		_v					= (FVF::L*)dxRenderDeviceRender::Instance().Vertex.Lock(_pcount*3,f_geom.stride(),_offset);
 	float		ssaRange			= r_ssaLOD_A - r_ssaLOD_B;
 	Fvector		_ambient_f			= g_pGamePersistent->Environment().CurrentEnv->ambient;
 	u32			_ambient			= psDeviceFlags.test(rsDrawPortals) ? u32(-1) : color_rgba_f(_ambient_f.x,_ambient_f.y,_ambient_f.z,0.f);
@@ -176,7 +423,7 @@ void CDSGraphManager::fade_render	()
 			_v->set (_P->getPoly()[_pit+2],_clr);	_v++;
 		}
 	}
-	RCache.Vertex.Unlock			(_pcount*3,f_geom.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock			(_pcount*3,f_geom.stride());
 
 	// render
 	RCache.set_xform_world			(Fidentity);

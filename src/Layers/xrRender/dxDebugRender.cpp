@@ -17,7 +17,7 @@ void dxDebugRender::Render()
 		RCache.set_xform_project(Device.mProjectHud);
 
 		// Rendering
-		::Render->rmNear();
+		::Render->rmNear(RCache);
 
 		for (auto& m_vert : m_line_vertices_hud)
 		{
@@ -35,7 +35,7 @@ void dxDebugRender::Render()
 		m_line_vertices_hud.clear();
 		m_line_indices_hud.clear();
 
-		::Render->rmNormal();
+		::Render->rmNormal(RCache);
 
 		// Restore projection
 		Device.mFullTransform = FTold;

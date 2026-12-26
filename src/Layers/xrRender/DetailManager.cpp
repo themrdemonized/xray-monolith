@@ -92,6 +92,14 @@ CDetailManager::CDetailManager()
 	m_time_rot_2 = 0;
 	m_time_pos = 0;
 	m_global_time_old = 0;
+	m_detail_camera_position.set(0.f, 0.f, 0.f);
+	m_detail_full_transform.identity();
+	m_detail_wind_strength = .3f;
+	m_detail_benders_count = 1;
+	m_detail_animation_frame = u32(-1);
+	m_detail_prev_time = 0.f;
+	m_detail_prev_dir1.set(0.f, 0.f, 0.f, 0.f);
+	m_detail_prev_dir2.set(0.f, 0.f, 0.f, 0.f);
 
     m_frame_calc = 0;
     m_frame_rendered.store(0, std::memory_order_relaxed);
@@ -153,7 +161,7 @@ CDetailManager::~CDetailManager()
 	{
 		FS.r_close(dtFS);
 		dtFS = 0;
-	}	
+	}
 
 #ifdef DETAIL_RADIUS
 	for (u32 i = 0; i < dm_cache_size; ++i)
@@ -290,17 +298,22 @@ void CDetailManager::Unload()
 	FS.r_close(dtFS);
 	dtFS = 0;
 
-    //LVutner: Release buffers	
 #if defined(USE_DX11)
-    for (auto& it : detailBuffer_map)
-        _RELEASE(it.second);
-    detailBuffer_map.clear();
-
-
-    for (auto& its : detailSRV_map)
-        _RELEASE(its.second);
-    detailSRV_map.clear();
-#endif	
+	m_detail_frame.instances.clear();
+	m_detail_frame.distances.clear();
+	for (auto& models : m_detail_frame.models)
+		models.clear();
+	m_detail_frame.outdoor_visible = false;
+    for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+    {
+        for (auto& entry : detailSRV_map[context_id])
+            _RELEASE(entry.second);
+        detailSRV_map[context_id].clear();
+        for (auto& entry : detailBuffer_map[context_id])
+            _RELEASE(entry.second);
+        detailBuffer_map[context_id].clear();
+    }
+#endif
 	xr_free(dtSlots); // heap-owned wide slot array (was a VFS alias pre-v4)
 }
 
@@ -325,14 +338,12 @@ extern float ps_r__ssaDISCARD_exp;
 extern float ps_r__ssaDISCARD_fade_k;
 void CDetailManager::UpdateVisibleM()
 {
-	Fvector EYE = RDEVICE.vCameraPosition_saved;
+	PROF_EVENT("Grass visibility", PROF_CAT(Visibility));
+	[[maybe_unused]] u32 refreshed = 0;
+	const Fvector& EYE = m_detail_camera_position;
 
 	CFrustum View;
-	View.CreateFromMatrix(RDEVICE.mFullTransform_saved, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-
-	CFrustum View_old;
-	Fmatrix Viewm_old = RDEVICE.mFullTransform;
-	View_old.CreateFromMatrix(Viewm_old, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	View.CreateFromMatrix(m_detail_full_transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 
 	float fade_limit = dm_fade;
 	fade_limit = fade_limit * fade_limit;
@@ -340,7 +351,8 @@ void CDetailManager::UpdateVisibleM()
 	fade_start = fade_start * fade_start;
 	float fade_range = fade_limit - fade_start;
 	float r_ssaCHEAP = 16 * r_ssaDISCARD;
-    float fade_start_ssa = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
+	const float fade_start_ssa = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
+	const bool no_scale = psDeviceFlags2.test(rsNoScale);
 
 	// Initialize 'vis' and 'cache'
 	// Collect objects for rendering
@@ -373,7 +385,7 @@ void CDetailManager::UpdateVisibleM()
 				//					_mm_prefetch( (char *) *MS.slots[ _i + 1 ]  , _MM_HINT_T1 );
 
 				// if slot empty - continue
-				if (S.empty)
+				if (S.empty || S.type == stPending)
 				{
 					continue;
 				}
@@ -401,10 +413,13 @@ void CDetailManager::UpdateVisibleM()
 					float dist_sq = EYE.distance_to_sqr(S.vis.sphere.P);
 					if (dist_sq > fade_limit)
 					{
+#ifndef USE_DX11
 						S.hidden = true;
+#endif
 						continue;
 					}
-					if (dist_sq > fade_limit) continue;
+					++refreshed;
+					S.distance = dist_sq;
 					float alpha = (dist_sq < fade_start) ? 0.f : (dist_sq - fade_start) / fade_range;
 					float alpha_i = 1.f - alpha;
 					float dist_sq_rcp = 1.f / dist_sq;
@@ -414,7 +429,7 @@ void CDetailManager::UpdateVisibleM()
 					else
 						S.frame			= RDEVICE.dwFrame+Random.randI(15,30);
 
-                    u32 slot_hash = GetFvectorHash(S.vis.sphere.P);
+					const u32 slot_hash = GetFvectorHash(S.vis.sphere.P);
 					for (int sp_id = 0; sp_id < dm_obj_in_slot; sp_id++)
 					{
 						SlotPart& sp = S.G[sp_id];
@@ -427,51 +442,37 @@ void CDetailManager::UpdateVisibleM()
 						float R = objects[sp.id]->bv_sphere.R;
 						float Rq_drcp = R * R * dist_sq_rcp; // reordered expression for 'ssa' calc
 
-						SlotItem **siIT = &(*sp.items.begin()), **siEND = &(*sp.items.end());
-						for (; siIT != siEND; siIT++)
+						for (u32 item_index = 0; item_index < sp.items.size(); ++item_index)
 						{
-							SlotItem& Item = *(*siIT);
-							float scale = psDeviceFlags2.test(rsNoScale)
-								              ? (Item.scale)
-								              : (Item.scale * alpha_i);
+							SlotItem& Item = *sp.items[item_index];
+							const float scale = no_scale ? Item.scale : Item.scale * alpha_i;
+#ifndef USE_DX11
 							Item.scale_calculated = scale;
-							float ssa = psDeviceFlags2.test(rsNoScale) ? scale : scale * scale * Rq_drcp;
+							Item.alpha_target = 0;
+#endif
+							const float ssa = no_scale ? scale : scale * scale * Rq_drcp;
 							if (ssa < r_ssaDISCARD)
-							{
-								Item.alpha_target = 0;
 								continue;
+
+							if (ssa < fade_start_ssa)
+							{
+								// Keep the same deterministic SSA thinning as the static geometry pass.
+								const float survival_chance = (ssa - r_ssaDISCARD) / (fade_start_ssa - r_ssaDISCARD);
+								const u32 blade_hash = slot_hash ^ (item_index * 0x9E3779B9u);
+								constexpr float hash_to_float = 1.0f / 4294967296.0f;
+								if (blade_hash * hash_to_float > _powf(survival_chance, ps_r__ssaDISCARD_exp))
+									continue;
 							}
-
-                            // demonized: same logic as in r_dsgraph_insert_static
-                            if (ssa < fade_start_ssa)
-                            {
-                                // Base probability of survival
-                                float survival_chance = (ssa - r_ssaDISCARD) / (fade_start_ssa - r_ssaDISCARD);
-
-                                // Get the index of this specific grass blade inside the slot
-                                u32 item_index = (u32)(siIT - &(*sp.items.begin()));
-
-                                // Mix the Slot's world position with the Item's index using a prime multiplier
-                                // This ensures every blade of grass in the level has a unique, stable seed
-                                u32 blade_hash = slot_hash ^ (item_index * 0x9E3779B9u);
-
-                                // Convert to [0.0, 1.0) float
-                                constexpr float hash_to_float = 1.0f / 4294967296.0f;
-                                float val = blade_hash * hash_to_float;
-
-                                // If the object's hash value is higher than its survival chance, cull it
-                                if (val > _powf(survival_chance, ps_r__ssaDISCARD_exp))
-                                {
-                                    Item.alpha_target = 0;
-                                    continue;
-                                }
-                            }
 
 							u32 vis_id = 0;
 							if (ssa > r_ssaCHEAP) vis_id = Item.vis_ID;
 
-							sp.r_items[vis_id].push_back(*siIT);
-							
+#ifdef USE_DX11
+							// The DX11 shader uses opaque exdata.w. Repack only when this slot changes.
+							sp.r_items[vis_id].push_back({Item.hpb, scale, Item.pos, Item.c_hemi,
+								{Item.normal.x, Item.normal.y, Item.normal.z, 1.f}});
+#else
+							sp.r_items[vis_id].push_back(&Item);
 							if (S.hidden)
 							{
 								Item.alpha = 0;
@@ -480,7 +481,7 @@ void CDetailManager::UpdateVisibleM()
 							Item.alpha_target = 1;
 							Item.distance = dist_sq;
 							Item.position = S.vis.sphere.P;
-							//2							visible[vis_id][sp.id].push_back(&Item);
+#endif
 						}
 					}
 				}
@@ -489,15 +490,81 @@ void CDetailManager::UpdateVisibleM()
 					SlotPart& sp = S.G[sp_id];
 					if (sp.id == DetailSlot::ID_Empty) continue;
 					for (u32 variant = 0; variant < 3; ++variant)
-						m_visibles[variant][sp.id].add(sp.r_items[variant]);
+						m_visibles[variant][sp.id].add(sp.r_items[variant], S.distance);
 				}
 			}
 		}
 	}
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
+	PROF_TAG("Grass slots refreshed", refreshed);
 }
 
-void CDetailManager::Render()
+void CDetailManager::FinalizeVisibleDetails()
+{
+#ifdef USE_DX11
+	PROF_EVENT("Pack grass instances", PROF_CAT(Visibility));
+	auto& frame = m_detail_frame;
+	u32 total = 0;
+	for (u32 variant = 0; variant < 3; ++variant)
+	{
+		auto& models = frame.models[variant];
+		models.clear_not_free();
+		const auto& list = m_visibles[variant];
+		for (u32 model = 0; model < list.size(); ++model)
+		{
+			const auto& visible = list[model];
+			if (visible.empty())
+				continue;
+			models.push_back({model, total, visible.total_items(), u32(visible.end() - visible.begin())});
+			total += visible.total_items();
+		}
+	}
+
+	// Keep a frame-owned snapshot for concurrent recording. No slot pointers
+	// survive this pass, and the main view can upload whole model ranges.
+	frame.instances.resize(total);
+	frame.distances.resize(total);
+	for (u32 variant = 0; variant < 3; ++variant)
+	{
+		for (const ModelRange& model : frame.models[variant])
+		{
+			auto& visible = m_visibles[variant][model.model];
+			u32 first = model.first;
+			for (const VisibleSlot& slot : visible)
+			{
+				memcpy(frame.instances.data() + first, slot.data, slot.count * sizeof(InstanceData));
+				std::fill_n(frame.distances.data() + first, slot.count, slot.distance);
+				first += slot.count;
+			}
+			VERIFY(first == model.first + model.count);
+			visible.clear_not_free();
+		}
+	}
+#else
+	const float step = RDEVICE.fTimeDelta;
+	for (auto& list : m_visibles)
+	{
+		for (auto& visible_object : list)
+		{
+			for (const SlotItemVec* items : visible_object)
+			{
+				for (SlotItem* item : *items)
+				{
+					const float difference = _abs(item->alpha - item->alpha_target);
+					if (difference <= step)
+						item->alpha = item->alpha_target;
+					else
+						item->alpha += item->alpha < item->alpha_target ? step : -step;
+				}
+			}
+		}
+	}
+#endif
+}
+
+#ifndef USE_DX11
+void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_distance,
+	light* L, CDSGraphManager* shadow_graph)
 {
 	PROF_EVENT("Render details", PROF_CAT(Rendering));
 
@@ -506,37 +573,44 @@ void CDetailManager::Render()
 	if (!psDeviceFlags.is(rsDetails)) return;
 #endif
 
+	// Detail rendering updates shared animation/instance state. It must not be
+	// recorded by the immediate and deferred passes at the same time.
+	xrCriticalSectionGuard render_guard(m_render_guard);
+	fade_distance = pass_fade_distance;
+	if (L)
+		light_position.set(L->position);
+
 	// Always ensure per-frame detail visibility/cache are prepared before drawing.
 	// In MT mode this acts as a synchronization point with the worker task.
 	MT_CALC();
 
 	RDEVICE.Statistic->RenderDUMP_DT_Render.Begin();
-	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 1.0f; //--#SM+#-- Флaa нaчaлa ?aндa?a o?aвu [begin of grass render]
 
 #ifndef _EDITOR
-	float _factor = g_pGamePersistent->Environment().wind_strength_factor;
-	static float factor = _factor;
-	static float lastTime = 0.0f;
-	float fTimeDelta = Device.fTimeDelta - lastTime; fTimeDelta *= 0.5f;
-	factor += clampr(_factor - factor, -fTimeDelta, fTimeDelta);
-	lastTime = Device.fTimeDelta;
+	float factor = m_detail_wind_strength;
 #else
 	float factor			= 0.3f;
 #endif
 	swing_current.lerp(swing_desc[0], swing_desc[1], factor);
 
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_xform_world(Fidentity);
-	hw_Render();
-	RCache.set_CullMode(CULL_CCW);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_xform_world(Fidentity);
+	hw_Render(cmd_list, phase, L, shadow_graph);
+	cmd_list.set_CullMode(CULL_CCW);
 
-	g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 0.0f; //--#SM+#-- Флaa eонцa ?aндa?a o?aвu [end of grass render]	
-	
 	RDEVICE.Statistic->RenderDUMP_DT_Render.End();
 	m_frame_rendered.store(RDEVICE.dwFrame, std::memory_order_release);
 }
+#endif
 
 void __stdcall CDetailManager::MT_CALC()
+{
+	// Avoid speculative work while scene rendering is suspended.
+	if (m_frame_rendered.load(std::memory_order_acquire) + 1 == RDEVICE.dwFrame)
+		PrepareVisibility();
+}
+
+void CDetailManager::PrepareVisibility()
 {
 	PROF_EVENT("MT_CALC details", PROF_CAT(Visibility));
 
@@ -548,32 +622,69 @@ void __stdcall CDetailManager::MT_CALC()
 
 	xrCriticalSectionGuard guard(m_mt_calc_guard);
 	const u32 current_frame = RDEVICE.dwFrame;
-    const u32 frame_calc = m_frame_calc;
-	const u32 frame_rendered = m_frame_rendered.load(std::memory_order_acquire);
-
-	if (frame_calc != current_frame && (frame_rendered + 1) == current_frame)
+	if (m_frame_calc != current_frame)
 	{
 		PROF_EVENT("details_cache_update", PROF_CAT(Visibility));
-		Fvector EYE = RDEVICE.vCameraPosition_saved;
+		m_detail_camera_position.set(RDEVICE.vCameraPosition_saved);
+		m_detail_full_transform.set(RDEVICE.mFullTransform_saved);
+
+#ifndef _EDITOR
+		const float wind_target = g_pGamePersistent->Environment().wind_strength_factor;
+		const float wind_step = _max(0.f, Device.fTimeDelta) * .5f;
+		if (m_frame_calc == 0)
+			m_detail_wind_strength = wind_target;
+		else
+			m_detail_wind_strength += clampr(wind_target - m_detail_wind_strength, -wind_step, wind_step);
+		m_detail_benders_count = _min(16, ps_ssfx_grass_interactive.y + 1);
+
+		m_detail_grass_pos[0].set(0.f, 0.f, 0.f, 0.f);
+		if (ps_ssfx_grass_interactive.x > 0.f)
+			m_detail_grass_pos[0].set(m_detail_camera_position.x, m_detail_camera_position.y,
+				m_detail_camera_position.z, -1.f);
+		m_detail_grass_dir[0].set(0.f, -99.f, 0.f, 1.f);
+
+		const IGame_Persistent::grass_data& grass = g_pGamePersistent->grass_shader_data;
+		for (int bend = 1; bend < m_detail_benders_count; ++bend)
+		{
+			m_detail_grass_pos[bend].set(grass.pos[bend].x, grass.pos[bend].y, grass.pos[bend].z,
+				grass.radius_curr[bend]);
+			m_detail_grass_dir[bend].set(grass.dir[bend].x, grass.dir[bend].y, grass.dir[bend].z,
+				grass.str[bend]);
+		}
+
+		for (int bend = 0; bend < m_detail_benders_count; ++bend)
+		{
+			m_detail_grass_prev_pos[bend].set(grass.prev_pos[bend]);
+			m_detail_grass_prev_dir[bend].set(grass.prev_dir[bend]);
+		}
+#endif
+
+		Fvector& EYE = m_detail_camera_position;
 
 		int s_x = iFloor(EYE.x / dm_slot_size + .5f);
 		int s_z = iFloor(EYE.z / dm_slot_size + .5f);
 
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.Begin();
-		cache_Update(s_x, s_z, EYE, dm_max_decompress);
+		{
+			PROF_EVENT("Grass slot cache", PROF_CAT(Visibility));
+			cache_Update(s_x, s_z, EYE, dm_max_decompress);
+		}
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
 
 #ifndef _EDITOR
 		RImplementation.HOM.MT_RENDER();
 #endif
 		UpdateVisibleM();
+		FinalizeVisibleDetails();
 		m_frame_calc = current_frame;
 	}
 }
 
+#ifndef USE_DX11
 void CDetailManager::details_clear()
 {
     PROF_EVENT("details_clear", PROF_CAT(Rendering));
+	xrCriticalSectionGuard render_guard(m_render_guard);
 
 	// Disable fade, next render will be scene
 	fade_distance = 99999;
@@ -598,3 +709,4 @@ void CDetailManager::details_clear()
 		}
 	}
 }
+#endif

@@ -128,10 +128,8 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
-	GMBase.clear();
-	GMRainWet.clear();
-	for (sun::cascade& cascade : m_sun_cascades)
-		cascade.GMCascade.clear();
+	discard_calculations();
+	DSGraphPool.reset_all();
 
 	u32 I;
 

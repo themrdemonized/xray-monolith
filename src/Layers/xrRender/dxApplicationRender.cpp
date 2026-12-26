@@ -12,11 +12,11 @@ void dxApplicationRender::Copy(IApplicationRender& _in)
 
 void dxApplicationRender::LoadBegin()
 {
-	ll_hGeom.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	ll_hGeom.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 	sh_progress.create("hud\\default", "ui\\ui_actor_loadgame_screen");
 	hLevelLogo_Add.create("hud\\default", "ui\\ui_actor_widescreen_sidepanels.dds");
 
-	ll_hGeom2.create(FVF::F_TL, RCache.Vertex.Buffer(),NULL);
+	ll_hGeom2.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(),NULL);
 
 	//Discord
 	discord_gameinfo.loadscreen = true;
@@ -65,14 +65,14 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 {
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this???
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 	RCache.set_RT(HW.pBaseRT);
 	RCache.set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+	RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 #else	//	USE_DX10
 	CHK_DX(HW.pDevice->Clear(0,0,D3DCLEAR_TARGET,D3DCOLOR_ARGB(0,0,0,0),1,0));
 #endif	//	USE_DX10
@@ -88,8 +88,8 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this
 	//	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 1.0f, 0.0f};
-	//	HW.pContext->ClearRenderTargetView( RCache.get_RT(), ColorRGBA);
-	//	HW.pContext->ClearDepthStencilView( RCache.get_ZB(), D3D_CLEAR_DEPTH|D3D_CLEAR_STENCIL, 1.0f, 0);
+	//	RCache.ClearRT( RCache.get_RT(), ColorRGBA);
+	//	RCache.ClearZB( RCache.get_ZB(), 1.0f, 0);
 #endif	//	USE_DX10
 
 	float _w = (float)Device.dwWidth;
@@ -147,7 +147,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	u32 C = 0xffffffff;
 	FVF::TL* pv = NULL;
 	u32 v_cnt = 40;
-	pv = (FVF::TL*)RCache.Vertex.Lock(2 * (v_cnt + 1), ll_hGeom2.stride(), Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(2 * (v_cnt + 1), ll_hGeom2.stride(), Offset);
 	FVF::TL* _pv = pv;
 	float pos_delta = back_coords.width() / v_cnt;
 	float tc_delta = back_tex_coords.width() / v_cnt;
@@ -164,7 +164,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 		pv++;
 	}
 	VERIFY(u32(pv-_pv)==2*(v_cnt+1));
-	RCache.Vertex.Unlock(2 * (v_cnt + 1), ll_hGeom2.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(2 * (v_cnt + 1), ll_hGeom2.stride());
 
 	RCache.set_Shader(sh_progress);
 	RCache.set_Geometry(ll_hGeom2);
@@ -286,7 +286,7 @@ void dxApplicationRender::draw_face(ref_shader& sh, Frect& coords, Frect& tex_co
 	tex_coords.rb.x /= tsz.x;
 	tex_coords.rb.y /= tsz.y;
 
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, ll_hGeom.stride(), Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, ll_hGeom.stride(), Offset);
 	pv->set(coords.lt.x, coords.rb.y, C, tex_coords.lt.x, tex_coords.rb.y);
 	pv++;
 	pv->set(coords.lt.x, coords.lt.y, C, tex_coords.lt.x, tex_coords.lt.y);
@@ -295,7 +295,7 @@ void dxApplicationRender::draw_face(ref_shader& sh, Frect& coords, Frect& tex_co
 	pv++;
 	pv->set(coords.rb.x, coords.lt.y, C, tex_coords.rb.x, tex_coords.lt.y);
 	pv++;
-	RCache.Vertex.Unlock(4, ll_hGeom.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, ll_hGeom.stride());
 
 	RCache.set_Shader(sh);
 	RCache.set_Geometry(ll_hGeom);

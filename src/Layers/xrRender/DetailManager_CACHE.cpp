@@ -53,6 +53,7 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 	// Unpacking
 	u32 old_type = D->type;
 	D->type = stPending;
+	D->frame = 0;
 	D->sx = sx;
 	D->sz = sz;
 
@@ -66,6 +67,9 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 		for (u32 clr = 0; clr < D->G[i].items.size(); clr++)
 			poolSI.destroy(D->G[i].items[clr]);
 		D->G[i].items.clear();
+		// A recycled slot must not retain instances from its old coordinates.
+		for (auto& items : D->G[i].r_items)
+			items.clear_not_free();
 	}
 
 	if (old_type != stPending)

@@ -34,12 +34,12 @@ void CRenderTarget::phase_sunshafts()
 	In this pass generates geometry mask
 	*/
 	// Set RT's
-	u_setrt(rt_sunshafts_0, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_sunshafts_0, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	v_aa* pv = (v_aa*)RCache.Vertex.Lock(4, g_KD->vb_stride, Offset);
+	v_aa* pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_KD->vb_stride, Offset);
 	pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 	pv->uv0.set(p0.x, p1.y);
 	pv++;
@@ -52,7 +52,7 @@ void CRenderTarget::phase_sunshafts()
 	pv->p.set(float(_w + EPS), EPS, EPS, 1.f);
 	pv->uv0.set(p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_KD->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_KD->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_sunshafts->E[0]);
@@ -64,12 +64,12 @@ void CRenderTarget::phase_sunshafts()
 	first blurring pass
 	*/
 	// Set RT's
-	u_setrt(rt_sunshafts_1, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_sunshafts_1, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (v_aa*)RCache.Vertex.Lock(4, g_KD->vb_stride, Offset);
+	pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_KD->vb_stride, Offset);
 	pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 	pv->uv0.set(p0.x, p1.y);
 	pv++;
@@ -82,7 +82,7 @@ void CRenderTarget::phase_sunshafts()
 	pv->p.set(float(_w + EPS), EPS, EPS, 1.f);
 	pv->uv0.set(p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_KD->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_KD->vb_stride);
 
 	params.z = 1.0;
 
@@ -97,12 +97,12 @@ void CRenderTarget::phase_sunshafts()
 	second blurring pass
 	*/
 	// Set RT's
-	u_setrt(rt_sunshafts_0, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_sunshafts_0, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (v_aa*)RCache.Vertex.Lock(4, g_KD->vb_stride, Offset);
+	pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_KD->vb_stride, Offset);
 	pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 	pv->uv0.set(p0.x, p1.y);
 	pv++;
@@ -115,7 +115,7 @@ void CRenderTarget::phase_sunshafts()
 	pv->p.set(float(_w + EPS), EPS, EPS, 1.f);
 	pv->uv0.set(p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_KD->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_KD->vb_stride);
 
 	params.z = 0.7;
 
@@ -130,12 +130,12 @@ void CRenderTarget::phase_sunshafts()
 	third blurring pass
 	*/
 	// Set RT's
-	u_setrt(rt_sunshafts_1, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_sunshafts_1, 0, 0, HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (v_aa*)RCache.Vertex.Lock(4, g_KD->vb_stride, Offset);
+	pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_KD->vb_stride, Offset);
 	pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 	pv->uv0.set(p0.x, p1.y);
 	pv++;
@@ -148,7 +148,7 @@ void CRenderTarget::phase_sunshafts()
 	pv->p.set(float(_w + EPS), EPS, EPS, 1.f);
 	pv->uv0.set(p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_KD->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_KD->vb_stride);
 
 	params.z = 0.3;
 
@@ -166,16 +166,16 @@ void CRenderTarget::phase_sunshafts()
 	*/
 	// Set RT's
 #if defined(USE_DX10) || defined(USE_DX11)
-	u_setrt(rt_Generic, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_Generic, 0, 0, HW.pBaseZB);
 #else
-	u_setrt(rt_Generic_0, 0, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_Generic_0, 0, 0, HW.pBaseZB);
 #endif	
 	
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	pv = (v_aa*)RCache.Vertex.Lock(4, g_KD->vb_stride, Offset);
+	pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_KD->vb_stride, Offset);
 	pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 	pv->uv0.set(p0.x, p1.y);
 	pv++;
@@ -188,7 +188,7 @@ void CRenderTarget::phase_sunshafts()
 	pv->p.set(float(_w + EPS), EPS, EPS, 1.f);
 	pv->uv0.set(p1.x, p0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_KD->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_KD->vb_stride);
 
 	params.z = 0.0;
 
@@ -200,6 +200,6 @@ void CRenderTarget::phase_sunshafts()
 
 	RCache.set_Stencil(FALSE);
 #if defined(USE_DX10) || defined(USE_DX11)
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), rt_Generic->pTexture->surface_get());
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), rt_Generic->pTexture->surface_get());
 #endif
 };

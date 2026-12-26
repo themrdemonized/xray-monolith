@@ -12,12 +12,15 @@
 #endif //(RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 
 extern Fvector4 ps_ssfx_volumetric;
+class CBackend;
 class CObject;
 
 class light :
 	public IRender_Light
 {
 public:
+	static constexpr u32 DirectionalDataCount = 3;
+
 	struct
 	{
 		u32 type : 4;
@@ -72,7 +75,12 @@ public:
 #else
 		u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
 #endif
-		{ true,false,false,false,true,false,false });
+		{ true,false,false,false,true,false,false },
+#if RENDER==R_R1
+		IRender_interface::PHASE_NORMAL);
+#else
+		IRender_interface::PHASE_SMAP);
+#endif
 #endif
 #endif
 
@@ -116,7 +124,7 @@ public:
 			s32							minX,maxX	;
 			s32							minY,maxY	;
 			BOOL						transluent	;
-		}	D;
+		}	D[DirectionalDataCount];
 		struct		_P		{
 			Fmatrix						world		;
 			Fmatrix						view		;
@@ -209,7 +217,7 @@ public:
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	void			gi_generate				();
 	void			xform_calc				();
-	void			vis_prepare				();
+	void			vis_prepare				(CBackend& cmd_list);
 	void			vis_update				();
 	void			export_					();
 	void			set_attenuation_params	(float a0, float a1, float a2, float fo);

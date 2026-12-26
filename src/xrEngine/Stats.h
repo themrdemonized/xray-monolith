@@ -73,9 +73,9 @@ public:
 	u32 RenderDUMP_WMD_Count; // ...number of dynamic wallmark
 	u32 RenderDUMP_WMT_Count; // ...number of wallmark tri
 	CStatTimer RenderDUMP_DT_VIS; // ...details visibility detection
-	CStatTimer RenderDUMP_DT_Render; // ...details rendering
+	CStatTimer RenderDUMP_DT_Render; // ...details CPU recording time across scene/shadow passes
 	CStatTimer RenderDUMP_DT_Cache; // ...details slot cache access
-	u32 RenderDUMP_DT_Count; // ...number of DT-elements
+	u32 RenderDUMP_DT_Count; // ...detail instances submitted in the main view
 	CStatTimer RenderDUMP_Pcalc; // ...projectors building
 	CStatTimer RenderDUMP_Scalc; // ...shadows building
 	CStatTimer RenderDUMP_Srender; // ...shadows render

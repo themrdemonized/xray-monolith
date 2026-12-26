@@ -181,8 +181,6 @@ void CDetailManager::cache_Decompress(Slot* S)
 #endif
 
 			CDetail* Dobj = objects[DS.r_id(index)];
-			SlotItem* ItemP = poolSI.create();
-			SlotItem& Item = *ItemP;
 
 			// Position (XZ)
 			float rx = (float(x) / float(d_size)) * dm_slot_size + D.vis.box.min.x;
@@ -260,6 +258,8 @@ RDEVICE.Statistic->TEST0.End		();
 			if (no_push) continue;
 			if (y < D.vis.box.min.y) continue;
 			Item_P.y = y;
+			SlotItem* ItemP = poolSI.create();
+			SlotItem& Item = *ItemP;
 			Item.normal = terrain_normal; // Save terrain normal here to feed the grass shader later.
 
 			// Angles and scale

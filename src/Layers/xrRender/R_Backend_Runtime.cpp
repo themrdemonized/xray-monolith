@@ -8,10 +8,67 @@
 
 #include "../../xrCDB/frustum.h"
 
-#if defined(USE_DX10) || defined(USE_DX11)
-#include "../xrRenderDX10/StateManager/dx10StateManager.h"
-#include "../xrRenderDX10/StateManager/dx10ShaderResourceStateCache.h"
-#endif	USE_DX10
+void CBackend::gpu_mark_begin(LPCWSTR name)
+{
+#ifdef USE_DX11
+	if (pAnnotation)
+		pAnnotation->BeginEvent(name);
+#else
+	D3DPERF_BeginEvent(D3DCOLOR_RGBA(127, 0, 0, 255), name);
+#endif
+}
+
+void CBackend::gpu_mark_end()
+{
+#ifdef USE_DX11
+	if (pAnnotation)
+		pAnnotation->EndEvent();
+#else
+	D3DPERF_EndEvent();
+#endif
+}
+
+#ifdef USE_DX11
+void CBackend::submit()
+{
+	VERIFY(context_id < CHW::IMM_CTX_ID);
+
+	ID3D11CommandList* command_list = nullptr;
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
+	VERIFY(command_list);
+	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
+	_RELEASE(command_list);
+
+	// Finalization runs on the render thread after recording has joined.
+	// Count every executed list once, including sun, rain and local shadows.
+	RCache.stat.merge(stat);
+	Device.Statistic->RenderDUMP_DT_Render.accum += stat.detail_render_ticks;
+	Device.Statistic->RenderDUMP_DT_Render.count += stat.detail_render_count;
+	stat = {};
+
+	// FinishCommandList(FALSE) resets the deferred D3D context. Keep the
+	// backend mirror in the same state and make a second finalization fail.
+	Invalidate();
+}
+
+void CBackend::discard()
+{
+	VERIFY(context_id < CHW::IMM_CTX_ID);
+
+	// Finishing and releasing without execution is the D3D11 discard path.
+	// It also releases every resource retained by the abandoned recording.
+	ID3D11CommandList* command_list = nullptr;
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
+	VERIFY(command_list);
+	_RELEASE(command_list);
+
+	// CPU time was spent even when culling produced an empty recording.
+	Device.Statistic->RenderDUMP_DT_Render.accum += stat.detail_render_ticks;
+	Device.Statistic->RenderDUMP_DT_Render.count += stat.detail_render_count;
+	stat = {};
+	Invalidate();
+}
+#endif
 
 void CBackend::OnFrameEnd()
 {
@@ -21,7 +78,7 @@ void CBackend::OnFrameEnd()
 #endif
 	{
 #if defined(USE_DX10) || defined(USE_DX11)
-		HW.pContext->ClearState();
+		HW.get_context(CHW::IMM_CTX_ID)->ClearState();
 		Invalidate();
 #else	//	USE_DX10
 
@@ -48,16 +105,69 @@ void CBackend::OnFrameBegin()
 #if defined(USE_DX10) || defined(USE_DX11)
 		Invalidate();
 		//	DX9 sets base rt nd base zb by default
-		RImplementation.rmNormal();
+		RImplementation.rmNormal(*this);
 		set_RT(HW.pBaseRT);
 		set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10
 		Memory.mem_fill(&stat, 0, sizeof(stat));
-		Vertex.Flush();
-		Index.Flush();
+        dxRenderDeviceRender::Instance().Vertex.Flush();
+        dxRenderDeviceRender::Instance().Index.Flush();
 		set_Stencil(FALSE);
 	}
 	//#endif
+}
+
+void CBackend::SetupStates()
+{
+	HW.Caps.Update();
+
+#if defined(USE_DX10) || defined(USE_DX11)
+	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
+	SSManager.SetMipLODBias(ps_r__tf_Mipbias);
+	set_CullMode(CULL_CCW);
+#else	//	USE_DX10
+	for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
+	{
+		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MAXANISOTROPY, ps_r__tf_Anisotropic));
+		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MIPMAPLODBIAS, *(LPDWORD)&ps_r__tf_Mipbias));
+		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_LINEAR));
+		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR));
+		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR));
+	}
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_DITHERENABLE, TRUE));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_COLORVERTEX, TRUE));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_ZENABLE, TRUE));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_LOCALVIEWER, TRUE));
+
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_MATERIAL));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_SPECULARMATERIALSOURCE, D3DMCS_MATERIAL));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_AMBIENTMATERIALSOURCE, D3DMCS_MATERIAL));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_EMISSIVEMATERIALSOURCE, D3DMCS_COLOR1));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, FALSE));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_NORMALIZENORMALS, TRUE));
+
+	if (psDeviceFlags.test(rsWireframe))
+		set_FillMode(D3DFILL_WIREFRAME);
+	else
+		set_FillMode(D3DFILL_SOLID);
+
+	// ******************** Fog parameters
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_FOGCOLOR, 0));
+	CHK_DX(HW.pDevice->SetRenderState(D3DRS_RANGEFOGENABLE, FALSE));
+	if (HW.Caps.bTableFog)
+	{
+		CHK_DX(HW.pDevice->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_LINEAR));
+		CHK_DX(HW.pDevice->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_NONE));
+	}
+	else
+	{
+		CHK_DX(HW.pDevice->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_NONE));
+		CHK_DX(HW.pDevice->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR));
+	}
+#endif	//	USE_DX10
 }
 
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -104,7 +214,7 @@ void CBackend::unbind_texture(CTexture* t)
 
 	// the next set_Textures must rebind even an equal list
 	T = nullptr;
-	SRVSManager.Apply();
+	SRVSManager.Apply(context_id);
 }
 #endif
 
@@ -117,7 +227,7 @@ void CBackend::clear_cs_resources()
 		SRVSManager.SetCSResource(i, nullptr);
 	}
 	T = nullptr;
-	SRVSManager.Apply();
+	SRVSManager.Apply(context_id);
 }
 #endif
 
@@ -152,6 +262,10 @@ void CBackend::Invalidate()
 	M = NULL;
 	C = NULL;
 
+#if defined(USE_DX10) || defined(USE_DX11)
+	context_id = CHW::IMM_CTX_ID;
+#endif
+
 	stencil_enable = u32(-1);
 	stencil_func = u32(-1);
 	stencil_ref = u32(-1);
@@ -166,6 +280,13 @@ void CBackend::Invalidate()
 	z_func = u32(-1);
 	alpha_ref = u32(-1);
 	colorwrite_mask = u32(-1);
+
+	o_hemi = 0.f;
+	o_sun = 0.f;
+	o_hotness_own = false;
+	bus_object.unmap();
+	for (float& face : o_hemi_cube)
+		face = 0.f;
 
 	//	Since constant buffers are unmapped (for DirecX 10)
 	//	transform setting handlers should be unmapped too.
@@ -191,7 +312,11 @@ void CBackend::Invalidate()
 	//	Redundant call. Just no note that we need to unmap const
 	//	if we create dedicated class.
 	StateManager.UnmapConstants();
+#ifndef USE_DX11
+	// DX11 binds all sampler slots on each state change. Invalidating one
+	// recording must not reset shared sampler tracking on other threads.
 	SSManager.ResetDeviceState();
+#endif
 	SRVSManager.ResetDeviceState();
 
 	for (u32 gs_it = 0; gs_it < mtMaxGeometryShaderTextures;) textures_gs[gs_it++] = 0;
@@ -271,7 +396,12 @@ void CBackend::set_ClipPlanes(u32 _enable, Fmatrix* _xform /*=NULL */, u32 fmask
 
 void CBackend::set_Textures(STextureList* _T)
 {
+	PROF_EVENT("set_Textures");
+#ifdef USE_DX11
+	// The texture list can stay the same while an RT texture switches between all-slice and per-slice SRVs.
+#else
 	if (T == _T) return;
+#endif
 	T = _T;
 	//	If resources weren't set at all we should clear from resource #0.
 	int _last_ps = -1;
@@ -299,7 +429,11 @@ void CBackend::set_Textures(STextureList* _T)
 			VERIFY(load_id<mtMaxPixelShaderTextures);
 			// ordinary pixel surface
 			if ((int)load_id > _last_ps) _last_ps = load_id;
-			if (textures_ps[load_id] != load_surf)
+			if (textures_ps[load_id] != load_surf
+#ifdef USE_DX11
+				|| (load_surf && texture_slices_ps[load_id] != load_surf->curr_slice)
+#endif
+			)
 			{
 				textures_ps[load_id] = load_surf;
 #ifdef DEBUG
@@ -308,8 +442,11 @@ void CBackend::set_Textures(STextureList* _T)
 				if (load_surf)
 				{
 					PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-					load_surf->bind(load_id);
+					load_surf->bind(*this, load_id);
 					//					load_surf->Apply	(load_id);
+#ifdef USE_DX11
+					texture_slices_ps[load_id] = load_surf->curr_slice;
+#endif
 				}
 			}
 		}
@@ -333,7 +470,7 @@ void CBackend::set_Textures(STextureList* _T)
 				if (load_surf)
 				{
 					PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-					load_surf->bind(load_id);
+					load_surf->bind(*this, load_id);
 					//					load_surf->Apply	(load_id);
 				}
 			}
@@ -356,7 +493,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						load_surf->bind(*this, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}
@@ -379,7 +516,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						load_surf->bind(*this, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}
@@ -401,7 +538,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						load_surf->bind(*this, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}
@@ -423,7 +560,7 @@ void CBackend::set_Textures(STextureList* _T)
 					if (load_surf)
 					{
 						PGO(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
-						load_surf->bind(load_id);
+						load_surf->bind(*this, load_id);
 						//					load_surf->Apply	(load_id);
 					}
 				}

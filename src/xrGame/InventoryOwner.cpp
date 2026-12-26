@@ -329,7 +329,7 @@ bool CInventoryOwner::IsTrading()
 void CInventoryOwner::renderable_Render		(IDSGraphManager* DM)
 {
 	if (inventory().ActiveItem())
-		inventory().ActiveItem()->renderable_Render(DM);
+		inventory().ActiveItem()->object().renderable_Render_safed(DM);
 
 	CAttachmentOwner::renderable_Render(DM);
 }
