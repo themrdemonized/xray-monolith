@@ -215,7 +215,7 @@ void CScriptBinder::set_object(CScriptBinderObject* object)
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 // Binder updates since the level last tagged the count
-std::atomic<u32> g_prof_binder_updates = 0;
+xr_atomic_u32 g_prof_binder_updates = 0;
 #endif
 
 void CScriptBinder::shedule_Update(u32 time_delta)

@@ -1011,7 +1011,7 @@ void CAI_Stalker::destroy_anim_mov_ctrl()
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 // Stalker client updates since the level last tagged the count
-std::atomic<u32> g_prof_stalker_updates = 0;
+xr_atomic_u32 g_prof_stalker_updates = 0;
 #endif
 
 void CAI_Stalker::UpdateCL()

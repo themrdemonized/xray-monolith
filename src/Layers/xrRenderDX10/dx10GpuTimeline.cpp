@@ -32,7 +32,7 @@ SOFTWARE.
 #include "../xrRender/HW.h"
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <atomic>
+
 
 extern int ps_framelimiter;
 extern float GetMonitorRefresh();
@@ -258,8 +258,8 @@ namespace
 	u32 log_dropped = 0;
 	bool log_armed = false;
 
-	std::atomic<bool> log_requested = false;
-	std::atomic<bool> frozen = false;
+	xr_atomic_bool log_requested = false;
+	xr_atomic_bool frozen = false;
 
 	// Local and non-local video memory against the budget the OS gives the game
 	IDXGIAdapter3* vram_adapter = nullptr;

@@ -5,7 +5,7 @@
 //#include "skeletoncustom.h"
 #include "bone.h"
 #include "skeletonmotiondefs.h"
-#include <atomic>
+
 // refs
 class CKinematicsAnimated;
 class CBlend;
@@ -222,7 +222,7 @@ struct ENGINE_API motions_value
 	accel_map m_cycle; // motion data itself (shared)
 	accel_map m_fx; // motion data itself (shared)
 	CPartition m_partition; // partition
-	std::atomic<u32> m_dwReference;
+	xr_atomic_u32 m_dwReference;
 	BoneMotionMap m_motions;
 	MotionDefVec m_mdefs;
 
