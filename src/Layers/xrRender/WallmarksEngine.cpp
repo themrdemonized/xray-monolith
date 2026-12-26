@@ -399,7 +399,7 @@ ICF void FlushStream(ref_geom hGeom, ref_shader shader, u32& w_offset, FVF::LIT*
 	}
 }
 
-void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
+void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(const Fmatrix* xf)
 {
     xrCriticalSectionGuard g(lock);
     for (wm_slot* slot : marks)
@@ -408,7 +408,7 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
         (
             slot->skeleton_items.begin(),
             slot->skeleton_items.end(),
-            [obj](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm && wm->Parent() == obj; }
+            [xf](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm && wm->XFORM() == xf; }
         ),
         slot->skeleton_items.end()
         );
