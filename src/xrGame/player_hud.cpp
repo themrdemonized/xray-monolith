@@ -133,6 +133,54 @@ void player_hud_motion_container::load(IKinematicsAnimated* model, const shared_
 	}
 }
 
+BOOL player_hud_motion_container::load_single_motion(IKinematicsAnimated *model, const shared_str &alias, const shared_str &hand_anim, const shared_str &item_anim)
+{
+    player_hud_motion *pm = NULL;
+
+    string512 buff;
+    MotionID motion_ID;
+
+    xr_vector<player_hud_motion>::iterator it = m_anims.begin();
+    xr_vector<player_hud_motion>::iterator it_e = m_anims.end();
+    for (; it != it_e; ++it)
+    {
+        const shared_str &s = (true) ? (*it).m_alias_name : (*it).m_base_name; // ??
+        if (s == alias)
+            // return false if alias is already being used
+            return FALSE;
+    }
+
+    m_anims.resize(m_anims.size() + 1);
+    pm = &m_anims.back();
+
+    //base and alias name
+    pm->m_alias_name = alias;
+    pm->m_base_name = hand_anim;
+    pm->m_additional_name = item_anim;
+
+    //and load all motions for it
+
+    xr_strcpy(buff, pm->m_base_name.c_str());
+
+    motion_ID = model->ID_Cycle_Safe(buff);
+
+    if (!motion_ID.valid())
+    {
+        motion_ID = model->ID_Cycle_Safe("hand_idle_doun");
+    }
+    if (motion_ID.valid())
+    {
+        pm->m_animations.resize(pm->m_animations.size() + 1);
+        pm->m_animations.back().mid = motion_ID;
+        pm->m_animations.back().name = buff;
+#ifdef DEBUG
+        //					Msg(" alias=[%s] base=[%s] name=[%s]",pm->m_alias_name.c_str(), pm->m_base_name.c_str(), buff);
+#endif // #ifdef DEBUG
+    }
+    VERIFY2(pm->m_animations.size(), make_string("motion not found [%s]", pm->m_base_name.c_str()).c_str());
+    return TRUE;
+}
+
 Fvector& attachable_hud_item::hands_attach_pos()
 {
 	if (g_player_hud->m_adjust_mode)
@@ -757,6 +805,289 @@ u32 attachable_hud_item::anim_play(const shared_str& anm_name_b, BOOL bMixIn, co
 		}
 	}
 	return ret;
+}
+
+u16 attachable_hud_item::get_motion_flag(const shared_str &anm_name_b)
+{
+
+    if (m_model->dcast_PKinematicsAnimated())
+    {
+        IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
+
+        MotionID M2 = ka->ID_Cycle_Safe(anm_name_b);
+        if (!M2.valid())
+            return 65535;
+
+        R_ASSERT3(M2.valid(), make_string("model has no motion [idle], section %s", m_sect_name.c_str()).c_str(), pSettings->r_string(m_sect_name, "item_visual"));
+        CMotionDef *m_def = ka->LL_GetMotionDef(M2);
+        return m_def->flags;
+    }
+    return 65535;
+}
+
+BOOL attachable_hud_item::set_motion_flag(const shared_str &anm_name_b, u16 fl, BOOL Override)
+{
+
+    if (m_model->dcast_PKinematicsAnimated())
+    {
+        IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
+
+        MotionID M2 = ka->ID_Cycle_Safe(anm_name_b);
+        if (!M2.valid())
+            return FALSE;
+
+        R_ASSERT3(M2.valid(), make_string("model has no motion [idle], section %s", m_sect_name.c_str()).c_str(), pSettings->r_string(m_sect_name, "item_visual"));
+        CMotionDef *m_def = ka->LL_GetMotionDef(M2);
+        if (Override)
+            m_def->flags = fl;
+        else
+        {
+            m_def->flags |= fl;
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+
+xr_vector<shared_str> attachable_hud_item::ListMotions()
+{
+    xr_vector<shared_str> ret = {};
+    if (m_model->dcast_PKinematicsAnimated())
+    {
+        IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
+        ret = ka->ListCycles();
+    }
+    return ret;
+}
+
+u32 attachable_hud_item::add_anim_play(const shared_str &anm_name_b, BOOL bMixIn, const CMotionDef *&md, u8 &rnd_idx,
+                                       float &speed, bool bMixIn2, anim_play_returns* returns)
+{
+    player_hud_motion *anm = find_motion(anm_name_b);
+    rnd_idx = (u8)Random.randI(anm->m_animations.size());
+    const motion_descr &M = anm->m_animations[rnd_idx];
+    if (speed == 1.f)
+        speed = anm->m_anim_speed != 0.f ? anm->m_anim_speed : 1.f;
+
+    anim_play_returns foo;
+    anim_play_returns *temp = &foo;
+
+    u16 mode = 0;
+    if (returns != nullptr)
+    {
+        mode = returns->mode;
+    }
+
+    u32 ret = 0;
+    if (m_attach_place_idx != SCOPE_ATTACH_IDX)
+    {
+        if (mode != 2)
+            temp->anim_time_hands = g_player_hud->add_anim_play(m_attach_place_idx, M.mid, bMixIn, md, speed, u16(-1), temp);
+    }
+
+    if (m_model->dcast_PKinematicsAnimated() && (mode != 3))
+    {
+        IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
+
+        shared_str item_anm_name;
+        if (anm->m_base_name != anm->m_additional_name)
+            item_anm_name = anm->m_additional_name;
+        else
+            item_anm_name = M.name;
+
+        MotionID M2 = ka->ID_Cycle_Safe(item_anm_name);
+        if (!M2.valid())
+            M2 = ka->ID_Cycle_Safe("idle");
+        else if (bDebug)
+            Msg("playing item animation [%s]", item_anm_name.c_str());
+
+        R_ASSERT3(M2.valid(), make_string("model has no motion [idle], section %s", m_sect_name.c_str()).c_str(), pSettings->r_string(m_sect_name, "item_visual"));
+
+        u16 root_id = m_model->LL_GetBoneRoot();
+        CBoneInstance &root_binst = m_model->LL_GetBoneInstance(root_id);
+        root_binst.set_callback_overwrite(TRUE);
+        root_binst.mTransform.identity();
+        if (m_attach_place_idx == SCOPE_ATTACH_IDX)
+        {
+            float s = m_parent->attached_item(0)->attach_scale();
+            root_binst.mTransform.scale(s, s, s);
+        }
+
+        u16 pc = ka->partitions().count();
+        for (u16 pid = 0; pid < pc; ++pid)
+            {
+                CBlend *B = ka->PlayCycle(pid, M2, (!!bMixIn && bMixIn2), 0, 0, 2, speed);
+                u16 Add_ID = B ? B->Add_ID : 0;
+                temp->Item_BlendID.push_back(Add_ID);
+                //Msg("adding blend id [%d], new size of vec is [%d]", B->Add_ID, temp->Item_BlendID.size());
+            }
+
+        m_model->CalculateBones_Invalidate();
+
+        md = ka->LL_GetMotionDef(M2);
+        VERIFY(md);
+        if (md->flags & esmStopAtEnd)
+        {
+            CMotion *_M = ka->LL_GetRootMotion(M2);
+            temp->anim_time_item = iFloor(0.5f + 1000.f * _M->GetLength() / (md->Dequantize(md->speed) * speed));
+        }
+        else
+            temp->anim_time_item = 0;
+    }
+
+    if (returns != nullptr)
+    {
+        *returns = *temp;
+    }
+
+    if (m_attach_place_idx == SCOPE_ATTACH_IDX)
+    {
+        return ret;
+    }
+
+    R_ASSERT2(m_parent_hud_item, "parent hud item is NULL");
+    if (m_parent_hud_item->has_object())
+    {
+        CPhysicItem &parent_object = m_parent_hud_item->object();
+        //R_ASSERT2		(parent_object, "object has no parent actor");
+        //CObject*		parent_object = static_cast_checked<CObject*>(&m_parent_hud_item->object());
+
+        if (IsGameTypeSingle() && parent_object.H_Parent() == Level().CurrentControlEntity())
+        {
+            CActor *current_actor = static_cast_checked<CActor *>(Level().CurrentControlEntity());
+            VERIFY(current_actor);
+
+            string_path ce_path;
+            string_path anm_name;
+            strconcat(sizeof(anm_name), anm_name, "camera_effects\\weapon\\", M.name.c_str(), ".anm");
+            if (FS.exist(ce_path, "$game_anims$", anm_name))
+            {
+                int rand = ::Random.randI(5000, 10000);
+                CAnimatorCamEffector *e = xr_new<CHudMotionCamEffector>();
+                e->SetType(ECamEffectorType(rand));
+                e->SetHudAffect(false);
+                e->SetCyclic(false);
+                e->Start(anm_name);
+                current_actor->Cameras().AddCamEffector(e);
+            }
+        }
+    }
+    return ret;
+}
+
+void attachable_hud_item::ClearAddBlends(anim_play_returns *returns)
+{
+    IKinematicsAnimated *ka = m_model->dcast_PKinematicsAnimated();
+    // clear blends for each partition
+    anim_play_returns *ret = returns;
+    bool empty = false;
+    anim_play_returns temp;
+    if (ret == nullptr)
+    {
+        IntVec item_id;
+        item_id.resize(ka->partitions().count());
+        IntVec m_model_id;
+        m_model_id.resize(g_player_hud->m_model->partitions().count());
+        IntVec m_model_2_id;
+        m_model_2_id.resize(g_player_hud->m_model_2->partitions().count());
+        temp = {0, 0, m_model_id, m_model_2_id, item_id, 0};
+        ret = &temp;
+        empty = true;
+    }
+    u16 pcI = ka->partitions().count();
+    for (u16 pid = 0; pid < pcI; ++pid)
+    {
+        u16 blend_id = 0;
+        if ((ret->Item_BlendID.size() == 0) && !empty)
+        {
+            break;
+        }
+        else
+        {
+            if (pid < ret->Item_BlendID.size())
+                blend_id = ret->Item_BlendID[pid];
+            else
+                if (!empty)
+                    break;
+        }
+
+        if (!blend_id && !empty)
+            continue;
+
+        if (ret->mode != 3)
+            ka->CloseAddCycles(pid, blend_id); // visual model
+    }
+
+    u16 pcR = g_player_hud->m_model->partitions().count();
+    for (u16 pid = 0; pid < pcR; ++pid)
+    {
+        if ((ret->m_model_blend_id.size() == 0) && !empty)
+            break;
+        // not too sure if this is the best idea for this but oh well
+        u16 blend_id = 0;
+
+        if ((pid+1) > (ret->m_model_blend_id.size()))
+        {
+            if (!empty)
+                break;
+        }
+        else
+            blend_id = ret->m_model_blend_id[pid];
+
+        if (!blend_id && !empty)
+            continue;
+
+        if (ret->mode != 2)
+            g_player_hud->m_model->CloseAddCycles(pid, blend_id); // right arm
+    }
+
+    u16 pcL = g_player_hud->m_model_2->partitions().count();
+    for (u16 pid = 0; pid < pcL; ++pid)
+    {
+        if ((ret->m_model_2_blend_id.size() == 0) && !empty)
+            break;
+        // not too sure if this is the best idea for this but oh well
+        u16 blend_id = 0;
+        if ((pid+1) > (ret->m_model_2_blend_id.size()))
+        {
+            if (!empty)
+                break;
+        }
+        else
+            blend_id = ret->m_model_2_blend_id[pid];
+
+        if (!blend_id && !empty)
+            continue;
+
+        if (ret->mode != 2)
+            g_player_hud->m_model_2->CloseAddCycles(pid, blend_id); // left arm
+    }
+}
+
+BOOL attachable_hud_item::load_single_motion(shared_str sect_name, shared_str alias, shared_str hand_anim, shared_str item_anim)
+{
+    if (m_parent->create_hand_motion(sect_name, alias, hand_anim, item_anim))
+        return TRUE;
+    return FALSE;
+}
+
+BOOL player_hud::create_hand_motion(shared_str section, shared_str alias, shared_str hand_anim, shared_str item_anim)
+{
+    // load a new motion for an already initiated item section
+    for (hand_motions *phm : m_hand_motions)
+    {
+        if (phm->section == section)
+        {
+            return phm->pm.load_single_motion(m_model, alias, hand_anim, item_anim);
+        }
+    }
+
+    // otherwise create a new container for the section
+   	hand_motions *res = xr_new<hand_motions>();
+    res->section = section;
+    res->pm.load(m_model, section);
+    m_hand_motions.push_back(res);
+    return res->pm.load_single_motion(m_model, alias, hand_anim, item_anim);
 }
 
 player_hud::player_hud()
@@ -2663,6 +2994,62 @@ void play_blend(player_hud* hud, u8 pid, const MotionID& M, BOOL bMixIn, float s
 	}
 }
 
+//0 = both, 1 = left, 2 = right
+// additive animations
+void play_add_blend(player_hud *hud, u8 pid, const MotionID &M, BOOL bMixIn, float speed, bool script_anim, anim_play_returns* returns)
+{
+    CBlend *B;
+    switch (pid)
+    {
+    case 0: {
+        if (!script_anim && hud->script_anim_part == 2)
+            return;
+        play_add_blend(hud, 1, M, bMixIn, speed, false, returns);
+        play_add_blend(hud, 2, M, bMixIn, speed, false, returns);
+        break;
+    }
+    case 1:
+        if (!script_anim && hud->script_anim_part == 1)
+            return;
+
+        returns->m_model_2_blend_id.resize(MAX_PARTS);
+        B = hud->m_model_2->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[0] = B ? B->Add_ID : 0;
+        B = hud->m_model_2->PlayCycle(1, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[1] = B ? B->Add_ID : 0;
+        B = hud->m_model_2->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_2_blend_id[2] = B ? B->Add_ID : 0;
+        if (!hud->override_hand_pose[0] || g_player_hud->attached_item(1))
+        {
+            B = hud->m_model_2->PlayCycle(3, M, bMixIn, 0, 0, 2, speed);
+            returns->m_model_2_blend_id[3] = B ? B->Add_ID : 0;
+        }
+        hud->m_model_2->dcast_PKinematics()->CalculateBones_Invalidate();
+        break;
+    case 2:
+        if (!script_anim && hud->script_anim_part == 0)
+            return;
+        returns->m_model_blend_id.resize(MAX_PARTS);
+
+        B = hud->m_model->PlayCycle(0, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_blend_id[0] = B ? B->Add_ID : 0;
+        B = hud->m_model->PlayCycle(2, M, bMixIn, 0, 0, 2, speed);
+        returns->m_model_blend_id[2] = B ? B->Add_ID : 0;
+        if (!hud->override_hand_pose[1] || g_player_hud->attached_item(1))
+        {
+            // special guard for this since some hand models dont have a fourth partition apparently(??)
+            // doesnt affect the PlayCycle call though, just how the result is interpreted
+            CBlend* temp = hud->m_model->PlayCycle(4, M, bMixIn, 0, 0, 2, speed);
+            if (temp == nullptr)
+                returns->m_model_blend_id[4] = 0;
+            else
+                returns->m_model_blend_id[4] = temp->Add_ID;
+        }
+        hud->m_model->dcast_PKinematics()->CalculateBones_Invalidate();
+        break;
+    }
+}
+
 void player_hud::create_script_anim_item_model(LPCSTR section)
 {
 	::Render->hud_loading = true;
@@ -2925,6 +3312,23 @@ u32 player_hud::anim_play(u16 part, const MotionID& M, BOOL bMixIn, const CMotio
 	play_blend(this, part_id, M, bMixIn, speed);
 
 	return motion_length(M, md, speed);
+}
+
+//part: 0 = right arm; 1 = left arm
+u32 player_hud::add_anim_play(u16 part, const MotionID &M, BOOL bMixIn, const CMotionDef *&md, float speed, u16 override_part, anim_play_returns* returns)
+{
+    u16 part_id = u16(-1);
+    if (attached_item(0) && attached_item(1))
+        part_id = ((part == 0) ? 2 : 1);
+    else
+        part_id = 0;
+
+    if (override_part != u16(-1))
+        part_id = override_part;
+
+    play_add_blend(this, part_id, M, bMixIn, speed, false, returns);
+
+    return motion_length(M, md, speed);
 }
 
 player_hud_motion_container* player_hud::get_hand_motions(LPCSTR section)
