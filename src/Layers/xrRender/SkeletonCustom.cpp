@@ -4,6 +4,7 @@
 
 #include 	"SkeletonCustom.h"
 #include	"SkeletonX.h"
+#include	"WallmarksEngine.h"
 #include	"../../xrEngine/fmesh.h"
 #ifndef _EDITOR
 #include	"../../xrEngine/Render.h"
@@ -812,7 +813,7 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 	}
 	wm->WeldFaces();
 
-	wm_end_time = _max(wm_end_time, wm->TimeEnd() == -1.f ? flt_max : wm->TimeStart() + wm->TimeEnd());
+	wm_end_time = _max(wm_end_time, wm->Deadline());
 	wallmarks.push_back(wm);
 }
 
@@ -1014,6 +1015,14 @@ void CKinematics::ClearWallmarks()
 	//		xr_delete	(*it);
 	wallmarks.clear();
 	wm_end_time = 0.f;
+}
+
+void CKinematics::TakeWallmarks(const Fmatrix* xf)
+{
+	const float end_time = ::RImplementation.Wallmarks->MoveSkeletonWallmarks(xf, this);
+
+	xrCriticalSectionGuard guard(wallmarks_cs);
+	wm_end_time = _max(wm_end_time, end_time);
 }
 
 int CKinematics::LL_GetBoneGroups(xr_vector<xr_vector<u16>>& groups)

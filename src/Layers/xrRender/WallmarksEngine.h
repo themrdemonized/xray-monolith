@@ -76,6 +76,9 @@ public:
 
     void RemoveSkeletonWallmarksFromObject(const Fmatrix* xf);
 
+    // gives the object's marks to its new model, returns when the last one expires
+    float MoveSkeletonWallmarks(const Fmatrix* xf, CKinematics* K);
+
     void UpdateWallmarks();
 
 	// render

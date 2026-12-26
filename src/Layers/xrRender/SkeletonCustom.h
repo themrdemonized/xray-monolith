@@ -59,6 +59,7 @@ public:
 	void WeldFaces();
 public:
 	Fsphere m_Bounds; // 16		world space
+	bool m_Hidden = false; // the object wears another model
 public:
 	CSkeletonWallmark(CKinematics* p, const Fmatrix* m, ref_shader s, const Fvector& cp, float ts, float te):
 		m_Parent(p), m_XForm(m), m_Shader(s), m_fTimeStart(ts), m_ContactPoint(cp), m_fTimeEnd(te)
@@ -77,6 +78,7 @@ public:
 #endif
 
 	IC CKinematics* Parent() { return m_Parent; }
+	IC void SetParent(CKinematics* p) { m_Parent = p; }
 	IC u32 VCount() { return m_Indices.size(); }
 	IC bool Similar(ref_shader& sh, const Fvector& cp, float eps)
 	{
@@ -85,6 +87,7 @@ public:
 
 	IC float TimeStart() { return m_fTimeStart; }
 	IC float TimeEnd() { return m_fTimeEnd; }
+	IC float Deadline() { return m_fTimeEnd == -1.f ? flt_max : m_fTimeStart + m_fTimeEnd; }
 	IC const Fmatrix* XFORM() { return m_XForm; }
 	IC void UpdateBounds() { m_XForm->transform_tiny(m_Bounds.P, m_LocalBounds.P); }
 	IC const Fvector3& ContactPoint() { return m_ContactPoint; }
@@ -190,6 +193,9 @@ public:
 	void CalculateWallmarks();
 	void RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* & verts, u32 first_face, u32 faces);
 	void ClearWallmarks();
+	void TakeWallmarks(const Fmatrix* xf);
+	// copies of a model share its bones
+	bool SameModel(const CKinematics* K) const { return bones == K->bones; }
 public:
 
 	bool PickBone(const Fmatrix& parent_xform, IKinematics::pick_result& r, float dist, const Fvector& start,

@@ -361,7 +361,7 @@ void CWallmarksEngine::AddSkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
 	auto& items			= slot->skeleton_items;
 	auto similar		= std::find_if(items.begin(), items.end(), [&wm, slot](const intrusive_ptr<CSkeletonWallmark>& item)
 	{
-		return item && item->Parent() == wm->Parent() && item->Similar(slot->shader, wm->ContactPoint(), 0.02f);
+		return item && item->Parent() == wm->Parent() && item->XFORM() == wm->XFORM() && item->Similar(slot->shader, wm->ContactPoint(), 0.02f);
 	});
 	if (similar != items.end())
 		*similar		= wm;
@@ -413,6 +413,29 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(const Fmatrix* xf)
         slot->skeleton_items.end()
         );
     }
+}
+
+float CWallmarksEngine::MoveSkeletonWallmarks(const Fmatrix* xf, CKinematics* K)
+{
+    float end_time = 0.f;
+    xrCriticalSectionGuard g(lock);
+    for (wm_slot* slot : marks)
+    {
+        for (const intrusive_ptr<CSkeletonWallmark>& wm : slot->skeleton_items)
+        {
+            if (!wm || wm->XFORM() != xf)
+                continue;
+
+            // the old model can already belong to another object
+            wm->m_Hidden = !K->SameModel(wm->Parent());
+            if (wm->m_Hidden)
+                continue;
+
+            wm->SetParent(K);
+            end_time = _max(end_time, wm->Deadline());
+        }
+    }
+    return end_time;
 }
 
 // demonized: Remove expired wallmarks before rendering
@@ -569,7 +592,7 @@ void CWallmarksEngine::Render()
                 for (int j = 0; j < slot->skeleton_items.size(); j++)
                 {
                     intrusive_ptr<CSkeletonWallmark> W = slot->skeleton_items[j];
-                    if (!W) continue;
+                    if (!W || W->m_Hidden) continue;
 
 #ifdef DEBUG
                     if (W->used_in_render != Device.dwFrame)
