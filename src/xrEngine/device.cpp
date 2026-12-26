@@ -749,6 +749,13 @@ void CRenderDevice::Run()
 	calculate_bones_tasks.wait();
 	secondary_tasks.wait();
 	ParticleWorkerCallback.clear();
+
+	// the precache light must go before the spatial light database is deleted
+	if (precache_light)
+	{
+		precache_light->set_active(false);
+		precache_light._set(NULL);
+	}
 }
 
 u32 app_inactive_time = 0;

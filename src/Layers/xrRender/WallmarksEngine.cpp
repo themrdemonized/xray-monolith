@@ -344,9 +344,7 @@ void CWallmarksEngine::AddSkeletonWallmark(const Fmatrix* xf, CKinematics* obj, 
         return;
 
 	VERIFY(obj&&xf&&(size>EPS_L));
-	lock.Enter();
 	obj->AddWallmark(xf, start, dir, sh, size, ttl);
-	lock.Leave();
 }
 
 void CWallmarksEngine::AddSkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
@@ -358,8 +356,15 @@ void CWallmarksEngine::AddSkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
 	// search if similar wallmark exists
 	wm_slot* slot		= FindSlot	(wm->Shader());
 	if (0==slot) slot	= AppendSlot(wm->Shader());
-	// no similar - register _new_
-	slot->skeleton_items.push_back(wm);
+	auto& items			= slot->skeleton_items;
+	auto similar		= std::find_if(items.begin(), items.end(), [&wm, slot](const intrusive_ptr<CSkeletonWallmark>& item)
+	{
+		return item && item->Parent() == wm->Parent() && item->XFORM() == wm->XFORM() && item->Similar(slot->shader, wm->ContactPoint(), 0.02f);
+	});
+	if (similar != items.end())
+		*similar		= wm;
+	else
+		items.push_back	(wm);
 #ifdef	DEBUG
 	wm->used_in_render	= Device.dwFrame;
 #endif
@@ -392,7 +397,7 @@ ICF void FlushStream(ref_geom hGeom, ref_shader shader, u32& w_offset, FVF::LIT*
 	}
 }
 
-void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
+void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(const Fmatrix* xf)
 {
     xrCriticalSectionGuard g(lock);
     for (wm_slot* slot : marks)
@@ -401,11 +406,44 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
         (
             slot->skeleton_items.begin(),
             slot->skeleton_items.end(),
-            [obj](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm && wm->Parent() == obj; }
+            [xf](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm && wm->XFORM() == xf; }
         ),
         slot->skeleton_items.end()
         );
     }
+}
+
+void CWallmarksEngine::RemoveSkeletonWallmarksFromModel(const CKinematics* K)
+{
+    xrCriticalSectionGuard g(lock);
+    for (wm_slot* slot : marks)
+    {
+        auto& items = slot->skeleton_items;
+        items.erase(std::remove_if(items.begin(), items.end(), [K](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm && wm->Parent() == K; }), items.end());
+    }
+}
+
+float CWallmarksEngine::MoveSkeletonWallmarks(const Fmatrix* xf, CKinematics* K)
+{
+    float end_time = 0.f;
+    xrCriticalSectionGuard g(lock);
+    for (wm_slot* slot : marks)
+    {
+        for (const intrusive_ptr<CSkeletonWallmark>& wm : slot->skeleton_items)
+        {
+            if (!wm || wm->XFORM() != xf)
+                continue;
+
+            // the old model can already belong to another object
+            wm->m_Hidden = !K->SameModel(wm->Parent());
+            if (wm->m_Hidden)
+                continue;
+
+            wm->SetParent(K);
+            end_time = _max(end_time, wm->Deadline());
+        }
+    }
+    return end_time;
 }
 
 // demonized: Remove expired wallmarks before rendering
@@ -414,8 +452,8 @@ void CWallmarksEngine::UpdateWallmarks()
     if (marks.empty())
         return;
 
-    // Toggle the lock if update is going to be in a separate thread
-    // xrCriticalSectionGuard g(lock);
+    // models can be freed on the loading thread
+    xrCriticalSectionGuard g(lock);
     for (wm_slot* slot : marks)
     {
         // static wallmarks
@@ -564,7 +602,7 @@ void CWallmarksEngine::Render()
                 for (int j = 0; j < slot->skeleton_items.size(); j++)
                 {
                     intrusive_ptr<CSkeletonWallmark> W = slot->skeleton_items[j];
-                    if (!W) continue;
+                    if (!W || W->m_Hidden) continue;
 
 #ifdef DEBUG
                     if (W->used_in_render != Device.dwFrame)
@@ -574,6 +612,16 @@ void CWallmarksEngine::Render()
                         VERIFY(W->used_in_render == Device.dwFrame);
                     }
 #endif
+
+                    try
+                    {
+                        W->UpdateBounds();
+                    }
+                    catch (...)
+                    {
+                        Msg("! Failed to update dynamic wallmark bounds");
+                        continue;
+                    }
 
                     if (!RImplementation.ViewBase.testSphere_dirty(W->m_Bounds.P, W->m_Bounds.R))
                         continue;

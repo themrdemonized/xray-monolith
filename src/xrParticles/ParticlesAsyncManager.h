@@ -1,5 +1,6 @@
 #pragma once
 #include "../xrGame/ParticlesObject.h"
+#include <atomic>
 
 class CPS_Instance;
 
@@ -20,5 +21,12 @@ public:
 	CParticlesAsync();
 
 private:
-	volatile bool IsStarted = false;
+	enum EState : u32
+	{
+		stIdle,
+		stQueued,
+		stRunning,
+	};
+
+	std::atomic<u32> State = stIdle;
 };

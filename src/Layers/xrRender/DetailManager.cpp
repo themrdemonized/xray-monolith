@@ -660,6 +660,9 @@ void CDetailManager::PrepareVisibility()
 		cache_Update(s_x, s_z, EYE, dm_max_decompress);
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
 
+#ifndef _EDITOR
+		RImplementation.HOM.MT_RENDER();
+#endif
 		UpdateVisibleM();
 		FinalizeVisibleDetails();
 		m_frame_calc = current_frame;

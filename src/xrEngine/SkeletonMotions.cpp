@@ -273,6 +273,9 @@ MotionVec* motions_value::bone_motions(shared_str bone_name)
 }
 
 //-----------------------------------
+// Locks the container map since models load on several threads
+static xrCriticalSection container_lock;
+
 motions_container::motions_container()
 {
 }
@@ -290,11 +293,13 @@ motions_container::~motions_container()
 
 bool motions_container::has(shared_str key)
 {
+	xrCriticalSectionGuard guard(&container_lock);
 	return (container.find(key) != container.end());
 }
 
 motions_value* motions_container::dock(shared_str key, IReader* data, vecBones* bones)
 {
+	xrCriticalSectionGuard guard(&container_lock);
 	motions_value* result = 0;
 	SharedMotionsMapIt I = container.find(key);
 	if (I != container.end()) result = I->second;
@@ -310,11 +315,15 @@ motions_value* motions_container::dock(shared_str key, IReader* data, vecBones* 
 		else
 			xr_delete(result);
 	}
+	// Counted under the lock so clean cannot delete it before the caller holds it
+	if (result)
+		result->m_dwReference++;
 	return result;
 }
 
 void motions_container::clean(bool force_destroy)
 {
+	xrCriticalSectionGuard guard(&container_lock);
 	SharedMotionsMapIt it = container.begin();
 	SharedMotionsMapIt _E = container.end();
 	if (force_destroy)
@@ -349,6 +358,7 @@ void motions_container::clean(bool force_destroy)
 
 void motions_container::dump()
 {
+	xrCriticalSectionGuard guard(&container_lock);
 	SharedMotionsMapIt it = container.begin();
 	SharedMotionsMapIt _E = container.end();
 	Log("--- motion container --- begin:");
@@ -356,7 +366,7 @@ void motions_container::dump()
 	for (u32 k = 0; it != _E; k++, it++)
 	{
 		sz += it->second->mem_usage();
-		Msg("#%3d: [%3d/%5d Kb] - %s", k, it->second->m_dwReference, it->second->mem_usage() / 1024, it->first.c_str());
+		Msg("#%3d: [%3d/%5d Kb] - %s", k, it->second->m_dwReference.load(), it->second->mem_usage() / 1024, it->first.c_str());
 	}
 	Msg("--- items: %d, mem usage: %d Kb ", container.size(), sz / 1024);
 	Log("--- motion container --- end.");
@@ -397,8 +407,6 @@ bool CMotionDef::StopAtEnd()
 bool shared_motions::create(shared_str key, IReader* data, vecBones* bones)
 {
 	motions_value* v = g_pMotionsContainer->dock(key, data, bones);
-	if (0 != v)
-		v->m_dwReference++;
 	destroy();
 	p_ = v;
 	return (0 != v);

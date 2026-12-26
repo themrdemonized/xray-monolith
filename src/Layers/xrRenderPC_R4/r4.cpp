@@ -718,8 +718,14 @@ void CRender::OnFrame()
 }
 
 // Particles
+// Both reload the definitions live effects point at, so they only run without a level
 void CRender::ExportParticles()
 {
+	if (b_loaded)
+	{
+		Msg("! part_export needs the main menu without a level loaded");
+		return;
+	}
 	Msg("Export particles with R4");
 	PSLibrary.Reload();
 	PSLibrary.Save2();
@@ -727,6 +733,11 @@ void CRender::ExportParticles()
 
 void CRender::ImportParticles()
 {
+	if (b_loaded)
+	{
+		Msg("! part_import needs the main menu without a level loaded");
+		return;
+	}
 	Msg("Import particles with R4");
 	PSLibrary.OnDestroy();
 	PSLibrary.Load2();
@@ -951,9 +962,9 @@ void CRender::add_SkeletonWallmark(const Fmatrix* xf, IKinematics* obj, IWallMar
 	if (pShader) add_SkeletonWallmark(xf, (CKinematics*)obj, *pShader, start, dir, size, ttl, ignore_opt);
 }
 
-void CRender::remove_SkeletonWallmarksFromObject(IKinematics* obj)
+void CRender::remove_SkeletonWallmarksFromObject(const Fmatrix* xf)
 {
-    Wallmarks->RemoveSkeletonWallmarksFromObject(static_cast<CKinematics*>(obj));
+    Wallmarks->RemoveSkeletonWallmarksFromObject(xf);
 }
 
 void CRender::update_Wallmarks()

@@ -47,6 +47,9 @@ char* str_container::alloc_in_pool(str_c s, u32 len)
 	return dest;
 }
 
+// Set while this thread allocates with the exclusive lock held
+static thread_local bool dock_allocates = false;
+
 intrusive_ptr<str_value> str_container::dock(str_c value)
 {
 	if (!value) return nullptr;
@@ -76,10 +79,20 @@ intrusive_ptr<str_value> str_container::dock(str_c value)
 				return &item;
 		}
 
+		dock_allocates = true;
 		char* pooled_ptr = alloc_in_pool(value, len + 1);
 		buffer[slot].emplace_front(this, pooled_ptr, hash, len);
+		dock_allocates = false;
 		return &buffer[slot].front();
 	}
+}
+
+void str_container::unlock_failed_dock()
+{
+	if (!dock_allocates)
+		return;
+	dock_allocates = false;
+	rwlock.ReleaseExclusive();
 }
 
 // do nothing for now, persist strings
@@ -115,6 +128,8 @@ void str_container::verify()
 void str_container::dump()
 {
 	FILE* F = fopen("d:\\$str_dump$.txt", "w");
+	if (!F)
+		return;
 	xrSRWLockGuard guard(&rwlock, true);
 	for (const auto& list : buffer)
 	{
