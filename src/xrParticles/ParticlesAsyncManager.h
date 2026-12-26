@@ -30,3 +30,4 @@ private:
 
 	xr_atomic_u32 State = stIdle;
 };
+
