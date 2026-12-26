@@ -42,6 +42,21 @@ public:
 
 	DEFINE_VECTOR(WMFace, WMFacesVec, WMFacesVecIt);
 	WMFacesVec m_Faces; // 16 
+
+	struct WMVertex
+	{
+		Fvector3 vert;
+		Fvector2 uv;
+		u16 bone_id[4];
+		float weight[3];
+
+		bool operator==(const WMVertex& v) const { return 0 == memcmp(this, &v, sizeof(v)); }
+	};
+
+	xr_vector<WMVertex> m_Vertices;
+	xr_vector<u32> m_Indices;
+
+	void WeldFaces();
 public:
 	Fsphere m_Bounds; // 16		world space
 public:
@@ -62,7 +77,7 @@ public:
 #endif
 
 	IC CKinematics* Parent() { return m_Parent; }
-	IC u32 VCount() { return m_Faces.size() * 3; }
+	IC u32 VCount() { return m_Indices.size(); }
 	IC bool Similar(ref_shader& sh, const Fvector& cp, float eps)
 	{
 		return (m_Shader == sh) && m_ContactPoint.similar(cp, eps);
