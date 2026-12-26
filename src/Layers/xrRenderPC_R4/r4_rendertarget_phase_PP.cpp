@@ -3,7 +3,7 @@
 
 void CRenderTarget::u_calc_tc_noise(Fvector2& p0, Fvector2& p1)
 {
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 	CTexture* T = cmd_list.get_ActiveTexture(2);
 	VERIFY2(T, "Texture #3 in noise shader should be setted up");
 	u32 tw = iCeil(float(T->get_Width()) * param_noise_scale + EPS_S);
@@ -38,7 +38,7 @@ void CRenderTarget::u_calc_tc_noise(Fvector2& p0, Fvector2& p1)
 void CRenderTarget::u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
 {
 	// Calculate ordinaty TCs from blur and SS
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 	float tw = float(get_width(cmd_list));
 	float th = float(get_height(cmd_list));
 	if (get_height(cmd_list) != Device.dwHeight) param_blur = 1.f;

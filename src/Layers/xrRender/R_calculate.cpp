@@ -146,7 +146,7 @@ void CRender::Calculate()
 	g_fSCREEN = float(Device.Real_Width * Device.Real_Height) * fov_factor * (EPS_S + ps_r__LOD);
 #else
 	IRender_Target* T = getTarget();
-	CBackend& imm_cmd_list = RImplementation.get_imm_command_list();
+	CBackend& imm_cmd_list = RCache;
 	g_fSCREEN = float(T->get_width(imm_cmd_list) * T->get_height(imm_cmd_list)) * fov_factor * (EPS_S + ps_r__LOD);
 #endif
 	r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;

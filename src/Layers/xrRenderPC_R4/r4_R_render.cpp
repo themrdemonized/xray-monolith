@@ -242,7 +242,7 @@ void CRender::Render()
 
 	wait_main_calculation();
 	PROF_TAG("DX11 MT rendering", u32(o.mt_render));
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 	Target->phase_bus(ShaderBus::stage_frame);
 
 	Target->phase_scene_prepare();

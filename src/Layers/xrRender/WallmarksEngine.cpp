@@ -500,7 +500,7 @@ void CWallmarksEngine::UpdateWallmarks()
 float r_wallmarks_ssa_k = 0.5f;
 void CWallmarksEngine::Render()
 {
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 
 	//	if (marks.empty())			return;
 	// Projection and xform

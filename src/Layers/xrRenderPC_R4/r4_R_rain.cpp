@@ -247,7 +247,7 @@ void CRender::flush_rain()
 	VERIFY(m_rain_pending);
 	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
 
-	CBackend& cmd_list = get_imm_command_list();
+	CBackend& cmd_list = RCache;
 	if (o.mt_render)
 	{
 		DSGraphPool.get_context(m_rain_context).cmd_list.submit();

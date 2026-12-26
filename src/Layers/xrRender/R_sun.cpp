@@ -270,7 +270,7 @@ void CRender::sync_sun_cascades()
 
 void CRender::flush_sun_cascades()
 {
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 
 #if RENDER == R_R4
 	VERIFY(m_sun_cascades.size() == light::DirectionalDataCount);
@@ -588,7 +588,7 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 #if RENDER == R_R4
 	CBackend& cmd_list = dsgraph.render_backend();
 #else
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 	cmd_list.Invalidate();
 	DSGraphPool.release_context(context_id);
 	context_id = CDSGraphManagerPool::ContextInvalid;

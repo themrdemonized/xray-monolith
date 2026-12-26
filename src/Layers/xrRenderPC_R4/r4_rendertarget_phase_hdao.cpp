@@ -8,7 +8,7 @@ void CRenderTarget::phase_hdao()
 {
 	if (ps_r_ssao > 0)
 	{
-		CBackend& cmd_list = RImplementation.get_imm_command_list();
+		CBackend& cmd_list = RCache;
 		ShaderElement* S;
 
 		if (!RImplementation.o.dx10_msaa)

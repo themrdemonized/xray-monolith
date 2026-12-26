@@ -232,7 +232,7 @@ void CRender::render_rain()
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
-	CBackend& cmd_list = RImplementation.get_imm_command_list();
+	CBackend& cmd_list = RCache;
 	cmd_list.Invalidate();
 
 	// Restore XForms

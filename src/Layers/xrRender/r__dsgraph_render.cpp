@@ -1440,7 +1440,7 @@ void CDSGraphManager::r_dsgraph_render_ui_3d()
 {
     // This graph only queues icons; all UI draws share the render thread's
     // backend and state cache, not the standalone graph's command list.
-    CBackend& render_backend = RImplementation.get_imm_command_list();
+    CBackend& render_backend = RCache;
     const Fmatrix saved_world = render_backend.get_xform_world();
     const Fmatrix saved_view = render_backend.get_xform_view();
     const Fmatrix saved_project = render_backend.get_xform_project();
