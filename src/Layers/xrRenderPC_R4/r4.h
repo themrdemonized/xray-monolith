@@ -236,7 +236,7 @@ public:
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
 	enum class SunRecording : u8 { Pending, Async, Serial };
 	SunRecording m_sun_recording = SunRecording::Pending;
-	xr_concurrency_event m_scene_pass_complete;
+	xr_concurrency_event m_detail_frame_ready;
 	xr_atomic_bool m_cancel_sun_details{ false };
 
 	xr_set<light*>												v_all_lights;

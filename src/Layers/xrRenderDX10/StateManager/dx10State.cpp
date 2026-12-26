@@ -60,14 +60,7 @@ HRESULT dx10State::Apply(CBackend& cmd_list)
 	cmd_list.StateManager.SetBlendState(m_pBlendState);
 	cmd_list.StateManager.SetAlphaRef(m_uiAlphaRef);
 
-	SSManager.GSApplySamplers(cmd_list.context_id, m_GSSamplers);
-	SSManager.VSApplySamplers(cmd_list.context_id, m_VSSamplers);
-	SSManager.PSApplySamplers(cmd_list.context_id, m_PSSamplers);
-#ifdef USE_DX11
-	SSManager.HSApplySamplers(cmd_list.context_id, m_HSSamplers);
-	SSManager.DSApplySamplers(cmd_list.context_id, m_DSSamplers);
-	SSManager.CSApplySamplers(cmd_list.context_id, m_CSSamplers);
-#endif
+	SSManager.ApplySamplers(cmd_list.context_id, *this);
 
 	//	static const FLOAT BlendFactor[4] = {0.000f, 0.000f, 0.000f, 0.000f};
 	//	static const UINT SampleMask = 0xffffffff;

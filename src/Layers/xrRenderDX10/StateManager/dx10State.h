@@ -26,6 +26,7 @@ public:
 
 	//	User restricted interface
 private:
+	friend class dx10SamplerStateCache;
 	typedef dx10SamplerStateCache::HArray tSamplerHArray;
 
 private:

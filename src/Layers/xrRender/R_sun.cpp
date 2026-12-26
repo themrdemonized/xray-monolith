@@ -562,8 +562,8 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 				// context before the translucent pass changes the shadow state.
 				if (m_sun_cascades[cascade_ind].draw_grass && m_sun_recording == SunRecording::Async)
 				{
-					PROF_EVENT("Sun grass: wait for scene end", PROF_CAT(Rendering));
-					m_scene_pass_complete.wait();
+					PROF_EVENT("Sun grass: wait for detail frame", PROF_CAT(Rendering));
+					m_detail_frame_ready.wait();
 					if (m_cancel_sun_details.load(std::memory_order_acquire))
 						return;
 				}

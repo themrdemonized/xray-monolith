@@ -35,12 +35,12 @@ void CRenderTarget::phase_scene_prepare()
 // begin
 void CRenderTarget::phase_scene_begin()
 {
-	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
 	bind_scene_targets(RCache);
 }
 
 void CRenderTarget::bind_scene_targets(CBackend& cmd_list)
 {
+	SSManager.SetAnisotropyEnabled(cmd_list.context_id, true);
 	ID3DDepthStencilView* depth = RImplementation.o.dx10_msaa ? rt_MSAADepth->pZRT : HW.pBaseZB;
 	const ref_rt& albedo = RImplementation.o.albedo_wo ? rt_Accumulator : rt_Color;
 	u_setrt(cmd_list, rt_Position, albedo, rt_Heat, rt_ssfx_motion_vectors, depth);
@@ -54,7 +54,7 @@ void CRenderTarget::bind_scene_targets(CBackend& cmd_list)
 
 void CRenderTarget::disable_aniso()
 {
-	SSManager.SetMaxAnisotropy(1);
+	SSManager.SetAnisotropyEnabled(CHW::IMM_CTX_ID, false);
 }
 
 // end

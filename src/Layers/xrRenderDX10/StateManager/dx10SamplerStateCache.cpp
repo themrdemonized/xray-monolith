@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "dx10SamplerStateCache.h"
+#include "dx10State.h"
 
 #include "../dx10StateUtils.h"
 
@@ -7,12 +7,35 @@ using dx10StateUtils::operator==;
 
 dx10SamplerStateCache SSManager;
 
+#ifdef USE_DX11
+// Binding takes just the recording context's lock. Only cache changes need
+// to exclude every reader, always acquiring the locks in context order.
+struct dx10SamplerStateCache::WriteGuard
+{
+	dx10SamplerStateCache& cache;
+
+	explicit WriteGuard(dx10SamplerStateCache& owner) : cache(owner)
+	{
+		for (auto& context : cache.m_contexts)
+			context.lock.AcquireExclusive();
+	}
+
+	~WriteGuard()
+	{
+		for (auto& context : cache.m_contexts)
+			context.lock.ReleaseExclusive();
+	}
+
+	WriteGuard(const WriteGuard&) = delete;
+	WriteGuard& operator=(const WriteGuard&) = delete;
+};
+#endif
+
 dx10SamplerStateCache::dx10SamplerStateCache():
 	m_uiMaxAnisotropy(1), m_uiMipLODBias(0.0f)
 {
 	static const int iMaxRSStates = 10;
 	m_StateArray.reserve(iMaxRSStates);
-	ResetDeviceState();
 }
 
 dx10SamplerStateCache::~dx10SamplerStateCache()
@@ -22,7 +45,9 @@ dx10SamplerStateCache::~dx10SamplerStateCache()
 
 dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetState(D3D_SAMPLER_DESC& desc)
 {
-	SHandle hResult;
+#ifdef USE_DX11
+	WriteGuard write(*this);
+#endif
 
 	//	MaxAnisitropy is reset by ValidateState if not aplicable
 	//	to the filter mode used.
@@ -32,13 +57,13 @@ dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetState(D3D_SAMPLER_DESC&
 
 	u32 crc = dx10StateUtils::GetHash(desc);
 
-	hResult = FindState(desc, crc);
+	SHandle hResult = FindState(desc, crc);
 
 	if (hResult == hInvalidHandle)
 	{
 		StateRecord rec;
 		rec.m_crc = crc;
-		CreateState(desc, &rec.m_pState);
+		CreateStates(rec, desc);
 		hResult = m_StateArray.size();
 		m_StateArray.push_back(rec);
 	}
@@ -46,134 +71,99 @@ dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetState(D3D_SAMPLER_DESC&
 	return hResult;
 }
 
-void dx10SamplerStateCache::CreateState(StateDecs desc, IDeviceState** ppIState)
+void dx10SamplerStateCache::CreateStates(StateRecord& rec, const StateDecs& desc)
 {
-	CHK_DX(HW.pDevice->CreateSamplerState( &desc, ppIState));
+	_RELEASE(rec.m_pState);
+	CHK_DX(HW.pDevice->CreateSamplerState(&desc, &rec.m_pState));
+#ifdef USE_DX11
+	_RELEASE(rec.m_pAniso1x);
+	// Validation already sets non-anisotropic filters to 1x.
+	if (desc.MaxAnisotropy > 1)
+	{
+		StateDecs shadow = desc;
+		shadow.MaxAnisotropy = 1;
+		CHK_DX(HW.pDevice->CreateSamplerState(&shadow, &rec.m_pAniso1x));
+	}
+#endif
 }
 
 dx10SamplerStateCache::SHandle dx10SamplerStateCache::FindState(const StateDecs& desc, u32 StateCRC)
 {
-	u32 res = 0xffffffff;
-	u32 i = 0;
-	for (; i < m_StateArray.size(); ++i)
+	for (u32 i = 0; i < m_StateArray.size(); ++i)
 	{
-		if (m_StateArray[i].m_crc == StateCRC)
-		{
-			StateDecs descCandidate;
-			m_StateArray[i].m_pState->GetDesc(&descCandidate);
-			if (descCandidate == desc)
-				//return i;
-				//	TEST
-			{
-				//return i;
-				res = i;
-				break;
-			}
-			//else
-			//{
-			//	VERIFY(0);
-			//}
-		}
+		if (m_StateArray[i].m_crc != StateCRC)
+			continue;
+		StateDecs candidate;
+		m_StateArray[i].m_pState->GetDesc(&candidate);
+		if (candidate == desc)
+			return i;
 	}
-
-	return res != 0xffffffff ? i : (u32)hInvalidHandle;
+	return hInvalidHandle;
 }
 
 void dx10SamplerStateCache::ClearStateArray()
 {
+#ifdef USE_DX11
+	WriteGuard write(*this);
+#endif
 	for (u32 i = 0; i < m_StateArray.size(); ++i)
 	{
 		_RELEASE(m_StateArray[i].m_pState);
+#ifdef USE_DX11
+		_RELEASE(m_StateArray[i].m_pAniso1x);
+#endif
 	}
 
 	m_StateArray.clear_not_free();
 }
 
-void dx10SamplerStateCache::PrepareSamplerStates(
-	HArray& samplers,
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
-	SHandle pCurrentState[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
-	u32& uiMin,
-	u32& uiMax
-) const
+void dx10SamplerStateCache::ApplySamplers(u32 context_id, const dx10State& state)
 {
-	//	It seems that sizeof pSS is 4 wor win32!
-	ZeroMemory(pSS, sizeof(pSS[0])*D3D_COMMONSHADER_SAMPLER_SLOT_COUNT);
-
-	for (u32 i = 0; i < samplers.size(); ++i)
-	{
-		if (samplers[i] != hInvalidHandle)
-		{
-			VERIFY(samplers[i]<m_StateArray.size());
-			pSS[i] = m_StateArray[samplers[i]].m_pState;
-		}
-	}
-
-	uiMin = 0;
-	uiMax = D3D_COMMONSHADER_SAMPLER_SLOT_COUNT - 1;
-}
-
-void dx10SamplerStateCache::VSApplySamplers(u32 context_id, HArray& samplers)
-{
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	u32 uiMin;
-	u32 uiMax;
-	PrepareSamplerStates(samplers, pSS, m_aVSSamplers, uiMin, uiMax);
-	HW.get_context(context_id)->VSSetSamplers(uiMin, uiMax - uiMin + 1, &pSS[uiMin]);
-}
-
-void dx10SamplerStateCache::PSApplySamplers(u32 context_id, HArray& samplers)
-{
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	u32 uiMin;
-	u32 uiMax;
-	PrepareSamplerStates(samplers, pSS, m_aPSSamplers, uiMin, uiMax);
-	HW.get_context(context_id)->PSSetSamplers(uiMin, uiMax - uiMin + 1, &pSS[uiMin]);
-}
-
-void dx10SamplerStateCache::GSApplySamplers(u32 context_id, HArray& samplers)
-{
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	u32 uiMin;
-	u32 uiMax;
-	PrepareSamplerStates(samplers, pSS, m_aGSSamplers, uiMin, uiMax);
-	HW.get_context(context_id)->GSSetSamplers(uiMin, uiMax - uiMin + 1, &pSS[uiMin]);
-}
-
 #ifdef USE_DX11
-void dx10SamplerStateCache::HSApplySamplers(u32 context_id, HArray& samplers)
-{
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	u32 uiMin;
-	u32 uiMax;
-	PrepareSamplerStates(samplers, pSS, m_aHSSamplers, uiMin, uiMax);
-	HW.get_context(context_id)->HSSetSamplers(uiMin, uiMax - uiMin + 1, &pSS[uiMin]);
-}
-
-void dx10SamplerStateCache::DSApplySamplers(u32 context_id, HArray& samplers)
-{
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	u32 uiMin;
-	u32 uiMax;
-	PrepareSamplerStates(samplers, pSS, m_aDSSamplers, uiMin, uiMax);
-	HW.get_context(context_id)->DSSetSamplers(uiMin, uiMax - uiMin + 1, &pSS[uiMin]);
-}
-
-void dx10SamplerStateCache::CSApplySamplers(u32 context_id, HArray& samplers)
-{
-	ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	u32 uiMin;
-	u32 uiMax;
-	PrepareSamplerStates(samplers, pSS, m_aCSSamplers, uiMin, uiMax);
-	HW.get_context(context_id)->CSSetSamplers(uiMin, uiMax - uiMin + 1, &pSS[uiMin]);
-}
+	// Hold the sampler references through binding, including during console setting changes.
+	VERIFY(context_id < CHW::D3DContextCount);
+	auto& recording = m_contexts[context_id];
+	xrSRWLockGuard read(recording.lock, true);
+	const bool useAnisotropy = recording.anisotropyEnabled;
 #endif
+	constexpr u32 slots = D3D_COMMONSHADER_SAMPLER_SLOT_COUNT;
+	IDeviceState* bound[slots];
+	const auto prepare = [&](const HArray& samplers)
+	{
+		ZeroMemory(bound, sizeof(bound));
+		for (u32 i = 0; i < samplers.size(); ++i)
+		{
+			if (samplers[i] == hInvalidHandle)
+				continue;
+			VERIFY(samplers[i] < m_StateArray.size());
+			const StateRecord& rec = m_StateArray[samplers[i]];
+			bound[i] = rec.m_pState;
+#ifdef USE_DX11
+			if (!useAnisotropy && rec.m_pAniso1x)
+				bound[i] = rec.m_pAniso1x;
+#endif
+		}
+		return bound;
+	};
 
+	auto* context = HW.get_context(context_id);
+	context->GSSetSamplers(0, slots, prepare(state.m_GSSamplers));
+	context->VSSetSamplers(0, slots, prepare(state.m_VSSamplers));
+	context->PSSetSamplers(0, slots, prepare(state.m_PSSamplers));
+#ifdef USE_DX11
+	context->HSSetSamplers(0, slots, prepare(state.m_HSSamplers));
+	context->DSSetSamplers(0, slots, prepare(state.m_DSSamplers));
+	context->CSSetSamplers(0, slots, prepare(state.m_CSSamplers));
+#endif
+}
 
 void dx10SamplerStateCache::SetMaxAnisotropy(u32 uiMaxAniso)
 {
 	clamp(uiMaxAniso, (u32)1, (u32)16);
 
+#ifdef USE_DX11
+	WriteGuard write(*this);
+#endif
 	if (m_uiMaxAnisotropy == uiMaxAniso)
 		return;
 
@@ -196,9 +186,7 @@ void dx10SamplerStateCache::SetMaxAnisotropy(u32 uiMaxAniso)
 		desc.MaxAnisotropy = m_uiMaxAnisotropy;
 		dx10StateUtils::ValidateState(desc);
 
-		//	This can cause fragmentation if called too often
-		rec.m_pState->Release();
-		CreateState(desc, &rec.m_pState);
+		CreateStates(rec, desc);
 	}
 }
 
@@ -216,39 +204,19 @@ void dx10SamplerStateCache::SetMipLODBias(float uiMipLODBias)
             Msg("- UPSCALING : Auto Mip-Map disabled by command.");
     }
 
-    if (m_uiMipLODBias == uiMipLODBias)
-        return;
-
-    m_uiMipLODBias = uiMipLODBias;
-
-    for (u32 i = 0; i < m_StateArray.size(); ++i)
-    {
-        StateRecord& rec = m_StateArray[i];
-        StateDecs desc;
-
-        rec.m_pState->GetDesc(&desc);
-
-        desc.MipLODBias = m_uiMipLODBias;
-        dx10StateUtils::ValidateState(desc);
-
-        // This can cause fragmentation if called too often
-        rec.m_pState->Release();
-        CreateState(desc, &rec.m_pState);
-    }
-}
-
-
-void dx10SamplerStateCache::ResetDeviceState()
-{
-	for (int i = 0; i < sizeof(m_aPSSamplers) / sizeof(m_aPSSamplers[0]); ++i)
-	{
-		m_aPSSamplers[i] = (SHandle)hInvalidHandle;
-		m_aVSSamplers[i] = (SHandle)hInvalidHandle;
-		m_aGSSamplers[i] = (SHandle)hInvalidHandle;
 #ifdef USE_DX11
-		m_aHSSamplers[i] = (SHandle)hInvalidHandle;
-		m_aDSSamplers[i] = (SHandle)hInvalidHandle;
-		m_aCSSamplers[i] = (SHandle)hInvalidHandle;
+	WriteGuard write(*this);
 #endif
+	if (m_uiMipLODBias == uiMipLODBias)
+		return;
+
+	m_uiMipLODBias = uiMipLODBias;
+	for (StateRecord& rec : m_StateArray)
+	{
+		StateDecs desc;
+		rec.m_pState->GetDesc(&desc);
+		desc.MipLODBias = m_uiMipLODBias;
+		dx10StateUtils::ValidateState(desc);
+		CreateStates(rec, desc);
 	}
 }

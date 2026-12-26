@@ -314,11 +314,6 @@ void CBackend::Invalidate()
 	//	Redundant call. Just no note that we need to unmap const
 	//	if we create dedicated class.
 	StateManager.UnmapConstants();
-#ifndef USE_DX11
-	// DX11 binds all sampler slots on each state change. Invalidating one
-	// recording must not reset shared sampler tracking on other threads.
-	SSManager.ResetDeviceState();
-#endif
 	SRVSManager.ResetDeviceState();
 
 	for (u32 gs_it = 0; gs_it < mtMaxGeometryShaderTextures;) textures_gs[gs_it++] = 0;

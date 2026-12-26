@@ -107,7 +107,10 @@ struct MainDetailPass
 	void record(CRender& renderer)
 	{
 		PROF_EVENT("Details: record", PROF_CAT(Rendering));
-		if (!renderer.Details->PrepareFrame())
+		// Both recordings only read the prepared frame and upload to their own buffers.
+		const bool visible = renderer.Details->PrepareFrame();
+		renderer.m_detail_frame_ready.set();
+		if (!visible)
 			return;
 
 		PIX_EVENT_CTX(*commands, DEFER_DETAILS);
@@ -119,7 +122,11 @@ struct MainDetailPass
 	void start(CRender& renderer)
 	{
 		if (!renderer.Details || !renderer.Details->BeginFrame())
+		{
+			// No recording task will run to release a waiting cascade.
+			renderer.m_detail_frame_ready.set();
 			return;
+		}
 
 		if (!renderer.o.mt_render)
 		{
@@ -300,7 +307,6 @@ void CRender::Render()
             RImplementation.GMBase.r_dsgraph_render_water();
         }
 
-		// Changing anisotropy replaces shared sampler objects.
 		details.finish_recording(*this);
 		Target->disable_aniso();
 	}
@@ -339,8 +345,6 @@ void CRender::Render()
 		GMBase.r_dsgraph_render_hud();
 		GMBase.r_dsgraph_render_lods(true, true);
 		Target->phase_scene_end();
-		// Sun grass may overlap the remaining passes once HUD, LOD and scene state are finished.
-		m_scene_pass_complete.set();
 		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_render_bus_mask();
 	}
 

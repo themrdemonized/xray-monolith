@@ -64,10 +64,10 @@ void CRender::wait_calculation_tasks()
 void CRender::discard_calculations()
 {
 #if RENDER == R_R4
-	// A skipped scene never reaches phase_scene_end(). Release the cascade
+	// A skipped scene never prepares grass. Release the cascade
 	// workers before joining them and discard their unfinished command lists.
 	m_cancel_sun_details.store(true, std::memory_order_release);
-	m_scene_pass_complete.set();
+	m_detail_frame_ready.set();
 #endif
 	wait_calculation_tasks();
 #if RENDER == R_R4
@@ -132,7 +132,7 @@ void CRender::Calculate()
 #if RENDER == R_R4
 	VERIFY(m_sun_recording == SunRecording::Pending);
 	m_cancel_sun_details.store(false, std::memory_order_release);
-	m_scene_pass_complete.reset();
+	m_detail_frame_ready.reset();
 #endif
 #if RENDER == R_R3 || RENDER == R_R4
 	VERIFY(!m_rain_pending);

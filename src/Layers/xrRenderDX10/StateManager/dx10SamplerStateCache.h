@@ -3,6 +3,8 @@
 #pragma once
 
 
+class dx10State;
+
 class dx10SamplerStateCache
 {
 public:
@@ -22,22 +24,17 @@ public:
 
 	SHandle GetState(D3D_SAMPLER_DESC& desc);
 
-	void VSApplySamplers(u32 context_id, HArray& samplers);
-	void PSApplySamplers(u32 context_id, HArray& samplers);
-	void GSApplySamplers(u32 context_id, HArray& samplers);
+	void ApplySamplers(u32 context_id, const dx10State& state);
 #ifdef USE_DX11
-	void HSApplySamplers(u32 context_id, HArray& samplers);
-	void DSApplySamplers(u32 context_id, HArray& samplers);
-	void CSApplySamplers(u32 context_id, HArray& samplers);
+	void SetAnisotropyEnabled(u32 context_id, bool enabled)
+	{
+		VERIFY(context_id < CHW::D3DContextCount);
+		m_contexts[context_id].anisotropyEnabled = enabled;
+	}
 #endif
-
 	void SetMaxAnisotropy(u32 uiMaxAniso);
 	void SetMipLODBias(float uiMipLODBias);
 
-	//	Marks all device sample as unused
-	void ResetDeviceState();
-
-	//	Private declarations
 private:
 	typedef ID3DSamplerState IDeviceState;
 	typedef D3D_SAMPLER_DESC StateDecs;
@@ -45,35 +42,26 @@ private:
 	struct StateRecord
 	{
 		u32 m_crc;
-		IDeviceState* m_pState;
+		IDeviceState* m_pState = nullptr;
+#ifdef USE_DX11
+		IDeviceState* m_pAniso1x = nullptr;
+#endif
 	};
 
-private:
-	void CreateState(StateDecs desc, IDeviceState** ppIState);
+	void CreateStates(StateRecord& rec, const StateDecs& desc);
 	SHandle FindState(const StateDecs& desc, u32 StateCRC);
 
-	void PrepareSamplerStates(
-		HArray& samplers,
-		ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
-		SHandle pCurrentState[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
-		u32& uiMin,
-		u32& uiMax
-	) const;
-
-	//	Private data
-private:
-	//	This must be cleared on device destroy
 	xr_vector<StateRecord> m_StateArray;
-
-	SHandle m_aPSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	SHandle m_aVSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	SHandle m_aGSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
 #ifdef USE_DX11
-	SHandle m_aHSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	SHandle m_aDSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	SHandle m_aCSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	// Each recording owner uses its own cache line. Shadows default to 1x.
+	struct alignas(64) ContextState
+	{
+		xrSRWLock lock;
+		bool anisotropyEnabled = false;
+	};
+	ContextState m_contexts[CHW::D3DContextCount];
+	struct WriteGuard;
 #endif
-
 	u32 m_uiMaxAnisotropy;
 	float m_uiMipLODBias;	
 };
