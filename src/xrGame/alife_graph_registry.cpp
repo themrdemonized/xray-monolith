@@ -167,9 +167,10 @@ void CALifeGraphRegistry::add(CSE_ALifeDynamicObject* object, GameGraph::_GRAPH_
 	if (!ai().game_graph().valid_vertex_id(game_vertex_id))
 	{
 		// neither m_objects nor the current level has a place for it. m_temp hasn't either: setup_current_level()
-		// looks the vertices of its objects up
-		Msg("! [CALifeGraphRegistry::add] object [%s][%d] has an invalid game vertex [%d]", object->name_replace(),
-		    object->ID, game_vertex_id);
+		// looks the vertices of its objects up. A squad has no vertex until its first member is registered
+		if (object->used_ai_locations())
+			Msg("! [CALifeGraphRegistry::add] object [%s][%d] has an invalid game vertex [%d]", object->name_replace(),
+			    object->ID, game_vertex_id);
 		return;
 	}
 
