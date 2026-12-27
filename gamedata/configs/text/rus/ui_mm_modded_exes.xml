@@ -1309,11 +1309,23 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
 		<text>Рассчитывает видимую геометрию сцены, каскады солнечных теней и геометрию теней для дождя в рабочих потоках. Управляет расчётом сцены на процессоре независимо от r2_mt_render.</text>
 	</string>
-	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights">
-		<text>Параллельный расчёт теней локальных источников света (r2_mt_calculate_lights)</text>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries">
+		<text>Параллельный поиск объектов для локальных теней (r2_mt_light_queries)</text>
 	</string>
-	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights_desc">
-		<text>Требует r2_mt_calculate. Параллельно рассчитывает геометрию теней локальных источников света. В зависимости от сцены может снижать производительность. По умолчанию отключено.</text>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries_desc">
+		<text>Требует r2_mt_calculate. Поиск динамических объектов, отбрасывающих тени от локальных источников света, выполняется параллельно, если в атласе есть хотя бы шесть подходящих карт теней. Не зависит от r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap">
+		<text>Совмещение поиска объектов и отрисовки локальных теней (r2_mt_light_query_overlap)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap_desc">
+		<text>Требует r2_mt_light_queries. Сбор и отрисовка динамической геометрии для первых источников света начинаются, пока рабочие потоки ищут объекты для остальных. При отключении сбор геометрии начинается после завершения всех запросов группы.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers">
+		<text>Число задач поиска объектов для локальных теней (r2_mt_light_query_workers)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers_desc">
+		<text>Максимальное число параллельных задач для r2_mt_light_queries, от 1 до 4. Для небольших групп источников света используется меньше задач. По умолчанию 2.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render">
 		<text>Многопоточный рендеринг (DX11) (r2_mt_render)</text>
@@ -1343,7 +1355,7 @@
 		<text>Параллельный рендеринг теней локальных источников света (DX11) (r2_mt_render_lights)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
-		<text>Требует r2_mt_render. Записывает команды рендеринга подходящей кэшированной статической геометрии теней локальных источников света в рабочих потоках. Не зависит от r2_mt_calculate_lights. При отключённой опции рендеринг локальных теней по-прежнему использует отложенные контексты. Только DX11.</text>
+		<text>Требует r2_mt_render. Записывает команды рендеринга подходящей кэшированной статической геометрии теней локальных источников света в рабочих потоках. Не зависит от r2_mt_light_queries. При отключённой опции рендеринг локальных теней по-прежнему использует отложенные контексты. Только DX11.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Многопоточные вычисления пуль (mt_bullets)</text>

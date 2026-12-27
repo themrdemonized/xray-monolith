@@ -12,7 +12,6 @@ class LocalShadowAtlas
 	xr_vector<light*> cached;
 	u32 next_cached = 0;
 	u32 workers = 0;
-	u32 contexts = 0;
 	u32 immediate_draws_before = 0;
 
 	static ID id(u32 index)
@@ -72,33 +71,29 @@ class LocalShadowAtlas
 public:
 	explicit LocalShadowAtlas(CRender& owner) : renderer(owner) {}
 
-	void begin(const xr_vector<light*>& source, bool parallel_calculation, u32 cache_warmup_frames)
+	void begin(const xr_vector<light*>& source, u32 cache_warmup_frames)
 	{
 		PROF_EVENT("Local shadows: prepare", PROF_CAT(Rendering));
 		cached.clear();
 		next_cached = 0;
 		const bool parallel = renderer.o.mt_render && ps_r2_mt_render_lights;
 		const u16 sid = source.back()->vis.smap_ID;
-		u32 count = 0;
 		for (auto it = source.rbegin(); it != source.rend() && (*it)->vis.smap_ID == sid; ++it)
 		{
-			++count;
 			if (parallel && (*it)->m_moving_frames >= cache_warmup_frames && can_record_static(*it))
 				cached.push_back(*it);
 		}
 
 		// Amortize task and command-list overhead over several shadow maps.
-		// Parallel graph capture needs at least two of the remaining contexts.
-		const u32 reserve = parallel_calculation ? 2u : 1u;
-		workers = std::min(u32(cached.size() / 3), Pool::WorkerContextCount - reserve);
+		// The render thread owns the last context for all remaining casters.
+		workers = std::min(u32(cached.size() / 3), Pool::WorkerContextCount - 1);
 		if (!workers)
 			cached.clear();
-		contexts = workers + (parallel_calculation ? std::min(count, Pool::WorkerContextCount - workers) : 1u);
 		if (!renderer.o.mt_render)
 			immediate_draws_before = renderer.get_imm_command_list().stat.calls;
 		PROF_TAG("Local shadow workers", workers);
 		PROF_TAG("Local shadow maps on workers", u32(cached.size()));
-		for (u32 i = 0; i < contexts; ++i)
+		for (u32 i = 0; i <= workers; ++i)
 		{
 			renderer.DSGraphPool.allocate_shadow_context(id(i), 0, STYPE_RENDERABLE | STYPE_RENDERABLESHADOW,
 				{ true, false, false, false, true, false, false }, CRender::PHASE_SMAP);
@@ -115,8 +110,7 @@ public:
 		}
 	}
 
-	u32 batch_size() const { return contexts - workers; }
-	ID capture_context(u32 index) const { return id(workers + index); }
+	ID capture_context() const { return id(workers); }
 
 	bool take_static(light* L)
 	{
@@ -140,7 +134,7 @@ public:
 		PROF_EVENT("Local shadows: submit", PROF_CAT(Rendering));
 		u32 draws = renderer.o.mt_render ? 0 : renderer.get_imm_command_list().stat.calls - immediate_draws_before;
 		u32 lists = 0;
-		for (u32 i = 0; i < contexts; ++i)
+		for (u32 i = 0; i <= workers; ++i)
 		{
 			if (renderer.o.mt_render)
 			{

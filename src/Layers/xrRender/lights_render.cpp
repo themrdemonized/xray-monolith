@@ -44,12 +44,123 @@ private:
 	bool m_enabled;
 };
 
-struct ShadowLightBatchEntry
+constexpr u32 ShadowSpatialMask = STYPE_RENDERABLE | STYPE_RENDERABLESHADOW;
+
+// Spatial database reads need no graph or D3D context. Keep all portal traversal,
+// object callbacks and queue construction in the original atlas order.
+class LocalShadowQueries
 {
-	light* source;
-	CDSGraphManagerPool::GraphContextID context_id;
-	bool decorative;
-	bool static_recorded = false;
+	struct Query
+	{
+		light* source;
+		CFrustum frustum;
+		xr_vector<ISpatialShared> candidates;
+	};
+
+	xr_vector<Query> queries;
+	xr_task_group tasks;
+	u32 count = 0;
+	u32 next = 0;
+	bool pending = false;
+
+	void query_range(u32 first, u32 end)
+	{
+		for (u32 i = first; i < end; ++i)
+		{
+			auto& query = queries[i];
+			g_SpatialSpace->q_frustum(query.candidates, ISpatial_DB::O_ORDERED, ShadowSpatialMask, query.frustum);
+		}
+	}
+
+	void join()
+	{
+		if (!pending)
+			return;
+		PROF_EVENT("Local queries: join", PROF_CAT(Visibility));
+		tasks.wait();
+		pending = false;
+	}
+
+public:
+	void begin(const xr_vector<light*>& source, bool enabled)
+	{
+		VERIFY(!pending);
+		count = next = 0;
+		if (!enabled || !psDeviceFlags.test(rsDrawDynamic))
+			return;
+
+		PROF_EVENT("Local queries: prepare", PROF_CAT(Visibility));
+		const u16 sid = source.back()->vis.smap_ID;
+		for (auto it = source.rbegin(); it != source.rend() && (*it)->vis.smap_ID == sid; ++it)
+		{
+			light* L = *it;
+			if (!L->SpatialComponent->spatial.sector ||
+				std::any_of(std::begin(L->decor_object), std::end(L->decor_object), [](CObject* obj) { return obj != nullptr; }))
+				continue;
+
+			if (count == queries.size())
+				queries.emplace_back();
+			queries[count++].source = L;
+		}
+
+		// One range stays on the render thread. Avoid scheduling tiny tasks.
+		constexpr u32 minPerRange = 3;
+		const u32 ranges = std::min(count / minPerRange, u32(ps_r2_mt_light_query_workers) + 1);
+		if (ranges < 2)
+		{
+			count = 0;
+			return;
+		}
+
+		const u32 mainCount = count / ranges;
+		const bool overlap = ps_r2_mt_light_query_overlap != 0;
+		next = overlap ? mainCount : 0;
+		PROF_TAG("Local query workers", ranges - 1);
+		PROF_TAG("Local queries on workers", count - mainCount);
+		PROF_TAG("Local query overlap", u32(overlap));
+		for (u32 i = next; i < count; ++i)
+			queries[i].frustum = queries[i].source->X.S.frustum;
+
+		pending = true;
+		for (u32 range = 1; range < ranges; ++range)
+		{
+			const u32 first = count * range / ranges;
+			const u32 end = count * (range + 1) / ranges;
+			tasks.run([this, first, end]()
+			{
+				PROF_EVENT("Local queries: batch", PROF_CAT(Visibility));
+				query_range(first, end);
+			});
+		}
+
+		// With overlap enabled the first lights query inline as part of normal
+		// capture. Otherwise complete all queries before the first callback.
+		if (!overlap)
+		{
+			{
+				PROF_EVENT("Local queries: main batch", PROF_CAT(Visibility));
+				query_range(0, mainCount);
+			}
+			join();
+		}
+	}
+
+	xr_vector<ISpatialShared>* take(light* L)
+	{
+		if (next == count || queries[next].source != L)
+			return nullptr;
+		join();
+		return &queries[next++].candidates;
+	}
+
+	void finish()
+	{
+		join();
+		VERIFY(next == count);
+		// Release spatial references even if a light skipped dynamic capture.
+		for (u32 i = 0; i < count; ++i)
+			queries[i].candidates.clear();
+	}
 };
 }
 
@@ -176,33 +287,28 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 		//	if (left_some_lights_that_doesn't cast shadows)
 		//		accumulate them
 		static xr_vector<light*> L_spot_s;
-		static constexpr u32 MaxLightBatchSize = CDSGraphManagerPool::WorkerContextCount;
-		ShadowLightBatchEntry lights_queue[MaxLightBatchSize]{};
-		u32 lights_count = 0;
-		static xr_task_group light_calculate_tasks[MaxLightBatchSize];
-		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
-
-		const auto calculate_light = [this](ShadowLightBatchEntry& entry)
+		static LocalShadowQueries queries;
+		const bool parallel_queries = o.mt_calculate && ps_r2_mt_light_queries;
+		const auto calculate_light = [](light* L, CDSGraphManager& dsgraph, bool static_recorded,
+			xr_vector<ISpatialShared>* candidates)
 		{
-			light* L = entry.source;
-			CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
-
+			bool decorative = false;
 			for (CObject* object : L->decor_object)
 			{
 				if (object && !object->getDestroy())
 				{
 					object->renderable_Render_safed(&dsgraph);
-					entry.decorative = true;
+					decorative = true;
 				}
 			}
 
-			if (entry.decorative)
-				return;
+			if (decorative)
+				return true;
 
 			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
 				L->X.S.frustum, L->position, L->X.S.combine);
 
-			if (!entry.static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
+			if (!static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
 			{
 				L->GMLight.RGraph.clear_static<false>();
 				dsgraph.r_dsgraph_capture_static();
@@ -210,109 +316,8 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				L->m_moving_frames++;
 			}
 
-			dsgraph.r_dsgraph_capture_dynamic(L->ignore_object);
-		};
-
-		const auto flush_lights =
-			[this, &lights_queue, &lights_count, parallel_calculation, &calculate_light]()
-		{
-			if (!lights_count)
-				return;
-
-			if (parallel_calculation && lights_count > 1)
-			{
-				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
-				{
-					ShadowLightBatchEntry* entry = &lights_queue[batch_index];
-					light_calculate_tasks[batch_index].run(
-						[calculate_light, entry]() { calculate_light(*entry); });
-				}
-			}
-			else
-			{
-				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
-					calculate_light(lights_queue[batch_index]);
-			}
-
-			for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
-			{
-				if (parallel_calculation && lights_count > 1)
-					light_calculate_tasks[batch_index].wait();
-
-				ShadowLightBatchEntry& entry = lights_queue[batch_index];
-				light* L = entry.source;
-				CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
-				CBackend& shadow_commands = dsgraph.render_backend();
-
-				{
-#if defined(USE_DX10) || defined(USE_DX11)
-					PIX_EVENT_CTX(shadow_commands, RENDER_SHADOWS);
-#endif
-					// A worker owns the cached queues until the atlas is joined.
-					ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative && !entry.static_recorded);
-
-					const bool bDeferred_Shadows = entry.static_recorded ||
-						dsgraph.RGraph.mapStaticPasses[0][0].size() ||
-						dsgraph.RGraph.mapDynamicPasses[0][0].size();
-					const bool bForward_Shadows =
-						dsgraph.RGraph.mapStaticPasses[1][0].size() ||
-						dsgraph.RGraph.mapDynamicPasses[1][0].size() ||
-						dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
-						dsgraph.RGraph.mapDynamicSorted.Sorted.size();
-
-					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
-						L->flags.bShadow && !entry.decorative;
-#if RENDER == R_R2
-					if (bDeferred_Shadows || bForward_Shadows || bGrassShadows)
-#else
-					if (bDeferred_Shadows || bForward_Shadows)
-#endif
-					{
-						stats.s_merged++;
-						L_spot_s.push_back(L);
-						if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
-							bGrassShadows || bForward_Shadows)
-						{
-							Target->phase_smap_spot(shadow_commands, L);
-							shadow_commands.set_xform_world(Fidentity);
-							shadow_commands.set_xform_view(L->X.S.view);
-							shadow_commands.set_xform_project(L->X.S.project);
-							if (!entry.static_recorded)
-								dsgraph.r_dsgraph_render_static(0, false);
-							dsgraph.r_dsgraph_render_dynamic(0, true);
-
-							if (bGrassShadows)
-								Details->Render(shadow_commands, dsgraph.get_phase(), -1.f, L, &dsgraph);
-						}
-
-						L->X.S.transluent = bForward_Shadows;
-						if (bForward_Shadows)
-						{
-							Target->phase_smap_spot_tsh(shadow_commands, L);
-							dsgraph.r_dsgraph_render_static(1, false);
-							dsgraph.r_dsgraph_render_dynamic(1, true);
-							dsgraph.r_dsgraph_render_sorted();
-						}
-					}
-					else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
-					{
-						L_spot_s.push_back(L);
-					}
-					else
-					{
-						stats.s_finalclip++;
-					}
-				}
-
-#if RENDER == R_R4
-				// Preserve the backend and its recording across lights in this atlas.
-				dsgraph.clear_scene();
-#else
-				DSGraphPool.release_context(entry.context_id);
-#endif
-			}
-
-			lights_count = 0;
+			dsgraph.r_dsgraph_capture_dynamic(L->ignore_object, candidates);
+			return false;
 		};
 
 #if RENDER == R_R4
@@ -331,41 +336,94 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				xr_vector<light*>& source = LP.v_shadowed;
 				const u16 sid = source.back()->vis.smap_ID;
 #if RENDER == R_R4
-				atlas.begin(source, parallel_calculation, StaticCacheWarmupFrames);
-				const u32 batch_size = atlas.batch_size();
-#else
-				const u32 batch_size = parallel_calculation ? MaxLightBatchSize : 1;
+				atlas.begin(source, StaticCacheWarmupFrames);
 #endif
+				queries.begin(source, parallel_queries);
 				while (!source.empty() && source.back()->vis.smap_ID == sid)
 				{
 					light* L = source.back();
-
-					const u32 batch_index = lights_count;
-					VERIFY(batch_index < MaxLightBatchSize);
+					source.pop_back();
 #if RENDER == R_R4
-					const auto context_id = atlas.capture_context(batch_index);
+					const auto context_id = atlas.capture_context();
 					const bool static_recorded = atlas.take_static(L);
 #else
-					const bool static_recorded = false;
-					const CDSGraphManagerPool::GraphContextID context_id = DSGraphPool.allocate_context(
-						u32(0), u32(STYPE_RENDERABLE + STYPE_RENDERABLESHADOW),
+					const auto context_id = DSGraphPool.allocate_context(0, ShadowSpatialMask,
 						{ true, false, false, false, true, false, false }, PHASE_SMAP);
-					if (context_id == CDSGraphManagerPool::ContextInvalid)
-					{
-						VERIFY(lights_count != 0);
-						flush_lights();
-						continue;
-					}
+					R_ASSERT(context_id != CDSGraphManagerPool::ContextInvalid);
+					const bool static_recorded = false;
 #endif
-					source.pop_back();
-					++lights_count;
-					lights_queue[batch_index] = { L, context_id, false, static_recorded };
+					CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
+					const bool decorative = calculate_light(L, dsgraph, static_recorded, queries.take(L));
+					CBackend& shadow_commands = dsgraph.render_backend();
 
-					if (lights_count == batch_size)
-						flush_lights();
+					{
+#if defined(USE_DX10) || defined(USE_DX11)
+						PIX_EVENT_CTX(shadow_commands, RENDER_SHADOWS);
+#endif
+						// A worker owns the cached queues until the atlas is joined.
+						ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !decorative && !static_recorded);
+
+						const bool bDeferred_Shadows = static_recorded ||
+							dsgraph.RGraph.mapStaticPasses[0][0].size() ||
+							dsgraph.RGraph.mapDynamicPasses[0][0].size();
+						const bool bForward_Shadows =
+							dsgraph.RGraph.mapStaticPasses[1][0].size() ||
+							dsgraph.RGraph.mapDynamicPasses[1][0].size() ||
+							dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
+							dsgraph.RGraph.mapDynamicSorted.Sorted.size();
+
+						const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
+							L->flags.bShadow && !decorative;
+#if RENDER == R_R2
+						if (bDeferred_Shadows || bForward_Shadows || bGrassShadows)
+#else
+						if (bDeferred_Shadows || bForward_Shadows)
+#endif
+						{
+							stats.s_merged++;
+							L_spot_s.push_back(L);
+							if (!static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
+								bGrassShadows || bForward_Shadows)
+							{
+								Target->phase_smap_spot(shadow_commands, L);
+								shadow_commands.set_xform_world(Fidentity);
+								shadow_commands.set_xform_view(L->X.S.view);
+								shadow_commands.set_xform_project(L->X.S.project);
+								if (!static_recorded)
+									dsgraph.r_dsgraph_render_static(0, false);
+								dsgraph.r_dsgraph_render_dynamic(0, true);
+
+								if (bGrassShadows)
+									Details->Render(shadow_commands, dsgraph.get_phase(), -1.f, L, &dsgraph);
+							}
+
+							L->X.S.transluent = bForward_Shadows;
+							if (bForward_Shadows)
+							{
+								Target->phase_smap_spot_tsh(shadow_commands, L);
+								dsgraph.r_dsgraph_render_static(1, false);
+								dsgraph.r_dsgraph_render_dynamic(1, true);
+								dsgraph.r_dsgraph_render_sorted();
+							}
+						}
+						else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
+						{
+							L_spot_s.push_back(L);
+						}
+						else
+						{
+							stats.s_finalclip++;
+						}
+					}
+
+#if RENDER == R_R4
+					// Preserve the backend and its recording across lights in this atlas.
+					dsgraph.clear_scene();
+#else
+					DSGraphPool.release_context(context_id);
+#endif
 				}
-
-				flush_lights();
+				queries.finish();
 #if RENDER == R_R4
 				atlas.finish();
 #endif

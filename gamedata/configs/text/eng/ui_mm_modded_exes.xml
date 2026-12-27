@@ -1312,11 +1312,23 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
 		<text>Calculates visible scene geometry, sun cascades and rain shadow geometry on worker threads. Controls CPU scene calculation independently of r2_mt_render.</text>
 	</string>
-	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights">
-		<text>Parallel local-light shadow calculation (r2_mt_calculate_lights)</text>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries">
+		<text>Parallel local shadow queries (r2_mt_light_queries)</text>
 	</string>
-	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_lights_desc">
-		<text>Requires r2_mt_calculate. Calculates shadow geometry for local lights in parallel. May reduce performance depending on the scene due to threading overhead. Disabled by default.</text>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries_desc">
+		<text>Requires r2_mt_calculate. Searches for dynamic shadow casters in parallel when at least six local shadow maps qualify in an atlas. Works independently of r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap">
+		<text>Overlap local shadow queries with rendering (r2_mt_light_query_overlap)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap_desc">
+		<text>Requires r2_mt_light_queries. Starts gathering and drawing dynamic shadow casters for the first lights while workers query the remaining lights. Disable to finish all queries in the batch before gathering dynamic geometry.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers">
+		<text>Local shadow query workers (r2_mt_light_query_workers)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers_desc">
+		<text>Maximum number of worker tasks for r2_mt_light_queries, from 1 to 4. Smaller batches use fewer tasks. Default is 2.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render">
 		<text>Multithreaded rendering (DX11) (r2_mt_render)</text>

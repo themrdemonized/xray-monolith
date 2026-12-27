@@ -1225,7 +1225,7 @@ static bool bus_layer_holder(ISpatial* spatial)
 	return renderable && ((renderable->renderable.bus_mask & CDSGraphManager::bus_layer_bits) || ShaderBus::layer_root(renderable));
 }
 
-void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
+void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O, xr_vector<ISpatialShared>* candidates)
 {
 	PROF_EVENT("r_dsgraph_capture_dynamic", PROF_CAT(Visibility))
 	const bool dbg_enabled = PortalTraverseDbg_Enabled();
@@ -1236,14 +1236,11 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 	{
 		if (psDeviceFlags.test(rsDrawDynamic))
 		{
-			// Traverse object database
-			g_SpatialSpace->q_frustum
-			(
-				lstRenderables,
-				ISpatial_DB::O_ORDERED,
-				i_doptions,
-				i_frustum
-			);
+			// A prepared empty result is a valid query, too.
+			if (candidates)
+				lstRenderables.swap(*candidates);
+			else
+				g_SpatialSpace->q_frustum(lstRenderables, ISpatial_DB::O_ORDERED, i_doptions, i_frustum);
 			if (dbg)
 			{
 				const u32 spatial_count = u32(lstRenderables.size());
