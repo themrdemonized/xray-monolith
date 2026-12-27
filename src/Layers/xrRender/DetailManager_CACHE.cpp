@@ -16,18 +16,29 @@ void CDetailManager::cache_Initialize()
 			cache_Task(j, i, slt);
 		}
 	VERIFY(cache_Validate());
+}
 
-	for (u32 _mz1 = 0; _mz1 < dm_cache1_line; _mz1++)
+void CDetailManager::cache_RebuildGroup(u32 mx, u32 mz)
+{
+	auto& group = cache_level1[mz][mx];
+	group.count = group.next_hom_test = group.last_cached_frame = 0;
+	group.box.invalidate();
+	for (u32 z = 0; z < dm_cache1_count; ++z)
 	{
-		for (u32 _mx1 = 0; _mx1 < dm_cache1_line; _mx1++)
+		for (u32 x = 0; x < dm_cache1_count; ++x)
 		{
-			CacheSlot1& MS = cache_level1[_mz1][_mx1];
-			for (int _z = 0; _z < dm_cache1_count; _z++)
-				for (int _x = 0; _x < dm_cache1_count; _x++)
-					MS.slots[_z * dm_cache1_count + _x] = &cache[_mz1 * dm_cache1_count + _z][_mx1 * dm_cache1_count +
-						_x];
+			Slot* slot = cache[mz * dm_cache1_count + z][mx * dm_cache1_count + x];
+			if (slot->empty || slot->type == stPending)
+				continue;
+
+			group.slots[group.count++] = slot;
+			group.box.merge(slot->vis.box);
+			group.next_hom_test = std::max(group.next_hom_test, slot->vis.hom_frame);
+			group.last_cached_frame = std::max(group.last_cached_frame, u32(slot->frame));
 		}
 	}
+	if (group.count)
+		group.box.getsphere(group.sphere.P, group.sphere.R);
 }
 
 CDetailManager::Slot* CDetailManager::cache_Query(int r_x, int r_z)
@@ -99,7 +110,7 @@ BOOL CDetailManager::cache_Validate()
 
 void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
 {
-	bool bNeedMegaUpdate = (cache_cx != v_x) || (cache_cz != v_z);
+	const bool shifted = cache_cx != v_x || cache_cz != v_z;
 	// *****	Cache shift
 	while (cache_cx != v_x)
 	{
@@ -160,8 +171,11 @@ void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
 		}
 	}
 
-	// Task performer
-	if(ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE))
+	// Shifts invalidate group membership. A full unpack also needs a rebuild
+	// when the initial camera is at the cache origin.
+	const bool fast = ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE);
+	const bool rebuild_all = shifted || cache_task.size() == dm_cache_size || (fast && !cache_task.empty());
+	if (fast)
 	{
 		while (cache_task.size())
 		{
@@ -210,31 +224,28 @@ void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
 				}
 			}
 
-			// Decompress and remove task
-			cache_Decompress(cache_task[best_id]);
+			Slot* slot = cache_task[best_id];
+			cache_Decompress(slot);
 			cache_task.erase(best_id);
+
+			// Pending slots can finish after the camera stops. Their final bounds
+			// include model scale and jitter and may exceed the original tile.
+			if (!rebuild_all && !slot->empty)
+			{
+				const u32 mx = w2cg_X(slot->sx) / dm_cache1_count;
+				const u32 mz = w2cg_Z(slot->sz) / dm_cache1_count;
+				// The outermost cache row and column are outside the group grid.
+				if (mx < dm_cache1_line && mz < dm_cache1_line)
+					cache_RebuildGroup(mx, mz);
+			}
 		}
 	}
 
-	if (bNeedMegaUpdate)
+	if (rebuild_all)
 	{
-		for (u32 _mz1 = 0; _mz1 < dm_cache1_line; _mz1++)
-		{
-			for (u32 _mx1 = 0; _mx1 < dm_cache1_line; _mx1++)
-			{
-				CacheSlot1& MS = cache_level1[_mz1][_mx1];
-				MS.empty = TRUE;
-				MS.vis.clear();
-				for (int _i = 0; _i < dm_cache1_count * dm_cache1_count; _i++)
-				{
-					Slot* PS = *MS.slots[_i];
-					Slot& S = *PS;
-					MS.vis.box.merge(S.vis.box);
-					if (!S.empty) MS.empty = FALSE;
-				}
-				MS.vis.box.getsphere(MS.vis.sphere.P, MS.vis.sphere.R);
-			}
-		}
+		for (u32 mz = 0; mz < dm_cache1_line; ++mz)
+			for (u32 mx = 0; mx < dm_cache1_line; ++mx)
+				cache_RebuildGroup(mx, mz);
 	}
 }
 

@@ -106,7 +106,11 @@ void CDetailManager::cache_Decompress(Slot* S)
 	Fvector* verts = g_pGameLevel->ObjectSpace.GetStaticVerts();
 #endif
 
-	if (0 == triCount) return;
+	if (triCount == 0)
+	{
+		D.empty = true;
+		return;
+	}
 
 	// Build shading table
 	float alpha255 [dm_obj_in_slot][4];
@@ -330,6 +334,13 @@ RDEVICE.Statistic->TEST0.End		();
 			// Save it
 			D.G[index].items.push_back(ItemP);
 		}
+	}
+
+	// Density, slope and material filters can reject every sample.
+	if (!Bounds.is_valid())
+	{
+		D.empty = true;
+		return;
 	}
 
 	// Update bounds to more tight and real ones

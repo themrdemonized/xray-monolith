@@ -1357,6 +1357,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details_desc">
 		<text>Requires r2_mt_render. Records main-view grass and detail geometry on a worker thread when supported.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups">
+		<text>Group grass visibility checks (r__detail_hom_groups)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups_desc">
+		<text>Test up to 16 grass slots together. If an obstacle hides the entire group, the engine skips the individual checks. Partly visible groups still use individual checks.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights">
 		<text>Parallel local-light shadow rendering (DX11) (r2_mt_render_lights)</text>
 	</string>

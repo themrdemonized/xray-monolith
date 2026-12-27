@@ -1354,6 +1354,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details_desc">
 		<text>Требует r2_mt_render. Записывает команды рендеринга травы и мелких деталей основного вида в рабочем потоке, когда это возможно. Выделенный отложенный контекст используется и при отключённой опции. Только DX11.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups">
+		<text>Групповая проверка видимости травы (r__detail_hom_groups)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups_desc">
+		<text>Проверять до 16 участков травы за один раз. Если препятствие полностью скрывает группу, движок пропускает проверку отдельных участков. Частично видимые группы проверяются по участкам.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights">
 		<text>Параллельный рендеринг теней локальных источников света (DX11) (r2_mt_render_lights)</text>
 	</string>

@@ -198,17 +198,15 @@ public:
 		}
 	};
 
+	// Only ready, populated slots contribute to the group bounds.
 	struct CacheSlot1
 	{
-		u32 empty;
-		vis_data vis;
-		Slot** slots[dm_cache1_count * dm_cache1_count];
-
-		CacheSlot1()
-		{
-			empty = 1;
-			vis.clear();
-		}
+		Fbox box;
+		Fsphere sphere;
+		u32 count = 0;
+		u32 next_hom_test = 0;
+		u32 last_cached_frame = 0;
+		Slot* slots[dm_cache1_count * dm_cache1_count];
 	};
 
 	typedef xr_vector<VisibleSlotList> vis_list;
@@ -367,6 +365,7 @@ public:
 	DetailSlot& QueryDB(int sx, int sz);
 
 	void cache_Initialize();
+	void cache_RebuildGroup(u32 mx, u32 mz);
 	void cache_Update(int sx, int sz, Fvector& view, int limit);
 	void cache_Task(int gx, int gz, Slot* D);
 	Slot* cache_Query(int sx, int sz);

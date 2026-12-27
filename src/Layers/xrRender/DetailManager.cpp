@@ -334,12 +334,20 @@ void details_reload(CDetailManager*& D)
 #endif
 
 extern ECORE_API float r_ssaDISCARD;
+extern int ps_r__detail_hom_groups;
 extern float ps_r__ssaDISCARD_exp;
 extern float ps_r__ssaDISCARD_fade_k;
 void CDetailManager::UpdateVisibleM()
 {
 	PROF_EVENT("Grass visibility", PROF_CAT(Visibility));
-	[[maybe_unused]] u32 refreshed = 0;
+	[[maybe_unused]] u32 refreshed = 0, visible_slots = 0;
+	[[maybe_unused]] u32 group_tests = 0, groups_hidden = 0, slots_skipped = 0;
+	[[maybe_unused]] u32 slot_tests = 0, slots_hidden = 0, slots_out_of_range = 0;
+	const u32 frame = RDEVICE.dwFrame;
+	const bool fast_update = ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE);
+#ifndef _EDITOR
+	const bool group_hom = ps_r__detail_hom_groups != 0;
+#endif
 	const Fvector& EYE = m_detail_camera_position;
 
 	CFrustum View;
@@ -357,77 +365,90 @@ void CDetailManager::UpdateVisibleM()
 	// Initialize 'vis' and 'cache'
 	// Collect objects for rendering
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.Begin();
-	for (u32 _mz = 0; _mz < dm_cache1_line; _mz++)
+	const u32 view_mask = View.getMask();
+	for (u32 mz = 0; mz < dm_cache1_line; ++mz)
 	{
-		for (u32 _mx = 0; _mx < dm_cache1_line; _mx++)
+		for (u32 mx = 0; mx < dm_cache1_line; ++mx)
 		{
-			CacheSlot1& MS = cache_level1[_mz][_mx];
-			if (MS.empty)
+			auto& group = cache_level1[mz][mx];
+			if (!group.count)
+				continue;
+
+			u32 mask = view_mask;
+			const auto res = View.testSphere(group.sphere.P, group.sphere.R, mask);
+			if (res == fcvNone)
+				continue;
+
+			// Preserve the existing refresh interval for slots near the fade boundary.
+			if (frame > group.last_cached_frame &&
+				EYE.distance_to_sqr(group.sphere.P) > _sqr(dm_fade + group.sphere.R))
 			{
+				slots_out_of_range += group.count;
+#ifndef USE_DX11
+				for (u32 i = 0; i < group.count; ++i)
+					group.slots[i]->hidden = true;
+#endif
 				continue;
 			}
-			u32 mask = 0xff;
-			u32 res = View.testSphere(MS.vis.sphere.P, MS.vis.sphere.R, mask);
-			if (fcvNone == res)
+
+#ifndef _EDITOR
+			// A cached positive result on any child takes precedence. Test the
+			// enclosing box directly so a hidden group is retested every frame.
+			if (group_hom && group.count > 1 && frame >= group.next_hom_test)
 			{
-				continue; // invisible-view frustum
-			}
-			// test slots
-
-			u32 dwCC = dm_cache1_count * dm_cache1_count;
-
-			for (u32 _i = 0; _i < dwCC; _i++)
-			{
-				Slot* PS = *MS.slots[_i];
-				Slot& S = *PS;
-
-				//				if ( ( _i + 1 ) < dwCC );
-				//					_mm_prefetch( (char *) *MS.slots[ _i + 1 ]  , _MM_HINT_T1 );
-
-				// if slot empty - continue
-				if (S.empty || S.type == stPending)
+				++group_tests;
+				if (!RImplementation.HOM.visible(group.box))
 				{
+					++groups_hidden;
+					slots_skipped += group.count;
+					continue;
+				}
+			}
+#endif
+			for (u32 i = 0; i < group.count; ++i)
+			{
+				Slot& S = *group.slots[i];
+				if (res == fcvPartial)
+				{
+					u32 slot_mask = mask;
+					if (View.testSphere(S.vis.sphere.P, S.vis.sphere.R, slot_mask) == fcvNone)
+						continue;
+				}
+
+				const bool refresh = frame > S.frame;
+				const float dist_sq = refresh ? EYE.distance_to_sqr(S.vis.sphere.P) : S.distance;
+				if (refresh && dist_sq > fade_limit)
+				{
+					++slots_out_of_range;
+#ifndef USE_DX11
+					S.hidden = true;
+#endif
 					continue;
 				}
 
-				// if upper test = fcvPartial - test inner slots
-				if (fcvPartial == res)
-				{
-					u32 _mask = mask;
-					u32 _res = View.testSphere(S.vis.sphere.P, S.vis.sphere.R, _mask);
-					if (fcvNone == _res)
-					{
-						continue; // invisible-view frustum
-					}
-				}
 #ifndef _EDITOR
-				if (!RImplementation.HOM.visible(S.vis))
+				if (frame >= S.vis.hom_frame)
 				{
-					continue; // invisible-occlusion
-				}
-#endif
-				// Add to visibility structures
-				if (RDEVICE.dwFrame > S.frame)
-				{
-					// Calc fade factor	(per slot)
-					float dist_sq = EYE.distance_to_sqr(S.vis.sphere.P);
-					if (dist_sq > fade_limit)
+					++slot_tests;
+					if (!RImplementation.HOM.visible(S.vis))
 					{
-#ifndef USE_DX11
-						S.hidden = true;
-#endif
+						++slots_hidden;
 						continue;
 					}
+					group.next_hom_test = std::max(group.next_hom_test, S.vis.hom_frame);
+				}
+#endif
+				++visible_slots;
+				if (refresh)
+				{
 					++refreshed;
 					S.distance = dist_sq;
 					float alpha = (dist_sq < fade_start) ? 0.f : (dist_sq - fade_start) / fade_range;
 					float alpha_i = 1.f - alpha;
 					float dist_sq_rcp = 1.f / dist_sq;
 
-					if(ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE))
-						S.frame			= RDEVICE.dwFrame+1;
-					else
-						S.frame			= RDEVICE.dwFrame+Random.randI(15,30);
+					S.frame = frame + (fast_update ? 1 : Random.randI(15, 30));
+					group.last_cached_frame = std::max(group.last_cached_frame, u32(S.frame));
 
 					const u32 slot_hash = GetFvectorHash(S.vis.sphere.P);
 					for (int sp_id = 0; sp_id < dm_obj_in_slot; sp_id++)
@@ -496,6 +517,13 @@ void CDetailManager::UpdateVisibleM()
 		}
 	}
 	RDEVICE.Statistic->RenderDUMP_DT_VIS.End();
+	PROF_TAG("Grass HOM group queries", group_tests);
+	PROF_TAG("Grass HOM groups hidden", groups_hidden);
+	PROF_TAG("Grass slots in hidden groups", slots_skipped);
+	PROF_TAG("Grass HOM slot queries", slot_tests);
+	PROF_TAG("Grass HOM slots hidden", slots_hidden);
+	PROF_TAG("Grass slots outside fade", slots_out_of_range);
+	PROF_TAG("Grass slots visible", visible_slots);
 	PROF_TAG("Grass slots refreshed", refreshed);
 }
 
