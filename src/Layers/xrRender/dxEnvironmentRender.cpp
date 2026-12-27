@@ -153,9 +153,31 @@ void dxEnvDescriptorMixerRender::lerp(IEnvDescriptorRender* inA, IEnvDescriptorR
 	dxEnvDescriptorRender* pA = (dxEnvDescriptorRender *)inA;
 	dxEnvDescriptorRender* pB = (dxEnvDescriptorRender *)inB;
 
-	sky_r_textures.clear();
-	sky_r_textures.push_back(mk_pair(0, pA->sky_texture));
-	sky_r_textures.push_back(mk_pair(1, pB->sky_texture));
+#ifdef USE_DX11
+	if (pA->skyName.size() || pB->skyName.size())
+	{
+		// Resolve both before releasing the old pair. Slot 1 often becomes slot 0.
+		auto resolve = [&](const dxEnvDescriptorRender* desc) -> ref_texture
+		{
+			if (!desc->skyName.size()) return desc->sky_texture;
+			for (const auto& slot : sky_r_textures)
+				if (slot.second && slot.second->cName == desc->skyName && slot.second->flags.bLoaded)
+					return slot.second;
+			return DEV->AcquireTextureForSurface(desc->skyName.c_str());
+		};
+		ref_texture a = resolve(pA);
+		ref_texture b = pA->skyName.size() && pA->skyName == pB->skyName ? a : resolve(pB);
+		sky_r_textures.clear();
+		sky_r_textures.push_back(mk_pair(0, a));
+		sky_r_textures.push_back(mk_pair(1, b));
+	}
+	else
+#endif
+	{
+		sky_r_textures.clear();
+		sky_r_textures.push_back(mk_pair(0, pA->sky_texture));
+		sky_r_textures.push_back(mk_pair(1, pB->sky_texture));
+	}
 
 	sky_r_textures_env.clear();
 
@@ -172,6 +194,18 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 	dxEnvDescriptorMixerRender& mixRen = *(dxEnvDescriptorMixerRender*)&*g_pGamePersistent
 	                                                                     ->Environment().CurrentEnv->m_pDescriptorMixer;
 
+#ifdef USE_DX11
+	skyName = nullptr;
+	const char* name = owner.sky_texture_name.c_str();
+	if (Core.ParamsData.test(ECoreParams::r4_stream_sky) && name && !strncmp(name, "sky\\", 4) &&
+		!strchr(name, '#') && !g_pGamePersistent->Environment().m_paused)
+	{
+		// Keep reflections (#small), clouds and the paused preview on their usual path.
+		skyName = owner.sky_texture_name;
+		sky_texture.destroy();
+	}
+	else
+#endif
 	if (owner.sky_texture_name.size())
 	{
 		sky_texture.create(owner.sky_texture_name.c_str());
@@ -210,6 +244,9 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 
 void dxEnvDescriptorRender::OnDeviceDestroy()
 {
+#ifdef USE_DX11
+	skyName = nullptr;
+#endif
 	sky_texture.destroy();
 	sky_texture_env.destroy();
 	clouds_texture.destroy();

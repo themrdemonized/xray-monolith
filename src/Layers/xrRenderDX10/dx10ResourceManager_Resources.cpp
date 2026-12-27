@@ -703,6 +703,28 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 
 //--------------------------------------------------------------------------------------------------------------
 xr_task_group textures_load_tasks;
+
+#ifdef USE_DX11
+ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name)
+{
+	ref_texture texture = _CreateTexture(name);
+	if (!texture) return texture;
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		texture->bNoEvict = true;
+	}
+	// A cached texture may have been unloaded. Load claims it atomically,
+	// and surface_get waits if the queued worker won the claim.
+	if (Device.b_is_Ready && !texture->flags.bLoaded && !texture->flags.bLoading)
+	{
+		xr_task_group batch;
+		batch.run([texture]() { texture->Load(); });
+		batch.wait();
+	}
+	return texture;
+}
+#endif
+
 ref_texture CResourceManager::_CreateTexture(LPCSTR Name)
 {
 	return ref_texture(_RegisterTexture(Name), false);
@@ -723,7 +745,12 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
 	if (I != m_textures.end() && I->second->try_acquire())
+	{
+#ifdef USE_DX11
+		I->second->cold = false;
+#endif
 		return I->second;
+	}
 	else
 	{
 		// a dying namesake keeps its entry until its delete runs
@@ -781,7 +808,12 @@ ref_texture CResourceManager::_FindTexture(LPCSTR _Name)
 	xrCriticalSectionGuard guard(creationGuard);
 	map_TextureIt I = m_textures.find(LPSTR(Name));
 	if (I != m_textures.end() && I->second->try_acquire())
+	{
+#ifdef USE_DX11
+		I->second->cold = false;
+#endif
 		return ref_texture(I->second, false);
+	}
 	return 0;
 }
 

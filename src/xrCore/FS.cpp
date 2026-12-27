@@ -179,6 +179,21 @@ void* FileDownload(LPCSTR file_name, u32* buffer_size)
 	return (FileDownload(file_name, file_handle, *buffer_size));
 }
 
+// Gives NULL where FileDownload is fatal
+void* FileDownloadOptional(LPCSTR file_name, u32& file_size)
+{
+	int file_handle;
+	if (!file_handle_internal(file_name, file_size, file_handle))
+		return (NULL);
+
+	void* buffer = xr_malloc(file_size);
+	const bool complete = _read(file_handle, buffer, file_size) == int(file_size);
+	_close(file_handle);
+	if (!complete)
+		xr_free(buffer);
+	return (buffer);
+}
+
 typedef char MARK[9];
 IC void mk_mark(MARK& M, const char* S)
 {
@@ -567,7 +582,7 @@ CVirtualFileRW::CVirtualFileRW(const char* cFileName)
 	R_ASSERT3(Size, cFileName, Debug.error2string(GetLastError()));
 
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READWRITE, 0, 0, 0);
-	R_ASSERT3(hSrcMap != INVALID_HANDLE_VALUE, cFileName, Debug.error2string(GetLastError()));
+	R_ASSERT3(hSrcMap != nullptr, cFileName, Debug.error2string(GetLastError()));
 
 	data = (char*)MapViewOfFile(hSrcMap, FILE_MAP_ALL_ACCESS, 0, 0, 0);
 	R_ASSERT3(data, cFileName, Debug.error2string(GetLastError()));
@@ -597,7 +612,7 @@ CVirtualFileReader::CVirtualFileReader(const char* cFileName)
 	R_ASSERT3(Size, cFileName, Debug.error2string(GetLastError()));
 
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READONLY, 0, 0, 0);
-	R_ASSERT3(hSrcMap != INVALID_HANDLE_VALUE, cFileName, Debug.error2string(GetLastError()));
+	R_ASSERT3(hSrcMap != nullptr, cFileName, Debug.error2string(GetLastError()));
 
 	data = (char*)MapViewOfFile(hSrcMap, FILE_MAP_READ, 0, 0, 0);
 	R_ASSERT3(data, cFileName, Debug.error2string(GetLastError()));

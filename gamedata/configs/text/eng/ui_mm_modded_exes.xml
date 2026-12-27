@@ -7,6 +7,9 @@
 	<string id="ui_mm_menu_modded_exes">
 		<text>Modded Exes</text>
 	</string>
+	<string id="st_save_failed">
+		<text>Save failed</text>
+	</string>
 
 	<string id="ui_mm_video_basic_monitor">
 		<text>Monitor</text>

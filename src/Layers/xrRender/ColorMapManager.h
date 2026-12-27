@@ -11,7 +11,7 @@ class ColorMapManager
 public:
 	ColorMapManager();
 
-	void SetTextures(const shared_str& tex0, const shared_str& tex1);
+	bool SetTextures(const shared_str& tex0, const shared_str& tex1);
 
 private:
 

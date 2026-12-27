@@ -2,6 +2,7 @@
 #include "../../xrEngine/customhud.h"
 #if RENDER == R_R4
 #include "FTreeVisual.h"
+#include "../xrRenderPC_R4/TextureBudget.h"
 #endif
 #include "../../xrEngine/igame_persistent.h"
 
@@ -186,8 +187,15 @@ void CRender::Calculate()
 
 #if RENDER == R_R4
 	// Eviction must finish before shadow workers check and bind this frame's textures.
-	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
-		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+	if (ps_r__tex_evict_enabled)
+	{
+		// Check on scan boundaries only. Never write back to the console setting.
+		const bool normal = Device.dwFrame % u32(ps_r__tex_evict_interval) == 0;
+		const bool extra = !normal && Device.dwFrame % 60 == 0 && ps_r__tex_evict_interval > 60 &&
+			TextureBudget::Enabled() && TextureBudget::FastScan();
+		if (normal || extra)
+			dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+	}
 
 	// Publish the wind values before any shadow workers can render the same trees.
 	FTreeVisual::update_wind();

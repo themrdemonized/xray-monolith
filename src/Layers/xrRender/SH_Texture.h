@@ -73,14 +73,27 @@ public:
 	virtual ~CTexture();
 
 #if defined(USE_DX10) || defined(USE_DX11)
-	ID3DShaderResourceView*				get_SRView() {return m_pSRView;}
+	ID3DShaderResourceView* get_SRView()
+	{
+#ifdef USE_DX11
+		directAccess.store(true, std::memory_order_relaxed);
+#endif
+		return m_pSRView;
+	}
 	void								view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view);
 #endif	//	USE_DX10
 
 private:
 	IC void wait_for_loading() const { while (flags.bLoading){SwitchToThread();} }
 	IC BOOL desc_valid() { wait_for_loading(); return pSurface==desc_cache; }
-	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
+	IC void desc_enshure()
+	{
+#ifdef USE_DX11
+		directAccess.store(true, std::memory_order_relaxed);
+#endif
+		wait_for_loading();
+		if (!desc_valid()) desc_update();
+	}
 	void desc_update();
 #if defined(USE_DX10) || defined(USE_DX11)
 	void								Apply			(CBackend& cmd_list, u32 dwStage);
@@ -119,6 +132,11 @@ private:
 			m_async_bind_ready.store(true, std::memory_order_release);
 	}
 public:
+	// Only ordinary DDS textures that reload through Apply can skip a bulk upload.
+	xr_atomic_bool directAccess{false};
+	xr_atomic_bool regularDDS{false};
+	bool cold = false; // Protected by creationGuard
+	u32 previousUse = ~0u;
 #endif
 
 	xr_delegate<void(CBackend&, u32)> bind;

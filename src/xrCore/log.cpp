@@ -393,7 +393,7 @@ void xrLogger::InternalOpenLogFile()
 	{
 		FS.update_path(logFileName, "$logs$", logFileName);
 	}
-	logFile = FS.w_open(logFileName);
+	logFile = FS.w_open_optional(logFileName, true);
 	CHECK_OR_EXIT(logFile, "Can't create log file");
 }
 
@@ -452,9 +452,15 @@ void xrLogger::InternalPrintRecord()
 			tempLogData.push(finalLine);
 		}
 
+		bool reportWriteFailure = false;
 		logCallbackGuard.Enter();
 		__try
 		{
+			// the console still shows this when the disk is full
+			static bool writeFailed = false;
+			if (!writeFailed && !logCallbackList.empty() && logFile != nullptr)
+				reportWriteFailure = writeFailed = !((IWriter*)logFile)->valid();
+
 			for (const LogCallback& FnCallback : logCallbackList)
 			{
 				FnCallback(finalLine);
@@ -464,6 +470,10 @@ void xrLogger::InternalPrintRecord()
 		{
 			logCallbackGuard.Leave();
 		}
+
+		// added outside the guard since immediate mode takes it again while printing
+		if (reportWriteFailure)
+			SimpleMessage("!Can't write all of the log file. Disk maybe full.");
 	}
 }
 
