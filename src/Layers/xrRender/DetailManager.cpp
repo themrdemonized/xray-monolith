@@ -695,7 +695,7 @@ void CDetailManager::PrepareVisibility()
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.Begin();
 		{
 			PROF_EVENT("Grass slot cache", PROF_CAT(Visibility));
-			cache_Update(s_x, s_z, EYE, dm_max_decompress);
+			cache_Update(s_x, s_z, EYE);
 		}
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
 

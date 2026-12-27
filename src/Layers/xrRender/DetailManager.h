@@ -366,7 +366,8 @@ public:
 
 	void cache_Initialize();
 	void cache_RebuildGroup(u32 mx, u32 mz);
-	void cache_Update(int sx, int sz, Fvector& view, int limit);
+	void cache_Update(int sx, int sz, const Fvector& view);
+	void cache_DecompressNearest(const Fvector& view, bool rebuild_all);
 	void cache_Task(int gx, int gz, Slot* D);
 	Slot* cache_Query(int sx, int sz);
 	void cache_Decompress(Slot* D);

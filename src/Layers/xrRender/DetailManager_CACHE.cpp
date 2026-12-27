@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "DetailManager.h"
+#include "../../xrCore/profiler.h"
 
 void CDetailManager::cache_Initialize()
 {
@@ -108,7 +109,7 @@ BOOL CDetailManager::cache_Validate()
 	return TRUE;
 }
 
-void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
+void CDetailManager::cache_Update(int v_x, int v_z, const Fvector& view)
 {
 	const bool shifted = cache_cx != v_x || cache_cz != v_z;
 	// *****	Cache shift
@@ -171,82 +172,94 @@ void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
 		}
 	}
 
-	// Shifts invalidate group membership. A full unpack also needs a rebuild
-	// when the initial camera is at the cache origin.
-	const bool fast = ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE);
-	const bool rebuild_all = shifted || cache_task.size() == dm_cache_size || (fast && !cache_task.empty());
-	if (fast)
+	const u32 pending = cache_task.size();
+	PROF_TAG("Grass slots pending", pending);
+
+	// A full unpack also needs a rebuild when the initial camera is at the cache origin.
+	const bool unpack_all = pending == dm_cache_size || ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE);
+	if (pending && unpack_all)
 	{
-		while (cache_task.size())
+		while (!cache_task.empty())
 		{
-			// Decompress and remove task
-			cache_Decompress	(cache_task.back());
-			cache_task.pop_back	();
+			cache_Decompress(cache_task.back());
+			cache_task.pop_back();
 		}
 	}
-	else
-	{
-		BOOL bFullUnpack = FALSE;
-		if (cache_task.size() == dm_cache_size)
-		{
-			limit = dm_cache_size;
-			bFullUnpack = TRUE;
-		}
+	else if (pending)
+		cache_DecompressNearest(view, shifted);
 
-		for (int iteration = 0; cache_task.size() && (iteration < limit); iteration++)
-		{
-			u32 best_id = 0;
-			float best_dist = flt_max;
-
-			if (bFullUnpack)
-			{
-				best_id = cache_task.size() - 1;
-			}
-			else
-			{
-				for (u32 entry = 0; entry < cache_task.size(); entry++)
-				{
-					// Gain access to data
-					Slot* S = cache_task[entry];
-					VERIFY(stPending == S->type);
-
-					// Estimate
-					Fvector C;
-					S->vis.box.getcenter(C);
-					float D = view.distance_to_sqr(C);
-
-					// Select
-					if (D < best_dist)
-					{
-						best_dist = D;
-						best_id = entry;
-					}
-				}
-			}
-
-			Slot* slot = cache_task[best_id];
-			cache_Decompress(slot);
-			cache_task.erase(best_id);
-
-			// Pending slots can finish after the camera stops. Their final bounds
-			// include model scale and jitter and may exceed the original tile.
-			if (!rebuild_all && !slot->empty)
-			{
-				const u32 mx = w2cg_X(slot->sx) / dm_cache1_count;
-				const u32 mz = w2cg_Z(slot->sz) / dm_cache1_count;
-				// The outermost cache row and column are outside the group grid.
-				if (mx < dm_cache1_line && mz < dm_cache1_line)
-					cache_RebuildGroup(mx, mz);
-			}
-		}
-	}
-
-	if (rebuild_all)
+	PROF_TAG("Grass slots decompressed", u32(pending - cache_task.size()));
+	if (shifted || (pending && unpack_all))
 	{
 		for (u32 mz = 0; mz < dm_cache1_line; ++mz)
 			for (u32 mx = 0; mx < dm_cache1_line; ++mx)
 				cache_RebuildGroup(mx, mz);
 	}
+}
+
+void CDetailManager::cache_DecompressNearest(const Fvector& view, bool rebuild_all)
+{
+	struct Candidate
+	{
+		float distance_sq;
+		u32 index;
+	};
+	Candidate nearest[dm_max_decompress];
+	u32 count = 0;
+	{
+		PROF_EVENT("Grass slot selection", PROF_CAT(Visibility));
+		for (u32 i = 0; i < cache_task.size(); ++i)
+		{
+			Slot* slot = cache_task[i];
+			VERIFY(slot->type == stPending);
+			Fvector center;
+			slot->vis.box.getcenter(center);
+			const float distance_sq = view.distance_to_sqr(center);
+
+			// A strict comparison preserves queue order for equally distant slots.
+			if (count < dm_max_decompress)
+				++count;
+			else if (distance_sq >= nearest[count - 1].distance_sq)
+				continue;
+
+			u32 pos = count - 1;
+			while (pos && distance_sq < nearest[pos - 1].distance_sq)
+			{
+				nearest[pos] = nearest[pos - 1];
+				--pos;
+			}
+			nearest[pos] = {distance_sq, i};
+		}
+	}
+
+	// Decompression consumes random numbers for wind variants. Keep nearest-first order.
+	std::pair<u32, u32> dirty_groups[dm_max_decompress];
+	u32 dirty_count = 0;
+	for (u32 i = 0; i < count; ++i)
+	{
+		Slot* slot = cache_task[nearest[i].index];
+		cache_Decompress(slot);
+		if (rebuild_all || slot->empty)
+			continue;
+
+		// Slots can finish after the camera stops. Rebuild each affected group once.
+		const u32 mx = w2cg_X(slot->sx) / dm_cache1_count;
+		const u32 mz = w2cg_Z(slot->sz) / dm_cache1_count;
+		if (mx >= dm_cache1_line || mz >= dm_cache1_line)
+			continue; // The outermost cache row and column are outside the group grid.
+
+		const auto group = std::make_pair(mx, mz);
+		if (std::find(dirty_groups, dirty_groups + dirty_count, group) == dirty_groups + dirty_count)
+			dirty_groups[dirty_count++] = group;
+	}
+
+	// Erase from the back so all remaining indices and queue order stay valid.
+	std::sort(nearest, nearest + count, [](const Candidate& a, const Candidate& b) { return a.index > b.index; });
+	for (u32 i = 0; i < count; ++i)
+		cache_task.erase(nearest[i].index);
+
+	for (u32 i = 0; i < dirty_count; ++i)
+		cache_RebuildGroup(dirty_groups[i].first, dirty_groups[i].second);
 }
 
 DetailSlot& CDetailManager::QueryDB(int sx, int sz)
