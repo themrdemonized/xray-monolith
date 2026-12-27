@@ -1966,6 +1966,8 @@ void CActor::shedule_Update(u32 DT)
     if (!pCamBobbing)
     {
         pCamBobbing = xr_new<CEffectorBobbing>();
+        // scripts can remove any effector by its id
+        pCamBobbing->m_on_b_remove_callback = SBaseEffector::CB_ON_B_REMOVE(this, &CActor::OnCamBobbingReleased);
         Cameras().AddCamEffector(pCamBobbing);
     }
     pCamBobbing->SetState(mstate_real, conditions().IsLimping(), IsZoomAimingMode());
