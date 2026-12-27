@@ -785,7 +785,13 @@ void CActor::net_Relcase(CObject* O)
 	CGameObject* GO = smart_cast<CGameObject*>(O);
 	if (GO && m_pObjectWeLookingAt == GO)
 	{
+		// All of these point to the same object; the next look-at update may only come after the next key press.
 		m_pObjectWeLookingAt = NULL;
+		m_pUsableObject = NULL;
+		m_pPersonWeLookingAt = NULL;
+		m_pInvBoxWeLookingAt = NULL;
+		m_pVehicleWeLookingAt = NULL;
+		m_sDefaultObjAction = NULL;
 	}
 	CHolderCustom* HC = smart_cast<CHolderCustom*>(GO);
 	if (HC && HC == m_pVehicleWeLookingAt)
