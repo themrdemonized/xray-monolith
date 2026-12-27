@@ -12,6 +12,7 @@ void xrServer::SLS_Load(IReader& fs)
 	{
 		// Spawn
 		P.B.count = F->r_u16();
+		R_ASSERT2(P.B.count <= NET_PacketSizeLimit, make_string("SLS_Load: spawn packet of %u bytes exceeds 16 KB packet limit", P.B.count));
 		F->r(P.B.data, P.B.count);
 		P.r_begin(u_id);
 		R_ASSERT(M_SPAWN == u_id);
@@ -21,6 +22,7 @@ void xrServer::SLS_Load(IReader& fs)
 
 		// Update
 		P.B.count = F->r_u16();
+		R_ASSERT2(P.B.count <= NET_PacketSizeLimit, make_string("SLS_Load: update packet of %u bytes exceeds 16 KB packet limit", P.B.count));
 		F->r(P.B.data, P.B.count);
 		P.r_begin(u_id);
 		R_ASSERT(M_UPDATE==u_id);
