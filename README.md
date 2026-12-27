@@ -12,6 +12,21 @@ On average expect 30%-50% performance increase, will be higher if you were CPU b
 
 MT version includes all features of standard Modded Exes described below, plus:
   * Reworked render graph, sector and portal traversals
+  * MT Rendering: Port of OpenXRay's deferred contexts to Anomaly with expansion (https://github.com/themrdemonized/xray-monolith/pull/976):
+    * [General info](docs/mt_renderer.md)
+    * Port of OpenXRay's implementation of deferred contexts by vTurbine onto existing MT architecture. Additionally new changes were introduced to improve performance further. Currently parallelized:
+      * Scene traversal and capturing
+      * Rendering statics, split statics data into sub arrays which are recorded into own contexts
+      * Rendering grass details
+      * Rendering sun shadows, parallel cascade rendering
+      * Rendering lights, reusing contexts for shadows
+    * related PRs that were adapted:
+      * https://github.com/OpenXRay/xray-16/pull/#1317
+      * https://github.com/OpenXRay/xray-16/pull/#1322
+      * https://github.com/OpenXRay/xray-16/pull/#1331
+      * https://github.com/OpenXRay/xray-16/pull/#1346
+      * https://github.com/OpenXRay/xray-16/pull/#1351
+    * Credits: @vTurbine and @Xottab-DUTY for work on OpenXRay
   * Optional support for wallmarks on stalkers, mutants and other dynamic objects
   * Particle interpolation between frames for smoother appearance
   * Multithreaded: 
