@@ -13,8 +13,9 @@ CTimer Timer;
 
 XRSOUND_API extern float psSoundCull;
 
-inline u32 calc_cursor(const float& fTimeStarted, float& fTime, const float& fTimeTotal, const WAVEFORMATEX& wfx)
+inline u32 calc_cursor(const float& fTimeStarted, float& fTime, const float& fLength, const float& fSpeed, const WAVEFORMATEX& wfx)
 {
+    const float fTimeTotal = fLength / fSpeed;
     if (fTime < fTimeStarted)
         fTime = fTimeStarted; // Андрюха посоветовал, ассерт что ниже вылетел из за паузы как то хитро
     R_ASSERT((fTime - fTimeStarted) >= 0.0f);
@@ -22,7 +23,7 @@ inline u32 calc_cursor(const float& fTimeStarted, float& fTime, const float& fTi
     {
         fTime -= fTimeTotal;
     }
-    u32 curr_sample_num = iFloor((fTime - fTimeStarted) * wfx.nSamplesPerSec);
+    u32 curr_sample_num = iFloor((fTime - fTimeStarted) * fSpeed * wfx.nSamplesPerSec);
     return curr_sample_num * (wfx.wBitsPerSample / 8) * wfx.nChannels;
 }
 
@@ -138,7 +139,7 @@ void CSoundRender_Emitter::update(float dt)
         if (iPaused)
             break;
         fTimeStarted = fTime;
-        fTimeToStop = fTime + (get_length_sec() / psSpeedOfSound);
+        fTimeToStop = fTime + (get_length_sec() / (get_play_speed() * psSpeedOfSound));
         fTimeToPropagade = fTime;
         fade_volume = 1.f;
         occluder_volume = SoundRender->get_occlusion(p_source.position, .2f, occluder);
@@ -231,6 +232,7 @@ void CSoundRender_Emitter::update(float dt)
             u32 ptr = calc_cursor(fTimeStarted,
                                   fTime,
                                   get_length_sec(),
+                                  get_play_speed(),
                                   source()->m_wformat);
             set_cursor(ptr);
 
@@ -287,6 +289,7 @@ void CSoundRender_Emitter::update(float dt)
             u32 ptr = calc_cursor(fTimeStarted,
                                   fTime,
                                   get_length_sec(),
+                                  get_play_speed(),
                                   source()->m_wformat);
             set_cursor(ptr);
 

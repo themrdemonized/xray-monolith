@@ -93,9 +93,18 @@ public:
     virtual void switch_to_3D();
     virtual void set_position(const Fvector& pos);
 
+    // the speed that the target plays with, without the time factor
+    float get_play_speed() const
+    {
+        float speed = p_source.freq;
+        clamp(speed, EPS_L, 2.f);
+        return speed;
+    }
+
     virtual void set_frequency(float scale)
     {
         VERIFY(_valid(scale));
+        const float old_speed = get_play_speed();
         p_source.freq = scale;
 
         // demonized: if the sound is short, apply pitch variation, so that stuff like music and most of speech won't be randomized
@@ -103,7 +112,14 @@ public:
             p_source.freq *= (1.f + p_source.pitch_variation);
 
         if (fTimeToStop != 0.f)
-            fTimeToStop = SoundRender->fTimer_Value + ((get_length_sec() - (SoundRender->fTimer_Value - fTimeStarted)) / (scale * psSpeedOfSound));
+        {
+            // The position in the sound is (now - fTimeStarted) * speed: move the start, so that a new speed doesn't change it
+            const float speed = get_play_speed();
+            if (speed != old_speed)
+                fTimeStarted = SoundRender->fTimer_Value - (SoundRender->fTimer_Value - fTimeStarted) * old_speed / speed;
+
+            fTimeToStop = SoundRender->fTimer_Value + ((get_length_sec() - (SoundRender->fTimer_Value - fTimeStarted) * speed) / (speed * psSpeedOfSound));
+        }
     }
 
     virtual void set_range(float min, float max)
