@@ -203,6 +203,8 @@ public:
 		return m_bHasDifferentFireModes;
 	};
 
+	virtual bool IsGrenadeMode() const { return false; }
+
 	virtual int GetCurrentFireMode()
 	{
 		//AVO: fixed crash due to original GSC assumption that CWeaponMagazined will always have firemodes specified in configs.
