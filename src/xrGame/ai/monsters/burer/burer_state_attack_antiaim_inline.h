@@ -41,7 +41,8 @@ void CStateBurerAntiAim<Object>::critical_finalize()
 template <class Object>
 bool CStateBurerAntiAim<Object>::check_start_conditions()
 {
-    return object->get_anti_aim()->check_start_condition();
+    // created only when the section has anti_aim_effectors
+    return object->get_anti_aim() && object->get_anti_aim()->check_start_condition();
 }
 
 template <class Object>
