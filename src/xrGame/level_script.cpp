@@ -774,7 +774,9 @@ void remove_calls_for_object(const ::luabind::object& lua_object)
 
 cphysics_world_scripted* physics_world_scripted()
 {
-    return get_script_wrapper<cphysics_world_scripted>(*physics_world());
+    // it exists only while a level is loaded
+    IPHWorld* world = physics_world();
+    return world ? get_script_wrapper<cphysics_world_scripted>(*world) : nullptr;
 }
 
 CEnvironment* environment()
