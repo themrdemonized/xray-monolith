@@ -21,6 +21,7 @@ private:
 	u32 dwWidth[RenderContext::ContextCount];
 	u32 dwHeight[RenderContext::ContextCount];
 	u32 dwAccumulatorClearMark;
+	struct SpotShader;
 	void set_context_size(CBackend& cmd_list, u32 width, u32 height);
 public:
 	enum eStencilOptimizeMode
@@ -561,6 +562,8 @@ public:
 	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
 	void accum_point(CBackend& cmd_list, light* L);
 	void accum_spot(CBackend& cmd_list, light* L);
+	bool can_record_spot(light* L);
+	void draw_spot(CBackend& cmd_list, light* L, u32 marker);
 	void accum_reflected(CBackend& cmd_list, light* L);
 	//	Igor: for volumetric lights
 	void accum_volumetric(CBackend& cmd_list, light* L);

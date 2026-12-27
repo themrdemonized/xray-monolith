@@ -2,46 +2,87 @@
 #include "../xrRender/du_cone.h"
 #include "..\xrRender\CHudInitializer.h"
 
-//extern Fvector du_cone_vertices[DU_CONE_NUMVERTEX];
+// Keep the worker eligibility check and the draw on the same shader permutation.
+struct CRenderTarget::SpotShader
+{
+	Shader* shader;
+	ref_shader* msaa;
+	u32 element;
+
+	SpotShader(CRenderTarget& target, light* L)
+	{
+		const bool omni = L->flags.type == IRender_Light::OMNIPART;
+		shader = (omni ? L->s_point : L->s_spot)._get();
+		msaa = omni ? L->s_point_msaa : L->s_spot_msaa;
+		if (!shader)
+		{
+			shader = (omni ? target.s_accum_point : target.s_accum_spot)._get();
+			msaa = omni ? target.s_accum_point_msaa : target.s_accum_spot_msaa;
+		}
+
+		if (!L->flags.bShadow)
+			element = SE_L_UNSHADOWED;
+		else if (L->X.S.transluent)
+			element = SE_L_TRANSLUENT;
+		else
+			element = L->X.S.size == RImplementation.o.smapsize ? SE_L_FULLSIZE : SE_L_NORMAL;
+	}
+};
+
+static bool spot_textures_ready(Shader* shader, u32 element)
+{
+	if (!shader || !shader->E[element])
+		return false;
+	const auto& passes = shader->E[element]->passes;
+	if (passes.empty() || !passes[0] || !passes[0]->T)
+		return false;
+	for (const auto& entry : *passes[0]->T)
+		if (auto* texture = entry.second._get(); texture && !texture->can_bind_async())
+			return false;
+	return true;
+}
+
+bool CRenderTarget::can_record_spot(light* L)
+{
+	// Initial clear, stencil recompression and blend-copy stay on the render thread.
+	const auto& options = RImplementation.o;
+	if (dwAccumulatorClearMark != Device.dwFrame || options.nvstencil || !options.fp16_blend ||
+		!spot_textures_ready(s_accum_mask._get(), SE_MASK_SPOT))
+		return false;
+	const SpotShader spot(*this, L);
+	if (!spot_textures_ready(spot.shader, spot.element))
+		return false;
+	if (options.dx10_msaa)
+	{
+		const u32 samples = options.dx10_msaa_opt ? 1 : options.dx10_msaa_samples;
+		for (u32 i = 0; i < samples; ++i)
+			if (!spot_textures_ready(spot.msaa[i]._get(), spot.element))
+				return false;
+	}
+	return true;
+}
 
 void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 {
-	PROF_EVENT("CRenderTarget::accum_spot", PROF_CAT(Rendering));
 	phase_accumulator(cmd_list);
-	RImplementation.stats.l_visible ++;
+	enable_scissor(L);
+	draw_spot(cmd_list, L, dwLightMarkerID);
+	++RImplementation.stats.l_visible;
+	increment_light_marker(cmd_list);
+}
 
-	// *** assume accumulator already setup ***
-	// *****************************	Mask by stencil		*************************************
-	ref_shader shader;
-	ref_shader* shader_msaa;
-	if (IRender_Light::OMNIPART == L->flags.type)
-	{
-		shader = L->s_point;
-		shader_msaa = L->s_point_msaa;
-		if (!shader)
-		{
-			shader = s_accum_point;
-			shader_msaa = s_accum_point_msaa;
-		}
-	}
-	else
-	{
-		shader = L->s_spot;
-		shader_msaa = L->s_spot_msaa;
-		if (!shader)
-		{
-			shader = s_accum_spot;
-			shader_msaa = s_accum_spot_msaa;
-		}
-	}
-
-	BOOL bIntersect = FALSE; //enable_scissor(L);
+void CRenderTarget::draw_spot(CBackend& cmd_list, light* L, u32 marker)
+{
+	PROF_EVENT("CRenderTarget::accum_spot", PROF_CAT(Rendering));
+	const SpotShader spot(*this, L);
+	auto* shader = spot.shader;
+	auto* shader_msaa = spot.msaa;
+	const u32 _id = spot.element;
 	{
 		// setup xform
 		cmd_list.set_xform_world(L->m_xform);
 		cmd_list.set_xform_view(Device.mView);
 		cmd_list.set_xform_project(Device.mProject);
-		bIntersect = enable_scissor(L);
 		enable_dbt_bounds(L);
 
 		// *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
@@ -54,10 +95,10 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 		// backfaces: if (stencil>=1 && zfail)			stencil = light_id
 		cmd_list.set_CullMode(CULL_CW);
 		if (! RImplementation.o.dx10_msaa)
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP,
+			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, marker, 0x01, 0xff, D3DSTENCILOP_KEEP,
 			                   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
 		else
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f, D3DSTENCILOP_KEEP,
+			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, marker, 0x01, 0x7f, D3DSTENCILOP_KEEP,
 			                   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
 		draw_volume(cmd_list, L);
 
@@ -139,20 +180,8 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 
 	// Draw volume with projective texgen
 	{
-		// Select shader
-		u32 _id = 0;
-		if (L->flags.bShadow)
-		{
-			bool bFullSize = (L->X.S.size == RImplementation.o.smapsize);
-			if (L->X.S.transluent) _id = SE_L_TRANSLUENT;
-			else if (bFullSize) _id = SE_L_FULLSIZE;
-			else _id = SE_L_NORMAL;
-		}
-		else
-		{
-			_id = SE_L_UNSHADOWED;
+		if (!L->flags.bShadow)
 			m_Shadow = m_Lmap;
-		}
 		cmd_list.set_Element(shader->E[_id]);
 
 		cmd_list.set_CullMode(CULL_CW); // back
@@ -182,21 +211,21 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 
 		if (! RImplementation.o.dx10_msaa)
 		{
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
+			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, marker, 0xff, 0x00);
 			draw_volume(cmd_list, L);
 		}
 		else
 		{
 			// per pixel
 			cmd_list.set_Element(shader->E[_id]);
-			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker, 0xff, 0x00);
 			cmd_list.set_CullMode(D3DCULL_CW);
 			draw_volume(cmd_list, L);
 			// per sample		
 			if (RImplementation.o.dx10_msaa_opt)
 			{
 				cmd_list.set_Element(shader_msaa[0]->E[_id]);
-				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
+				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker | 0x80, 0xff, 0x00);
 				cmd_list.set_CullMode(D3DCULL_CW);
 				draw_volume(cmd_list, L);
 			}
@@ -206,13 +235,13 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 				{
 					cmd_list.set_Element(shader_msaa[i]->E[_id]);
 					cmd_list.StateManager.SetSampleMask(u32(1) << i);
-					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
+					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker | 0x80, 0xff, 0x00);
 					cmd_list.set_CullMode(D3DCULL_CW);
 					draw_volume(cmd_list, L);
 				}
 				cmd_list.StateManager.SetSampleMask(0xffffffff);
 			}
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
+			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, marker, 0xff, 0x00);
 		}
 
 		// Fetch4 : disable
@@ -235,20 +264,20 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 		cmd_list.set_c("m_texgen_J", m_Texgen_J);
 		if (!RImplementation.o.dx10_msaa)
 		{
-			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker, 0xff, 0x00);
 			draw_volume(cmd_list, L);
 		}
 		else // checked Holger
 		{
 			// per pixel
 			cmd_list.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
-			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker, 0xff, 0x00);
 			draw_volume(cmd_list, L);
 			// per sample
 			if (RImplementation.o.dx10_msaa_opt)
 			{
 				cmd_list.set_Element(s_accum_mask_msaa[0]->E[SE_MASK_ACCUM_VOL]);
-				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
+				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker | 0x80, 0xff, 0x00);
 				draw_volume(cmd_list, L);
 			}
 			else // checked Holger
@@ -257,20 +286,17 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 				{
 					cmd_list.set_Element(s_accum_mask_msaa[i]->E[SE_MASK_ACCUM_VOL]);
 					cmd_list.StateManager.SetSampleMask(u32(1) << i);
-					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
+					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker | 0x80, 0xff, 0x00);
 					draw_volume(cmd_list, L);
 				}
 				cmd_list.StateManager.SetSampleMask(0xffffffff);
 			}
-			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
+			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, marker, 0xff, 0x00);
 		}
 	}
 
 	cmd_list.set_Scissor(0);
 	//CHK_DX		(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
-	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up
-	increment_light_marker(cmd_list);
-
 	u_DBT_disable();
 }
 

@@ -1363,6 +1363,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
 		<text>Requires r2_mt_render. Records eligible cached static shadow geometry for local lights on worker threads.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots">
+		<text>Parallel local light accumulation (DX11) (r2_mt_render_spots)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_desc">
+		<text>Requires r2_mt_render. Workers record lighting commands for groups of shadowed spotlights and point light faces while shadow maps are being built. Works independently of r2_mt_render_lights. Small groups and volumetric lights stay on the render thread.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Multithreaded bullets calculations (mt_bullets)</text>
 	</string>

@@ -71,15 +71,17 @@ class LocalShadowAtlas
 public:
 	explicit LocalShadowAtlas(CRender& owner) : renderer(owner) {}
 
-	void begin(const xr_vector<light*>& source, u32 cache_warmup_frames)
+	u32 begin(const xr_vector<light*>& source, u32 cache_warmup_frames)
 	{
 		PROF_EVENT("Local shadows: prepare", PROF_CAT(Rendering));
 		cached.clear();
 		next_cached = 0;
 		const bool parallel = renderer.o.mt_render && ps_r2_mt_render_lights;
 		const u16 sid = source.back()->vis.smap_ID;
+		u32 count = 0;
 		for (auto it = source.rbegin(); it != source.rend() && (*it)->vis.smap_ID == sid; ++it)
 		{
+			++count;
 			if (parallel && (*it)->m_moving_frames >= cache_warmup_frames && can_record_static(*it))
 				cached.push_back(*it);
 		}
@@ -108,6 +110,7 @@ public:
 				record_static(i);
 			});
 		}
+		return count;
 	}
 
 	ID capture_context() const { return id(workers); }
@@ -152,5 +155,155 @@ public:
 		}
 		PROF_TAG("Local shadow command lists", lists);
 		PROF_TAG("Local shadow draws", draws);
+	}
+};
+
+// Main-scene lists have already been submitted. Reuse those contexts while
+// the shadow contexts are still recording the rest of the same atlas.
+extern int ps_r2_mt_render_spots;
+
+class LocalSpotAccumulation
+{
+	static constexpr u32 MinLights = 4;
+	struct Batch
+	{
+		u32 first;
+		u32 count;
+		u32 marker;
+	};
+
+	CRender& renderer;
+	xr_vector<light*>& lights;
+	Batch batches[RenderContext::SceneStaticCount];
+	u32 workers = 0;
+	u32 next = 0;
+	u32 pending = 0;
+	u32 batch_size = 0;
+	u32 limit = 0;
+
+	void flush(u32 end)
+	{
+		if (pending < MinLights)
+		{
+			pending = 0;
+			return;
+		}
+
+		const u32 index = workers++;
+		const u32 first = end - pending;
+		const Batch batch = { first, pending, renderer.Target->dwLightMarkerID + 2 * first };
+		batches[index] = batch;
+		pending = 0;
+
+		auto& backend = renderer.scene_static_cmd_lists[index];
+		backend.context_id = RenderContext::SceneStaticFirst + index;
+		backend.stat = {};
+		const auto& camera = renderer.get_imm_command_list().xforms;
+		backend.set_xform_world_prev(Fidentity);
+		backend.set_xform_view_prev(camera.m_v_prev);
+		backend.set_xform_project_prev(camera.m_p_prev);
+
+		// begin() reserved the entire atlas. The producer only appends beyond
+		// this span, and each light's translucent flag is final.
+		light* const* span = lights.data() + first;
+		renderer.scene_static_tasks[index].run([this, index, batch, span, caller = GetCurrentThreadId()]
+		{
+			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			PROF_EVENT("Local spots: record", PROF_CAT(Rendering));
+			PROF_TAG("Local spot batch size", batch.count);
+			auto& commands = renderer.scene_static_cmd_lists[index];
+			renderer.Target->phase_accumulator(commands);
+			for (u32 i = 0; i < batch.count; ++i)
+				renderer.Target->draw_spot(commands, span[i], batch.marker + 2 * i);
+		});
+	}
+
+public:
+	LocalSpotAccumulation(CRender& owner, xr_vector<light*>& queue) : renderer(owner), lights(queue) {}
+
+	void begin(u32 count)
+	{
+		VERIFY(next == workers && lights.empty());
+		workers = next = pending = limit = 0;
+		if (!renderer.o.mt_render || !ps_r2_mt_render_spots || count < MinLights ||
+			ps_r2_ls_flags.test(R2FLAG_GI))
+			return;
+
+		// A stencil wrap draws a fullscreen quad from the immediate vertex
+		// stream. Leave the wrapping light and the rest of this atlas inline.
+		const u32 max_marker = renderer.o.dx10_msaa ? 127u : 255u;
+		limit = (max_marker - renderer.Target->dwLightMarkerID) / 2;
+		if (limit < MinLights)
+		{
+			limit = 0;
+			return;
+		}
+		lights.reserve(count);
+		batch_size = std::max(8u, (count + RenderContext::SceneStaticCount - 1) / RenderContext::SceneStaticCount);
+	}
+
+	void consider(light* L)
+	{
+		if (lights.size() > limit || workers == RenderContext::SceneStaticCount)
+			return;
+		VERIFY(lights.back() == L);
+		const u32 end = u32(lights.size());
+		if ((L->flags.bVolumetric && renderer.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS)) ||
+			!renderer.Target->can_record_spot(L))
+			flush(end - 1);
+		else if (++pending == batch_size || end == limit)
+			flush(end);
+	}
+
+	void finish_recording()
+	{
+		flush(u32(lights.size()));
+	}
+
+	void join()
+	{
+		PROF_TAG("Local spot command lists", workers);
+		if (!workers)
+			return;
+		PROF_EVENT("Local spots: join", PROF_CAT(Rendering));
+		u32 count = 0;
+		for (u32 i = 0; i < workers; ++i)
+		{
+			renderer.scene_static_tasks[i].wait();
+			count += batches[i].count;
+		}
+		PROF_TAG("Local spots on workers", count);
+	}
+
+	u32 submit_at(CBackend& immediate, u32 cursor)
+	{
+		if (next == workers || batches[next].first != cursor)
+			return 0;
+
+		PROF_EVENT("Local spots: submit", PROF_CAT(Rendering));
+		const Batch& batch = batches[next];
+		VERIFY(renderer.Target->dwLightMarkerID == batch.marker);
+		auto& commands = renderer.scene_static_cmd_lists[next++];
+		PROF_TAG("Local spot draws", commands.stat.calls);
+		commands.submit();
+#ifdef DEBUG
+		// Scissoring is disabled, but the debug sphere list is render-thread only.
+		for (u32 i = 0; i < batch.count; ++i)
+			renderer.Target->enable_scissor(lights[cursor + i]);
+#endif
+		renderer.stats.l_visible += batch.count;
+		renderer.Target->dwLightMarkerID += 2 * batch.count;
+
+		// ExecuteCommandList(FALSE) drops the immediate pipeline state.
+		// Adjacent lists can play back without restoring it in between.
+		if (next == workers || batches[next].first != cursor + batch.count)
+		{
+			immediate.Invalidate();
+			immediate.set_xform_world(Fidentity);
+			immediate.set_xform_view(Device.mView);
+			immediate.set_xform_project(Device.mProject);
+			renderer.Target->phase_accumulator(immediate);
+		}
+		return batch.count;
 	}
 };

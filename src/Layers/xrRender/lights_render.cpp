@@ -322,6 +322,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 
 #if RENDER == R_R4
 		LocalShadowAtlas atlas(*this);
+		LocalSpotAccumulation spots(*this, L_spot_s);
 #endif
 		while (!LP.v_shadowed.empty())
 		{
@@ -336,7 +337,8 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				xr_vector<light*>& source = LP.v_shadowed;
 				const u16 sid = source.back()->vis.smap_ID;
 #if RENDER == R_R4
-				atlas.begin(source, StaticCacheWarmupFrames);
+				const u32 atlas_size = atlas.begin(source, StaticCacheWarmupFrames);
+				spots.begin(atlas_size);
 #endif
 				queries.begin(source, parallel_queries);
 				while (!source.empty() && source.back()->vis.smap_ID == sid)
@@ -375,13 +377,13 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 						const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
 							L->flags.bShadow && !decorative;
 #if RENDER == R_R2
-						if (bDeferred_Shadows || bForward_Shadows || bGrassShadows)
+						const bool has_casters = bDeferred_Shadows || bForward_Shadows || bGrassShadows;
 #else
-						if (bDeferred_Shadows || bForward_Shadows)
+						const bool has_casters = bDeferred_Shadows || bForward_Shadows;
 #endif
+						if (has_casters)
 						{
 							stats.s_merged++;
-							L_spot_s.push_back(L);
 							if (!static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
 								bGrassShadows || bForward_Shadows)
 							{
@@ -406,14 +408,16 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 								dsgraph.r_dsgraph_render_sorted();
 							}
 						}
-						else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
+
+						if (has_casters || (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS)))
 						{
 							L_spot_s.push_back(L);
+#if RENDER == R_R4
+							spots.consider(L);
+#endif
 						}
 						else
-						{
 							stats.s_finalclip++;
-						}
 					}
 
 #if RENDER == R_R4
@@ -423,6 +427,9 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					DSGraphPool.release_context(context_id);
 #endif
 				}
+#if RENDER == R_R4
+				spots.finish_recording();
+#endif
 				queries.finish();
 #if RENDER == R_R4
 				atlas.finish();
@@ -442,12 +449,23 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			if (!L_spot_s.empty())
 			{
 				PROF_EVENT("ACCUM_SPOT", PROF_CAT(Rendering));
+#if RENDER == R_R4
+				spots.join();
+#endif
 #if defined(USE_DX10) || defined(USE_DX11)
 				PIX_EVENT(SPOT_LIGHTS_ACCUM_SH);
 #endif
 				stats.ls_shadowed_rendered += (u32)L_spot_s.size();
-				for (light* L : L_spot_s)
+				for (u32 cursor = 0; cursor < L_spot_s.size();)
 				{
+#if RENDER == R_R4
+					if (const u32 submitted = spots.submit_at(cmd_list, cursor))
+					{
+						cursor += submitted;
+						continue;
+					}
+#endif
+					light* L = L_spot_s[cursor++];
 					Target->accum_spot(cmd_list, L);
 					render_indirect(cmd_list, L);
 					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))

@@ -1360,6 +1360,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
 		<text>Требует r2_mt_render. Записывает команды рендеринга подходящей кэшированной статической геометрии теней локальных источников света в рабочих потоках. Не зависит от r2_mt_light_queries. При отключённой опции рендеринг локальных теней по-прежнему использует отложенные контексты. Только DX11.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots">
+		<text>Параллельное накопление локального освещения (DX11) (r2_mt_render_spots)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_desc">
+		<text>Требуется r2_mt_render. Рабочие потоки записывают команды освещения для групп прожекторов и граней точечных источников света с тенями во время построения карт теней. Не зависит от r2_mt_render_lights. Малые группы и источники с объёмным освещением обрабатываются в основном потоке.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Многопоточные вычисления пуль (mt_bullets)</text>
 	</string>
