@@ -644,7 +644,7 @@ void CKinematics::Visibility_Update()
 {
     Update_Visibility = FALSE;
     // check visible
-    for (u32 c_it = 0; c_it < children.size(); c_it++)
+    for (u32 c_it = 0; c_it < children.size();)
     {
         CSkeletonX* _c = smart_cast<CSkeletonX*>(children[c_it]);
         VERIFY(_c);
@@ -656,10 +656,12 @@ void CKinematics::Visibility_Update()
             children.pop_back();
             Update_Visibility = TRUE;
         }
+        else
+            c_it++; // the last child was swapped into a removed one's place: check that one too
     }
 
     // check invisible
-    for (u32 _it = 0; _it < children_invisible.size(); _it++)
+    for (u32 _it = 0; _it < children_invisible.size();)
     {
         CSkeletonX* _c = smart_cast<CSkeletonX*>(children_invisible[_it]);
         VERIFY(_c);
@@ -671,6 +673,8 @@ void CKinematics::Visibility_Update()
             children_invisible.pop_back();
             Update_Visibility = TRUE;
         }
+        else
+            _it++;
     }
 }
 
