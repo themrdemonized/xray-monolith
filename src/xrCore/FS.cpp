@@ -179,6 +179,21 @@ void* FileDownload(LPCSTR file_name, u32* buffer_size)
 	return (FileDownload(file_name, file_handle, *buffer_size));
 }
 
+// Gives NULL where FileDownload is fatal
+void* FileDownloadOptional(LPCSTR file_name, u32& file_size)
+{
+	int file_handle;
+	if (!file_handle_internal(file_name, file_size, file_handle))
+		return (NULL);
+
+	void* buffer = xr_malloc(file_size);
+	const bool complete = _read(file_handle, buffer, file_size) == int(file_size);
+	_close(file_handle);
+	if (!complete)
+		xr_free(buffer);
+	return (buffer);
+}
+
 typedef char MARK[9];
 IC void mk_mark(MARK& M, const char* S)
 {

@@ -996,16 +996,19 @@ _G.COnLuaBindFatalError = function(offender)
 	on_luabind_fatal_error_triggered = true
 
 	SendScriptCallback("on_luabind_fatal_error", offender)
-	exec_console_cmd("save " .. (user_name() or "") .. " - tempsave")
 
-	LuaFatalErrorUIInstance = LuaFatalErrorUI(offender)
+	exec_console_cmd("save " .. (user_name() or "") .. " - tempsave")
+	local saved = alife() and alife():last_save_ok()
+
+	LuaFatalErrorUIInstance = LuaFatalErrorUI(offender, saved)
 	LuaFatalErrorUIInstance:Show()
 end
 
 class "LuaFatalErrorUI" (CUIScriptWnd)
-function LuaFatalErrorUI:__init(offender) super()
+function LuaFatalErrorUI:__init(offender, saved) super()
 	self:SetWndRect(Frect():set(0,0,1024,768))
 	self:SetAutoDelete(true)
+	self.saved = saved
 
 	self.message_box = CUIMessageBoxEx()
 	self.offender = offender:gsub("%d.*(%[Lua%] ).*[/\\]", "%1")
@@ -1036,7 +1039,7 @@ end
 function LuaFatalErrorUI:InitControls()
 	self.message_box:InitMessageBox("message_box_lua_fatal_error")
 
-	local msg_str = game.translate_string("st_lua_fatal_error")
+	local msg_str = game.translate_string(self.saved and "st_lua_fatal_error" or "st_lua_fatal_error_not_saved")
 	msg_str = msg_str:gsub("(%[Lua%] ).*[/\\]", "%1")
 	local str = strformat(msg_str, self.offender)
 	self.message_box:SetText(str)
@@ -1053,7 +1056,8 @@ end
 
 function LuaFatalErrorUI:OnMsgYes()
 	device():pause(false)
-    exec_console_cmd("load " .. (user_name() or "") .. " - tempsave")
+	-- An older tempsave can still be there after a failed save
+	exec_console_cmd(self.saved and ("load " .. (user_name() or "") .. " - tempsave") or "load_last_save")
 end
 
 function LuaFatalErrorUI:OnMsgNo()
