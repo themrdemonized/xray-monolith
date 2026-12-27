@@ -36,6 +36,11 @@ ICF bool R4FullDetailRejectSpatial(ISpatial* spatial, bool normalPhase)
 		!g_pGamePersistent->Environment().CurrentEnv)
 		return false;
 
+	IRenderable* renderable = spatial->dcast_Renderable();
+	if (renderable && renderable->renderable.visual &&
+		renderable->renderable.visual->flags.test(IRenderVisualFlags::eIgnoreOptimization))
+		return false;
+
 	const float farPlane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
 	const float fullDetailDistance = std::max(100.f, farPlane * ps_r4_full_detail_distance_scale);
 	if (Device.vCameraPosition.distance_to_sqr(spatial->spatial.sphere.P) <=
