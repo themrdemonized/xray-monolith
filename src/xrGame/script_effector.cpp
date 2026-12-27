@@ -28,10 +28,18 @@ bool CScriptEffector::process(SPPInfo* pp)
 
 void CScriptEffector::Add()
 {
+    // it runs already: adding it again would remove it first, and that gives it back to Lua while it still runs
+    if (Actor()->Cameras().GetPPEffector(m_tEffectorType) == this)
+        return;
+
     Actor()->Cameras().AddPPEffector(this);
 }
 
 void CScriptEffector::Remove()
 {
+    // a script can keep the effector longer than the level
+    if (!g_actor)
+        return;
+
     Actor()->Cameras().RemovePPEffector(m_tEffectorType);
 }

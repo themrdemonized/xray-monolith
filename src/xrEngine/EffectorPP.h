@@ -40,6 +40,12 @@ public:
     {
         fLifeTime = 0.0f;
     };
+    // Called when the camera manager lets go of an effector that it doesn't free on removal.
+    // Returns true if somebody else deletes the effector from now on.
+    virtual bool GiveBack()
+    {
+        return false;
+    }
 
     bool bOverlap;
 };

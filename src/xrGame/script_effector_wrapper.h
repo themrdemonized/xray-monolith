@@ -16,6 +16,7 @@ public:
     IC CScriptEffectorWrapper(int iType, float fTime);
     virtual ~CScriptEffectorWrapper();
     virtual bool process(SPPInfo* pp);
+    virtual bool GiveBack();
     static bool process_static(CScriptEffector* tpLuaEffector, SPPInfo* pp);
 };
 
