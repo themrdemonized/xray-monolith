@@ -474,7 +474,7 @@ namespace
 		return PROF_CAT(None);
 	}
 
-	std::atomic<int> prof_now = prof_off;
+	xr_atomic_s32 prof_now = prof_off;
 	xrCriticalSection prof_lock;
 	bool prof_forced = false;
 	u32 prof_first = 0;

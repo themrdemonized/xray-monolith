@@ -9,7 +9,7 @@ namespace TextureBudget
 {
 namespace
 {
-std::atomic<u32> reduced{0};
+xr_atomic_u32 reduced{0};
 
 // Wine normally maps the host filesystem to Z:. Treat missing mounts as unavailable.
 bool ReadDrm(unsigned card, const char* counter, u64& value)
