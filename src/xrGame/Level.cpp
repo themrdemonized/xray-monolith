@@ -295,6 +295,7 @@ extern CAI_Space* g_ai_space;
 CLevel::~CLevel()
 {
     PROF_EVENT("CLevel::~CLevel", PROF_CAT(Scene));
+    script_attachment::DestroyPending();
     //crash_saving::save_impl = nullptr; // CLevel not available, disable crash save
     xr_delete(g_player_hud);
     delete_data(m_script_attachments);
@@ -1607,7 +1608,7 @@ void CLevel::remove_child(LPCSTR name, bool destroy)
 		return;
 
 	if (destroy)
-		xr_delete(attachment);
+		script_attachment::DestroyDeferred(attachment);
 
 	m_script_attachments.erase(name);
 }

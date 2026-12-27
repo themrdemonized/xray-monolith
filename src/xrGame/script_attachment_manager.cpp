@@ -13,6 +13,50 @@
 #include "debug_renderer.h"
 #include "../Layers/xrRender/LightTrack.h"
 
+namespace
+{
+	xr_vector<script_attachment*> pending_attachment_deletions;
+}
+
+void script_attachment::DestroyDeferred(script_attachment*& attachment)
+{
+	if (!attachment)
+		return;
+
+	xrCriticalSectionGuard guard(&Device.seqParallelBeforRenderCS);
+	if (std::find(pending_attachment_deletions.begin(), pending_attachment_deletions.end(), attachment) == pending_attachment_deletions.end())
+	{
+		if (pending_attachment_deletions.empty())
+			Device.seqParallelBeforRender.push_back(xr_delegate<void()>(&script_attachment::DestroyPending));
+		pending_attachment_deletions.push_back(attachment);
+	}
+	attachment = nullptr;
+}
+
+void script_attachment::DestroyPending()
+{
+	xr_vector<script_attachment*> pending;
+	// Destructors can release Lua values that retire more attachments.
+	for (;;)
+	{
+		{
+			xrCriticalSectionGuard guard(&Device.seqParallelBeforRenderCS);
+			// Teardown can drain this queue before on_idle reaches its delegate.
+			// Clear in place because another pre-render callback may be executing.
+			const xr_delegate<void()> callback(&script_attachment::DestroyPending);
+			for (auto& entry : Device.seqParallelBeforRender)
+				if (entry == callback)
+					entry.clear();
+			pending.swap(pending_attachment_deletions);
+		}
+		if (pending.empty())
+			break;
+		for (auto* attachment : pending)
+			xr_delete(attachment);
+		pending.clear();
+	}
+}
+
 static void update_visbox_attachment(IKinematics* k)
 {
 	script_attachment* att = static_cast<script_attachment*>(k->GetUpdateCallbackParam());
@@ -1316,7 +1360,7 @@ void script_attachment::RemoveChild(LPCSTR name, bool destroy)
 	attachment->OnParentDestroyPhysicsShell();
 
 	if (destroy)
-		xr_delete(attachment);
+		DestroyDeferred(attachment);
 
 	m_children.erase(pair);
 	RefreshVisBoxChain(attachment_type);
@@ -2003,7 +2047,7 @@ void script_attachment::SetName(LPCSTR name)
 		if (pair != Level().GetAttachments()->end())
 		{
 			// Attachment with name exists, replace it
-			xr_delete(pair->second);
+			DestroyDeferred(pair->second);
 			pair->second = this;
 		}
 		else
@@ -2021,7 +2065,7 @@ void script_attachment::SetName(LPCSTR name)
 		if (pair != m_parent_object->GetAttachments()->end())
 		{
 			// Attachment with name exists, replace it
-			xr_delete(pair->second);
+			DestroyDeferred(pair->second);
 			pair->second = this;
 		}
 		else
@@ -2040,7 +2084,7 @@ void script_attachment::SetName(LPCSTR name)
 		if (pair != m_parent_attachment->m_children.end())
 		{
 			// Attachment with name exists, replace it
-			xr_delete(pair->second);
+			DestroyDeferred(pair->second);
 			pair->second = this;
 		}
 		else
