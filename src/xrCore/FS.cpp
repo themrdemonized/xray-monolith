@@ -512,35 +512,49 @@ void IReader::r_string(xr_string& dest)
     dest.assign(src, sz);
 }
 
+// Length of the string at the current position. A string without a terminator ends where the data ends.
+IC u32 stringZ_length(IReader& reader)
+{
+    return reader.eof() ? 0 : u32(strnlen((const char*)reader.pointer(), reader.elapsed()));
+}
+
 void IReader::r_stringZ(char* dest, u32 tgt_sz)
 {
-    char* src = (char*)data;
-    u32 sz = xr_strlen(src);
+    const u32 sz = stringZ_length(*this);
     R_ASSERT2(sz < tgt_sz, "Dest string less than needed.");
-    while ((src[Pos] != 0) && (!eof()))
-        *dest++ = src[Pos++];
-    *dest = 0;
-    Pos++;
+    CopyMemory(dest, pointer(), sz);
+    dest[sz] = 0;
+    Pos += sz;
+    if (!eof())
+        Pos++;
 }
 
 void IReader::r_stringZ(shared_str& dest)
 {
-    dest = (char*)(data + Pos);
-    Pos += (dest.size() + 1);
+    const u32 sz = stringZ_length(*this);
+    if (int(sz) < elapsed())
+        dest = (const char*)pointer();
+    else
+        dest = xr_string((const char*)pointer(), sz).c_str();
+    Pos += sz;
+    if (!eof())
+        Pos++;
 }
 
 void IReader::r_stringZ(xr_string& dest)
 {
-    dest = (char*)(data + Pos);
-    Pos += int(dest.size() + 1);
+    const u32 sz = stringZ_length(*this);
+    dest.assign((const char*)pointer(), sz);
+    Pos += sz;
+    if (!eof())
+        Pos++;
 };
 
 void IReader::skip_stringZ()
 {
-    char* src = (char*)data;
-    while ((src[Pos] != 0) && (!eof()))
+    Pos += stringZ_length(*this);
+    if (!eof())
         Pos++;
-    Pos++;
 };
 
 //---------------------------------------------------
