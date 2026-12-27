@@ -228,8 +228,9 @@ void CPatrolPathStorage::load_from_config(const CGameGraph* game_graph)
 void CPatrolPathStorage::resolve_level(const CLevelGraph* level_graph, const CGameLevelCrossTable* cross, const CGameGraph* game_graph)
 {
 	u32 resolved = 0;
+	xr_vector<xr_vector<u32>> nodes_by_vertex;
 	for (auto& I : m_registry)
-		resolved += I.second->resolve(level_graph, cross, game_graph);
+		resolved += I.second->resolve(level_graph, cross, game_graph, nodes_by_vertex);
 	if (resolved)
 		Msg("* [spawn_overlays] patrol paths: %d points snapped to the AI map of %s", resolved, *game_graph->header().level(level_graph->level_id()).name());
 }

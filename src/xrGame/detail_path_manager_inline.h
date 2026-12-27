@@ -26,7 +26,7 @@ IC bool CDetailPathManager::failed() const
 IC bool CDetailPathManager::completed(const Fvector& position, bool bRealCompleted,
                                       const u32& travel_point_point_index) const
 {
-	if (m_path.empty())
+	if (travel_point_point_index >= m_path.size())
 		return true;
 
 	if (bRealCompleted || !m_state_patrol_path)
