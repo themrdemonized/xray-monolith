@@ -197,7 +197,7 @@
   </ItemGroup>
   <!-- Files gen_luajit_artifacts.bat writes on every run and the files it reads -->
   <ItemGroup>
-    <LuaJITGenOutput Include="lj_vm.obj;lj_bcdef.h;lj_ffdef.h;lj_libdef.h;lj_recdef.h;lj_folddef.h;jit\vmdef.lua;host\buildvm_arch.h" />
+    <LuaJITGenOutput Include="lj_vm.obj;lj_bcdef.h;lj_ffdef.h;lj_libdef.h;lj_recdef.h;lj_folddef.h;jit\vmdef.lua;host\buildvm_arch.h;lj_gen.stamp" />
     <LuaJITGenInput Include="gen_luajit_artifacts.bat;vm_x86.dasc;lj_opt_fold.c;lib_*.c;*.h;host\*.c;host\*.h;..\dynasm\*.lua;..\dynasm\*.h" Exclude="@(LuaJITGenOutput)" />
   </ItemGroup>
   <ItemGroup>
