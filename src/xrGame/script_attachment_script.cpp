@@ -116,6 +116,15 @@ void script_attachment::script_register(lua_State* L)
 		.def("play_motion", (u32 (script_attachment::*)(LPCSTR, bool, float)) &script_attachment::PlayMotion)
 		.def("play_motion", (u32 (script_attachment::*)(LPCSTR, bool, float, LPCSTR)) &script_attachment::PlayMotionCB)
 		.def("play_motion", (u32 (script_attachment::*)(LPCSTR, bool, float, const ::luabind::functor<void>&)) &script_attachment::PlayMotionCB)
+
+        // additive animations
+        .def("play_motion_add", &script_attachment::PlayMotion_Add)
+        .def("clear_specific_add_blends", &script_attachment::ClearSpecificAddBlends)
+        .def("clear_add_blends", &script_attachment::ClearAddBlends)
+        .def("get_motion_flags", &script_attachment::GetMotionFlag)
+        .def("set_motion_flags", &script_attachment::SetMotionFlag)
+        .def("list_motions", &script_attachment::List_Motions)
+
 		.def("get_visbox", &script_attachment::Box)
 		.def("bone_shape", &script_attachment::BoneShape)
 		.def("has_shapes", &script_attachment::has_shapes)

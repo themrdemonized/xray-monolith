@@ -155,6 +155,7 @@ enum ESMFlags
 	esmRootMover = 1 << 5,
 	esmIdle = 1 << 6,
 	esmUseWeaponBone = 1 << 7,
+    esmSkipFirstFrame = 1 << 8
 };
 
 #if defined(_EDITOR) || defined(_MAX_EXPORT) || defined(_MAYA_EXPORT)
