@@ -224,8 +224,9 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			if(debug_output().ph_dbg_draw_mask().test(phDBgDrawNegativeTries))
 				debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,0,255));
 #endif
-			float last_pos_dist = dDOT(last_pos, tri.norm) - tri.pos;
-			if ((!(last_pos_dist < 0.f)) || b_pushing)
+			// without a last position (-infinity) the dot product is NaN or -infinity, depending on the signs of the normal
+			const dReal last_pos_dist = no_last_pos ? 0.f : dDOT(last_pos, tri.norm) - tri.pos;
+			if (no_last_pos || last_pos_dist >= 0.f || b_pushing)
 				if (__aabb_tri(Point(p), Point((float*)&AABB), vertices))
 				{
 #ifdef DEBUG
