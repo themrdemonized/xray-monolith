@@ -1079,7 +1079,7 @@ void CGameObject::remove_child(LPCSTR name, bool destroy)
 	attachment->OnParentDestroyPhysicsShell();
 
 	if (destroy)
-		xr_delete(attachment);
+		script_attachment::DestroyDeferred(attachment);
 
 	m_script_attachments.erase(name);
 

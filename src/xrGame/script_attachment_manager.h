@@ -143,6 +143,9 @@ private:
 
 public:
 	script_attachment(LPCSTR name, LPCSTR model_name);
+	// Remove ownership now, but keep submitted geometry alive until the next frame.
+	static void DestroyDeferred(script_attachment*& attachment);
+	static void DestroyPending();
 	~script_attachment()
 	{
 		if (m_physics_shell)
