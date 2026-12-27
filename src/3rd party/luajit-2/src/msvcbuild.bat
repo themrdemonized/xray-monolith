@@ -15,6 +15,9 @@
 
 @if "%1"=="clean" goto :CLEAN
 
+@rem This script overwrites the generated files, so the project has to write them again
+@if exist lj_gen.stamp del lj_gen.stamp
+
 @setlocal
 @set LJCOMPILE=cl /nologo /c /O2 /Ob3 /Oi /Ot /Oy /GT /GL /W3 /fp:precise /MD /GF /GS- /Zi /D_CRT_SECURE_NO_DEPRECATE
 @set LJLINK=link /nologo /debug /OPT:REF /OPT:ICF /LTCG
