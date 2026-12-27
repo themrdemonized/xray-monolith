@@ -326,6 +326,13 @@ bool CScriptGameObject::CheckObjectVisibility(const CScriptGameObject* tpLuaGame
         return (false);
     }
 
+    if (!tpLuaGameObject)
+    {
+        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+                                        "CheckObjectVisibility: CScriptGameObject : cannot check visibility of nil!");
+        return (false);
+    }
+
     CScriptEntity* script_entity = smart_cast<CScriptEntity*>(&object());
     if (!script_entity)
     {
