@@ -49,6 +49,9 @@ void CStepManager::reload(LPCSTR section)
     }
     VERIFY((m_legs_count >= MIN_LEGS_COUNT) && (m_legs_count <= MAX_LEGS_COUNT));
 
+    // motion ids are only valid for one visual
+    m_steps_map.clear();
+
     SStepParam param;
     param.step[0].time = 0.1f; // avoid warning
 
