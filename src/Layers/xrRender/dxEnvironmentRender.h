@@ -56,6 +56,9 @@ public:
 
 	virtual void Copy(IEnvDescriptorRender& _in);
 private:
+#ifdef USE_DX11
+	shared_str skyName;
+#endif
 	ref_texture sky_texture;
 	ref_texture sky_texture_env;
 	ref_texture clouds_texture;

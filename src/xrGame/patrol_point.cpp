@@ -186,6 +186,45 @@ bool CPatrolPoint::resolve(const CLevelGraph* level_graph, const CGameLevelCross
 	return true;
 }
 
+bool CPatrolPoint::resolve_offmesh(const CLevelGraph* level_graph, const CGameLevelCrossTable* cross, const CGameGraph* game_graph, xr_vector<xr_vector<u32>>& nodes_by_vertex)
+{
+	// xrAI retains the world position and game vertex of off-mesh look and flight targets.
+	if (m_level_vertex_id != u32(-1) || !game_graph->valid_vertex_id(m_game_vertex_id))
+		return false;
+	if (game_graph->vertex(m_game_vertex_id)->level_id() != level_graph->level_id())
+		return false;
+
+	// Restrict the nearest-node search to cells owned by the compiled game vertex.
+	if (nodes_by_vertex.empty())
+	{
+		// Mismatched level/cross-table builds: node indices do not correspond, leave the point unresolved.
+		if (level_graph->header().vertex_count() != cross->header().level_vertex_count())
+			return false;
+		nodes_by_vertex.resize(game_graph->header().vertex_count());
+		for (u32 node = 0; node < level_graph->header().vertex_count(); ++node)
+		{
+			const auto owner = cross->vertex(node).game_vertex_id();
+			if (game_graph->valid_vertex_id(owner))
+				nodes_by_vertex[owner].push_back(node);
+		}
+	}
+	float best = flt_max;
+	u32 best_node = u32(-1);
+	for (const u32 node : nodes_by_vertex[m_game_vertex_id])
+	{
+		const float distance = level_graph->distance(node, m_position);
+		if (distance < best)
+		{
+			best = distance;
+			best_node = node;
+		}
+	}
+	if (best_node == u32(-1))
+		return false;
+	m_level_vertex_id = best_node;
+	return true;
+}
+
 void CPatrolPoint::relocate(const CGameGraph& graph, const GameGraph::_GRAPH_ID vertex_id, const bool approximate)
 {
 	m_game_vertex_id = vertex_id;

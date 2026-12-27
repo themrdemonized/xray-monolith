@@ -48,6 +48,11 @@ BOOL CSpaceRestrictor::net_Spawn(CSE_Abstract* data)
 	R_ASSERT(se_shape);
 
 	m_space_restrictor_type = se_shape->m_space_restrictor_type;
+	if (m_space_restrictor_type > RestrictionSpace::eRestrictorTypeNone)
+	{
+		Msg("! Unsupported restrictor type %u on '%s', using non-default restriction", u32(m_space_restrictor_type), se_shape->name_replace());
+		m_space_restrictor_type = RestrictionSpace::eDefaultRestrictorTypeNone;
+	}
 
 	CCF_Shape* shape = xr_new<CCF_Shape>(this);
 	collidable.model = shape;
@@ -91,12 +96,12 @@ BOOL CSpaceRestrictor::net_Spawn(CSE_Abstract* data)
 	setEnabled(FALSE);
 	setVisible(FALSE);
 
-	if (!ai().get_level_graph() || (RestrictionSpace::ERestrictorTypes(se_shape->m_space_restrictor_type) ==
+	if (!ai().get_level_graph() || (RestrictionSpace::ERestrictorTypes(m_space_restrictor_type) ==
 		RestrictionSpace::eRestrictorTypeNone))
 		return (TRUE);
 
 	Level().space_restriction_manager().register_restrictor(
-		this, RestrictionSpace::ERestrictorTypes(se_shape->m_space_restrictor_type));
+		this, RestrictionSpace::ERestrictorTypes(m_space_restrictor_type));
 
 	return (TRUE);
 }

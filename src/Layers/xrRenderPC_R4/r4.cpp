@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4.h"
+#include "TextureBudget.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xrEngine/xr_object.h"
 #include "../../xrEngine/CustomHUD.h"
@@ -217,6 +218,11 @@ extern ENGINE_API BOOL r2_advanced_pp; //	advanced post process and effects
 // Just two static storage
 void CRender::create()
 {
+	if (TextureBudget::Enabled())
+		TextureBudget::LogStats(0);
+	if (Core.ParamsData.test(ECoreParams::r4_stream_sky))
+		Msg("* [R4] Sky streaming enabled");
+
 	Device.seqFrame.Add(this,REG_PRIORITY_HIGH + 0x12345678);
 
 	Engine.External.SetSkinningMode();
@@ -2136,9 +2142,8 @@ HRESULT CRender::shader_compile(
 	if (useGeneratedShaderCache)
 		source_crc = getShaderSourceCrc32(pSrcData, SrcDataLen, ::Render->getShaderPath());
 
-	if (FS.exist(file_name))
+	if (IReader* file = FS.r_open_optional(file_name))
 	{
-		IReader* file = FS.r_open(file_name);
 		if (useGeneratedShaderCache)
 		{
 			if (file->length() > 8)
@@ -2172,7 +2177,7 @@ HRESULT CRender::shader_compile(
 				_result = create_shader(pTarget, (DWORD*)file->pointer(), file->elapsed(), file_name, result, o.disasm);
 			}
 		}
-		file->close();
+		FS.r_close(file);
 	}
 
 	if (FAILED(_result))
@@ -2194,7 +2199,7 @@ HRESULT CRender::shader_compile(
 
 		if (SUCCEEDED(_result))
 		{
-			IWriter* file = FS.w_open(file_name);
+			IWriter* file = FS.w_open_optional(file_name);
 
 			u32 const crc = crc32(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
 

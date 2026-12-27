@@ -1173,6 +1173,10 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
+		// A refused save must not leave the result of an older one
+		if (ai().get_alife())
+			const_cast<CALifeSimulator&>(ai().alife()).reset_last_save_ok();
+
 #if 0
 		if (!Level().autosave_manager().ready_for_autosave()) {
 			Msg("! Cannot save the game right now!");
@@ -1226,10 +1230,15 @@ public:
 #ifdef DEBUG
 		Msg("Game save overhead  : %f milliseconds", timer.GetElapsed_sec()*1000.f);
 #endif
+		const bool saved = ai().get_alife() && ai().alife().last_save_ok();
 		StaticDrawableWrapper* _s = CurrentGameUI()->AddCustomStatic("game_saved", true);
 		LPSTR save_name;
-		STRCONCAT(save_name, CStringTable().translate("st_game_saved").c_str(), ": ", S);
+		STRCONCAT(save_name, CStringTable().translate(saved ? "st_game_saved" : "st_save_failed").c_str(), ": ", S);
 		_s->wnd()->TextItemControl()->SetText(save_name);
+
+		// the preview of the old save stays
+		if (!saved)
+			return;
 
 		xr_strcat(S, ".dds");
 		FS.update_path(S1, "$game_saves$", S);

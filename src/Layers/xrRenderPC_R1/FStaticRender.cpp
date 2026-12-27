@@ -949,9 +949,8 @@ HRESULT CRender::shader_compile(
 	if (useGeneratedShaderCache)
 		source_crc = getShaderSourceCrc32(pSrcData, SrcDataLen, ::Render->getShaderPath());
 
-	if (FS.exist(file_name))
+	if (IReader* file = FS.r_open_optional(file_name))
 	{
-		IReader* file = FS.r_open(file_name);
 		if (useGeneratedShaderCache)
 		{
 			if (file->length() > 8)
@@ -985,7 +984,7 @@ HRESULT CRender::shader_compile(
 				_result = create_shader(pTarget, (DWORD*)file->pointer(), file->elapsed(), file_name, result, o.disasm);
 			}
 		}
-		file->close();
+		FS.r_close(file);
 	}
 
 	if (FAILED(_result))
@@ -1000,7 +999,7 @@ HRESULT CRender::shader_compile(
 		                            Flags | D3DXSHADER_USE_LEGACY_D3DX9_31_DLL, &pShaderBuf, &pErrorBuf, &pConstants);
 		if (SUCCEEDED(_result))
 		{
-			IWriter* file = FS.w_open(file_name);
+			IWriter* file = FS.w_open_optional(file_name);
 
 			u32 const crc = crc32(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
 

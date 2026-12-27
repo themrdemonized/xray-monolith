@@ -3,7 +3,13 @@
 
 namespace
 {
-void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, u32& crc);
+struct ShaderInclude
+{
+	LPCSTR name;
+	const ShaderInclude* parent;
+};
+
+void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, const ShaderInclude* parent, u32& crc);
 
 IReader* openShaderInclude(LPCSTR shaderPath, LPCSTR includeName)
 {
@@ -33,8 +39,13 @@ bool getIncludeName(LPCSTR sourceLine, string_path& includeName)
 	return true;
 }
 
-void addIncludedShaderCrc32(LPCSTR shaderPath, LPCSTR includeName, u32& crc)
+void addIncludedShaderCrc32(LPCSTR shaderPath, LPCSTR includeName, const ShaderInclude* parent, u32& crc)
 {
+    // Guarded headers may include each other
+    for (const ShaderInclude* open = parent; open; open = open->parent)
+        if (0 == xr_strcmp(open->name, includeName))
+            return;
+
     IReader* includeReader = openShaderInclude(shaderPath, includeName);
     if (!includeReader)
     {
@@ -42,11 +53,12 @@ void addIncludedShaderCrc32(LPCSTR shaderPath, LPCSTR includeName, u32& crc)
         return;
     }
 
-    addShaderSourceCrc32(includeReader->pointer(), includeReader->length(), shaderPath, crc);
+    const ShaderInclude include = {includeName, parent};
+    addShaderSourceCrc32(includeReader->pointer(), includeReader->length(), shaderPath, &include, crc);
     FS.r_close(includeReader);
 }
 
-void parseShaderIncludes(const char* sourceData, u32 sourceSize, LPCSTR shaderPath, u32& crc)
+void parseShaderIncludes(const char* sourceData, u32 sourceSize, LPCSTR shaderPath, const ShaderInclude* parent, u32& crc)
 {
 	const char* cursor = sourceData;
 	const char* const sourceEnd = sourceData + sourceSize;
@@ -71,20 +83,20 @@ void parseShaderIncludes(const char* sourceData, u32 sourceSize, LPCSTR shaderPa
 
 		string_path includeName;
 		if (getIncludeName(line, includeName))
-			addIncludedShaderCrc32(shaderPath, includeName, crc);
+			addIncludedShaderCrc32(shaderPath, includeName, parent, crc);
 	}
 }
 
-void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, u32& crc)
+void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, const ShaderInclude* parent, u32& crc)
 {
 	crc = crc32(sourceData, sourceSize, crc);
-	parseShaderIncludes(static_cast<const char*>(sourceData), sourceSize, shaderPath, crc);
+	parseShaderIncludes(static_cast<const char*>(sourceData), sourceSize, shaderPath, parent, crc);
 }
 } // namespace
 
 u32 getShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath)
 {
 	u32 crc = 0;
-	addShaderSourceCrc32(sourceData, sourceSize, shaderPath, crc);
+	addShaderSourceCrc32(sourceData, sourceSize, shaderPath, nullptr, crc);
 	return crc;
 }
