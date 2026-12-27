@@ -60,6 +60,7 @@ void CServerEntityWrapper::load(IReader& stream)
 	chunk = stream.open_chunk(0);
 
 	net_packet.B.count = chunk->r_u16();
+	R_ASSERT2(net_packet.B.count <= NET_PacketSizeLimit, make_string("CServerEntityWrapper::load: spawn packet of %u bytes exceeds 16 KB packet limit", net_packet.B.count));
 	chunk->r(net_packet.B.data, net_packet.B.count);
 
 	chunk->close();
@@ -78,6 +79,7 @@ void CServerEntityWrapper::load(IReader& stream)
 	chunk = stream.open_chunk(1);
 
 	net_packet.B.count = chunk->r_u16();
+	R_ASSERT2(net_packet.B.count <= NET_PacketSizeLimit, make_string("CServerEntityWrapper::load: update packet of %u bytes for '%s' exceeds 16 KB packet limit", net_packet.B.count, s_name));
 	chunk->r(net_packet.B.data, net_packet.B.count);
 
 	chunk->close();

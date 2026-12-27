@@ -20,7 +20,9 @@ u32 NET_Packet::r_begin(u16& type) // returns time of receiving
 
 void NET_Packet::w_seek(u32 pos, const void* p, u32 count)
 {
-	VERIFY(p && count && (pos + count <= B.count));
+	VERIFY(p && count);
+	// Active in release: scripts can pass any position through w_chunk_close8/16
+	R_ASSERT2(pos <= B.count && count <= B.count - pos, "NET_Packet overflow: w_seek outside written data");
 	CopyMemory(&B.data[pos], p, count);
 	//. INI_ASSERT (w_seek)
 }
