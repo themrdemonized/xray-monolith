@@ -687,10 +687,12 @@ void CConsole::DrawRect(Frect const& r, u32 color)
 
 void CConsole::ExecuteCommand(LPCSTR cmd_str, bool record_cmd)
 {
+    // on the heap: scripts can pass a command of any length
     u32 str_size = xr_strlen(cmd_str);
-    PSTR edt = (PSTR)_alloca((str_size + 1) * sizeof(char));
-    PSTR first = (PSTR)_alloca((str_size + 1) * sizeof(char));
-    PSTR last = (PSTR)_alloca((str_size + 1) * sizeof(char));
+    xr_vector<char> buffer(size_t(str_size + 1) * 3);
+    PSTR edt = buffer.data();
+    PSTR first = edt + str_size + 1;
+    PSTR last = first + str_size + 1;
 
     xr_strcpy(edt, str_size + 1, cmd_str);
     edt[str_size] = 0;
@@ -883,11 +885,9 @@ CConsole::ScriptCallerScope::~ScriptCallerScope()
 
 void CConsole::ExecuteScript(LPCSTR str)
 {
-    u32 str_size = xr_strlen(str);
-    PSTR buf = (PSTR)_alloca((str_size + 10) * sizeof(char));
-    xr_strcpy(buf, str_size + 10, "cfg_load ");
-    xr_strcat(buf, str_size + 10, str);
-    Execute(buf);
+    xr_string buf = "cfg_load ";
+    buf += str;
+    Execute(buf.c_str());
 }
 
 // -------------------------------------------------------------------------------------------------
