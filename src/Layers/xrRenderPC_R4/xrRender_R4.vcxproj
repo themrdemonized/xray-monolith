@@ -564,6 +564,7 @@
     <ClInclude Include="NGXWrapper.h" />
     <ClInclude Include="r2_types.h" />
     <ClInclude Include="r4.h" />
+    <ClInclude Include="TextureBudget.h" />
     <ClInclude Include="r4_rendertarget.h" />
     <ClInclude Include="r4_rendertarget_wallmarks.h" />
     <ClInclude Include="R_Backend_LOD.h" />
@@ -798,6 +799,7 @@
     <ClCompile Include="r4_rendertarget_phase_ssfx.cpp" />
     <ClCompile Include="r4_R_rain.cpp" />
     <ClCompile Include="r4_R_render.cpp" />
+    <ClCompile Include="TextureBudget.cpp" />
     <ClCompile Include="R_Backend_LOD.cpp" />
     <ClCompile Include="..\xrRenderDX10\dx10EventWrapper.cpp" />
     <ClCompile Include="..\xrRenderDX10\dx10GpuTimeline.cpp" />

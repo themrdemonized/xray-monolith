@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4.h"
+#include "TextureBudget.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xrEngine/xr_object.h"
 #include "../../xrEngine/CustomHUD.h"
@@ -217,6 +218,11 @@ extern ENGINE_API BOOL r2_advanced_pp; //	advanced post process and effects
 // Just two static storage
 void CRender::create()
 {
+	if (TextureBudget::Enabled())
+		TextureBudget::LogStats(0);
+	if (Core.ParamsData.test(ECoreParams::r4_stream_sky))
+		Msg("* [R4] Sky streaming enabled");
+
 	Device.seqFrame.Add(this,REG_PRIORITY_HIGH + 0x12345678);
 
 	Engine.External.SetSkinningMode();

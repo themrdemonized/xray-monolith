@@ -94,7 +94,8 @@ public:
 
 	virtual void set_cm_textures(const shared_str& tex0, const shared_str& tex1)
 	{
-		color_map_manager.SetTextures(tex0, tex1);
+		if (!color_map_manager.SetTextures(tex0, tex1))
+			param_color_map_influence = 0.f;
 	}
 
 	virtual u32 get_width() { return curWidth; }
