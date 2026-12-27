@@ -499,7 +499,10 @@ bool CUIWindow::OnMouseAction(float x, float y, EUIMessages mouse_action)
 		if (i >= m_ChildWndList.size() || m_ChildWndList[i] != w)
 		{
 			WINDOW_LIST_it it = std::find(m_ChildWndList.begin(), m_ChildWndList.end(), w);
-			i = (it != m_ChildWndList.end()) ? size_t(it - m_ChildWndList.begin()) : _min(i, m_ChildWndList.size());
+			if (it != m_ChildWndList.end())
+				i = it - m_ChildWndList.begin();
+			else if (i > m_ChildWndList.size())
+				i = m_ChildWndList.size();
 		}
 	}
 
