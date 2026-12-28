@@ -458,6 +458,11 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			//		if (was_spot_shadowed)		->	accum spot shadowed
 			if (!L_spot_s.empty())
 			{
+#if RENDER == R_R4
+				// Overlap the next atlas's static and grass recording with this
+				// accumulation. Clear, dynamic capture and submission stay in the loop above.
+				atlas.prepare_next(LP.v_shadowed, StaticCacheWarmupFrames);
+#endif
 				PROF_EVENT("ACCUM_SPOT", PROF_CAT(Rendering));
 #if RENDER == R_R4
 				spots.join();

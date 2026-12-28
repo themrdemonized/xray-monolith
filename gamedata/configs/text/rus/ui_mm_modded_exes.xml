@@ -1366,6 +1366,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
 		<text>Требует r2_mt_render. Записывает команды рендеринга подходящей кэшированной статической геометрии теней локальных источников света в рабочих потоках. Не зависит от r2_mt_light_queries. При отключённой опции рендеринг локальных теней по-прежнему использует отложенные контексты. Только DX11.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline">
+		<text>Опережающая запись команд теней локальных источников света (DX11) (r2_mt_render_light_pipeline)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline_desc">
+		<text>Требует r2_mt_render и r2_mt_render_lights. Пока основной поток обрабатывает освещение с текущим атласом теней, рабочие потоки записывают команды для следующего атласа.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass">
 		<text>Параллельная отрисовка теней травы от локальных источников света (DX11) (r2_mt_render_light_grass)</text>
 	</string>
