@@ -72,7 +72,7 @@ public:
 	bool									bus_mask_only = false;
 #ifdef USE_DX11
 	// Sun and rain opt in before capture. The first unsafe packet keeps this graph on the render thread.
-	bool shadow_textures_ready = false;
+	bool shadow_worker_ready = false;
 #endif
 	// the leaves of hidden tagged objects this frame, drawn into the mask after the sorted draw
 	R_dsgraph::mapDSGraphItems<float, false>	bus_hidden;
@@ -216,7 +216,7 @@ public:
 		bus_mask_on = false;
 		bus_mask_only = false;
 #ifdef USE_DX11
-		shadow_textures_ready = false;
+		shadow_worker_ready = false;
 #endif
 		val_busTag = 0;
 		renderable_ui.clear();

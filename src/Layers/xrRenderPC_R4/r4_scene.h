@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../xrRender/FSkinned.h"
+#include "r4_worker_mesh.h"
 
 extern int ps_r2_mt_render_static;
 
@@ -24,11 +24,6 @@ class MainScenePass
 	Queue& queue;
 	Range ranges[RenderContext::SceneStaticCount];
 	u32 workers = 0;
-
-	static bool static_mesh(u32 type)
-	{
-		return type == MT_NORMAL || type == MT_PROGRESSIVE || type == MT_TREE_ST || type == MT_TREE_PM;
-	}
 
 	static bool textures_ready(STextureList* textures)
 	{
@@ -55,7 +50,7 @@ class MainScenePass
 				previous = packet.pTextures;
 				ready = textures_ready(previous);
 			}
-			if (!ready || !static_mesh(packet.item.pVisual->Type))
+			if (!ready || !R_dsgraph::can_record_static_mesh(packet.item.pVisual->Type))
 				start = i + 1;
 			else if (i + 1 - start > best.count)
 				best = { start, i + 1 - start };
@@ -121,26 +116,12 @@ class MainScenePass
 			for (const auto& packet : pass)
 			{
 				auto* visual = packet.item.pVisual;
-				switch (visual->Type)
-				{
-				case MT_SKELETON_GEOMDEF_ST:
-					if (static_cast<const CSkeletonX_ST*>(visual)->uses_software_skinning())
-						return false;
-					break;
-				case MT_SKELETON_GEOMDEF_PM:
-					if (static_cast<const CSkeletonX_PM*>(visual)->uses_software_skinning())
-						return false;
-					break;
-				case MT_PROGRESSIVE:
-				case MT_TREE_PM:
-					// These meshes remember the last LOD in the visual itself.
-					if (graph.m_static_seen.find(visual) != graph.m_static_seen.end())
-						return false;
-					break;
-				default:
-					if (!static_mesh(visual->Type))
-						return false;
-				}
+				if (!R_dsgraph::can_record_dynamic_mesh(visual))
+					return false;
+				// The main view writes the last LOD into these visuals.
+				if ((visual->Type == MT_PROGRESSIVE || visual->Type == MT_TREE_PM) &&
+					graph.m_static_seen.find(visual) != graph.m_static_seen.end())
+					return false;
 				if (packet.pTextures != previous && !textures_ready(packet.pTextures))
 					return false;
 				previous = packet.pTextures;

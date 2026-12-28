@@ -196,8 +196,14 @@ can end up waiting for a sun task that's waiting for the render thread.
 [Sun calculation](../src/Layers/xrRender/R_sun.cpp) works out the cascade matrices in
 order. With SSFX, a cascade whose shadow map is still valid skips gathering geometry and
 still contributes to the lighting. The renderer checks the whole batch before it starts
-using the graphs. A texture that needs the render thread or a caster in a forward or
-sorted pass can leave the graphs for the render thread to draw after the workers finish.
+using the graphs. If one cascade needs the render thread for a mesh, a texture or a
+forward or sorted pass, the render thread draws the whole batch after the workers finish.
+
+Sun and rain check [each mesh](../src/Layers/xrRenderPC_R4/r4_worker_mesh.h) as it enters
+the queue, even when it shares textures with the previous draw. Workers can draw regular
+and progressive meshes and trees. Sun workers can also draw hardware-skinned meshes.
+Software skinning and particles use the shared vertex stream, so they stay on the render
+thread along with unknown visual types.
 
 The main view and several cascades can draw the same script attachment at once. Even
 reading its lighting can update shared state. On DX11, `PHASE_SMAP` skips
@@ -211,9 +217,9 @@ that cascade's own SSFX target. In [CRT](../src/Layers/xrRenderDX10/dx10SH_RT.cp
 `set_slice_read(slice)` changes the shader view on the shared texture. Bind the view for
 one cascade before selecting the next one.
 
-[Rain](../src/Layers/xrRenderPC_R4/r4_R_rain.cpp) uses the auxiliary graph and checks
-textures as it gathers casters, just like the sun. If any texture needs the render thread,
-the worker leaves the whole queue for `sync_rain()` to draw after it joins the task.
+[Rain](../src/Layers/xrRenderPC_R4/r4_R_rain.cpp) gathers static casters on the auxiliary
+graph. If any mesh or texture needs the render thread, the worker leaves the whole queue
+for `sync_rain()` to draw after it joins the task.
 With MT rendering on, both paths record on the same deferred context. `flush_rain()`
 executes the list, releases the graph and restores the camera. It selects slice 0 for
 reading just before drawing the wet surfaces on the immediate context.

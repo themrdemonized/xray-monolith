@@ -8,6 +8,9 @@
 #include "flod.h"
 #include "particlegroup.h"
 #include "FTreeVisual.h"
+#if RENDER == R_R4
+#include "../xrRenderPC_R4/r4_worker_mesh.h"
+#endif
 
 using namespace R_dsgraph;
 
@@ -494,16 +497,19 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
 	}
 
 #if RENDER == R_R4
-	if (shadow_textures_ready)
+	if (shadow_worker_ready)
 	{
+		// Adjacent packets can share textures even when only one mesh is safe.
+		shadow_worker_ready = item.pMatrix ? can_record_dynamic_mesh(item.pVisual) :
+			can_record_static_mesh(item.pVisual->Type);
 		const auto* textures = pass.T._get();
-		if (textures && (queue.empty() || queue.back().pTextures != textures))
+		if (shadow_worker_ready && textures && (queue.empty() || queue.back().pTextures != textures))
 		{
 			for (const auto& entry : *textures)
 			{
 				if (auto* texture = entry.second._get(); texture && !texture->can_bind_async())
 				{
-					shadow_textures_ready = false;
+					shadow_worker_ready = false;
 					break;
 				}
 			}

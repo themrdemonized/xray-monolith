@@ -1,5 +1,7 @@
 #pragma once
 
+#include "r4_worker_mesh.h"
+
 extern int ps_r2_mt_render_lights;
 extern int ps_r2_mt_render_light_pipeline;
 extern int ps_r2_mt_render_light_retained;
@@ -75,8 +77,7 @@ class LocalShadowAtlas
 		{
 			for (const auto& packet : queue)
 			{
-				const auto type = packet.item.pVisual->Type;
-				if (type != MT_NORMAL && type != MT_PROGRESSIVE && type != MT_TREE_ST && type != MT_TREE_PM)
+				if (!R_dsgraph::can_record_static_mesh(packet.item.pVisual->Type))
 					return false;
 				if (!packet.pTextures || packet.pTextures == previous)
 					continue;
