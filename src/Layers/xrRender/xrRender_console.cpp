@@ -1846,8 +1846,11 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
-	CMD4(CCC_Integer, "r2_mt_render_light_pipeline", &ps_r2_mt_render_light_pipeline, 0, 1);
-	CMD4(CCC_Integer, "r2_mt_render_light_retained", &ps_r2_mt_render_light_retained, 0, 1);
+
+    // Always active, uncomment to make it toggleable
+	//CMD4(CCC_Integer, "r2_mt_render_light_pipeline", &ps_r2_mt_render_light_pipeline, 0, 1);
+	//CMD4(CCC_Integer, "r2_mt_render_light_retained", &ps_r2_mt_render_light_retained, 0, 1);
+
 	CMD4(CCC_Integer, "r2_mt_render_light_grass", &ps_r2_mt_render_light_grass, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_spots", &ps_r2_mt_render_spots, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_spots_volumetric", &ps_r2_mt_render_spots_volumetric, 0, 1);
