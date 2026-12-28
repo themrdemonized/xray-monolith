@@ -445,6 +445,7 @@ private:
 	//	Igor: used for volumetric lights
 	bool m_bHasActiveVolumetric;
 	bool m_bHasActiveVolumetric_spot;
+	bool use_peak_volumetrics() const;
 	void accum_volumetric(CBackend& cmd_list, light* L, float intensity);
 	void accum_volumetric_lv(CBackend& cmd_list, light* L, float intensity);
 public:

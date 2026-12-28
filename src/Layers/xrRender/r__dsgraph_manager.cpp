@@ -194,6 +194,9 @@ void CDSGraphManagerPool::reset_all()
 	{
 		if (m_allocated[context_id])
 			release_context(static_cast<GraphContextID>(context_id));
+
+		// Released graphs normally retain scene references until their next acquisition.
+		m_contexts[context_id].clear();
 	}
 
 	reset_context(ContextImmediate);

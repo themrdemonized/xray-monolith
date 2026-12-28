@@ -110,8 +110,7 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
-	discard_calculations();
-	DSGraphPool.reset_all();
+	clear_level_graphs();
 
 	u32 I;
 

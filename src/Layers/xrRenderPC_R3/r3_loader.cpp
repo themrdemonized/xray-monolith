@@ -118,8 +118,7 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
-	discard_calculations();
-	DSGraphPool.reset_all();
+	clear_level_graphs();
 
 	u32 I;
 
@@ -133,6 +132,7 @@ void CRender::level_Unload()
 	// 1.
 	xr_delete(rmPortals);
 	pLastSector = 0;
+	pOutdoorSector = 0;
 	vLastCameraPos.set(0, 0, 0);
 	// 2.
 	for (I = 0; I < Sectors.size(); I++) xr_delete(Sectors[I]);

@@ -278,6 +278,24 @@ void light::set_shadow(bool b)
 }
 
 #if RENDER!=R_R1
+void light::clear_level_cache()
+{
+	// Static shadow packets borrow visuals and shader resources from the level.
+	GMLight.RGraph.clear_static();
+	m_moving_frames = 0;
+	m_sectors.clear();
+	SpatialComponent->spatial.sector = nullptr;
+	indirect.clear();
+	indirect_photons = 0;
+	ignore_object = nullptr;
+	std::fill(std::begin(decor_object), std::end(decor_object), nullptr);
+
+	hom.clear();
+	vis.frame2test = 0;
+	vis.visible = true;
+	vis.pending = false;
+}
+
 void light::get_sectors()
 {
 	if(RImplementation.SectorsCount()<=1) return;

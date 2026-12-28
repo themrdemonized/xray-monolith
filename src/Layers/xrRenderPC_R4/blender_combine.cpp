@@ -201,7 +201,18 @@ void CBlender_combine::Compile(CBlender_Compile& C)
 		C.r_dx10Sampler("smp_rtlinear");
 		C.r_End();
 		break;
-	case 5: // post-processing
+	case 5: // .PEAK volumetric lights
+	{
+		// Leave E[5] empty if the mod is missing. The generic stub shader
+		// expects UVs and vertex colors that the light volumes don't have.
+		string_path path;
+		if (!FS.exist(path, "$game_shaders$", "r3\\pfx_volumetric_light", ".vs") ||
+			!FS.exist(path, "$game_shaders$", "r3\\pfx_volumetric_light", ".ps"))
+		{
+			if (ps_pfx_volumetric_mode == 1)
+				Msg("! Missing .PEAK shader '%s'. Using standard volumetric lights.", path);
+			break;
+		}
 		C.r_Pass("pfx_volumetric_light", "pfx_volumetric_light", false, FALSE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE);
 
 		C.r_dx10Texture("s_position", r2_RT_P);
@@ -212,6 +223,7 @@ void CBlender_combine::Compile(CBlender_Compile& C)
 		C.r_dx10Sampler("smp_nofilter");
 		C.r_End();
 		break;
+	}
 	}
 }
 

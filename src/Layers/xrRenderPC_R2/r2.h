@@ -165,6 +165,7 @@ public:
 
 private:
 	// Loading / Unloading
+	void clear_level_graphs();
 	void LoadBuffers(CStreamReader* fs, BOOL _alternative);
 	void LoadVisuals(IReader* fs);
 	void LoadLights(IReader* fs);

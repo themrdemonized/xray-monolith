@@ -215,9 +215,11 @@ private:
 #	endif
 #endif	//	USE_DX10
 
+#if defined(DEBUG) || defined(USE_DX10) || defined(USE_DX11)
+	LPCSTR vs_name = nullptr;
+#endif
 #ifdef DEBUG
 	LPCSTR							ps_name;
-	LPCSTR							vs_name;
 #if defined(USE_DX10) || defined(USE_DX11)
 	LPCSTR							gs_name;
 #	ifdef USE_DX11
@@ -655,7 +657,7 @@ private:
 	//	DirectX 10 internal functionality
 	//void CreateConstantBuffers();
 	//void DestroyConstantBuffers();
-	void ApplyVertexLayout();
+	bool ApplyVertexLayout();
 	void ApplyRTandZB();
 	void ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology);
 	bool CBuffersNeedUpdate(ref_cbuffer buf1[MaxCBuffers], ref_cbuffer buf2[MaxCBuffers], u32& uiMin, u32& uiMax);

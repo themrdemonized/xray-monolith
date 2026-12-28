@@ -45,7 +45,7 @@ public:
 	vis_data hom;
 	u32 frame_render;
 	light* m_parent;
-	u8 m_moving_frames;
+	u8 m_moving_frames = 0;
 
 	int omnipart_num;
 	s8 sss_id;
@@ -94,7 +94,7 @@ public:
 
 	light*						omnipart	[6]	;
 	xr_vector<light_indirect>	indirect		;
-	u32							indirect_photons;
+	u32							indirect_photons = 0;
 
 	ref_shader		s_spot;
 	ref_shader		s_point;
@@ -151,6 +151,7 @@ public:
 	virtual bool get_active() { return flags.bActive; }
 
 #if RENDER!=R_R1 && !XRCPU_PIPE_EXPORTS
+	void clear_level_cache();
 	void get_sectors();
 	bool has_light_visible_from_sectors(CDSGraphManager& DM);
 	bool has_outdoor_light();

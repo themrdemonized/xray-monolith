@@ -205,14 +205,11 @@ ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n)
 		PGO(Msg("PGO:Vshader:%x",_vs));
 		stat.vs ++;
 		vs = _vs;
+		vs_name = _n;
 #ifdef USE_DX11
 		HW.get_context(context_id)->VSSetShader(vs, 0, 0);
 #else
 		HW.get_context(context_id)->VSSetShader(vs);
-#endif
-
-#ifdef DEBUG
-		vs_name			= _n;
 #endif
 	}
 }
@@ -346,6 +343,12 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 		Topology = D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST;
 	}
 
+	{
+		PROF_EVENT("Instanced input layout", PROF_CAT(Rendering));
+		if (!ApplyVertexLayout())
+			return;
+	}
+
 	stat.calls++;
 	stat.verts += countV * instanceCount;
 	stat.polys += PC * instanceCount;
@@ -361,10 +364,6 @@ IC void CBackend::RenderInstancedIndexed(D3DPRIMITIVETYPE T_, u32 baseV, u32 sta
 	{
 		PROF_EVENT("Instanced render targets", PROF_CAT(Rendering));
 		ApplyRTandZB();
-	}
-	{
-		PROF_EVENT("Instanced input layout", PROF_CAT(Rendering));
-		ApplyVertexLayout();
 	}
 	{
 		PROF_EVENT("Instanced render state", PROF_CAT(Rendering));
@@ -404,6 +403,9 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	}
 #endif
 
+	if (!ApplyVertexLayout())
+		return;
+
 	stat.calls++;
 	stat.verts += countV;
 	stat.polys += PC;
@@ -423,7 +425,6 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	//INT BaseVertexLocation
 	SRVSManager.Apply(context_id);
 	ApplyRTandZB();
-	ApplyVertexLayout();
 	StateManager.Apply();
 	//	State manager may alter constants
 	constants.flush();
@@ -447,6 +448,9 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	D3D_PRIMITIVE_TOPOLOGY Topology = TranslateTopology(T);
 	u32 iVertexCount = GetIndexCount(T, PC);
 
+	if (!ApplyVertexLayout())
+		return;
+
 	stat.calls++;
 	stat.verts += 3 * PC;
 	stat.polys += PC;
@@ -454,7 +458,6 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	ApplyPrimitieTopology(Topology);
 	SRVSManager.Apply(context_id);
 	ApplyRTandZB();
-	ApplyVertexLayout();
 	StateManager.Apply();
 	//	State manager may alter constants
 	constants.flush();
@@ -566,7 +569,7 @@ ICF void CBackend::set_CullMode(u32 _mode)
 	//if (cull_mode		!= _mode)		{ cull_mode = _mode;			CHK_DX(HW.pDevice->SetRenderState	( D3DRS_CULLMODE,			_mode				)); }
 }
 
-IC void CBackend::ApplyVertexLayout()
+IC bool CBackend::ApplyVertexLayout()
 {
 	VERIFY(vs);
 	VERIFY(decl);
@@ -574,12 +577,15 @@ IC void CBackend::ApplyVertexLayout()
 #ifdef USE_DX11
 	// Repeated draws with the same declaration and signature need no cache lock.
 	if (m_pInputLayout)
-		return;
+		return true;
 #endif
+	if (!vs || !decl || !m_pInputSignature)
+		return false;
 
 	// Declarations are shared across command lists. Only the first use of a
 	// signature needs an exclusive lock.
-	const auto get_layout = [this]() -> ID3DInputLayout*
+	HRESULT hr = S_OK;
+	const auto get_layout = [this, &hr]() -> ID3DInputLayout*
 	{
 #ifdef USE_DX11
 		{
@@ -595,19 +601,36 @@ IC void CBackend::ApplyVertexLayout()
 			return cached->second;
 
 		ID3DInputLayout* layout = nullptr;
-		CHK_DX(HW.pDevice->CreateInputLayout(
+		hr = HW.pDevice->CreateInputLayout(
 			&decl->dx10_dcl_code[0], decl->dx10_dcl_code.size() - 1,
-			m_pInputSignature->GetBufferPointer(), m_pInputSignature->GetBufferSize(), &layout));
+			m_pInputSignature->GetBufferPointer(), m_pInputSignature->GetBufferSize(), &layout);
+		if (FAILED(hr))
+		{
+			// Remember an incompatible declaration/signature pair until shader unload.
+			// Other failures (e.g. out of memory) can be retried.
+			if (hr == E_INVALIDARG)
+				decl->vs_to_layout.emplace(m_pInputSignature, nullptr);
+			return nullptr;
+		}
 		decl->vs_to_layout.emplace(m_pInputSignature, layout);
 		return layout;
 	};
 
 	ID3DInputLayout* layout = get_layout();
+	if (!layout)
+	{
+		// Log once per rejected pair, outside the declaration lock.
+		if (FAILED(hr))
+			Msg("! CreateInputLayout failed for VS '%s' (HRESULT 0x%08X, context %u). Skipping draw.",
+				vs_name ? vs_name : "<unknown>", u32(hr), context_id);
+		return false;
+	}
 	if (m_pInputLayout != layout)
 	{
 		m_pInputLayout = layout;
 		HW.get_context(context_id)->IASetInputLayout(layout);
 	}
+	return true;
 }
 
 ICF void CBackend::set_VS(ref_vs& _vs)

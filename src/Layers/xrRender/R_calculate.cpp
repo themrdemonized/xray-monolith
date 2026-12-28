@@ -108,6 +108,23 @@ void CRender::discard_calculations()
 	GMBase.clear();
 }
 
+void CRender::clear_level_graphs()
+{
+	discard_calculations();
+	DSGraphPool.reset_all();
+	GMUI3D.clear();
+	LP_normal.clear();
+	LP_pending.clear();
+
+	// Externally owned lights and their point-light faces can outlive the level.
+	for (light* L : v_all_lights)
+		L->clear_level_cache();
+
+#if RENDER == R_R4
+	std::fill(std::begin(m_sun_frame), std::end(m_sun_frame), 0u);
+#endif
+}
+
 void CRender::Calculate()
 {
 #if RENDER == R_R4

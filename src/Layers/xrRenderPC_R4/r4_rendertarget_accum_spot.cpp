@@ -42,6 +42,11 @@ static bool spot_textures_ready(Shader* shader, u32 element)
 	return true;
 }
 
+bool CRenderTarget::use_peak_volumetrics() const
+{
+	return ps_pfx_volumetric_mode == 1 && s_combine->E[5];
+}
+
 bool CRenderTarget::can_record_spot(light* L, bool volumetric)
 {
 	// Initial clear, stencil recompression and blend-copy stay on the render thread.
@@ -60,7 +65,7 @@ bool CRenderTarget::can_record_spot(light* L, bool volumetric)
 				return false;
 	}
 	if (volumetric)
-		return ps_pfx_volumetric_mode == 1 ? spot_textures_ready(s_combine._get(), 5) :
+		return use_peak_volumetrics() ? spot_textures_ready(s_combine._get(), 5) :
 			spot_textures_ready(s_accum_volume._get(), 0);
 	return true;
 }
@@ -316,7 +321,7 @@ CRenderTarget::SpotVolume CRenderTarget::spot_volume(const light* L) const
 	}
 	// The LV shader skips faded lights. The slice shader still draws at zero intensity.
 	const bool faded = ps_ssfx_volumetric.x > 0 && intensity <= 0;
-	return {intensity, true, ps_pfx_volumetric_mode != 1 || !faded};
+	return {intensity, true, !use_peak_volumetrics() || !faded};
 }
 
 void CRenderTarget::prepare_spot_volume(CBackend& immediate, light* L, const SpotVolume& volume)
@@ -335,7 +340,7 @@ void CRenderTarget::prepare_spot_volume(CBackend& immediate, light* L, const Spo
 		return;
 
 #ifdef DEBUG
-	if (ps_pfx_volumetric_mode != 1)
+	if (!use_peak_volumetrics())
 		enable_scissor(L);
 #endif
 	// A batch can follow inline draws or another atlas. Clear only on the
@@ -369,7 +374,7 @@ void CRenderTarget::draw_spot_volume(CBackend& cmd_list, light* L, float intensi
 	cmd_list.set_CullMode(CULL_NONE);
 	cmd_list.set_ColorWriteEnable();
 
-	if (ps_pfx_volumetric_mode == 1)
+	if (use_peak_volumetrics())
 		accum_volumetric_lv(cmd_list, L, intensity);
 	else
 		accum_volumetric(cmd_list, L, intensity);
