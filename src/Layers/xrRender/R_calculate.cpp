@@ -298,8 +298,8 @@ void CRender::Calculate()
 			const bool record_async = o.mt_render;
 			const auto record_rain = [this]
 			{
-				// Leave the whole queue for sync_rain() if a mesh or texture needs the render thread.
-				if (DSGraphPool.get_context(m_rain_context).shadow_worker_ready)
+				// Leave the whole queue for sync_rain() if a texture needs the render thread.
+				if (DSGraphPool.get_context(m_rain_context).shadow_textures_ready)
 					render_rain();
 			};
 #else

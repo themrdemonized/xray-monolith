@@ -192,7 +192,7 @@ void CRender::calculate_rain()
 	}
 
 	// Begin SMAP-render
-	dsgraph.shadow_worker_ready = o.mt_render;
+	dsgraph.shadow_textures_ready = o.mt_render;
 	dsgraph.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
 	dsgraph.r_dsgraph_capture_static();
 
@@ -237,8 +237,8 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	// Immediate mode and queues with unsafe meshes or textures record here after the gather joins.
-	if (!DSGraphPool.get_context(m_rain_context).shadow_worker_ready)
+	// Immediate mode and unsafe textures both record here, after the gather has joined.
+	if (!DSGraphPool.get_context(m_rain_context).shadow_textures_ready)
 		render_rain();
 
 	flush_rain();

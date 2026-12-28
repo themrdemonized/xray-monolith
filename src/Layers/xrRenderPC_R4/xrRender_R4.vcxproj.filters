@@ -219,9 +219,6 @@
     <ClInclude Include="r4_scene.h">
       <Filter>Core</Filter>
     </ClInclude>
-    <ClInclude Include="r4_worker_mesh.h">
-      <Filter>Core</Filter>
-    </ClInclude>
     <ClInclude Include="r4.h">
       <Filter>Core</Filter>
     </ClInclude>
