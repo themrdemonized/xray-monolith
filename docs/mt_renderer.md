@@ -171,10 +171,20 @@ mask pass.
 
 [MainDetailPass](../src/Layers/xrRenderPC_R4/r4_R_render.cpp) takes the frame's inputs in
 `BeginFrame()`. [PrepareFrame](../src/Layers/xrRenderDX10/dx10DetailManager_VS.cpp) prepares
-the visible grass once for the main view and the sun.
+the visible grass once for the main view, the sun and [local lights](#local-grass-shadows).
 [PrepareVisibility](../src/Layers/xrRender/DetailManager.cpp) also covers the first frame
 back from the menu or after a gap in scene rendering. DX11 caches the packed 48-byte
 instances by slot and variant. Each context has its own upload storage.
+
+The [slot cache](../src/Layers/xrRender/DetailManager_CACHE.cpp) normally unpacks up to
+seven pending slots at a time, nearest first. A full cache load or `r__fast_details_update`
+unpacks all pending slots. If the camera stops while slots are still loading, rebuild the
+bounds of each group that gains a slot.
+
+`UpdateVisibleM()` can test up to 16 slots against the [HOM](../src/Layers/xrRender/HOM.cpp)
+in one go. If the whole box is hidden, skip the slots inside it. A slot with a cached
+visible result keeps the group out of this test until that result expires. An indoor
+camera can still have outdoor slots in its frustum, even when no grass ends up on screen.
 
 A sun cascade that draws grass waits for `m_detail_frame_ready`. Set the event as soon as
 the data is ready, so the cascade can draw its grass while the main view records its own.
@@ -202,35 +212,74 @@ graph, restores the camera and draws the wet surfaces on the immediate context.
 ### Local lights
 
 [render_lights](../src/Layers/xrRender/lights_render.cpp) runs once for `LP_normal` and
-once for `LP_pending`. Each can take several shadow atlases. A worker can record a light
-while another worker records its shadow. The render thread has to execute all the shadow
-draws for the atlas before drawing the lights that read it, and draw those lights before
-clearing the atlas for the next set.
+once for `LP_pending`. Each package can take several shadow atlases. They all use the same
+depth target. A worker can record shadows for the second atlas while the render thread
+draws the first. **Execute the shadows for an atlas, draw the lights that read it, then
+clear the target for the next atlas.**
 
-The [local shadow and spot passes](../src/Layers/xrRenderPC_R4/r4_light_shadows.h)
-split the work three ways.
+`LocalShadowQueries` finds objects in each light's frustum. Workers read the spatial
+database in batches on the CPU. Wait for a light's results before using its list of
+objects. Sector traversal, object callbacks and filling the graphs stay in atlas order.
+The GPU occlusion queries that test light visibility use the
+[immediate context](../src/Layers/xrRender/QueryHelper.h).
 
-* **`LocalShadowQueries`** finds objects in each light's frustum. Workers read the spatial
-  database in batches. Wait for a light's results before using its list of objects. Sector
-  traversal, object callbacks and filling the graphs stay in atlas order.
-* **`LocalShadowAtlas`** lets workers record opaque static geometry from each light's cache.
-  The cache takes 32 frames to warm up. Each worker needs at least three eligible lights.
-  One shadow context stays free for the render thread to record the remaining casters.
-  Execute the cached static draws first.
-* **`LocalSpotAccumulation`** records runs of at least four eligible shadowed spots or
-  point light faces. Once a light's shadow settings are final the worker can use them.
-  Reserve the storage before handing out pointers. Execute each run where its first light
-  would draw, keeping the stencil ids in order across lights drawn between runs.
+#### Shadow atlases
 
-[Spot shader selection](../src/Layers/xrRenderPC_R4/r4_rendertarget_accum_spot.cpp)
-checks the textures for the mask, the light and any MSAA passes. GI disables spot batching.
-Lights with active volumetrics or textures that need the render thread stay on that thread.
-So does a stencil reset, which uses the shared vertex stream. For a recorded batch, advance
-the shared stencil marker and visible light count only when executing the list.
+[LocalShadowAtlas](../src/Layers/xrRenderPC_R4/r4_light_shadows.h) splits the cached opaque
+shadows in each atlas into at most three batches, with at least three eligible maps per
+batch. The render thread keeps one shadow context for dynamic casters and any draws the
+workers can't take. A light needs 32 static captures to warm up its cache.
+[Moving the light](../src/Layers/xrRender/light.cpp) resets the count.
 
-The spatial queries above run on the CPU. The GPU occlusion queries test light visibility
-through the [immediate context](../src/Layers/xrRender/QueryHelper.h). In Optick,
-`DEFER_LIGHT_OCCQ` covers the whole `LP_pending` pass, including its shadow maps and lights.
+For a single atlas each worker records one list. For several atlases, `plan_package()`
+starts workers as soon as the first batches are ready. Each worker [keeps its finished
+list](#keeping-a-command-list) in the batch's slot. Once the render thread has published
+the rest of the jobs, the worker can take another batch on the same context. Several
+`Local shadows: retained batch` events on one thread are normal.
+
+The render thread waits only for the current atlas in `LocalShadowAtlas::finish()`. It
+executes the cached shadows in batch order, then its own list of remaining casters.
+Keep each light's cached queues and prepared grass stable while a worker reads them.
+
+#### Local grass shadows
+
+With `r2_lights_details` and `r__enable_grass_shadow` on, `check_grass_shadow()` checks the
+view and the distance to the light. The first value in `ssfx_grass_shadows` must be at
+least 1. The third sets the distance limit.
+
+[PrepareLocalGrass](../src/Layers/xrRenderDX10/dx10DetailManager_VS.cpp) filters the
+view's packed instances by the light's position and range. All six faces of a point light
+can reuse the result, even across atlases. `BeginFrame()` resets the cache for each view.
+
+For a light in the outdoor sector, the render thread can prepare the grass before handing
+the cached shadow to a worker. Pass `true` for `retain` so the next light can't overwrite
+the instances. For a light indoors, wait for portal traversal to tell you whether the
+outdoor sector is visible from that face. The render thread draws any grass for it.
+
+#### Spot accumulation
+
+[LocalSpotAccumulation](../src/Layers/xrRenderPC_R4/r4_light_shadows.h) reuses the three
+main static contexts. Reserve space for the whole atlas before handing out pointers.
+Once a light's shadow settings are final, `consider()` can add it to a batch while the
+render thread works on the remaining shadows. `finish_recording()` dispatches the last
+run if it has at least four eligible spots or point light faces.
+
+Take an atlas with 19 eligible spots. Two workers record eight lights each. The render
+thread joins both workers at the start of `ACCUM_SPOT`, executes the two lists and draws
+the last three lights itself. If a light in the middle needs the render thread, execute
+each list where its first light would draw to keep the stencil ids in order.
+
+[can_record_spot](../src/Layers/xrRenderPC_R4/r4_rendertarget_accum_spot.cpp) checks the
+textures for the mask, light, MSAA and volume passes. GI disables spot batching. A stencil
+reset uses the shared vertex stream, so the light that wraps the marker and the rest of
+that atlas stay on the render thread. Advance the shared marker and visible light count
+only when executing a list.
+
+For a volumetric light, `spot_volume()` works out the intensity and whether to draw the
+volume. The worker records `draw_spot_volume()` after `draw_spot()` and binds the accumulator
+again before the next light. Before playback, `prepare_spot_volume()` updates the light on
+the render thread. Clear the volume target only on first use. The sun or an earlier atlas
+may already have drawn to it.
 
 ---
 
@@ -248,15 +297,36 @@ through the [immediate context](../src/Layers/xrRender/QueryHelper.h). In Optick
    the worker finishes and the GPU resources alive through playback. To reuse a graph's
    queues while recording more local shadows use `clear_scene()`. `clear()` also invalidates
    the backend and loses the context id.
-4. **Wait for the worker.** The render thread calls
-   [CBackend::submit](../src/Layers/xrRender/R_Backend_Runtime.cpp) once. It calls
-   `FinishCommandList(FALSE)` and `ExecuteCommandList(..., FALSE)`, releases the list and
-   adds its draws to the frame statistics. If the pass won't run, `discard()` finishes and
-   releases the list without executing it. Both reset the backend and its context id.
+4. **Finish and execute.** For a list that can play back straight away, wait for the worker
+   and call [CBackend::submit](../src/Layers/xrRender/R_Backend_Runtime.cpp) on the render
+   thread. To reuse the context before playback, [keep the list](#keeping-a-command-list)
+   instead. If the pass won't run, `discard()` finishes and releases the current recording
+   without executing it.
 5. **Restore state.** Invalidate the immediate backend's state cache after playback and
    bind what the next draw needs. Several lists played back in a row can share this step.
    Call `release_context()` after the last user of the graph finishes. It discards any
    outstanding recording.
+
+### Keeping a command list
+
+Take a worker recording [local shadows](#shadow-atlases) for two atlases. Give each batch
+its own `CBackend::CommandList`. On the worker, save the context id before finishing the
+first batch.
+
+```cpp
+const u32 context = cmd_list.context_id;
+cmd_list.finish(first_list);
+cmd_list.context_id = context;
+```
+
+`finish()` calls `FinishCommandList(FALSE)`, saves the counters with the list and resets
+the backend. Bind the targets, transforms and state again for the second batch. Signal
+the first atlas as soon as all its lists are ready.
+
+On the render thread, wait for that signal and call `first_list.execute()` in batch order.
+It calls `ExecuteCommandList(..., FALSE)`, releases the list and merges its counters into
+the frame statistics. Don't call `submit()` on the worker's backend here. It may already
+be recording the next atlas. An unplayed `CommandList` releases its commands on destruction.
 
 ### Shared resources
 
@@ -309,7 +379,7 @@ cmd_list.LOD.set_LOD(lod);
 visual->Render(cmd_list, lod, graph.get_phase());
 ```
 
-See [`render_queue_range`](../src/Layers/xrRender/r__dsgraph_render.cpp#L142) for the full
+See [`render_queue_range`](../src/Layers/xrRender/r__dsgraph_render.cpp#L147) for the full
 loop, including custom FOV and shader bus masks, and
 [`Fvisual::Render`](../src/Layers/xrRender/FVisual.cpp#L212) for the draw itself.
 
@@ -358,6 +428,7 @@ These are the calls common to many passes.
 | use the shared geometry streams | `dxRenderDeviceRender::Instance().Vertex` and `.Index` on the render thread |
 | draw grass | `Details->Render(cmd_list, phase, ...)` with the prepared frame and the upload slot for that context on R4 |
 | draw local lights | `render_lights(cmd_list, LP)` and `accum_spot(cmd_list, L)`. The batching code passes the stencil marker to `draw_spot` |
+| draw a [spot volume](#spot-accumulation) | `draw_spot_volume(cmd_list, L, intensity)` on the light's backend, with `prepare_spot_volume` on the immediate backend before playback |
 | issue a light visibility query | `light::vis_prepare(cmd_list)` on the immediate backend |
 | set a compute constant or dispatch | `set_c(cmd_list, name, ...)` and `Dispatch(cmd_list, x, y, z)` |
 | look up common R2 definitions | [r2_types.h](../src/Layers/xrRender/r2_types.h) |
@@ -377,15 +448,22 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r2_mt_light_queries` | 1 | splits local shadow spatial queries into batches when `r2_mt_calculate` and dynamic drawing are on |
 | `r2_mt_light_query_overlap` | 1 | starts gathering the first lights while workers query the rest. At 0 all queries finish before gathering starts |
 | `r2_mt_light_query_workers` | 2 | sets the maximum number of query workers (1 to 4). The render thread takes a range too. Each range needs at least three eligible lights |
+| `r__detail_hom_groups` | 1 | tests groups of grass slots for occlusion. At 0 individual slot tests still run |
 | `r2_mt_render` | 1 | enables DX11 deferred recording on R4. At 0 all draws use the immediate context |
 | `r2_mt_render_static` | 1 | splits the main static queue and lets the render thread record dynamic geometry at the same time |
 | `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
 | `r2_mt_render_lights` | 1 | lets workers record cached static local shadows. At 0 the render thread records the shadow casters on an atlas context |
+| `r2_mt_render_light_grass` | 1 | lets the same workers record eligible [grass shadows](#local-grass-shadows) with `r2_mt_render_lights`. At 0 the render thread records the grass |
 | `r2_mt_render_spots` | 1 | lets workers record shadowed spotlights and point light faces independently of `r2_mt_render_lights` |
+| `r2_mt_render_spots_volumetric` | 1 | lets `r2_mt_render_spots` batch lights with volumetrics. At 0 the render thread draws both the light and its volume |
 
 The `r2_mt_render_*` settings only take effect with `r2_mt_render 1`.
 [HOM](../src/Layers/xrRender/HOM.cpp) has its own setting, `r2_mt`.
+
+With `r2_mt_render_lights 1`, eligible packages use [retained lists](#keeping-a-command-list)
+across atlases automatically. The switches `ps_r2_mt_render_light_pipeline` and
+`ps_r2_mt_render_light_retained` are internal. Their console and menu entries are commented out.
 
 ---
 
@@ -402,23 +480,41 @@ the sun cascades time to refresh. To narrow down a difference, change one settin
 | 0 | 1 | the render thread builds the graphs, workers can record draws |
 | 1 | 1 | workers can build graphs and record draws |
 
-Check the draw counts in `rs_stats`. For timings, capture a ProfiledDX11 build in Optick.
+In [`rs_stats`](../src/Layers/xrRender/dxStatsRender.cpp) each geometry row shows vertices
+divided by 1024 and draw calls for `Scene`, `Shadow maps` and `Total`. Compare the `Scene`
+column first. The shadow counts can change with a stationary camera as different sun
+cascades refresh or local lights pass their visibility tests.
+
+For timings, capture a ProfiledDX11 build in Optick.
 With `r2_mt_render 0` the `DX11 MT rendering` tag should read 0 and there should be no
 deferred lists submitted.
 
 | If you see... | Check |
 |---|---|
 | a frame without grass after Alt-Tab, the menu or `vid_restart` | `PrepareVisibility`, the frame ids, `Prepare grass frame` and `Sun grass: wait for detail frame` |
+| grass missing through a doorway or after you stop moving | try `r__detail_hom_groups 0`. Check `Grass slots pending`, `Grass slots decompressed` and `Grass slots in hidden groups` |
 | shadows flickering or staying put as the camera moves | cascade cache invalidation, depth slices, `Sun cascades gathered`, `Sun: join task` and `Rain: join task` |
 | missing meshes, a wrong HUD projection or a broken mask | gaps in the static queue, software skinning, transforms and the queues kept for shader bus masks. Check the scope and the HUD separately |
 | a frozen NPC or misplaced attachments | the renderable lock, bone updates and how long the visual stays alive. Try a change of animation, death and looting |
 | light leaks, missing volumetrics or MSAA edge artifacts | atlas clears, stencil resets, point light faces and animated textures. Try enough lights for several atlases and a mix of immediate and recorded draws |
 
-For local lights, look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. Compare
-`Local spots on workers`, `Local spots: record`, `Local spots: join` and `Local spots: submit`
-with `GENERATE_SHMAPS` and `ACCUM_SPOT`. A shorter accumulation pass can come with a longer
-shadow pass. Compare CPU frame times, including the slow frames, GPU time and draw counts.
-Adding worker times to render thread time counts the time they ran together twice.
+### Reading a local light capture
+
+Look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. The latter covers the whole
+`LP_pending` pass, including its shadow maps and lights. Check `light pass shadow atlases`,
+`light pass shadow maps` and `Local shadow draws` before comparing two frames.
+
+| I want to know... | Check |
+|---|---|
+| how much time the render thread spends preparing shadows | `Local shadows: plan package` runs before the first `GENERATE_SHMAPS`. Include it when comparing the cost of all the atlases |
+| whether the shadow workers are keeping up | match `Local shadows: retained batch` to `Local shadow atlas` and `Local shadow context`. Check `Local shadows: join` on the render thread |
+| whether the point light faces share grass | look for `Grass local cache hit` after `Grass local filter`. Check `Local grass faces on workers` and `Local grass: record` for the draws |
+| how many volumes the workers draw | compare `Local volumetric spots on workers` with `Local spots on workers`. A light can draw both a spot and a volume |
+| why `ACCUM_SPOT` takes time with most lights on workers | compare the last `Local spots: record` in each atlas with `Local spots: join` and `Local spots: submit` on the render thread |
+
+A shorter accumulation pass can come with a longer shadow pass. Compare `SHADOWED_LIGHTS`,
+CPU frame times including the slow frames, GPU time and draw counts. Adding worker times
+to render thread time counts the time they ran together twice.
 
 ---
 
@@ -446,5 +542,10 @@ independent batches.
 |---|---|
 | Main scene recording | `031405714` |
 | Instanced grass and cached sun cascades | `6cea7c7d5`, `67777c9f8`, `4258a89ff`, `863e34de2` |
+| Grass visibility and slot cache | `aa7a49586`, `2782e3c17` |
 | Local shadows and spot accumulation | `0feb1a3f6`, `9d23d2edd`, `27e5d31ea` |
+| Local grass shadows | `eabd5cb88`, `6b2ad89d5` |
+| Shadow atlas recording and retained lists | `8cffe5b35`, `2910d1b79`, `9f1beba81` |
+| Volumetric spot accumulation | `24279464f` |
+| Scene and shadow map statistics | `0f5650ff9` |
 | Immediate rendering and texture readiness | `49bb19207`, `64143884f`, `1d56491a3` |
