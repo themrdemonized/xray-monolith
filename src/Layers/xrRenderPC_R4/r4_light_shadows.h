@@ -365,10 +365,12 @@ public:
 // Main-scene lists have already been submitted. Reuse those contexts while
 // the shadow contexts are still recording the rest of the same atlas.
 extern int ps_r2_mt_render_spots;
+extern int ps_r2_mt_render_spots_volumetric;
 
 class LocalSpotAccumulation
 {
 	static constexpr u32 MinLights = 4;
+	static constexpr u32 MaxMarker = 255;
 	struct Batch
 	{
 		u32 first;
@@ -379,6 +381,9 @@ class LocalSpotAccumulation
 	CRender& renderer;
 	xr_vector<light*>& lights;
 	Batch batches[RenderContext::SceneStaticCount];
+	// Recording stops at the first stencil wrap. Each light consumes two
+	// marker values, so this fixed storage covers every possible batch.
+	CRenderTarget::SpotVolume volumes[MaxMarker / 2];
 	u32 workers = 0;
 	u32 next = 0;
 	u32 pending = 0;
@@ -416,9 +421,16 @@ class LocalSpotAccumulation
 			PROF_EVENT("Local spots: record", PROF_CAT(Rendering));
 			PROF_TAG("Local spot batch size", batch.count);
 			auto& commands = renderer.scene_static_cmd_lists[index];
-			renderer.Target->phase_accumulator(commands);
 			for (u32 i = 0; i < batch.count; ++i)
+			{
+				// A volume switches both the target and the viewport.
+				if (!i || volumes[batch.first + i - 1].draw)
+					renderer.Target->phase_accumulator(commands);
 				renderer.Target->draw_spot(commands, span[i], batch.marker + 2 * i);
+				const auto& volume = volumes[batch.first + i];
+				if (volume.draw)
+					renderer.Target->draw_spot_volume(commands, span[i], volume.intensity);
+			}
 		});
 	}
 
@@ -435,7 +447,7 @@ public:
 
 		// A stencil wrap draws a fullscreen quad from the immediate vertex
 		// stream. Leave the wrapping light and the rest of this atlas inline.
-		const u32 max_marker = renderer.o.dx10_msaa ? 127u : 255u;
+		const u32 max_marker = renderer.o.dx10_msaa ? 127u : MaxMarker;
 		limit = (max_marker - renderer.Target->dwLightMarkerID) / 2;
 		if (limit < MinLights)
 		{
@@ -452,8 +464,10 @@ public:
 			return;
 		VERIFY(lights.back() == L);
 		const u32 end = u32(lights.size());
-		if ((L->flags.bVolumetric && renderer.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS)) ||
-			!renderer.Target->can_record_spot(L))
+		const auto volume = renderer.Target->spot_volume(L);
+		volumes[end - 1] = volume;
+		if ((volume.enabled && !ps_r2_mt_render_spots_volumetric) ||
+			!renderer.Target->can_record_spot(L, volume.draw))
 			flush(end - 1);
 		else if (++pending == batch_size || end == limit)
 			flush(end);
@@ -471,12 +485,17 @@ public:
 			return;
 		PROF_EVENT("Local spots: join", PROF_CAT(Rendering));
 		u32 count = 0;
+		u32 volumetric = 0;
 		for (u32 i = 0; i < workers; ++i)
 		{
 			renderer.scene_static_tasks[i].wait();
-			count += batches[i].count;
+			const Batch& batch = batches[i];
+			count += batch.count;
+			for (u32 j = 0; j < batch.count; ++j)
+				volumetric += volumes[batch.first + j].draw;
 		}
 		PROF_TAG("Local spots on workers", count);
+		PROF_TAG("Local volumetric spots on workers", volumetric);
 	}
 
 	u32 submit_at(CBackend& immediate, u32 cursor)
@@ -489,6 +508,9 @@ public:
 		VERIFY(renderer.Target->dwLightMarkerID == batch.marker);
 		auto& commands = renderer.scene_static_cmd_lists[next++];
 		PROF_TAG("Local spot draws", commands.stat.calls);
+		for (u32 i = cursor; i < cursor + batch.count; ++i)
+			if (volumes[i].enabled)
+				renderer.Target->prepare_spot_volume(immediate, lights[i], volumes[i]);
 		commands.submit();
 #ifdef DEBUG
 		// Scissoring is disabled, but the debug sphere list is render-thread only.

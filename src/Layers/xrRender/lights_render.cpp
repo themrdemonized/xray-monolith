@@ -484,30 +484,23 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					light* L = L_spot_s[cursor++];
 					Target->accum_spot(cmd_list, L);
 					render_indirect(cmd_list, L);
+#if RENDER == R_R4
+					const auto volume = Target->spot_volume(L);
+					Target->prepare_spot_volume(cmd_list, L, volume);
+					if (volume.draw)
+						Target->draw_spot_volume(cmd_list, L, volume.intensity);
+#else
 					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
 					{
-#if defined(USE_DX10) || defined(USE_DX11)
+#ifdef USE_DX10
 						PIX_EVENT(ACCUM_VOLUMETRIC);
 #endif
-#ifdef USE_DX11
-						float w = float(Device.dwWidth);
-						float h = float(Device.dwHeight);
-
-						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / RImplementation.o.volsize, h / RImplementation.o.volsize);
-#endif
-
 						if (ps_pfx_volumetric_mode == 1)
 							Target->accum_volumetric_lv(cmd_list, L);
 						else
 							Target->accum_volumetric(cmd_list, L);
-
-#ifdef USE_DX11
-						// Restore resolution
-						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
-#endif
 					}
+#endif
 				}
 
 				L_spot_s.clear();

@@ -1388,7 +1388,13 @@
 		<text>Параллельное накопление локального освещения (DX11) (r2_mt_render_spots)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_desc">
-		<text>Требуется r2_mt_render. Рабочие потоки записывают команды освещения для групп прожекторов и граней точечных источников света с тенями во время построения карт теней. Не зависит от r2_mt_render_lights. Малые группы и источники с объёмным освещением обрабатываются в основном потоке.</text>
+		<text>Требуется r2_mt_render. Рабочие потоки записывают команды освещения для групп прожекторов и граней точечных источников света с тенями во время построения карт теней. Не зависит от r2_mt_render_lights. Малые группы обрабатываются в основном потоке.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric">
+		<text>Параллельное накопление объёмного освещения (DX11) (r2_mt_render_spots_volumetric)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric_desc">
+		<text>Требуется r2_mt_render_spots. Рабочие потоки записывают команды объёмного освещения вместе с командами освещения для подходящих прожекторов и граней точечных источников света с тенями. При отключении источники с объёмным освещением обрабатываются в основном потоке.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Многопоточные вычисления пуль (mt_bullets)</text>

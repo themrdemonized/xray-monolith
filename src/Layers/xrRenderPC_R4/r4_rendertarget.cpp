@@ -928,6 +928,16 @@ CRenderTarget::CRenderTarget()
 
 	{
 		s_accum_volume.create("accum_volumetric", "lights\\lights_spot01");
+		// The shadow surface is fixed for this target's lifetime. Deferred
+		// volumetric draws must only read the shared texture list.
+		if (s_accum_volume && s_accum_volume->E[0] && !s_accum_volume->E[0]->passes.empty())
+		{
+			const auto& pass = s_accum_volume->E[0]->passes[0];
+			if (pass && pass->T)
+				for (auto& texture : *pass->T)
+					if (texture.first == 0)
+						texture.second.create(RImplementation.o.HW_smap ? r2_RT_smap_depth : r2_RT_smap_surf);
+		}
 		accum_volumetric_geom_create();
 		g_accum_volumetric.create(D3DFVF_XYZ, g_accum_volumetric_vb, g_accum_volumetric_ib);
 	}

@@ -1391,7 +1391,13 @@
 		<text>Parallel local light accumulation (DX11) (r2_mt_render_spots)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_desc">
-		<text>Requires r2_mt_render. Workers record lighting commands for groups of shadowed spotlights and point light faces while shadow maps are being built. Works independently of r2_mt_render_lights. Small groups and volumetric lights stay on the render thread.</text>
+		<text>Requires r2_mt_render. Workers record lighting commands for groups of shadowed spotlights and point light faces while shadow maps are being built. Works independently of r2_mt_render_lights. Small groups stay on the render thread.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric">
+		<text>Parallel volumetric light accumulation (DX11) (r2_mt_render_spots_volumetric)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric_desc">
+		<text>Requires r2_mt_render_spots. Workers record volumetric lighting together with each eligible shadowed spotlight or point light face. Turn this off to keep lights with volumetric effects on the render thread.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Multithreaded bullets calculations (mt_bullets)</text>

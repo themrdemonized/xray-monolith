@@ -33,6 +33,7 @@ PAGE = filter_false(page {
 	get_item_if_exists(list_bool { id = "r2_mt_render_light_retained", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_light_grass", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_spots", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render_spots_volumetric", def = "1" }),
 	get_item_if_exists(check { id = "mt_bullets", def = true }),
 	get_item_if_exists(check { id = "mt_particles", def = get_modded_exes_name():find("MT") ~= nil }),
 	get_item_if_exists(list_bool { id = "mt_scheduler", def = "1" }),

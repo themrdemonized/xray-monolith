@@ -42,7 +42,7 @@ static bool spot_textures_ready(Shader* shader, u32 element)
 	return true;
 }
 
-bool CRenderTarget::can_record_spot(light* L)
+bool CRenderTarget::can_record_spot(light* L, bool volumetric)
 {
 	// Initial clear, stencil recompression and blend-copy stay on the render thread.
 	const auto& options = RImplementation.o;
@@ -59,6 +59,9 @@ bool CRenderTarget::can_record_spot(light* L)
 			if (!spot_textures_ready(spot.msaa[i]._get(), spot.element))
 				return false;
 	}
+	if (volumetric)
+		return ps_pfx_volumetric_mode == 1 ? spot_textures_ready(s_combine._get(), 5) :
+			spot_textures_ready(s_accum_volume._get(), 0);
 	return true;
 }
 
@@ -300,46 +303,84 @@ void CRenderTarget::draw_spot(CBackend& cmd_list, light* L, u32 marker)
 	u_DBT_disable();
 }
 
-void CRenderTarget::accum_volumetric_lv(CBackend& cmd_list, light* L)
+CRenderTarget::SpotVolume CRenderTarget::spot_volume(const light* L) const
 {
-	//LV: Point lights will be fixed later... I hope
-	if (L == nullptr)
-		return;
+	if (!L->flags.bVolumetric || !RImplementation.o.advancedpp || !ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
+		return {};
 
-	// [ SSS ] Fade through distance volumetric lights.
+	float intensity = L->m_volumetric_intensity;
 	if (ps_ssfx_volumetric.x > 0)
 	{
-		float Falloff = ps_ssfx_volumetric.y - std::min(std::max((L->vis.distance - 20) * 0.01f, 0.0f), 1.0f) * ps_ssfx_volumetric.y;
-		L->m_volumetric_intensity = Falloff;
-		L->flags.bVolumetric = Falloff <= 0 ? false : true;
+		const float fade = std::min(std::max((L->vis.distance - 20) * 0.01f, 0.0f), 1.0f);
+		intensity = ps_ssfx_volumetric.y - fade * ps_ssfx_volumetric.y;
 	}
+	// The LV shader skips faded lights. The slice shader still draws at zero intensity.
+	const bool faded = ps_ssfx_volumetric.x > 0 && intensity <= 0;
+	return {intensity, true, ps_pfx_volumetric_mode != 1 || !faded};
+}
 
-	if (!L->flags.bVolumetric)
+void CRenderTarget::prepare_spot_volume(CBackend& immediate, light* L, const SpotVolume& volume)
+{
+	VERIFY(immediate.context_id == CHW::IMM_CTX_ID);
+	if (!volume.enabled)
 		return;
 
-	if (!RImplementation.o.ssfx_volumetric)
+	// Commit light state in playback order, after shadow and spot workers finish.
+	if (ps_ssfx_volumetric.x > 0)
 	{
-		phase_vol_accumulator(cmd_list);
+		L->m_volumetric_intensity = volume.intensity;
+		L->flags.bVolumetric = volume.intensity > 0;
+	}
+	if (!volume.draw)
+		return;
+
+#ifdef DEBUG
+	if (ps_pfx_volumetric_mode != 1)
+		enable_scissor(L);
+#endif
+	// A batch can follow inline draws or another atlas. Clear only on the
+	// first actual use, preserving any sun contribution in the shared target.
+	const bool ssfx = RImplementation.o.ssfx_volumetric;
+	bool& active = ssfx ? m_bHasActiveVolumetric_spot : m_bHasActiveVolumetric;
+	if (!active)
+	{
+		const FLOAT black[4] = {};
+		immediate.ClearRT(ssfx ? rt_ssfx_volumetric->pRT : rt_Generic_2->pRT, black);
+		active = true;
+	}
+}
+
+void CRenderTarget::draw_spot_volume(CBackend& cmd_list, light* L, float intensity)
+{
+	PIX_EVENT_CTX(cmd_list, ACCUM_VOLUMETRIC);
+	const auto& options = RImplementation.o;
+	if (options.ssfx_volumetric)
+	{
+		// set_viewport_size uses shared scratch storage. Keep this viewport local.
+		cmd_list.SetViewport({0, 0, float(Device.dwWidth) / options.volsize,
+			float(Device.dwHeight) / options.volsize, 0, 1});
+		u_setrt(cmd_list, rt_ssfx_volumetric, NULL, NULL, NULL);
 	}
 	else
 	{
-		if (!m_bHasActiveVolumetric_spot)
-		{
-			m_bHasActiveVolumetric_spot = true;
-
-			FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			cmd_list.ClearRT(rt_ssfx_volumetric->pRT, ColorRGBA);
-		}
-
-		u_setrt(cmd_list, rt_ssfx_volumetric, NULL, NULL, NULL);
-
-		cmd_list.set_Stencil(FALSE);
-		cmd_list.set_CullMode(CULL_NONE);
-		cmd_list.set_ColorWriteEnable();
+		u_setrt(cmd_list, rt_Generic_2, NULL, NULL, options.dx10_msaa ? rt_MSAADepth->pZRT : HW.pBaseZB);
 	}
+	cmd_list.set_Stencil(FALSE);
+	cmd_list.set_CullMode(CULL_NONE);
+	cmd_list.set_ColorWriteEnable();
 
-	//Set XFORMs, we gonna transform our geometry in VS
-	L->xform_calc();
+	if (ps_pfx_volumetric_mode == 1)
+		accum_volumetric_lv(cmd_list, L, intensity);
+	else
+		accum_volumetric(cmd_list, L, intensity);
+
+	if (options.ssfx_volumetric)
+		cmd_list.SetViewport({0, 0, float(Device.dwWidth), float(Device.dwHeight), 0, 1});
+}
+
+void CRenderTarget::accum_volumetric_lv(CBackend& cmd_list, light* L, float intensity)
+{
+	// light::export_ prepares the transform for spots and all six point-light faces.
 	cmd_list.set_xform_world(L->m_xform);
 	cmd_list.set_xform_view(Device.mView);
 	cmd_list.set_xform_project(Device.mProject);
@@ -376,7 +417,7 @@ void CRenderTarget::accum_volumetric_lv(CBackend& cmd_list, light* L)
 	//Light direction (spot), color, and position. All in world space
 	Fvector L_dir, L_clr, L_pos;
 	L_clr.set(L->color.r, L->color.g, L->color.b);
-	L_clr.mul(L->m_volumetric_intensity);
+	L_clr.mul(intensity);
 	L_clr.mul(L->m_volumetric_distance);
 	L_clr.mul(L->get_LOD());
 
@@ -408,63 +449,12 @@ void CRenderTarget::accum_volumetric_lv(CBackend& cmd_list, light* L)
 	draw_volume(cmd_list, L);
 }
 
-void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
+void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L, float intensity)
 {
-	// [ SSS ] Fade through distance volumetric lights.
-	if (ps_ssfx_volumetric.x > 0)
-	{
-		float Falloff = ps_ssfx_volumetric.y - std::min(std::max((L->vis.distance - 20) * 0.01f, 0.0f), 1.0f) * ps_ssfx_volumetric.y;
-		L->m_volumetric_intensity = Falloff;
-		L->flags.bVolumetric = Falloff <= 0 ? false : true;
-	}
-
-	//if (L->flags.type != IRender_Light::SPOT) return;
 	PROF_EVENT("CRenderTarget::accum_volumetric", PROF_CAT(Rendering));
-	
-	if (!RImplementation.o.ssfx_volumetric)
-	{
-		phase_vol_accumulator(cmd_list);
-	}
-	else
-	{
-		if (!m_bHasActiveVolumetric_spot)
-		{
-			m_bHasActiveVolumetric_spot = true;
-
-			FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			cmd_list.ClearRT(rt_ssfx_volumetric->pRT, ColorRGBA);
-		}
-
-		u_setrt(cmd_list, rt_ssfx_volumetric, NULL, NULL, NULL);
-
-		cmd_list.set_Stencil(FALSE);
-		cmd_list.set_CullMode(CULL_NONE);
-		cmd_list.set_ColorWriteEnable();
-	}
-	/*
-	ref_shader shader;
-	ref_shader* shader_msaa;
-
-	shader = L->s_volumetric;
-	shader_msaa = L->s_volumetric_msaa;
-	if (!shader)
-	{
-		shader = s_accum_volume;
-		shader_msaa = s_accum_volume_msaa;
-	}
-	*/
-	// *** assume accumulator setted up ***
-	// *****************************	Mask by stencil		*************************************
-	BOOL bIntersect = FALSE; //enable_scissor(L);
-	{
-		// setup xform
-		cmd_list.set_xform_world(L->m_xform);
-		cmd_list.set_xform_view(Device.mView);
-		cmd_list.set_xform_project(Device.mProject);
-		bIntersect = enable_scissor(L);
-
-		//enable_dbt_bounds				(L);
-	}
+	cmd_list.set_xform_world(L->m_xform);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
 
 	cmd_list.set_ColorWriteEnable();
 	cmd_list.set_CullMode(CULL_NONE); // back
@@ -597,7 +587,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 
 		// Set Intensity
 		fQuality = ((float)iNumSlices) / VOLUMETRIC_SLICES;
-		L_clr.mul(L->m_volumetric_intensity);
+		L_clr.mul(intensity);
 		L_clr.mul(1 / fQuality);
 		L_clr.mul(L->get_LOD());
 	}
@@ -612,7 +602,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 			IntensityMod = 0.2f;
 
 		// Set Intensity
-		L_clr.mul(L->m_volumetric_intensity * IntensityMod);
+		L_clr.mul(intensity * IntensityMod);
 		L_clr.mul(1.0f / fQuality);
 		L_clr.mul(L->get_LOD());
 		fQuality = ((float)iNumSlices) / 120; // Max setting ( 24 * 5 )
@@ -640,37 +630,6 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 		}
 		cmd_list.set_Element			(shader->E[ _id ]	);
 		*/
-
-		//	Set correct depth surface
-		//	It's slow. Make this when shader is created
-		{
-			char* pszSMapName;
-			BOOL b_HW_smap = RImplementation.o.HW_smap;
-			BOOL b_HW_PCF = RImplementation.o.HW_smap_PCF;
-			if (b_HW_smap)
-			{
-				if (b_HW_PCF) pszSMapName = r2_RT_smap_depth;
-				else pszSMapName = r2_RT_smap_depth;
-			}
-			else pszSMapName = r2_RT_smap_surf;
-			//s_smap
-			STextureList* _T = &*s_accum_volume->E[0]->passes[0]->T;
-
-			STextureList::iterator _it = _T->begin();
-			STextureList::iterator _end = _T->end();
-			for (; _it != _end; _it++)
-			{
-				std::pair<u32, ref_texture>& loader = *_it;
-				u32 load_id = loader.first;
-				//	Shadowmap texture always uses 0 texture unit
-				if (load_id == 0)
-				{
-					//	Assign correct texture
-					loader.second.create(pszSMapName);
-				}
-			}
-		}
-
 
 		cmd_list.set_Element(s_accum_volume->E[0]);
 

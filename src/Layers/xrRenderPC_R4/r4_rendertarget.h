@@ -445,6 +445,8 @@ private:
 	//	Igor: used for volumetric lights
 	bool m_bHasActiveVolumetric;
 	bool m_bHasActiveVolumetric_spot;
+	void accum_volumetric(CBackend& cmd_list, light* L, float intensity);
+	void accum_volumetric_lv(CBackend& cmd_list, light* L, float intensity);
 public:
 	CRenderTarget();
 	~CRenderTarget();
@@ -562,12 +564,18 @@ public:
 	void accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase, const u32 Offset, const Fmatrix& mShadow);
 	void accum_point(CBackend& cmd_list, light* L);
 	void accum_spot(CBackend& cmd_list, light* L);
-	bool can_record_spot(light* L);
+	bool can_record_spot(light* L, bool volumetric);
 	void draw_spot(CBackend& cmd_list, light* L, u32 marker);
 	void accum_reflected(CBackend& cmd_list, light* L);
-	//	Igor: for volumetric lights
-	void accum_volumetric(CBackend& cmd_list, light* L);
-	void accum_volumetric_lv(CBackend& cmd_list, light* L);
+	struct SpotVolume
+	{
+		float intensity;
+		bool enabled;
+		bool draw;
+	};
+	SpotVolume spot_volume(const light* L) const;
+	void prepare_spot_volume(CBackend& immediate, light* L, const SpotVolume& volume);
+	void draw_spot_volume(CBackend& cmd_list, light* L, float intensity);
 	void phase_bloom();
 	void phase_luminance();
 	void phase_combine();
