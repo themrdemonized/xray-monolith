@@ -199,6 +199,12 @@ still contributes to the lighting. The renderer checks the whole batch before it
 using the graphs. A texture that needs the render thread or a caster in a forward or
 sorted pass can leave the graphs for the render thread to draw after the workers finish.
 
+The main view and several cascades can draw the same script attachment at once. Even
+reading its lighting can update shared state. On DX11, `PHASE_SMAP` skips
+[`renderable_ROS()`](../src/Layers/xrRenderPC_R4/r4.h) and sets the sun, hemisphere and
+hemisphere cube inputs to zero. Shadow shaders still get the object's shader bus values,
+the texture's material ID and any heat or glow constants they request.
+
 `begin_smap_pass()` draws to the cascade's slice of the shadow array, or to slice 0 of
 that cascade's own SSFX target. In [CRT](../src/Layers/xrRenderDX10/dx10SH_RT.cpp),
 `set_slice_write(context_id, slice)` picks a depth view for one context.

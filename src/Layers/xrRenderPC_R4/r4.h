@@ -302,17 +302,31 @@ public:
 	IC void occq_end(u32& ID) { HWOCC.occq_end(ID); }
 	IC R_occlusion::occq_result occq_get(u32& ID) { return HWOCC.occq_get(ID); }
 
-	ICF void apply_object(CBackend& cmd_list, IRenderable* O)
+	ICF void apply_object(CBackend& cmd_list, IRenderable* O, u32 phase = PHASE_NORMAL)
 	{
 		cmd_list.bus_object.apply(O);
 		cmd_list.o_hotness_own = false;
-		if (0 == O) return;
-		if (0 == O->renderable_ROS()) return;
-		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
-		LT.update_smooth(O);
-		cmd_list.o_hemi = 0.75f * LT.get_hemi();
-		//o_hemi						= 0.5f*LT.get_hemi			()	;
-		cmd_list.o_sun = 0.75f * LT.get_sun();
+		if (phase == PHASE_SMAP)
+		{
+			// Cascades can draw the same attachment concurrently. Even the lighting
+			// getters can update its shared ROS, so use neutral inputs for apply_lmaterial.
+			cmd_list.o_hemi = 0.f;
+			cmd_list.o_sun = 0.f;
+			for (float& face : cmd_list.o_hemi_cube)
+				face = 0.f;
+			if (!O || (!cmd_list.hemi.c_hotness && !cmd_list.hemi.c_glowing))
+				return;
+		}
+		else
+		{
+			if (!O) return;
+			auto* LT = static_cast<CROS_impl*>(O->renderable_ROS());
+			if (!LT) return;
+			LT->update_smooth(O);
+			cmd_list.o_hemi = 0.75f * LT->get_hemi();
+			cmd_list.o_sun = 0.75f * LT->get_sun();
+			CopyMemory(cmd_list.o_hemi_cube, LT->get_hemi_cube(), sizeof(cmd_list.o_hemi_cube));
+		}
 		//--DSR-- HeatVision_start
 		float hotness = O->GetHotness();
 		cmd_list.o_hotness_own = ShaderBus::object_hotness(O->renderable.bus_values, hotness);
@@ -322,7 +336,6 @@ public:
 			sil_glow_color.y,
 			sil_glow_color.z, O->GetGlowing());
 		//--DSR-- HeatVision_end
-		CopyMemory(cmd_list.o_hemi_cube, LT.get_hemi_cube(), CROS_impl::NUM_FACES*sizeof(float));
 	}
 	
 public:

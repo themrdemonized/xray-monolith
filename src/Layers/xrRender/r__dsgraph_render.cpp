@@ -94,6 +94,16 @@ public:
 		cmd_list.set_xform_project(saved_project);
 	}
 };
+
+ICF void apply_graph_object(CBackend& commands, IRenderable* object, u32 phase)
+{
+#if RENDER == R_R4
+	RImplementation.apply_object(commands, object, phase);
+#else
+	RImplementation.apply_object(commands, object);
+#endif
+	commands.apply_lmaterial();
+}
 }
 
 template<typename T, bool Reverse, bool BusMask>
@@ -119,8 +129,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 #endif
 		CCustomFOVInitializer projection(commands, item.fov);
 		commands.set_xform_world(*item.pMatrix);
-		RImplementation.apply_object(commands, item.pObject);
-		commands.apply_lmaterial();
+		apply_graph_object(commands, item.pObject, i_phase);
 		//if (item.b_hud_mode)
 		//{
 		//	//new feature
@@ -260,8 +269,7 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 		if (!static_geometry)
 		{
 			render_backend.set_xform_world(*item.pMatrix);
-			RImplementation.apply_object(render_backend, item.pObject);
-			render_backend.apply_lmaterial();
+			apply_graph_object(render_backend, item.pObject, phase);
 		}
 
 		float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
