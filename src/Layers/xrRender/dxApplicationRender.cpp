@@ -238,9 +238,10 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	owner.pFontSystem->SetAligment(CGameFont::alCenter);
 	back_size.set(_w / 2, 622.0f * k.y);
 	owner.pFontSystem->OutSet(back_size.x, back_size.y);
-	owner.pFontSystem->OutNext(owner.ls_header);
+	// OutNext takes a printf format: pass text as "%s", a tip with '%' crashed vsprintf_s
+	owner.pFontSystem->OutNext("%s", owner.ls_header);
 	owner.pFontSystem->OutNext("");
-	owner.pFontSystem->OutNext(owner.ls_tip_number);
+	owner.pFontSystem->OutNext("%s", owner.ls_tip_number);
 
 	float fTargetWidth = 600.0f * k.x * (b_ws ? 0.8f : 1.0f);
 	draw_multiline_text(owner.pFontSystem, fTargetWidth, owner.ls_tip);
@@ -383,26 +384,32 @@ void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText)
 	float curr_len = 0.0f;
 	string512 buff;
 	buff[0] = 0;
+	// lines go out as OutNext("%s", buff): the tip is text, not a format
 	while (*ch)
 	{
 		parse_word(ch, F, curr_word_len, next_word);
-		if (curr_len + curr_word_len > fTargetWidth)
+		if (curr_len > 0.0f && curr_len + curr_word_len > fTargetWidth)
 		{
-			F->OutNext(buff);
+			// the line is full: print it, the word starts the next one
+			F->OutNext("%s", buff);
+			curr_len = 0.0f;
+			buff[0] = 0;
+			continue;
+		}
+		// a word longer than the line buffer is split across lines
+		const size_t used = xr_strlen(buff);
+		const size_t word = size_t(next_word - ch);
+		const size_t count = _min(word, sizeof(buff) - 1 - used);
+		strncpy_s(buff + used, sizeof(buff) - used, ch, count);
+		ch += count;
+		curr_len += curr_word_len;
+		if (count < word)
+		{
+			F->OutNext("%s", buff);
 			curr_len = 0.0f;
 			buff[0] = 0;
 		}
-		else
-		{
-			curr_len += curr_word_len;
-			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			ch = next_word;
-		}
-		if (0 == *next_word) //end of text
-		{
-			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			F->OutNext(buff);
-			break;
-		}
 	}
+	if (buff[0])
+		F->OutNext("%s", buff);
 }
