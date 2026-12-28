@@ -922,8 +922,7 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 			//Msg("%s", s.c_str());
 
 			trim(s, "\n\r");
-			// Both declaration patterns require this exact prefix.
-			if (s.size() <= 5 || s.compare(0, 5, "local") != 0 || (s[5] != ' ' && s[5] != '\t')) {
+			if (s.empty()) {
 				continue;
 			}
 
