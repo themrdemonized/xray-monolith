@@ -1101,7 +1101,7 @@ namespace
 		{
 			string64 limit;
 			limit_text(s, limit);
-			static const LPCSTR task_fields[task_count] = {"rain and particles", "parallel render", "bones", "game"};
+            static const LPCSTR task_fields[task_count] = {"PreRenderThread", "Device.seqParallelRender", "Calculate Bones", "Game Thread"};
 			string256 tasks = "";
 			for (u32 t = 0; t < task_count; ++t)
 			{
@@ -1863,7 +1863,7 @@ namespace
 		const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV | ImGuiTableFlags_SizingStretchProp;
 		if (ImGui::BeginTable("tasks", 5, flags))
 		{
-			static const LPCSTR task_names[task_count] = {"Rain and particles", "Parallel render", "Bones", "Game thread"};
+			static const LPCSTR task_names[task_count] = {"PreRenderThread", "Device.seqParallelRender", "Calculate Bones", "Game thread"};
 			ImGui::TableSetupColumn("Task body", ImGuiTableColumnFlags_WidthStretch, 3.f);
 			ImGui::TableSetupColumn("Avg ms", ImGuiTableColumnFlags_WidthStretch, 1.f);
 			ImGui::TableSetupColumn("P50 ms", ImGuiTableColumnFlags_WidthStretch, 1.f);
