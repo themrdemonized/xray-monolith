@@ -1369,6 +1369,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
 		<text>Requires r2_mt_render. Records eligible cached static shadow geometry for local lights on worker threads.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass">
+		<text>Parallel grass shadows from local lights (DX11) (r2_mt_render_light_grass)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass_desc">
+		<text>Requires r2_mt_render, r2_mt_render_lights and r2_lights_details. Workers record grass shadows alongside cached static geometry for outdoor lights. The render thread handles grass when visibility depends on portals.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots">
 		<text>Parallel local light accumulation (DX11) (r2_mt_render_spots)</text>
 	</string>

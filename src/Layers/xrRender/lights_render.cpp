@@ -347,12 +347,14 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					source.pop_back();
 #if RENDER == R_R4
 					const auto context_id = atlas.capture_context();
-					const bool static_recorded = atlas.take_static(L);
+					bool grass_recorded;
+					const bool static_recorded = atlas.take_static(L, grass_recorded);
 #else
 					const auto context_id = DSGraphPool.allocate_context(0, ShadowSpatialMask,
 						{ true, false, false, false, true, false, false }, PHASE_SMAP);
 					R_ASSERT(context_id != CDSGraphManagerPool::ContextInvalid);
 					const bool static_recorded = false;
+					const bool grass_recorded = false;
 #endif
 					CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
 					const bool decorative = calculate_light(L, dsgraph, static_recorded, queries.take(L));
@@ -374,7 +376,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 							dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
 							dsgraph.RGraph.mapDynamicSorted.Sorted.size();
 
-						const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
+						const bool bGrassShadows = !grass_recorded && Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
 							L->flags.bShadow && !decorative;
 #if RENDER == R_R2
 						const bool has_casters = bDeferred_Shadows || bForward_Shadows || bGrassShadows;
@@ -396,7 +398,15 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 								dsgraph.r_dsgraph_render_dynamic(0, true);
 
 								if (bGrassShadows)
+								{
+#if RENDER == R_R4
+									if (dsgraph.is_sector_visible(pOutdoorSector))
+										if (const auto* grass = Details->PrepareLocalGrass(*L, false))
+											Details->Render(shadow_commands, dsgraph.get_phase(), -1.f, grass);
+#else
 									Details->Render(shadow_commands, dsgraph.get_phase(), -1.f, L, &dsgraph);
+#endif
+								}
 							}
 
 							L->X.S.transluent = bForward_Shadows;

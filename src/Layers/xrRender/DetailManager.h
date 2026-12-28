@@ -316,8 +316,10 @@ public:
 	bool CanRecordAsync() const;
 	bool CanBindTexturesAsync() const;
 	bool PrepareFrame();
+	struct LocalGrass;
+	const LocalGrass* PrepareLocalGrass(const light& source, bool retain);
 	u32 Render(CBackend& cmd_list, u32 phase, float fade_distance = 99999.f,
-		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr) const;
+		const LocalGrass* local = nullptr) const;
 
 private:
 	struct ModelRange
@@ -339,6 +341,7 @@ private:
 		bool outdoor_visible = false;
 	} m_detail_frame;
 
+public:
 	struct LocalGrass
 	{
 		Fvector position;
@@ -347,15 +350,15 @@ private:
 		xr_vector<ModelRange> models[3];
 	};
 
-	// Only the render thread processes local lights. Sun and scene workers
-	// read m_detail_frame directly and never access this cache.
+private:
+	// The render thread appends while workers read previously published entries.
+	// Deque growth keeps references stable until the next view starts.
 	struct LocalGrassCache
 	{
-		xr_vector<LocalGrass> entries;
+		xr_deque<LocalGrass> entries;
 		u32 used = 0;
-		const LocalGrass& get(const DetailFrame& frame, const light& source);
-	};
-	mutable LocalGrassCache m_local_grass;
+		const LocalGrass& get(const DetailFrame& frame, const light& source, bool retain);
+	} m_local_grass;
 
 	struct DetailPass
 	{

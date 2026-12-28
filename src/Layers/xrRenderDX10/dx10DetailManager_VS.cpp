@@ -231,7 +231,22 @@ bool CDetailManager::PrepareFrame()
 	return frame.outdoor_visible && !frame.instances.empty();
 }
 
-CDetailManager::LocalGrass const& CDetailManager::LocalGrassCache::get(const DetailFrame& frame, const light& source)
+const CDetailManager::LocalGrass* CDetailManager::PrepareLocalGrass(const light& source, bool retain)
+{
+	if (!m_detail_frame.outdoor_visible || objects.empty())
+		return nullptr;
+
+	CStatTimer timer;
+	timer.Begin();
+	const auto& grass = m_local_grass.get(m_detail_frame, source, retain);
+	timer.End();
+	// Count filtering once on the render thread. Each draw is timed on its own backend.
+	Device.Statistic->RenderDUMP_DT_Render.accum += timer.accum;
+	return &grass;
+}
+
+const CDetailManager::LocalGrass& CDetailManager::LocalGrassCache::get(const DetailFrame& frame,
+	const light& source, bool retain)
 {
 	// Cube faces may be split across atlases. Only the light's sphere affects
 	// the instance filter, so reuse it even when the faces are not consecutive.
@@ -254,11 +269,12 @@ CDetailManager::LocalGrass const& CDetailManager::LocalGrassCache::get(const Det
 
 	PROF_EVENT("Grass local filter", PROF_CAT(Rendering));
 	PROF_TAG("Grass local candidates", u32(frame.instances.size()));
-	// Retain allocations across views. Single-face spots reuse the spare entry.
+	// Only inline spots may reuse the spare entry. A queued spot must stay
+	// immutable even if a later light needs scratch space before the join.
 	if (used == entries.size())
 		entries.emplace_back();
 	auto& result = entries[used];
-	if (cube_face)
+	if (cube_face || retain)
 		++used;
 	result.position = position;
 	result.range_sqr = range_sqr;
@@ -291,24 +307,17 @@ CDetailManager::LocalGrass const& CDetailManager::LocalGrassCache::get(const Det
 	return result;
 }
 
-u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
-	light* L, CDSGraphManager* shadow_graph) const
+u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance, const LocalGrass* local) const
 {
 	PROF_EVENT("Render details", PROF_CAT(Rendering));
 	PROF_TAG("Grass render phase", phase);
-	PROF_TAG("Grass local light", static_cast<u32>(L != nullptr));
-	const auto& frame = m_detail_frame;
-	if (!frame.outdoor_visible || objects.empty())
-		return 0;
-
-	const bool shadow = phase == CRender::PHASE_SMAP;
-	const bool local = shadow && L;
-	if (local && !(shadow_graph ? *shadow_graph : L->GMLight).is_sector_visible(RImplementation.pOutdoorSector))
+	PROF_TAG("Grass local light", static_cast<u32>(local != nullptr));
+	if (!m_detail_frame.outdoor_visible || objects.empty())
 		return 0;
 
 	CStatTimer timer;
 	timer.Begin();
-	const DetailPass pass{shadow, fade_distance, local ? &m_local_grass.get(frame, *L) : nullptr};
+	const DetailPass pass{phase == CRender::PHASE_SMAP, fade_distance, local};
 	const u32 submitted = render_pass(cmd_list, pass);
 	timer.End();
 	if (cmd_list.context_id == CHW::IMM_CTX_ID)
