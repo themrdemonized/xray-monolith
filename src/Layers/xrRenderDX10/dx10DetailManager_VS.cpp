@@ -151,6 +151,8 @@ void CDetailManager::UpdateWind()
 #ifdef USE_DX11
 bool CDetailManager::BeginFrame()
 {
+	// A second view can publish a different set of instances in the same frame.
+	m_local_grass.used = 0;
 	// Capture main-view inputs before recording overlaps scene draws. MT_CALC
 	// owns the separate instance/model arrays until PrepareFrame joins it.
 	auto& frame = m_detail_frame;
@@ -229,6 +231,66 @@ bool CDetailManager::PrepareFrame()
 	return frame.outdoor_visible && !frame.instances.empty();
 }
 
+CDetailManager::LocalGrass const& CDetailManager::LocalGrassCache::get(const DetailFrame& frame, const light& source)
+{
+	// Cube faces may be split across atlases. Only the light's sphere affects
+	// the instance filter, so reuse it even when the faces are not consecutive.
+	const bool cube_face = source.flags.type == IRender_Light::OMNIPART;
+	const Fvector& position = source.position;
+	const float range_sqr = _sqr(source.range);
+	if (cube_face)
+	{
+		for (u32 i = 0; i < used; ++i)
+		{
+			const auto& entry = entries[i];
+			if (entry.range_sqr == range_sqr && entry.position.x == position.x &&
+				entry.position.y == position.y && entry.position.z == position.z)
+			{
+				PROF_TAG("Grass local cache hit", 1u);
+				return entry;
+			}
+		}
+	}
+
+	PROF_EVENT("Grass local filter", PROF_CAT(Rendering));
+	PROF_TAG("Grass local candidates", u32(frame.instances.size()));
+	// Retain allocations across views. Single-face spots reuse the spare entry.
+	if (used == entries.size())
+		entries.emplace_back();
+	auto& result = entries[used];
+	if (cube_face)
+		++used;
+	result.position = position;
+	result.range_sqr = range_sqr;
+	result.instances.clear_not_free();
+	for (u32 variant = 0; variant < 3; ++variant)
+	{
+		auto& models = result.models[variant];
+		models.clear_not_free();
+		for (const ModelRange& model : frame.models[variant])
+		{
+			const u32 first = result.instances.size();
+			const InstanceData* instances = frame.instances.data() + model.first;
+			for (u32 i = 0; i < model.count; ++i)
+			{
+				const InstanceData& instance = instances[i];
+				if (position.distance_to_sqr(instance.pos) >= range_sqr)
+					continue;
+				const float scale = 1.f - instance.pos.distance_to_xz_sqr(position) * 0.005f;
+				if (scale <= 0.f)
+					continue;
+				result.instances.push_back(instance);
+				result.instances.back().scale *= scale;
+			}
+			const u32 count = result.instances.size() - first;
+			if (count)
+				models.push_back({model.model, first, count, model.slots});
+		}
+	}
+	PROF_TAG("Grass local accepted", u32(result.instances.size()));
+	return result;
+}
+
 u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 	light* L, CDSGraphManager* shadow_graph) const
 {
@@ -239,20 +301,35 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 	if (!frame.outdoor_visible || objects.empty())
 		return 0;
 
-	DetailPass pass{};
-	pass.shadow = phase == CRender::PHASE_SMAP;
-	pass.local_light = pass.shadow && L;
-	pass.fade_distance = fade_distance;
-	if (pass.local_light)
-	{
-		if (!(shadow_graph ? *shadow_graph : L->GMLight).is_sector_visible(RImplementation.pOutdoorSector))
-			return 0;
-		pass.light_position = L->position;
-		pass.range_sqr = _sqr(L->range);
-	}
+	const bool shadow = phase == CRender::PHASE_SMAP;
+	const bool local = shadow && L;
+	if (local && !(shadow_graph ? *shadow_graph : L->GMLight).is_sector_visible(RImplementation.pOutdoorSector))
+		return 0;
 
 	CStatTimer timer;
 	timer.Begin();
+	const DetailPass pass{shadow, fade_distance, local ? &m_local_grass.get(frame, *L) : nullptr};
+	const u32 submitted = render_pass(cmd_list, pass);
+	timer.End();
+	if (cmd_list.context_id == CHW::IMM_CTX_ID)
+	{
+		Device.Statistic->RenderDUMP_DT_Render.accum += timer.accum;
+		Device.Statistic->RenderDUMP_DT_Render.count += timer.count;
+	}
+	else
+	{
+		cmd_list.stat.detail_render_ticks += timer.accum;
+		cmd_list.stat.detail_render_count += timer.count;
+	}
+	return submitted;
+}
+
+u32 CDetailManager::render_pass(CBackend& cmd_list, const DetailPass& pass) const
+{
+	if (pass.local && pass.local->instances.empty())
+		return 0;
+
+	const auto& frame = m_detail_frame;
 	cmd_list.set_CullMode(CULL_NONE);
 	cmd_list.set_xform_world(Fidentity);
 	u32 submitted = 0;
@@ -276,17 +353,6 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 			prev_wave.div(PI_MUL_2), m_detail_prev_dir2, 0, 1, pass);
 	}
 	cmd_list.set_CullMode(CULL_CCW);
-	timer.End();
-	if (cmd_list.context_id == CHW::IMM_CTX_ID)
-	{
-		Device.Statistic->RenderDUMP_DT_Render.accum += timer.accum;
-		Device.Statistic->RenderDUMP_DT_Render.count += timer.count;
-	}
-	else
-	{
-		cmd_list.stat.detail_render_ticks += timer.accum;
-		cmd_list.stat.detail_render_count += timer.count;
-	}
 	return submitted;
 }
 
@@ -386,9 +452,10 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     static shared_str strWindSetup("ssfx_wsetup_grass");
     static shared_str strWindParams("wind_params");
     const auto& frame = m_detail_frame;
-    const auto& models = frame.models[var_id];
+    const auto& models = pass.local ? pass.local->models[var_id] : frame.models[var_id];
     if (models.empty())
         return 0;
+    const auto& items = pass.local ? pass.local->instances : frame.instances;
 
     const int BendersQty = m_detail_benders_count;
     PIX_EVENT_CTX(cmd_list, HW_RENDER_DUMP);
@@ -493,8 +560,8 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
             return true;
         };
 
-        const InstanceData* instances = frame.instances.data() + model.first;
-        if (!pass.shadow)
+        const InstanceData* instances = items.data() + model.first;
+        if (!pass.shadow || pass.local)
         {
             PROF_EVENT("Grass bulk upload", PROF_CAT(Rendering));
             for (u32 offset = 0; offset < model.count;)
@@ -515,13 +582,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
             {
                 const InstanceData& instance = instances[i];
                 float shadow_scale = 1.f;
-                if (pass.local_light)
-                {
-                    if (pass.light_position.distance_to_sqr(instance.pos) >= pass.range_sqr)
-                        continue;
-                    shadow_scale -= instance.pos.distance_to_xz_sqr(pass.light_position) * 0.005f;
-                }
-                else if (distances[i] > pass.fade_distance)
+                if (distances[i] > pass.fade_distance)
                     shadow_scale -= (distances[i] - pass.fade_distance) * 0.005f;
 
                 if (shadow_scale <= 0.f)

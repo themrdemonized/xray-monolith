@@ -299,6 +299,8 @@ void CDetailManager::Unload()
 	dtFS = 0;
 
 #if defined(USE_DX11)
+	m_local_grass.entries.clear();
+	m_local_grass.used = 0;
 	m_detail_frame.instances.clear();
 	m_detail_frame.distances.clear();
 	for (auto& models : m_detail_frame.models)

@@ -339,13 +339,32 @@ private:
 		bool outdoor_visible = false;
 	} m_detail_frame;
 
-	struct DetailPass
+	struct LocalGrass
 	{
-		bool shadow, local_light;
-		float fade_distance, range_sqr;
-		Fvector light_position;
+		Fvector position;
+		float range_sqr;
+		RenderItems instances;
+		xr_vector<ModelRange> models[3];
 	};
 
+	// Only the render thread processes local lights. Sun and scene workers
+	// read m_detail_frame directly and never access this cache.
+	struct LocalGrassCache
+	{
+		xr_vector<LocalGrass> entries;
+		u32 used = 0;
+		const LocalGrass& get(const DetailFrame& frame, const light& source);
+	};
+	mutable LocalGrassCache m_local_grass;
+
+	struct DetailPass
+	{
+		bool shadow;
+		float fade_distance;
+		const LocalGrass* local;
+	};
+
+	u32 render_pass(CBackend& cmd_list, const DetailPass& pass) const;
 	u32 hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
 		const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, const DetailPass& pass) const;
 	xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map[RenderContext::ContextCount];
