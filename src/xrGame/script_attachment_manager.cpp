@@ -527,7 +527,11 @@ void script_attachment::UpdateInstanceAttachments()
 	for (auto& pair : *owner->GetAttachments())
 	{
 		script_attachment* att = pair.second;
-        if (att->GetType() == typ) att->UpdateXFORM(Visual()->dcast_PKinematics(), &XFORM());
+		if (att->GetType() == typ)
+		{
+			att->Update();
+			att->UpdateXFORM(Visual()->dcast_PKinematics(), &XFORM());
+		}
 	}
 }
 
