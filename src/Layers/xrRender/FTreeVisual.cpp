@@ -267,7 +267,7 @@ void FTreeVisual_ST::Render(CBackend& cmd_list, float LOD, u32 phase)
 	inherited::Render(cmd_list, LOD, phase);
 	cmd_list.set_Geometry(rm_geom);
 	cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
-	cmd_list.stat.r.s_flora.add(vCount);
+	cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_flora.add(vCount);
 }
 
 void FTreeVisual_ST::Copy(dxRender_Visual* pSrc)
@@ -321,7 +321,7 @@ void FTreeVisual_PM::Render(CBackend& cmd_list, float LOD, u32 phase)
 	FSlideWindow& SW = pSWI->sw[lod_id];
 	cmd_list.set_Geometry(rm_geom);
 	cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
-	cmd_list.stat.r.s_flora.add(SW.num_verts);
+	cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_flora.add(SW.num_verts);
 }
 
 void FTreeVisual_PM::Copy(dxRender_Visual* pSrc)

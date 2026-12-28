@@ -176,6 +176,11 @@ void CDSGraphManagerPool::release_context(GraphContextID context_id)
 		context.cmd_list.discard();
 		context.clear();
 	}
+#else
+	// Legacy graphs issue draws immediately through their own backend. There
+	// is no command-list submission to transfer their counts to the frame.
+	m_contexts[ContextImmediate].cmd_list.stat.merge(context.cmd_list.stat);
+	context.cmd_list.stat = {};
 #endif
 
 	const bool empty_mask[CDSGraphManager::ConfigMaskCount]{};

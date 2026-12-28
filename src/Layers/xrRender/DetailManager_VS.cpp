@@ -340,7 +340,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 						cmd_list.get_ConstantCache_Vertex().b_dirty = TRUE;
 						cmd_list.get_ConstantCache_Vertex().get_array_f().dirty(c_base, c_base + dwBatch * 2);
 						cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-						cmd_list.stat.r.s_details.add(dwCNT_verts);
+						cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_details.add(dwCNT_verts);
 
 						// restart
 						dwBatch = 0;
@@ -356,7 +356,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, ref_constant x_array, u3
 				cmd_list.get_ConstantCache_Vertex().b_dirty = TRUE;
 				cmd_list.get_ConstantCache_Vertex().get_array_f().dirty(c_base, c_base + dwBatch * 2);
 				cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-				cmd_list.stat.r.s_details.add(dwCNT_verts);
+				cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_details.add(dwCNT_verts);
 			}
 			// R2 reuses visibility for sun and local-light shadows, then clears it at frame end.
 #if RENDER!=R_R2

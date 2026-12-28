@@ -470,7 +470,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
                 PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
                 cmd_list.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices,
                     0, Object.number_indices / 3, instanceCount, 0);
-                cmd_list.stat.r.s_details.add(Object.number_vertices * instanceCount);
+                cmd_list.stat.geometry(pass.shadow).s_details.add(Object.number_vertices * instanceCount);
             }
             submitted += instanceCount;
             instanceCount = 0;
@@ -662,7 +662,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 							u32 dwCNT_verts = dwBatch * Object.number_vertices;
 							u32 dwCNT_prims = (dwBatch * Object.number_indices) / 3;
 							cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-							cmd_list.stat.r.s_details.add(dwCNT_verts);
+							cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_details.add(dwCNT_verts);
 
 							// restart
 							dwBatch = 0;
@@ -677,7 +677,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 					u32 dwCNT_verts = dwBatch * Object.number_vertices;
 					u32 dwCNT_prims = (dwBatch * Object.number_indices) / 3;
 					cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, dwCNT_verts, iOffset, dwCNT_prims);
-					cmd_list.stat.r.s_details.add(dwCNT_verts);
+					cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_details.add(dwCNT_verts);
 					dwBatch = 0;
 				}
 			}

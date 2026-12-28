@@ -63,6 +63,27 @@ struct R_statistics
 	R_statistics_element s_dynamic_2B;
 	R_statistics_element s_dynamic_3B;
 	R_statistics_element s_dynamic_4B;
+
+	void merge(const R_statistics& other)
+	{
+		auto add = [](R_statistics_element& dst, const R_statistics_element& src)
+		{
+			dst.verts += src.verts;
+			dst.dips += src.dips;
+		};
+		add(s_static, other.s_static);
+		add(s_flora, other.s_flora);
+		add(s_flora_lods, other.s_flora_lods);
+		add(s_details, other.s_details);
+		add(s_ui, other.s_ui);
+		add(s_dynamic, other.s_dynamic);
+		add(s_dynamic_sw, other.s_dynamic_sw);
+		add(s_dynamic_inst, other.s_dynamic_inst);
+		add(s_dynamic_1B, other.s_dynamic_1B);
+		add(s_dynamic_2B, other.s_dynamic_2B);
+		add(s_dynamic_3B, other.s_dynamic_3B);
+		add(s_dynamic_4B, other.s_dynamic_4B);
+	}
 };
 
 // shader bus obj_ lanes of the current constant table, written per draw from the drawn object
@@ -270,12 +291,18 @@ public:
 		u32 target_rt;
 		u32 target_zb;
 
-		R_statistics r;
+		// Shadow maps can be reused across frames. Classify each draw by its
+		// pass, since both scene and shadow work can use the immediate context.
+		R_statistics scene;
+		R_statistics shadow;
+
+		R_statistics& geometry(bool shadow_pass) { return shadow_pass ? shadow : scene; }
 
 #ifdef USE_DX11
 		// Detail recording time is local to this backend until submission.
 		u64 detail_render_ticks;
 		u32 detail_render_count;
+#endif
 
 		void merge(const _stats& other)
 		{
@@ -287,8 +314,10 @@ public:
 			xforms += other.xforms;
 			target_rt += other.target_rt;
 			target_zb += other.target_zb;
+#ifdef USE_DX11
 			detail_render_ticks += other.detail_render_ticks;
 			detail_render_count += other.detail_render_count;
+#endif
 #ifdef DEBUG
 			decl += other.decl;
 			vb += other.vb;
@@ -298,25 +327,9 @@ public:
 			matrices += other.matrices;
 			constants += other.constants;
 #endif
-			auto add = [](R_statistics_element& dst, const R_statistics_element& src)
-			{
-				dst.verts += src.verts;
-				dst.dips += src.dips;
-			};
-			add(r.s_static, other.r.s_static);
-			add(r.s_flora, other.r.s_flora);
-			add(r.s_flora_lods, other.r.s_flora_lods);
-			add(r.s_details, other.r.s_details);
-			add(r.s_ui, other.r.s_ui);
-			add(r.s_dynamic, other.r.s_dynamic);
-			add(r.s_dynamic_sw, other.r.s_dynamic_sw);
-			add(r.s_dynamic_inst, other.r.s_dynamic_inst);
-			add(r.s_dynamic_1B, other.r.s_dynamic_1B);
-			add(r.s_dynamic_2B, other.r.s_dynamic_2B);
-			add(r.s_dynamic_3B, other.r.s_dynamic_3B);
-			add(r.s_dynamic_4B, other.r.s_dynamic_4B);
+			scene.merge(other.scene);
+			shadow.merge(other.shadow);
 		}
-#endif
 	} stat;
 
 public:

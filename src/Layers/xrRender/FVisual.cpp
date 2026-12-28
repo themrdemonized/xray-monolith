@@ -216,18 +216,18 @@ void Fvisual::Render(CBackend& cmd_list, float, u32 phase)
 	{
 		cmd_list.set_Geometry(m_fast->rm_geom);
 		cmd_list.Render(D3DPT_TRIANGLELIST, m_fast->vBase, 0, m_fast->vCount, m_fast->iBase, m_fast->dwPrimitives);
-		cmd_list.stat.r.s_static.add(m_fast->vCount);
+		cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_static.add(m_fast->vCount);
 	}
 	else
 	{
 		cmd_list.set_Geometry(rm_geom);
 		cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
-		cmd_list.stat.r.s_static.add(vCount);
+		cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_static.add(vCount);
 	}
 #else // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	cmd_list.set_Geometry(rm_geom);
 	cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
-	cmd_list.stat.r.s_static.add(vCount);
+	cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_static.add(vCount);
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 }
 

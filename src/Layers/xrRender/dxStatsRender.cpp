@@ -31,18 +31,27 @@ void dxStatsRender::OutData3(CGameFont& F)
 
 void dxStatsRender::OutData4(CGameFont& F)
 {
-	F.OutNext("static:        %3.1f/%d", RCache.stat.r.s_static.verts / 1024.f, RCache.stat.r.s_static.dips);
-	F.OutNext("flora:         %3.1f/%d", RCache.stat.r.s_flora.verts / 1024.f, RCache.stat.r.s_flora.dips);
-	F.OutNext("  flora_lods:  %3.1f/%d", RCache.stat.r.s_flora_lods.verts / 1024.f, RCache.stat.r.s_flora_lods.dips);
-	F.OutNext("dynamic:       %3.1f/%d", RCache.stat.r.s_dynamic.verts / 1024.f, RCache.stat.r.s_dynamic.dips);
-	F.OutNext("  dynamic_sw:  %3.1f/%d", RCache.stat.r.s_dynamic_sw.verts / 1024.f, RCache.stat.r.s_dynamic_sw.dips);
-	F.OutNext("  dynamic_inst:%3.1f/%d", RCache.stat.r.s_dynamic_inst.verts / 1024.f,
-	          RCache.stat.r.s_dynamic_inst.dips);
-	F.OutNext("  dynamic_1B:  %3.1f/%d", RCache.stat.r.s_dynamic_1B.verts / 1024.f, RCache.stat.r.s_dynamic_1B.dips);
-	F.OutNext("  dynamic_2B:  %3.1f/%d", RCache.stat.r.s_dynamic_2B.verts / 1024.f, RCache.stat.r.s_dynamic_2B.dips);
-	F.OutNext("  dynamic_3B:  %3.1f/%d", RCache.stat.r.s_dynamic_3B.verts / 1024.f, RCache.stat.r.s_dynamic_3B.dips);
-	F.OutNext("  dynamic_4B:  %3.1f/%d", RCache.stat.r.s_dynamic_4B.verts / 1024.f, RCache.stat.r.s_dynamic_4B.dips);
-	F.OutNext("details:       %3.1f/%d", RCache.stat.r.s_details.verts / 1024.f, RCache.stat.r.s_details.dips);
+	const auto& scene = RCache.stat.scene;
+	const auto& shadow = RCache.stat.shadow;
+	F.OutNext("Geometry       %14s  %14s  %14s", "Scene", "Shadow maps", "Total");
+	F.OutNext("Verts/1024 and draw calls");
+	const auto row = [&F](LPCSTR name, const R_statistics_element& view, const R_statistics_element& smap)
+	{
+		F.OutNext("%-15s%8.1f/%5u  %8.1f/%5u  %8.1f/%5u", name,
+			view.verts / 1024.f, view.dips, smap.verts / 1024.f, smap.dips,
+			(view.verts + smap.verts) / 1024.f, view.dips + smap.dips);
+	};
+	row("static:", scene.s_static, shadow.s_static);
+	row("flora:", scene.s_flora, shadow.s_flora);
+	row("  flora_lods:", scene.s_flora_lods, shadow.s_flora_lods);
+	row("dynamic:", scene.s_dynamic, shadow.s_dynamic);
+	row("  dynamic_sw:", scene.s_dynamic_sw, shadow.s_dynamic_sw);
+	row("  dynamic_inst:", scene.s_dynamic_inst, shadow.s_dynamic_inst);
+	row("  dynamic_1B:", scene.s_dynamic_1B, shadow.s_dynamic_1B);
+	row("  dynamic_2B:", scene.s_dynamic_2B, shadow.s_dynamic_2B);
+	row("  dynamic_3B:", scene.s_dynamic_3B, shadow.s_dynamic_3B);
+	row("  dynamic_4B:", scene.s_dynamic_4B, shadow.s_dynamic_4B);
+	row("details:", scene.s_details, shadow.s_details);
 
     if (ps_r__portal_traverse_stats)
     {

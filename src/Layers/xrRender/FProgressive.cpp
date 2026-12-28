@@ -78,7 +78,7 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 		FSlideWindow& SW = xSWI->sw[lod_id];
 		cmd_list.set_Geometry(m_fast->rm_geom);
 		cmd_list.Render(D3DPT_TRIANGLELIST, m_fast->vBase, 0, SW.num_verts, m_fast->iBase + SW.offset, SW.num_tris);
-		cmd_list.stat.r.s_static.add(SW.num_verts);
+		cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_static.add(SW.num_verts);
 	}
 	else
 	{
@@ -99,7 +99,7 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 		FSlideWindow& SW = nSWI.sw[lod_id];
 		cmd_list.set_Geometry(rm_geom);
 		cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
-		cmd_list.stat.r.s_static.add(SW.num_verts);
+		cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_static.add(SW.num_verts);
 	}
 #else
 	int lod_id = last_lod;
@@ -113,7 +113,7 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, u32 phase)
 	FSlideWindow& SW = nSWI.sw[lod_id];
 	cmd_list.set_Geometry(rm_geom);
 	cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
-	cmd_list.stat.r.s_static.add(SW.num_verts);
+	cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_static.add(SW.num_verts);
 #endif
 }
 

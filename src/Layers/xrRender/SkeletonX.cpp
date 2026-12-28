@@ -102,12 +102,13 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 	}
 #endif
 
-	cmd_list.stat.r.s_dynamic.add(vCount);
+	auto& geometry = cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP);
+	geometry.s_dynamic.add(vCount);
 	switch (RenderMode)
 	{
 	case RM_SKINNING_SOFT:
 		_Render_soft(cmd_list, hGeom, vCount, iOffset, pCount);
-		cmd_list.stat.r.s_dynamic_sw.add(vCount);
+		geometry.s_dynamic_sw.add(vCount);
 		break;
 	case RM_SINGLE:
 		{
@@ -117,7 +118,7 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 			//
 			cmd_list.set_Geometry(hGeom);
 			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
-			cmd_list.stat.r.s_dynamic_inst.add(vCount);
+			geometry.s_dynamic_inst.add(vCount);
 		}
 		break;
 	case RM_SKINNING_1B:
@@ -160,13 +161,13 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 			cmd_list.set_Geometry(hGeom);
 			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
 			if (RM_SKINNING_1B == RenderMode)
-				cmd_list.stat.r.s_dynamic_1B.add(vCount);
+				geometry.s_dynamic_1B.add(vCount);
 			else if (RM_SKINNING_2B == RenderMode)
-				cmd_list.stat.r.s_dynamic_2B.add(vCount);
+				geometry.s_dynamic_2B.add(vCount);
 			else if (RM_SKINNING_3B == RenderMode)
-				cmd_list.stat.r.s_dynamic_3B.add(vCount);
+				geometry.s_dynamic_3B.add(vCount);
 			else if (RM_SKINNING_4B == RenderMode)
-				cmd_list.stat.r.s_dynamic_4B.add(vCount);
+				geometry.s_dynamic_4B.add(vCount);
 		}
 		break;
 	}

@@ -136,8 +136,8 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
 					cmd_list.set_Element(RGraph.mapLOD[current].pVisual->shader->E[shid], uiPass);
 					cmd_list.set_Geometry(firstV->geom);
 					cmd_list.Render(D3DPT_TRIANGLELIST, vCurOffset, 0, 4 * p_count, 0, 2 * p_count);
+					cmd_list.stat.geometry(i_phase == IRender_interface::PHASE_SMAP).s_flora_lods.add(4 * p_count);
 				}
-				cmd_list.stat.r.s_flora_lods.add(4 * p_count);
 				current += p_count;
 				vCurOffset += 4 * p_count;
 			}
