@@ -1375,6 +1375,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline_desc">
 		<text>Requires r2_mt_render and r2_mt_render_lights. Workers record commands for the next shadow atlas while the render thread accumulates lighting from the current atlas.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_retained">
+		<text>Retain local shadow command lists (DX11) (r2_mt_render_light_retained)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_retained_desc">
+		<text>Requires r2_mt_render_light_pipeline. Workers record cached geometry and eligible grass across multiple shadow atlases. Turn this off to record one atlas ahead.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass">
 		<text>Parallel grass shadows from local lights (DX11) (r2_mt_render_light_grass)</text>
 	</string>

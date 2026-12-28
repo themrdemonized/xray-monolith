@@ -229,6 +229,7 @@ int ps_r2_mt_render_sun_task = 1;
 int ps_r2_mt_render_details = 1;
 int ps_r2_mt_render_lights = 1;
 int ps_r2_mt_render_light_pipeline = 1;
+int ps_r2_mt_render_light_retained = 1;
 int ps_r2_mt_render_light_grass = 1;
 int ps_r2_mt_render_spots = 1;
 int ps_r2_mt_render_static = 1;
@@ -1845,6 +1846,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_light_pipeline", &ps_r2_mt_render_light_pipeline, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_light_retained", &ps_r2_mt_render_light_retained, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_light_grass", &ps_r2_mt_render_light_grass, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_spots", &ps_r2_mt_render_spots, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_static", &ps_r2_mt_render_static, 0, 1);

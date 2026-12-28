@@ -322,6 +322,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 
 #if RENDER == R_R4
 		LocalShadowAtlas atlas(*this);
+		atlas.plan_package(LP.v_shadowed, StaticCacheWarmupFrames);
 		LocalSpotAccumulation spots(*this, L_spot_s);
 #endif
 		while (!LP.v_shadowed.empty())

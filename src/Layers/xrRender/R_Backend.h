@@ -561,8 +561,24 @@ public:
 #ifdef USE_DX11
     ICF void RenderInstancedIndexed(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation);
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
-	// Submission transfers statistics to the immediate backend and clears
-	// this recording's counters. Discard drops both commands and counters.
+	// A finished list owns its recording independently of the deferred context.
+	// Only the render thread executes it and merges its counters.
+	class CommandList
+	{
+		friend class CBackend;
+		ID3D11CommandList* commands = nullptr;
+		_stats counters;
+
+	public:
+		CommandList() = default;
+		CommandList(const CommandList&) = delete;
+		CommandList& operator=(const CommandList&) = delete;
+		~CommandList() { _RELEASE(commands); }
+
+		u32 execute();
+	};
+
+	void finish(CommandList& list);
 	void submit();
 	void discard();
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);

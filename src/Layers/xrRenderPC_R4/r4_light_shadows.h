@@ -2,27 +2,56 @@
 
 extern int ps_r2_mt_render_lights;
 extern int ps_r2_mt_render_light_pipeline;
+extern int ps_r2_mt_render_light_retained;
 extern int ps_r2_mt_render_light_grass;
 bool check_grass_shadow(light* L, CFrustum VB);
 
-// Sun and rain have submitted their lists by this point. Use their contexts
-// for one atlas at a time, keeping at least one for render-thread recording.
+// Sun and rain have submitted their lists. Reserve one shadow context for
+// render-thread capture and use the others for cached geometry and grass.
 class LocalShadowAtlas
 {
 	static constexpr u32 MinMapsPerWorker = 3;
 	using Pool = CDSGraphManagerPool;
 	using ID = Pool::GraphContextID;
+	static constexpr u32 MaxWorkers = Pool::WorkerContextCount - 1;
 	CRender& renderer;
 	struct CachedShadow
 	{
 		light* source;
 		const CDetailManager::LocalGrass* grass = nullptr;
 	};
-	xr_vector<CachedShadow> cached;
+	struct Plan
+	{
+		xr_vector<CachedShadow> cached;
+		u32 count = 0;
+		u32 batches = 0;
+	};
+	struct RetainedAtlas
+	{
+		Plan plan;
+		CBackend::CommandList lists[MaxWorkers];
+		xr_atomic_u32 remaining{0};
+		xr_concurrency_event ready;
+	};
+	struct Job
+	{
+		u32 atlas;
+		u32 batch;
+	};
+
+	Plan single;
+	std::unique_ptr<RetainedAtlas[]> retained;
+	// Each worker gets its first batch by value. Only the render thread
+	// touches the remaining queue until it publishes the complete package.
+	xr_vector<Job> queued_jobs;
+	xr_concurrency_event package_ready;
+	xr_atomic_u32 next_job{0};
+	u32 current = 0;
 	u32 next_cached = 0;
 	u32 workers = 0;
-	u32 prepared_count = 0;
 	u32 immediate_draws_before = 0;
+
+	const Plan& active() const { return retained ? retained[current].plan : single; }
 
 	static ID id(u32 index)
 	{
@@ -60,10 +89,10 @@ class LocalShadowAtlas
 		return true;
 	}
 
-	void prepare_grass()
+	void prepare_grass(xr_vector<CachedShadow>& cached)
 	{
 		auto* details = renderer.Details;
-		if (!workers || !ps_r2_mt_render_light_grass || !details || !details->dtSlots ||
+		if (cached.empty() || !ps_r2_mt_render_light_grass || !details || !details->dtSlots ||
 			!renderer.pOutdoorSector || !details->CanRecordAsync())
 			return;
 
@@ -84,15 +113,14 @@ class LocalShadowAtlas
 		PROF_TAG("Local grass faces on workers", faces);
 	}
 
-	void record(u32 index)
+	void record(CDSGraphManager& graph, const Plan& plan, u32 batch)
 	{
 		PROF_EVENT("Local shadows: record", PROF_CAT(Rendering));
-		auto& graph = renderer.DSGraphPool.get_context(id(index));
 		auto& commands = graph.cmd_list;
 		PROF_TAG("Local shadow context", commands.context_id);
-		for (u32 i = index; i < cached.size(); i += workers)
+		for (u32 i = batch; i < plan.cached.size(); i += plan.batches)
 		{
-			const auto& job = cached[i];
+			const auto& job = plan.cached[i];
 			light* L = job.source;
 			renderer.Target->phase_smap_spot(commands, L);
 			commands.set_xform_view(L->X.S.view);
@@ -110,70 +138,168 @@ class LocalShadowAtlas
 		}
 	}
 
-	void prepare(const xr_vector<light*>& source, u32 cache_warmup_frames)
+	void build(Plan& plan, const xr_vector<light*>& source, u32 end, u32 cache_warmup_frames)
 	{
 		PROF_EVENT("Local shadows: prepare", PROF_CAT(Rendering));
-		VERIFY(!prepared_count && !source.empty());
-		cached.clear();
-		next_cached = 0;
+		VERIFY(!plan.count && end);
+		plan.cached.clear();
 		const bool parallel = renderer.o.mt_render && ps_r2_mt_render_lights;
-		const u16 sid = source.back()->vis.smap_ID;
-		for (auto it = source.rbegin(); it != source.rend() && (*it)->vis.smap_ID == sid; ++it)
+		const u16 sid = source[end - 1]->vis.smap_ID;
+		while (end && source[end - 1]->vis.smap_ID == sid)
 		{
-			++prepared_count;
-			if (parallel && (*it)->m_moving_frames >= cache_warmup_frames && can_record_static(*it))
-				cached.push_back({*it});
+			light* L = source[--end];
+			++plan.count;
+			if (parallel && L->m_moving_frames >= cache_warmup_frames && can_record_static(L))
+				plan.cached.push_back({L});
 		}
 
-		// Amortize task and command-list overhead over several shadow maps.
-		// The render thread owns the last context for all remaining casters.
-		workers = std::min(u32(cached.size() / MinMapsPerWorker), Pool::WorkerContextCount - 1);
-		if (!workers)
-			cached.clear();
-		prepare_grass();
+		plan.batches = std::min(u32(plan.cached.size() / MinMapsPerWorker), MaxWorkers);
+		if (!plan.batches)
+			plan.cached.clear();
+		prepare_grass(plan.cached);
+		PROF_TAG("Local shadow maps on workers", u32(plan.cached.size()));
+	}
+
+	void acquire(u32 index)
+	{
+		renderer.DSGraphPool.allocate_shadow_context(id(index), 0, STYPE_RENDERABLE | STYPE_RENDERABLESHADOW,
+			{ true, false, false, false, true, false, false }, CRender::PHASE_SMAP);
+		if (renderer.o.mt_render)
+			renderer.DSGraphPool.get_context(id(index)).cmd_list.stat = {};
+	}
+
+	void start_worker(u32 index, Job first)
+	{
+		acquire(index);
+		renderer.light_render_tasks[index].run([this, index, first, caller = GetCurrentThreadId()]
+		{
+			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			auto& graph = renderer.DSGraphPool.get_context(id(index));
+			if (!retained)
+			{
+				record(graph, single, first.batch);
+				return;
+			}
+
+			const u32 context = graph.cmd_list.context_id;
+			record_retained(graph, first);
+			{
+				PROF_EVENT("Local shadows: wait for package", PROF_CAT(Rendering));
+				package_ready.wait();
+			}
+			for (;;)
+			{
+				const u32 i = next_job.fetch_add(1, std::memory_order_relaxed);
+				if (i >= queued_jobs.size())
+					break;
+				graph.cmd_list.context_id = context; // finish() invalidates the backend.
+				record_retained(graph, queued_jobs[i]);
+			}
+		});
+	}
+
+	void prepare(const xr_vector<light*>& source, u32 cache_warmup_frames)
+	{
+		build(single, source, source.size(), cache_warmup_frames);
+		workers = single.batches;
 		if (!renderer.o.mt_render)
 			immediate_draws_before = renderer.get_imm_command_list().stat.calls;
 		PROF_TAG("Local shadow workers", workers);
-		PROF_TAG("Local shadow maps on workers", u32(cached.size()));
-		for (u32 i = 0; i <= workers; ++i)
-		{
-			renderer.DSGraphPool.allocate_shadow_context(id(i), 0, STYPE_RENDERABLE | STYPE_RENDERABLESHADOW,
-				{ true, false, false, false, true, false, false }, CRender::PHASE_SMAP);
-			if (renderer.o.mt_render)
-				renderer.DSGraphPool.get_context(id(i)).cmd_list.stat = {};
-		}
+		acquire(workers);
 		for (u32 i = 0; i < workers; ++i)
+			start_worker(i, {0, i});
+	}
+
+	void record_retained(CDSGraphManager& graph, Job job)
+	{
+		PROF_EVENT("Local shadows: retained batch", PROF_CAT(Rendering));
+		PROF_TAG("Local shadow atlas", job.atlas);
+		auto& atlas = retained[job.atlas];
+		record(graph, atlas.plan, job.batch);
 		{
-			renderer.light_render_tasks[i].run([this, i, caller = GetCurrentThreadId()]
-			{
-				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				record(i);
-			});
+			PROF_EVENT("Local shadows: finalize", PROF_CAT(Rendering));
+			graph.cmd_list.finish(atlas.lists[job.batch]);
 		}
+		if (atlas.remaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
+			atlas.ready.set();
 	}
 
 public:
 	explicit LocalShadowAtlas(CRender& owner) : renderer(owner) {}
 
-	// finish() released the previous atlas's contexts. Only record deferred
-	// commands here. The immediate context still needs the previous depth map.
-	void prepare_next(const xr_vector<light*>& source, u32 cache_warmup_frames)
+	~LocalShadowAtlas()
+	{
+		if (!retained)
+			return;
+		for (u32 i = 0; i < workers; ++i)
+		{
+			renderer.light_render_tasks[i].wait();
+			renderer.DSGraphPool.release_context(id(i));
+		}
+	}
+
+	void plan_package(const xr_vector<light*>& source, u32 cache_warmup_frames)
 	{
 		if (!renderer.o.mt_render || !ps_r2_mt_render_lights || !ps_r2_mt_render_light_pipeline ||
+			!ps_r2_mt_render_light_retained || source.size() <= MinMapsPerWorker ||
+			source.front()->vis.smap_ID == source.back()->vis.smap_ID)
+			return;
+
+		PROF_EVENT("Local shadows: plan package", PROF_CAT(Rendering));
+		// Packing assigns consecutive IDs starting at zero, in reverse vector order.
+		const u32 count = u32(source.front()->vis.smap_ID) + 1;
+		retained = std::make_unique<RetainedAtlas[]>(count);
+		queued_jobs.reserve((count - 1) * MaxWorkers);
+		u32 end = source.size();
+		for (u32 i = 0; i < count; ++i)
+		{
+			VERIFY(end && source[end - 1]->vis.smap_ID == i);
+			auto& atlas = retained[i];
+			build(atlas.plan, source, end, cache_warmup_frames);
+			end -= atlas.plan.count;
+			atlas.remaining = atlas.plan.batches;
+			// This plan and its grass entries are now immutable. Start recording
+			// immediately, even when the first eligible atlas fills only one lane.
+			for (u32 batch = 0; batch < atlas.plan.batches; ++batch)
+			{
+				if (workers < MaxWorkers)
+					start_worker(workers++, {i, batch});
+				else
+					queued_jobs.push_back({i, batch});
+			}
+		}
+		VERIFY(!end);
+		if (workers)
+			package_ready.set();
+		PROF_TAG("Local shadow workers", workers);
+		PROF_TAG("Local shadow retained batches", workers + u32(queued_jobs.size()));
+	}
+
+	// Legacy lookahead starts after finish() releases the previous contexts.
+	// Retained workers already have every eligible batch in their queue.
+	void prepare_next(const xr_vector<light*>& source, u32 cache_warmup_frames)
+	{
+		if (retained || !renderer.o.mt_render || !ps_r2_mt_render_lights || !ps_r2_mt_render_light_pipeline ||
 			source.size() < MinMapsPerWorker ||
 			source[source.size() - MinMapsPerWorker]->vis.smap_ID != source.back()->vis.smap_ID)
 			return;
 
 		PROF_EVENT("Local shadows: lookahead", PROF_CAT(Rendering));
 		prepare(source, cache_warmup_frames);
-		PROF_TAG("Local shadow maps pipelined", u32(cached.size()));
+		PROF_TAG("Local shadow maps pipelined", u32(single.cached.size()));
 	}
 
 	u32 begin(const xr_vector<light*>& source, u32 cache_warmup_frames)
 	{
-		if (!prepared_count)
+		if (retained)
+		{
+			VERIFY(current == source.back()->vis.smap_ID);
+			acquire(workers);
+		}
+		else if (!single.count)
 			prepare(source, cache_warmup_frames);
-		return prepared_count;
+		next_cached = 0;
+		return active().count;
 	}
 
 	ID capture_context() const { return id(workers); }
@@ -181,6 +307,7 @@ public:
 	bool take_static(light* L, bool& grass_recorded)
 	{
 		grass_recorded = false;
+		const auto& cached = active().cached;
 		if (next_cached == cached.size() || cached[next_cached].source != L)
 			return false;
 		grass_recorded = cached[next_cached].grass != nullptr;
@@ -190,19 +317,30 @@ public:
 
 	void finish()
 	{
-		VERIFY(prepared_count && next_cached == cached.size());
-		if (workers)
+		const auto& plan = active();
+		VERIFY(plan.count && next_cached == plan.cached.size());
+		if (plan.batches)
 		{
 			PROF_EVENT("Local shadows: join", PROF_CAT(Rendering));
-			for (u32 i = 0; i < workers; ++i)
-				renderer.light_render_tasks[i].wait();
+			if (retained)
+				retained[current].ready.wait();
+			else
+				for (u32 i = 0; i < workers; ++i)
+					renderer.light_render_tasks[i].wait();
 		}
 		// Opaque static and grass depth precede the remaining casters. Accumulation
 		// reads this atlas before the immediate context clears the next one.
 		PROF_EVENT("Local shadows: submit", PROF_CAT(Rendering));
 		u32 draws = renderer.o.mt_render ? 0 : renderer.get_imm_command_list().stat.calls - immediate_draws_before;
 		u32 lists = 0;
-		for (u32 i = 0; i <= workers; ++i)
+		if (retained)
+		{
+			for (u32 i = 0; i < plan.batches; ++i)
+				draws += retained[current].lists[i].execute();
+			lists = plan.batches;
+			++current;
+		}
+		for (u32 i = retained ? workers : 0; i <= workers; ++i)
 		{
 			if (renderer.o.mt_render)
 			{
@@ -218,7 +356,7 @@ public:
 			}
 			renderer.DSGraphPool.release_context(id(i));
 		}
-		prepared_count = 0;
+		single.count = 0;
 		PROF_TAG("Local shadow command lists", lists);
 		PROF_TAG("Local shadow draws", draws);
 	}

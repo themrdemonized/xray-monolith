@@ -29,27 +29,33 @@ void CBackend::gpu_mark_end()
 }
 
 #ifdef USE_DX11
+void CBackend::finish(CommandList& list)
+{
+	VERIFY(context_id < CHW::IMM_CTX_ID && !list.commands);
+	R_CHK(HW.get_context(context_id)->FinishCommandList(FALSE, &list.commands));
+	list.counters = stat;
+	stat = {};
+	// FinishCommandList(FALSE) resets this context even when playback is delayed.
+	Invalidate();
+}
+
+u32 CBackend::CommandList::execute()
+{
+	VERIFY(commands);
+	PROF_TAG("DX11 command lists submitted", 1u);
+	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(commands, FALSE);
+	_RELEASE(commands);
+	RCache.stat.merge(counters);
+	Device.Statistic->RenderDUMP_DT_Render.accum += counters.detail_render_ticks;
+	Device.Statistic->RenderDUMP_DT_Render.count += counters.detail_render_count;
+	return counters.calls;
+}
+
 void CBackend::submit()
 {
-	VERIFY(context_id < CHW::IMM_CTX_ID);
-	PROF_TAG("DX11 command lists submitted", 1u);
-
-	ID3D11CommandList* command_list = nullptr;
-	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
-	VERIFY(command_list);
-	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
-	_RELEASE(command_list);
-
-	// Finalization runs on the render thread after recording has joined.
-	// Count every executed list once, including sun, rain and local shadows.
-	RCache.stat.merge(stat);
-	Device.Statistic->RenderDUMP_DT_Render.accum += stat.detail_render_ticks;
-	Device.Statistic->RenderDUMP_DT_Render.count += stat.detail_render_count;
-	stat = {};
-
-	// FinishCommandList(FALSE) resets the deferred D3D context. Keep the
-	// backend mirror in the same state and make a second finalization fail.
-	Invalidate();
+	CommandList list;
+	finish(list);
+	list.execute();
 }
 
 void CBackend::discard()
