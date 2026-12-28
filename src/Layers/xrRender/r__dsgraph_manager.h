@@ -71,8 +71,8 @@ public:
 	// inserts go to the hidden mask list alone, for an object the game does not draw
 	bool									bus_mask_only = false;
 #ifdef USE_DX11
-	// Only sun capture opts in. The first unsafe packet disables further checks for this graph.
-	bool sun_textures_ready = false;
+	// Sun and rain opt in before capture. The first unsafe packet keeps this graph on the render thread.
+	bool shadow_textures_ready = false;
 #endif
 	// the leaves of hidden tagged objects this frame, drawn into the mask after the sorted draw
 	R_dsgraph::mapDSGraphItems<float, false>	bus_hidden;
@@ -216,7 +216,7 @@ public:
 		bus_mask_on = false;
 		bus_mask_only = false;
 #ifdef USE_DX11
-		sun_textures_ready = false;
+		shadow_textures_ready = false;
 #endif
 		val_busTag = 0;
 		renderable_ui.clear();

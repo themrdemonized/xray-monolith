@@ -205,9 +205,12 @@ that cascade's own SSFX target. In [CRT](../src/Layers/xrRenderDX10/dx10SH_RT.cp
 `set_slice_read(slice)` changes the shader view on the shared texture. Bind the view for
 one cascade before selecting the next one.
 
-[Rain](../src/Layers/xrRenderPC_R4/r4_R_rain.cpp) uses the auxiliary graph.
-`render_rain()` records the shadow map. `flush_rain()` executes the list, releases the
-graph, restores the camera and draws the wet surfaces on the immediate context.
+[Rain](../src/Layers/xrRenderPC_R4/r4_R_rain.cpp) uses the auxiliary graph and checks
+textures as it gathers casters, just like the sun. If any texture needs the render thread,
+the worker leaves the whole queue for `sync_rain()` to draw after it joins the task.
+With MT rendering on, both paths record on the same deferred context. `flush_rain()`
+executes the list, releases the graph and restores the camera. It selects slice 0 for
+reading just before drawing the wet surfaces on the immediate context.
 
 ### Local lights
 

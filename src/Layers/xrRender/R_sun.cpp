@@ -125,7 +125,7 @@ void CRender::calculate_sun_cascades()
 
 #if RENDER == R_R4
 		// Each gather owns its graph until the parallel capture joins.
-		dsgraph.sun_textures_ready = o.mt_render && o.support_rt_arrays;
+		dsgraph.shadow_textures_ready = o.mt_render && o.support_rt_arrays;
 #endif
 		dsgraph.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
 		dsgraph.r_dsgraph_capture(false, true);
@@ -172,7 +172,7 @@ bool can_record_sun_cascades(CRender& renderer)
 
 		const auto& dsgraph = renderer.DSGraphPool.get_context(renderer.m_sun_contexts[i]);
 		// The sorted pass also performs an immediate-context copy in render_sorted_hud.
-		if (!dsgraph.sun_textures_ready || has_forward_sun_shadows(dsgraph))
+		if (!dsgraph.shadow_textures_ready || has_forward_sun_shadows(dsgraph))
 			return false;
 
 		const auto& graph = dsgraph.RGraph;

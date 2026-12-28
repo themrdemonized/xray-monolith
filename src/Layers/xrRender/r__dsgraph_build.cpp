@@ -494,7 +494,7 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
 	}
 
 #if RENDER == R_R4
-	if (sun_textures_ready)
+	if (shadow_textures_ready)
 	{
 		const auto* textures = pass.T._get();
 		if (textures && (queue.empty() || queue.back().pTextures != textures))
@@ -503,7 +503,7 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
 			{
 				if (auto* texture = entry.second._get(); texture && !texture->can_bind_async())
 				{
-					sun_textures_ready = false;
+					shadow_textures_ready = false;
 					break;
 				}
 			}

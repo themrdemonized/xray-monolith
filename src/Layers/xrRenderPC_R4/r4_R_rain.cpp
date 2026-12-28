@@ -192,6 +192,7 @@ void CRender::calculate_rain()
 	}
 
 	// Begin SMAP-render
+	dsgraph.shadow_textures_ready = o.mt_render;
 	dsgraph.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
 	dsgraph.r_dsgraph_capture_static();
 
@@ -236,7 +237,8 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	if (!o.mt_render)
+	// Immediate mode and unsafe textures both record here, after the gather has joined.
+	if (!DSGraphPool.get_context(m_rain_context).shadow_textures_ready)
 		render_rain();
 
 	flush_rain();
@@ -264,7 +266,8 @@ void CRender::flush_rain()
 
 	light& RainLight = *Lights.rain_light;
 
-	// Accumulate
+	// The read view is shared across contexts. Select it only for accumulation.
+	Target->rt_smap_depth->set_slice_read(0);
 	Target->phase_rain(cmd_list);
 	Target->draw_rain(cmd_list, RainLight);
 

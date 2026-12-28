@@ -6,8 +6,7 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phas
 		? rt_sun_smap_depth[sub_phase] : rt_smap_depth;
 	if (sub_phase == SE_SUN_RAIN_SMAP)
 	{
-		// Rain records through its own context but retains the legacy single-slice shadow map.
-		rt_smap_depth->set_slice_read(0);
+		// Only the write view is private to the recording context.
 		rt_smap_depth->set_slice_write(cmd_list.context_id, 0);
 	}
 
