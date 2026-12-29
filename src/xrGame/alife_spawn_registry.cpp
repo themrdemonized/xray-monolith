@@ -13,6 +13,8 @@
 #include "ai_space.h"
 #include "game_graph.h"
 #include "level_graph.h"
+#include "alife_simulator.h"
+#include "alife_graph_registry.h"
 #include "spawn_overlays.h"
 #include "patrol_path_storage.h"
 
@@ -48,10 +50,10 @@ void CALifeSpawnRegistry::save(IWriter& memory_stream)
 	memory_stream.open_chunk(0);
 	memory_stream.w_stringZ(m_spawn_name);
 	memory_stream.w(&header().guid(), sizeof(header().guid()));
-	// current level id and name, so the save-slot UI needs no game graph (level packs renumber vertices)
-	if (ai().get_level_graph())
+	const CSE_ALifeCreatureActor* actor = ai().alife().graph().actor();
+	if (actor && ai().game_graph().valid_vertex_id(actor->m_tGraphID))
 	{
-		const GameGraph::_LEVEL_ID level_id = ai().level_graph().level_id();
+		const GameGraph::_LEVEL_ID level_id = ai().game_graph().vertex(actor->m_tGraphID)->level_id();
 		memory_stream.w_u8(level_id);
 		memory_stream.w_stringZ(ai().game_graph().header().level(level_id).name());
 	}
