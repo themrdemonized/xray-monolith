@@ -164,6 +164,16 @@ void CALifeGraphRegistry::add(CSE_ALifeDynamicObject* object, GameGraph::_GRAPH_
 		Msg						("[LSS] adding object [%s][%d] to graph point %d",object->name_replace(),object->ID,game_vertex_id);
 	}
 #endif
+	if (!ai().game_graph().valid_vertex_id(game_vertex_id))
+	{
+		// neither m_objects nor the current level has a place for it. m_temp hasn't either: setup_current_level()
+		// looks the vertices of its objects up. A squad has no vertex until its first member is registered
+		if (object->used_ai_locations())
+			Msg("! [CALifeGraphRegistry::add] object [%s][%d] has an invalid game vertex [%d]", object->name_replace(),
+			    object->ID, game_vertex_id);
+		return;
+	}
+
 	if (!object->m_bOnline && object->used_ai_locations() /**&& object->interactive()/**/)
 	{
 		VERIFY(ai().game_graph().valid_vertex_id(game_vertex_id));
@@ -182,6 +192,14 @@ void CALifeGraphRegistry::add(CSE_ALifeDynamicObject* object, GameGraph::_GRAPH_
 
 void CALifeGraphRegistry::remove(CSE_ALifeDynamicObject* object, GameGraph::_GRAPH_ID game_vertex_id, bool update)
 {
+	if (!ai().game_graph().valid_vertex_id(game_vertex_id))
+	{
+		// add() put it nowhere, but the vertex may have become invalid later
+		if (update && m_level)
+			level().remove(object, true);
+		return;
+	}
+
 	if (object->used_ai_locations() /**&& object->interactive()/**/)
 	{
 #ifdef DEBUG
