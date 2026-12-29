@@ -1344,6 +1344,29 @@ const MonsterSpace::SBoneRotation& CAI_Stalker::head_orientation() const
 	return (movement().head_orientation());
 }
 
+// the choice may be frozen (trade, can_select_weapon), so the pointers must not outlive the item
+void CAI_Stalker::forget_best_item(const CObject* object)
+{
+	const CInventoryItem* item = smart_cast<const CInventoryItem*>(object);
+	if (!item)
+		return;
+
+	if (
+		(item != m_best_item_to_kill) &&
+		(item != m_best_ammo) &&
+		(item != m_best_found_item_to_kill) &&
+		(item != m_best_found_ammo)
+	)
+		return;
+
+	m_best_item_to_kill = 0;
+	m_best_ammo = 0;
+	m_best_found_item_to_kill = 0;
+	m_best_found_ammo = 0;
+	m_best_item_value = 0.f;
+	m_item_actuality = false;
+}
+
 void CAI_Stalker::net_Relcase(CObject* O)
 {
 	inherited::net_Relcase(O);
@@ -1354,8 +1377,7 @@ void CAI_Stalker::net_Relcase(CObject* O)
     if (O == m_throw_ignore_object)
         m_throw_ignore_object = nullptr;
 
-    if (m_best_item_to_kill && m_best_item_to_kill->object_id() == O->ID())
-        m_best_item_to_kill = nullptr;
+	forget_best_item(O);
 
 	if (!g_Alive())
 		return;    
