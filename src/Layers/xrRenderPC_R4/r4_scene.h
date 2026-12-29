@@ -4,6 +4,7 @@
 #include <thread>
 
 extern int ps_r2_mt_render_static;
+extern int ps_r2_mt_render_static_adaptive;
 extern int ps_r2_mt_render_static_workers;
 
 // Only the first opaque pass has one packet per static visual (m_static_seen).
@@ -41,12 +42,31 @@ class MainScenePass
 		return true;
 	}
 
-	// Keep the longest safe run in each chunk. Gaps around videos and cold
-	// textures are drawn on the immediate context in their original order.
-	Range find_range(u32 begin, u32 end) const
+	// Each command list covers one contiguous run. Keep the longest runs
+	// in descending size order, preferring earlier packets on a tie.
+	u32 select_runs(u32 begin, u32 end, Range* runs, u32 capacity, u32& eligible) const
 	{
-		Range best;
+		VERIFY(capacity && capacity <= RenderContext::SceneStaticCount);
+		u32 count = 0;
 		u32 start = begin;
+		const auto finish = [&](u32 stop)
+		{
+			const u32 length = stop - start;
+			eligible += length;
+			if (length < MinPackets || (count == capacity && length <= runs[count - 1].count))
+				return;
+
+			if (count < capacity)
+				++count;
+			u32 pos = count - 1;
+			while (pos && runs[pos - 1].count < length)
+			{
+				runs[pos] = runs[pos - 1];
+				--pos;
+			}
+			runs[pos] = { start, length };
+		};
+
 		STextureList* previous = nullptr;
 		bool ready = true;
 		for (u32 i = begin; i < end; ++i)
@@ -58,11 +78,13 @@ class MainScenePass
 				ready = textures_ready(previous);
 			}
 			if (!ready || !static_mesh(packet.item.pVisual->Type))
+			{
+				finish(i);
 				start = i + 1;
-			else if (i + 1 - start > best.count)
-				best = { start, i + 1 - start };
+			}
 		}
-		return best;
+		finish(end);
+		return count;
 	}
 
 	void begin(CBackend& commands, u32 id)
@@ -80,6 +102,70 @@ class MainScenePass
 		renderer.rmNormal(commands);
 	}
 
+	void start_range(Range range)
+	{
+		VERIFY(workers < RenderContext::SceneStaticCount && range.count >= MinPackets);
+		VERIFY(!workers || ranges[workers - 1].start + ranges[workers - 1].count <= range.start);
+		VERIFY(range.start + range.count <= queue.size());
+		const u32 index = workers++;
+		ranges[index] = range;
+		renderer.scene_static_tasks[index].run([this, index, range, caller = GetCurrentThreadId()]
+		{
+			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			PROF_EVENT("Scene: record static", PROF_CAT(Rendering));
+			auto& commands = renderer.scene_static_cmd_lists[index];
+			begin(commands, RenderContext::SceneStaticFirst + index);
+			PROF_TAG("Scene static context", commands.context_id);
+			PROF_TAG("Scene static range start", range.start);
+			PROF_TAG("Scene static packets", range.count);
+			Graph::render_queue_range(commands, queue.data() + range.start, range.count, CRender::PHASE_NORMAL, true);
+		});
+	}
+
+	void start_adaptive_ranges(u32 size, u32 limit, u32& eligible)
+	{
+		Range runs[RenderContext::SceneStaticCount];
+		const u32 count = select_runs(0, size, runs, limit, eligible);
+		// Restore queue order before assigning context IDs. finish_static()
+		// draws every gap between lists on the immediate context.
+		std::sort(runs, runs + count, [](const Range& a, const Range& b) { return a.start < b.start; });
+
+		// Cover each selected run first. Spend spare contexts on the largest
+		// remaining share, keeping at least MinPackets in every list.
+		u32 parts[RenderContext::SceneStaticCount];
+		std::fill_n(parts, count, 1u);
+		for (u32 used = count; used < limit; ++used)
+		{
+			u32 best = 0, largest = 0;
+			for (u32 i = 0; i < count; ++i)
+			{
+				if (runs[i].count < (parts[i] + 1) * MinPackets)
+					continue;
+				const u32 share = (runs[i].count + parts[i] - 1) / parts[i];
+				if (share > largest)
+				{
+					best = i;
+					largest = share;
+				}
+			}
+			if (!largest)
+				break;
+			++parts[best];
+		}
+
+		for (u32 i = 0; i < count; ++i)
+		{
+			const Range& run = runs[i];
+			u32 start = run.start;
+			for (u32 part = 1; part <= parts[i]; ++part)
+			{
+				const u32 end = run.start + u32(u64(run.count) * part / parts[i]);
+				start_range({ start, end - start });
+				start = end;
+			}
+		}
+	}
+
 	void start_static()
 	{
 		PROF_EVENT("Scene: prepare static", PROF_CAT(Rendering));
@@ -88,32 +174,31 @@ class MainScenePass
 		const unsigned processLogicalProcessors = CPU::GetProcessThreadCount();
 		const unsigned logicalProcessors = processLogicalProcessors ? processLogicalProcessors : std::thread::hardware_concurrency();
 		const u32 processorLimit = logicalProcessors > 1 ? logicalProcessors - 1 : 1;
-		const u32 limit = std::min({ u32(std::clamp(ps_r2_mt_render_static_workers, 2, int(RenderContext::SceneStaticCount))), processorLimit, RenderContext::SceneStaticCount });
+		const u32 requested = std::clamp(ps_r2_mt_render_static_workers, 2, int(RenderContext::SceneStaticCount));
+		const u32 limit = std::min(requested, processorLimit);
 		PROF_TAG("Scene static logical processors", logicalProcessors);
 		PROF_TAG("Scene static worker limit", limit);
 		const u32 chunks = std::min(size / MinPackets, limit);
-		u32 offloaded = 0;
-		for (u32 i = 0; i < chunks; ++i)
+		u32 eligible = 0;
+		PROF_TAG("Scene static adaptive", u32(ps_r2_mt_render_static_adaptive));
+		if (ps_r2_mt_render_static_adaptive)
+			start_adaptive_ranges(size, chunks, eligible);
+		else
 		{
-			const Range range = find_range(size * i / chunks, size * (i + 1) / chunks);
-			if (range.count < MinPackets)
-				continue;
-			const u32 index = workers++;
-			ranges[index] = range;
-			offloaded += range.count;
-			renderer.scene_static_tasks[index].run([this, index, range, caller = GetCurrentThreadId()]
+			for (u32 i = 0; i < chunks; ++i)
 			{
-				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				PROF_EVENT("Scene: record static", PROF_CAT(Rendering));
-				auto& commands = renderer.scene_static_cmd_lists[index];
-				begin(commands, RenderContext::SceneStaticFirst + index);
-				PROF_TAG("Scene static context", commands.context_id);
-				PROF_TAG("Scene static packets", range.count);
-				Graph::render_queue_range(commands, queue.data() + range.start, range.count, CRender::PHASE_NORMAL, true);
-			});
+				Range range;
+				if (select_runs(size * i / chunks, size * (i + 1) / chunks, &range, 1, eligible))
+					start_range(range);
+			}
 		}
+		u32 offloaded = 0;
+		for (u32 i = 0; i < workers; ++i)
+			offloaded += ranges[i].count;
 		PROF_TAG("Scene static workers", workers);
 		PROF_TAG("Scene static on workers", offloaded);
+		PROF_TAG("Scene static ineligible", size - eligible);
+		PROF_TAG("Scene static eligible on main", eligible - offloaded);
 	}
 
 	// The render thread records the dynamic list while workers draw static

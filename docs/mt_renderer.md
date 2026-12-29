@@ -172,12 +172,18 @@ compare `calculate_main` with `Main visibility: join task` on the render thread.
 objects after it finishes the static queue.
 
 [MainScenePass](../src/Layers/xrRenderPC_R4/r4_scene.h) sorts the first opaque static queue
-once and divides it into at most `r2_mt_render_static_workers` equal parts by packet count.
-The device reserves five contexts so you can change the limit from 2 to 5 between frames.
-In each part the renderer looks for a continuous run of
-at least 256 packets a worker can draw. A visual of an unknown type, an unsupported mesh or
-a texture that needs loading can break a run. The render thread draws the gaps and executes
-the lists in queue order, then draws any additional static passes.
+once. It looks through the whole queue for continuous
+runs of at least 256 packets a worker can draw. An unsupported mesh or a texture that
+needs the render thread breaks a run. Each selected run gets one context. If there are
+more runs than contexts, the longest runs win. Spare contexts split the largest shares
+until the renderer reaches the worker limit or another split would leave fewer than
+256 packets in a list.
+
+The device reserves five contexts so you can change `r2_mt_render_static_workers` from
+2 to 5 between frames. With adaptive splitting off, the renderer divides the queue into
+equal parts first and takes the longest eligible run in each part. In both modes the
+render thread draws the gaps and executes the lists in queue order, then draws any
+additional static passes.
 
 When workers have static draws to record, the render thread can record the dynamic queue on
 `SceneDynamic` at the same time. Software skinning, a progressive mesh that changes shared
@@ -491,7 +497,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r__detail_hom_groups` | 1 | tests groups of grass slots for occlusion. At 0 individual slot tests still run |
 | `r2_mt_render` | 1 | enables DX11 deferred recording on R4. At 0 all draws use the immediate context |
 | `r2_mt_render_static` | 1 | splits the main static queue and lets the render thread record dynamic geometry at the same time |
-| `r2_mt_render_static_workers` | 3 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. The effective cap is also limited to one fewer than the process's available logical processors, with a minimum of one worker. Small queues or gaps can reduce the actual count |
+| `r2_mt_render_static_workers` | 5 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. The effective cap is also limited to one fewer than the process's available logical processors, with a minimum of one worker. Small queues or gaps can reduce the actual count |
 | `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
 | `r2_mt_render_lights` | 1 | lets workers record static local shadows. At 0 the render thread records the shadow casters on an atlas context |
@@ -550,6 +556,7 @@ Look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. The latter covers the
 |---|---|
 | how much time the render thread spends preparing shadows | `Local shadows: plan package` runs before the first `GENERATE_SHMAPS`. Include it when comparing the cost of all the atlases |
 | how many static contexts the main scene uses | compare `Scene static worker limit` with `Scene static workers`. Check `Scene static packets` per context and the cost of `Scene: join static` and `Scene: submit static` |
+| why static packets stay on the render thread | `Scene static ineligible` counts packets that require it. `Scene static eligible on main` counts the rest of the gaps. Compare `Scene static range start` and `Scene static packets` for each context with `Scene static adaptive` on and off |
 | whether the shadow workers are keeping up | match `Local shadows: retained batch` to `Local shadow atlas` and `Local shadow context`. Check `Local shadows: join` on the render thread |
 | how much uncached work reaches the workers | compare `Local shadow fresh captures` with `Local shadow fresh on workers`. Check `Local shadows: wait for capture` and the whole `GENERATE_SHMAPS` interval on the render thread |
 | whether the point light faces share grass | look for `Grass local cache hit` after `Grass local filter`. Check `Local grass faces on workers` and `Local grass: record` for the draws |
