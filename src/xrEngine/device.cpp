@@ -468,28 +468,14 @@ void CRenderDevice::on_idle()
 		mView.build_camera_dir(vCameraPosition, vCameraDirection, vCameraTop);
 	}
 
-	// Matrices
 	START_PROFILE("Matrices", PROF_CAT(Camera));
-	mFullTransform.mul(mProject, mView);
-	mFullTransformHud.mul(mProjectHud, mView);
-	mFullTransformCam.mul(mProjectCam, mView);
-	mFullTransformCamAttached.mul(mProjectCamAttached, mView);
 	mFullTransform3DIcons.mul(mProject3DIcons, mView);
-	m_pRender->SetCacheXform(mView, mProject);
-
 	mViewHud_prev = mViewHud;
 	mProjectHud_prev = mProjectHud;
-	mFullTransformHud_prev = mFullTransformHud;
+	mFullTransformHud_prev.mul(mProjectHud, mView);
 	mViewCam_prev = mViewCam;
 	mProjectCam_prev = mProjectCam;
-	mFullTransformCam_prev = mFullTransformCam;
-
-	// Previous frame data -- 
-	mView_prev = mView_saved;
-	mProject_prev = mProject_saved;
-	mFullTransform_prev = mFullTransform_saved; // Unused?
-
-	m_pRender->SetCacheXform_prev(mView_prev, mProject_prev);
+	mFullTransformCam_prev.mul(mProjectCam, mView);
 
 	mProjectHud.build_projection(deg2rad(psHUD_FOV * 83.f), fASPECT, R_VIEWPORT_NEAR, g_pGamePersistent->Environment().CurrentEnv->far_plane);
 	mProjectCam.build_projection(deg2rad(psCamAttachedFOV * psCAM_ATTACHED_FOV), fASPECT, R_VIEWPORT_NEAR, g_pGamePersistent->Environment().CurrentEnv->far_plane);
@@ -523,14 +509,8 @@ void CRenderDevice::on_idle()
 	wind_anim_prev = wind_anim_saved;
 	wind_anim_saved = g_pGamePersistent->Environment().wind_anim;
 
-	//RCache.set_xform_view ( mView );
-	//RCache.set_xform_project ( mProject );
-	D3DXMatrixInverse((D3DXMATRIX*)&mInvFullTransform, 0, (D3DXMATRIX*)&mFullTransform);
-
-	vCameraPosition_saved = vCameraPosition;
-	mFullTransform_saved = mFullTransform;
-	mView_saved = mView;
-	mProject_saved = mProject;
+	// Only the final view advances world history, including on precache frames.
+	CommitCameraFrame();
 
 	STOP_PROFILE;
 
@@ -772,6 +752,95 @@ void CRenderDevice::Run()
 u32 app_inactive_time = 0;
 u32 app_inactive_time_start = 0;
 
+void CRenderDevice::CaptureCameraFrame(CameraFrame& camera) const
+{
+	camera.frame = dwFrame;
+	camera.width = Real_Width;
+	camera.height = Real_Height;
+	camera.fov = fFOV;
+	camera.aspect = fASPECT;
+	camera.viewport_near = ViewportNear;
+	camera.far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
+	camera.eye = vCameraPosition;
+	camera.direction = vCameraDirection;
+	camera.top = vCameraTop;
+	camera.right = vCameraRight;
+	camera.view = mView;
+	camera.project = mProject;
+	camera.inv_view = mInvView;
+	camera.transform.mul(camera.project, camera.view);
+	if (!D3DXMatrixInverse((D3DXMATRIX*)&camera.inv_transform, nullptr, (const D3DXMATRIX*)&camera.transform))
+		camera.inv_transform = mInvFullTransform;
+	camera.prev_view = mView_saved;
+	camera.prev_project = mProject_saved;
+	camera.prev_transform = mFullTransform_saved;
+}
+
+bool CRenderDevice::CameraInputsMatch(const CameraFrame& camera) const
+{
+	return camera.frame == dwFrame && camera.width == Real_Width && camera.height == Real_Height &&
+		camera.fov == fFOV && camera.aspect == fASPECT && camera.viewport_near == ViewportNear &&
+		camera.far_plane == g_pGamePersistent->Environment().CurrentEnv->far_plane &&
+		!memcmp(&camera.eye, &vCameraPosition, sizeof(Fvector)) &&
+		!memcmp(&camera.direction, &vCameraDirection, sizeof(Fvector)) &&
+		!memcmp(&camera.top, &vCameraTop, sizeof(Fvector)) &&
+		!memcmp(&camera.right, &vCameraRight, sizeof(Fvector)) &&
+		!memcmp(&camera.view, &mView, sizeof(Fmatrix)) &&
+		!memcmp(&camera.project, &mProject, sizeof(Fmatrix)) &&
+		!memcmp(&camera.inv_view, &mInvView, sizeof(Fmatrix));
+}
+
+const CRenderDevice::CameraFrame& CRenderDevice::StageCameraFrame()
+{
+	PROF_EVENT("Camera: stage frame", PROF_CAT(Camera));
+	if (!cameraStaged)
+	{
+		// CurrentCameraFrame must still describe the last committed view until
+		// the end of the update, even on consecutive staged frames.
+		if (reuseStagedCamera)
+		{
+			lateCamera = stagedCamera;
+			reuseStagedCamera = false;
+		}
+		CaptureCameraFrame(stagedCamera);
+		cameraStaged = true;
+	}
+	return stagedCamera;
+}
+
+bool CRenderDevice::IsCameraFrameCurrent(const CameraFrame& camera) const
+{
+	// A callback can still change the view between publication and Calculate.
+	return &camera == &CurrentCameraFrame() && CameraInputsMatch(camera) &&
+		!memcmp(&camera.transform, &mFullTransform, sizeof(Fmatrix)) &&
+		!memcmp(&camera.prev_view, &mView_prev, sizeof(Fmatrix)) &&
+		!memcmp(&camera.prev_project, &mProject_prev, sizeof(Fmatrix));
+}
+
+void CRenderDevice::CommitCameraFrame()
+{
+	PROF_EVENT("Camera: commit frame", PROF_CAT(Camera));
+	reuseStagedCamera = cameraStaged && CameraInputsMatch(stagedCamera);
+	PROF_TAG("Camera staged", u32(cameraStaged));
+	PROF_TAG("Camera reused", u32(reuseStagedCamera));
+	if (!reuseStagedCamera)
+		CaptureCameraFrame(lateCamera);
+	const auto& camera = CurrentCameraFrame();
+
+	mFullTransform = camera.transform;
+	mInvFullTransform = camera.inv_transform;
+	mView_prev = camera.prev_view;
+	mProject_prev = camera.prev_project;
+	mFullTransform_prev = camera.prev_transform;
+	m_pRender->SetCacheXform(mView, mProject);
+	m_pRender->SetCacheXform_prev(mView_prev, mProject_prev);
+
+	vCameraPosition_saved = camera.eye;
+	mFullTransform_saved = camera.transform;
+	mView_saved = camera.view;
+	mProject_saved = camera.project;
+}
+
 void CRenderDevice::FrameMove()
 {
 	PROF_EVENT("Render: Frame Move", PROF_CAT(Rendering));
@@ -779,6 +848,7 @@ void CRenderDevice::FrameMove()
 	if (InterlockedExchange(&g_monitor_list_dirty, 0))
 		refresh_vid_monitor_list();
 
+	cameraStaged = false;
 	dwFrame++;
 	Core.dwFrame = dwFrame;
 	renderdoc_poll_captures();

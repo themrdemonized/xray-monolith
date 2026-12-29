@@ -236,6 +236,7 @@ int ps_r2_mt_render_light_grass = 1;
 int ps_r2_mt_render_spots = 1;
 int ps_r2_mt_render_spots_volumetric = 1;
 int ps_r2_mt_visibility_early = 1;
+int ps_r2_mt_render_static_early = 1;
 int ps_r2_mt_render_static = 1;
 int ps_r2_mt_render_static_adaptive = 1;
 int ps_r2_mt_render_static_workers = 5;
@@ -1848,6 +1849,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_light_query_workers", &ps_r2_mt_light_query_workers, 1, 4);
 #if RENDER == R_R4
 	CMD4(CCC_Integer, "r2_mt_visibility_early", &ps_r2_mt_visibility_early, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_static_early", &ps_r2_mt_render_static_early, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);

@@ -683,8 +683,8 @@ void CDetailManager::PrepareVisibility(bool early)
 #if RENDER == R_R4
 		if (early)
 		{
-			m_detail_camera_position = RImplementation.early.eye;
-			m_detail_full_transform = RImplementation.early.transform;
+			m_detail_camera_position = RImplementation.early.camera->eye;
+			m_detail_full_transform = RImplementation.early.camera->transform;
 		}
 		else
 #endif

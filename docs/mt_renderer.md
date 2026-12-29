@@ -180,6 +180,15 @@ pack instances. The dynamic worker starts in `Calculate()` and waits only for tr
 It gathers the HUD after the dynamic objects. Static recording can start while this
 worker finishes. The order of the draws stays the same.
 
+[The device](../src/xrEngine/device.cpp) stages a world camera frame at the end of
+the actor update. Visibility, grass and early static draws share the same view,
+projection and previous frame transforms. After object updates and precaching,
+the device checks the camera again. It reuses the staged frame when the inputs
+match. Otherwise it builds the final view separately so workers can finish reading
+the original one. Only the final view updates the render cache and camera history.
+HUD and attached camera projections, wind and grass benders still update after
+`FrameMove`.
+
 The regular path handles other cameras, the second viewport, precaching and portal
 diagnostics. If the final camera or resolution changed, the renderer joins both early
 tasks, discards their results and gathers again. In Optick look for
@@ -201,6 +210,34 @@ The device reserves five contexts so you can change `r2_mt_render_static_workers
 equal parts first and takes the longest eligible run in each part. In both modes the
 render thread draws the gaps and executes the lists in queue order, then draws any
 additional static passes.
+
+If the queue starts with a gap, the render thread draws the leading static meshes
+on the immediate context before waiting for the workers. This can hide some of
+the wait even when a short run falls below 256 packets. An unsupported visual
+ends the prefix. The render thread resumes at the first undrawn packet after the
+join, then executes the lists in order.
+
+With `r2_mt_render_static_early` on, the early visibility worker splits the sorted
+queue and starts recording eligible ranges on their usual contexts. This can overlap
+the remaining object updates. The render thread starts the other ranges in
+`DEFER_PART0_SPLIT` and joins both groups before playback.
+
+A range can start early when every draw uses a regular or progressive mesh, the
+default field of view, ready DDS textures and shader constants available at the
+end of the actor update. Trees wait for the current benders and wind. Frames that
+may evict textures use the regular recording path. If the final view or shader
+inputs change, the renderer discards the recorded lists before gathering again.
+
+Adaptive splitting also looks for continuous runs of at least 256 packets that
+can start early. It tries moving the list boundaries around each run and splits
+the remaining work again. It keeps a change only when more packets can start
+early with the same worker count and the same gaps on the render thread.
+The largest list can grow by up to 25% over the original split. With adaptive
+splitting off, only whole ranges from the fixed split can start early.
+
+In Optick, compare `Scene early static packets` with `Scene static on workers`.
+Check where `Scene: record static` starts relative to the end of `Render: Frame Move`.
+An early dispatch can still start after the update if visibility takes longer.
 
 When workers have static draws to record, the render thread can record the dynamic queue on
 `SceneDynamic` at the same time. Software skinning, a progressive mesh that changes shared
@@ -520,6 +557,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r__detail_hom_groups` | 1 | tests groups of grass slots for occlusion. At 0 individual slot tests still run |
 | `r2_mt_render` | 1 | enables DX11 deferred recording on R4. At 0 all draws use the immediate context |
 | `r2_mt_render_static` | 1 | splits the main static queue and lets the render thread record dynamic geometry at the same time |
+| `r2_mt_render_static_early` | 1 | starts recording eligible static ranges as soon as early visibility finishes sorting. Requires `r2_mt_visibility_early` and `r2_mt_render_static` with `r2_mt_render` on |
 | `r2_mt_render_static_workers` | 5 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. The effective cap is also limited to one fewer than the process's available logical processors, with a minimum of one worker. Small queues or gaps can reduce the actual count |
 | `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
@@ -580,6 +618,11 @@ Look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. The latter covers the
 | how much time the render thread spends preparing shadows | `Local shadows: plan package` runs before the first `GENERATE_SHMAPS`. Include it when comparing the cost of all the atlases |
 | how many static contexts the main scene uses | compare `Scene static worker limit` with `Scene static workers`. Check `Scene static packets` per context and the cost of `Scene: join static` and `Scene: submit static` |
 | why static packets stay on the render thread | `Scene static ineligible` counts packets that require it. `Scene static eligible on main` counts the rest of the gaps. Compare `Scene static range start` and `Scene static packets` for each context with `Scene static adaptive` on and off |
+| whether the prefix hides a wait | check `Scene static prefix packets` and compare the combined time in `Scene: draw static prefix`, `Scene: join static` and `Scene: submit static`. The prefix used to be part of submission |
+| whether the actor camera survives the update | check `Camera staged` and `Camera reused` in `Camera: commit frame`, then `Early visibility accepted` in `Calculate()`. A shader input change can still discard a reused view |
+| how much the early split helps | compare `Scene early baseline packets` with `Scene early static packets`. Check the largest list in `Scene static baseline peak` and `Scene static planned peak` |
+| why static packets wait for the regular pass | in `Scene: plan early static`, compare `Scene early eligible`, `Scene early longest run` and `Scene early usable packets`. The last count includes only runs of 256 or more. Mesh, FOV, constant and texture blockers can overlap on the same packet |
+| which resources hold up early recording | `Scene early blocked constant` and `Scene early blocked texture` list each name once per queue. Append any following `Scene early name continued` tags for names longer than 31 bytes |
 | whether the shadow workers are keeping up | match `Local shadows: retained batch` to `Local shadow atlas` and `Local shadow context`. Check `Local shadows: join` on the render thread |
 | how much uncached work reaches the workers | compare `Local shadow fresh captures` with `Local shadow fresh on workers`. Check `Local shadows: wait for capture` and the whole `GENERATE_SHMAPS` interval on the render thread |
 | whether the point light faces share grass | look for `Grass local cache hit` after `Grass local filter`. Check `Local grass faces on workers` and `Local grass: record` for the draws |

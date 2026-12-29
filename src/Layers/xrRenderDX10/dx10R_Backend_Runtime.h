@@ -892,6 +892,20 @@ IC void CBackend::set_Constants(R_constant_table* C)
 		*/
 	}
 
+#ifdef USE_DX11
+	if (early_static)
+	{
+		VERIFY(C->early_safe);
+		for (const auto& binding : C->early_bindings)
+		{
+			if (binding.value)
+				set_c(binding.constant, *binding.value);
+			else
+				binding.constant->handler->setup(*this, binding.constant);
+		}
+		return;
+	}
+#endif
 	// process constant-loaders
 	R_constant_table::c_table::iterator it = C->table.begin();
 	R_constant_table::c_table::iterator end = C->table.end();

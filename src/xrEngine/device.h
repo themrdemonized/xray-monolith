@@ -372,6 +372,22 @@ public:
 	void End();
 	void FrameMove();
 
+	// World camera only. HUD, attached-camera and icon projections are separate.
+	struct CameraFrame
+	{
+		u32 frame, width, height;
+		float fov, aspect, viewport_near, far_plane;
+		Fvector eye, direction, top, right;
+		Fmatrix view, project, inv_view, transform, inv_transform;
+		Fmatrix prev_view, prev_project, prev_transform;
+	};
+
+	// Staging never advances history. A late camera change uses separate
+	// storage so outstanding visibility and recording tasks keep their view.
+	const CameraFrame& StageCameraFrame();
+	const CameraFrame& CurrentCameraFrame() const { return reuseStagedCamera ? stagedCamera : lateCamera; }
+	bool IsCameraFrameCurrent(const CameraFrame& frame) const;
+
 	void overdrawBegin();
 	void overdrawEnd();
 
@@ -652,6 +668,14 @@ private:
     editor::ide* m_editor;
     engine_impl* m_engine;
 #endif // #ifdef INGAME_EDITOR
+
+private:
+	CameraFrame stagedCamera, lateCamera;
+	bool cameraStaged = false;
+	bool reuseStagedCamera = false;
+	void CaptureCameraFrame(CameraFrame& camera) const;
+	bool CameraInputsMatch(const CameraFrame& camera) const;
+	void CommitCameraFrame();
 };
 
 extern ENGINE_API CRenderDevice Device;

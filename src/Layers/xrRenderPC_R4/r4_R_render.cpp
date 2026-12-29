@@ -211,6 +211,21 @@ struct MainDetailPass
 };
 } // namespace
 
+void CRender::record_early_static()
+{
+	// Parallel recording is scoped to the producer, including on cancellation.
+	MainScenePass scene(*this);
+	scene.record_early();
+}
+
+void CRender::discard_early_static()
+{
+	for (u32 i = 0; i < scene_plan.workers; ++i)
+		if (scene_plan.ranges[i].early)
+			scene_static_cmd_lists[i].discard();
+	scene_plan = {};
+}
+
 void CRender::Render()
 {
 	PIX_EVENT_C(CRender_Render, dx10_marker_frame);
@@ -252,7 +267,10 @@ void CRender::Render()
 	if (early.active)
 	{
 		PROF_EVENT("Early visibility: join static", PROF_CAT(Visibility));
-		early.statics.wait();
+		if (early.record)
+			early.prepared.wait();
+		else
+			early.statics.wait();
 	}
 	else
 		wait_main_calculation();

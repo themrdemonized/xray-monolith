@@ -57,7 +57,7 @@ ICF bool R4FullDetailRejectStatic(const CDSGraphManager& graph, dxRender_Visual*
 		return false;
 
 	const float farPlane = &graph == &RImplementation.GMBase && RImplementation.early.active ?
-		RImplementation.early.far_plane : g_pGamePersistent->Environment().CurrentEnv->far_plane;
+		RImplementation.early.camera->far_plane : g_pGamePersistent->Environment().CurrentEnv->far_plane;
 	const float fullDetailDistance = std::max(100.f, farPlane * ps_r4_full_detail_distance_scale);
 	float distanceSquared;
 	const float ssa = StaticSSA(graph, distanceSquared, pVisual);

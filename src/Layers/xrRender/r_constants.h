@@ -10,6 +10,7 @@
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
 #	ifdef USE_DX11
 #		include "render_context_defs.h"
+#		include "../../xrCore/profiler.h"
 #	endif
 #endif	//	USE_DX10
 
@@ -181,7 +182,8 @@ struct ECORE_API R_constant : public xr_resource
 #if defined(USE_DX10) || defined(USE_DX11)
 			gs.equal(C.gs) &&
 #	ifdef USE_DX11
-			hs.equal(C.hs) && ds.equal(C.ds) && cs.equal(C.cs) &&
+			// Early bindings omit unused handlers. Keep different reflection masks distinct.
+			used == C.used && hs.equal(C.hs) && ds.equal(C.ds) && cs.equal(C.cs) &&
 #	endif
 #endif
 			samp.equal(C.samp) && handler == C.handler;
@@ -200,6 +202,9 @@ class ECORE_API R_constant_setup
 {
 public:
 	virtual void setup(CBackend& cmd_list, R_constant* C) = 0;
+#ifdef USE_DX11
+	virtual bool early_local() const { return false; }
+#endif
 
 	virtual ~R_constant_setup()
 	{
@@ -217,6 +222,19 @@ public:
 	typedef xr_vector<cb_table_record> cb_table;
 #	ifdef USE_DX11
 	cb_table m_CBTable[RenderContext::ContextCount];
+
+	// Only reflected, used constants whose setup is safe during FrameMove.
+	struct StaticBinding
+	{
+		R_constant* constant;
+		const Fvector4* value; // null for a backend-local setup
+	};
+	xr_vector<StaticBinding> early_bindings;
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	xr_vector<R_constant*> early_blockers;
+#endif
+	bool early_safe = false;
+	void prepare_early_bindings();
 #	else
 	cb_table m_CBTable;
 #	endif

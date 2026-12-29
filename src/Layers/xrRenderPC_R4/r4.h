@@ -225,6 +225,30 @@ public:
 
 	static constexpr u32 MinStaticPackets = 256;
 
+	struct StaticRange
+	{
+		u32 start = 0, count = 0;
+		bool early = false;
+	};
+
+	struct StaticPlan
+	{
+		StaticRange ranges[RenderContext::SceneStaticCount];
+		u32 workers = 0;
+	} scene_plan;
+
+	// Values used by opaque shaders before Device publishes the final frame matrices.
+	struct StaticFrame
+	{
+		Fvector4 eye, direction, top, screen, screen_params, near_far, jitter;
+		Fvector4 fog_plane, fog_params, fog_color, rain, wind, wind_anim;
+		Fvector4 sun_color, sun_world, sun_eye, ambient, hemi, hmodel;
+		Fvector4 decompress, parallax, pom, terrain_pom, terrain_offset, flora;
+		Fvector4 upscaling;
+		const Fvector4* renderer_value(const R_constant_setup* setup) const;
+		void capture(const CRenderDevice::CameraFrame& camera);
+	};
+
 	struct EarlyVisibility
 	{
 		// Written on the render thread before dispatch. The camera stays fixed until both joins.
@@ -232,10 +256,15 @@ public:
 		bool active = false;
 		bool grass = false;
 		bool sorted = false;
-		Fvector eye;
-		Fmatrix transform;
-		float fov, far_plane, viewport_near, lod;
-		u32 width, height;
+		bool record = false;
+		int workers, adaptive;
+		float detail_range;
+		StaticFrame constants;
+		const CRenderDevice::CameraFrame* camera = nullptr;
+		Fvector4 prev_wind;
+		xr_vector<StaticRange> safe_runs; // Scratch owned by the early static worker.
+		xr_concurrency_event prepared;
+		float lod;
 		CSector* sector = nullptr;
 		xr_task_group statics, details;
 		xr_concurrency_event traversed;
@@ -245,6 +274,8 @@ public:
 	void CancelEarlyVisibility() override;
 	bool early_view_matches() const;
 	void update_visibility_thresholds();
+	void record_early_static();
+	void discard_early_static();
 
 	struct GrassBenders
 	{

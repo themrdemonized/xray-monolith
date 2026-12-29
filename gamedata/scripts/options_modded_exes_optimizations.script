@@ -26,6 +26,7 @@ PAGE = filter_false(page {
 	}),
 	get_item_if_exists(list_bool { id = "r2_mt_render", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_static", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_render_static_early", def = "1" }),
 	get_item_if_exists(track {
 		id = "r2_mt_render_static_workers",
 		def = 5,

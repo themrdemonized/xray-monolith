@@ -1351,6 +1351,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_desc">
 		<text>Requires r2_mt_render. Splits eligible static geometry between worker threads. Preserves draw order and uses serial rendering when needed.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early">
+		<text>Early static geometry recording (DX11) (r2_mt_render_static_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early_desc">
+		<text>Requires r2_mt_render, r2_mt_render_static and r2_mt_visibility_early. Starts recording draw calls for eligible static geometry as soon as visibility is ready. This can overlap object updates in first person. Disable to keep early visibility and record all geometry after the updates.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers">
 		<text>Static geometry workers (DX11) (r2_mt_render_static_workers)</text>
 	</string>

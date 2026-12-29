@@ -38,6 +38,18 @@ static void set_visibility_thresholds()
 #if RENDER == R_R4
 extern int ps_r2_mt_visibility_early;
 extern int ps_r2_mt_render_static;
+extern int ps_r2_mt_render_static_early;
+extern float r__dtex_range;
+extern int ps_r2_mt_render_static_workers;
+extern int ps_r2_mt_render_static_adaptive;
+
+// A fast scan can become due later this frame. Leave all possible eviction
+// boundaries to the usual post-eviction path.
+static bool can_record_early()
+{
+	return ps_r2_mt_render && ps_r2_mt_render_static && ps_r2_mt_render_static_early &&
+		(!ps_r__tex_evict_enabled || (Device.dwFrame % 60 && Device.dwFrame % u32(ps_r__tex_evict_interval)));
+}
 
 // Publish the normal frame thresholds once. Calculate must not rewrite them
 // while either early worker is still classifying objects.
@@ -68,46 +80,60 @@ void CRender::StartEarlyVisibility()
 		return;
 
 	PROF_EVENT("Early visibility: launch", PROF_CAT(Visibility));
-	early.eye = Device.vCameraPosition;
+	const auto& eye = Device.vCameraPosition;
 	early.sector = pLastSector;
-	if (!vLastCameraPos.similar(early.eye, EPS_S))
+	if (!vLastCameraPos.similar(eye, EPS_S))
 	{
-		if (auto sector = static_cast<CSector*>(detectLastSector(early.eye)))
+		if (auto sector = static_cast<CSector*>(detectLastSector(eye)))
 			early.sector = sector;
 	}
 	if (!early.sector)
 		return;
 
-	early.frame = Device.dwFrame;
-	early.transform.mul(Device.mProject, Device.mView);
-	early.fov = Device.fFOV;
-	early.width = Device.Real_Width;
-	early.height = Device.Real_Height;
-	early.far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
-	early.viewport_near = VIEWPORT_NEAR;
+	early.camera = &Device.StageCameraFrame();
+	early.frame = early.camera->frame;
 	early.lod = ps_r__LOD;
 	early.active = true;
 	early.sorted = false;
 	early.grass = Details && ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC) &&
 		psDeviceFlags.test(rsDetails) && Details->m_frame_rendered.load(std::memory_order_acquire) + 1 == Device.dwFrame;
 	update_visibility_thresholds();
+	early.record = can_record_early();
+	if (early.record)
+	{
+		early.workers = ps_r2_mt_render_static_workers;
+		early.adaptive = ps_r2_mt_render_static_adaptive;
+		early.constants.capture(*early.camera);
+		early.detail_range = r__dtex_range;
+		early.prev_wind = Device.wind_anim_saved;
+		scene_plan = {};
+		early.prepared.reset();
+	}
 	GMBase.set_phase(PHASE_NORMAL);
 	early.traversed.reset();
 	early.statics.run([this, sort = ps_r2_mt_render && ps_r2_mt_render_static]
 	{
-		PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
-		HOM.RenderView(early.eye, early.transform);
-		CFrustum view;
-		view.CreateFromMatrix(early.transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-		GMBase.traverse(early.sector, view, early.eye, early.transform);
-		early.traversed.set();
-		GMBase.r_dsgraph_capture_static();
-		auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
-		if (sort && queue.size() >= MinStaticPackets)
 		{
-			CDSGraphManager::sort_render_queue(queue);
-			early.sorted = true;
+			PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
+			const auto& camera = *early.camera;
+			HOM.RenderView(camera.eye, camera.transform);
+			// The traversal APIs take mutable references. Keep the shared snapshot read-only.
+			Fmatrix transform = camera.transform;
+			Fvector origin = camera.eye;
+			CFrustum view;
+			view.CreateFromMatrix(transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+			GMBase.traverse(early.sector, view, origin, transform);
+			early.traversed.set();
+			GMBase.r_dsgraph_capture_static();
+			auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
+			if (sort && queue.size() >= MinStaticPackets)
+			{
+				CDSGraphManager::sort_render_queue(queue);
+				early.sorted = true;
+			}
 		}
+		if (early.record)
+			record_early_static();
 	});
 	if (early.grass)
 		early.details.run([this]
@@ -119,12 +145,20 @@ void CRender::StartEarlyVisibility()
 
 bool CRender::early_view_matches() const
 {
-	return early.frame == Device.dwFrame && can_start_early() && !m_bFirstFrameAfterReset &&
-		early.width == Device.Real_Width && early.height == Device.Real_Height &&
-		early.fov == Device.fFOV && early.viewport_near == VIEWPORT_NEAR && early.lod == ps_r__LOD &&
-		early.far_plane == g_pGamePersistent->Environment().CurrentEnv->far_plane &&
-		!memcmp(&early.eye, &Device.vCameraPosition, sizeof(Fvector)) &&
-		!memcmp(&early.transform, &Device.mFullTransform, sizeof(Fmatrix));
+	if (m_bFirstFrameAfterReset || !can_start_early() || early.lod != ps_r__LOD ||
+		!Device.IsCameraFrameCurrent(*early.camera))
+		return false;
+
+	if (!early.record)
+		return true;
+	if (!can_record_early() || early.workers != ps_r2_mt_render_static_workers ||
+		early.adaptive != ps_r2_mt_render_static_adaptive || early.detail_range != r__dtex_range)
+		return false;
+
+	StaticFrame current;
+	current.capture(*early.camera);
+	return !memcmp(&early.constants, &current, sizeof(current)) &&
+		!memcmp(&early.prev_wind, &Device.wind_anim_prev, sizeof(Fvector4));
 }
 
 void CRender::CancelEarlyVisibility()
@@ -133,6 +167,8 @@ void CRender::CancelEarlyVisibility()
 		return;
 	PROF_EVENT("Early visibility: discard", PROF_CAT(Visibility));
 	early.statics.wait();
+	if (early.record)
+		discard_early_static();
 	if (early.grass)
 	{
 		early.details.wait();

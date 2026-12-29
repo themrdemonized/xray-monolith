@@ -133,6 +133,7 @@ static class cl_parallax : public R_constant_setup
 
 static class cl_LOD : public R_constant_setup
 {
+	bool early_local() const override { return true; }
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		cmd_list.LOD.set_LOD(C);
@@ -194,6 +195,7 @@ static class cl_sun_shafts_intensity : public R_constant_setup
 
 static class cl_alpha_ref : public R_constant_setup
 {
+	bool early_local() const override { return true; }
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		cmd_list.StateManager.BindAlphaRef(C);
@@ -212,6 +214,15 @@ static class cl_meatchunks_stuff : public R_constant_setup
         cmd_list.set_c(C, fValue1, fValue2, fValue3, 0);
     }
 } binder_meatchunks_stuff;
+
+const Fvector4* CRender::StaticFrame::renderer_value(const R_constant_setup* setup) const
+{
+	if (setup == &binder_parallax) return &parallax;
+	if (setup == &binder_pos_decompress_params) return &decompress;
+	if (setup == &binder_pos_decompress_params2) return &screen;
+	if (setup == &binder_meatchunks_stuff) return &hmodel;
+	return nullptr;
+}
 
 
 extern ENGINE_API BOOL r2_sun_static;

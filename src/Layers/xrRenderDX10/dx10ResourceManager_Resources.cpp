@@ -580,6 +580,9 @@ ref_ctable CResourceManager::_CreateConstantTable(R_constant_table& C)
 			return ref_ctable(v_constant_tables[it], false);
 
 	auto NewElem = xr_new<R_constant_table>(C);
+#if RENDER == R_R4
+	NewElem->prepare_early_bindings();
+#endif
 	//NewElem->_copy(C);
 	NewElem->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	v_constant_tables.push_back(NewElem);

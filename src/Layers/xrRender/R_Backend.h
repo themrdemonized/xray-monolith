@@ -160,6 +160,7 @@ public:
 	u32 context_id = CHW::IMM_CTX_ID;
 #endif
 #ifdef USE_DX11
+	bool early_static = false;
 	ID3DUserDefinedAnnotation* pAnnotation = nullptr;
 	R_LOD LOD;
 #endif

@@ -142,24 +142,24 @@ static cl_VPtexgen binder_VPtexgen;
 
 // fog
 #ifndef _EDITOR
+static Fvector4 view_fog_plane(const Fmatrix& M, float near_plane, float far_plane)
+{
+	Fvector4 plane;
+	plane.x = -(M._14 + M._13);
+	plane.y = -(M._24 + M._23);
+	plane.z = -(M._34 + M._33);
+	plane.w = -(M._44 + M._43);
+	plane.mul(-1.f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z)));
+	const float scale = 1.f / (far_plane - near_plane);
+	return { -plane.x * scale, -plane.y * scale, -plane.z * scale, 1 - (plane.w - near_plane) * scale };
+}
+
 class cl_fog_plane : public R_constant_setup
 {
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		// Plane
-		Fvector4 plane;
-		Fmatrix& M = Device.mFullTransform;
-		plane.x = -(M._14 + M._13);
-		plane.y = -(M._24 + M._23);
-		plane.z = -(M._34 + M._33);
-		plane.w = -(M._44 + M._43);
-		float denom = -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
-		plane.mul(denom);
-
-		// Near/Far
-		float A = g_pGamePersistent->Environment().CurrentEnv->fog_near;
-		float B = 1 / (g_pGamePersistent->Environment().CurrentEnv->fog_far - A);
-		cmd_list.set_c(C, -plane.x * B, -plane.y * B, -plane.z * B, 1 - (plane.w - A) * B); // view-plane
+		const auto& env = *g_pGamePersistent->Environment().CurrentEnv;
+		cmd_list.set_c(C, view_fog_plane(Device.mFullTransform, env.fog_near, env.fog_far));
 	}
 };
 
@@ -638,7 +638,11 @@ static class cl_inv_v : public R_constant_setup
 
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
+#if RENDER == R_R4
+		cmd_list.set_c(C, cmd_list.early_static ? RImplementation.early.camera->inv_view : Device.mInvView);
+#else
 		cmd_list.set_c(C, Device.mInvView);
+#endif
 	}
 } binder_inv_v;
 
@@ -1099,47 +1103,37 @@ static class ssfx_pom : public R_constant_setup
 	}
 }    ssfx_pom;
 
+static Fvector4 frame_jitter(u32 frame, u32 width, u32 height)
+{
+#ifdef USE_DX11
+	if (ps_ssfx_upscaler > 0)
+	{
+		const auto& current = Device.HaltonJittering[frame % 72];
+		const auto& previous = Device.HaltonJittering[(frame - 1) % 72];
+		return { current.x * 2 / width, current.y * 2 / height,
+			previous.x * 2 / width, previous.y * 2 / height };
+	}
+	if (ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa)
+	{
+		static const Fvector2 offsets[4] = { {0,-1}, {-1,0}, {1,0}, {0,1} };
+		const auto& current = offsets[frame % 4];
+		const auto& previous = offsets[(frame - 1) % 4];
+		return { current.x / width * ps_ssfx_taa.y, current.y / height * ps_ssfx_taa.y,
+			previous.x / width * ps_ssfx_taa.y, previous.y / height * ps_ssfx_taa.y };
+	}
+#endif
+	return { 0, 0, 0, 0 };
+}
+
 static class ssfx_jitter : public R_constant_setup
 {
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-        Fvector2 Jitter = {0,0}, Jitter_Prev = {0,0};
-
-#if defined(USE_DX11)
-		if (ps_ssfx_upscaler > 0)
-		{
-			Jitter.x = (Device.HaltonJittering[Device.dwFrame % 72].x * 2) / Device.Real_Width;
-			Jitter.y = (Device.HaltonJittering[Device.dwFrame % 72].y * 2) / Device.Real_Height;
-
-            Jitter_Prev.x = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].x * 2) / Device.Real_Width;
-            Jitter_Prev.y = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].y * 2) / Device.Real_Height;
-		}
-		else
-		{
-			if ((ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa))
-			{
-				static Fvector2 TAA_Offset[4] =
-				{
-					{  0.0f, -1.0f },
-					{ -1.0f,  0.0f },
-					{  1.0f,  0.0f },
-					{  0.0f,  1.0f }
-				};
-
-				Jitter.x = (TAA_Offset[ Device.dwFrame % 4 ].x / Device.dwWidth) * ps_ssfx_taa.y;
-				Jitter.y = (TAA_Offset[ Device.dwFrame % 4 ].y / Device.dwHeight) * ps_ssfx_taa.y;
-
-                Jitter_Prev.x = (TAA_Offset[(Device.dwFrame - 1) % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
-                Jitter_Prev.y = (TAA_Offset[(Device.dwFrame - 1) % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
-            }
-		}
-
-#endif
-
-		cmd_list.set_c(C, Jitter.x, Jitter.y, Jitter_Prev.x, Jitter_Prev.y);
-
+		const bool upscale = ps_ssfx_upscaler > 0;
+		cmd_list.set_c(C, frame_jitter(Device.dwFrame, upscale ? Device.Real_Width : Device.dwWidth,
+			upscale ? Device.Real_Height : Device.dwHeight));
 	}
-}    ssfx_jitter;
+} ssfx_jitter;
 
 static class ssfx_fTimeDelta : public R_constant_setup
 {
@@ -1498,7 +1492,111 @@ bool bus_slot_fits(u32 slot)
 }
 #endif
 
-// Standart constant-binding
+#if RENDER == R_R4
+// The back buffer can still have the UI resolution during actor update.
+void CRender::StaticFrame::capture(const CRenderDevice::CameraFrame& camera)
+{
+	eye.set(camera.eye.x, camera.eye.y, camera.eye.z, 1.f);
+	direction.set(camera.direction.x, camera.direction.y, camera.direction.z, 0.f);
+	top.set(camera.top.x, camera.top.y, camera.top.z, 0.f);
+	const float w = float(camera.width), h = float(camera.height);
+	screen.set(w, h, 1.f / w, 1.f / h);
+	jitter = frame_jitter(camera.frame, camera.width, camera.height);
+	const auto& env = g_pGamePersistent->Environment();
+	const auto& desc = *env.CurrentEnv;
+	const float v = tanf(deg2rad(camera.fov / 2.f));
+	const float u = v / camera.aspect;
+	decompress.set(u, -v, 2.f * u / w, -2.f * v / h);
+	screen_params.set(camera.fov, camera.aspect, v, camera.far_plane * .75f);
+	near_far.set(camera.viewport_near, camera.far_plane, 0, 0);
+	fog_plane = view_fog_plane(camera.transform, desc.fog_near, desc.fog_far);
+	const float r = 1.f / (desc.fog_far - desc.fog_near);
+	fog_params.set(-desc.fog_near * r, desc.fog_near, desc.fog_far, r);
+	fog_color.set(desc.fog_color.x, desc.fog_color.y, desc.fog_color.z, desc.fog_density);
+	rain.set(desc.rain_density, env.wetness_factor, 0, 0);
+	wind.set(desc.wind_direction, desc.wind_velocity, 0, 0);
+	wind_anim = env.wind_anim;
+	sun_color.set(desc.sun_color.x, desc.sun_color.y, desc.sun_color.z, 0);
+	sun_world.set(desc.sun_dir.x, desc.sun_dir.y, desc.sun_dir.z, 0);
+	Fvector dir;
+	camera.view.transform_dir(dir, desc.sun_dir);
+	dir.normalize_safe();
+	sun_eye.set(dir.x, dir.y, dir.z, 0);
+	ambient.set(desc.ambient.x, desc.ambient.y, desc.ambient.z, desc.weight);
+	hemi = desc.hemi_color;
+	hmodel.set(desc.m_fHemiVibrance, desc.m_fHemiContrast, desc.m_fWetSurfaces, 0);
+	extern float r_dtex_range;
+	parallax.set(ps_r2_df_parallax_h, -ps_r2_df_parallax_h / 2.f, 1.f / r_dtex_range, 1.f / r_dtex_range);
+	pom = ps_ssfx_pom;
+	terrain_pom = ps_ssfx_terrain_pom;
+	terrain_offset = ps_ssfx_terrain_offset;
+	flora = ps_ssfx_floravariation;
+	upscaling.set(float(ps_ssfx_upscaler), Device.Current_RenderScale, ps_ssfx_taa.x, 0);
+}
+
+// Resolve once at table creation. Unknown callbacks (including shader bus
+// lanes and script data) keep the whole range on its regular schedule.
+void R_constant_table::prepare_early_bindings()
+{
+	const auto& frame = RImplementation.early.constants;
+	const R_constant_setup* local[] = {
+		&binder_w, &binder_invw, &binder_v, &binder_p, &binder_wv, &binder_vp, &binder_wvp,
+		&binder_v_prev, &binder_p_prev, &binder_wv_prev, &binder_vp_prev, &binder_wvp_prev,
+		&binder_inv_v, &binder_texgen, &binder_VPtexgen, &binder_material, &binder_hemi_cube_pos_faces,
+		&binder_hemi_cube_neg_faces, &binder_silencer_glowing, &binder_heatvision_hotness,
+		&binder_times, &ssfx_fTimeDelta
+	};
+	const std::pair<const R_constant_setup*, const Fvector4*> values[] = {
+		{ &binder_eye_P, &frame.eye }, { &binder_eye_D, &frame.direction }, { &binder_eye_N, &frame.top },
+		{ &binder_screen_res, &frame.screen }, { &binder_screen_res_real, &frame.screen },
+		{ &binder_screen_params, &frame.screen_params }, { &binder_near_far_plane, &frame.near_far },
+		{ &ssfx_jitter, &frame.jitter }, { &binder_fog_plane, &frame.fog_plane },
+		{ &binder_fog_params, &frame.fog_params }, { &binder_fog_color, &frame.fog_color },
+		{ &binder_rain_params, &frame.rain }, { &binder_wind_params, &frame.wind },
+		{ &ssfx_wind_anim, &frame.wind_anim }, { &ssfx_wind_anim_prev, &RImplementation.early.prev_wind },
+		{ &binder_sun0_color, &frame.sun_color }, { &binder_sun0_dir_w, &frame.sun_world },
+		{ &binder_sun0_dir_e, &frame.sun_eye }, { &binder_amb_color, &frame.ambient },
+		{ &binder_hemi_color, &frame.hemi }, { &ssfx_pom, &frame.pom },
+		{ &ssfx_terrain_pom, &frame.terrain_pom }, { &ssfx_terrain_offset, &frame.terrain_offset },
+		{ &ssfx_floravariation, &frame.flora }, { &binder_ssfx_upscaling_setup, &frame.upscaling }
+	};
+	for (const auto& entry : table)
+	{
+		auto* c = entry._get();
+		if (!c->used || !c->handler)
+			continue;
+		const Fvector4* value = nullptr;
+		if (!c->handler->early_local() && std::find(std::begin(local), std::end(local), c->handler) == std::end(local))
+		{
+			value = frame.renderer_value(c->handler);
+			for (const auto& binding : values)
+				if (binding.first == c->handler)
+					value = binding.second;
+			if (!value)
+			{
+#if XRCORE_PROFILER == PROFILER_OPTICK
+				// Keep every unsupported handler for the per-frame eligibility report.
+				early_blockers.push_back(c);
+				continue;
+#else
+				early_bindings.clear();
+				return;
+#endif
+			}
+		}
+		early_bindings.push_back({ c, value });
+	}
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	if (!early_blockers.empty())
+	{
+		early_bindings.clear();
+		return;
+	}
+#endif
+	early_safe = true;
+}
+#endif
+
 void CBlender_Compile::SetMapping()
 {
 	// matrices

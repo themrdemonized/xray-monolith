@@ -1348,6 +1348,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_desc">
 		<text>Требует r2_mt_render. Распределяет подходящую статическую геометрию между рабочими потоками, пока поток рендеринга записывает команды для подходящей динамической геометрии. Сохраняет порядок отрисовки и при необходимости использует последовательный рендеринг. Только DX11.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early">
+		<text>Ранняя запись команд отрисовки статической геометрии (DX11) (r2_mt_render_static_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early_desc">
+		<text>Требуются r2_mt_render, r2_mt_render_static и r2_mt_visibility_early. Начинает запись команд отрисовки подходящей статической геометрии сразу после расчёта видимости. При игре от первого лица запись может идти параллельно с обновлением объектов. Если отключить, ранний расчёт видимости сохранится, а запись начнётся после обновления объектов.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers">
 		<text>Рабочие потоки для статической геометрии (DX11) (r2_mt_render_static_workers)</text>
 	</string>
