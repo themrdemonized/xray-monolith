@@ -299,6 +299,7 @@ ENGINE_API extern float g_console_sensitive;
 
 extern BOOL g_auto_reload;
 extern int g_shotgun_finish_shell_on_cancel;
+extern float g_shotgun_reload_interrupt_threshold;
 extern BOOL g_fire_reloads_ubgl;
 extern BOOL g_launcher_dynamic_range;
 BOOL g_launcher_dynamic_range_zoom = TRUE;
@@ -2904,6 +2905,7 @@ void CCC_RegisterCommands()
 
 	CMD4(CCC_Integer, "g_auto_reload", &g_auto_reload, 0, 1);
 	CMD4(CCC_Integer, "g_shotgun_finish_shell_on_cancel", &g_shotgun_finish_shell_on_cancel, 0, 1);
+	CMD4(CCC_Float, "g_shotgun_reload_interrupt_threshold", &g_shotgun_reload_interrupt_threshold, 0.f, 1.f);
 	CMD3(CCC_Mask, "g_crosshair_show_always", &psCrosshair_Flags, CROSSHAIR_SHOW_ALWAYS);
 	CMD3(CCC_Mask, "g_crosshair_independent", &psCrosshair_Flags, CROSSHAIR_INDEPENDENT);
 	

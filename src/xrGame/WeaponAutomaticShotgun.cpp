@@ -10,8 +10,12 @@
 
 #include "HudItem.h"
 
+extern float g_shotgun_reload_interrupt_threshold;
+
 CWeaponAutomaticShotgun::CWeaponAutomaticShotgun()
 {
+	ClickInterruptFlag = false;
+	MotionMarked = false;
 	m_eSoundClose = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
 	m_eSoundAddCartridge = ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING);
 }
@@ -97,27 +101,29 @@ bool CWeaponAutomaticShotgun::Action(u16 cmd, u32 flags)
 		return inherited::Action(cmd, flags);
 	}
 
-    if (cmd == kWPN_FIRE && flags & CMD_START && GetState() == eReload) // ver
-    {
-        ClickInterruptFlag = true; // ver
-    }
-	if (cmd == kWPN_FIRE && flags & CMD_START)
+	if (m_bTriStateReload && GetState() == eReload && cmd == kWPN_FIRE)
 	{
-		if (fShotTimeCounter > 0.f)
-			return true;
-	}
-	if (inherited::Action(cmd, flags)) return true;
-
-	if (m_bTriStateReload && GetState() == eReload &&
-        ClickInterruptFlag && // ver
-		m_sub_state == eSubstateReloadInProcess || m_sub_state == eSubstateReloadInProcessEmptyEnd) //постановить перезагрузку
-	{	
-		AddCartridge(1);
-		m_sub_state = eSubstateReloadEnd;
-		if(IsCustomReloadAvaible) SwitchState(eReload);
+		if (flags & CMD_START)
+		{
+			if (m_sub_state == eSubstateReloadBegin || m_sub_state == eSubstateReloadInProcess)
+			{
+				const bool creditCartridge = m_sub_state == eSubstateReloadInProcess &&
+					HasHudMotionReached(eReload, g_shotgun_reload_interrupt_threshold);
+				m_sub_state = eSubstateReloadEnd;
+				if (creditCartridge)
+					AddCartridge(1);
+				SwitchState(eReload);
+			}
+			else if (m_sub_state == eSubstateReloadInProcessEmptyEnd)
+				m_sub_state = eSubstateReloadEnd;
+		}
 		return true;
 	}
-	return false;
+
+	if (cmd == kWPN_FIRE && (flags & CMD_START) && fShotTimeCounter > 0.f)
+		return true;
+
+	return inherited::Action(cmd, flags);
 }
 
 void CWeaponAutomaticShotgun::OnAnimationEnd(u32 state)
@@ -288,8 +294,7 @@ void CWeaponAutomaticShotgun::PlayAnimOpenWeapon()
 	VERIFY(GetState()==eReload);
 
 	ClickInterruptFlag = false;
-	if (g_shotgun_finish_shell_on_cancel)
-		MotionMarked = false;
+	MotionMarked = false;
 
 	PlayHUDMotion("anm_open", TRUE, this, GetState(), 1.f, 0.f, false);
 }
@@ -297,6 +302,7 @@ void CWeaponAutomaticShotgun::PlayAnimOpenWeapon()
 void CWeaponAutomaticShotgun::PlayAnimAddOneCartridgeWeapon()
 {
 	VERIFY(GetState()==eReload);
+	MotionMarked = false;
 	PlayHUDMotion("anm_add_cartridge", FALSE, this, GetState());
 }
 

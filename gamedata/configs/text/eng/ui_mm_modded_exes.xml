@@ -878,6 +878,12 @@
 		<text>Weapons</text>
 	</string>
 
+	<string id="ui_mm_modded_exes_gameplay_weapons_g_shotgun_reload_interrupt_threshold">
+		<text>Shotgun reload interruption threshold</text>
+	</string>
+	<string id="ui_mm_modded_exes_gameplay_weapons_g_shotgun_reload_interrupt_threshold_desc">
+		<text>Fraction of the insertion animation required to keep a shell when firing interrupts a reload. 0 counts it immediately, 1 requires the full animation. Shells already loaded at an animation mark are always kept. Ignored when g_shotgun_finish_shell_on_cancel is enabled.</text>
+	</string>
 	<string id="ui_mm_modded_exes_gameplay_weapons_g_auto_reload">
 		<text>Automatically reload weapon when ammo is depleted (g_auto_reload)</text>
 	</string>

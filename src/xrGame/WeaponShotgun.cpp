@@ -9,6 +9,7 @@
 #include "script_game_object.h"
 
 int g_shotgun_finish_shell_on_cancel = 0;
+float g_shotgun_reload_interrupt_threshold = 0.f;
 
 CWeaponShotgun::CWeaponShotgun()
 {
@@ -100,17 +101,26 @@ bool CWeaponShotgun::Action(u16 cmd, u32 flags)
 		return inherited::Action(cmd, flags);
 	}
 
-	if (inherited::Action(cmd, flags)) return true;
-
-	if (m_bTriStateReload && GetState() == eReload &&
-		cmd == kWPN_FIRE && flags & CMD_START &&
-		m_sub_state == eSubstateReloadInProcess || m_sub_state == eSubstateReloadInProcessEmptyEnd) //остановить перезарядку
+	if (m_bTriStateReload && GetState() == eReload && cmd == kWPN_FIRE)
 	{
-		AddCartridge(1);
-		m_sub_state = eSubstateReloadEnd;
+		if (flags & CMD_START)
+		{
+			if (m_sub_state == eSubstateReloadBegin || m_sub_state == eSubstateReloadInProcess)
+			{
+				const bool creditCartridge = m_sub_state == eSubstateReloadInProcess &&
+					HasHudMotionReached(eReload, g_shotgun_reload_interrupt_threshold);
+				m_sub_state = eSubstateReloadEnd;
+				if (creditCartridge)
+					AddCartridge(1);
+				SwitchState(eReload);
+			}
+			else if (m_sub_state == eSubstateReloadInProcessEmptyEnd)
+				m_sub_state = eSubstateReloadEnd;
+		}
 		return true;
 	}
-	return false;
+
+	return inherited::Action(cmd, flags);
 }
 
 void CWeaponShotgun::OnAnimationEnd(u32 state)
