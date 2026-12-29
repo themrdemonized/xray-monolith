@@ -36,22 +36,26 @@ void dxThunderboltRender::Render(CEffect_Thunderbolt& owner)
 
 	dxThunderboltDescRender* pThRen = (dxThunderboltDescRender*)&*owner.current->m_pRender;
 
-	u32 vCount_Lock = pThRen->l_model->number_vertices;
-	u32 iCount_Lock = pThRen->l_model->number_indices;
-	IRender_DetailModel::fvfVertexOut* v_ptr = (IRender_DetailModel::fvfVertexOut*)RCache.Vertex.Lock(vCount_Lock,
-	                                                                                                  hGeom_model->
-	                                                                                                  vb_stride,
-	                                                                                                  v_offset);
-	u16* i_ptr = RCache.Index.Lock(iCount_Lock, i_offset);
-	// XForm verts
-	pThRen->l_model->transfer(owner.current_xform, v_ptr, 0xffffffff, i_ptr, 0, 0.f, dv);
-	// Flush if needed
-	RCache.Vertex.Unlock(vCount_Lock, hGeom_model->vb_stride);
-	RCache.Index.Unlock(iCount_Lock);
-	RCache.set_xform_world(Fidentity);
-	RCache.set_Shader(pThRen->l_model->shader);
-	RCache.set_Geometry(hGeom_model);
-	RCache.Render(D3DPT_TRIANGLELIST, v_offset, 0, vCount_Lock, i_offset, iCount_Lock / 3);
+	// none for a glow-only flash
+	if (pThRen->l_model)
+	{
+		u32 vCount_Lock = pThRen->l_model->number_vertices;
+		u32 iCount_Lock = pThRen->l_model->number_indices;
+		IRender_DetailModel::fvfVertexOut* v_ptr = (IRender_DetailModel::fvfVertexOut*)RCache.Vertex.Lock(vCount_Lock,
+		                                                                                                  hGeom_model->
+		                                                                                                  vb_stride,
+		                                                                                                  v_offset);
+		u16* i_ptr = RCache.Index.Lock(iCount_Lock, i_offset);
+		// XForm verts
+		pThRen->l_model->transfer(owner.current_xform, v_ptr, 0xffffffff, i_ptr, 0, 0.f, dv);
+		// Flush if needed
+		RCache.Vertex.Unlock(vCount_Lock, hGeom_model->vb_stride);
+		RCache.Index.Unlock(iCount_Lock);
+		RCache.set_xform_world(Fidentity);
+		RCache.set_Shader(pThRen->l_model->shader);
+		RCache.set_Geometry(hGeom_model);
+		RCache.Render(D3DPT_TRIANGLELIST, v_offset, 0, vCount_Lock, i_offset, iCount_Lock / 3);
+	}
 	RCache.set_CullMode(CULL_CCW);
 
 	// gradient
@@ -80,7 +84,7 @@ void dxThunderboltRender::Render(CEffect_Thunderbolt& owner)
 	}
 	// center
 	{
-		u32 c_val = iFloor(owner.current->m_GradientTop->fOpacity * owner.lightning_phase * owner.glow_power * 255.f);
+		u32 c_val = iFloor(owner.current->m_GradientCenter->fOpacity * owner.lightning_phase * owner.glow_power * 255.f);
 		u32 c = color_rgba(c_val, c_val, c_val, c_val);
 		vecSx.mul(Device.vCameraRight, owner.current->m_GradientCenter->fRadius.x * owner.lightning_size);
 		vecSy.mul(Device.vCameraTop, -owner.current->m_GradientCenter->fRadius.y * owner.lightning_size);
