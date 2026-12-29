@@ -1315,6 +1315,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
 		<text>Calculates visible scene geometry, sun cascades and rain shadow geometry on worker threads. Controls CPU scene calculation independently of r2_mt_render.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early">
+		<text>Early visibility calculation (DX11) (r2_mt_visibility_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early_desc">
+		<text>Requires r2_mt_calculate. Starts checking static geometry while game objects update in first person. Grass visibility can also start early with r2_mt enabled. Disable to wait until the game finishes updating.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries">
 		<text>Parallel local shadow queries (r2_mt_light_queries)</text>
 	</string>

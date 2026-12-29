@@ -17,23 +17,43 @@ void __stdcall CHOM::MT_RENDER()
 {
 	PROF_EVENT("Render HOM", PROF_CAT(Visibility));
 
-	xrCriticalSectionGuard guard(m_mt_render_guard);
-	const u32 current_frame = Device.dwFrame;
-
-	bool b_main_menu_is_active = (g_pGamePersistent->m_pMainMenu && g_pGamePersistent->m_pMainMenu->IsActive());
-	if (b_main_menu_is_active)
+#if RENDER == R_R4
+	// The early job owns this frame, including a possible synchronous retry.
+	if (RImplementation.early.frame == Device.dwFrame)
+		return;
+#endif
+	if (g_pGamePersistent->m_pMainMenu && g_pGamePersistent->m_pMainMenu->IsActive())
 	{
-		MT_frame_rendered.store(current_frame, std::memory_order_release);
+		MT_frame_rendered.store(Device.dwFrame, std::memory_order_release);
 		return;
 	}
+	RenderView(Device.vCameraPosition, Device.mFullTransform);
+}
 
-	if (MT_frame_rendered.load(std::memory_order_acquire) != current_frame)
-	{
-		CFrustum ViewBase;
-		ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-		Enable();
-		Render(ViewBase);
-	}
+void CHOM::RenderView(const Fvector& eye, const Fmatrix& transform)
+{
+	xrCriticalSectionGuard guard(m_mt_render_guard);
+	if (MT_frame_rendered.load(std::memory_order_acquire) == Device.dwFrame)
+		return;
+
+	// CreateFromMatrix takes a mutable matrix. Keep the published view immutable.
+	Fmatrix matrix = transform;
+	CFrustum view;
+	view.CreateFromMatrix(matrix, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	m_eye = eye;
+	Enable();
+	Render(view, matrix);
+	MT_frame_rendered.store(Device.dwFrame, std::memory_order_release);
+}
+
+void CHOM::InvalidateView()
+{
+	xrCriticalSectionGuard guard(m_mt_render_guard);
+	MT_frame_rendered.store(Device.dwFrame - 1, std::memory_order_release);
+	// A rejected eye may have scheduled occluders to skip future frames.
+	if (m_pModel)
+		for (int i = 0; i < m_pModel->get_tris_count(); ++i)
+			m_pTris[i].skip = 0;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -184,7 +204,7 @@ public:
 	}
 };
 
-void CHOM::Render_DB(CFrustum& base)
+void CHOM::Render_DB(CFrustum& base, Fmatrix& transform)
 {
 	//Update projection matrices on every frame to ensure valid HOM culling
 	float view_dim = occ_dim_0;
@@ -200,8 +220,8 @@ void CHOM::Render_DB(CFrustum& base)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		1.f / 2.f + 0 + 0, 1.f / 2.f + 0 + 0, 0.0f, 1.0f
 	};
-	m_xform.mul(m_viewport, Device.mFullTransform);
-	m_xform_01.mul(m_viewport_01, Device.mFullTransform);
+	m_xform.mul(m_viewport, transform);
+	m_xform_01.mul(m_viewport_01, transform);
 
 	// Query DB
 	xrc.frustum_options(0);
@@ -212,13 +232,13 @@ void CHOM::Render_DB(CFrustum& base)
 	CDB::RESULT* it = xrc.r_begin();
 	CDB::RESULT* end = xrc.r_end();
 
-	Fvector COP = Device.vCameraPosition;
+	Fvector COP = m_eye;
 	end = std::remove_if(it, end, pred_fb(m_pTris));
 	std::sort(it, end, pred_fb(m_pTris, COP));
 
 	// Build frustum with near plane only
 	CFrustum clip;
-	clip.CreateFromMatrix(Device.mFullTransform,FRUSTUM_P_NEAR);
+	clip.CreateFromMatrix(transform,FRUSTUM_P_NEAR);
 	sPoly src, dst;
 	u32 _frame = Device.dwFrame;
 #ifdef DEBUG
@@ -231,7 +251,8 @@ void CHOM::Render_DB(CFrustum& base)
 	{
 		// Control skipping
 		occTri& T = m_pTris[it->id];
-		u32 next = _frame + ::Random.randI(3, 10);
+		static thread_local CRandom skip_rng;
+		u32 next = _frame + skip_rng.randI(3, 10);
 
 		// Test for good occluder - should be improved :)
 		if (!(T.flags || (T.plane.classify(COP) > 0)))
@@ -276,16 +297,15 @@ void CHOM::Render_DB(CFrustum& base)
 	}
 }
 
-void CHOM::Render(CFrustum& base)
+void CHOM::Render(CFrustum& base, Fmatrix& transform)
 {
 	if (!bEnabled) return;
 	PROF_EVENT("CHOM::Render", PROF_CAT(Visibility));
 
 	Device.Statistic->RenderCALC_HOM.Begin();
 	Raster.clear();
-	Render_DB(base);
+	Render_DB(base, transform);
 	Raster.propagade();
-	MT_frame_rendered.store(Device.dwFrame, std::memory_order_release);
 	Device.Statistic->RenderCALC_HOM.End();
 }
 
@@ -336,7 +356,7 @@ IC BOOL _visible(Fbox& B, Fmatrix& m_xform_01)
 BOOL CHOM::visible(Fbox3& B)
 {
 	if (!bEnabled) return TRUE;
-	if (B.contains(Device.vCameraPosition)) return TRUE;
+	if (B.contains(m_eye)) return TRUE;
 	return _visible(B, m_xform_01);
 }
 

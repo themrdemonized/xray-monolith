@@ -153,9 +153,10 @@ LODs and [shader bus](shader_bus.md) masks. It applies rain, accumulates the sun
 in order and frees the shadow graphs for local lights. Emissive geometry and local lights
 come before combine and postprocessing.
 
-The diagram leaves out optional passes. When adding a copy for a scope, an SSFX effect or a
-shader bus stage that reads a render target, check where the renderer **executes** the last
-draw that writes to it. Finishing the recording alone leaves the texture untouched.
+The diagram shows the regular path with early visibility off and leaves out optional
+passes. When adding a copy for a scope, an SSFX effect or a shader bus stage that reads
+a render target, check where the renderer **executes** the last draw that writes to it.
+Finishing the recording alone leaves the texture untouched.
 
 ### Main scene
 
@@ -163,7 +164,7 @@ With `r2_mt_calculate` on, the main view traverses the
 portals once. The main visibility task gathers static geometry while another task gathers
 dynamic objects. Both read the same sector frustums. Only the static path updates the
 set of seen visuals, LODs and water. Only the dynamic path binds objects and calls
-renderables. Both finish before the HUD adds its draws to the graph.
+renderables. On the regular path both finish before the HUD adds its draws to the graph.
 
 The renderer gathers the two queues in sequence when `r__portal_traverse_stats` is on,
 since both paths update the same counters. In Optick, check `Main visibility split` and
@@ -171,11 +172,27 @@ compare `calculate_main` with `Main visibility: join task` on the render thread.
 `Main visibility: join dynamic` shows how long the main visibility task waits for dynamic
 objects after it finishes the static queue.
 
-[MainScenePass](../src/Layers/xrRenderPC_R4/r4_scene.h) sorts the first opaque static queue
-once. It looks through the whole queue for continuous
-runs of at least 256 packets a worker can draw. An unsupported mesh or a texture that
-needs the render thread breaks a run. Each selected run gets one context. If there are
-more runs than contexts, the longest runs win. Spare contexts split the largest shares
+On R4, `r2_mt_visibility_early` can start this work at the end of the view
+[actor's update](../src/xrGame/Actor.cpp). In first person, the renderer takes the
+current camera and starts the HOM, portal traversal and static queue while the other
+objects and the HUD update. With `r2_mt` on, the grass worker can use the same HOM to
+pack instances. The dynamic worker starts in `Calculate()` and waits only for traversal.
+It gathers the HUD after the dynamic objects. Static recording can start while this
+worker finishes. The order of the draws stays the same.
+
+The regular path handles other cameras, the second viewport, precaching and portal
+diagnostics. If the final camera or resolution changed, the renderer joins both early
+tasks, discards their results and gathers again. In Optick look for
+`Early visibility: launch` inside the actor update and check `Early visibility accepted`
+in `Calculate()`.
+Compare `Early visibility: join static` and `Main visibility: join task` together.
+
+The early worker sorts the first opaque static queue when static recording is enabled.
+Otherwise [MainScenePass](../src/Layers/xrRenderPC_R4/r4_scene.h) sorts it before
+splitting. It looks through the whole queue for continuous runs of at least 256 packets
+a worker can draw. An unsupported mesh or a texture that needs the render thread
+breaks a run. Each selected run gets one context. If there are more runs than contexts,
+the longest runs win. Spare contexts split the largest shares
 until the renderer reaches the worker limit or another split would leave fewer than
 256 packets in a list.
 
@@ -199,6 +216,11 @@ the visible grass once for the main view, the sun and [local lights](#local-gras
 [PrepareVisibility](../src/Layers/xrRender/DetailManager.cpp) also covers the first frame
 back from the menu or after a gap in scene rendering. DX11 caches the packed 48-byte
 instances by slot and variant. Each context has its own upload storage.
+
+Grass visibility and packing use no benders. After the object updates, the device
+captures the bender constants once before it starts the game thread. Grass and trees
+use the same snapshot for the main view and shadows, including shots and explosions
+added during the update.
 
 The [slot cache](../src/Layers/xrRender/DetailManager_CACHE.cpp) normally unpacks up to
 seven pending slots at a time, nearest first. A full cache load or `r__fast_details_update`
@@ -491,6 +513,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | Command | Default | What it does |
 |---|---|---|
 | `r2_mt_calculate` | 1 | lets workers build the scene and shadow graphs on R2 through R4 |
+| `r2_mt_visibility_early` | 1 | starts static visibility during the first-person actor update on R4 with `r2_mt_calculate` on. Grass can start early with `r2_mt` on |
 | `r2_mt_light_queries` | 1 | splits local shadow spatial queries into batches when `r2_mt_calculate` and dynamic drawing are on |
 | `r2_mt_light_query_overlap` | 1 | starts gathering the first lights while workers query the rest. At 0 all queries finish before gathering starts |
 | `r2_mt_light_query_workers` | 2 | sets the maximum number of query workers (1 to 4). The render thread takes a range too. Each range needs at least three eligible lights |

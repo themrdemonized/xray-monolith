@@ -27,11 +27,14 @@ private:
 	xr_atomic_u32 MT_frame_rendered;
 	xrCriticalSection m_mt_render_guard;
 
-	void Render_DB(CFrustum& base);
+	Fvector m_eye;
+	void Render_DB(CFrustum& base, Fmatrix& transform);
 public:
 	void Load();
 	void Unload();
-	void Render(CFrustum& base);
+	void Render(CFrustum& base, Fmatrix& transform);
+	void RenderView(const Fvector& eye, const Fmatrix& transform);
+	void InvalidateView();
 	void Render_ZB();
 	//	void					Debug		();
 

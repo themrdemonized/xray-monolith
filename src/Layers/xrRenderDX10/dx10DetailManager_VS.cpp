@@ -149,6 +149,30 @@ void CDetailManager::UpdateWind()
 }
 
 #ifdef USE_DX11
+void CRender::GrassBenders::capture()
+{
+	const auto& grass = g_pGamePersistent->grass_shader_data;
+	count = ps_ssfx_grass_interactive.y > 0 ? _min(16, int(ps_ssfx_grass_interactive.y) + 1) : 0;
+	setup = ps_ssfx_int_grass_params_1;
+	if (!count)
+		return;
+
+	pos[0].set(0.f, 0.f, 0.f, 0.f);
+	if (ps_ssfx_grass_interactive.x > 0)
+		pos[0].set(Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z, -1.f);
+	dir[0].set(0.f, -99.f, 0.f, 1.f);
+	for (int i = 1; i < count; ++i)
+	{
+		pos[i].set(grass.pos[i].x, grass.pos[i].y, grass.pos[i].z, grass.radius_curr[i]);
+		dir[i].set(grass.dir[i].x, grass.dir[i].y, grass.dir[i].z, grass.str[i]);
+	}
+	for (int i = 0; i < count; ++i)
+	{
+		prev_pos[i] = grass.prev_pos[i];
+		prev_dir[i] = grass.prev_dir[i];
+	}
+}
+
 bool CDetailManager::BeginFrame()
 {
 	// A second view can publish a different set of instances in the same frame.
@@ -168,7 +192,12 @@ bool CDetailManager::BeginFrame()
 	frame.wind_setup = ps_ssfx_wind_grass;
 	frame.wind_params.set(env.CurrentEnv->wind_direction, env.CurrentEnv->wind_velocity, 0.f, 0.f);
 	frame.grass_align = ps_ssfx_terrain_grass_align;
-	frame.bender_setup = ps_ssfx_int_grass_params_1;
+	// Wind is advanced only for a consumed view, never for a discarded prediction.
+	const float wind_step = _max(0.f, Device.fTimeDelta) * .5f;
+	if (m_detail_animation_frame == u32(-1))
+		m_detail_wind_strength = env.wind_strength_factor;
+	else if (m_detail_animation_frame != Device.dwFrame)
+		m_detail_wind_strength += clampr(env.wind_strength_factor - m_detail_wind_strength, -wind_step, wind_step);
 	frame.outdoor_visible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
 	return true;
 }
@@ -466,7 +495,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         return 0;
     const auto& items = pass.local ? pass.local->instances : frame.instances;
 
-    const int BendersQty = m_detail_benders_count;
+    const auto& benders = RImplementation.benders;
     PIX_EVENT_CTX(cmd_list, HW_RENDER_DUMP);
     //Render state, shaders & so on [only 1st pass]
     {
@@ -497,11 +526,10 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 
     {
         PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
-        if (BendersQty > 1)
-            cmd_list.set_c(strGrassSetup, frame.bender_setup);
-        const int used = BendersQty > 1 ? BendersQty : 0;
-        upload_benders(cmd_list, strPos, used, m_detail_grass_pos, m_detail_grass_dir);
-        upload_benders(cmd_list, strPrevPos, used, m_detail_grass_prev_pos, m_detail_grass_prev_dir);
+        if (benders.count)
+            cmd_list.set_c(strGrassSetup, benders.setup);
+        upload_benders(cmd_list, strPos, benders.count, benders.pos, benders.dir);
+        upload_benders(cmd_list, strPrevPos, benders.count, benders.prev_pos, benders.prev_dir);
     }
 
     const auto& buffers = detailBuffer_map[cmd_list.context_id];

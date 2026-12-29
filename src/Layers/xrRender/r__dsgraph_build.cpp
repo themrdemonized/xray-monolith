@@ -31,7 +31,20 @@ ICF float CalcSSA(float& distSQ, Fvector& C, dxRender_Visual* V)
     return CalcSSA(distSQ, C, V->vis.sphere.R);
 }
 
-ICF bool R4FullDetailRejectStatic(dxRender_Visual* pVisual, bool normalPhase)
+// Shadow graphs use the viewer's distance even when their own origin is a light.
+ICF float StaticSSA(const CDSGraphManager& graph, float& distSQ, dxRender_Visual* visual)
+{
+#if RENDER == R_R4
+	if (&graph == &RImplementation.GMBase && RImplementation.early.active)
+	{
+		distSQ = graph.i_vBase.distance_to_sqr(visual->vis.sphere.P) + EPS;
+		return _sqr(visual->vis.sphere.R) / distSQ;
+	}
+#endif
+	return CalcSSA(distSQ, visual->vis.sphere.P, visual);
+}
+
+ICF bool R4FullDetailRejectStatic(const CDSGraphManager& graph, dxRender_Visual* pVisual, bool normalPhase)
 {
 #if RENDER == R_R4
 	if (ps_r4_full_detail_distance_scale >= 1.f || !normalPhase ||
@@ -43,10 +56,11 @@ ICF bool R4FullDetailRejectStatic(dxRender_Visual* pVisual, bool normalPhase)
 	if (pVisual->Type == MT_LOD)
 		return false;
 
-	const float farPlane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
+	const float farPlane = &graph == &RImplementation.GMBase && RImplementation.early.active ?
+		RImplementation.early.far_plane : g_pGamePersistent->Environment().CurrentEnv->far_plane;
 	const float fullDetailDistance = std::max(100.f, farPlane * ps_r4_full_detail_distance_scale);
 	float distanceSquared;
-	const float ssa = CalcSSA(distanceSquared, pVisual->vis.sphere.P, pVisual);
+	const float ssa = StaticSSA(graph, distanceSquared, pVisual);
 	const float nearestDistance = _sqrt(distanceSquared) - pVisual->vis.sphere.R;
 	if (nearestDistance <= fullDetailDistance)
 		return false;
@@ -374,7 +388,7 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 	}
 
 	float distSQ;
-	float SSA = CalcSSA(distSQ, pVisual->vis.sphere.P, pVisual);
+	float SSA = StaticSSA(*this, distSQ, pVisual);
     Flags16& flags = pVisual->flags;
     ShaderElement* sh_d = &*pVisual->shader->E[4];
     if (!(flags.test(IRenderVisualFlags::eIgnoreOptimization) || (sh_d && sh_d->flags.bEmissive)))
@@ -699,7 +713,7 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
 	if (fcvNone == VIS)
 		return;
 
-	if (R4FullDetailRejectStatic(pVisual, i_mask[CDSGraphManager::fl_normal]))
+	if (R4FullDetailRejectStatic(*this, pVisual, i_mask[CDSGraphManager::fl_normal]))
 		return;
 
 #if RENDER!=R_R1
@@ -728,7 +742,7 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
 	{
 		FLOD* pV = (FLOD*)pVisual;
 		float D;
-		float ssa = CalcSSA(D, pV->vis.sphere.P, pV) * pV->lod_factor;
+		float ssa = StaticSSA(*this, D, pV) * pV->lod_factor;
 
 		if (ssa < r_ssaLOD_A)
 		{
@@ -816,7 +830,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 	if (!anyVisible)
 		return;
 
-	if (R4FullDetailRejectStatic(pVisual, i_mask[CDSGraphManager::fl_normal]))
+	if (R4FullDetailRejectStatic(*this, pVisual, i_mask[CDSGraphManager::fl_normal]))
 		return;
 
 #if RENDER!=R_R1
@@ -844,7 +858,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 	{
 		FLOD* pV = (FLOD*)pVisual;
 		float D;
-		float ssa = CalcSSA(D, pV->vis.sphere.P, pV) * pV->lod_factor;
+		float ssa = StaticSSA(*this, D, pV) * pV->lod_factor;
 
 		if (ssa < r_ssaLOD_A)
 		{
@@ -875,7 +889,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 
 void CDSGraphManager::add_leaf_Static(dxRender_Visual* pVisual)
 {
-	if (R4FullDetailRejectStatic(pVisual, i_mask[CDSGraphManager::fl_normal]))
+	if (R4FullDetailRejectStatic(*this, pVisual, i_mask[CDSGraphManager::fl_normal]))
 		return;
 
 #if RENDER!=R_R1
@@ -897,7 +911,7 @@ void CDSGraphManager::add_leaf_Static(dxRender_Visual* pVisual)
 	{
 		FLOD* pV = (FLOD*)pVisual;
 		float D;
-		float ssa = CalcSSA(D, pV->vis.sphere.P, pV) * pV->lod_factor;
+		float ssa = StaticSSA(*this, D, pV) * pV->lod_factor;
 
 		if (ssa < r_ssaLOD_A)
 		{

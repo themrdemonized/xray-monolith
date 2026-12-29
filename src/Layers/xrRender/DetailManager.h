@@ -236,15 +236,17 @@ public:
 	Fvector m_detail_camera_position;
 	Fmatrix m_detail_full_transform;
 	float m_detail_wind_strength;
-	int m_detail_benders_count;
 	u32 m_detail_animation_frame;
 	float m_detail_prev_time;
 	Fvector4 m_detail_prev_dir1;
 	Fvector4 m_detail_prev_dir2;
+#ifndef USE_DX11
+	int m_detail_benders_count;
 	Fvector4 m_detail_grass_pos[16];
 	Fvector4 m_detail_grass_dir[16];
 	Fvector4 m_detail_grass_prev_pos[16];
 	Fvector4 m_detail_grass_prev_dir[16];
+#endif
 public:
 	IReader* dtFS;
 	DetailHeader dtH;
@@ -281,7 +283,7 @@ public:
 
 	PSS poolSI; // pool из которого выделяются SlotItem
 
-	void PrepareVisibility();
+	void PrepareVisibility(bool early = false);
 	void UpdateVisibleM();
 	void FinalizeVisibleDetails();
 	void UpdateVisibleS();
@@ -312,6 +314,8 @@ public:
 	void UpdateWind();
 #endif
 #ifdef USE_DX11
+	void PrepareEarlyVisibility() { PrepareVisibility(true); }
+	void InvalidateVisibility();
 	bool BeginFrame();
 	bool CanRecordAsync() const;
 	bool CanBindTexturesAsync() const;
@@ -334,7 +338,7 @@ private:
 		xr_vector<InstanceData> instances;
 		xr_vector<float> distances; // Sun shadow fade only, outside the GPU payload.
 		xr_vector<ModelRange> models[3];
-		Fvector4 blender_mode, bender_setup, wave_consts;
+		Fvector4 blender_mode, wave_consts;
 		Fvector4 wave[2], prev_wave[2], wind[2];
 		Fvector4 wind_anim, wind_anim_prev, wind_setup, wind_params;
 		int grass_align;

@@ -190,8 +190,13 @@ void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 #endif
 	cmd_list.tree.set_c_sun(s * c_scale.sun, s * c_bias.sun, 0, 0); // sun
 
-#if RENDER==R_R4 || RENDER==R_R3
-
+#if RENDER==R_R4
+	const auto& benders = RImplementation.benders;
+	if (benders.count)
+		cmd_list.set_c(c_c_BendersSetup, benders.setup);
+	upload_benders(cmd_list, c_c_BendersPos, benders.count, benders.pos, benders.dir);
+	upload_benders(cmd_list, c_c_PrevBendersPos, benders.count, benders.prev_pos, benders.prev_dir);
+#elif RENDER==R_R3
 	const auto& grass = g_pGamePersistent->grass_shader_data;
 	const int count = ps_ssfx_grass_interactive.y > 0 ? _min(16, int(ps_ssfx_grass_interactive.y) + 1) : 0;
 	Fvector4 positions[16], directions[16];

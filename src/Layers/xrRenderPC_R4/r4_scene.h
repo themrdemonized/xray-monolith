@@ -13,7 +13,7 @@ class MainScenePass
 {
 	using Graph = CDSGraphManager;
 	using Queue = R_dsgraph::RenderQueue;
-	static constexpr u32 MinPackets = 256;
+	static constexpr u32 MinPackets = CRender::MinStaticPackets;
 
 	struct Range
 	{
@@ -166,11 +166,12 @@ class MainScenePass
 		}
 	}
 
-	void start_static()
+	void start_static(bool sorted)
 	{
 		PROF_EVENT("Scene: prepare static", PROF_CAT(Rendering));
 		const u32 size = u32(queue.size());
-		Graph::sort_render_queue(queue);
+		if (!sorted)
+			Graph::sort_render_queue(queue);
 		const unsigned processLogicalProcessors = CPU::GetProcessThreadCount();
 		const unsigned logicalProcessors = processLogicalProcessors ? processLogicalProcessors : std::thread::hardware_concurrency();
 		const u32 processorLimit = logicalProcessors > 1 ? logicalProcessors - 1 : 1;
@@ -319,13 +320,18 @@ public:
 	explicit MainScenePass(CRender& owner) : renderer(owner), graph(owner.GMBase),
 		immediate(graph.cmd_list), queue(graph.RGraph.mapStaticPasses[0][0]) {}
 
-	void render()
+	bool start(bool sorted)
 	{
 		PROF_TAG("Scene static total", u32(queue.size()));
 		const bool split = renderer.o.mt_render && ps_r2_mt_render_static && queue.size() >= MinPackets;
 		if (split)
-			start_static();
-		else
+			start_static(sorted);
+		return split;
+	}
+
+	void render(bool split)
+	{
+		if (!split)
 			graph.r_dsgraph_render_static(0);
 
 		const bool dynamic = can_record_dynamic();

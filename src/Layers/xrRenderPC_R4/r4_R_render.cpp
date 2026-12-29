@@ -247,7 +247,15 @@ void CRender::Render()
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
-	wait_main_calculation();
+	// With early visibility the static queue has its own producer. The dynamic
+	// task can finish while the static lists are being recorded.
+	if (early.active)
+	{
+		PROF_EVENT("Early visibility: join static", PROF_CAT(Visibility));
+		early.statics.wait();
+	}
+	else
+		wait_main_calculation();
 	PROF_TAG("DX11 MT rendering", u32(o.mt_render));
 	CBackend& cmd_list = RCache;
 	Target->phase_bus(ShaderBus::stage_frame);
@@ -298,7 +306,11 @@ void CRender::Render()
 		// level, SPLIT
 		Target->phase_scene_begin();
 		details.start(*this);
-		MainScenePass(*this).render();
+		MainScenePass scene(*this);
+		const bool split = scene.start(early.active && early.sorted);
+		if (early.active)
+			wait_main_calculation();
+		scene.render(split);
 
         if (RImplementation.o.ssfx_ice)
         {
@@ -308,6 +320,12 @@ void CRender::Render()
         }
 
 		details.finish_recording(*this);
+		if (early.active)
+		{
+			if (early.grass)
+				early.details.wait();
+			early.active = false;
+		}
 		Target->disable_aniso();
 	}
 

@@ -477,6 +477,12 @@ public:
 	virtual ~IRender_interface();
 protected:
 	virtual void ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* memory_writer) = 0;
+
+public:
+	// Optional CPU work between the view actor update and scene rendering.
+	virtual void StartEarlyVisibility() {}
+	virtual void CaptureGrassBenders() {}
+	virtual void CancelEarlyVisibility() {}
 };
 
 //extern ENGINE_API IRender_interface* Render;

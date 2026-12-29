@@ -16,6 +16,7 @@ PAGE = filter_false(page {
 
 	get_item_if_exists(check { id = "r2_mt", def = true }),
 	get_item_if_exists(list_bool { id = "r2_mt_calculate", def = "1" }),
+	get_item_if_exists(list_bool { id = "r2_mt_visibility_early", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_light_queries", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_light_query_overlap", def = "1" }),
 	get_item_if_exists(track {

@@ -513,6 +513,12 @@ void CRenderDevice::on_idle()
 		GData.prev_dir[pBend].set(GData.dir[pBend].x, GData.dir[pBend].y, GData.dir[pBend].z, GData.str[pBend]);
 	}
 
+#ifndef DEDICATED_SERVER
+	// Snapshot both sets of constants before GameThread can move or remove benders.
+	if (::Render)
+		::Render->CaptureGrassBenders();
+#endif
+
 	// Save wind animation position
 	wind_anim_prev = wind_anim_saved;
 	wind_anim_saved = g_pGamePersistent->Environment().wind_anim;
@@ -617,6 +623,11 @@ void CRenderDevice::on_idle()
 	// The game thread writes text during the frame, so the skipped text is cleared after it ends
 	if (frame_skipped)
 		g_pGamePersistent->OnFrameSkipped();
+#ifndef DEDICATED_SERVER
+	// Begin can fail, or the menu can replace the level's render callback.
+	if (::Render)
+		::Render->CancelEarlyVisibility();
+#endif
 	if (record)
 	{
 		frame_record.join[1] = CPU::QPC();

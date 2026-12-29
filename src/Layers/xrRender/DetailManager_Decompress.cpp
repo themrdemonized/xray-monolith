@@ -322,7 +322,8 @@ RDEVICE.Statistic->TEST0.End		();
             if (Dobj->m_Flags.is(DO_NO_WAVING)) Item.vis_ID = 0;
             else
             {
-                if (::Random.randI(0, 3) == 0) Item.vis_ID = 2; // Second wave
+                static thread_local CRandom wave_rng;
+                if (wave_rng.randI(0, 3) == 0) Item.vis_ID = 2; // Second wave
                 else Item.vis_ID = 1; // First wave
             }
 #else

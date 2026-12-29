@@ -223,6 +223,38 @@ public:
 		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
+	static constexpr u32 MinStaticPackets = 256;
+
+	struct EarlyVisibility
+	{
+		// Written on the render thread before dispatch. The camera stays fixed until both joins.
+		u32 frame = u32(-1);
+		bool active = false;
+		bool grass = false;
+		bool sorted = false;
+		Fvector eye;
+		Fmatrix transform;
+		float fov, far_plane, viewport_near, lod;
+		u32 width, height;
+		CSector* sector = nullptr;
+		xr_task_group statics, details;
+		xr_concurrency_event traversed;
+	} early;
+
+	void StartEarlyVisibility() override;
+	void CancelEarlyVisibility() override;
+	bool early_view_matches() const;
+	void update_visibility_thresholds();
+
+	struct GrassBenders
+	{
+		int count = 0;
+		Fvector4 setup;
+		Fvector4 pos[16], dir[16], prev_pos[16], prev_dir[16];
+		void capture();
+	} benders;
+	void CaptureGrassBenders() override { benders.capture(); }
+
 	xr_task_group main_calculate_task;
 	// Each shadow worker can record its pass immediately after calculation.
 	xr_task_group sun_calculate_task;

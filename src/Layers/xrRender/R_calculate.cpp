@@ -23,14 +23,150 @@ extern int ps_r2_mt_render;
 extern int ps_r2_mt_render_sun_task;
 #endif
 
+static void set_visibility_thresholds()
+{
+	r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
+	r_ssaDONTSORT = _sqr(ps_r__ssaDONTSORT / 3) / g_fSCREEN;
+	r_ssaLOD_A = _sqr(ps_r2_ssaLOD_A / 3) / g_fSCREEN;
+	r_ssaLOD_B = _sqr(ps_r2_ssaLOD_B / 3) / g_fSCREEN;
+	r_ssaGLOD_start = _sqr(ps_r__GLOD_ssa_start / 3) / g_fSCREEN;
+	r_ssaGLOD_end = _sqr(ps_r__GLOD_ssa_end / 3) / g_fSCREEN;
+	r_ssaHZBvsTEX = _sqr(ps_r__ssaHZBvsTEX / 3) / g_fSCREEN;
+	r_dtex_range = ps_r2_df_parallax_range * g_fSCREEN / (1024.f * 768.f);
+}
+
+#if RENDER == R_R4
+extern int ps_r2_mt_visibility_early;
+extern int ps_r2_mt_render_static;
+
+// Publish the normal frame thresholds once. Calculate must not rewrite them
+// while either early worker is still classifying objects.
+void CRender::update_visibility_thresholds()
+{
+	// Transfer to global space to avoid deep pointer access
+	float fov_factor = _sqr(90.f / Device.fFOV);
+	g_fSCREEN = float(Device.Real_Width * Device.Real_Height) * fov_factor * (EPS_S + ps_r__LOD);
+	set_visibility_thresholds();
+}
+
+static bool can_start_early()
+{
+	if (!ps_r2_mt_visibility_early || !ps_r2_mt_calculate || !ps_r2_mt_visibility_overlap ||
+		!psDeviceFlags.test(rsDrawStatic) || PortalTraverseDbg_Enabled() ||
+		!Device.b_is_Active || Device.dwPrecacheFrame || Device.Paused() ||
+		Device.m_SecondViewport.IsSVPActive() ||
+		!g_pGameLevel || !g_pGameLevel->bReady || !g_hud || !g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv)
+		return false;
+	const auto menu = g_pGamePersistent->m_pMainMenu;
+	return !menu || !menu->IsActive();
+}
+
+void CRender::StartEarlyVisibility()
+{
+	if (!Device.seqFrame.in_process || early.active || early.frame == Device.dwFrame ||
+		!b_loaded || m_bFirstFrameAfterReset || !can_start_early())
+		return;
+
+	PROF_EVENT("Early visibility: launch", PROF_CAT(Visibility));
+	early.eye = Device.vCameraPosition;
+	early.sector = pLastSector;
+	if (!vLastCameraPos.similar(early.eye, EPS_S))
+	{
+		if (auto sector = static_cast<CSector*>(detectLastSector(early.eye)))
+			early.sector = sector;
+	}
+	if (!early.sector)
+		return;
+
+	early.frame = Device.dwFrame;
+	early.transform.mul(Device.mProject, Device.mView);
+	early.fov = Device.fFOV;
+	early.width = Device.Real_Width;
+	early.height = Device.Real_Height;
+	early.far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
+	early.viewport_near = VIEWPORT_NEAR;
+	early.lod = ps_r__LOD;
+	early.active = true;
+	early.sorted = false;
+	early.grass = Details && ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC) &&
+		psDeviceFlags.test(rsDetails) && Details->m_frame_rendered.load(std::memory_order_acquire) + 1 == Device.dwFrame;
+	update_visibility_thresholds();
+	GMBase.set_phase(PHASE_NORMAL);
+	early.traversed.reset();
+	early.statics.run([this, sort = ps_r2_mt_render && ps_r2_mt_render_static]
+	{
+		PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
+		HOM.RenderView(early.eye, early.transform);
+		CFrustum view;
+		view.CreateFromMatrix(early.transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+		GMBase.traverse(early.sector, view, early.eye, early.transform);
+		early.traversed.set();
+		GMBase.r_dsgraph_capture_static();
+		auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
+		if (sort && queue.size() >= MinStaticPackets)
+		{
+			CDSGraphManager::sort_render_queue(queue);
+			early.sorted = true;
+		}
+	});
+	if (early.grass)
+		early.details.run([this]
+		{
+			PROF_EVENT("Early visibility: grass", PROF_CAT(Visibility));
+			Details->PrepareEarlyVisibility();
+		});
+}
+
+bool CRender::early_view_matches() const
+{
+	return early.frame == Device.dwFrame && can_start_early() && !m_bFirstFrameAfterReset &&
+		early.width == Device.Real_Width && early.height == Device.Real_Height &&
+		early.fov == Device.fFOV && early.viewport_near == VIEWPORT_NEAR && early.lod == ps_r__LOD &&
+		early.far_plane == g_pGamePersistent->Environment().CurrentEnv->far_plane &&
+		!memcmp(&early.eye, &Device.vCameraPosition, sizeof(Fvector)) &&
+		!memcmp(&early.transform, &Device.mFullTransform, sizeof(Fmatrix));
+}
+
+void CRender::CancelEarlyVisibility()
+{
+	if (!early.active)
+		return;
+	PROF_EVENT("Early visibility: discard", PROF_CAT(Visibility));
+	early.statics.wait();
+	if (early.grass)
+	{
+		early.details.wait();
+		Details->InvalidateVisibility();
+	}
+	HOM.InvalidateView();
+	GMBase.clear_scene();
+	early.active = false;
+}
+#endif
+
 void CRender::calculate_main()
 {
 	PROF_EVENT("calculate_main");
 	Device.Statistic->RenderCALC.Begin();
 
-	GMBase.set_phase(PHASE_NORMAL);
-	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
-	GMBase.r_dsgraph_capture_main(o.mt_calculate && ps_r2_mt_visibility_overlap);
+#if RENDER == R_R4
+	if (early.active)
+	{
+		// The static task owns traversal. Dynamic capture only reads its frustums.
+		{
+			PROF_EVENT("Early visibility: join traversal", PROF_CAT(Visibility));
+			early.traversed.wait();
+		}
+		GMBase.r_dsgraph_capture_dynamic();
+		GMBase.r_dsgraph_capture_hud();
+	}
+	else
+#endif
+	{
+		GMBase.set_phase(PHASE_NORMAL);
+		GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
+		GMBase.r_dsgraph_capture_main(o.mt_calculate && ps_r2_mt_visibility_overlap);
+	}
 
 	Device.Statistic->RenderCALC.End();
 }
@@ -74,6 +210,7 @@ void CRender::discard_calculations()
 #endif
 	wait_calculation_tasks();
 #if RENDER == R_R4
+	CancelEarlyVisibility();
 	m_sun_recording = SunRecording::Pending;
 #endif
 
@@ -130,6 +267,9 @@ void CRender::clear_level_graphs()
 void CRender::Calculate()
 {
 #if RENDER == R_R4
+	// Discard before initializing the bus mask since clear_scene resets it.
+	if (early.active && !early_view_matches())
+		CancelEarlyVisibility();
 	Device.dwWidth = Device.Real_Width;
 	Device.dwHeight = Device.Real_Height;
 #endif
@@ -160,23 +300,16 @@ void CRender::Calculate()
 #endif
 	
 
-	// Transfer to global space to avoid deep pointer access
-	float fov_factor = _sqr(90.f / Device.fFOV);
 #if RENDER == R_R4
-	g_fSCREEN = float(Device.Real_Width * Device.Real_Height) * fov_factor * (EPS_S + ps_r__LOD);
+	if (!early.active)
+		update_visibility_thresholds();
 #else
+	float fov_factor = _sqr(90.f / Device.fFOV);
 	IRender_Target* T = getTarget();
 	CBackend& imm_cmd_list = RCache;
 	g_fSCREEN = float(T->get_width(imm_cmd_list) * T->get_height(imm_cmd_list)) * fov_factor * (EPS_S + ps_r__LOD);
+	set_visibility_thresholds();
 #endif
-	r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
-	r_ssaDONTSORT = _sqr(ps_r__ssaDONTSORT / 3) / g_fSCREEN;
-	r_ssaLOD_A = _sqr(ps_r2_ssaLOD_A / 3) / g_fSCREEN;
-	r_ssaLOD_B = _sqr(ps_r2_ssaLOD_B / 3) / g_fSCREEN;
-	r_ssaGLOD_start = _sqr(ps_r__GLOD_ssa_start / 3) / g_fSCREEN;
-	r_ssaGLOD_end = _sqr(ps_r__GLOD_ssa_end / 3) / g_fSCREEN;
-	r_ssaHZBvsTEX = _sqr(ps_r__ssaHZBvsTEX / 3) / g_fSCREEN;
-	r_dtex_range = ps_r2_df_parallax_range * g_fSCREEN / (1024.f * 768.f);
 
 	o.mt_calculate = ps_r2_mt_calculate > 0;
 #if RENDER == R_R4
@@ -187,7 +320,11 @@ void CRender::Calculate()
 	// Detect camera-sector
 	if (!vLastCameraPos.similar(Device.vCameraPosition, EPS_S))
 	{
+#if RENDER == R_R4
+		CSector* pSector = early.active ? early.sector : static_cast<CSector*>(detectLastSector(Device.vCameraPosition));
+#else
 		CSector* pSector = (CSector*)detectLastSector(Device.vCameraPosition);
+#endif
 		if (pSector && (pSector != pLastSector))
 			g_pGamePersistent->OnSectorChanged(translateSector(pSector));
 
@@ -202,7 +339,12 @@ void CRender::Calculate()
 	IMainMenu* main_menu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : nullptr;
 	const bool skip_scene = main_menu ? main_menu->CanSkipSceneRendering() : false;
 	if (menu_pp || !(g_pGameLevel && g_hud) || skip_scene || m_bFirstFrameAfterReset)
+	{
+#if RENDER == R_R4
+		CancelEarlyVisibility();
+#endif
 		return;
+	}
 
 #if RENDER == R_R4
 	// Eviction must finish before shadow workers check and bind this frame's textures.
@@ -220,7 +362,14 @@ void CRender::Calculate()
 	FTreeVisual::update_wind();
 #endif
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-	HOM.MT_RENDER();
+#if RENDER == R_R4
+	PROF_TAG("Early visibility accepted", u32(early.active));
+	// Shadow consumers must also see a completed raster, even if the early task was delayed.
+	if (early.frame == Device.dwFrame)
+		HOM.RenderView(Device.vCameraPosition, Device.mFullTransform);
+	else
+#endif
+		HOM.MT_RENDER();
 
     if (o.mt_calculate)
     {

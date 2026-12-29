@@ -95,7 +95,9 @@ CDetailManager::CDetailManager()
 	m_detail_camera_position.set(0.f, 0.f, 0.f);
 	m_detail_full_transform.identity();
 	m_detail_wind_strength = .3f;
+#ifndef USE_DX11
 	m_detail_benders_count = 1;
+#endif
 	m_detail_animation_frame = u32(-1);
 	m_detail_prev_time = 0.f;
 	m_detail_prev_dir1.set(0.f, 0.f, 0.f, 0.f);
@@ -449,7 +451,8 @@ void CDetailManager::UpdateVisibleM()
 					float alpha_i = 1.f - alpha;
 					float dist_sq_rcp = 1.f / dist_sq;
 
-					S.frame = frame + (fast_update ? 1 : Random.randI(15, 30));
+					static thread_local CRandom refresh_rng;
+					S.frame = frame + (fast_update ? 1 : refresh_rng.randI(15, 30));
 					group.last_cached_frame = std::max(group.last_cached_frame, u32(S.frame));
 
 					const u32 slot_hash = GetFvectorHash(S.vis.sphere.P);
@@ -635,12 +638,34 @@ void CDetailManager::Render(CBackend& cmd_list, u32 phase, float pass_fade_dista
 
 void __stdcall CDetailManager::MT_CALC()
 {
+#if RENDER == R_R4
+	if (RImplementation.early.frame == Device.dwFrame)
+		return;
+#endif
 	// Avoid speculative work while scene rendering is suspended.
 	if (m_frame_rendered.load(std::memory_order_acquire) + 1 == RDEVICE.dwFrame)
 		PrepareVisibility();
 }
 
-void CDetailManager::PrepareVisibility()
+#ifdef USE_DX11
+void CDetailManager::InvalidateVisibility()
+{
+	if (m_frame_calc != Device.dwFrame)
+		return;
+	m_frame_calc = Device.dwFrame - 1;
+	// Reclassify even slots that normally reuse their distance, scale and HOM test.
+	for (u32 i = 0; i < dm_cache_size; ++i)
+	{
+		cache_pool[i].frame = 0;
+		cache_pool[i].vis.hom_frame = 0;
+	}
+	for (u32 z = 0; z < dm_cache1_line; ++z)
+		for (u32 x = 0; x < dm_cache1_line; ++x)
+			cache_level1[z][x].last_cached_frame = cache_level1[z][x].next_hom_test = 0;
+}
+#endif
+
+void CDetailManager::PrepareVisibility(bool early)
 {
 	PROF_EVENT("MT_CALC details", PROF_CAT(Visibility));
 
@@ -655,10 +680,20 @@ void CDetailManager::PrepareVisibility()
 	if (m_frame_calc != current_frame)
 	{
 		PROF_EVENT("details_cache_update", PROF_CAT(Visibility));
-		m_detail_camera_position.set(RDEVICE.vCameraPosition_saved);
-		m_detail_full_transform.set(RDEVICE.mFullTransform_saved);
+#if RENDER == R_R4
+		if (early)
+		{
+			m_detail_camera_position = RImplementation.early.eye;
+			m_detail_full_transform = RImplementation.early.transform;
+		}
+		else
+#endif
+		{
+			m_detail_camera_position.set(RDEVICE.vCameraPosition_saved);
+			m_detail_full_transform.set(RDEVICE.mFullTransform_saved);
+		}
 
-#ifndef _EDITOR
+#if !defined(_EDITOR) && !defined(USE_DX11)
 		const float wind_target = g_pGamePersistent->Environment().wind_strength_factor;
 		const float wind_step = _max(0.f, Device.fTimeDelta) * .5f;
 		if (m_frame_calc == 0)
@@ -702,7 +737,12 @@ void CDetailManager::PrepareVisibility()
 		RDEVICE.Statistic->RenderDUMP_DT_Cache.End();
 
 #ifndef _EDITOR
-		RImplementation.HOM.MT_RENDER();
+#if RENDER == R_R4
+		if (RImplementation.early.frame == Device.dwFrame)
+			RImplementation.HOM.RenderView(m_detail_camera_position, m_detail_full_transform);
+		else
+#endif
+			RImplementation.HOM.MT_RENDER();
 #endif
 		UpdateVisibleM();
 		FinalizeVisibleDetails();

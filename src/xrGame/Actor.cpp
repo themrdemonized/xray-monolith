@@ -1405,6 +1405,13 @@ void CActor::UpdateCL()
 	// Update environment radiation value if hud is not shown
 	if (!psHUD_Flags.test(HUD_DRAW))
 		CurrentGameUI()->UIMainIngameWnd->get_hud_states()->UpdateZones();
+
+#ifndef DEDICATED_SERVER
+	// The weapon may change the second viewport after cam_Update().
+	if (this == Level().CurrentViewEntity() && this == Level().CurrentEntity() &&
+		g_Alive() && !m_holder && cam_active == eacFirstEye && !Level().Cameras().GetCamEffector(cefDemo))
+		::Render->StartEarlyVisibility();
+#endif
 }
 
 void CActor::set_safemode(bool status)
