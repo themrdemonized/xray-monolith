@@ -37,12 +37,12 @@ void CPHCall::check()
 
 bool CPHCall::equal(CPHReqComparerV* cmp_condition, CPHReqComparerV* cmp_action)
 {
-	return m_action->compare(cmp_action) && m_condition->compare(cmp_condition);
+	return m_action && m_condition && m_action->compare(cmp_action) && m_condition->compare(cmp_condition);
 }
 
 bool CPHCall::is_any(CPHReqComparerV* v)
 {
-	return m_action->compare(v) || m_condition->compare(v);
+	return (m_action && m_action->compare(v)) || (m_condition && m_condition->compare(v));
 }
 
 void delete_call(CPHCall* & call)
