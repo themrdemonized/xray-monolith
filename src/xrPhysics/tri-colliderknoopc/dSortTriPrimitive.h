@@ -156,7 +156,8 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		                                         neg_tri.side0,
 		                                         neg_tri.side1, p);
 		bool b_neg_dist = neg_tri.dist < 0.f;
-		if (b_neg_dist || (!neg_tri_contains_point && !no_last_pos))
+		// outside the triangle it is pushed back to the last position; without one the contact starts over
+		if (neg_tri_contains_point ? b_neg_dist : !no_last_pos)
 		{
 			dReal sidePr = primitive.Proj(o1, neg_tri.norm);
 			neg_tri.depth = sidePr - neg_tri.dist;
@@ -166,6 +167,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		else
 		{
 			*pushing_neg = false;
+			neg_tri_contains_point = true; // without a last position only a triangle that contains the point is taken below
 		}
 
 #ifdef DEBUG
