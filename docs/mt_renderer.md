@@ -475,7 +475,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r__detail_hom_groups` | 1 | tests groups of grass slots for occlusion. At 0 individual slot tests still run |
 | `r2_mt_render` | 1 | enables DX11 deferred recording on R4. At 0 all draws use the immediate context |
 | `r2_mt_render_static` | 1 | splits the main static queue and lets the render thread record dynamic geometry at the same time |
-| `r2_mt_render_static_workers` | 3 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. Small queues or gaps can reduce the actual count |
+| `r2_mt_render_static_workers` | 3 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. The effective cap is also limited to one fewer than the process's available logical processors, with a minimum of one worker. Small queues or gaps can reduce the actual count |
 | `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
 | `r2_mt_render_lights` | 1 | lets workers record static local shadows. At 0 the render thread records the shadow casters on an atlas context |

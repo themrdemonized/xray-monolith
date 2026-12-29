@@ -235,7 +235,7 @@ int ps_r2_mt_render_light_grass = 1;
 int ps_r2_mt_render_spots = 1;
 int ps_r2_mt_render_spots_volumetric = 1;
 int ps_r2_mt_render_static = 1;
-int ps_r2_mt_render_static_workers = 3;
+int ps_r2_mt_render_static_workers = 5;
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {

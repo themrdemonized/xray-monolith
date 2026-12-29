@@ -1349,7 +1349,7 @@
 		<text>Static geometry workers (DX11) (r2_mt_render_static_workers)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers_desc">
-		<text>Requires r2_mt_render and r2_mt_render_static. Limits the main scene to 2–5 deferred contexts for static geometry. The default is 3. Small queues may use fewer contexts.</text>
+		<text>Requires r2_mt_render and r2_mt_render_static. Limits the main scene to 2–5 deferred contexts for static geometry, further capped at one fewer than the process's available logical processors (minimum one). The default is 3. Small queues may use fewer contexts.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task">
 		<text>Parallel sun shadow rendering (DX11) (r2_mt_render_sun_task)</text>

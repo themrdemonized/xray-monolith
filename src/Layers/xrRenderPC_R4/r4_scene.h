@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../xrRender/FSkinned.h"
+#include <thread>
 
 extern int ps_r2_mt_render_static;
 extern int ps_r2_mt_render_static_workers;
@@ -84,7 +85,11 @@ class MainScenePass
 		PROF_EVENT("Scene: prepare static", PROF_CAT(Rendering));
 		const u32 size = u32(queue.size());
 		Graph::sort_render_queue(queue);
-		const u32 limit = std::clamp(ps_r2_mt_render_static_workers, 2, int(RenderContext::SceneStaticCount));
+		const unsigned processLogicalProcessors = CPU::GetProcessThreadCount();
+		const unsigned logicalProcessors = processLogicalProcessors ? processLogicalProcessors : std::thread::hardware_concurrency();
+		const u32 processorLimit = logicalProcessors > 1 ? logicalProcessors - 1 : 1;
+		const u32 limit = std::min({ u32(std::clamp(ps_r2_mt_render_static_workers, 2, int(RenderContext::SceneStaticCount))), processorLimit, RenderContext::SceneStaticCount });
+		PROF_TAG("Scene static logical processors", logicalProcessors);
 		PROF_TAG("Scene static worker limit", limit);
 		const u32 chunks = std::min(size / MinPackets, limit);
 		u32 offloaded = 0;
