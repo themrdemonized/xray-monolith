@@ -22,7 +22,7 @@ bool weather.thunderbolt(string collection, vector point, number height, number 
 | `flash` | 0 to 1, 1 is the same as storm bolts and lights the scene and fog and turns the shadows towards the bolt, below 1 only the sky lights up, 0 is no flash |
 | `glow` | 0 to 1, brightness of the glows around the bolt and in the cloud above it, 1 is the same as storm bolts, 0 is just the bolt |
 | `duration` | seconds the bolt lasts |
-| `sound` | true plays the collection's thunder, delayed by distance like storm bolts |
+| `sound` | true plays the collection's thunder, with the engine's distance delay for 3D sounds, so close strikes are heard at once |
 
 The bolt starts on the next frame, or once the bolt already showing has finished, as only one bolt shows at a time, storm bolts included.
 
@@ -31,6 +31,12 @@ It returns false and does nothing if a bolt is already waiting to start, `point`
 Tilt and flash colours come from `[environment]` in `configs\environment\environment.ltx` (`tilt`, `sky_color`, `sun_color`, `fog_color`), the same as storm bolts. The glow scales with `height`. Anything past the view distance is not drawn, so a tall bolt near the limit loses its top.
 
 The first call with a collection the weathers don't use loads its models and textures, which can cause a small hitch.
+
+---
+
+## Cloud flashes
+
+A section in `configs\environment\thunderbolts.ltx` with no `lightning_model`, or an empty one, has no bolt, only the two glows and the flash. Storm collections can list these too, so storms mix them in with their bolts without a script.
 
 ---
 
