@@ -1367,7 +1367,13 @@
 		<text>Parallel local-light shadow rendering (DX11) (r2_mt_render_lights)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
-		<text>Requires r2_mt_render. Records eligible cached static shadow geometry for local lights on worker threads.</text>
+		<text>Requires r2_mt_render. Records eligible static shadow geometry for local lights on worker threads.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_uncached">
+		<text>Parallel uncached local shadows (DX11) (r2_mt_render_light_uncached)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_uncached_desc">
+		<text>Requires r2_mt_calculate, r2_mt_render and r2_mt_render_lights. Workers gather and record static casters for local lights that are moving or still building their cache. Disable to process only cached shadows on workers.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline">
 		<text>Pipeline local shadow atlases (DX11) (r2_mt_render_light_pipeline)</text>

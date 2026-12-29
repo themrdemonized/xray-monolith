@@ -2,10 +2,6 @@
 #include "../../xrEngine/xr_object.h"
 #include "FBasicVisual.h"
 #include "SkeletonCustom.h"
-#if RENDER == R_R4
-#include "../../xrEngine/Fmesh.h"
-#include "../xrRenderPC_R4/r4_light_shadows.h"
-#endif
 
 extern int ps_r2_shadow_omnipart_vischeck;
 
@@ -164,6 +160,11 @@ public:
 };
 }
 
+#if RENDER == R_R4
+#include "../../xrEngine/Fmesh.h"
+#include "../xrRenderPC_R4/r4_light_shadows.h"
+#endif
+
 bool check_grass_shadow(light* L, CFrustum VB)
 {
 	// A zero cascade count also disables local-light grass shadows.
@@ -289,7 +290,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 		static xr_vector<light*> L_spot_s;
 		static LocalShadowQueries queries;
 		const bool parallel_queries = o.mt_calculate && ps_r2_mt_light_queries;
-		const auto calculate_light = [](light* L, CDSGraphManager& dsgraph, bool static_recorded,
+		const auto calculate_light = [](light* L, CDSGraphManager& dsgraph, bool static_planned,
 			xr_vector<ISpatialShared>* candidates)
 		{
 			bool decorative = false;
@@ -308,7 +309,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
 				L->X.S.frustum, L->position, L->X.S.combine);
 
-			if (!static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
+			if (!static_planned && L->m_moving_frames < StaticCacheWarmupFrames)
 			{
 				L->GMLight.RGraph.clear_static<false>();
 				dsgraph.r_dsgraph_capture_static();
@@ -348,17 +349,23 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					source.pop_back();
 #if RENDER == R_R4
 					const auto context_id = atlas.capture_context();
-					bool grass_recorded;
-					const bool static_recorded = atlas.take_static(L, grass_recorded);
+					const bool static_planned = atlas.has_static_job(L);
 #else
 					const auto context_id = DSGraphPool.allocate_context(0, ShadowSpatialMask,
 						{ true, false, false, false, true, false, false }, PHASE_SMAP);
 					R_ASSERT(context_id != CDSGraphManagerPool::ContextInvalid);
+					const bool static_planned = false;
+#endif
+					CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
+					const bool decorative = calculate_light(L, dsgraph, static_planned, queries.take(L));
+#if RENDER == R_R4
+					// Overlap the worker's static capture with this light's dynamic callbacks.
+					bool grass_recorded = false;
+					const bool static_recorded = static_planned && atlas.take_static(L, grass_recorded);
+#else
 					const bool static_recorded = false;
 					const bool grass_recorded = false;
 #endif
-					CDSGraphManager& dsgraph = DSGraphPool.get_context(context_id);
-					const bool decorative = calculate_light(L, dsgraph, static_recorded, queries.take(L));
 					CBackend& shadow_commands = dsgraph.render_backend();
 
 					{

@@ -1,13 +1,14 @@
 #pragma once
 
 extern int ps_r2_mt_render_lights;
+extern int ps_r2_mt_render_light_uncached;
 extern int ps_r2_mt_render_light_pipeline;
 extern int ps_r2_mt_render_light_retained;
 extern int ps_r2_mt_render_light_grass;
 bool check_grass_shadow(light* L, CFrustum VB);
 
 // Sun and rain have submitted their lists. Reserve one shadow context for
-// render-thread capture and use the others for cached geometry and grass.
+// render-thread capture and use the others for static geometry and grass.
 class LocalShadowAtlas
 {
 	static constexpr u32 MinMapsPerWorker = 3;
@@ -15,14 +16,23 @@ class LocalShadowAtlas
 	using ID = Pool::GraphContextID;
 	static constexpr u32 MaxWorkers = Pool::WorkerContextCount - 1;
 	CRender& renderer;
-	struct CachedShadow
+	struct Capture
+	{
+		xr_concurrency_event ready;
+		bool record = false;
+	};
+	static constexpr u32 Cached = u32(-1);
+	struct StaticShadow
 	{
 		light* source;
+		u32 capture = Cached;
 		const CDetailManager::LocalGrass* grass = nullptr;
 	};
 	struct Plan
 	{
-		xr_vector<CachedShadow> cached;
+		xr_vector<StaticShadow> jobs;
+		std::unique_ptr<Capture[]> captures;
+		u32 fresh = 0;
 		u32 count = 0;
 		u32 batches = 0;
 	};
@@ -47,7 +57,8 @@ class LocalShadowAtlas
 	xr_concurrency_event package_ready;
 	xr_atomic_u32 next_job{0};
 	u32 current = 0;
-	u32 next_cached = 0;
+	u32 next_static = 0;
+	u32 fresh_recorded = 0;
 	u32 workers = 0;
 	u32 immediate_draws_before = 0;
 
@@ -61,14 +72,11 @@ class LocalShadowAtlas
 
 	static bool can_record_static(light* L)
 	{
-		// Decorative lights replace the cache, and translucent casters must retain pass order.
+		// Translucent casters must retain pass order.
 		const auto& graph = L->GMLight.RGraph;
 		if (graph.mapStaticPasses[0][0].empty() ||
 			!graph.mapStaticPasses[1][0].empty() || !graph.mapStaticSorted.Sorted.empty())
 			return false;
-		for (auto* object : L->decor_object)
-			if (object)
-				return false;
 
 		STextureList* previous = nullptr;
 		for (const auto& queue : graph.mapStaticPasses[0])
@@ -89,17 +97,20 @@ class LocalShadowAtlas
 		return true;
 	}
 
-	void prepare_grass(xr_vector<CachedShadow>& cached)
+	void prepare_grass(Plan& plan)
 	{
 		auto* details = renderer.Details;
-		if (cached.empty() || !ps_r2_mt_render_light_grass || !details || !details->dtSlots ||
+		if (plan.jobs.size() == plan.fresh || !ps_r2_mt_render_light_grass || !details || !details->dtSlots ||
 			!renderer.pOutdoorSector || !details->CanRecordAsync())
 			return;
 
 		PROF_EVENT("Local grass: prepare", PROF_CAT(Rendering));
 		u32 faces = 0;
-		for (auto& job : cached)
+		for (auto& job : plan.jobs)
 		{
+			// A fresh capture can still turn out to be empty or require a serial draw.
+			if (job.capture != Cached)
+				continue;
 			light* L = job.source;
 			// is_sector_visible always accepts the traversal's starting sector.
 			// Other lights need the per-face portal result from calculate_light.
@@ -113,15 +124,45 @@ class LocalShadowAtlas
 		PROF_TAG("Local grass faces on workers", faces);
 	}
 
+	static bool capture_static(CDSGraphManager& graph, light* L)
+	{
+		PROF_EVENT("Local shadows: capture static", PROF_CAT(Visibility));
+		// Traverse independently of the dynamic graph. Reuse this light's queue storage
+		// and return it even if the material or mesh requires a render-thread draw.
+		CFrustum frustum = L->X.S.frustum;
+		graph.traverse((CSector*)L->SpatialComponent->spatial.sector,
+			frustum, L->position, L->X.S.combine);
+		L->GMLight.RGraph.clear_static<false>();
+		{
+			ScopedStaticGraphTransfer transfer(L->GMLight, graph, true);
+			graph.r_dsgraph_capture_static();
+		}
+		// Only the static passes and sorted queues belong to the cache.
+		graph.RGraph.mapWater.clear();
+		graph.RGraph.mapLOD.clear();
+		return can_record_static(L);
+	}
+
 	void record(CDSGraphManager& graph, const Plan& plan, u32 batch)
 	{
 		PROF_EVENT("Local shadows: record", PROF_CAT(Rendering));
 		auto& commands = graph.cmd_list;
 		PROF_TAG("Local shadow context", commands.context_id);
-		for (u32 i = batch; i < plan.cached.size(); i += plan.batches)
+		for (u32 i = batch; i < plan.jobs.size(); i += plan.batches)
 		{
-			const auto& job = plan.cached[i];
+			const auto& job = plan.jobs[i];
 			light* L = job.source;
+			if (job.capture != Cached)
+			{
+				auto& capture = plan.captures[job.capture];
+				const bool draw = capture_static(graph, L);
+				// Publish before recording. On fallback only the render thread touches
+				// the queue from here on. Otherwise the worker owns it until finish().
+				capture.record = draw;
+				capture.ready.set();
+				if (!draw)
+					continue;
+			}
 			renderer.Target->phase_smap_spot(commands, L);
 			commands.set_xform_view(L->X.S.view);
 			commands.set_xform_project(L->X.S.project);
@@ -142,22 +183,38 @@ class LocalShadowAtlas
 	{
 		PROF_EVENT("Local shadows: prepare", PROF_CAT(Rendering));
 		VERIFY(!plan.count && end);
-		plan.cached.clear();
+		plan.jobs.clear();
+		plan.fresh = 0;
 		const bool parallel = renderer.o.mt_render && ps_r2_mt_render_lights;
+		// The portal diagnostics use shared, non-atomic counters.
+		const bool gather = parallel && renderer.o.mt_calculate && ps_r2_mt_render_light_uncached &&
+			psDeviceFlags.test(rsDrawStatic) && !PortalTraverseDbg_Enabled();
 		const u16 sid = source[end - 1]->vis.smap_ID;
 		while (end && source[end - 1]->vis.smap_ID == sid)
 		{
 			light* L = source[--end];
 			++plan.count;
-			if (parallel && L->m_moving_frames >= cache_warmup_frames && can_record_static(L))
-				plan.cached.push_back({L});
+			if (!parallel || std::any_of(std::begin(L->decor_object), std::end(L->decor_object),
+				[](CObject* object) { return object != nullptr; }))
+				continue;
+			if (L->m_moving_frames < cache_warmup_frames)
+			{
+				if (gather && L->SpatialComponent->spatial.sector)
+					plan.jobs.push_back({L, plan.fresh++});
+			}
+			else if (can_record_static(L))
+				plan.jobs.push_back({L});
 		}
 
-		plan.batches = std::min(u32(plan.cached.size() / MinMapsPerWorker), MaxWorkers);
+		plan.batches = std::min(u32(plan.jobs.size() / MinMapsPerWorker), MaxWorkers);
 		if (!plan.batches)
-			plan.cached.clear();
-		prepare_grass(plan.cached);
-		PROF_TAG("Local shadow maps on workers", u32(plan.cached.size()));
+		{
+			plan.jobs.clear();
+			plan.fresh = 0;
+		}
+		if (plan.fresh)
+			plan.captures = std::make_unique<Capture[]>(plan.fresh);
+		prepare_grass(plan);
 	}
 
 	void acquire(u32 index)
@@ -286,7 +343,7 @@ public:
 
 		PROF_EVENT("Local shadows: lookahead", PROF_CAT(Rendering));
 		prepare(source, cache_warmup_frames);
-		PROF_TAG("Local shadow maps pipelined", u32(single.cached.size()));
+		PROF_TAG("Local shadow maps pipelined", u32(single.jobs.size()));
 	}
 
 	u32 begin(const xr_vector<light*>& source, u32 cache_warmup_frames)
@@ -298,27 +355,43 @@ public:
 		}
 		else if (!single.count)
 			prepare(source, cache_warmup_frames);
-		next_cached = 0;
+		next_static = fresh_recorded = 0;
 		return active().count;
 	}
 
 	ID capture_context() const { return id(workers); }
 
+	bool has_static_job(light* L) const
+	{
+		const auto& jobs = active().jobs;
+		return next_static < jobs.size() && jobs[next_static].source == L;
+	}
+
 	bool take_static(light* L, bool& grass_recorded)
 	{
-		grass_recorded = false;
-		const auto& cached = active().cached;
-		if (next_cached == cached.size() || cached[next_cached].source != L)
-			return false;
-		grass_recorded = cached[next_cached].grass != nullptr;
-		++next_cached;
+		VERIFY(has_static_job(L));
+		const auto& job = active().jobs[next_static++];
+		if (job.capture != Cached)
+		{
+			PROF_EVENT("Local shadows: wait for capture", PROF_CAT(Rendering));
+			auto& capture = active().captures[job.capture];
+			capture.ready.wait();
+			++L->m_moving_frames;
+			if (!capture.record)
+				return false;
+			++fresh_recorded;
+		}
+		grass_recorded = job.grass != nullptr;
 		return true;
 	}
 
 	void finish()
 	{
 		const auto& plan = active();
-		VERIFY(plan.count && next_cached == plan.cached.size());
+		VERIFY(plan.count && next_static == plan.jobs.size());
+		PROF_TAG("Local shadow fresh captures", plan.fresh);
+		PROF_TAG("Local shadow fresh on workers", fresh_recorded);
+		PROF_TAG("Local shadow maps on workers", next_static - plan.fresh + fresh_recorded);
 		if (plan.batches)
 		{
 			PROF_EVENT("Local shadows: join", PROF_CAT(Rendering));

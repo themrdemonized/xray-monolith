@@ -228,17 +228,29 @@ clear the target for the next atlas.**
 
 `LocalShadowQueries` finds objects in each light's frustum. Workers read the spatial
 database in batches on the CPU. Wait for a light's results before using its list of
-objects. Sector traversal, object callbacks and filling the graphs stay in atlas order.
+objects. The render thread traverses sectors and calls dynamic objects in atlas order.
 The GPU occlusion queries that test light visibility use the
 [immediate context](../src/Layers/xrRender/QueryHelper.h).
 
 #### Shadow atlases
 
-[LocalShadowAtlas](../src/Layers/xrRenderPC_R4/r4_light_shadows.h) splits the cached opaque
-shadows in each atlas into at most three batches, with at least three eligible maps per
+[LocalShadowAtlas](../src/Layers/xrRenderPC_R4/r4_light_shadows.h) splits the static
+shadows in each atlas into at most three batches, with at least three candidate maps per
 batch. The render thread keeps one shadow context for dynamic casters and any draws the
 workers can't take. A light needs 32 static captures to warm up its cache.
 [Moving the light](../src/Layers/xrRender/light.cpp) resets the count.
+
+With `r2_mt_render_light_uncached` and `r2_mt_calculate` on, a worker can gather a light's
+static casters while the render thread gathers its dynamic ones. Each traverses the
+sectors on its own graph. The worker puts the static queues back in the light's cache
+and signals whether it can record them. The render thread checks that result after
+the dynamic callbacks and counts the capture once, even on the last warm-up frame.
+
+If the queues are empty, include translucent casters or need a mesh or texture the
+worker can't draw, the render thread uses the same queues without gathering them again.
+It also handles grass for these newly gathered shadows. Decorative lights stay on the
+render thread. Enabling `r__portal_traverse_stats` keeps fresh local captures on the
+render thread because the portal counters are shared.
 
 For a single atlas each worker records one list. For several atlases, `plan_package()`
 starts workers as soon as the first batches are ready. Each worker [keeps its finished
@@ -247,7 +259,7 @@ the rest of the jobs, the worker can take another batch on the same context. Sev
 `Local shadows: retained batch` events on one thread are normal.
 
 The render thread waits only for the current atlas in `LocalShadowAtlas::finish()`. It
-executes the cached shadows in batch order, then its own list of remaining casters.
+executes the workers' shadows in batch order, then its own list of remaining casters.
 Keep each light's cached queues and prepared grass stable while a worker reads them.
 
 #### Local grass shadows
@@ -462,7 +474,8 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r2_mt_render_static` | 1 | splits the main static queue and lets the render thread record dynamic geometry at the same time |
 | `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
-| `r2_mt_render_lights` | 1 | lets workers record cached static local shadows. At 0 the render thread records the shadow casters on an atlas context |
+| `r2_mt_render_lights` | 1 | lets workers record static local shadows. At 0 the render thread records the shadow casters on an atlas context |
+| `r2_mt_render_light_uncached` | 1 | lets workers gather and record static casters while a light's cache warms up. Requires `r2_mt_calculate`, `r2_mt_render` and `r2_mt_render_lights`. At 0 only cached static shadows can go to workers |
 | `r2_mt_render_light_grass` | 1 | lets the same workers record eligible [grass shadows](#local-grass-shadows) with `r2_mt_render_lights`. At 0 the render thread records the grass |
 | `r2_mt_render_spots` | 1 | lets workers record shadowed spotlights and point light faces independently of `r2_mt_render_lights` |
 | `r2_mt_render_spots_volumetric` | 1 | lets `r2_mt_render_spots` batch lights with volumetrics. At 0 the render thread draws both the light and its volume |
@@ -517,6 +530,7 @@ Look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. The latter covers the
 |---|---|
 | how much time the render thread spends preparing shadows | `Local shadows: plan package` runs before the first `GENERATE_SHMAPS`. Include it when comparing the cost of all the atlases |
 | whether the shadow workers are keeping up | match `Local shadows: retained batch` to `Local shadow atlas` and `Local shadow context`. Check `Local shadows: join` on the render thread |
+| how much uncached work reaches the workers | compare `Local shadow fresh captures` with `Local shadow fresh on workers`. Check `Local shadows: wait for capture` and the whole `GENERATE_SHMAPS` interval on the render thread |
 | whether the point light faces share grass | look for `Grass local cache hit` after `Grass local filter`. Check `Local grass faces on workers` and `Local grass: record` for the draws |
 | how many volumes the workers draw | compare `Local volumetric spots on workers` with `Local spots on workers`. A light can draw both a spot and a volume |
 | why `ACCUM_SPOT` takes time with most lights on workers | compare the last `Local spots: record` in each atlas with `Local spots: join` and `Local spots: submit` on the render thread |
@@ -544,7 +558,7 @@ work in Monolith.
 Monolith uses one graph for the main view and splits its sorted draws between backends.
 This keeps the HUD and shader bus masks in draw order. The grass and sun passes share
 packed instances, and SSFX can reuse a cascade without gathering its geometry again.
-Local lights split the spatial queries, cached static shadows and spot accumulation into
+Local lights split the spatial queries, static shadows and spot accumulation into
 independent batches.
 
 | Monolith | Commits |
