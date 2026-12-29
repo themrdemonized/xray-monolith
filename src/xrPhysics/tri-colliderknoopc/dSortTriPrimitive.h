@@ -359,7 +359,8 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		if (neg_depth < dInfinity)
 		{
 			bool include = true;
-			if (no_last_pos)
+			// a push that has started goes on: a triangle below only decides how a first contact starts
+			if (no_last_pos && !b_pushing)
 				for (i = pos_tries.begin(); pos_tries.end() != i; ++i)
 				{
 					VERIFY(neg_tri.T);
