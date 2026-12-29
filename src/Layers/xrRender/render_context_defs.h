@@ -11,7 +11,8 @@ constexpr u32 ShadowContextCount = SunCascadeCount + AuxiliaryContextCount;
 // Main-view recordings overlap the shadow graphs and never borrow their slots.
 constexpr u32 DetailContext = ShadowContextCount;
 constexpr u32 SceneStaticFirst = DetailContext + 1;
-constexpr u32 SceneStaticCount = 3;
+// Keep context IDs stable when the main scene worker limit changes at runtime.
+constexpr u32 SceneStaticCount = 5;
 constexpr u32 SceneDynamic = SceneStaticFirst + SceneStaticCount;
 constexpr u32 DeferredContextCount = SceneDynamic + 1;
 constexpr u32 ContextCount = DeferredContextCount + 1;

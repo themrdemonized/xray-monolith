@@ -25,6 +25,11 @@ PAGE = filter_false(page {
 	}),
 	get_item_if_exists(list_bool { id = "r2_mt_render", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_static", def = "1" }),
+	get_item_if_exists(track {
+		id = "r2_mt_render_static_workers",
+		def = 3,
+		step = 1,
+	}),
 	get_item_if_exists(list_bool { id = "r2_mt_render_sun_task", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_details", def = "1" }),
 	get_item_if_exists(list_bool { id = "r__detail_hom_groups", def = "1" }),

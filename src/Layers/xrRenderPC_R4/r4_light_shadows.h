@@ -443,6 +443,9 @@ extern int ps_r2_mt_render_spots_volumetric;
 class LocalSpotAccumulation
 {
 	static constexpr u32 MinLights = 4;
+	// Spot batching reuses the first three contexts independently of the scene worker limit.
+	static constexpr u32 MaxWorkers = 3;
+	static_assert(MaxWorkers <= RenderContext::SceneStaticCount);
 	static constexpr u32 MaxMarker = 255;
 	struct Batch
 	{
@@ -453,7 +456,7 @@ class LocalSpotAccumulation
 
 	CRender& renderer;
 	xr_vector<light*>& lights;
-	Batch batches[RenderContext::SceneStaticCount];
+	Batch batches[MaxWorkers];
 	// Recording stops at the first stencil wrap. Each light consumes two
 	// marker values, so this fixed storage covers every possible batch.
 	CRenderTarget::SpotVolume volumes[MaxMarker / 2];
@@ -528,12 +531,12 @@ public:
 			return;
 		}
 		lights.reserve(count);
-		batch_size = std::max(8u, (count + RenderContext::SceneStaticCount - 1) / RenderContext::SceneStaticCount);
+		batch_size = std::max(8u, (count + MaxWorkers - 1) / MaxWorkers);
 	}
 
 	void consider(light* L)
 	{
-		if (lights.size() > limit || workers == RenderContext::SceneStaticCount)
+		if (lights.size() > limit || workers == MaxWorkers)
 			return;
 		VERIFY(lights.back() == L);
 		const u32 end = u32(lights.size());

@@ -3,6 +3,7 @@
 #include "../xrRender/FSkinned.h"
 
 extern int ps_r2_mt_render_static;
+extern int ps_r2_mt_render_static_workers;
 
 // Only the first opaque pass has one packet per static visual (m_static_seen).
 // Sort once, then keep the packets alive and read-only through the last join.
@@ -83,7 +84,9 @@ class MainScenePass
 		PROF_EVENT("Scene: prepare static", PROF_CAT(Rendering));
 		const u32 size = u32(queue.size());
 		Graph::sort_render_queue(queue);
-		const u32 chunks = std::min(size / MinPackets, RenderContext::SceneStaticCount);
+		const u32 limit = std::clamp(ps_r2_mt_render_static_workers, 2, int(RenderContext::SceneStaticCount));
+		PROF_TAG("Scene static worker limit", limit);
+		const u32 chunks = std::min(size / MinPackets, limit);
 		u32 offloaded = 0;
 		for (u32 i = 0; i < chunks; ++i)
 		{
