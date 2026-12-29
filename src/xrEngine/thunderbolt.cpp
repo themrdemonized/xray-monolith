@@ -66,10 +66,10 @@ void SThunderboltDesc::load(CInifile& pIni, shared_str const& sect)
 	VERIFY(color_anim);
 	color_anim->fFPS = (float)color_anim->iFrameCount;
 
-	// models
+	// models, none for a glow-only flash
 	LPCSTR m_name;
-	m_name = pIni.r_string(sect, "lightning_model");
-	m_pRender->CreateModel(m_name);
+	m_name = pIni.line_exist(sect.c_str(), "lightning_model") ? pIni.r_string(sect, "lightning_model") : 0;
+	if (m_name && m_name[0]) m_pRender->CreateModel(m_name);
 
 	/*
 	IReader* F = 0;
@@ -320,7 +320,7 @@ void CEffect_Thunderbolt::ScriptBolt()
 			? g_pGamePersistent->OnThunderboltSound(current->snd._handle() ? current->snd._handle()->file_name() : "", dist)
 			: 1.0f;
 		if (clap_volume_mult > EPS_S)
-			current->snd.play_no_feedback(0, 0, dist / 300.f, &script_point, (clap_volume_mult < 1.0f) ? &clap_volume_mult : 0, 0,
+			current->snd.play_no_feedback(0, 0, 0.f, &script_point, (clap_volume_mult < 1.0f) ? &clap_volume_mult : 0, 0,
 			                              &Fvector2().set(dist / 2, dist * 2.f));
 	}
 }
