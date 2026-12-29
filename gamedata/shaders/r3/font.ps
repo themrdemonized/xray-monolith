@@ -1,0 +1,24 @@
+#include "common.h"
+#include "hdr10.h"
+#include "font_cell.h"
+
+float4 main ( p_font I ) : SV_Target
+{
+	float4 col = s_base.Sample( smp_base, font_tc(I) )*I.Color;
+	col.a *= font_fade(I);
+
+	if (!HDR10_IS_ENABLED) {
+		return col;
+	}
+
+	if (HDR10_IS_RENDERING_PDA) {
+		col.rgb = HDR10_sRGBToLinear(col.rgb);
+		col.rgb *= HDR10_UI_NITS_SCALAR;
+		col.rgb *= HDR10_PDA_INTENSITY;
+		col.rgb = HDR10_LinearTosRGB(col.rgb);
+	} else {
+		col.rgb = HDR10_ToDisplay_UI(col.rgb, HDR10_UI_NITS_SCALAR, col.a);
+	}
+
+	return col;
+}

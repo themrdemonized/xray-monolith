@@ -1,0 +1,11 @@
+#include "common.h"
+#include "font_cell.h"
+
+
+half4 	main_ps_2_0	( p_font I )	: COLOR
+{
+	half4 r 	= tex2D	(s_base,font_tc(I));
+	r.rgb		= I.c0.rgb;
+	r.a			*= I.c0.a * font_fade(I);
+	return 		r;
+}

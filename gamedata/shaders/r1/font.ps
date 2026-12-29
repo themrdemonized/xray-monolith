@@ -1,0 +1,9 @@
+#include "common.h"
+#include "font_cell.h"
+
+float4 main_ps_2_0(p_font I) : COLOR
+{
+	float4 r = tex2D(s_base, font_tc(I)) * I.c0;
+	r.a *= font_fade(I);
+	return r;
+}

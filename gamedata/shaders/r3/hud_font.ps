@@ -1,5 +1,6 @@
 #include "common.h"
 #include "hdr10.h"
+#include "font_cell.h"
 
 struct 	v2p
 {
@@ -9,11 +10,11 @@ struct 	v2p
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Pixel
-float4 main ( p_TL I ) : SV_Target
+float4 main ( p_font I ) : SV_Target
 {
-	float4 r =  s_base.Sample( smp_base, I.Tex0 );
+	float4 r =  s_base.Sample( smp_base, font_tc(I) );
 	r.rgb    =  I.Color;
-	r.a      *= I.Color.a;
+	r.a      *= I.Color.a * font_fade(I);
 
 	if (!HDR10_IS_ENABLED) {
 		return r;

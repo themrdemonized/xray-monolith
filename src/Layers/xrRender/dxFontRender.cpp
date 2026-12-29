@@ -3,6 +3,30 @@
 
 #include "../../xrEngine/GameFont.h"
 
+namespace
+{
+// uv: (u, v) normalised, then the atlas width and height in texels
+// cell: the glyph's own atlas cell as texel-centre bounds (u0, v0, u1, v1); font shaders clamp to it
+struct FontVertex
+{
+	Fvector4 p;
+	u32 color;
+	Fvector4 uv;
+	Fvector4 cell;
+};
+
+const u32 F_FONT = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX2 | D3DFVF_TEXCOORDSIZE4(0) | D3DFVF_TEXCOORDSIZE4(1);
+
+IC void put_vertex(FontVertex*& v, float x, float y, u32 c, float u, float t, const Ivector2& size, const Fvector4& cell)
+{
+	v->p.set(x, y, .0001f, .9999f);
+	v->color = c;
+	v->uv.set(u, t, float(size.x), float(size.y));
+	v->cell = cell;
+	++v;
+}
+}
+
 dxFontRender::dxFontRender()
 {
 }
@@ -16,7 +40,7 @@ dxFontRender::~dxFontRender()
 void dxFontRender::Initialize(LPCSTR cShader, LPCSTR cTexture)
 {
 	pShader.create(cShader, cTexture);
-	pGeom.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	pGeom.create(F_FONT, RCache.Vertex.Buffer(), RCache.QuadIB);
 }
 
 extern ENGINE_API BOOL g_bRendering;
@@ -56,8 +80,8 @@ void dxFontRender::OnRender(CGameFont& owner)
 
 		// lock AGP memory
 		u32 vOffset;
-		FVF::TL* v = (FVF::TL*)RCache.Vertex.Lock(length * 4, pGeom.stride(), vOffset);
-		FVF::TL* start = v;
+		FontVertex* v = (FontVertex*)RCache.Vertex.Lock(length * 4, pGeom.stride(), vOffset);
+		FontVertex* start = v;
 
 		// fill vertices
 		u32 last = i + count;
@@ -106,11 +130,10 @@ void dxFontRender::OnRender(CGameFont& owner)
 					clr2 = color_rgba(_R, _G, _B, _A);
 				}
 
-#if defined(USE_DX10) || defined(USE_DX11)		//	Vertex shader will cancel a DX9 correction, so make fake offset
+				// half-pixel offset so pixel centres hit texel centres at 1:1; the DX10/11 font VS adds the 0.5 back
 				X -= 0.5f;
 				Y -= 0.5f;
 				Y2 -= 0.5f;
-#endif	//	USE_DX10
 
 				float tu, tv;
 				for (int j = 0; j < len; j++)
@@ -129,20 +152,15 @@ void dxFontRender::OnRender(CGameFont& owner)
 						//						tv			= ( l.y / owner.vTS.y ) + ( 0.5f / owner.vTS.y );
 						tu = (l.x / owner.vTS.x);
 						tv = (l.y / owner.vTS.y);
-#if !defined(USE_DX10) && !defined(USE_DX11)
-						//	Make half pixel offset for 1 to 1 mapping
-						tu += (0.5f / owner.vTS.x);
-						tv += (0.5f / owner.vTS.y);
-#endif
 
-						v->set(X, Y2, clr2, tu, tv + owner.fTCHeight);
-						v++;
-						v->set(X, Y, clr, tu, tv);
-						v++;
-						v->set(X + scw, Y2, clr2, tu + fTCWidth, tv + owner.fTCHeight);
-						v++;
-						v->set(X + scw, Y, clr, tu + fTCWidth, tv);
-						v++;
+						Fvector4 cell;
+						cell.set((l.x + 0.5f) / owner.vTS.x, (l.y + 0.5f) / owner.vTS.y,
+						         (l.x + l.z - 0.5f) / owner.vTS.x, (l.y + owner.fHeight - 0.5f) / owner.vTS.y);
+
+						put_vertex(v, X, Y2, clr2, tu, tv + owner.fTCHeight, owner.vTS, cell);
+						put_vertex(v, X, Y, clr, tu, tv, owner.vTS, cell);
+						put_vertex(v, X + scw, Y2, clr2, tu + fTCWidth, tv + owner.fTCHeight, owner.vTS, cell);
+						put_vertex(v, X + scw, Y, clr, tu + fTCWidth, tv, owner.vTS, cell);
 					}
 					X += scw * owner.vInterval.x;
 					if (owner.IsMultibyte())
