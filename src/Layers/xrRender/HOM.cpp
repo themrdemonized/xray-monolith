@@ -372,8 +372,9 @@ BOOL CHOM::visible(vis_data& vis)
 	u32 delay = 1;
 	if (result)
 	{
-		// visible	- delay next test
-		delay = ::Random.randI(5 * 2, 5 * 5);
+		// Static HOM tests can overlap dynamic light tracking, which uses ::Random.
+		static thread_local CRandom recheck;
+		delay = recheck.randI(10, 25);
 	}
 	else
 	{

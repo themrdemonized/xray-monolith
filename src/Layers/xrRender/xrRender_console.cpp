@@ -221,6 +221,7 @@ float ps_r2_ssaLOD_A = 64.f;
 float ps_r2_ssaLOD_B = 48.f;
 BOOL ps_r2_particle_dt = FALSE;
 int ps_r2_mt_calculate = 1;
+int ps_r2_mt_visibility_overlap = 1;
 int ps_r2_mt_light_queries = 1;
 int ps_r2_mt_light_query_overlap = 1;
 int ps_r2_mt_light_query_workers = 2;

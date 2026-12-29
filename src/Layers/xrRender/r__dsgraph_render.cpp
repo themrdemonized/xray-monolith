@@ -1425,14 +1425,36 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O, xr_vector<ISpatialSh
 	}
 }
 
-void CDSGraphManager::r_dsgraph_capture_main()
+void CDSGraphManager::r_dsgraph_capture_main(bool overlap)
 {
 	PROF_EVENT("r_dsgraph_capture_main")
 
-	// The upstream inner-gather template remains disabled until each worker
-	// owns an RGraph fragment that can be merged deterministically.
-	r_dsgraph_capture_static();
-	r_dsgraph_capture_dynamic();
+	// Traverse has finished. Both paths only read the sector frustums. Portal
+	// diagnostics share a counter block, so keep that capture sequential.
+	const bool split = overlap && i_start && psDeviceFlags.test(rsDrawStatic) &&
+		psDeviceFlags.test(rsDrawDynamic) && !PortalTraverseDbg_Enabled();
+	PROF_TAG("Main visibility split", u32(split));
+	if (split)
+	{
+		// Static owns m_static_seen, static queues, LODs and water. Only the
+		// dynamic path changes object bindings or calls renderables.
+		xr_task_group dynamic_task;
+		dynamic_task.run([this, caller = GetCurrentThreadId()]
+		{
+			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			r_dsgraph_capture_dynamic();
+		});
+		r_dsgraph_capture_static();
+
+		PROF_EVENT("Main visibility: join dynamic", PROF_CAT(Visibility));
+		dynamic_task.wait();
+	}
+	else
+	{
+		r_dsgraph_capture_static();
+		r_dsgraph_capture_dynamic();
+	}
+
 	r_dsgraph_capture_hud();
 }
 

@@ -119,7 +119,11 @@ cascade that draws grass has to wait for the grass data.
 
 ```mermaid
 flowchart TD
-    A[Calculate and snapshot frame inputs] --> M[Gather main graph]
+    A[Calculate and snapshot frame inputs] --> V[Traverse main view portals]
+    V --> VS[Gather static geometry]
+    V --> VD[Gather dynamic objects]
+    VS --> M[Gather HUD]
+    VD --> M
     A --> S[Gather sun cascades and record opaque shadows]
     A --> R[Gather and record rain shadows]
     M --> G[Record and draw main scene]
@@ -154,6 +158,18 @@ shader bus stage that reads a render target, check where the renderer **executes
 draw that writes to it. Finishing the recording alone leaves the texture untouched.
 
 ### Main scene
+
+With `r2_mt_calculate` on, the main view traverses the
+portals once. The main visibility task gathers static geometry while another task gathers
+dynamic objects. Both read the same sector frustums. Only the static path updates the
+set of seen visuals, LODs and water. Only the dynamic path binds objects and calls
+renderables. Both finish before the HUD adds its draws to the graph.
+
+The renderer gathers the two queues in sequence when `r__portal_traverse_stats` is on,
+since both paths update the same counters. In Optick, check `Main visibility split` and
+compare `calculate_main` with `Main visibility: join task` on the render thread.
+`Main visibility: join dynamic` shows how long the main visibility task waits for dynamic
+objects after it finishes the static queue.
 
 [MainScenePass](../src/Layers/xrRenderPC_R4/r4_scene.h) sorts the first opaque static queue
 once and divides it into at most `r2_mt_render_static_workers` equal parts by packet count.

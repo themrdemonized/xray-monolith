@@ -17,6 +17,7 @@ extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
 
 extern int ps_r2_mt_calculate;
+extern int ps_r2_mt_visibility_overlap;
 extern int ps_r2_mt_render;
 #if RENDER == R_R4
 extern int ps_r2_mt_render_sun_task;
@@ -29,13 +30,14 @@ void CRender::calculate_main()
 
 	GMBase.set_phase(PHASE_NORMAL);
 	GMBase.traverse(pLastSector, ViewBase, Device.vCameraPosition, Device.mFullTransform);
-	GMBase.r_dsgraph_capture_main();
+	GMBase.r_dsgraph_capture_main(o.mt_calculate && ps_r2_mt_visibility_overlap);
 
 	Device.Statistic->RenderCALC.End();
 }
 
 void CRender::wait_main_calculation()
 {
+	PROF_EVENT("Main visibility: join task", PROF_CAT(Visibility));
 	main_calculate_task.wait();
 }
 
