@@ -2032,6 +2032,9 @@ void CActor::shedule_Update(u32 DT)
 		m_pVehicleWeLookingAt = smart_cast<CHolderCustom*>(game_object);
 		CEntityAlive* pEntityAlive = smart_cast<CEntityAlive*>(game_object);
 
+		// not every branch below sets it: a dead creature that can't be dragged or searched has no action
+		m_sDefaultObjAction = NULL;
+
 		if (GameID() == eGameIDSingle)
 		{
 			if (m_pUsableObject && m_pUsableObject->tip_text())
