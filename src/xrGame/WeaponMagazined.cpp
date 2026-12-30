@@ -765,6 +765,15 @@ void CWeaponMagazined::state_Fire(float dt)
 		}
 
 		CInventoryOwner* io = smart_cast<CInventoryOwner*>(H_Parent());
+		CEntity* E = smart_cast<CEntity*>(H_Parent());
+		if (!io || !E)
+		{
+			// a stash, for example, can't fire
+			Msg("! [%s]: in the firing state, but its parent [%s] can't fire, stopping", cName().c_str(), H_Parent()->cName().c_str());
+			StopShooting();
+			return;
+		}
+
 		if (NULL == io->inventory().ActiveItem())
 		{
 			Log("current_state", GetState());
@@ -776,7 +785,6 @@ void CWeaponMagazined::state_Fire(float dt)
 			//Alundaio: This is not supposed to happen but it does. GSC was aware but why no return here? Known to cause crash on game load if npc immediatly enters combat.
 		}
 
-		CEntity* E = smart_cast<CEntity*>(H_Parent());
 		E->g_fireParams(this, p1, d);
 
 		if (!E->g_stateFire())
