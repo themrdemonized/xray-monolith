@@ -559,7 +559,7 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 #endif	//	USE_DX10
 
 	// Nobody sees a minimised window, so only loads, queued screenshots and an open editor still draw there
-	const bool hidden = Device.isRendering && !Device.dwPrecacheFrame && IsIconic(Device.m_hWnd) &&
+    const bool hidden = Device.isRendering.load(std::memory_order_acquire) && !Device.dwPrecacheFrame && IsIconic(Device.m_hWnd) &&
 		!Device.imgui_shown() && !ScreenshotPending();
 	return hidden ? dsLost : dsOK;
 }

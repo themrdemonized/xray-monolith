@@ -521,7 +521,7 @@ void CRenderDevice::on_idle()
 	else
 		XRay::Engine::CalculateBonesThread();
 
-	Device.isRendering = true;
+	Device.isRendering.store(true, std::memory_order_relaxed);
     Device.LuaGCFrameStart.store(0, std::memory_order_relaxed);
     Device.LuaGCDone = false;
     Device.LuaGCCount = 0;
@@ -603,7 +603,7 @@ void CRenderDevice::on_idle()
             : renderDuration;
         Device.LuaGCRenderDuration.store(averageRenderDuration, std::memory_order_relaxed);
     }
-	Device.isRendering = false;
+	Device.isRendering.store(false, std::memory_order_relaxed);
 
 	calculate_bones_tasks.wait();
 	if (record)

@@ -212,11 +212,11 @@ void XRay::Engine::GameThread()
             const u64 stepStart = CPU::QPC();
             const int gcComplete = Device.LuaGC();
             const u64 stepCost = CPU::QPC() - stepStart;
-            const u64 previousStepCost = Device.LuaGCStepCost.load(std::memory_order_relaxed);
+            const u64 previousStepCost = Device.LuaGCStepCost;
             const u64 averageStepCost = previousStepCost
                 ? (previousStepCost * 3 + stepCost) / 4
                 : stepCost;
-            Device.LuaGCStepCost.store(averageStepCost, std::memory_order_relaxed);
+            Device.LuaGCStepCost = averageStepCost;
 
             if (gcComplete == 1) // 1 informs that GC cycle is complete
             {
