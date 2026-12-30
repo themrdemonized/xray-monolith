@@ -1136,6 +1136,14 @@ bool CInventory::Eat(PIItem pIItem)
 	if (pInventory != IO->m_inventory) return false;
 	if (pItemToEat->object().H_Parent()->ID() != entity_alive->ID()) return false;
 
+	if (pItemToEat->Empty() && pItemToEat->CanDelete())
+	{
+		// already used up, e.g. set to 0 uses by a script: nothing to eat, it only has to leave the inventory
+		if (!pItemToEat->object().object_removed() && !pIItem->IsInvalid())
+			pIItem->SetDropManual(TRUE);
+		return false;
+	}
+
 	if (!pItemToEat->UseBy(entity_alive))
 		return false;
 
