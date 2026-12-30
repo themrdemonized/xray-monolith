@@ -9,6 +9,7 @@ class SLWrapper
         
         void SL_DLSS_Init();
         void SL_DLSS_Evaluate();
+        void SL_DLSS_Free();
         
         void SL_Shutdown();
 

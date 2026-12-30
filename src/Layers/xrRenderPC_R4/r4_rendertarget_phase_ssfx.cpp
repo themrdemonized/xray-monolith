@@ -54,6 +54,40 @@ void CRenderTarget::phase_ssfx_dlss_sharp()
 }
 
 
+// Stretches the scene depth over the whole base depth buffer for draws after the upscaler
+void CRenderTarget::phase_ssfx_upscale_depth()
+{
+	PIX_EVENT(UPSCALE_DEPTH);
+
+	u32 Offset = 0;
+	u32 C = color_rgba(0, 0, 0, 0);
+
+	float w = float(Device.dwWidth);
+	float h = float(Device.dwHeight);
+
+	// The scene fills only the render size corner of rt_tempzb
+	float u = float(Device.Real_Width) / w;
+	float v = float(Device.Real_Height) / h;
+
+	u_setrt(Device.dwWidth, Device.dwHeight, NULL, NULL, NULL, HW.pBaseZB);
+
+	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv->set(0, h, EPS_S, 1.0f, C, 0.0f, v); pv++;
+	pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
+	pv->set(w, h, EPS_S, 1.0f, C, u, v); pv++;
+	pv->set(w, 0, EPS_S, 1.0f, C, u, 0.0f); pv++;
+	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+
+	RCache.set_Element(s_ssfx_dlss->E[5]);
+	RCache.set_ZFunc(D3DCMP_ALWAYS);
+	RCache.set_CullMode(CULL_NONE);
+	RCache.set_Stencil(FALSE);
+
+	RCache.set_Geometry(g_combine);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+}
+
+
 void CRenderTarget::phase_ssfx_special_pos()
 {
     PIX_EVENT(phase_ssfx_special_pos);

@@ -1,0 +1,9 @@
+// scene depth stretched from the render size corner to the whole target
+#include "common.h"
+
+Texture2D<float> s_depth;
+
+float main(p_screen I) : SV_Depth
+{
+	return s_depth.SampleLevel(smp_nofilter, I.tc0, 0);
+}

@@ -502,6 +502,7 @@ public:
     void phase_ssfx_special_pos();
     void phase_ssfx_upscale_pos();
 	void phase_ssfx_dlss_sharp();
+	void phase_ssfx_upscale_depth();
 	void init_ssfx_dlss();
 	void phase_ssfx_dlss();
 	void init_ssfx_fsr();

@@ -180,5 +180,17 @@ void CBlender_ssfx_dlss::Compile(CBlender_Compile& C)
         C.r_dx10Sampler("smp_nofilter");
         C.r_End();
         break;
+
+    case 5: // Scene depth at the target size
+        if (!RImplementation.o.ssfx_upscale_depth)
+            break;
+
+        C.r_Pass("stub_screen_space", "upscale_depth", FALSE, TRUE, TRUE);
+
+        C.r_dx10Texture("s_depth", "$user$temp_zb");
+
+        C.r_dx10Sampler("smp_nofilter");
+        C.r_End();
+        break;
 	}
 }
