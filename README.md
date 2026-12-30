@@ -223,6 +223,7 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
   * saves and loading: failed saves keep the old one, quick load with frozen time finishes (https://github.com/themrdemonized/xray-monolith/pull/995)
   * luajit: generate the files only when something changed (https://github.com/themrdemonized/xray-monolith/pull/998)
 * Um-Yeah-No: Thunderbolt cloud flashes, fix script bolt thunder delay (https://github.com/themrdemonized/xray-monolith/pull/1032)
+* vacwave: Add a Cursor Size option and support higher-resolution cursor textures (https://github.com/themrdemonized/xray-monolith/pull/925)
 * Verdatim25: Additive Animations and other Animation Helpers (https://github.com/themrdemonized/xray-monolith/pull/973)
 * Viktor100500: Add optional DX11 texture budgeting and sky streaming for low-memory systems (https://github.com/themrdemonized/xray-monolith/pull/1026)
 * MarkAlexey: Loading screen: print tips as text, not as a format string (https://github.com/themrdemonized/xray-monolith/pull/939)
