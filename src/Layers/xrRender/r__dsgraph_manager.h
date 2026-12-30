@@ -196,17 +196,19 @@ public:
 	void r_dsgraph_capture_static();
 	void r_dsgraph_capture_dynamic(CObject* O = nullptr, xr_vector<ISpatialShared>* candidates = nullptr);
 
+    template<bool free = false>
 	void clear()
 	{
-		clear_scene();
+		clear_scene<free>();
 		cmd_list.Invalidate();
 	}
 
 	// An atlas can reuse the graph for another light in the same command list.
+    template <bool free = false>
 	void clear_scene()
 	{
 		xrSRWLockGuard guard(&S_LC, false);
-		RGraph.clear();
+		RGraph.clear<free>();
 		bus_hidden.clear();
 		bus_hidden_rects.clear();
 		bus_hidden_xforms.clear();
@@ -279,7 +281,8 @@ public:
 	CDSGraphManager& get_context(GraphContextID context_id);
 	void reset_context(GraphContextID context_id);
 	void release_context(GraphContextID context_id);
-	void reset_all();
+    template<bool free = false>
+    void reset_all();
 
 	IC CDSGraphManager& get_immediate_context() { return get_context(ContextImmediate); }
 	IC bool initialized() const { return m_initialized; }

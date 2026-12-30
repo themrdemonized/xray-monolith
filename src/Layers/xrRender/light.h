@@ -151,6 +151,7 @@ public:
 	virtual bool get_active() { return flags.bActive; }
 
 #if RENDER!=R_R1 && !XRCPU_PIPE_EXPORTS
+    template<bool free = false>
 	void clear_level_cache();
 	void get_sectors();
 	bool has_light_visible_from_sectors(CDSGraphManager& DM);

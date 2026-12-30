@@ -188,6 +188,7 @@ void CDSGraphManagerPool::release_context(GraphContextID context_id)
 	m_allocated[context_id] = false;
 }
 
+template <bool free>
 void CDSGraphManagerPool::reset_all()
 {
 	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
@@ -196,11 +197,13 @@ void CDSGraphManagerPool::reset_all()
 			release_context(static_cast<GraphContextID>(context_id));
 
 		// Released graphs normally retain scene references until their next acquisition.
-		m_contexts[context_id].clear();
+		m_contexts[context_id].clear<free>();
 	}
 
 	reset_context(ContextImmediate);
 }
+
+template void CDSGraphManagerPool::reset_all<true>();
 
 template <typename Func>
 void CDSGraphManagerPool::for_each_backend(bool include_immediate, Func&& func)
