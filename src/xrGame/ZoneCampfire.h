@@ -4,29 +4,30 @@
 class CZoneCampfire : public CMosquitoBald
 {
 private:
-	typedef CMosquitoBald inherited;
-protected:
-	intrusive_ptr<CParticlesObject> m_pEnablingParticles;
-	intrusive_ptr<CParticlesObject> m_pDisabledParticles;
-	ref_sound m_disabled_sound;
-	bool m_turned_on;
-	u32 m_turn_time;
+    typedef CMosquitoBald inherited;
 
-	virtual void PlayIdleParticles(bool bIdleLight = true);
-	virtual void StopIdleParticles(bool bIdleLight = true);
-	virtual BOOL AlwaysTheCrow();
-	virtual void UpdateWorkload(u32 dt);
+protected:
+    intrusive_ptr<CParticlesObject> m_pEnablingParticles;
+    intrusive_ptr<CParticlesObject> m_pDisabledParticles;
+    ref_sound m_disabled_sound;
+    bool m_turned_on;
+    u32 m_turn_time;
+
+    virtual void PlayIdleParticles(bool bIdleLight = true);
+    virtual void StopIdleParticles(bool bIdleLight = true);
+    virtual BOOL AlwaysTheCrow();
+    virtual void UpdateWorkload(u32 dt);
 
 public:
-	CZoneCampfire();
-	virtual ~CZoneCampfire();
-	virtual void Load(LPCSTR section);
-	virtual void GoEnabledState();
-	virtual void GoDisabledState();
+    CZoneCampfire();
+    virtual ~CZoneCampfire();
+    virtual void Load(LPCSTR section);
+    virtual void GoEnabledState();
+    virtual void GoDisabledState();
 
-	void turn_on_script();
-	void turn_off_script();
-	bool is_on();
-	virtual void shedule_Update(u32 dt);
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    void turn_on_script();
+    void turn_off_script();
+    bool is_on();
+    virtual void shedule_Update(u32 dt);
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

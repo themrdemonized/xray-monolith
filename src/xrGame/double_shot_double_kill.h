@@ -6,37 +6,40 @@
 
 namespace award_system
 {
-	class double_shot_double_kill : public player_state_param
-	{
-		typedef player_state_param inherited;
-	public:
-		double_shot_double_kill(game_state_accumulator* owner);
+    class double_shot_double_kill : public player_state_param
+    {
+        typedef player_state_param inherited;
 
-		virtual ~double_shot_double_kill()
-		{
-		};
+    public:
+        double_shot_double_kill(game_state_accumulator* owner);
 
-		virtual void update()
-		{
-		};
-		virtual u32 const get_u32_param();
-		virtual float const get_float_param() { return 0.0f; };
-		virtual void reset_game();
+        virtual ~double_shot_double_kill() {
+        };
 
-		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
-		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
-		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
-	protected:
-		struct kill_shot_id
-		{
-			u32 m_shot_number;
-			u32 m_shot_time;
-		};
+        virtual void update() {
+        };
+        virtual u32 const get_u32_param();
+        virtual float const get_float_param()
+        {
+            return 0.0f;
+        };
+        virtual void reset_game();
 
-		typedef obsolete_queue<buffer_vector<kill_shot_id>, 2> kills_times_t;
+        virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
+        virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
+                                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
 
-		kills_times_t m_kills;
-		u32 m_shot_count;
-	}; //class double_shot_double_kill
+    protected:
+        struct kill_shot_id
+        {
+            u32 m_shot_number;
+            u32 m_shot_time;
+        };
+
+        typedef obsolete_queue<buffer_vector<kill_shot_id>, 2> kills_times_t;
+
+        kills_times_t m_kills;
+        u32 m_shot_count;
+    }; //class double_shot_double_kill
 
 }

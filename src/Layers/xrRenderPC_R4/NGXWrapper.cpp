@@ -5,11 +5,11 @@
 SLWrapper g_SLWrapper;
 
 #define SL_APP_ID 231313132
-#define SL_Features {  sl::kFeatureReflex, sl::kFeaturePCL, sl::kFeatureDLSS }
+#define SL_Features {sl::kFeatureReflex, sl::kFeaturePCL, sl::kFeatureDLSS}
 #define SL_RenderAPI sl::RenderAPI::eD3D11;
 #define SL_Console false;
 
-static sl::ViewportHandle m_viewport{ 0 };
+static sl::ViewportHandle m_viewport{0};
 
 void SLWrapper::SL_Init()
 {
@@ -90,12 +90,10 @@ void SLWrapper::SL_Reflex_Init()
     }
 }
 
-
 void SLWrapper::SL_DLSS_Init()
 {
     if (m_bDlssInit)
         return;
-    
 
     DXGI_ADAPTER_DESC desc{};
     if (SUCCEEDED(HW.m_pAdapter->GetDesc(&desc)))
@@ -120,7 +118,7 @@ void SLWrapper::SL_DLSS_Init()
             }
         }
     }
-        
+
     m_bDlssInit = true;
 }
 
@@ -163,7 +161,7 @@ sl::Result SLWrapper::Update_DLSSOptions()
     default:
         Mode = sl::DLSSMode::eDLAA;
     }
-    
+
     dlssOptions.mode = Mode;
     dlssOptions.outputWidth = Device.Target_Width;
     dlssOptions.outputHeight = Device.Target_Height;
@@ -171,13 +169,13 @@ sl::Result SLWrapper::Update_DLSSOptions()
     dlssOptions.colorBuffersHDR = RImplementation.o.dx11_hdr10 ? sl::Boolean::eTrue : sl::Boolean::eFalse;
     dlssOptions.useAutoExposure = sl::Boolean::eTrue;
     dlssOptions.alphaUpscalingEnabled = sl::Boolean::eFalse; // experimental alpha upscaling, enable to upscale alpha channel of color texture
-    
+
     return slDLSSSetOptions(m_viewport, dlssOptions);
 }
 
 void SLWrapper::SL_DLSS_Evaluate()
 {
-    if(!m_bDlssInit)
+    if (!m_bDlssInit)
     {
         Msg("! NV Streamline : SL_DLSS_Evaluate() failed due an incorrect initialization.");
         return;
@@ -185,13 +183,13 @@ void SLWrapper::SL_DLSS_Evaluate()
 
     sl::Constants consts = {};
 
-    consts.mvecScale = { -1, -1 }; // Values in eMotionVectors are in pixel space
-    consts.jitterOffset = { Device.HaltonJittering[Device.dwFrame % 72].x, -Device.HaltonJittering[Device.dwFrame % 72].y };
+    consts.mvecScale = {-1, -1}; // Values in eMotionVectors are in pixel space
+    consts.jitterOffset = {Device.HaltonJittering[Device.dwFrame % 72].x, -Device.HaltonJittering[Device.dwFrame % 72].y};
 
     consts.cameraNear = VIEWPORT_NEAR;
     consts.cameraFar = g_pGamePersistent->Environment().CurrentEnv->far_plane;
     consts.cameraFOV = deg2rad(Device.fFOV);
-    
+
     // consts.cameraViewToClip
     // consts.clipToCameraView
     // consts.clipToPrevClip
@@ -202,7 +200,7 @@ void SLWrapper::SL_DLSS_Evaluate()
     //consts.cameraRight = { Device.vCameraRight.x, Device.vCameraRight.y, Device.vCameraRight.z };
     //consts.cameraFwd = { Device.vCameraDirection.x, Device.vCameraDirection.y, Device.vCameraDirection.z };
     consts.cameraMotionIncluded = sl::Boolean::eTrue;
-    
+
     consts.cameraAspectRatio = float(Device.Real_Width) / float(Device.Real_Height);
     consts.motionVectorsInvalidValue = FLT_MIN;
     consts.depthInverted = sl::Boolean::eFalse;
@@ -210,7 +208,7 @@ void SLWrapper::SL_DLSS_Evaluate()
     consts.reset = sl::Boolean::eFalse;
     //consts.motionVectorsJittered = sl::Boolean::eTrue;
     //consts.motionVectorsDilated = sl::Boolean::eTrue;
-    
+
     consts.minRelativeLinearDepthObjectSeparation = 40;
 
     if (SL_FAILED(result, slSetConstants(consts, *Device.PCL_currentFrame, m_viewport)))
@@ -220,31 +218,30 @@ void SLWrapper::SL_DLSS_Evaluate()
 
     CRenderTarget* pTarget = RImplementation.Target;
 
-    sl::Resource colorIn = { sl::ResourceType::eTex2d, pTarget->rt_Generic_0->pSurface, 0 };
-    sl::Resource colorOut = { sl::ResourceType::eTex2d, pTarget->rt_sceneAA->pSurface, 0 };
-    sl::Resource depth = { sl::ResourceType::eTex2d, pTarget->rt_tempzb->pSurface, 0 };
-    sl::Resource mvec = { sl::ResourceType::eTex2d, pTarget->rt_ssfx_motion_vectors->pSurface, 0 };
+    sl::Resource colorIn = {sl::ResourceType::eTex2d, pTarget->rt_Generic_0->pSurface, 0};
+    sl::Resource colorOut = {sl::ResourceType::eTex2d, pTarget->rt_sceneAA->pSurface, 0};
+    sl::Resource depth = {sl::ResourceType::eTex2d, pTarget->rt_tempzb->pSurface, 0};
+    sl::Resource mvec = {sl::ResourceType::eTex2d, pTarget->rt_ssfx_motion_vectors->pSurface, 0};
     //sl::Resource mask = { sl::ResourceType::eTex2d, pTarget->rt_upscaled_test->pSurface, 0 };
-    
 
-    sl::Extent renderExtent{ 0, 0, Device.Real_Width, Device.Real_Height };
-    sl::Extent fullExtent{ 0, 0, Device.Target_Width, Device.Target_Height };
+    sl::Extent renderExtent{0, 0, Device.Real_Width, Device.Real_Height};
+    sl::Extent fullExtent{0, 0, Device.Target_Width, Device.Target_Height};
 
-    sl::ResourceTag colorInTag = { &colorIn, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent };
-    sl::ResourceTag colorOutTag = { &colorOut, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eValidUntilPresent, &fullExtent };
-    sl::ResourceTag depthTag = { &depth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent };
-    sl::ResourceTag mvecTag = { &mvec, sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent };
+    sl::ResourceTag colorInTag = {&colorIn, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent};
+    sl::ResourceTag colorOutTag = {&colorOut, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eValidUntilPresent, &fullExtent};
+    sl::ResourceTag depthTag = {&depth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent};
+    sl::ResourceTag mvecTag = {&mvec, sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent};
 
     //sl::ResourceTag maskTag = { &mask, sl::kBufferTypeDisocclusionMask, sl::ResourceLifecycle::eValidUntilPresent, &renderExtent };
     // kBufferTypeInvalidDepthMotionHint
     // kBufferTypeAnimatedTextureHint
 
     // Tag
-    sl::ResourceTag inputs[] = { colorInTag, colorOutTag, depthTag, mvecTag }; // maskTag
+    sl::ResourceTag inputs[] = {colorInTag, colorOutTag, depthTag, mvecTag}; // maskTag
     slSetTagForFrame(*Device.PCL_currentFrame, m_viewport, inputs, _countof(inputs), HW.get_context(CHW::IMM_CTX_ID));
-    
+
     // Inform SL that DLSS should be injected at this point for the specific viewport
-    const sl::BaseStructure* dlssinputs[] = { &m_viewport };
+    const sl::BaseStructure* dlssinputs[] = {&m_viewport};
     if (SL_FAILED(result, slEvaluateFeature(sl::kFeatureDLSS, *Device.PCL_currentFrame, dlssinputs, _countof(dlssinputs), HW.get_context(CHW::IMM_CTX_ID))))
     {
         Msg("! NV Streamline : Failed the DLSS evaluation [ %s ]", sl::getResultAsStr(result));
@@ -256,7 +253,6 @@ void SLWrapper::SL_Shutdown()
 {
     if (!m_SLInit)
         return;
- 
 
     if (SL_FAILED(result, slShutdown()))
     {

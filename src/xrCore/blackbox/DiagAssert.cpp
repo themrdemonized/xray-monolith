@@ -14,12 +14,12 @@ Copyright (c) 1997-2000 John Robbins -- All rights reserved.
 // STL will not compile at /W4 /WX.  Not good.
 #ifndef _DEBUG
 // function '' not inlined
-#pragma warning ( disable : 4710 )
+#pragma warning(disable : 4710)
 #endif
-#pragma warning( push, 3 )
+#pragma warning(push, 3)
 #include <vector>
 using namespace std ;
-#pragma warning( pop )
+#pragma warning(pop)
 
 /*//////////////////////////////////////////////////////////////////////
                           File Scope Typedefs
@@ -42,7 +42,7 @@ typedef vector<ULONG> ADDRVECTOR ;
 //////////////////////////////////////////////////////////////////////*/
 // The HMODULE vector.
 #pragma warning(push)
-#pragma warning(disable:4530)
+#pragma warning(disable : 4530)
 static HINSTVECTOR g_HMODVector ;
 #pragma warning(pop)
 
@@ -163,7 +163,7 @@ BOOL  __stdcall
 }
 
 // Turn off unreachable code error after ExitProcess.
-#pragma warning ( disable : 4702 )
+#pragma warning(disable : 4702)
 
 // The code that does the real assertion work.
 BOOL __stdcall RealAssert  ( DWORD  dwOverrideOpts  ,
@@ -329,7 +329,7 @@ BOOL __stdcall RealAssert  ( DWORD  dwOverrideOpts  ,
     return ( TRUE ) ;
 }
 // Turn on unreachable code error
-#pragma warning ( default : 4702 )
+#pragma warning(default : 4702)
 
 HANDLE  __stdcall
     SetDiagOutputFile ( HANDLE hFile )
@@ -339,7 +339,7 @@ HANDLE  __stdcall
     return ( hRet ) ;
 }
 
-void 
+void
     DiagOutputA ( LPCSTR szFmt , ... )
 {
     // Never corrupt the last error value.
@@ -370,7 +370,7 @@ void
     SetLastError ( dwLastError ) ;
 }
 
-void 
+void
     DiagOutputW ( LPCWSTR szFmt , ... )
 {
     // Never corrupt the last error value.
@@ -475,7 +475,7 @@ static DWORD __stdcall GetModBase ( HANDLE hProcess , DWORD dwAddr )
                 TRACE ( "SymLoadModule failed : 0x%08X\n" ,
                         GetLastError ( )                   ) ;
             }
-#endif  // _DEBUG
+#endif // _DEBUG
             return ( (DWORD)stMBI.AllocationBase ) ;
         }
     }
@@ -617,7 +617,7 @@ void DoStackTrace ( LPTSTR szString  ,
 
     // The array of addresses.
 #pragma warning(push)
-#pragma warning(disable:4530)
+#pragma warning(disable : 4530)
     ADDRVECTOR vAddrs ;
 #pragma warning(pop)
 
@@ -638,7 +638,7 @@ void DoStackTrace ( LPTSTR szString  ,
 
         stFrame.AddrPC.Mode = AddrModeFlat ;
 
-#if defined (_M_IX86)
+#if defined(_M_IX86)
         dwMachine                = IMAGE_FILE_MACHINE_I386 ;
 
         stFrame.AddrPC.Offset    = stCtx.Eip    ;
@@ -648,7 +648,7 @@ void DoStackTrace ( LPTSTR szString  ,
         stFrame.AddrStack.Mode   = AddrModeFlat ;
         stFrame.AddrFrame.Mode   = AddrModeFlat ;
 
-#elif defined (_M_ALPHA)
+#elif defined(_M_ALPHA)
         dwMachine                = IMAGE_FILE_MACHINE_ALPHA ;
         stFrame.AddrPC.Offset    = (unsigned long)stCtx.Fir ;
 #else
@@ -663,7 +663,7 @@ void DoStackTrace ( LPTSTR szString  ,
                                       hThread                ,
                                       &stFrame               ,
                                       &stCtx                 ,
-									  (PREAD_PROCESS_MEMORY_ROUTINE)CH_ReadProcessMemory ,
+                                      (PREAD_PROCESS_MEMORY_ROUTINE)CH_ReadProcessMemory ,
                                       SymFunctionTableAccess ,
                                       SymGetModuleBase       ,
                                       NULL                    ) )

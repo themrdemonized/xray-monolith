@@ -16,45 +16,44 @@
 
 using namespace StalkerDecisionSpace;
 
-CStalkerDangerBySoundPlanner::CStalkerDangerBySoundPlanner(CAI_Stalker* object, LPCSTR action_name) :
-	inherited(object, action_name)
+CStalkerDangerBySoundPlanner::CStalkerDangerBySoundPlanner(CAI_Stalker* object, LPCSTR action_name) : inherited(object, action_name)
 {
 }
 
 void CStalkerDangerBySoundPlanner::setup(CAI_Stalker* object, CPropertyStorage* storage)
 {
-	inherited::setup(object, storage);
-	clear();
-	add_evaluators();
-	add_actions();
+    inherited::setup(object, storage);
+    clear();
+    add_evaluators();
+    add_actions();
 }
 
 void CStalkerDangerBySoundPlanner::initialize()
 {
-	inherited::initialize();
+    inherited::initialize();
 }
 
 void CStalkerDangerBySoundPlanner::update()
 {
-	inherited::update();
+    inherited::update();
 }
 
 void CStalkerDangerBySoundPlanner::finalize()
 {
-	inherited::finalize();
+    inherited::finalize();
 }
 
 void CStalkerDangerBySoundPlanner::add_evaluators()
 {
-	add_evaluator(eWorldPropertyDanger, xr_new<CStalkerPropertyEvaluatorDangers>(m_object, "danger"));
-	add_evaluator(eWorldPropertyDangerUnknown, xr_new<CStalkerPropertyEvaluatorConst>(false, "fake"));
+    add_evaluator(eWorldPropertyDanger, xr_new<CStalkerPropertyEvaluatorDangers>(m_object, "danger"));
+    add_evaluator(eWorldPropertyDangerUnknown, xr_new<CStalkerPropertyEvaluatorConst>(false, "fake"));
 }
 
 void CStalkerDangerBySoundPlanner::add_actions()
 {
-	CStalkerActionBase* action;
+    CStalkerActionBase* action;
 
-	action = xr_new<CStalkerActionDangerBySoundTakeCover>(m_object, "fake");
-	add_effect(action, eWorldPropertyDanger, false);
-	add_operator(eWorldOperatorDangerUnknownTakeCover, action);
+    action = xr_new<CStalkerActionDangerBySoundTakeCover>(m_object, "fake");
+    add_effect(action, eWorldPropertyDanger, false);
+    add_operator(eWorldOperatorDangerUnknownTakeCover, action);
 }

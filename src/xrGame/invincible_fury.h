@@ -6,28 +6,31 @@
 
 namespace award_system
 {
-	class player_state_invincible_fury : public player_state_param
-	{
-		typedef player_state_param inherited;
-	public:
-		player_state_invincible_fury(game_state_accumulator* owner);
+    class player_state_invincible_fury : public player_state_param
+    {
+        typedef player_state_param inherited;
 
-		virtual ~player_state_invincible_fury()
-		{
-		};
+    public:
+        player_state_invincible_fury(game_state_accumulator* owner);
 
-		virtual void update()
-		{
-		};
-		virtual u32 const get_u32_param();
-		virtual float const get_float_param() { return 0.0f; };
-		virtual void reset_game();
+        virtual ~player_state_invincible_fury() {
+        };
 
-		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
-		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
-	private:
-		static u32 const max_fury_time = 6000;
-		u32 m_last_kills;
-	}; //class player_state_invincible_fury
+        virtual void update() {
+        };
+        virtual u32 const get_u32_param();
+        virtual float const get_float_param()
+        {
+            return 0.0f;
+        };
+        virtual void reset_game();
+
+        virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
+                                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
+
+    private:
+        static u32 const max_fury_time = 6000;
+        u32 m_last_kills;
+    }; //class player_state_invincible_fury
 
 }

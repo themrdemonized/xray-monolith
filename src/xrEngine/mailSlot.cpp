@@ -13,10 +13,11 @@ void msCreate(LPCSTR name)
     xr_sprintf(fn, sizeof(fn), "\\\\.\\mailslot\\%s", name);
     hLocalSlot = CreateMailslot(
         fn,
-        0, // no maximum message size
-        MAILSLOT_WAIT_FOREVER, // no time-out for operations
+        0,                            // no maximum message size
+        MAILSLOT_WAIT_FOREVER,        // no time-out for operations
         (LPSECURITY_ATTRIBUTES)NULL); // no security attributes
-    if (hLocalSlot == INVALID_HANDLE_VALUE) return;
+    if (hLocalSlot == INVALID_HANDLE_VALUE)
+        return;
     // Msg ("* mailSLOT successfully created.");
 }
 
@@ -27,13 +28,15 @@ void msRead(void)
     LPSTR lpszBuffer;
 
     cbMessage = cMessage = cbRead = 0;
-    fResult = GetMailslotInfo(hLocalSlot, // mailslot handle
-        (LPDWORD)NULL, // no maximum message size
-        &cbMessage, // size of next message
-        &cMessage, // number of messages
-        (LPDWORD)NULL); // no read time-out
-    if (!fResult) return;
-    if (cbMessage == MAILSLOT_NO_MESSAGE) return;
+    fResult = GetMailslotInfo(hLocalSlot,     // mailslot handle
+                              (LPDWORD)NULL,  // no maximum message size
+                              &cbMessage,     // size of next message
+                              &cMessage,      // number of messages
+                              (LPDWORD)NULL); // no read time-out
+    if (!fResult)
+        return;
+    if (cbMessage == MAILSLOT_NO_MESSAGE)
+        return;
     while (cMessage != 0) // retrieve all messages
     {
         // Allocate memory for the message.
@@ -47,12 +50,13 @@ void msRead(void)
         }
         msParse(lpszBuffer);
         GlobalFree((HGLOBAL)lpszBuffer);
-        fResult = GetMailslotInfo(hLocalSlot, // mailslot handle
-            (LPDWORD)NULL, // no maximum message size
-            &cbMessage, // size of next message
-            &cMessage, // number of messages
-            (LPDWORD)NULL); // no read time-out
-        if (!fResult) return;
+        fResult = GetMailslotInfo(hLocalSlot,     // mailslot handle
+                                  (LPDWORD)NULL,  // no maximum message size
+                                  &cbMessage,     // size of next message
+                                  &cMessage,      // number of messages
+                                  (LPDWORD)NULL); // no read time-out
+        if (!fResult)
+            return;
     }
 }
 
@@ -72,7 +76,8 @@ void msWrite(char* name, char* dest, char* msg)
         OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL,
         (HANDLE)NULL);
-    if (hFile == INVALID_HANDLE_VALUE) return;
+    if (hFile == INVALID_HANDLE_VALUE)
+        return;
     fResult = WriteFile(
         hFile,
         msg,

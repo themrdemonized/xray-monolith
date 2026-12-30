@@ -15,12 +15,12 @@ void xrMemory::dbg_check()
 }
 
 #else // DEBUG_MEMORY_MANAGER
-# if 0
-# define DEBUG_MEMORY_LEAK
-# define MEMORY_LEAK_DESCRIPTION "C++ NEW"
+#if 0
+#define DEBUG_MEMORY_LEAK
+#define MEMORY_LEAK_DESCRIPTION "C++ NEW"
 //# define MEMORY_LEAK_DESCRIPTION "class ::luabind::functor<bool>"
-# define MEMORY_LEAK_SIZE 12
-# endif
+#define MEMORY_LEAK_SIZE 12
+#endif
 
 #include <malloc.h>
 
@@ -43,7 +43,7 @@ void dbg_header(xrMemory::mdbg& dbg, bool _debug)
 void xrMemory::dbg_register(void* _p, size_t _size, const char* _name)
 {
 #ifdef DEBUG_MEMORY_LEAK
-    if ((_size == MEMORY_LEAK_SIZE) && _name &&!xr_strcmp(MEMORY_LEAK_DESCRIPTION, _name))
+    if ((_size == MEMORY_LEAK_SIZE) && _name && !xr_strcmp(MEMORY_LEAK_DESCRIPTION, _name))
     {
         static int i = 0;
         string2048 temp;
@@ -80,7 +80,11 @@ void xrMemory::dbg_unregister(void* _p)
     if (!debug_info.empty())
     {
         for (int it = int(debug_info.size() - 1); it >= 0; it--)
-            if (debug_info[it]._p == _p) { _found = it; break; }
+            if (debug_info[it]._p == _p)
+            {
+                _found = it;
+                break;
+            }
     }
 
     // unregister entry
@@ -127,15 +131,17 @@ void xrMemory::dbg_unregister(void* _p)
 
 void xrMemory::dbg_check()
 {
-    if (!debug_mode) return;
+    if (!debug_mode)
+        return;
 
     // Check RO strings
-    if (g_pStringContainer) g_pStringContainer->verify();
+    if (g_pStringContainer)
+        g_pStringContainer->verify();
 
     // Check overrun
     debug_cs.Enter();
     debug_mode = FALSE;
-    for (int it = 0; it<int(debug_info.size()); it++)
+    for (int it = 0; it < int(debug_info.size()); it++)
     {
         if (0 == debug_info[it]._p)
             continue;
@@ -167,8 +173,10 @@ XRCORE_API void dbg_dump_leaks_prepare()
 
     for (u32 it = 0; it < Memory.debug_info.size(); it++)
     {
-        if (0 == Memory.debug_info[it]._p) continue;
-        if (0 == Memory.debug_info[it]._name) continue;
+        if (0 == Memory.debug_info[it]._p)
+            continue;
+        if (0 == Memory.debug_info[it]._name)
+            continue;
         Memory.debug_info[it]._name = xr_strdup(Memory.debug_info[it]._name);
     }
 

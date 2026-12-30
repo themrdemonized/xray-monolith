@@ -75,80 +75,77 @@ namespace text_editor
         {
             if (
                 (!is_numpad_numkey(m_dik)) ||
-                (control->get_num_lock_state()) && (  
-                    (m_run_state == ks_NumLock && (!control->get_key_state(ks_Ctrl) && !control->get_key_state(ks_Alt)))
-                    || (m_run_state == ks_NumLk_Ctrl && control->get_key_state(ks_Ctrl))
-                    || (m_run_state == ks_NumLk_Alt && control->get_key_state(ks_Alt)))
-                )
+                (control->get_num_lock_state()) && ((m_run_state == ks_NumLock && (!control->get_key_state(ks_Ctrl) && !control->get_key_state(ks_Alt))) || (m_run_state == ks_NumLk_Ctrl && control->get_key_state(ks_Ctrl)) || (m_run_state == ks_NumLk_Alt && control->get_key_state(ks_Alt))))
             {
                 m_callback();
                 return;
             }
-		}
-		base::on_key_press(control);
-	}
-	// -------------------------------------------------------------------------------------------------
+        }
+        base::on_key_press(control);
+    }
+    // -------------------------------------------------------------------------------------------------
 
-	type_pair::type_pair(u32 dik, char c, char c_shift, bool b_translate)
-	{
-		init(dik, c, c_shift, b_translate);
-	}
+    type_pair::type_pair(u32 dik, char c, char c_shift, bool b_translate)
+    {
+        init(dik, c, c_shift, b_translate);
+    }
 
-	type_pair::~type_pair()
-	{
-	}
+    type_pair::~type_pair()
+    {
+    }
 
-	void type_pair::init(u32 dik, char c, char c_shift, bool b_translate)
-	{
-		m_translate = b_translate;
-		m_dik = dik;
-		m_char = c;
-		m_char_shift = c_shift;
-	}
+    void type_pair::init(u32 dik, char c, char c_shift, bool b_translate)
+    {
+        m_translate = b_translate;
+        m_dik = dik;
+        m_char = c;
+        m_char_shift = c_shift;
+    }
 
-	void type_pair::on_key_press(line_edit_control* const control)
-	{
-		char out[16] = {};
-		const bool shift = control->get_key_state(ks_Shift);
-		const bool caps = control->get_key_state(ks_CapsLock);
-		const bool ctrl = control->get_key_state(ks_Ctrl);
-		const bool alt = control->get_key_state(ks_Alt);
-		const bool altgr = control->get_key_state(ks_RAlt);
-		if (m_translate) {
-			if (pInput->dik_to_text((int)m_dik, shift, caps, ctrl, alt, altgr, out, sizeof(out)))
-			{
-				control->insert_text(out);
-				return;
-			}
+    void type_pair::on_key_press(line_edit_control* const control)
+    {
+        char out[16] = {};
+        const bool shift = control->get_key_state(ks_Shift);
+        const bool caps = control->get_key_state(ks_CapsLock);
+        const bool ctrl = control->get_key_state(ks_Ctrl);
+        const bool alt = control->get_key_state(ks_Alt);
+        const bool altgr = control->get_key_state(ks_RAlt);
+        if (m_translate)
+        {
+            if (pInput->dik_to_text((int)m_dik, shift, caps, ctrl, alt, altgr, out, sizeof(out)))
+            {
+                control->insert_text(out);
+                return;
+            }
 
-			// If unrepresentable, do nothing (or insert fallback char?)
-			return;
-		}
+            // If unrepresentable, do nothing (or insert fallback char?)
+            return;
+        }
 
-		// Fallback to old static mapping
-		char c = m_char;
-		if (shift != caps)
-			c = m_char_shift;
+        // Fallback to old static mapping
+        char c = m_char;
+        if (shift != caps)
+            c = m_char_shift;
 
-		control->insert_character(c);
-	}
+        control->insert_character(c);
+    }
 
-	// -------------------------------------------------------------------------------------------------
+    // -------------------------------------------------------------------------------------------------
 
-	key_state_base::key_state_base(key_state state, base* type_pair)
-		: m_type_pair(type_pair), m_state(state)
-	{
-	}
+    key_state_base::key_state_base(key_state state, base* type_pair)
+        : m_type_pair(type_pair), m_state(state)
+    {
+    }
 
-	key_state_base::~key_state_base()
-	{
-		xr_delete(m_type_pair);
-	}
+    key_state_base::~key_state_base()
+    {
+        xr_delete(m_type_pair);
+    }
 
-	void key_state_base::on_key_press(line_edit_control* const control)
-	{
-		control->set_key_state(m_state, true);
-		if (m_type_pair)
-			m_type_pair->on_key_press(control);
-	}
+    void key_state_base::on_key_press(line_edit_control* const control)
+    {
+        control->set_key_state(m_state, true);
+        if (m_type_pair)
+            m_type_pair->on_key_press(control);
+    }
 } // namespace text_editor

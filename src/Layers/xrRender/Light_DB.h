@@ -6,26 +6,28 @@
 class CLight_DB
 {
 private:
-	xr_vector<ref_light> v_static;
-	xr_vector<ref_light> v_hemi;
-public:
-	ref_light sun_original;
-	ref_light sun_adapted;
-	light* rain_light;
-public:
-	void add_light(light* L);
+    xr_vector<ref_light> v_static;
+    xr_vector<ref_light> v_hemi;
 
-	void Load(IReader* fs);
+public:
+    ref_light sun_original;
+    ref_light sun_adapted;
+    light* rain_light;
+
+public:
+    void add_light(light* L);
+
+    void Load(IReader* fs);
 #if RENDER != R_R1
-	void					LoadHemi			();
+    void LoadHemi();
 #endif
-	void Unload();
+    void Unload();
 
-	light* Create();
-	// The dynamic sun uses the original direction and position after adaptation.
-	static void sun_transform(const Fvector& eye, const Fvector& sun_dir, Fvector& direction, Fvector& position);
-	void Update();
+    light* Create();
+    // The dynamic sun uses the original direction and position after adaptation.
+    static void sun_transform(const Fvector& eye, const Fvector& sun_dir, Fvector& direction, Fvector& position);
+    void Update();
 
-	CLight_DB();
-	~CLight_DB();
+    CLight_DB();
+    ~CLight_DB();
 };

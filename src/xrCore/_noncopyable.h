@@ -2,7 +2,7 @@
 
 namespace xray
 {
-    class noncopyable 
+    class noncopyable
     {
     public:
         noncopyable() = default;

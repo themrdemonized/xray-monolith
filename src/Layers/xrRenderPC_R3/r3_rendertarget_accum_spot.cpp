@@ -6,199 +6,201 @@
 
 void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 {
-	phase_accumulator(cmd_list);
-	RImplementation.stats.l_visible ++;
+    phase_accumulator(cmd_list);
+    RImplementation.stats.l_visible++;
 
-	// *** assume accumulator already setup ***
-	// *****************************	Mask by stencil		*************************************
-	ref_shader shader;
-	ref_shader* shader_msaa;
-	if (IRender_Light::OMNIPART == L->flags.type)
-	{
-		shader = L->s_point;
-		shader_msaa = L->s_point_msaa;
-		if (!shader)
-		{
-			shader = s_accum_point;
-			shader_msaa = s_accum_point_msaa;
-		}
-	}
-	else
-	{
-		shader = L->s_spot;
-		shader_msaa = L->s_spot_msaa;
-		if (!shader)
-		{
-			shader = s_accum_spot;
-			shader_msaa = s_accum_spot_msaa;
-		}
-	}
+    // *** assume accumulator already setup ***
+    // *****************************	Mask by stencil		*************************************
+    ref_shader shader;
+    ref_shader* shader_msaa;
+    if (IRender_Light::OMNIPART == L->flags.type)
+    {
+        shader = L->s_point;
+        shader_msaa = L->s_point_msaa;
+        if (!shader)
+        {
+            shader = s_accum_point;
+            shader_msaa = s_accum_point_msaa;
+        }
+    }
+    else
+    {
+        shader = L->s_spot;
+        shader_msaa = L->s_spot_msaa;
+        if (!shader)
+        {
+            shader = s_accum_spot;
+            shader_msaa = s_accum_spot_msaa;
+        }
+    }
 
-	BOOL bIntersect = FALSE; //enable_scissor(L);
-	{
-		// setup xform
-		cmd_list.set_xform_world(L->m_xform);
-		cmd_list.set_xform_view(Device.mView);
-		cmd_list.set_xform_project(Device.mProject);
-		bIntersect = enable_scissor(L);
-		enable_dbt_bounds(L);
+    BOOL bIntersect = FALSE; //enable_scissor(L);
+    {
+        // setup xform
+        cmd_list.set_xform_world(L->m_xform);
+        cmd_list.set_xform_view(Device.mView);
+        cmd_list.set_xform_project(Device.mProject);
+        bIntersect = enable_scissor(L);
+        enable_dbt_bounds(L);
 
-		// *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
-		// *** thus can cope without stencil clear with 127 lights
-		// *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
-		//	Done in blender!
-		//cmd_list.set_ColorWriteEnable		(FALSE);
-		cmd_list.set_Element(s_accum_mask->E[SE_MASK_SPOT]); // masker
+        // *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
+        // *** thus can cope without stencil clear with 127 lights
+        // *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
+        //	Done in blender!
+        //cmd_list.set_ColorWriteEnable		(FALSE);
+        cmd_list.set_Element(s_accum_mask->E[SE_MASK_SPOT]); // masker
 
-		// backfaces: if (stencil>=1 && zfail)			stencil = light_id
-		cmd_list.set_CullMode(CULL_CW);
-		if (! RImplementation.o.dx10_msaa)
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP,
-			                   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-		else
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f, D3DSTENCILOP_KEEP,
-			                   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-		draw_volume(cmd_list, L);
+        // backfaces: if (stencil>=1 && zfail)			stencil = light_id
+        cmd_list.set_CullMode(CULL_CW);
+        if (!RImplementation.o.dx10_msaa)
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP,
+                                 D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        else
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f, D3DSTENCILOP_KEEP,
+                                 D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        draw_volume(cmd_list, L);
 
-		// frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
-		cmd_list.set_CullMode(CULL_CCW);
-		if (! RImplementation.o.dx10_msaa)
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
-			                   D3DSTENCILOP_REPLACE);
-		else
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0x7f, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
-			                   D3DSTENCILOP_REPLACE);
-		draw_volume(cmd_list, L);
-	}
+        // frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
+        cmd_list.set_CullMode(CULL_CCW);
+        if (!RImplementation.o.dx10_msaa)
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+                                 D3DSTENCILOP_REPLACE);
+        else
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0x7f, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+                                 D3DSTENCILOP_REPLACE);
+        draw_volume(cmd_list, L);
+    }
 
-	// nv-stencil recompression
-	if (RImplementation.o.nvstencil) u_stencil_optimize(cmd_list);
+    // nv-stencil recompression
+    if (RImplementation.o.nvstencil)
+        u_stencil_optimize(cmd_list);
 
-	// *****************************	Minimize overdraw	*************************************
-	// Select shader (front or back-faces), *** back, if intersect near plane
-	cmd_list.set_ColorWriteEnable();
-	cmd_list.set_CullMode(CULL_CW); // back
+    // *****************************	Minimize overdraw	*************************************
+    // Select shader (front or back-faces), *** back, if intersect near plane
+    cmd_list.set_ColorWriteEnable();
+    cmd_list.set_CullMode(CULL_CW); // back
 
-	// 2D texgens 
-	Fmatrix m_Texgen;
-	u_compute_texgen_screen(cmd_list, m_Texgen);
-	Fmatrix m_Texgen_J;
-	u_compute_texgen_jitter(cmd_list, m_Texgen_J);
+    // 2D texgens
+    Fmatrix m_Texgen;
+    u_compute_texgen_screen(cmd_list, m_Texgen);
+    Fmatrix m_Texgen_J;
+    u_compute_texgen_jitter(cmd_list, m_Texgen_J);
 
-	// Shadow xform (+texture adjustment matrix)
-	Fmatrix m_Shadow, m_Lmap;
-	{
-		float smapsize = float(RImplementation.o.smapsize);
-		float fTexelOffs = (.5f / smapsize);
-		float view_dim = float(L->X.S.size - 2) / smapsize;
-		float view_sx = float(L->X.S.posX + 1) / smapsize;
-		float view_sy = float(L->X.S.posY + 1) / smapsize;
-		float fRange = float(1.f) * ps_r2_ls_depth_scale;
-		float fBias = ps_r2_ls_depth_bias;
-		Fmatrix m_TexelAdjust = {
-			view_dim / 2.f, 0.0f, 0.0f, 0.0f,
-			0.0f, -view_dim / 2.f, 0.0f, 0.0f,
-			0.0f, 0.0f, fRange, 0.0f,
-			view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f
-		};
+    // Shadow xform (+texture adjustment matrix)
+    Fmatrix m_Shadow, m_Lmap;
+    {
+        float smapsize = float(RImplementation.o.smapsize);
+        float fTexelOffs = (.5f / smapsize);
+        float view_dim = float(L->X.S.size - 2) / smapsize;
+        float view_sx = float(L->X.S.posX + 1) / smapsize;
+        float view_sy = float(L->X.S.posY + 1) / smapsize;
+        float fRange = float(1.f) * ps_r2_ls_depth_scale;
+        float fBias = ps_r2_ls_depth_bias;
+        Fmatrix m_TexelAdjust = {
+            view_dim / 2.f, 0.0f, 0.0f, 0.0f,
+            0.0f, -view_dim / 2.f, 0.0f, 0.0f,
+            0.0f, 0.0f, fRange, 0.0f,
+            view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f};
 
-		// compute xforms
-		Fmatrix xf_view = L->X.S.view;
-		Fmatrix xf_project;
-		xf_project.mul(m_TexelAdjust, L->X.S.project);
-		m_Shadow.mul(xf_view, Device.mInvView);
-		m_Shadow.mulA_44(xf_project);
+        // compute xforms
+        Fmatrix xf_view = L->X.S.view;
+        Fmatrix xf_project;
+        xf_project.mul(m_TexelAdjust, L->X.S.project);
+        m_Shadow.mul(xf_view, Device.mInvView);
+        m_Shadow.mulA_44(xf_project);
 
-		// lmap
-		view_dim = 1.f;
-		view_sx = 0.f;
-		view_sy = 0.f;
-		Fmatrix m_TexelAdjust2 = {
-			view_dim / 2.f, 0.0f, 0.0f, 0.0f,
-			0.0f, -view_dim / 2.f, 0.0f, 0.0f,
-			0.0f, 0.0f, fRange, 0.0f,
-			view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f
-		};
+        // lmap
+        view_dim = 1.f;
+        view_sx = 0.f;
+        view_sy = 0.f;
+        Fmatrix m_TexelAdjust2 = {
+            view_dim / 2.f, 0.0f, 0.0f, 0.0f,
+            0.0f, -view_dim / 2.f, 0.0f, 0.0f,
+            0.0f, 0.0f, fRange, 0.0f,
+            view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f};
 
-		// compute xforms
-		xf_project.mul(m_TexelAdjust2, L->X.S.project);
-		m_Lmap.mul(xf_view, Device.mInvView);
-		m_Lmap.mulA_44(xf_project);
-	}
+        // compute xforms
+        xf_project.mul(m_TexelAdjust2, L->X.S.project);
+        m_Lmap.mul(xf_view, Device.mInvView);
+        m_Lmap.mulA_44(xf_project);
+    }
 
-	// Common constants
-	Fvector L_dir, L_clr, L_pos;
-	float L_spec;
-	L_clr.set(L->color.r, L->color.g, L->color.b);
-	L_clr.mul(L->get_LOD());
-	L_spec = u_diffuse2s(L_clr);
-	Device.mView.transform_tiny(L_pos, L->position);
-	Device.mView.transform_dir(L_dir, L->direction);
-	L_dir.normalize();
+    // Common constants
+    Fvector L_dir, L_clr, L_pos;
+    float L_spec;
+    L_clr.set(L->color.r, L->color.g, L->color.b);
+    L_clr.mul(L->get_LOD());
+    L_spec = u_diffuse2s(L_clr);
+    Device.mView.transform_tiny(L_pos, L->position);
+    Device.mView.transform_dir(L_dir, L->direction);
+    L_dir.normalize();
 
-	// Draw volume with projective texgen
-	{
-		// Select shader
-		u32 _id = 0;
-		if (L->flags.bShadow)
-		{
-			bool bFullSize = (L->X.S.size == RImplementation.o.smapsize);
-			if (L->X.S.transluent) _id = SE_L_TRANSLUENT;
-			else if (bFullSize) _id = SE_L_FULLSIZE;
-			else _id = SE_L_NORMAL;
-		}
-		else
-		{
-			_id = SE_L_UNSHADOWED;
-			m_Shadow = m_Lmap;
-		}
-		cmd_list.set_Element(shader->E[_id]);
+    // Draw volume with projective texgen
+    {
+        // Select shader
+        u32 _id = 0;
+        if (L->flags.bShadow)
+        {
+            bool bFullSize = (L->X.S.size == RImplementation.o.smapsize);
+            if (L->X.S.transluent)
+                _id = SE_L_TRANSLUENT;
+            else if (bFullSize)
+                _id = SE_L_FULLSIZE;
+            else
+                _id = SE_L_NORMAL;
+        }
+        else
+        {
+            _id = SE_L_UNSHADOWED;
+            m_Shadow = m_Lmap;
+        }
+        cmd_list.set_Element(shader->E[_id]);
 
-		cmd_list.set_CullMode(CULL_CW); // back
+        cmd_list.set_CullMode(CULL_CW); // back
 
-		// Constants
-		float att_R = L->range * .95f;
-		float att_factor = 1.f / (att_R * att_R);
-		cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
-		cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		cmd_list.set_c("m_texgen", m_Texgen);
-		cmd_list.set_c("m_texgen_J", m_Texgen_J);
-		cmd_list.set_c("m_shadow", m_Shadow);
-		cmd_list.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
-		cmd_list.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
+        // Constants
+        float att_R = L->range * .95f;
+        float att_factor = 1.f / (att_R * att_R);
+        cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
+        cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
+        cmd_list.set_c("m_texgen", m_Texgen);
+        cmd_list.set_c("m_texgen_J", m_Texgen_J);
+        cmd_list.set_c("m_shadow", m_Shadow);
+        cmd_list.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
+        cmd_list.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
 
-		// Fetch4 : enable
-		//		if (RImplementation.o.HW_smap_FETCH4)	{
-		//. we hacked the shader to force smap on S0
-		//#			define FOURCC_GET4  MAKEFOURCC('G','E','T','4') 
-		//			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4 );
-		//		}
+        // Fetch4 : enable
+        //		if (RImplementation.o.HW_smap_FETCH4)	{
+        //. we hacked the shader to force smap on S0
+        //#			define FOURCC_GET4  MAKEFOURCC('G','E','T','4')
+        //			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4 );
+        //		}
 
-		if (! RImplementation.o.dx10_msaa)
-		{
-			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
-			draw_volume(cmd_list, L);
-		}
-		else
-		{
-			// per pixel
-			cmd_list.set_Element(shader->E[_id]);
-			cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
-			cmd_list.set_CullMode(D3DCULL_CW);
-			draw_volume(cmd_list, L);
-			// per sample		
-			if (RImplementation.o.dx10_msaa_opt)
-			{
-				cmd_list.set_Element(shader_msaa[0]->E[_id]);
-				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
-				cmd_list.set_CullMode(D3DCULL_CW);
-				draw_volume(cmd_list, L);
-			}
-			else // checked Holger
-			{
-				for (u32 i = 0; i < RImplementation.o.dx10_msaa_samples; ++i)
-				{
-					cmd_list.set_Element(shader_msaa[i]->E[_id]);
+        if (!RImplementation.o.dx10_msaa)
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
+            draw_volume(cmd_list, L);
+        }
+        else
+        {
+            // per pixel
+            cmd_list.set_Element(shader->E[_id]);
+            cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
+            cmd_list.set_CullMode(D3DCULL_CW);
+            draw_volume(cmd_list, L);
+            // per sample
+            if (RImplementation.o.dx10_msaa_opt)
+            {
+                cmd_list.set_Element(shader_msaa[0]->E[_id]);
+                cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
+                cmd_list.set_CullMode(D3DCULL_CW);
+                draw_volume(cmd_list, L);
+            }
+            else // checked Holger
+            {
+                for (u32 i = 0; i < RImplementation.o.dx10_msaa_samples; ++i)
+                {
+                    cmd_list.set_Element(shader_msaa[i]->E[_id]);
                     cmd_list.StateManager.SetSampleMask(u32(1) << i);
                     cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, 0x00);
                     cmd_list.set_CullMode(D3DCULL_CW);
@@ -212,7 +214,7 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
         // Fetch4 : disable
         //		if (RImplementation.o.HW_smap_FETCH4)	{
         //. we hacked the shader to force smap on S0
-        //#			define FOURCC_GET1  MAKEFOURCC('G','E','T','1') 
+        //#			define FOURCC_GET1  MAKEFOURCC('G','E','T','1')
         //			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET1 );
         //		}
     }
@@ -307,7 +309,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
     cmd_list.set_ColorWriteEnable();
     cmd_list.set_CullMode(CULL_NONE); // back
 
-    // 2D texgens 
+    // 2D texgens
     Fmatrix m_Texgen;
     u_compute_texgen_screen(cmd_list, m_Texgen);
     Fmatrix m_Texgen_J;
@@ -329,8 +331,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
             view_dim / 2.f, 0.0f, 0.0f, 0.0f,
             0.0f, -view_dim / 2.f, 0.0f, 0.0f,
             0.0f, 0.0f, fRange, 0.0f,
-            view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f
-        };
+            view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f};
 
         // compute xforms
         Fmatrix xf_view = L->X.S.view;
@@ -347,8 +348,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
             view_dim / 2.f, 0.0f, 0.0f, 0.0f,
             0.0f, -view_dim / 2.f, 0.0f, 0.0f,
             0.0f, 0.0f, fRange, 0.0f,
-            view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f
-        };
+            view_dim / 2.f + view_sx + fTexelOffs, view_dim / 2.f + view_sy + fTexelOffs, fBias, 1.0f};
 
         // compute xforms
         xf_project.mul(m_TexelAdjust2, L->X.S.project);
@@ -381,14 +381,13 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
     }
     */
 
-
     //	Calculate camera space AABB
     //	Adjust AABB according to the adjusted distance for the light volume
     Fbox aabb;
 
     //float	scaledRadius = L->spatial.sphere.R * (1+L->m_volumetric_distance)*0.5f;
-    float	scaledRadius = L->SpatialComponent->spatial.sphere.R * L->m_volumetric_distance;
-    Fvector	rr = Fvector().set(scaledRadius, scaledRadius, scaledRadius);
+    float scaledRadius = L->SpatialComponent->spatial.sphere.R * L->m_volumetric_distance;
+    Fvector rr = Fvector().set(scaledRadius, scaledRadius, scaledRadius);
     Fvector pt = L->SpatialComponent->spatial.sphere.P;
     pt.sub(L->position);
     pt.mul(L->m_volumetric_distance);
@@ -458,10 +457,13 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
             BOOL b_HW_PCF = RImplementation.o.HW_smap_PCF;
             if (b_HW_smap)
             {
-                if (b_HW_PCF) pszSMapName = r2_RT_smap_depth;
-                else pszSMapName = r2_RT_smap_depth;
+                if (b_HW_PCF)
+                    pszSMapName = r2_RT_smap_depth;
+                else
+                    pszSMapName = r2_RT_smap_depth;
             }
-            else pszSMapName = r2_RT_smap_surf;
+            else
+                pszSMapName = r2_RT_smap_surf;
             //s_smap
             STextureList* _T = &*s_accum_volume->E[0]->passes[0]->T;
 
@@ -479,7 +481,6 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
                 }
             }
         }
-
 
         cmd_list.set_Element(shader->E[0]);
 
@@ -544,7 +545,6 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
             */
         }
 
-
         /*
         float	clip[4];
         clip[0] = 1;
@@ -554,11 +554,10 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
         HW.pDevice->SetClipPlane( 0, clip);
         */
 
-
         // Fetch4 : enable
         //		if (RImplementation.o.HW_smap_FETCH4)	{
         //. we hacked the shader to force smap on S0
-        //#			define FOURCC_GET4  MAKEFOURCC('G','E','T','4') 
+        //#			define FOURCC_GET4  MAKEFOURCC('G','E','T','4')
         //			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4 );
         //		}
 
@@ -596,22 +595,22 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
                     cmd_list.Render(D3DPT_TRIANGLELIST,0,0,iNumSlises*4,0,iNumSlises*2);
                 }
                 cmd_list.StateManager.SetSampleMask( 0xffffffff );
-			}
-		}*/
+            }
+        }*/
 
-		cmd_list.set_ColorWriteEnable();
+        cmd_list.set_ColorWriteEnable();
 
-		// Fetch4 : disable
-		//		if (RImplementation.o.HW_smap_FETCH4)	{
-		//. we hacked the shader to force smap on S0
-		//#			define FOURCC_GET1  MAKEFOURCC('G','E','T','1') 
-		//			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET1 );
-		//		}
+        // Fetch4 : disable
+        //		if (RImplementation.o.HW_smap_FETCH4)	{
+        //. we hacked the shader to force smap on S0
+        //#			define FOURCC_GET1  MAKEFOURCC('G','E','T','1')
+        //			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET1 );
+        //		}
 
-		//	Restore clip planes
-		//HW.pDevice->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
-		cmd_list.set_ClipPlanes(FALSE, (Fmatrix *)0, 0);
-	}
-	//CHK_DX		(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
-	cmd_list.set_Scissor(0);
+        //	Restore clip planes
+        //HW.pDevice->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+        cmd_list.set_ClipPlanes(FALSE, (Fmatrix*)0, 0);
+    }
+    //CHK_DX		(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
+    cmd_list.set_Scissor(0);
 }

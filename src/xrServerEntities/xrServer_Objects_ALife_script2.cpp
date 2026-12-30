@@ -12,112 +12,89 @@
 
 using namespace luabind;
 
-#pragma optimize("s",on)
+#pragma optimize("s", on)
 void CSE_ALifeObjectProjector::script_register(lua_State* L)
 {
-	module(L)[
+    module(L)[
 #ifdef PROJECTOR_NEW
-		luabind_class_dynamic_alife2(
-			CSE_ALifeObjectProjector,
-			"cse_alife_object_projector",
-			CSE_ALifeDynamicObjectVisual,
-			CSE_PHSkeleton
-		)
+        luabind_class_dynamic_alife2(
+            CSE_ALifeObjectProjector,
+            "cse_alife_object_projector",
+            CSE_ALifeDynamicObjectVisual,
+            CSE_PHSkeleton)
 #else
-		luabind_class_dynamic_alife1(
-			CSE_ALifeObjectProjector,
-			"cse_alife_object_projector",
-			CSE_ALifeDynamicObjectVisual
-		)
+        luabind_class_dynamic_alife1(
+            CSE_ALifeObjectProjector,
+            "cse_alife_object_projector",
+            CSE_ALifeDynamicObjectVisual)
 #endif
-	];
+    ];
 }
 
 void CSE_ALifeHelicopter::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_dynamic_alife3(
-			CSE_ALifeHelicopter,
-			"cse_alife_helicopter",
-			CSE_ALifeDynamicObjectVisual,
-			CSE_Motion,
-			CSE_PHSkeleton
-		)
-	];
+    module(L)[luabind_class_dynamic_alife3(
+        CSE_ALifeHelicopter,
+        "cse_alife_helicopter",
+        CSE_ALifeDynamicObjectVisual,
+        CSE_Motion,
+        CSE_PHSkeleton)];
 }
 
 void CSE_ALifeCar::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_dynamic_alife2(
-			CSE_ALifeCar,
-			"cse_alife_car",
-			CSE_ALifeDynamicObjectVisual,
-			CSE_PHSkeleton
-		)
-	];
+    module(L)[luabind_class_dynamic_alife2(
+        CSE_ALifeCar,
+        "cse_alife_car",
+        CSE_ALifeDynamicObjectVisual,
+        CSE_PHSkeleton)];
 }
 
 #ifdef STATIONARYMGUN_NEW
 void CSE_ALifeStationaryMgun::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_dynamic_alife2(
-			CSE_ALifeStationaryMgun,
-			"cse_alife_stmgun",
-			CSE_ALifeDynamicObjectVisual,
-			CSE_PHSkeleton
-		)
-		.def("get_ammo_magsize", &CSE_ALifeStationaryMgun::get_ammo_magsize)
-		.def("set_ammo_elapsed", &CSE_ALifeStationaryMgun::set_ammo_elapsed)
-		.def("get_ammo_elapsed", &CSE_ALifeStationaryMgun::get_ammo_elapsed)
-		.def("get_ammo_type", &CSE_ALifeStationaryMgun::get_ammo_type)
-		.def("set_ammo_type", &CSE_ALifeStationaryMgun::set_ammo_type)
-	];
+    module(L)[luabind_class_dynamic_alife2(
+                  CSE_ALifeStationaryMgun,
+                  "cse_alife_stmgun",
+                  CSE_ALifeDynamicObjectVisual,
+                  CSE_PHSkeleton)
+                  .def("get_ammo_magsize", &CSE_ALifeStationaryMgun::get_ammo_magsize)
+                  .def("set_ammo_elapsed", &CSE_ALifeStationaryMgun::set_ammo_elapsed)
+                  .def("get_ammo_elapsed", &CSE_ALifeStationaryMgun::get_ammo_elapsed)
+                  .def("get_ammo_type", &CSE_ALifeStationaryMgun::get_ammo_type)
+                  .def("set_ammo_type", &CSE_ALifeStationaryMgun::set_ammo_type)];
 }
 #endif
 
 void CSE_ALifeObjectBreakable::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_dynamic_alife1(
-			CSE_ALifeObjectBreakable,
-			"cse_alife_object_breakable",
-			CSE_ALifeDynamicObjectVisual
-		)
-	];
+    module(L)[luabind_class_dynamic_alife1(
+        CSE_ALifeObjectBreakable,
+        "cse_alife_object_breakable",
+        CSE_ALifeDynamicObjectVisual)];
 }
 
 void CSE_ALifeObjectClimable::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_abstract2(
-			CSE_ALifeObjectClimable,
-			"cse_alife_object_climable",
-			CSE_Shape,
-			CSE_Abstract
-		)
-	];
+    module(L)[luabind_class_abstract2(
+        CSE_ALifeObjectClimable,
+        "cse_alife_object_climable",
+        CSE_Shape,
+        CSE_Abstract)];
 }
 
 void CSE_ALifeMountedWeapon::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_dynamic_alife1(
-			CSE_ALifeMountedWeapon,
-			"cse_alife_mounted_weapon",
-			CSE_ALifeDynamicObjectVisual
-		)
-	];
+    module(L)[luabind_class_dynamic_alife1(
+        CSE_ALifeMountedWeapon,
+        "cse_alife_mounted_weapon",
+        CSE_ALifeDynamicObjectVisual)];
 }
 
 void CSE_ALifeTeamBaseZone::script_register(lua_State* L)
 {
-	module(L)[
-		luabind_class_dynamic_alife1(
-			CSE_ALifeTeamBaseZone,
-			"cse_alife_team_base_zone",
-			CSE_ALifeSpaceRestrictor
-		)
-	];
+    module(L)[luabind_class_dynamic_alife1(
+        CSE_ALifeTeamBaseZone,
+        "cse_alife_team_base_zone",
+        CSE_ALifeSpaceRestrictor)];
 }

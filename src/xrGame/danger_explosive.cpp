@@ -13,10 +13,10 @@
 
 bool CDangerExplosive::operator==(const xr_object_id& object_id) const
 {
-	if (!m_grenade)
-		return (false);
+    if (!m_grenade)
+        return (false);
 
-	const CGameObject* game_object = smart_cast<const CGameObject*>(m_grenade);
-	VERIFY(game_object);
-	return (game_object->ID() == object_id);
+    const CGameObject* game_object = smart_cast<const CGameObject*>(m_grenade);
+    VERIFY(game_object);
+    return (game_object->ID() == object_id);
 }

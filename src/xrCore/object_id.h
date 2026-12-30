@@ -10,5 +10,5 @@ constexpr xr_object_id EXTENDED_OBJECT_ID_MAX = 0xfffffffeu;
 
 constexpr bool valid_object_id_value(xr_object_id id)
 {
-	return id != INVALID_OBJECT_ID && id <= EXTENDED_OBJECT_ID_MAX;
+    return id != INVALID_OBJECT_ID && id <= EXTENDED_OBJECT_ID_MAX;
 }

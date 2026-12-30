@@ -10,5 +10,5 @@
 
 IC CScriptBinderObject* CScriptBinder::object()
 {
-	return (m_object);
+    return (m_object);
 }

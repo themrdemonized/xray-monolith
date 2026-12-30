@@ -16,141 +16,142 @@ CALifeObjectRegistry::CALifeObjectRegistry(LPCSTR section)
 
 CALifeObjectRegistry::~CALifeObjectRegistry()
 {
-	OBJECT_REGISTRY::iterator const B = m_objects.begin();
-	OBJECT_REGISTRY::iterator I = B;
-	OBJECT_REGISTRY::iterator const E = m_objects.end();
-	for (; I != E; ++I)
-		(*I).second->on_unregister();
+    OBJECT_REGISTRY::iterator const B = m_objects.begin();
+    OBJECT_REGISTRY::iterator I = B;
+    OBJECT_REGISTRY::iterator const E = m_objects.end();
+    for (; I != E; ++I)
+        (*I).second->on_unregister();
 
-	for (I = B; I != E; ++I)
-		xr_delete((*I).second);
+    for (I = B; I != E; ++I)
+        xr_delete((*I).second);
 }
 
 void CALifeObjectRegistry::save(IWriter& memory_stream, CSE_ALifeDynamicObject* object, u32& object_count)
 {
-	++object_count;
+    ++object_count;
 
-	NET_Packet tNetPacket;
-	// Spawn
-	object->Spawn_Write(tNetPacket,TRUE);
-	memory_stream.w_u16(u16(tNetPacket.B.count));
-	memory_stream.w(tNetPacket.B.data, tNetPacket.B.count);
+    NET_Packet tNetPacket;
+    // Spawn
+    object->Spawn_Write(tNetPacket, TRUE);
+    memory_stream.w_u16(u16(tNetPacket.B.count));
+    memory_stream.w(tNetPacket.B.data, tNetPacket.B.count);
 
-	// Update
-	tNetPacket.w_begin(M_UPDATE);
-	object->UPDATE_Write(tNetPacket);
+    // Update
+    tNetPacket.w_begin(M_UPDATE);
+    object->UPDATE_Write(tNetPacket);
 
-	memory_stream.w_u16(u16(tNetPacket.B.count));
-	memory_stream.w(tNetPacket.B.data, tNetPacket.B.count);
+    memory_stream.w_u16(u16(tNetPacket.B.count));
+    memory_stream.w(tNetPacket.B.data, tNetPacket.B.count);
 
-	ALife::OBJECT_VECTOR::const_iterator I = object->children.begin();
-	ALife::OBJECT_VECTOR::const_iterator E = object->children.end();
-	for (; I != E; ++I)
-	{
-		CSE_ALifeDynamicObject* child = this->object(*I, true);
-		if (!child)
-			continue;
+    ALife::OBJECT_VECTOR::const_iterator I = object->children.begin();
+    ALife::OBJECT_VECTOR::const_iterator E = object->children.end();
+    for (; I != E; ++I)
+    {
+        CSE_ALifeDynamicObject* child = this->object(*I, true);
+        if (!child)
+            continue;
 
-		if (!child->can_save())
-			continue;
+        if (!child->can_save())
+            continue;
 
-		save(memory_stream, child, object_count);
-	}
+        save(memory_stream, child, object_count);
+    }
 }
 
 void CALifeObjectRegistry::save(IWriter& memory_stream)
 {
-	Msg("* Saving objects...");
-	memory_stream.open_chunk(OBJECT_CHUNK_DATA);
+    Msg("* Saving objects...");
+    memory_stream.open_chunk(OBJECT_CHUNK_DATA);
 
-	u32 position = memory_stream.tell();
-	memory_stream.w_u32(u32(-1));
+    u32 position = memory_stream.tell();
+    memory_stream.w_u32(u32(-1));
 
-	u32 object_count = 0;
-	OBJECT_REGISTRY::iterator I = m_objects.begin();
-	OBJECT_REGISTRY::iterator E = m_objects.end();
-	for (; I != E; ++I)
-	{
-		if (!(*I).second->can_save())
-			continue;
+    u32 object_count = 0;
+    OBJECT_REGISTRY::iterator I = m_objects.begin();
+    OBJECT_REGISTRY::iterator E = m_objects.end();
+    for (; I != E; ++I)
+    {
+        if (!(*I).second->can_save())
+            continue;
 
-		if ((*I).second->redundant())
-			continue;
+        if ((*I).second->redundant())
+            continue;
 
-		if ((*I).second->ID_Parent != 0xffff)
-			continue;
+        if ((*I).second->ID_Parent != 0xffff)
+            continue;
 
-		save(memory_stream, (*I).second, object_count);
-	}
+        save(memory_stream, (*I).second, object_count);
+    }
 
-	u32 last_position = memory_stream.tell();
-	memory_stream.seek(position);
-	memory_stream.w_u32(object_count);
-	memory_stream.seek(last_position);
+    u32 last_position = memory_stream.tell();
+    memory_stream.seek(position);
+    memory_stream.w_u32(object_count);
+    memory_stream.seek(last_position);
 
-	memory_stream.close_chunk();
+    memory_stream.close_chunk();
 
-	Msg("* %d objects are successfully saved", object_count);
+    Msg("* %d objects are successfully saved", object_count);
 }
 
 CSE_ALifeDynamicObject* CALifeObjectRegistry::get_object(IReader& file_stream)
 {
-	NET_Packet tNetPacket;
-	u16 u_id;
-	// Spawn
-	tNetPacket.B.count = file_stream.r_u16();
-	R_ASSERT2(tNetPacket.B.count <= NET_PacketSizeLimit, make_string("ALife save load: spawn packet of %u bytes exceeds 16 KB packet limit", tNetPacket.B.count));
-	file_stream.r(tNetPacket.B.data, tNetPacket.B.count);
-	tNetPacket.r_begin(u_id);
-	R_ASSERT2(M_SPAWN==u_id, "Invalid packet ID (!= M_SPAWN)");
+    NET_Packet tNetPacket;
+    u16 u_id;
+    // Spawn
+    tNetPacket.B.count = file_stream.r_u16();
+    R_ASSERT2(tNetPacket.B.count <= NET_PacketSizeLimit, make_string("ALife save load: spawn packet of %u bytes exceeds 16 KB packet limit", tNetPacket.B.count));
+    file_stream.r(tNetPacket.B.data, tNetPacket.B.count);
+    tNetPacket.r_begin(u_id);
+    R_ASSERT2(M_SPAWN == u_id, "Invalid packet ID (!= M_SPAWN)");
 
-	string64 s_name;
-	tNetPacket.r_stringZ(s_name);
+    string64 s_name;
+    tNetPacket.r_stringZ(s_name);
 #ifdef DEBUG
-	if (psAI_Flags.test(aiALife)) {
-		Msg					("Loading object %s [%d]b", s_name, tNetPacket.B.count);
-	}
+    if (psAI_Flags.test(aiALife))
+    {
+        Msg("Loading object %s [%d]b", s_name, tNetPacket.B.count);
+    }
 #endif
-	// create entity
-	CSE_Abstract* tpSE_Abstract = F_entity_Create(s_name);
-	if (!tpSE_Abstract)
-	{
-		Msg("! Can't create entity '%s'", s_name);
-		tNetPacket.B.count = file_stream.r_u16();
-		file_stream.advance(tNetPacket.B.count);
-		return nullptr;
-	}
-	CSE_ALifeDynamicObject* tpALifeDynamicObject = smart_cast<CSE_ALifeDynamicObject*>(tpSE_Abstract);
-	R_ASSERT2(tpALifeDynamicObject, "Non-ALife object in the saved game!");
-	tpALifeDynamicObject->Spawn_Read(tNetPacket);
+    // create entity
+    CSE_Abstract* tpSE_Abstract = F_entity_Create(s_name);
+    if (!tpSE_Abstract)
+    {
+        Msg("! Can't create entity '%s'", s_name);
+        tNetPacket.B.count = file_stream.r_u16();
+        file_stream.advance(tNetPacket.B.count);
+        return nullptr;
+    }
+    CSE_ALifeDynamicObject* tpALifeDynamicObject = smart_cast<CSE_ALifeDynamicObject*>(tpSE_Abstract);
+    R_ASSERT2(tpALifeDynamicObject, "Non-ALife object in the saved game!");
+    tpALifeDynamicObject->Spawn_Read(tNetPacket);
 
-	// Update
-	tNetPacket.B.count = file_stream.r_u16();
-	R_ASSERT2(tNetPacket.B.count <= NET_PacketSizeLimit, make_string("ALife save load: update packet of %u bytes for '%s' exceeds 16 KB packet limit", tNetPacket.B.count, s_name));
-	file_stream.r(tNetPacket.B.data, tNetPacket.B.count);
-	tNetPacket.r_begin(u_id);
-	R_ASSERT2(M_UPDATE==u_id, "Invalid packet ID (!= M_UPDATE)");
-	tpALifeDynamicObject->UPDATE_Read(tNetPacket);
+    // Update
+    tNetPacket.B.count = file_stream.r_u16();
+    R_ASSERT2(tNetPacket.B.count <= NET_PacketSizeLimit, make_string("ALife save load: update packet of %u bytes for '%s' exceeds 16 KB packet limit", tNetPacket.B.count, s_name));
+    file_stream.r(tNetPacket.B.data, tNetPacket.B.count);
+    tNetPacket.r_begin(u_id);
+    R_ASSERT2(M_UPDATE == u_id, "Invalid packet ID (!= M_UPDATE)");
+    tpALifeDynamicObject->UPDATE_Read(tNetPacket);
 
-	return (tpALifeDynamicObject);
+    return (tpALifeDynamicObject);
 }
 
 void CALifeObjectRegistry::load(IReader& file_stream)
 {
-	Msg("* Loading objects...");
-	R_ASSERT2(file_stream.find_chunk(OBJECT_CHUNK_DATA), "Can't find chunk OBJECT_CHUNK_DATA!");
+    Msg("* Loading objects...");
+    R_ASSERT2(file_stream.find_chunk(OBJECT_CHUNK_DATA), "Can't find chunk OBJECT_CHUNK_DATA!");
 
-	m_objects.clear();
+    m_objects.clear();
 
-	u32 count = file_stream.r_u32();
-	for (u32 I = 0; I < count; ++I)
-	{
-		CSE_ALifeDynamicObject* tpSE_Abstract = get_object(file_stream);
-		if (!tpSE_Abstract)
-			continue;
+    u32 count = file_stream.r_u32();
+    for (u32 I = 0; I < count; ++I)
+    {
+        CSE_ALifeDynamicObject* tpSE_Abstract = get_object(file_stream);
+        if (!tpSE_Abstract)
+            continue;
 
-		add(tpSE_Abstract);
-	}
+        add(tpSE_Abstract);
+    }
 
-	Msg("* %d objects are successfully loaded", m_objects.size());
+    Msg("* %d objects are successfully loaded", m_objects.size());
 }

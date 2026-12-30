@@ -3,12 +3,10 @@
 
 using namespace luabind;
 
-#pragma optimize("s",on)
-void CAntirad::script_register(lua_State *L)
+#pragma optimize("s", on)
+void CAntirad::script_register(lua_State* L)
 {
-	module(L)
-		[
-			class_<CAntirad, CGameObject>("CAntirad")
-			.def(constructor<>())
-		];
+    module(L)
+        [class_<CAntirad, CGameObject>("CAntirad")
+             .def(constructor<>())];
 }

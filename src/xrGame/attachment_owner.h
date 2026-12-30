@@ -15,30 +15,34 @@ class CInventoryItem;
 class CAttachmentOwner
 {
 protected:
-	xr_vector<shared_str> m_attach_item_sections;
-	xr_vector<CAttachableItem*> m_attached_objects;
+    xr_vector<shared_str> m_attach_item_sections;
+    xr_vector<CAttachableItem*> m_attached_objects;
 
 public:
-	virtual CGameObject* cast_game_object() = 0;
-	virtual CAttachmentOwner* cast_attachment_owner() { return this; }
-public:
-	IC CAttachmentOwner();
-	virtual ~CAttachmentOwner();
-	virtual void reinit();
-	virtual void reload(LPCSTR section);
-	virtual void net_Destroy();
-	virtual void renderable_Render(IDSGraphManager* DM);
-	virtual void attach(CInventoryItem* inventory_item);
-	virtual void detach(CInventoryItem* inventory_item);
-	virtual bool can_attach(const CInventoryItem* inventory_item) const;
-	bool attached(const CInventoryItem* inventory_item) const;
-	bool attached(shared_str sect_name) const;
-	virtual void reattach_items();
-	IC const xr_vector<CAttachableItem*>& attached_objects() const;
+    virtual CGameObject* cast_game_object() = 0;
+    virtual CAttachmentOwner* cast_attachment_owner()
+    {
+        return this;
+    }
 
-	CAttachableItem* attachedItem(CLASS_ID clsid) const;
-	CAttachableItem* attachedItem(xr_object_id id) const;
-	CAttachableItem* attachedItem(shared_str& section) const;
+public:
+    IC CAttachmentOwner();
+    virtual ~CAttachmentOwner();
+    virtual void reinit();
+    virtual void reload(LPCSTR section);
+    virtual void net_Destroy();
+    virtual void renderable_Render(IDSGraphManager* DM);
+    virtual void attach(CInventoryItem* inventory_item);
+    virtual void detach(CInventoryItem* inventory_item);
+    virtual bool can_attach(const CInventoryItem* inventory_item) const;
+    bool attached(const CInventoryItem* inventory_item) const;
+    bool attached(shared_str sect_name) const;
+    virtual void reattach_items();
+    IC const xr_vector<CAttachableItem*>& attached_objects() const;
+
+    CAttachableItem* attachedItem(CLASS_ID clsid) const;
+    CAttachableItem* attachedItem(xr_object_id id) const;
+    CAttachableItem* attachedItem(shared_str& section) const;
 };
 
 #include "attachment_owner_inline.h"

@@ -15,5 +15,5 @@ CScriptAbstractAction::~CScriptAbstractAction()
 
 bool CScriptAbstractAction::completed()
 {
-	return (m_bCompleted);
+    return (m_bCompleted);
 }

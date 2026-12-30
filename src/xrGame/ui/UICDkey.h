@@ -5,64 +5,68 @@
 class CUICDkey : public CUIEditBox
 {
 private:
-	typedef CUIEditBox inherited;
+    typedef CUIEditBox inherited;
 
 public:
-	CUICDkey();
+    CUICDkey();
 
-	virtual void SetText(LPCSTR str)
-	{
-	}
+    virtual void SetText(LPCSTR str)
+    {
+    }
 
-	virtual LPCSTR GetText();
+    virtual LPCSTR GetText();
 
-	// CUIOptionsItem
-	virtual void SetCurrentOptValue(); // opt->current
-	virtual void SaveBackUpOptValue(); // current->backup
-	virtual void SaveOptValue(); // current->opt
-	virtual void UndoOptValue(); // backup->current
-	virtual bool IsChangedOptValue() const; // backup!=current
+    // CUIOptionsItem
+    virtual void SetCurrentOptValue();      // opt->current
+    virtual void SaveBackUpOptValue();      // current->backup
+    virtual void SaveOptValue();            // current->opt
+    virtual void UndoOptValue();            // backup->current
+    virtual bool IsChangedOptValue() const; // backup!=current
 
-	void CreateCDKeyEntry();
-	void assign_callbacks();
+    void CreateCDKeyEntry();
+    void assign_callbacks();
 
-	virtual void Show(bool status);
-	virtual void Draw();
-	virtual void OnFocusLost();
+    virtual void Show(bool status);
+    virtual void Draw();
+    virtual void OnFocusLost();
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 private:
-	void xr_stdcall paste_from_clipboard();
+    void xr_stdcall paste_from_clipboard();
 
 private:
-	string512 m_opt_backup_value;
-	bool m_view_access;
+    string512 m_opt_backup_value;
+    bool m_view_access;
 }; // class CUICDkey
 
 class CUIMPPlayerName : public CUIEditBox
 {
 private:
-	typedef CUIEditBox inherited;
+    typedef CUIEditBox inherited;
 
 public:
-	CUIMPPlayerName()
-	{
-	};
+    CUIMPPlayerName() {
+    };
 
-	virtual ~CUIMPPlayerName()
-	{
-	};
+    virtual ~CUIMPPlayerName() {
+    };
 
-	//	virtual	void	SetText			(LPCSTR str) {}
+    //	virtual	void	SetText			(LPCSTR str) {}
 
-	//	virtual void	SetCurrentValue();
-	//	virtual void	SaveValue();
-	//	virtual bool	IsChanged();
+    //	virtual void	SetCurrentValue();
+    //	virtual void	SaveValue();
+    //	virtual bool	IsChanged();
 
-	virtual void OnFocusLost();
+    virtual void OnFocusLost();
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 }; // class CUIMPPlayerName
 
 extern void GetCDKey_FromRegistry(char* cdkey);

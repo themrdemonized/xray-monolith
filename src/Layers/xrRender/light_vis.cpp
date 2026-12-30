@@ -48,8 +48,10 @@ void light::vis_prepare(CBackend& cmd_list)
     //Msg	("sc[%f,%f,%f]/c[%f,%f,%f] - sr[%f]/r[%f]",VPUSH(spatial.center),VPUSH(position),spatial.radius,range);
     //Msg	("dist:%f, sa:%f",Device.vCameraPosition.distance_to(spatial.center),safe_area);
     bool skiptest = false;
-    if (ps_r2_ls_flags.test(R2FLAG_EXP_DONT_TEST_UNSHADOWED) && !flags.bShadow) skiptest = true;
-    if (ps_r2_ls_flags.test(R2FLAG_EXP_DONT_TEST_SHADOWED) && flags.bShadow) skiptest = true;
+    if (ps_r2_ls_flags.test(R2FLAG_EXP_DONT_TEST_UNSHADOWED) && !flags.bShadow)
+        skiptest = true;
+    if (ps_r2_ls_flags.test(R2FLAG_EXP_DONT_TEST_SHADOWED) && flags.bShadow)
+        skiptest = true;
 #ifdef USE_DX11
     //if (ps_ssfx_volumetric.x > 0 && flags.bShadow) skiptest = true; // Temp Fix
 #endif
@@ -94,7 +96,8 @@ void light::vis_update()
     //	. test-result:	invisible:
     //		. shedule for 'next-frame' interval
 
-    if (!vis.pending) return;
+    if (!vis.pending)
+        return;
 
     u32 frame = Device.dwFrame;
     R_occlusion::occq_result fragments = 0;
@@ -119,10 +122,10 @@ void light::vis_update()
             vis.visible = true;
             vis.pending = false;
             vis.frame2test = frame + ::Random.randI(delay_small_min, delay_small_max);
-        }  
+        }
         return;
     }
-    
+
     vis.visible = (fragments > cullfragments);
 #if RENDER == R_R4
     if (vis.visible)

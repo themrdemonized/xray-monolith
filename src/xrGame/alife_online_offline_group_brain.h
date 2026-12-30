@@ -21,33 +21,34 @@ class NET_Packet;
 class CALifeOnlineOfflineGroupBrain
 {
 public:
-	typedef CSE_ALifeOnlineOfflineGroup object_type;
-	typedef CALifeMonsterMovementManager movement_manager_type;
+    typedef CSE_ALifeOnlineOfflineGroup object_type;
+    typedef CALifeMonsterMovementManager movement_manager_type;
 
 private:
-	object_type* m_object;
-	movement_manager_type* m_movement_manager;
+    object_type* m_object;
+    movement_manager_type* m_movement_manager;
 
 public:
-	CALifeOnlineOfflineGroupBrain(object_type* object);
-	virtual ~CALifeOnlineOfflineGroupBrain();
+    CALifeOnlineOfflineGroupBrain(object_type* object);
+    virtual ~CALifeOnlineOfflineGroupBrain();
 
 public:
-	void on_state_write(NET_Packet& packet);
-	void on_state_read(NET_Packet& packet);
-	void on_register();
-	void on_unregister();
-	void on_location_change();
-	void on_switch_online();
-	void on_switch_offline();
+    void on_state_write(NET_Packet& packet);
+    void on_state_read(NET_Packet& packet);
+    void on_register();
+    void on_unregister();
+    void on_location_change();
+    void on_switch_online();
+    void on_switch_offline();
 
 public:
-	void update();
-public:
-	IC object_type& object() const;
-	IC movement_manager_type& movement() const;
+    void update();
 
-DECLARE_SCRIPT_REGISTER_FUNCTION
+public:
+    IC object_type& object() const;
+    IC movement_manager_type& movement() const;
+
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };
 
 #include "alife_online_offline_group_brain_inline.h"

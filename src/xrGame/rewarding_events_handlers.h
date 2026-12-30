@@ -8,41 +8,41 @@
 
 namespace award_system
 {
-	class reward_event_handler;
+    class reward_event_handler;
 
-	class rewarding_event_handlers : public game_events_handler
-	{
-	public:
-		rewarding_event_handlers(game_state_accumulator* pstate_accum,
-		                         event_action_delegate_t ea_delegate);
-		~rewarding_event_handlers();
+    class rewarding_event_handlers : public game_events_handler
+    {
+    public:
+        rewarding_event_handlers(game_state_accumulator* pstate_accum,
+                                 event_action_delegate_t ea_delegate);
+        ~rewarding_event_handlers();
 
-		void init();
-		void set_null_handler(reward_event_handler* new_handler);
+        void init();
+        void set_null_handler(reward_event_handler* new_handler);
 
-		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
-		virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction);
-		virtual void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon, u16 const bone);
-		virtual void OnArtefactSpawned();
-		virtual void OnPlayerTakeArtefact(game_PlayerState const* ps);
-		virtual void OnPlayerDropArtefact(game_PlayerState const* ps);
-		virtual void OnPlayerBringArtefact(game_PlayerState const* ps);
-		virtual void OnPlayerSpawned(game_PlayerState const* ps);
-		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
-		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
-		virtual void OnPlayerChangeTeam(s8 team);
-		virtual void OnPlayerRankChanged();
-		virtual void OnRoundEnd();
-		virtual void OnRoundStart();
-	private:
-		typedef associative_vector<u32, reward_event_handler*> handlers_store_t;
+        virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id);
+        virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction);
+        virtual void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon, u16 const bone);
+        virtual void OnArtefactSpawned();
+        virtual void OnPlayerTakeArtefact(game_PlayerState const* ps);
+        virtual void OnPlayerDropArtefact(game_PlayerState const* ps);
+        virtual void OnPlayerBringArtefact(game_PlayerState const* ps);
+        virtual void OnPlayerSpawned(game_PlayerState const* ps);
+        virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
+                                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
+        virtual void OnPlayerChangeTeam(s8 team);
+        virtual void OnPlayerRankChanged();
+        virtual void OnRoundEnd();
+        virtual void OnRoundStart();
 
-		handlers_store_t m_events_store;
-		event_action_delegate_t m_reward_action;
-		game_state_accumulator* m_player_state_accum;
-		reward_event_handler* m_null_hanlder;
-	}; //class rewarding_event_handlers
+    private:
+        typedef associative_vector<u32, reward_event_handler*> handlers_store_t;
+
+        handlers_store_t m_events_store;
+        event_action_delegate_t m_reward_action;
+        game_state_accumulator* m_player_state_accum;
+        reward_event_handler* m_null_hanlder;
+    }; //class rewarding_event_handlers
 } //namespace award_system
-
 
 #endif //#ifndef REWARDING_EVENTS_HANDLERS_INCLUDED

@@ -9,16 +9,16 @@
 #include <windows.h>
 #include <stdio.h>
 
-#pragma warning(disable:4995)
+#pragma warning(disable : 4995)
 #include <intrin.h>
-#pragma warning(default:4995)
+#pragma warning(default : 4995)
 
 #define ENGINE_API
 #define ECORE_API
 
 #ifdef _EDITOR
-#	include "skeletonX.h"
-#	include "skeletoncustom.h"
+#include "skeletonX.h"
+#include "skeletoncustom.h"
 #else // _EDITOR
 #include "../xrCore/xrCore.h"
 #include "../Layers/xrRender/SkeletonXVertRender.h"

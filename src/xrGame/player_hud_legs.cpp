@@ -19,7 +19,7 @@ extern xr_unordered_set<CDemoRecord*> pDemoRecords;
 
 void player_legs_controller::destroy()
 {
-    for (IKinematics** model : { &m_model, &m_shadow_model })
+    for (IKinematics** model : {&m_model, &m_shadow_model})
     {
         if (!*model)
             continue;
@@ -37,8 +37,8 @@ bool player_legs_controller::resolve_config(CActor* actor, shared_str& sect, sha
 {
     PIItem outfit = actor->inventory().ItemFromSlot(OUTFIT_SLOT);
     shared_str current_outfit = outfit
-        ? outfit->object().cNameSect()
-        : shared_str("actor");
+                                    ? outfit->object().cNameSect()
+                                    : shared_str("actor");
 
     if (m_last_outfit_sect == current_outfit)
     {
@@ -118,7 +118,7 @@ bool player_legs_controller::ensure_model(const shared_str& sect, const shared_s
 
     // Separate instance for the shadow pass: the full body shadow must not touch the hidden bones
     // of the main model, which is drawn again after shadows (emissive, forward passes)
-    for (IKinematics** target : { &m_model, &m_shadow_model })
+    for (IKinematics** target : {&m_model, &m_shadow_model})
     {
         IRenderVisual* raw = ::Render->model_Create(model.c_str());
         if (!raw)
@@ -181,7 +181,7 @@ void player_legs_controller::copy_bones_from_actor(CActor* actor)
         m_model->Bone_Calculate(&BoneInstance, &transform);
     }
 
-    static LPCSTR bonesToHide[] = { "bip01_neck", "bip01_l_upperarm", "bip01_r_upperarm" };
+    static LPCSTR bonesToHide[] = {"bip01_neck", "bip01_l_upperarm", "bip01_r_upperarm"};
     for (const auto& bone : bonesToHide)
     {
         u16 bone_id = m_model->LL_BoneID(bone);

@@ -5,53 +5,53 @@
 #include "ui/UIBtnHint.h"
 #include "xrEngine/IInputReceiver.h"
 
-#define C_DEFAULT	D3DCOLOR_XRGB(0xff,0xff,0xff)
+#define C_DEFAULT D3DCOLOR_XRGB(0xff, 0xff, 0xff)
 
 extern float g_ui_cursor_scale;
 
 CUICursor::CUICursor()
-	: m_static(NULL), m_b_use_win_cursor(false), m_tex_sized(false)
+    : m_static(NULL), m_b_use_win_cursor(false), m_tex_sized(false)
 {
-	bVisible = false;
-	vPrevPos.set(0.0f, 0.0f);
-	vPos.set(0.f, 0.f);
-	InitInternal();
-	Device.seqRender.Add(this, -3/*2*/);
-	Device.seqResolutionChanged.Add(this);
+    bVisible = false;
+    vPrevPos.set(0.0f, 0.0f);
+    vPos.set(0.f, 0.f);
+    InitInternal();
+    Device.seqRender.Add(this, -3 /*2*/);
+    Device.seqResolutionChanged.Add(this);
 }
 
 //--------------------------------------------------------------------
 CUICursor::~CUICursor()
 {
-	xr_delete(m_static);
-	Device.seqRender.Remove(this);
-	Device.seqResolutionChanged.Remove(this);
+    xr_delete(m_static);
+    Device.seqRender.Remove(this);
+    Device.seqResolutionChanged.Remove(this);
 }
 
 void CUICursor::OnScreenResolutionChanged()
 {
-	xr_delete(m_static);
-	InitInternal();
+    xr_delete(m_static);
+    InitInternal();
 }
 
 void CUICursor::InitInternal()
 {
-	m_static = xr_new<CUIStatic>();
-	m_static->InitTextureEx("ui\\ui_ani_cursor", "hud\\cursor");
-	Frect rect;
-	rect.set(0.0f, 0.0f, 40.0f, 40.0f);
-	m_static->SetTextureRect(rect);
-	Fvector2 sz;
-	sz.set(rect.rb);
-	sz.x *= UI().get_current_kx();
+    m_static = xr_new<CUIStatic>();
+    m_static->InitTextureEx("ui\\ui_ani_cursor", "hud\\cursor");
+    Frect rect;
+    rect.set(0.0f, 0.0f, 40.0f, 40.0f);
+    m_static->SetTextureRect(rect);
+    Fvector2 sz;
+    sz.set(rect.rb);
+    sz.x *= UI().get_current_kx();
 
-	m_static->SetWndSize(sz);
-	m_static->SetStretchTexture(true);
-	m_tex_sized = false;
+    m_static->SetWndSize(sz);
+    m_static->SetStretchTexture(true);
+    m_tex_sized = false;
 
-	u32 screen_size_x = GetSystemMetrics(SM_CXSCREEN);
-	u32 screen_size_y = GetSystemMetrics(SM_CYSCREEN);
-	m_b_use_win_cursor = (screen_size_y >= Device.dwHeight && screen_size_x >= Device.dwWidth);
+    u32 screen_size_x = GetSystemMetrics(SM_CXSCREEN);
+    u32 screen_size_y = GetSystemMetrics(SM_CYSCREEN);
+    m_b_use_win_cursor = (screen_size_y >= Device.dwHeight && screen_size_x >= Device.dwWidth);
 }
 
 //--------------------------------------------------------------------
@@ -59,98 +59,99 @@ u32 last_render_frame = 0;
 
 void CUICursor::OnRender()
 {
-	RENDER_SCOPE(ui_cursor);
-	g_btnHint->OnRender();
-	g_statHint->OnRender();
+    RENDER_SCOPE(ui_cursor);
+    g_btnHint->OnRender();
+    g_statHint->OnRender();
 
-	if (!IsVisible()) return;
+    if (!IsVisible())
+        return;
 #ifdef DEBUG
-	VERIFY(last_render_frame != Device.dwFrame);
-	last_render_frame = Device.dwFrame;
+    VERIFY(last_render_frame != Device.dwFrame);
+    last_render_frame = Device.dwFrame;
 
-	if(bDebug)
-	{
-	CGameFont* F		= UI().Font().pFontDI;
-	F->SetAligment		(CGameFont::alCenter);
-	F->SetHeightI		(0.02f);
-	F->OutSetI			(0.f,-0.9f);
-	F->SetColor			(0xffffffff);
-	Fvector2			pt = GetCursorPosition();
-	F->OutNext			("%f-%f",pt.x, pt.y);
-	}
+    if (bDebug)
+    {
+        CGameFont* F = UI().Font().pFontDI;
+        F->SetAligment(CGameFont::alCenter);
+        F->SetHeightI(0.02f);
+        F->OutSetI(0.f, -0.9f);
+        F->SetColor(0xffffffff);
+        Fvector2 pt = GetCursorPosition();
+        F->OutNext("%f-%f", pt.x, pt.y);
+    }
 #endif
 
-	u32 curFrame = Device.dwFrame;
-	if (curFrame == last_render_frame)
-		return;
+    u32 curFrame = Device.dwFrame;
+    if (curFrame == last_render_frame)
+        return;
 
-	if (!m_tex_sized)
-	{
-		// 64x64: legacy cursor support samples 40x40 top-left. other sizes use full texture.
-		Fvector2 ts;
-		if (UIRender->GetTextureResolution("ui\\ui_ani_cursor", ts))
-		{
-			const float k = (ts.x == 64.0f && ts.y == 64.0f) ? 40.0f / 64.0f : 1.0f;
+    if (!m_tex_sized)
+    {
+        // 64x64: legacy cursor support samples 40x40 top-left. other sizes use full texture.
+        Fvector2 ts;
+        if (UIRender->GetTextureResolution("ui\\ui_ani_cursor", ts))
+        {
+            const float k = (ts.x == 64.0f && ts.y == 64.0f) ? 40.0f / 64.0f : 1.0f;
             m_static->SetTextureRect(Frect().set(0.0f, 0.0f, ts.x * k, ts.y * k));
-			m_tex_sized = true;
-		}
-	}
+            m_tex_sized = true;
+        }
+    }
 
-	Fvector2 sz;
-	sz.set(40.0f * g_ui_cursor_scale, 40.0f * g_ui_cursor_scale);
-	sz.x *= UI().get_current_kx();
-	m_static->SetWndSize(sz);
-	m_static->SetWndPos(vPos);
-	m_static->Update();
-	m_static->Draw();
+    Fvector2 sz;
+    sz.set(40.0f * g_ui_cursor_scale, 40.0f * g_ui_cursor_scale);
+    sz.x *= UI().get_current_kx();
+    m_static->SetWndSize(sz);
+    m_static->SetWndPos(vPos);
+    m_static->Update();
+    m_static->Draw();
 
-	last_render_frame = curFrame;
+    last_render_frame = curFrame;
 }
 
 Fvector2 CUICursor::GetCursorPosition()
 {
-	return vPos;
+    return vPos;
 }
 
 Fvector2 CUICursor::GetCursorPositionDelta()
 {
-	Fvector2 res_delta;
+    Fvector2 res_delta;
 
-	res_delta.x = vPos.x - vPrevPos.x;
-	res_delta.y = vPos.y - vPrevPos.y;
-	return res_delta;
+    res_delta.x = vPos.x - vPrevPos.x;
+    res_delta.y = vPos.y - vPrevPos.y;
+    return res_delta;
 }
 
 void CUICursor::UpdateCursorPosition(int _dx, int _dy)
 {
-	Fvector2 p;
-	vPrevPos = vPos;
-	if (m_b_use_win_cursor)
-	{
-		Ivector2 pti;
-		IInputReceiver::IR_GetMousePosReal(pti);
-		p.x = (float)pti.x;
-		p.y = (float)pti.y;
-		vPos.x = p.x * (UI_BASE_WIDTH / (float)Device.clientWidth);
-		vPos.y = p.y * (UI_BASE_HEIGHT / (float)Device.clientHeight);
-	}
-	else
-	{
-		float sens = 1.0f;
-		vPos.x += _dx * sens;
-		vPos.y += _dy * sens;
-	}
-	clamp(vPos.x, 0.f, UI_BASE_WIDTH);
-	clamp(vPos.y, 0.f, UI_BASE_HEIGHT);
+    Fvector2 p;
+    vPrevPos = vPos;
+    if (m_b_use_win_cursor)
+    {
+        Ivector2 pti;
+        IInputReceiver::IR_GetMousePosReal(pti);
+        p.x = (float)pti.x;
+        p.y = (float)pti.y;
+        vPos.x = p.x * (UI_BASE_WIDTH / (float)Device.clientWidth);
+        vPos.y = p.y * (UI_BASE_HEIGHT / (float)Device.clientHeight);
+    }
+    else
+    {
+        float sens = 1.0f;
+        vPos.x += _dx * sens;
+        vPos.y += _dy * sens;
+    }
+    clamp(vPos.x, 0.f, UI_BASE_WIDTH);
+    clamp(vPos.y, 0.f, UI_BASE_HEIGHT);
 }
 
 void CUICursor::SetUICursorPosition(Fvector2 pos)
 {
-	vPos = pos;
-	POINT p;
-	p.x = iFloor(vPos.x / (UI_BASE_WIDTH / (float)Device.clientWidth));
-	p.y = iFloor(vPos.y / (UI_BASE_HEIGHT / (float)Device.clientHeight));
-	if (m_b_use_win_cursor)
-		ClientToScreen(Device.m_hWnd, (LPPOINT)&p);
-	SetCursorPos(p.x, p.y);
+    vPos = pos;
+    POINT p;
+    p.x = iFloor(vPos.x / (UI_BASE_WIDTH / (float)Device.clientWidth));
+    p.y = iFloor(vPos.y / (UI_BASE_HEIGHT / (float)Device.clientHeight));
+    if (m_b_use_win_cursor)
+        ClientToScreen(Device.m_hWnd, (LPPOINT)&p);
+    SetCursorPos(p.x, p.y);
 }

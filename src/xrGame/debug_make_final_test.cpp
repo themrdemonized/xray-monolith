@@ -13,9 +13,8 @@ struct A : private xray::noncopyable
 {
 };
 
-struct B :
-	public A,
-	private debug::make_final<B>
+struct B : public A,
+           private debug::make_final<B>
 {
 };
 

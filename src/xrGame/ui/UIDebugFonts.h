@@ -14,15 +14,18 @@
 class CUIDebugFonts : public CUIDialogWnd
 {
 public:
-	CUIDebugFonts();
-	virtual ~CUIDebugFonts();
+    CUIDebugFonts();
+    virtual ~CUIDebugFonts();
 
-	void InitDebugFonts(Frect r);
-	virtual bool OnKeyboardAction(int dik, EUIMessages keyboard_action);
-	void FillUpList();
+    void InitDebugFonts(Frect r);
+    virtual bool OnKeyboardAction(int dik, EUIMessages keyboard_action);
+    void FillUpList();
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 protected:
-	CUIStatic m_background;
+    CUIStatic m_background;
 };

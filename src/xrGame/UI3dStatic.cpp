@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "UI3dStatic.h"
 #include "gameobject.h"
 #include "HUDManager.h"
@@ -16,44 +16,44 @@
 
 namespace
 {
-constexpr u32 UI_3D_ICON_ATLAS_PADDING = 4;
-constexpr u32 UI_3D_ICON_FILTER_MARGIN = 6;
-LPCSTR UI_3D_ICON_ATLAS_TEXTURE = "$user$ui_3d_icons";
+    constexpr u32 UI_3D_ICON_ATLAS_PADDING = 4;
+    constexpr u32 UI_3D_ICON_FILTER_MARGIN = 6;
+    LPCSTR UI_3D_ICON_ATLAS_TEXTURE = "$user$ui_3d_icons";
 
-xr_vector<CUI3dStatic*> ui_3d_statics;
-xr_vector<IRenderVisual*> temp_visuals;
+    xr_vector<CUI3dStatic*> ui_3d_statics;
+    xr_vector<IRenderVisual*> temp_visuals;
 
-bool IsEffectivelyVisible(CUIWindow* window)
-{
-	Frect window_rect;
-	window->GetAbsoluteRect(window_rect);
-	const Frect screen_rect = {0.f, 0.f, UI_BASE_WIDTH, UI_BASE_HEIGHT};
-	if (!screen_rect.intersected(window_rect))
-		return false;
-
-    for (CUIWindow* current = window; current; current = current->GetParent())
+    bool IsEffectivelyVisible(CUIWindow* window)
     {
-        if (!current->IsShown())
+        Frect window_rect;
+        window->GetAbsoluteRect(window_rect);
+        const Frect screen_rect = {0.f, 0.f, UI_BASE_WIDTH, UI_BASE_HEIGHT};
+        if (!screen_rect.intersected(window_rect))
             return false;
 
-		CUIScrollView* scroll_view = smart_cast<CUIScrollView*>(current);
-		if (scroll_view)
-		{
-			Frect visible_rect;
-			scroll_view->GetVisibleRect(visible_rect);
-			if (!visible_rect.intersected(window_rect))
-				return false;
-		}
-	}
-    return true;
-}
+        for (CUIWindow* current = window; current; current = current->GetParent())
+        {
+            if (!current->IsShown())
+                return false;
 
-void DeleteTemporaryVisuals()
-{
-    for (IRenderVisual* visual : temp_visuals)
-        ::Render->model_Delete(visual);
-    temp_visuals.clear();
-}
+            CUIScrollView* scroll_view = smart_cast<CUIScrollView*>(current);
+            if (scroll_view)
+            {
+                Frect visible_rect;
+                scroll_view->GetVisibleRect(visible_rect);
+                if (!visible_rect.intersected(window_rect))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    void DeleteTemporaryVisuals()
+    {
+        for (IRenderVisual* visual : temp_visuals)
+            ::Render->model_Delete(visual);
+        temp_visuals.clear();
+    }
 }
 
 CUI3dStatic::CUI3dStatic()
@@ -82,7 +82,6 @@ CUI3dStatic::~CUI3dStatic()
         ::Render->model_Delete(m_pFakeVisual);
         m_pFakeVisual = nullptr;
     }
-
 }
 
 void CUI3dStatic::PrepareAtlas()
@@ -124,9 +123,9 @@ void CUI3dStatic::PrepareAtlas()
         // Reserve space for model scale overflow and the filter/shadow taps.
         const float scale_overflow = _max(0.f, _abs(widget->m_scale) - 1.f);
         const u32 margin_x = UI_3D_ICON_FILTER_MARGIN +
-            u32(ceilf(float(width) * scale_overflow * 0.5f));
+                             u32(ceilf(float(width) * scale_overflow * 0.5f));
         const u32 margin_y = UI_3D_ICON_FILTER_MARGIN +
-            u32(ceilf(float(height) * scale_overflow * 0.5f));
+                             u32(ceilf(float(height) * scale_overflow * 0.5f));
         const u32 atlas_width = width + margin_x * 2;
         const u32 atlas_height = height + margin_y * 2;
         if (atlas_width + UI_3D_ICON_ATLAS_PADDING * 2 > atlas_target_width ||
@@ -134,16 +133,16 @@ void CUI3dStatic::PrepareAtlas()
             continue;
 
         requests.push_back({widget, atlas_width, atlas_height, width, height, margin_x, margin_y,
-            physical_size.x, physical_size.y});
+                            physical_size.x, physical_size.y});
     }
 
     if (requests.empty())
         return;
 
     std::sort(requests.begin(), requests.end(), [](const AtlasRequest& left, const AtlasRequest& right)
-    {
-        return left.height > right.height;
-    });
+              {
+                  return left.height > right.height;
+              });
 
     // Height-sorted shelf packing leaves padding around each filtered icon rectangle.
     u32 x = UI_3D_ICON_ATLAS_PADDING;
@@ -165,8 +164,8 @@ void CUI3dStatic::PrepareAtlas()
 
         request.widget->m_atlasRect.set(float(x), float(y), float(x + request.width), float(y + request.height));
         request.widget->m_atlasContentRect.set(float(x + request.margin_x), float(y + request.margin_y),
-            float(x + request.margin_x + request.content_width),
-            float(y + request.margin_y + request.content_height));
+                                               float(x + request.margin_x + request.content_width),
+                                               float(y + request.margin_y + request.content_height));
         request.widget->m_atlasDrawMargin.set(
             float(request.margin_x) * request.draw_width / float(request.content_width),
             float(request.margin_y) * request.draw_height / float(request.content_height));
@@ -183,7 +182,7 @@ void CUI3dStatic::PrepareAtlas()
     {
         ::Render->BeginUI3DIconAtlasItem();
         widget->QueueVisuals(widget->m_atlasContentRect, float(atlas_target_width),
-            float(atlas_target_height), float(atlas_target_height) / float(atlas_target_width));
+                             float(atlas_target_height), float(atlas_target_height) / float(atlas_target_width));
     }
     ::Render->GetUI3DGraph()->set_UI3D(false);
     ::Render->EndUI3DIconAtlas();
@@ -199,7 +198,7 @@ void CUI3dStatic::FromScreenToItem(int x_screen, int y_screen, float& x_item, fl
 }
 
 void CUI3dStatic::FromTargetToItem(float x, float y, float target_width, float target_height,
-    float target_aspect, float& x_item, float& y_item)
+                                   float target_aspect, float& x_item, float& y_item)
 {
     const float halfwidth = target_width * 0.5f;
     const float halfheight = target_height * 0.5f;
@@ -266,14 +265,14 @@ void CUI3dStatic::QueueVisuals(const Frect& target_rect, float target_width, flo
         vis_data& visual_data = m_pCurrentItem->Visual()->getVisData();
 
         Fmatrix matrix = DrawVisualIcon(visual, visual_data, target_rect,
-            target_width, target_height, target_aspect);
+                                        target_width, target_height, target_aspect);
         for (auto pair : *m_pCurrentItem->GetAttachments())
             if (pair.second->GetType() == eSA_World)
                 DrawAttachmentIcon(pair.second, matrix, visual->dcast_PKinematics());
     }
     else if (m_pFakeVisual)
         DrawVisualIcon(m_pFakeVisual, m_pFakeVisual->getVisData(), target_rect,
-            target_width, target_height, target_aspect);
+                       target_width, target_height, target_aspect);
 }
 
 bool CUI3dStatic::ValidateCurrentItem()
@@ -306,7 +305,7 @@ bool CUI3dStatic::ValidateCurrentItem()
 }
 
 Fmatrix CUI3dStatic::DrawVisualIcon(IRenderVisual* visual, vis_data& vis_data, const Frect& target_rect,
-    float target_width, float target_height, float target_aspect)
+                                    float target_width, float target_height, float target_aspect)
 {
     float x1, y1, x2, y2;
 
@@ -345,8 +344,8 @@ Fmatrix CUI3dStatic::DrawVisualIcon(IRenderVisual* visual, vis_data& vis_data, c
     float right_item_offset, up_item_offset;
 
     FromTargetToItem((target_rect.left + target_rect.right) * 0.5f,
-        (target_rect.top + target_rect.bottom) * 0.5f, target_width, target_height, target_aspect,
-        right_item_offset, up_item_offset);
+                     (target_rect.top + target_rect.bottom) * 0.5f, target_width, target_height, target_aspect,
+                     right_item_offset, up_item_offset);
 
     Fmatrix camera_matrix;
     camera_matrix.identity();
@@ -376,7 +375,8 @@ void CUI3dStatic::DrawAttachmentIcon(script_attachment* att, const Fmatrix& matr
     for (auto& pair : *att->GetAttachments())
     {
         script_attachment* cat = pair.second;
-        if (cat->GetType() != eSA_World) continue;
+        if (cat->GetType() != eSA_World)
+            continue;
 
         DrawAttachmentIcon(cat, trans, att->Visual()->dcast_PKinematics());
     }
@@ -400,7 +400,6 @@ void CUI3dStatic::SetObject(CScriptGameObject* obj)
     m_pCurrentItem = &obj->object();
     m_currentItemId = m_pCurrentItem->ID();
     m_bFirstUpdate = true;
-
 }
 
 void CUI3dStatic::SetVisual(LPCSTR name)

@@ -59,23 +59,25 @@ bool XRCORE_API _strconcatSingle(char*& destPtr, char* pDestEnd, const char* src
 
 #ifdef STRCONCAT_STACKOVERFLOW_CHECK
 
-#define STRCONCAT(dest, ...) \
- do { \
- xray::core::detail::string_tupples STRCONCAT_tupples_unique_identifier(__VA_ARGS__); \
- u32 STRCONCAT_buffer_size = STRCONCAT_tupples_unique_identifier.size(); \
- xray::core::detail::check_stack_overflow(STRCONCAT_buffer_size); \
- (dest) = (LPSTR)_alloca(STRCONCAT_buffer_size); \
- STRCONCAT_tupples_unique_identifier.concat (dest); \
-  } while (0)
+#define STRCONCAT(dest, ...)                                                                 \
+    do                                                                                       \
+    {                                                                                        \
+        xray::core::detail::string_tupples STRCONCAT_tupples_unique_identifier(__VA_ARGS__); \
+        u32 STRCONCAT_buffer_size = STRCONCAT_tupples_unique_identifier.size();              \
+        xray::core::detail::check_stack_overflow(STRCONCAT_buffer_size);                     \
+        (dest) = (LPSTR)_alloca(STRCONCAT_buffer_size);                                      \
+        STRCONCAT_tupples_unique_identifier.concat(dest);                                    \
+    } while (0)
 
 #else //#ifdef STRCONCAT_STACKOVERFLOW_CHECK
 
-#define STRCONCAT(dest, ...) \
- do { \
- xray::core::detail::string_tupples STRCONCAT_tupples_unique_identifier(__VA_ARGS__); \
- (dest) = (LPSTR)_alloca(STRCONCAT_tupples_unique_identifier.size()); \
- STRCONCAT_tupples_unique_identifier.concat (dest); \
-  } while (0)
+#define STRCONCAT(dest, ...)                                                                 \
+    do                                                                                       \
+    {                                                                                        \
+        xray::core::detail::string_tupples STRCONCAT_tupples_unique_identifier(__VA_ARGS__); \
+        (dest) = (LPSTR)_alloca(STRCONCAT_tupples_unique_identifier.size());                 \
+        STRCONCAT_tupples_unique_identifier.concat(dest);                                    \
+    } while (0)
 
 #endif //#ifdef STRCONCAT_STACKOVERFLOW_CHECK
 
@@ -83,11 +85,11 @@ bool XRCORE_API _strconcatSingle(char*& destPtr, char* pDestEnd, const char* src
 #include "string_concatenations_inline.h"
 
 // Giperion XRay Oxygen - ultimate version of strconcat
-template<typename StringReceiverType, typename... ArgList>
+template <typename StringReceiverType, typename... ArgList>
 char* xr_strconcat(StringReceiverType& receiver, ArgList... args)
 {
-    static_assert(std::is_array< StringReceiverType>::value); // must be array...
-    static_assert(std::is_same<typename std::remove_extent< StringReceiverType>::type, char>::value); // ... of chars
+    static_assert(std::is_array<StringReceiverType>::value);                                         // must be array...
+    static_assert(std::is_same<typename std::remove_extent<StringReceiverType>::type, char>::value); // ... of chars
 
     char* pStrCursor = &receiver[0];
     char* pStrEnd = &receiver[0] + sizeof(StringReceiverType);
@@ -109,11 +111,11 @@ char* xr_strconcat(StringReceiverType& receiver, ArgList... args)
     if (errorSource)
     {
         Debug.fatal(DEBUG_INFO,
-            "String Buffer Overflow!\n"
-            "Max Capacity: %zu bytes\n"
-            "Failed at string: \"%s\"\n"
-            "Current buffer state: \"%s\"",
-            sizeof(StringReceiverType), errorSource, &receiver[0]);
+                    "String Buffer Overflow!\n"
+                    "Max Capacity: %zu bytes\n"
+                    "Failed at string: \"%s\"\n"
+                    "Current buffer state: \"%s\"",
+                    sizeof(StringReceiverType), errorSource, &receiver[0]);
     }
 
     *pStrCursor = '\0'; // Guaranteed safe because of the -1 check in _strconcatSingle

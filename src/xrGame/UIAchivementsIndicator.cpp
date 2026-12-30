@@ -8,22 +8,22 @@
 
 CUIAchivementIndicator::CUIAchivementIndicator()
 {
-	m_achivement_log = xr_new<CUIGameLog>();
-	AttachChild(m_achivement_log);
-	CUIXml tmp_xml;
-	tmp_xml.Load(CONFIG_PATH, UI_PATH, "ui_mp_achivements.xml");
-	CUIXmlInit::InitWindow(tmp_xml, "mp_achivement_wnd", 0, this);
-	CUIXmlInit::InitScrollView(tmp_xml, "mp_achivement_wnd:achivement_list", 0, m_achivement_log);
+    m_achivement_log = xr_new<CUIGameLog>();
+    AttachChild(m_achivement_log);
+    CUIXml tmp_xml;
+    tmp_xml.Load(CONFIG_PATH, UI_PATH, "ui_mp_achivements.xml");
+    CUIXmlInit::InitWindow(tmp_xml, "mp_achivement_wnd", 0, this);
+    CUIXmlInit::InitScrollView(tmp_xml, "mp_achivement_wnd:achivement_list", 0, m_achivement_log);
 }
 
 CUIAchivementIndicator::~CUIAchivementIndicator()
 {
-	xr_delete(m_achivement_log);
+    xr_delete(m_achivement_log);
 }
 
 void CUIAchivementIndicator::Update()
 {
-	inherited::Update();
+    inherited::Update();
 }
 
 void CUIAchivementIndicator::AddAchivement(shared_str const& achivement_name,
@@ -31,12 +31,12 @@ void CUIAchivementIndicator::AddAchivement(shared_str const& achivement_name,
                                            u32 const width,
                                            u32 const height)
 {
-	CUIPdaMsgListItem* tmp_item = m_achivement_log->AddPdaMessage();
-	VERIFY(tmp_item);
-	tmp_item->UIIcon.InitTexture(achivement_name.c_str());
-	tmp_item->SetColorAnimation(color_animation.c_str(), LA_ONLYALPHA | LA_TEXTURECOLOR);
-	Fvector2 sz;
-	sz.set(int(width), int(height));
-	tmp_item->SetWndSize(sz);
-	tmp_item->UIIcon.SetWndSize(sz);
+    CUIPdaMsgListItem* tmp_item = m_achivement_log->AddPdaMessage();
+    VERIFY(tmp_item);
+    tmp_item->UIIcon.InitTexture(achivement_name.c_str());
+    tmp_item->SetColorAnimation(color_animation.c_str(), LA_ONLYALPHA | LA_TEXTURECOLOR);
+    Fvector2 sz;
+    sz.set(int(width), int(height));
+    tmp_item->SetWndSize(sz);
+    tmp_item->UIIcon.SetWndSize(sz);
 }

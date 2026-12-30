@@ -12,83 +12,84 @@
 class CLightShadows
 {
 private:
-	//
-	typedef R_dsgraph::mapDSGraphItemsMap<u32, false>::TNode NODE;
+    //
+    typedef R_dsgraph::mapDSGraphItemsMap<u32, false>::TNode NODE;
 
-	struct caster
-	{
-		IRenderable* O;
-		Fvector C;
-		float D;
-		xr_vector<NODE> nodes;
-	};
+    struct caster
+    {
+        IRenderable* O;
+        Fvector C;
+        float D;
+        xr_vector<NODE> nodes;
+    };
 
-	struct shadow
-	{
-#ifdef	DEBUG
-		float				dbg_HAT;
+    struct shadow
+    {
+#ifdef DEBUG
+        float dbg_HAT;
 #endif
-		IRenderable* O;
-		int slot;
-		Fvector C;
-		Fmatrix M;
-		light* L;
-		float E;
-	};
+        IRenderable* O;
+        int slot;
+        Fvector C;
+        Fmatrix M;
+        light* L;
+        float E;
+    };
 
-	struct tess_tri
-	{
-		Fvector v[3];
-		Fvector N;
-	};
+    struct tess_tri
+    {
+        Fvector v[3];
+        Fvector N;
+    };
 
 public:
-	struct cache_item
-	{
-		IRenderable* O;
-		Fvector Op;
-		light* L;
-		Fvector Lp;
-		u32 time;
-		tess_tri* tris;
-		u32 tcnt;
+    struct cache_item
+    {
+        IRenderable* O;
+        Fvector Op;
+        light* L;
+        Fvector Lp;
+        u32 time;
+        tess_tri* tris;
+        u32 tcnt;
 
-		cache_item()
-		{
-			O = 0;
-			L = 0;
-			tris = 0;
-		}
-	};
+        cache_item()
+        {
+            O = 0;
+            L = 0;
+            tris = 0;
+        }
+    };
 
 private:
-	IRenderable* current;
-	xr_vector<caster*> casters_pool;
-	xr_vector<caster*> casters;
-	xr_vector<shadow> shadows;
-	xr_vector<tess_tri> tess;
-	xr_vector<cache_item> cache;
-	xrXRC xrc;
+    IRenderable* current;
+    xr_vector<caster*> casters_pool;
+    xr_vector<caster*> casters;
+    xr_vector<shadow> shadows;
+    xr_vector<tess_tri> tess;
+    xr_vector<cache_item> cache;
+    xrXRC xrc;
 
-	ref_rt RT;
-	ref_rt RT_temp;
-	ref_shader sh_BlurTR;
-	ref_shader sh_BlurRT;
-	ref_geom geom_Blur;
-	ref_shader sh_World;
-	ref_geom geom_World;
-	ref_shader sh_Screen;
-	ref_geom geom_Screen;
-	xrCriticalSection cs;
+    ref_rt RT;
+    ref_rt RT_temp;
+    ref_shader sh_BlurTR;
+    ref_shader sh_BlurRT;
+    ref_geom geom_Blur;
+    ref_shader sh_World;
+    ref_geom geom_World;
+    ref_shader sh_Screen;
+    ref_geom geom_Screen;
+    xrCriticalSection cs;
+
 private:
 public:
-	void set_object(IRenderable* O, IDSGraphManager& DM);
-	void add_element(NODE& N);
-	void calculate();
-	void render();
+    void set_object(IRenderable* O, IDSGraphManager& DM);
+    void add_element(NODE& N);
+    void calculate();
+    void render();
 
-	CLightShadows();
-	~CLightShadows();
+    CLightShadows();
+    ~CLightShadows();
 };
 
 #endif // !defined(AFX_LIGHTSHADOWS_H__CFA216D9_CACB_4515_9FBE_7C531649168F__INCLUDED_)

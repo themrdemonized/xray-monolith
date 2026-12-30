@@ -4,16 +4,19 @@
 class CUIXml;
 class CUITextWnd;
 
-
 class UIVoteStatusWnd : public CUIFrameWindow
 {
-	CUITextWnd* m_str_message;
-	CUITextWnd* m_hint;
-	CUITextWnd* m_time_message;
-public:
-	void InitFromXML(CUIXml& xml_doc);
-	void SetVoteTimeResultMsg(LPCSTR s);
-	void SetVoteMsg(LPCSTR s);
+    CUITextWnd* m_str_message;
+    CUITextWnd* m_hint;
+    CUITextWnd* m_time_message;
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+public:
+    void InitFromXML(CUIXml& xml_doc);
+    void SetVoteTimeResultMsg(LPCSTR s);
+    void SetVoteMsg(LPCSTR s);
+
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 };

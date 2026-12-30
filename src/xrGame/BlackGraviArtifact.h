@@ -1,6 +1,6 @@
 ///////////////////////////////////////////////////////////////
 // BlackGraviArtifact.h
-// BlackGraviArtefact - гравитационный артефакт, 
+// BlackGraviArtefact - гравитационный артефакт,
 // такой же как и обычный, но при получении хита
 ///////////////////////////////////////////////////////////////
 
@@ -14,44 +14,44 @@ class CBlackGraviArtefact : public CGraviArtefact,
                             public Feel::Touch
 {
 private:
-	collide::rq_results rq_storage;
+    collide::rq_results rq_storage;
 
 private:
-	typedef CGraviArtefact inherited;
+    typedef CGraviArtefact inherited;
+
 public:
-	CBlackGraviArtefact(void);
-	virtual ~CBlackGraviArtefact(void);
+    CBlackGraviArtefact(void);
+    virtual ~CBlackGraviArtefact(void);
 
-	virtual BOOL net_Spawn(CSE_Abstract* DC);
+    virtual BOOL net_Spawn(CSE_Abstract* DC);
 
-	virtual void Load(LPCSTR section);
+    virtual void Load(LPCSTR section);
 
-	virtual void Hit(SHit* pHDS);
+    virtual void Hit(SHit* pHDS);
 
-	virtual void feel_touch_new(CObject* O);
-	virtual void feel_touch_delete(CObject* O);
-	virtual bool feel_touch_contact(CObject* O);
+    virtual void feel_touch_new(CObject* O);
+    virtual void feel_touch_delete(CObject* O);
+    virtual bool feel_touch_contact(CObject* O);
 
 protected:
-	virtual void net_Relcase(CObject* O);
-	virtual void UpdateCLChild();
+    virtual void net_Relcase(CObject* O);
+    virtual void UpdateCLChild();
 
-	//гравитационный удар по всем объектам в зоне досягаемости
-	void GraviStrike();
+    //гравитационный удар по всем объектам в зоне досягаемости
+    void GraviStrike();
 
-	GAME_OBJECT_LIST m_GameObjectList;
+    GAME_OBJECT_LIST m_GameObjectList;
 
+    //которого артефакт активизируется
+    float m_fImpulseThreshold;
+    //радиус действия артефакта
+    float m_fRadius;
+    //импульс передаваемый окружающим предметам
+    float m_fStrikeImpulse;
 
-	//которого артефакт активизируется
-	float m_fImpulseThreshold;
-	//радиус действия артефакта
-	float m_fRadius;
-	//импульс передаваемый окружающим предметам
-	float m_fStrikeImpulse;
+    //флаг, того что артефакт получил хит
+    //и теперь может совершить бросок
+    bool m_bStrike;
 
-	//флаг, того что артефакт получил хит 
-	//и теперь может совершить бросок
-	bool m_bStrike;
-
-	shared_str m_sParticleName;
+    shared_str m_sParticleName;
 };

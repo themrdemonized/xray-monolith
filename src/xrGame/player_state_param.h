@@ -5,82 +5,68 @@
 
 namespace award_system
 {
-	class game_state_accumulator;
+    class game_state_accumulator;
 
-	class player_state_param : public game_events_handler
-	{
-	public:
-		player_state_param(game_state_accumulator* owner) : m_owner(owner)
-		{
-		}
+    class player_state_param : public game_events_handler
+    {
+    public:
+        player_state_param(game_state_accumulator* owner) : m_owner(owner)
+        {
+        }
 
-		virtual ~player_state_param()
-		{
-		};
-		virtual void update() = 0;
+        virtual ~player_state_param() {
+        };
+        virtual void update() = 0;
 
-		virtual void init_player(game_PlayerState* new_local_player)
-		{
-		};
-		virtual u32 const get_u32_param() = 0;
-		virtual float const get_float_param() = 0;
-		virtual void reset_game() = 0;
+        virtual void init_player(game_PlayerState* new_local_player) {
+        };
+        virtual u32 const get_u32_param() = 0;
+        virtual float const get_float_param() = 0;
+        virtual void reset_game() = 0;
 
-		virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id)
-		{
-		};
+        virtual void OnWeapon_Fire(xr_object_id sender, xr_object_id sender_weapon_id) {
+        };
 
-		virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction)
-		{
-		};
+        virtual void OnBullet_Fire(xr_object_id sender, xr_object_id sender_weapon_id, const Fvector& position, const Fvector& direction) {
+        };
 
-		virtual void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon, u16 const bone)
-		{
-		};
+        virtual void OnBullet_Hit(CObject const* hitter, CObject const* victim, CObject const* weapon, u16 const bone) {
+        };
 
-		virtual void OnArtefactSpawned()
-		{
-		};
+        virtual void OnArtefactSpawned() {
+        };
 
-		virtual void OnPlayerTakeArtefact(game_PlayerState const* ps)
-		{
-		};
+        virtual void OnPlayerTakeArtefact(game_PlayerState const* ps) {
+        };
 
-		virtual void OnPlayerDropArtefact(game_PlayerState const* ps)
-		{
-		};
+        virtual void OnPlayerDropArtefact(game_PlayerState const* ps) {
+        };
 
-		virtual void OnPlayerBringArtefact(game_PlayerState const* ps)
-		{
-		};
+        virtual void OnPlayerBringArtefact(game_PlayerState const* ps) {
+        };
 
-		virtual void OnPlayerSpawned(game_PlayerState const* ps)
-		{
-		};
+        virtual void OnPlayerSpawned(game_PlayerState const* ps) {
+        };
 
-		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
-		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
-		{
-		};
+        virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
+                                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type) {
+        };
 
-		virtual void OnPlayerChangeTeam(s8 team)
-		{
-		};
+        virtual void OnPlayerChangeTeam(s8 team) {
+        };
 
-		virtual void OnPlayerRankChanged()
-		{
-		};
+        virtual void OnPlayerRankChanged() {
+        };
 
-		virtual void OnRoundEnd()
-		{
-		};
+        virtual void OnRoundEnd() {
+        };
 
-		virtual void OnRoundStart()
-		{
-		};
-	protected:
-		game_state_accumulator* m_owner;
-	}; //class player_state_param
+        virtual void OnRoundStart() {
+        };
+
+    protected:
+        game_state_accumulator* m_owner;
+    }; //class player_state_param
 } //namespace award_system
 
 #endif //#ifndef PLAYER_STATE_PARAM_INCLUDED

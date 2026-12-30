@@ -4,86 +4,86 @@ class CScriptHit;
 
 struct SHit
 {
-	SHit(float powerA, Fvector& dirA, CObject* whoA, u16 elementA, Fvector p_in_bone_spaceA,
-	     float impulseA, ALife::EHitType hit_typeA, float armor_piercingA/*=0.0f*/, bool AimBullet/*=false*/);
+    SHit(float powerA, Fvector& dirA, CObject* whoA, u16 elementA, Fvector p_in_bone_spaceA,
+         float impulseA, ALife::EHitType hit_typeA, float armor_piercingA /*=0.0f*/, bool AimBullet /*=false*/);
 
-	SHit();
-	bool is_valide() const;
-	void invalidate();
-	IC float damage() const
-	{
-		VERIFY(is_valide());
-		return power;
-	}
+    SHit();
+    bool is_valide() const;
+    void invalidate();
+    IC float damage() const
+    {
+        VERIFY(is_valide());
+        return power;
+    }
 
-	IC const Fvector& direction() const
-	{
-		VERIFY(is_valide());
-		return dir;
-	}
+    IC const Fvector& direction() const
+    {
+        VERIFY(is_valide());
+        return dir;
+    }
 
-	IC const CObject* initiator() const
-	{
-		VERIFY(is_valide());
-		return who;
-	}
+    IC const CObject* initiator() const
+    {
+        VERIFY(is_valide());
+        return who;
+    }
 
-	IC u16 bone() const
-	{
-		VERIFY(is_valide());
-		return boneID;
-	}
+    IC u16 bone() const
+    {
+        VERIFY(is_valide());
+        return boneID;
+    }
 
-	IC const Fvector& bone_space_position() const
-	{
-		VERIFY(is_valide());
-		return p_in_bone_space;
-	}
+    IC const Fvector& bone_space_position() const
+    {
+        VERIFY(is_valide());
+        return p_in_bone_space;
+    }
 
-	IC float phys_impulse() const
-	{
-		VERIFY(is_valide());
-		return impulse;
-	}
+    IC float phys_impulse() const
+    {
+        VERIFY(is_valide());
+        return impulse;
+    }
 
-	IC ALife::EHitType type() const
-	{
-		VERIFY(is_valide());
-		return hit_type;
-	}
+    IC ALife::EHitType type() const
+    {
+        VERIFY(is_valide());
+        return hit_type;
+    }
 
-	void ApplyScriptHit(CScriptHit* tLuaHit);
+    void ApplyScriptHit(CScriptHit* tLuaHit);
 
-	void Read_Packet(NET_Packet P);
-	void Read_Packet_Cont(NET_Packet P);
-	void Write_Packet(NET_Packet& P);
-	void Write_Packet_Cont(NET_Packet& P);
+    void Read_Packet(NET_Packet P);
+    void Read_Packet_Cont(NET_Packet P);
+    void Write_Packet(NET_Packet& P);
+    void Write_Packet_Cont(NET_Packet& P);
 
-	void GenHeader(u16 PacketType, xr_object_id ID);
-	//private:
-	//GE_HIT
-	u32 Time;
-	u16 PACKET_TYPE;
-	xr_object_id DestID;
+    void GenHeader(u16 PacketType, xr_object_id ID);
+    //private:
+    //GE_HIT
+    u32 Time;
+    u16 PACKET_TYPE;
+    xr_object_id DestID;
 
-	float power;
-	Fvector dir;
-	CObject* who;
-	xr_object_id whoID;
-	xr_object_id weaponID;
-	u16 boneID;
-	Fvector p_in_bone_space;
-	float impulse;
+    float power;
+    Fvector dir;
+    CObject* who;
+    xr_object_id whoID;
+    xr_object_id weaponID;
+    u16 boneID;
+    Fvector p_in_bone_space;
+    float impulse;
 
-	ALife::EHitType hit_type;
-	float armor_piercing;
-	bool add_wound;
-	bool aim_bullet;
-	//---------------------------------------------------
-	//GE_HIT_STATISTIC
-	u32 BulletID;
-	u32 SenderID;
+    ALife::EHitType hit_type;
+    float armor_piercing;
+    bool add_wound;
+    bool aim_bullet;
+    //---------------------------------------------------
+    //GE_HIT_STATISTIC
+    u32 BulletID;
+    u32 SenderID;
 #ifdef DEBUG
-	void				_dump				();
+    void _dump();
 #endif
 };

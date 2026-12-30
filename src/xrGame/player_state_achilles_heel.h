@@ -5,26 +5,29 @@
 
 namespace award_system
 {
-	class achilles_heel_kill : public player_state_param
-	{
-		typedef player_state_param inherited;
-	public:
-		achilles_heel_kill(game_state_accumulator* owner);
+    class achilles_heel_kill : public player_state_param
+    {
+        typedef player_state_param inherited;
 
-		virtual ~achilles_heel_kill()
-		{
-		};
+    public:
+        achilles_heel_kill(game_state_accumulator* owner);
 
-		virtual void update()
-		{
-		};
-		virtual u32 const get_u32_param();
-		virtual float const get_float_param() { return 0.0f; };
-		virtual void reset_game();
-		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
-		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
-	protected:
-		bool m_achilles_kill_was;
-	}; //class achilles_heel_kill
+        virtual ~achilles_heel_kill() {
+        };
+
+        virtual void update() {
+        };
+        virtual u32 const get_u32_param();
+        virtual float const get_float_param()
+        {
+            return 0.0f;
+        };
+        virtual void reset_game();
+        virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
+                                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
+
+    protected:
+        bool m_achilles_kill_was;
+    }; //class achilles_heel_kill
 
 }

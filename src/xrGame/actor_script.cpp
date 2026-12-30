@@ -13,22 +13,21 @@
 
 using namespace luabind;
 
-#pragma optimize("s",on)
-void CActor::script_register(lua_State *L)
+#pragma optimize("s", on)
+void CActor::script_register(lua_State* L)
 {
-	CActorCondition::script_register(L);
-	
-	module(L)
-	[
-		class_<CActor,CGameObject>("CActor")
-			.def(constructor<>())
-			.def("conditions", &CActor::conditions)
-			.def("inventory_disabled", &CActor::inventory_disabled)
-			.def("set_inventory_disabled", &CActor::set_inventory_disabled)
-#ifndef	BENCHMARK_BUILD
-		,
-		class_<CLevelChanger,CGameObject>("CLevelChanger")
-			.def(constructor<>())
-#endif	//	BENCHMARK_BUILD
-	];
+    CActorCondition::script_register(L);
+
+    module(L)
+        [class_<CActor, CGameObject>("CActor")
+             .def(constructor<>())
+             .def("conditions", &CActor::conditions)
+             .def("inventory_disabled", &CActor::inventory_disabled)
+             .def("set_inventory_disabled", &CActor::set_inventory_disabled)
+#ifndef BENCHMARK_BUILD
+             ,
+         class_<CLevelChanger, CGameObject>("CLevelChanger")
+             .def(constructor<>())
+#endif //	BENCHMARK_BUILD
+    ];
 }

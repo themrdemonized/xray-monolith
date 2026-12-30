@@ -6,9 +6,9 @@ class Lock;
 
 class ScopeLock : xray::noncopyable
 {
-	Lock* syncObject;
+    Lock* syncObject;
 
 public:
-	ScopeLock(Lock* SyncObject);
-	~ScopeLock();
+    ScopeLock(Lock* SyncObject);
+    ~ScopeLock();
 };

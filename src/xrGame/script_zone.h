@@ -18,26 +18,41 @@ class CScriptGameObject;
 class CScriptZone : public CSpaceRestrictor, public Feel::Touch
 {
 public:
-	typedef CSpaceRestrictor inherited;
+    typedef CSpaceRestrictor inherited;
 
-	CScriptZone();
-	virtual ~CScriptZone();
-	virtual void reinit();
-	virtual BOOL net_Spawn(CSE_Abstract* DC);
-	virtual void net_Destroy();
-	virtual void net_Relcase(CObject* O);
-	virtual void shedule_Update(u32 dt);
-	virtual void feel_touch_new(CObject* O);
-	virtual void feel_touch_delete(CObject* O);
-	virtual bool feel_touch_contact(CObject* O);
-	bool active_contact(xr_object_id id) const;
-	virtual bool IsVisibleForZones() { return false; }
-	virtual bool register_schedule() const { return true; }
-	virtual CSpaceRestrictor* cast_restrictor() { return this; }
-	virtual CScriptZone* cast_script_zone() { return this; }
-	virtual CGameObject* cast_game_object() { return this; }
+    CScriptZone();
+    virtual ~CScriptZone();
+    virtual void reinit();
+    virtual BOOL net_Spawn(CSE_Abstract* DC);
+    virtual void net_Destroy();
+    virtual void net_Relcase(CObject* O);
+    virtual void shedule_Update(u32 dt);
+    virtual void feel_touch_new(CObject* O);
+    virtual void feel_touch_delete(CObject* O);
+    virtual bool feel_touch_contact(CObject* O);
+    bool active_contact(xr_object_id id) const;
+    virtual bool IsVisibleForZones()
+    {
+        return false;
+    }
+    virtual bool register_schedule() const
+    {
+        return true;
+    }
+    virtual CSpaceRestrictor* cast_restrictor()
+    {
+        return this;
+    }
+    virtual CScriptZone* cast_script_zone()
+    {
+        return this;
+    }
+    virtual CGameObject* cast_game_object()
+    {
+        return this;
+    }
 #ifdef DEBUG
-	virtual	void	OnRender			();
+    virtual void OnRender();
 #endif
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

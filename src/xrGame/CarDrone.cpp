@@ -221,8 +221,7 @@ void CCarDrone::PhDataUpdate(float step)
         switch (m_control_ele)
         {
         case eControlEle_UP:
-        case eControlEle_DW:
-        {
+        case eControlEle_DW: {
             float force = mass * GetPowerEfficiency() * m_control_ele_force / m_drive_bones.size();
             vec.set(0.0F, 1.0F, 0.0F).mul((m_control_ele == eControlEle_UP) ? force : -force);
             for (auto& I : m_drive_bones)
@@ -236,8 +235,7 @@ void CCarDrone::PhDataUpdate(float step)
         switch (m_control_pit)
         {
         case eControlPit_FS:
-        case eControlPit_BS:
-        {
+        case eControlPit_BS: {
             float force = mass * GetPowerEfficiency() * m_control_pit_force / m_drive_bones.size();
             vec.set(0.0F, 0.0F, 1.0F).mul((m_control_pit == eControlPit_FS) ? force : -force);
             for (auto& I : m_drive_bones)
@@ -251,8 +249,7 @@ void CCarDrone::PhDataUpdate(float step)
         switch (m_control_rol)
         {
         case eControlRol_RS:
-        case eControlRol_LS:
-        {
+        case eControlRol_LS: {
             float force = mass * GetPowerEfficiency() * m_control_rol_force / m_drive_bones.size();
             vec.set(1.0F, 0.0F, 0.0F).mul((m_control_rol == eControlRol_RS) ? force : -force);
             for (auto& I : m_drive_bones)
@@ -266,8 +263,7 @@ void CCarDrone::PhDataUpdate(float step)
         switch (m_control_yaw)
         {
         case eControlYaw_RS:
-        case eControlYaw_LS:
-        {
+        case eControlYaw_LS: {
             float force = mass * GetPowerEfficiency() * m_control_yaw_force;
             vec.set(0.0F, 1.0F, 0.0F).mul((m_control_yaw == eControlYaw_RS) ? force : -force);
             car->m_pPhysicsShell->applyRelTorque(vec.x, vec.y, vec.z);

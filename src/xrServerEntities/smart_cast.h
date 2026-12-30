@@ -7,15 +7,22 @@
 
 // Helper to detect if a type has a dedicated cast method
 // Specializations will be provided for known dcast methods
-template<typename _To, typename _From, typename = void>
-struct has_dcast : std::false_type {};
-
-#define DECLARE_SPECIALIZATION(TO, FROM, METHOD) \
-template<> struct has_dcast<TO*, FROM*> : std::true_type { \
-    static_assert(std::is_convertible_v<decltype(std::declval<FROM*>()->METHOD()), TO*>, \
-        "Specialization Error: " #METHOD " does not return " #TO "*"); \
-    static TO* cast(FROM* ptr) { return ptr ? ptr->METHOD() : nullptr; } \
+template <typename _To, typename _From, typename = void>
+struct has_dcast : std::false_type
+{
 };
+
+#define DECLARE_SPECIALIZATION(TO, FROM, METHOD)                                             \
+    template <>                                                                              \
+    struct has_dcast<TO*, FROM*> : std::true_type                                            \
+    {                                                                                        \
+        static_assert(std::is_convertible_v<decltype(std::declval<FROM*>()->METHOD()), TO*>, \
+                      "Specialization Error: " #METHOD " does not return " #TO "*");         \
+        static TO* cast(FROM* ptr)                                                           \
+        {                                                                                    \
+            return ptr ? ptr->METHOD() : nullptr;                                            \
+        }                                                                                    \
+    };
 
 #include "../include/xrRender/RenderVisual.h"
 #include "../include/xrRender/Kinematics.h"
@@ -119,11 +126,13 @@ DECLARE_SPECIALIZATION(CSE_ALifeSmartZone, CSE_Abstract, cast_smart_zone)
 DECLARE_SPECIALIZATION(CSE_ALifeOnlineOfflineGroup, CSE_Abstract, cast_online_offline_group)
 DECLARE_SPECIALIZATION(CSE_ALifeItemPDA, CSE_Abstract, cast_item_pda)
 
-template<> 
-struct has_dcast<CGameObject*, CObject*> : std::true_type {
-    static CGameObject* cast(CObject* ptr) {
-		return static_cast<CGameObject*>(ptr);
-    } 
+template <>
+struct has_dcast<CGameObject*, CObject*> : std::true_type
+{
+    static CGameObject* cast(CObject* ptr)
+    {
+        return static_cast<CGameObject*>(ptr);
+    }
 };
 
 // Additional specializations
@@ -218,20 +227,28 @@ DECLARE_SPECIALIZATION(CObject, ISpatial, dcast_CObject)
 
 #undef DECLARE_SPECIALIZATION
 
-template < typename _Ty >
-using clean_type_t = typename std::remove_cv_t<std::remove_reference_t<std::remove_pointer_t< _Ty >>>;
+template <typename _Ty>
+using clean_type_t = typename std::remove_cv_t<std::remove_reference_t<std::remove_pointer_t<_Ty>>>;
 
 template <typename T, typename = void>
-struct is_smart_ptr : std::false_type {};
+struct is_smart_ptr : std::false_type
+{
+};
 
 template <typename T>
-struct is_smart_ptr<intrusive_ptr<T>> : std::true_type {};
+struct is_smart_ptr<intrusive_ptr<T>> : std::true_type
+{
+};
 
 template <typename T>
-struct is_smart_ptr<xr_shared_ptr<T>> : std::true_type {};
+struct is_smart_ptr<xr_shared_ptr<T>> : std::true_type
+{
+};
 
 template <typename T>
-struct is_smart_ptr<xr_unique_ptr<T>> : std::true_type {};
+struct is_smart_ptr<xr_unique_ptr<T>> : std::true_type
+{
+};
 
 // Helper variable template
 template <typename T>
@@ -239,19 +256,19 @@ inline constexpr bool is_smart_ptr_v = is_smart_ptr<std::remove_cv_t<std::remove
 
 #pragma warning(push)
 #pragma warning(disable : 4702)
-template < typename _To, typename _From >
+template <typename _To, typename _From>
 __forceinline _To smart_cast(_From* ptr)
 {
     // Try dedicated cast function if available
     if constexpr (has_dcast<_To, _From*>::value)
         return has_dcast<_To, _From*>::cast(ptr);
     else
-	    return fast_dynamic_cast<_To>(ptr);
+        return fast_dynamic_cast<_To>(ptr);
 };
 #pragma warning(pop)
 
 // const T*
-template < typename _To, typename _From >
+template <typename _To, typename _From>
 __forceinline const _To smart_cast(const _From* ptr)
 {
     _From* nonconst_ptr = const_cast<_From*>(ptr);
@@ -260,39 +277,43 @@ __forceinline const _To smart_cast(const _From* ptr)
 };
 
 // T&
-template < typename _To, typename _From, typename = std::enable_if_t<!std::is_same<clean_type_t<_To>, clean_type_t<_From&>>::value>>
+template <typename _To, typename _From, typename = std::enable_if_t<!std::is_same<clean_type_t<_To>, clean_type_t<_From&>>::value>>
 __forceinline _To smart_cast(_From& ref)
 {
     using _ToPtr = std::add_pointer_t<std::remove_reference_t<_To>>;
     if constexpr (is_smart_ptr_v<_From>)
     {
         auto casted_ptr = smart_cast<_ToPtr>(ref.get());
-        if (!casted_ptr) throw std::bad_cast{};
+        if (!casted_ptr)
+            throw std::bad_cast{};
         return *casted_ptr;
     }
     else // It's just a regular object/engine-class
     {
         auto casted_ptr = smart_cast<_ToPtr>(&ref);
-        if (!casted_ptr) throw std::bad_cast{};
+        if (!casted_ptr)
+            throw std::bad_cast{};
         return *casted_ptr;
     }
 };
 
 // const T&
-template < typename _To, typename _From, typename = std::enable_if_t<!std::is_same<clean_type_t<_To>, clean_type_t<_From&>>::value>>
+template <typename _To, typename _From, typename = std::enable_if_t<!std::is_same<clean_type_t<_To>, clean_type_t<_From&>>::value>>
 __forceinline _To smart_cast(const _From& ref)
 {
     using _ToPtr = std::add_pointer_t<std::remove_reference_t<_To>>;
     if constexpr (is_smart_ptr_v<_From>)
     {
         auto casted_ptr = smart_cast<_ToPtr>(const_cast<_From*>(ref.get()));
-        if (!casted_ptr) throw std::bad_cast{};
+        if (!casted_ptr)
+            throw std::bad_cast{};
         return *casted_ptr;
     }
     else // It's just a regular object/engine-class
     {
         auto casted_ptr = smart_cast<_ToPtr>(const_cast<_From*>(&ref));
-        if (!casted_ptr) throw std::bad_cast{};
+        if (!casted_ptr)
+            throw std::bad_cast{};
         return *casted_ptr;
     }
 };
@@ -310,5 +331,8 @@ __forceinline intrusive_ptr<_To> smart_cast(const intrusive_ptr<_From>& ptr)
 }
 
 // T -> T
-template < typename _To >
-__forceinline _To smart_cast(_To ptr) { return ptr; }
+template <typename _To>
+__forceinline _To smart_cast(_To ptr)
+{
+    return ptr;
+}

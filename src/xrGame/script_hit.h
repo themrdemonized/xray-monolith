@@ -17,23 +17,23 @@ class CScriptGameObject;
 class CScriptHit
 {
 public:
-	float m_fPower;
-	Fvector m_tDirection;
-	shared_str m_caBoneName;
-	CScriptGameObject* m_tpDraftsman;
-	float m_fImpulse;
-	int m_tHitType;
-	xr_object_id m_tpWeaponID;
-	u32 bulletId;
+    float m_fPower;
+    Fvector m_tDirection;
+    shared_str m_caBoneName;
+    CScriptGameObject* m_tpDraftsman;
+    float m_fImpulse;
+    int m_tHitType;
+    xr_object_id m_tpWeaponID;
+    u32 bulletId;
 
 public:
-	IC CScriptHit();
-	IC CScriptHit(const CScriptHit* tpLuaHit);
-	IC CScriptHit(const SHit* tpHit);
-	virtual ~CScriptHit();
-	IC LPCSTR get_bone_name() const;
-	IC void set_bone_name(LPCSTR bone_name);
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    IC CScriptHit();
+    IC CScriptHit(const CScriptHit* tpLuaHit);
+    IC CScriptHit(const SHit* tpHit);
+    virtual ~CScriptHit();
+    IC LPCSTR get_bone_name() const;
+    IC void set_bone_name(LPCSTR bone_name);
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };
 
 #include "script_hit_inline.h"

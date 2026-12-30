@@ -6,28 +6,31 @@
 
 namespace award_system
 {
-	class faster_than_bullets_time : public player_state_param
-	{
-		typedef player_state_param inherited;
-	public:
-		faster_than_bullets_time(game_state_accumulator* owner);
+    class faster_than_bullets_time : public player_state_param
+    {
+        typedef player_state_param inherited;
 
-		virtual ~faster_than_bullets_time()
-		{
-		};
+    public:
+        faster_than_bullets_time(game_state_accumulator* owner);
 
-		virtual void update()
-		{
-		};
-		virtual u32 const get_u32_param();
-		virtual float const get_float_param() { return 0.0f; };
-		virtual void reset_game();
+        virtual ~faster_than_bullets_time() {
+        };
 
-		virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
-		                            std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
-	protected:
-		u32 m_no_demag_time;
-	}; //class faster_than_bullets_time
+        virtual void update() {
+        };
+        virtual u32 const get_u32_param();
+        virtual float const get_float_param()
+        {
+            return 0.0f;
+        };
+        virtual void reset_game();
+
+        virtual void OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
+                                    std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type);
+
+    protected:
+        u32 m_no_demag_time;
+    }; //class faster_than_bullets_time
 
 } //namespace award_system
 

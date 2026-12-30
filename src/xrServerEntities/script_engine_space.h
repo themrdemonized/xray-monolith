@@ -10,10 +10,10 @@
 
 namespace ScriptEngine
 {
-	enum EScriptProcessors
-	{
-		eScriptProcessorLevel = u32(0),
-		eScriptProcessorGame,
-		eScriptProcessorDummy = u32(-1),
-	};
+    enum EScriptProcessors
+    {
+        eScriptProcessorLevel = u32(0),
+        eScriptProcessorGame,
+        eScriptProcessorDummy = u32(-1),
+    };
 };

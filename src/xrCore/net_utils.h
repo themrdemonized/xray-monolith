@@ -6,300 +6,367 @@
 
 extern XRCORE_API bool g_extended_object_ids;
 
-#pragma pack(push,1)
+#pragma pack(push, 1)
 
 const u32 NET_PacketSizeLimit = 16 * 1024;
 
 struct NET_Buffer
 {
-	BYTE data[NET_PacketSizeLimit];
-	u32 count;
+    BYTE data[NET_PacketSizeLimit];
+    u32 count;
 };
 
 class XRCORE_API NET_Packet
 {
 public:
-	bool legacy_object_ids() const { return m_object_id_format ? m_object_id_format == 1 : !g_extended_object_ids; }
-	void legacy_object_ids(bool legacy) { m_object_id_format = legacy ? 1 : 2; }
-	void construct(const void* data, unsigned size)
-	{
-		memcpy(B.data, data, size);
-		B.count = size;
-	}
+    bool legacy_object_ids() const
+    {
+        return m_object_id_format ? m_object_id_format == 1 : !g_extended_object_ids;
+    }
+    void legacy_object_ids(bool legacy)
+    {
+        m_object_id_format = legacy ? 1 : 2;
+    }
+    void construct(const void* data, unsigned size)
+    {
+        memcpy(B.data, data, size);
+        B.count = size;
+    }
 
-	NET_Buffer B;
-	u32 r_pos;
-	u32 timeReceive;
+    NET_Buffer B;
+    u32 r_pos;
+    u32 timeReceive;
+
 private:
-	// Zero follows the process protocol; explicit views are used by spawn
-	// readers and legacy Lua STATE_Read/STATE_Write utilities.
-	u8 m_object_id_format = 0;
+    // Zero follows the process protocol; explicit views are used by spawn
+    // readers and legacy Lua STATE_Read/STATE_Write utilities.
+    u8 m_object_id_format = 0;
+
 public:
-	NET_Packet() = default;
+    NET_Packet() = default;
 
-	// Save payloads have a fixed format even when transported in a legacy
-	// packet. Restore the exact outer format, including automatic mode.
-	class ObjectIDFormatScope
-	{
-		NET_Packet& m_packet;
-		const u8 m_previous_format;
-	public:
-		ObjectIDFormatScope(NET_Packet& packet, bool legacy) :
-			m_packet(packet), m_previous_format(packet.m_object_id_format)
-		{
-			m_packet.legacy_object_ids(legacy);
-		}
-		~ObjectIDFormatScope() { m_packet.m_object_id_format = m_previous_format; }
-		ObjectIDFormatScope(const ObjectIDFormatScope&) = delete;
-		ObjectIDFormatScope& operator=(const ObjectIDFormatScope&) = delete;
-	};
+    // Save payloads have a fixed format even when transported in a legacy
+    // packet. Restore the exact outer format, including automatic mode.
+    class ObjectIDFormatScope
+    {
+        NET_Packet& m_packet;
+        const u8 m_previous_format;
 
-	// writing - main
-	IC void write_start()
-	{
-		B.count = 0;
-	}
+    public:
+        ObjectIDFormatScope(NET_Packet& packet, bool legacy) : m_packet(packet), m_previous_format(packet.m_object_id_format)
+        {
+            m_packet.legacy_object_ids(legacy);
+        }
+        ~ObjectIDFormatScope()
+        {
+            m_packet.m_object_id_format = m_previous_format;
+        }
+        ObjectIDFormatScope(const ObjectIDFormatScope&) = delete;
+        ObjectIDFormatScope& operator=(const ObjectIDFormatScope&) = delete;
+    };
 
-	IC void w_begin(u16 type)
-	{
-		B.count = 0;
-		w(&type, sizeof(u16));
-	}
+    // writing - main
+    IC void write_start()
+    {
+        B.count = 0;
+    }
 
-	IC void w(const void* p, u32 count)
-	{
-		VERIFY(p && count);
-		// Active in release. VERIFY is compiled out of shipping xrGame, so an oversized
-		// write used to run past B.data into B.count and the rest of the packet, which
-		// for ALife saves lives on the stack. Fail with a stack trace instead.
-		R_ASSERT2(B.count + count <= NET_PacketSizeLimit, "NET_Packet overflow: write exceeds 16 KB packet limit");
-		CopyMemory(&B.data[B.count], p, count);
-		B.count += count;
-	}
+    IC void w_begin(u16 type)
+    {
+        B.count = 0;
+        w(&type, sizeof(u16));
+    }
 
-	void w_seek(u32 pos, const void* p, u32 count);
-	IC u32 w_tell() { return B.count; }
+    IC void w(const void* p, u32 count)
+    {
+        VERIFY(p && count);
+        // Active in release. VERIFY is compiled out of shipping xrGame, so an oversized
+        // write used to run past B.data into B.count and the rest of the packet, which
+        // for ALife saves lives on the stack. Fail with a stack trace instead.
+        R_ASSERT2(B.count + count <= NET_PacketSizeLimit, "NET_Packet overflow: write exceeds 16 KB packet limit");
+        CopyMemory(&B.data[B.count], p, count);
+        B.count += count;
+    }
 
-	// read/write operators
-	template <typename T>
-	void operator<<(const T& value)
-	{
-		w(&value, (u32)sizeof(T));
-	}
+    void w_seek(u32 pos, const void* p, u32 count);
+    IC u32 w_tell()
+    {
+        return B.count;
+    }
 
-	template <typename T>
-	void operator>>(T& value)
-	{
-		r(&value, (u32)sizeof(T));
-	}
+    // read/write operators
+    template <typename T>
+    void operator<<(const T& value)
+    {
+        w(&value, (u32)sizeof(T));
+    }
 
-	// writing - utilities
-	IC void w_float(float a) { w(&a, 4); }			// float
-	IC void w_vec3(const Fvector& a) { w(&a, 3 * sizeof(float)); }			// vec3
-	IC void w_vec4(const Fvector4& a) { w(&a, 4 * sizeof(float)); }			// vec4
-	IC void w_u64(u64 a) { w(&a, 8); }			// qword (8b)
-	IC void w_s64(s64 a) { w(&a, 8); }			// qword (8b)
-	IC void w_u32(u32 a) { w(&a, 4); }			// dword (4b)
-	IC void w_s32(s32 a) { w(&a, 4); }			// dword (4b)
-	IC void w_u16(u16 a) { w(&a, 2); }			// word (2b)
-	IC void w_object_id(xr_object_id id)
-	{
-		if (legacy_object_ids())
-		{
-			R_ASSERT2(id <= INVALID_OBJECT_ID, "Extended object ID cannot be written to a legacy 16-bit packet");
-			w_u16(u16(id));
-		}
-		else
-			w_u32(id);
-	}
+    template <typename T>
+    void operator>>(T& value)
+    {
+        r(&value, (u32)sizeof(T));
+    }
 
-	IC xr_object_id r_object_id() { return legacy_object_ids() ? r_u16() : r_u32(); }
-	IC void r_object_id(xr_object_id& id) { id = r_object_id(); }
+    // writing - utilities
+    IC void w_float(float a)
+    {
+        w(&a, 4);
+    } // float
+    IC void w_vec3(const Fvector& a)
+    {
+        w(&a, 3 * sizeof(float));
+    } // vec3
+    IC void w_vec4(const Fvector4& a)
+    {
+        w(&a, 4 * sizeof(float));
+    } // vec4
+    IC void w_u64(u64 a)
+    {
+        w(&a, 8);
+    } // qword (8b)
+    IC void w_s64(s64 a)
+    {
+        w(&a, 8);
+    } // qword (8b)
+    IC void w_u32(u32 a)
+    {
+        w(&a, 4);
+    } // dword (4b)
+    IC void w_s32(s32 a)
+    {
+        w(&a, 4);
+    } // dword (4b)
+    IC void w_u16(u16 a)
+    {
+        w(&a, 2);
+    } // word (2b)
+    IC void w_object_id(xr_object_id id)
+    {
+        if (legacy_object_ids())
+        {
+            R_ASSERT2(id <= INVALID_OBJECT_ID, "Extended object ID cannot be written to a legacy 16-bit packet");
+            w_u16(u16(id));
+        }
+        else
+            w_u32(id);
+    }
 
-	template <typename Container>
-	void w_object_ids(const Container& ids)
-	{
-		w_u32(u32(ids.size()));
-		for (xr_object_id id : ids)
-			w_object_id(id);
-	}
+    IC xr_object_id r_object_id()
+    {
+        return legacy_object_ids() ? r_u16() : r_u32();
+    }
+    IC void r_object_id(xr_object_id& id)
+    {
+        id = r_object_id();
+    }
 
-	template <typename Container>
-	void r_object_ids(Container& ids)
-	{
-		const u32 count = r_u32();
-		R_ASSERT2(count <= r_elapsed() / (legacy_object_ids() ? sizeof(u16) : sizeof(u32)), "Invalid object ID list");
-		ids.clear();
-		ids.reserve(count);
-		for (u32 i = 0; i < count; ++i)
-			ids.push_back(r_object_id());
-	}
-	IC void w_s16(s16 a) { w(&a, 2); }			// word (2b)
-	IC void w_u8(u8 a) { w(&a, 1); }			// byte (1b)
-	IC void w_s8(s8 a) { w(&a, 1); }			// byte (1b)
+    template <typename Container>
+    void w_object_ids(const Container& ids)
+    {
+        w_u32(u32(ids.size()));
+        for (xr_object_id id : ids)
+            w_object_id(id);
+    }
 
-	IC void w_float_q16(float a, float min, float max)
-	{
-		VERIFY(a >= min && a <= max);
-		float q = (a - min) / (max - min);
-		u16 Value = u16(iFloor(q * 65535.f + 0.5f));
-		w(&Value, sizeof(u16));
-	}
+    template <typename Container>
+    void r_object_ids(Container& ids)
+    {
+        const u32 count = r_u32();
+        R_ASSERT2(count <= r_elapsed() / (legacy_object_ids() ? sizeof(u16) : sizeof(u32)), "Invalid object ID list");
+        ids.clear();
+        ids.reserve(count);
+        for (u32 i = 0; i < count; ++i)
+            ids.push_back(r_object_id());
+    }
+    IC void w_s16(s16 a)
+    {
+        w(&a, 2);
+    } // word (2b)
+    IC void w_u8(u8 a)
+    {
+        w(&a, 1);
+    } // byte (1b)
+    IC void w_s8(s8 a)
+    {
+        w(&a, 1);
+    } // byte (1b)
 
-	IC void w_float_q8(float a, float min, float max)
-	{
-		VERIFY(a >= min && a <= max);
-		float q = (a - min) / (max - min);
+    IC void w_float_q16(float a, float min, float max)
+    {
+        VERIFY(a >= min && a <= max);
+        float q = (a - min) / (max - min);
+        u16 Value = u16(iFloor(q * 65535.f + 0.5f));
+        w(&Value, sizeof(u16));
+    }
 
-		u8 Value = u8(iFloor(q * 255.f + 0.5f));
-		w(&Value, sizeof(u8));
-	}
+    IC void w_float_q8(float a, float min, float max)
+    {
+        VERIFY(a >= min && a <= max);
+        float q = (a - min) / (max - min);
 
-	IC void w_angle16(float a) { w_float_q16(angle_normalize(a), 0, PI_MUL_2); }
-	IC void w_angle8(float a) { w_float_q8(angle_normalize(a), 0, PI_MUL_2); }
-	IC void w_dir(const Fvector& D) { u16 value = pvCompress(D); w(&value, sizeof(u16)); }
-	IC void w_sdir(const Fvector& D)
-	{
-		Fvector C;
-		float mag = D.magnitude();
-		if (mag > EPS_S)
-		{
-			C.div(D, mag);
-		}
-		else
-		{
-			C.set(0, 0, 1);
-			mag = 0;
-		}
-		w_dir(C);
-		w(&mag, sizeof(float));
-	}
+        u8 Value = u8(iFloor(q * 255.f + 0.5f));
+        w(&Value, sizeof(u8));
+    }
 
-	IC void w_stringZ(LPCSTR S)
-	{
-		w(S, (u32)xr_strlen(S) + 1);
-	}
+    IC void w_angle16(float a)
+    {
+        w_float_q16(angle_normalize(a), 0, PI_MUL_2);
+    }
+    IC void w_angle8(float a)
+    {
+        w_float_q8(angle_normalize(a), 0, PI_MUL_2);
+    }
+    IC void w_dir(const Fvector& D)
+    {
+        u16 value = pvCompress(D);
+        w(&value, sizeof(u16));
+    }
+    IC void w_sdir(const Fvector& D)
+    {
+        Fvector C;
+        float mag = D.magnitude();
+        if (mag > EPS_S)
+        {
+            C.div(D, mag);
+        }
+        else
+        {
+            C.set(0, 0, 1);
+            mag = 0;
+        }
+        w_dir(C);
+        w(&mag, sizeof(float));
+    }
 
-	IC void w_stringZ(const shared_str& p)
-	{
-		if (*p)
-			w(*p, p.size() + 1);
-		else
-		{
-			u8 data = 0;
-			w(&data, sizeof(u8));
-		}
-	}
+    IC void w_stringZ(LPCSTR S)
+    {
+        w(S, (u32)xr_strlen(S) + 1);
+    }
 
-	IC void w_matrix(Fmatrix& M)
-	{
-		w(&M.i, sizeof(Fvector));
-		w(&M.j, sizeof(Fvector));
-		w(&M.k, sizeof(Fvector));
-		w(&M.c, sizeof(Fvector));
-	}
+    IC void w_stringZ(const shared_str& p)
+    {
+        if (*p)
+            w(*p, p.size() + 1);
+        else
+        {
+            u8 data = 0;
+            w(&data, sizeof(u8));
+        }
+    }
 
-	IC void w_clientID(ClientID& C) { u32 val = C.value(); w(&val, sizeof(u32)); }
+    IC void w_matrix(Fmatrix& M)
+    {
+        w(&M.i, sizeof(Fvector));
+        w(&M.j, sizeof(Fvector));
+        w(&M.k, sizeof(Fvector));
+        w(&M.c, sizeof(Fvector));
+    }
 
-	IC void w_chunk_open8(u32& position)
-	{
-		position = w_tell();
-		u8 data = 0;
-		w(&data, sizeof(u8));
-	}
+    IC void w_clientID(ClientID& C)
+    {
+        u32 val = C.value();
+        w(&val, sizeof(u32));
+    }
 
-	IC void w_chunk_close8(u32 position)
-	{
-		u32 size = u32(w_tell() - position) - sizeof(u8);
-		VERIFY(size < 256);
-		u8 _size = (u8)size;
-		w_seek(position, &_size, sizeof(_size));
-	}
+    IC void w_chunk_open8(u32& position)
+    {
+        position = w_tell();
+        u8 data = 0;
+        w(&data, sizeof(u8));
+    }
 
-	IC void w_chunk_open16(u32& position)
-	{
-		position = w_tell();
-		u16 data = 0;
-		w(&data, sizeof(u16));
-	}
+    IC void w_chunk_close8(u32 position)
+    {
+        u32 size = u32(w_tell() - position) - sizeof(u8);
+        VERIFY(size < 256);
+        u8 _size = (u8)size;
+        w_seek(position, &_size, sizeof(_size));
+    }
 
-	IC void w_chunk_close16(u32 position)
-	{
-		u32 size = u32(w_tell() - position) - sizeof(u16);
-		VERIFY(size < 65536);
-		u16 _size = (u16)size;
-		w_seek(position, &_size, sizeof(_size));
-	}
+    IC void w_chunk_open16(u32& position)
+    {
+        position = w_tell();
+        u16 data = 0;
+        w(&data, sizeof(u16));
+    }
 
-	// reading
-	void read_start();
-	u32 r_begin(u16& type);
-	void r_seek(u32 pos);
-	u32 r_tell();
+    IC void w_chunk_close16(u32 position)
+    {
+        u32 size = u32(w_tell() - position) - sizeof(u16);
+        VERIFY(size < 65536);
+        u16 _size = (u16)size;
+        w_seek(position, &_size, sizeof(_size));
+    }
 
-	IC void r(void* p, u32 count)
-	{
-		VERIFY(p && count);
-		CopyMemory(p, &B.data[r_pos], count);
-		r_pos += count;
-		VERIFY(r_pos <= B.count);
-	}
+    // reading
+    void read_start();
+    u32 r_begin(u16& type);
+    void r_seek(u32 pos);
+    u32 r_tell();
 
-	BOOL r_eof();
-	u32 r_elapsed();
-	void r_advance(u32 size);
+    IC void r(void* p, u32 count)
+    {
+        VERIFY(p && count);
+        CopyMemory(p, &B.data[r_pos], count);
+        r_pos += count;
+        VERIFY(r_pos <= B.count);
+    }
 
-	// reading - utilities
-	void r_vec3(Fvector& A);
-	void r_vec4(Fvector4& A);
-	void r_float(float& A);
-	void r_u64(u64& A);
-	void r_s64(s64& A);
-	void r_u32(u32& A);
-	void r_s32(s32& A);
-	void r_u16(u16& A);
-	void r_s16(s16& A);
-	void r_u8(u8& A);
-	void r_s8(s8& A);
+    BOOL r_eof();
+    u32 r_elapsed();
+    void r_advance(u32 size);
 
-	// IReader compatibility
-	Fvector r_vec3();
-	Fvector4 r_vec4();
-	float r_float_q8(float min, float max);
-	float r_float_q16(float min, float max);
-	float r_float();
-	u64 r_u64();
-	s64 r_s64();
-	u32 r_u32();
-	s32 r_s32();
-	u16 r_u16();
-	s16 r_s16();
-	u8 r_u8();
-	s8 r_s8();
+    // reading - utilities
+    void r_vec3(Fvector& A);
+    void r_vec4(Fvector4& A);
+    void r_float(float& A);
+    void r_u64(u64& A);
+    void r_s64(s64& A);
+    void r_u32(u32& A);
+    void r_s32(s32& A);
+    void r_u16(u16& A);
+    void r_s16(s16& A);
+    void r_u8(u8& A);
+    void r_s8(s8& A);
 
-	void r_float_q16(float& A, float min, float max);
-	void r_float_q8(float& A, float min, float max);
-	void r_angle16(float& A);
-	void r_angle8(float& A);
-	void r_dir(Fvector& A);
+    // IReader compatibility
+    Fvector r_vec3();
+    Fvector4 r_vec4();
+    float r_float_q8(float min, float max);
+    float r_float_q16(float min, float max);
+    float r_float();
+    u64 r_u64();
+    s64 r_s64();
+    u32 r_u32();
+    s32 r_s32();
+    u16 r_u16();
+    s16 r_s16();
+    u8 r_u8();
+    s8 r_s8();
 
-	void r_sdir(Fvector& A);
-	void r_stringZ(LPSTR S);
-	void r_stringZ(xr_string& dest);
-	void r_stringZ(shared_str& dest);
+    void r_float_q16(float& A, float min, float max);
+    void r_float_q8(float& A, float min, float max);
+    void r_angle16(float& A);
+    void r_angle8(float& A);
+    void r_dir(Fvector& A);
 
-	void skip_stringZ();
+    void r_sdir(Fvector& A);
+    void r_stringZ(LPSTR S);
+    void r_stringZ(xr_string& dest);
+    void r_stringZ(shared_str& dest);
 
-	void r_stringZ_s(LPSTR string, u32 size);
+    void skip_stringZ();
 
-	template <u32 size>
-	inline void r_stringZ_s(char (&string)[size])
-	{
-		r_stringZ_s(string, size);
-	}
+    void r_stringZ_s(LPSTR string, u32 size);
 
-	void r_matrix(Fmatrix& M);
-	void r_clientID(ClientID& C);
+    template <u32 size>
+    inline void r_stringZ_s(char (&string)[size])
+    {
+        r_stringZ_s(string, size);
+    }
+
+    void r_matrix(Fmatrix& M);
+    void r_clientID(ClientID& C);
 };
 
 #pragma pack(pop)

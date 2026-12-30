@@ -37,17 +37,17 @@
 
 
 //
-// Since it is dangerous to compare floating point numbers 
+// Since it is dangerous to compare floating point numbers
 // we compare them within an epsilon of tolerance
 //
 
 #if 0
 int inline equal(float x, float y, float eps = 1e-6)
 {
-    return (fabs(x-y) < eps); 
-} 
+    return (fabs(x-y) < eps);
+}
 
-int inline iszero(float x, float eps = 1e-6) 
+int inline iszero(float x, float eps = 1e-6)
 {
     return fabs(x) < eps;
 }
@@ -255,7 +255,7 @@ int sort_intersections(int m, float* temp, float psi0, float psi1)
 
 
 //
-// Returns the intervals between psi0 to psi1 
+// Returns the intervals between psi0 to psi1
 // for which low <= theta(family,psi) <= high
 //
 void SimpleJtLimit::clip(int family,
@@ -291,14 +291,14 @@ void SimpleJtLimit::clip(int family,
 
 //
 // Given a psi equation that represents the sin of an angle
-// ie: sin(theta) = a*cos(psi) + b*sin(psi) + xi 
-// and a set of joint limits on theta find the set of 
+// ie: sin(theta) = a*cos(psi) + b*sin(psi) + xi
+// and a set of joint limits on theta find the set of
 // psi intervals that satisfy the joint limits
-// 
+//
 // psi1 contain the intervals of psi such that
 //
 // theta = asin1(a*cos(psi) + b*sin(psi) + xi)
-// 
+//
 // satisfy the joint limits
 //
 // psi2 contain the intervals of psi such that
@@ -334,7 +334,7 @@ void SimpleJtLimit::PsiLimits(AngleIntList& psi1,
 			{
 #if 0
 		if (iszero(y[i]-y[i+1], eps))
-		    continue; 
+		    continue;
 #else
 				// Points are closer than 2 eps then interval is nonexistent
 				if (_abs(y[i] - y[i + 1]) < 2 * eps)
@@ -353,7 +353,7 @@ void SimpleJtLimit::PsiLimits(AngleIntList& psi1,
 			{
 #if 0
 		if (iszero(y[i]-y[i+1], eps))
-		    continue; 
+		    continue;
 #else
 				// Points are closer than 2 eps then interval is nonexistent
 				if (_abs(y[i] - y[i + 1]) < 2 * eps)
@@ -496,7 +496,7 @@ float ComplexJtLimit::theta_d(int family, float psi) const
 
 //
 // Critical points are where deriv equation is 0
-// 
+//
 int ComplexJtLimit::CritPoints(float p[2]) const
 {
 	return deriv.roots(p);
@@ -506,7 +506,7 @@ int ComplexJtLimit::CritPoints(float p[2]) const
 // Note you cannot determine the singularities by looking where
 // the derivative is 0 because sometimes a singularity occurs
 // at a place where the derivative is not defined or discontinous
-// 
+//
 int ComplexJtLimit::Singularities(float psi[2]) const
 {
 	int m;
@@ -516,10 +516,10 @@ int ComplexJtLimit::Singularities(float psi[2]) const
 	if (type != SinJtLimit)
 		printf("Singularities not implemented for cos type\n");
 
-	// Solve sin(gamma) = a*cos(psi) + b*sin(psi) + c =  1 
-	// and   sin(gamma) = a*cos(psi) + b*sin(psi) + c =  -1 
-	// 
-	// There is at most one solution to each equation so average 
+	// Solve sin(gamma) = a*cos(psi) + b*sin(psi) + c =  1
+	// and   sin(gamma) = a*cos(psi) + b*sin(psi) + c =  -1
+	//
+	// There is at most one solution to each equation so average
 	// multiple solutions. Also because of numercial problems
 	// solve 1-eps and -1-eps
 
@@ -566,7 +566,7 @@ int ComplexJtLimit::Singularities(float psi[2]) const
 //
 // theta = atan2(sin_eq(psi), cos_eq(psi)) = v
 // 0 <= v <= 2pi, v != pi/2 and v != 3pi/2
-// 
+//
 
 int ComplexJtLimit::solve_aux(float v, float tan_v, float* solns) const
 {
@@ -599,13 +599,13 @@ int ComplexJtLimit::solve_aux(float v, float tan_v, float* solns) const
 // Find a solution for psi that satisfies
 //
 // theta = atan2(sin_eq(psi), cos_eq(psi)) = v
-// 
+//
 // 0 <= v <= 2pi, v != pi/2 and v != 3pi/2
 //
 // for a specified family
 //
-// Assumes that we will not be given a value of v for which 
-// the solution lies on a singularity. ie where eq(psi) = +/- 1  
+// Assumes that we will not be given a value of v for which
+// the solution lies on a singularity. ie where eq(psi) = +/- 1
 //
 
 int ComplexJtLimit::Solve(int family, float v, float tan_v, float psi[2]) const
@@ -630,7 +630,7 @@ int ComplexJtLimit::Solve(int family, float v, float tan_v, float psi[2]) const
 
 int angleequal(float x, float y, float eps)
 {
-	// Handle case where x = 2*MPI, y = 0 or vice versa 
+	// Handle case where x = 2*MPI, y = 0 or vice versa
 	if (equal(x, 2 * M_PI, eps) && _abs(y) < eps)
 		return 1;
 

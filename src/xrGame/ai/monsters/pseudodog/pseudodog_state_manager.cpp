@@ -17,76 +17,79 @@
 #include "../states/monster_state_hear_danger_sound.h"
 #include "../states/monster_state_hitted.h"
 
-
 CStateManagerPseudodog::CStateManagerPseudodog(CAI_PseudoDog* monster) : inherited(monster)
 {
-	add_state(eStateRest, xr_new<CStateMonsterRest<CAI_PseudoDog>>(monster));
-	add_state(eStatePanic, xr_new<CStateMonsterPanic<CAI_PseudoDog>>(monster));
+    add_state(eStateRest, xr_new<CStateMonsterRest<CAI_PseudoDog>>(monster));
+    add_state(eStatePanic, xr_new<CStateMonsterPanic<CAI_PseudoDog>>(monster));
 
-	CStateMonsterAttackMoveToHomePoint<CAI_PseudoDog>* move2home =
-		xr_new<CStateMonsterAttackMoveToHomePoint<CAI_PseudoDog>>(monster);
+    CStateMonsterAttackMoveToHomePoint<CAI_PseudoDog>* move2home =
+        xr_new<CStateMonsterAttackMoveToHomePoint<CAI_PseudoDog>>(monster);
 
-	add_state(eStateAttack, xr_new<CStateMonsterAttack<CAI_PseudoDog>>(monster, move2home));
+    add_state(eStateAttack, xr_new<CStateMonsterAttack<CAI_PseudoDog>>(monster, move2home));
 
-	add_state(eStateEat, xr_new<CStateMonsterEat<CAI_PseudoDog>>(monster));
-	add_state(eStateHearInterestingSound, xr_new<CStateMonsterHearInterestingSound<CAI_PseudoDog>>(monster));
-	add_state(eStateHearDangerousSound, xr_new<CStateMonsterHearDangerousSound<CAI_PseudoDog>>(monster));
-	add_state(eStateHitted, xr_new<CStateMonsterHitted<CAI_PseudoDog>>(monster));
+    add_state(eStateEat, xr_new<CStateMonsterEat<CAI_PseudoDog>>(monster));
+    add_state(eStateHearInterestingSound, xr_new<CStateMonsterHearInterestingSound<CAI_PseudoDog>>(monster));
+    add_state(eStateHearDangerousSound, xr_new<CStateMonsterHearDangerousSound<CAI_PseudoDog>>(monster));
+    add_state(eStateHitted, xr_new<CStateMonsterHitted<CAI_PseudoDog>>(monster));
 }
 
-#define MIN_ANGRY_TIME		10000
-#define MAX_GROWLING_TIME	20000
+#define MIN_ANGRY_TIME 10000
+#define MAX_GROWLING_TIME 20000
 
 void CStateManagerPseudodog::execute()
 {
-	u32 state_id = u32(-1);
+    u32 state_id = u32(-1);
 
-	const CEntityAlive* enemy = object->EnemyMan.get_enemy();
+    const CEntityAlive* enemy = object->EnemyMan.get_enemy();
 
-	if (enemy)
-	{
-		// a Lua-proposed state is taken only if registered and its own start conditions pass;
-		// the psy dog registers eStateAttack_Psy into this map, so its proposals land here too
-		u32 proposed = object->script_combat_substate();
-		CSState* proposed_state = (proposed != u32(-1)) ? get_state_if_present(proposed) : 0;
+    if (enemy)
+    {
+        // a Lua-proposed state is taken only if registered and its own start conditions pass;
+        // the psy dog registers eStateAttack_Psy into this map, so its proposals land here too
+        u32 proposed = object->script_combat_substate();
+        CSState* proposed_state = (proposed != u32(-1)) ? get_state_if_present(proposed) : 0;
 
-		if (proposed_state && proposed_state->check_start_conditions())
-		{
-			state_id = proposed;
-		}
-		else
-		{
-			switch (object->EnemyMan.get_danger_type())
-			{
-			case eStrong: state_id = eStatePanic;
-				break;
-			case eWeak: state_id = eStateAttack;
-				break;
-			}
-		}
-	}
-	else if (object->HitMemory.is_hit())
-	{
-		state_id = eStateHitted;
-	}
-	else if (object->hear_interesting_sound)
-	{
-		state_id = eStateHearInterestingSound;
-	}
-	else if (object->hear_dangerous_sound)
-	{
-		state_id = eStateHearDangerousSound;
-	}
-	else
-	{
-		if (can_eat()) state_id = eStateEat;
-		else state_id = eStateRest;
-	}
+        if (proposed_state && proposed_state->check_start_conditions())
+        {
+            state_id = proposed;
+        }
+        else
+        {
+            switch (object->EnemyMan.get_danger_type())
+            {
+            case eStrong:
+                state_id = eStatePanic;
+                break;
+            case eWeak:
+                state_id = eStateAttack;
+                break;
+            }
+        }
+    }
+    else if (object->HitMemory.is_hit())
+    {
+        state_id = eStateHitted;
+    }
+    else if (object->hear_interesting_sound)
+    {
+        state_id = eStateHearInterestingSound;
+    }
+    else if (object->hear_dangerous_sound)
+    {
+        state_id = eStateHearDangerousSound;
+    }
+    else
+    {
+        if (can_eat())
+            state_id = eStateEat;
+        else
+            state_id = eStateRest;
+    }
 
-	select_state(state_id);
+    select_state(state_id);
 
-	// выполнить текущее состояние
-	get_state_current()->execute();
+    // выполнить текущее состояние
+    get_state_current()->execute();
 
-	prev_substate = current_substate;
+    prev_substate = current_substate;
 }

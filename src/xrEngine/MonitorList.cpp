@@ -17,34 +17,33 @@
 #include <initguid.h>
 #include <devpkey.h>
 
-
 ENGINE_API xr_token* vid_monitor_token = nullptr;
-ENGINE_API xr_string  vid_monitor_name  = "Auto";
+ENGINE_API xr_string vid_monitor_name = "Auto";
 ENGINE_API volatile long g_monitor_list_dirty = 0;
 
 static xr_vector<HMONITOR> s_monitor_handles;
 
 typedef enum _DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY_LOCAL
 {
-    DCVOT_OTHER             = -1,
-    DCVOT_HD15              = 0,
-    DCVOT_SVIDEO            = 1,
-    DCVOT_COMPOSITE_VIDEO   = 2,
-    DCVOT_COMPONENT_VIDEO   = 3,
-    DCVOT_DVI               = 4,
-    DCVOT_HDMI              = 5,
-    DCVOT_LVDS              = 6,
-    DCVOT_D_JPN             = 8,
-    DCVOT_SDI               = 9,
+    DCVOT_OTHER = -1,
+    DCVOT_HD15 = 0,
+    DCVOT_SVIDEO = 1,
+    DCVOT_COMPOSITE_VIDEO = 2,
+    DCVOT_COMPONENT_VIDEO = 3,
+    DCVOT_DVI = 4,
+    DCVOT_HDMI = 5,
+    DCVOT_LVDS = 6,
+    DCVOT_D_JPN = 8,
+    DCVOT_SDI = 9,
     DCVOT_DISPLAYPORT_EXTERNAL = 10,
     DCVOT_DISPLAYPORT_EMBEDDED = 11,
-    DCVOT_UDI_EXTERNAL      = 12,
-    DCVOT_UDI_EMBEDDED      = 13,
-    DCVOT_SDTVDONGLE        = 14,
-    DCVOT_MIRACAST          = 15,
-    DCVOT_INDIRECT_WIRED    = 16,
-    DCVOT_INDIRECT_VIRTUAL  = 17,
-    DCVOT_INTERNAL          = 0x80000000,
+    DCVOT_UDI_EXTERNAL = 12,
+    DCVOT_UDI_EMBEDDED = 13,
+    DCVOT_SDTVDONGLE = 14,
+    DCVOT_MIRACAST = 15,
+    DCVOT_INDIRECT_WIRED = 16,
+    DCVOT_INDIRECT_VIRTUAL = 17,
+    DCVOT_INTERNAL = 0x80000000,
 } DCVOT_LOCAL;
 
 // Minimal structs — just enough fields to read what we need.
@@ -52,28 +51,48 @@ typedef enum _DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY_LOCAL
 // Default alignment (no pack pragma) matches the real SDK ABI since every
 // field is already 4-byte aligned.
 
-struct LUID_LOCAL { DWORD LowPart; LONG HighPart; };
+struct LUID_LOCAL
+{
+    DWORD LowPart;
+    LONG HighPart;
+};
 
 struct DISPLAYCONFIG_PATH_SOURCE_INFO_LOCAL
 {
     LUID_LOCAL adapterId;
-    UINT32     id;
-    union { UINT32 modeInfoIdx; UINT32 cloneGroupId; };
-    UINT32     statusFlags;
+    UINT32 id;
+    union
+    {
+        UINT32 modeInfoIdx;
+        UINT32 cloneGroupId;
+    };
+    UINT32 statusFlags;
 };
 
 struct DISPLAYCONFIG_PATH_TARGET_INFO_LOCAL
 {
     LUID_LOCAL adapterId;
-    UINT32     id;
-    union { UINT32 modeInfoIdx; struct { UINT32 desktopModeInfoIdx:16; UINT32 targetModeInfoIdx:16; }; };
-    UINT32     outputTechnology; // matches DCVOT_LOCAL values
-    UINT32     rotation;
-    UINT32     scaling;
-    struct { UINT32 Numerator; UINT32 Denominator; } refreshRate;
-    UINT32     scanLineOrdering;
-    BOOL       targetAvailable;
-    UINT32     statusFlags;
+    UINT32 id;
+    union
+    {
+        UINT32 modeInfoIdx;
+        struct
+        {
+            UINT32 desktopModeInfoIdx : 16;
+            UINT32 targetModeInfoIdx : 16;
+        };
+    };
+    UINT32 outputTechnology; // matches DCVOT_LOCAL values
+    UINT32 rotation;
+    UINT32 scaling;
+    struct
+    {
+        UINT32 Numerator;
+        UINT32 Denominator;
+    } refreshRate;
+    UINT32 scanLineOrdering;
+    BOOL targetAvailable;
+    UINT32 statusFlags;
 };
 
 struct DISPLAYCONFIG_PATH_INFO_LOCAL
@@ -85,19 +104,19 @@ struct DISPLAYCONFIG_PATH_INFO_LOCAL
 
 struct DISPLAYCONFIG_MODE_INFO_LOCAL
 {
-    UINT32     infoType;
-    UINT32     id;
+    UINT32 infoType;
+    UINT32 id;
     LUID_LOCAL adapterId;
     // Union body never read; pad to the SDK size of 64 bytes.
-    UINT8      _pad[48];
+    UINT8 _pad[48];
 };
 
 struct DISPLAYCONFIG_DEVICE_INFO_HEADER_LOCAL
 {
-    UINT32     type;
-    UINT32     size;
+    UINT32 type;
+    UINT32 size;
     LUID_LOCAL adapterId;
-    UINT32     id;
+    UINT32 id;
 };
 
 struct DISPLAYCONFIG_SOURCE_DEVICE_NAME_LOCAL
@@ -106,34 +125,36 @@ struct DISPLAYCONFIG_SOURCE_DEVICE_NAME_LOCAL
     WCHAR viewGdiDeviceName[32];
 };
 
-struct DISPLAYCONFIG_TARGET_DEVICE_NAME_FLAGS_LOCAL { UINT32 value; };
+struct DISPLAYCONFIG_TARGET_DEVICE_NAME_FLAGS_LOCAL
+{
+    UINT32 value;
+};
 struct DISPLAYCONFIG_TARGET_DEVICE_NAME_LOCAL
 {
-    DISPLAYCONFIG_DEVICE_INFO_HEADER_LOCAL    header;
+    DISPLAYCONFIG_DEVICE_INFO_HEADER_LOCAL header;
     DISPLAYCONFIG_TARGET_DEVICE_NAME_FLAGS_LOCAL flags;
     UINT32 outputTechnology;
     UINT16 edidManufactureId;
     UINT16 edidProductCodeId;
     UINT32 connectorInstance;
-    WCHAR  monitorFriendlyDeviceName[64];
-    WCHAR  monitorDevicePath[128];
+    WCHAR monitorFriendlyDeviceName[64];
+    WCHAR monitorDevicePath[128];
 };
 
-#define DCDI_GET_SOURCE_NAME  1
-#define DCDI_GET_TARGET_NAME  2
+#define DCDI_GET_SOURCE_NAME 1
+#define DCDI_GET_TARGET_NAME 2
 
-typedef LONG (WINAPI* PFN_GetDisplayConfigBufferSizes)(UINT32, UINT32*, UINT32*);
-typedef LONG (WINAPI* PFN_QueryDisplayConfig)(UINT32, UINT32*, void*, UINT32*, void*, void*);
-typedef LONG (WINAPI* PFN_DisplayConfigGetDeviceInfo)(void*);
-
+typedef LONG(WINAPI* PFN_GetDisplayConfigBufferSizes)(UINT32, UINT32*, UINT32*);
+typedef LONG(WINAPI* PFN_QueryDisplayConfig)(UINT32, UINT32*, void*, UINT32*, void*, void*);
+typedef LONG(WINAPI* PFN_DisplayConfigGetDeviceInfo)(void*);
 
 namespace
 {
     struct MonitorInfo
     {
         xr_string friendly_name;
-        u32       connector_instance = 0;
-        u32       output_technology  = 0;
+        u32 connector_instance = 0;
+        u32 output_technology = 0;
     };
 
     using GdiToInfoMap = xr_map<xr_string, MonitorInfo>;
@@ -209,7 +230,8 @@ namespace
     void BuildFriendlyNameMap(GdiToInfoMap& out)
     {
         HMODULE hUser32 = GetModuleHandleA("user32.dll");
-        if (!hUser32) return;
+        if (!hUser32)
+            return;
 
         auto pfnGetBufs = (PFN_GetDisplayConfigBufferSizes)
             GetProcAddress(hUser32, "GetDisplayConfigBufferSizes");
@@ -227,8 +249,8 @@ namespace
         if (num_paths == 0)
             return;
 
-        xr_vector<DISPLAYCONFIG_PATH_INFO_LOCAL>  paths(num_paths);
-        xr_vector<DISPLAYCONFIG_MODE_INFO_LOCAL>  modes(num_modes);
+        xr_vector<DISPLAYCONFIG_PATH_INFO_LOCAL> paths(num_paths);
+        xr_vector<DISPLAYCONFIG_MODE_INFO_LOCAL> modes(num_modes);
 
         if (pfnQuery(QDC_ONLY_ACTIVE_PATHS, &num_paths,
                      paths.data(), &num_modes, modes.data(), nullptr) != ERROR_SUCCESS)
@@ -239,18 +261,18 @@ namespace
             const DISPLAYCONFIG_PATH_INFO_LOCAL& path = paths[i];
 
             DISPLAYCONFIG_SOURCE_DEVICE_NAME_LOCAL src = {};
-            src.header.type      = DCDI_GET_SOURCE_NAME;
-            src.header.size      = sizeof(src);
+            src.header.type = DCDI_GET_SOURCE_NAME;
+            src.header.size = sizeof(src);
             src.header.adapterId = path.sourceInfo.adapterId;
-            src.header.id        = path.sourceInfo.id;
+            src.header.id = path.sourceInfo.id;
             if (pfnGetDevInfo(&src) != ERROR_SUCCESS)
                 continue;
 
             DISPLAYCONFIG_TARGET_DEVICE_NAME_LOCAL tgt = {};
-            tgt.header.type      = DCDI_GET_TARGET_NAME;
-            tgt.header.size      = sizeof(tgt);
+            tgt.header.type = DCDI_GET_TARGET_NAME;
+            tgt.header.size = sizeof(tgt);
             tgt.header.adapterId = path.targetInfo.adapterId;
-            tgt.header.id        = path.targetInfo.id;
+            tgt.header.id = path.targetInfo.id;
             if (pfnGetDevInfo(&tgt) != ERROR_SUCCESS)
                 continue;
 
@@ -273,7 +295,7 @@ namespace
                     info.friendly_name = buf;
             }
             info.connector_instance = tgt.connectorInstance;
-            info.output_technology  = tgt.outputTechnology;
+            info.output_technology = tgt.outputTechnology;
 
             char gdi[64] = {};
             WideCharToMultiByte(CP_ACP, 0, src.viewGdiDeviceName, -1,
@@ -304,10 +326,14 @@ namespace
     {
         xr_string gdi_name;
         xr_string base_label;
-        HMONITOR  hmon;
+        HMONITOR hmon;
     };
 
-    struct EnumCtx { xr_vector<OutputEntry>* outputs; GdiToInfoMap* friendly_map; };
+    struct EnumCtx
+    {
+        xr_vector<OutputEntry>* outputs;
+        GdiToInfoMap* friendly_map;
+    };
 
     static BOOL CALLBACK EnumMonitorsProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam)
     {
@@ -319,7 +345,7 @@ namespace
 
         OutputEntry e;
         e.gdi_name = mi.szDevice;
-        e.hmon     = hMon;
+        e.hmon = hMon;
 
         auto it = ctx->friendly_map->find(e.gdi_name);
         e.base_label = (it != ctx->friendly_map->end() && !it->second.friendly_name.empty())
@@ -331,7 +357,6 @@ namespace
 
 }
 
-
 void fill_vid_monitor_list()
 {
     if (vid_monitor_token != nullptr)
@@ -342,7 +367,7 @@ void fill_vid_monitor_list()
 
     xr_vector<OutputEntry> outputs;
     {
-        EnumCtx ctx{ &outputs, &friendly_map };
+        EnumCtx ctx{&outputs, &friendly_map};
         if (!EnumDisplayMonitors(NULL, NULL, EnumMonitorsProc, reinterpret_cast<LPARAM>(&ctx)) || outputs.empty())
             Msg("! vid_monitor: EnumDisplayMonitors returned no monitors, list will be Auto-only");
     }
@@ -355,7 +380,7 @@ void fill_vid_monitor_list()
     vid_monitor_token = xr_alloc<xr_token>(N + 2);
 
     vid_monitor_token[0].name = xr_strdup("Auto");
-    vid_monitor_token[0].id   = 0;
+    vid_monitor_token[0].id = 0;
     s_monitor_handles.push_back(NULL);
 
     for (u32 i = 0; i < N; ++i)
@@ -371,12 +396,12 @@ void fill_vid_monitor_list()
             final_label = e.base_label;
 
         vid_monitor_token[i + 1].name = xr_strdup(final_label.c_str());
-        vid_monitor_token[i + 1].id   = static_cast<int>(i + 1);
+        vid_monitor_token[i + 1].id = static_cast<int>(i + 1);
         s_monitor_handles.push_back(e.hmon);
     }
 
     vid_monitor_token[N + 1].name = nullptr;
-    vid_monitor_token[N + 1].id   = -1;
+    vid_monitor_token[N + 1].id = -1;
 
     Msg("* vid_monitor: enumerated %u monitor(s)", N);
 }

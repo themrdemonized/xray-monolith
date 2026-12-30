@@ -35,18 +35,18 @@ struct profiler
 
 #ifdef PROFILE_CRITICAL_SECTIONS
 xrCriticalSection::xrCriticalSection(LPCSTR id) : m_id(id)
-#else // PROFILE_CRITICAL_SECTIONS
+#else  // PROFILE_CRITICAL_SECTIONS
 xrCriticalSection::xrCriticalSection()
 #endif // PROFILE_CRITICAL_SECTIONS
 {
-	pmutex = xr_alloc<CRITICAL_SECTION>(1);
-	InitializeCriticalSection((CRITICAL_SECTION*)pmutex);
+    pmutex = xr_alloc<CRITICAL_SECTION>(1);
+    InitializeCriticalSection((CRITICAL_SECTION*)pmutex);
 }
 
 xrCriticalSection::~xrCriticalSection()
 {
-	DeleteCriticalSection((CRITICAL_SECTION*)pmutex);
-	xr_free(pmutex);
+    DeleteCriticalSection((CRITICAL_SECTION*)pmutex);
+    xr_free(pmutex);
 }
 
 #ifdef DEBUG
@@ -55,46 +55,46 @@ extern void OutputDebugStackTrace(const char* header);
 
 void xrCriticalSection::Enter()
 {
-	//PROF_EVENT("xrCriticalSection::Enter");
+    //PROF_EVENT("xrCriticalSection::Enter");
 #ifdef PROFILE_CRITICAL_SECTIONS
-# if 0//def DEBUG
+#if 0  //def DEBUG
     static bool show_call_stack = false;
     if (show_call_stack)
         OutputDebugStackTrace("----------------------------------------------------");
-# endif // DEBUG
+#endif // DEBUG
     profiler temp(m_id);
 #endif // PROFILE_CRITICAL_SECTIONS
 #if XRCORE_PROFILER == PROFILER_OPTICK
-	// Zones only the contended path
-	if (TryEnterCriticalSection((CRITICAL_SECTION*)pmutex))
-		return;
-	PROF_EVENT("xrCriticalSection::Enter", PROF_CAT(Wait));
+    // Zones only the contended path
+    if (TryEnterCriticalSection((CRITICAL_SECTION*)pmutex))
+        return;
+    PROF_EVENT("xrCriticalSection::Enter", PROF_CAT(Wait));
 #endif
     EnterCriticalSection((CRITICAL_SECTION*)pmutex);
 }
 
 void xrCriticalSection::Leave()
 {
-	//PROF_EVENT("xrCriticalSection::Leave");
-	LeaveCriticalSection((CRITICAL_SECTION*)pmutex);
+    //PROF_EVENT("xrCriticalSection::Leave");
+    LeaveCriticalSection((CRITICAL_SECTION*)pmutex);
 }
 
 BOOL xrCriticalSection::TryEnter()
 {
-	//PROF_EVENT("xrCriticalSection::TryEnter");
-	return TryEnterCriticalSection((CRITICAL_SECTION*)pmutex);
+    //PROF_EVENT("xrCriticalSection::TryEnter");
+    return TryEnterCriticalSection((CRITICAL_SECTION*)pmutex);
 }
 
 xrCriticalSection::raii::raii(xrCriticalSection* critical_section)
-	: critical_section(critical_section)
+    : critical_section(critical_section)
 {
-	VERIFY(critical_section);
-	critical_section->Enter();
+    VERIFY(critical_section);
+    critical_section->Enter();
 }
 
 xrCriticalSection::raii::~raii()
 {
-	critical_section->Leave();
+    critical_section->Leave();
 }
 
 xrSRWLock::xrSRWLock()
@@ -105,10 +105,10 @@ xrSRWLock::xrSRWLock()
 void xrSRWLock::AcquireExclusive()
 {
 #if XRCORE_PROFILER == PROFILER_OPTICK
-	// Zones only the contended path
-	if (TryAcquireSRWLockExclusive(&smutex))
-		return;
-	PROF_EVENT("xrSRWLock::AcquireExclusive", PROF_CAT(Wait));
+    // Zones only the contended path
+    if (TryAcquireSRWLockExclusive(&smutex))
+        return;
+    PROF_EVENT("xrSRWLock::AcquireExclusive", PROF_CAT(Wait));
 #endif
     AcquireSRWLockExclusive(&smutex);
 }
@@ -121,9 +121,9 @@ void xrSRWLock::ReleaseExclusive()
 void xrSRWLock::AcquireShared()
 {
 #if XRCORE_PROFILER == PROFILER_OPTICK
-	if (TryAcquireSRWLockShared(&smutex))
-		return;
-	PROF_EVENT("xrSRWLock::AcquireShared", PROF_CAT(Wait));
+    if (TryAcquireSRWLockShared(&smutex))
+        return;
+    PROF_EVENT("xrSRWLock::AcquireShared", PROF_CAT(Wait));
 #endif
     AcquireSRWLockShared(&smutex);
 }
@@ -142,7 +142,6 @@ BOOL xrSRWLock::TryAcquireShared()
 {
     return TryAcquireSRWLockShared(&smutex);
 }
-
 
 xrSRWLockGuard::xrSRWLockGuard(xrSRWLock* lock, bool shared)
     : lock(lock), shared(shared)

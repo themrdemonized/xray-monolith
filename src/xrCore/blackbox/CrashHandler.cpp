@@ -24,7 +24,7 @@ CONDITIONAL COMPILATION :
                            File Scope Defines
 //////////////////////////////////////////////////////////////////////*/
 // The maximum symbol size handled in the module
-#define MAX_SYM_SIZE  256
+#define MAX_SYM_SIZE 256
 #define BUFF_SIZE 1024
 #define SYM_BUFF_SIZE 512
 
@@ -90,7 +90,7 @@ void CleanupSymEng ( void ) ;
 //////////////////////////////////////////////////////////////////////*/
 // See the note in MEMDUMPVALIDATOR.CPP about automatic classes.
 // Turn off warning : initializers put in library initialization area
-#pragma warning (disable : 4073)
+#pragma warning(disable : 4073)
 #pragma init_seg(lib)
 class CleanUpCrashHandler
 {
@@ -135,8 +135,8 @@ BOOL __stdcall SetCrashHandlerFilter ( PFNCHFILTFN pFn )
             g_pfnOrigFilt = NULL ;
             if ( NULL != g_ahMod )
             {
-                VERIFY ( HeapFree ( GetProcessHeap ( ) , 0 , g_ahMod ) ) ;				
-				//free ( g_ahMod ) ;
+                VERIFY ( HeapFree ( GetProcessHeap ( ) , 0 , g_ahMod ) ) ;
+                //free ( g_ahMod ) ;
                 g_ahMod = NULL ;
             }
             g_pfnCallBack = NULL ;
@@ -1150,7 +1150,7 @@ BOOL InternalSymGetLineFromAddr ( IN  HANDLE          hProcess        ,
     }
     return ( TRUE ) ;
 
-#else  // WORK_AROUND_SRCLINE_BUG
+#else // WORK_AROUND_SRCLINE_BUG
     return ( SymGetLineFromAddr ( hProcess         ,
                                   dwAddr           ,
                                   pdwDisplacement  ,

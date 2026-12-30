@@ -17,17 +17,17 @@
 class CStalkerActionGetOutOfAnomaly : public CStalkerActionBase
 {
 private:
-	xr_vector<ALife::_OBJECT_ID> m_temp0;
-	xr_vector<ALife::_OBJECT_ID> m_temp1;
+    xr_vector<ALife::_OBJECT_ID> m_temp0;
+    xr_vector<ALife::_OBJECT_ID> m_temp1;
 
 protected:
-	typedef CStalkerActionBase inherited;
+    typedef CStalkerActionBase inherited;
 
 public:
-	CStalkerActionGetOutOfAnomaly(CAI_Stalker* object, LPCSTR action_name = "");
-	virtual void initialize();
-	virtual void execute();
-	virtual void finalize();
+    CStalkerActionGetOutOfAnomaly(CAI_Stalker* object, LPCSTR action_name = "");
+    virtual void initialize();
+    virtual void execute();
+    virtual void finalize();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -37,11 +37,11 @@ public:
 class CStalkerActionDetectAnomaly : public CStalkerActionBase
 {
 protected:
-	typedef CStalkerActionBase inherited;
+    typedef CStalkerActionBase inherited;
 
 public:
-	CStalkerActionDetectAnomaly(CAI_Stalker* object, LPCSTR action_name = "");
-	virtual void initialize();
-	virtual void execute();
-	virtual void finalize();
+    CStalkerActionDetectAnomaly(CAI_Stalker* object, LPCSTR action_name = "");
+    virtual void initialize();
+    virtual void execute();
+    virtual void finalize();
 };

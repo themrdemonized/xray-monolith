@@ -10,94 +10,96 @@
 
 IC u32 CScriptSound::Length()
 {
-	VERIFY(m_sound._handle());
-	return iFloor(m_sound.get_length_sec() * 1000.0f);
+    VERIFY(m_sound._handle());
+    return iFloor(m_sound.get_length_sec() * 1000.0f);
 }
 
 IC void CScriptSound::Play(CScriptGameObject* object)
 {
-	Play(object, 0.f, 0);
+    Play(object, 0.f, 0);
 }
 
 IC void CScriptSound::Play(CScriptGameObject* object, float delay)
 {
-	Play(object, delay, 0);
+    Play(object, delay, 0);
 }
 
 IC void CScriptSound::PlayAtPos(CScriptGameObject* object, const Fvector& position)
 {
-	PlayAtPos(object, position, 0.f, 0);
+    PlayAtPos(object, position, 0.f, 0);
 }
 
 IC void CScriptSound::PlayAtPos(CScriptGameObject* object, const Fvector& position, float delay)
 {
-	PlayAtPos(object, position, delay, 0);
+    PlayAtPos(object, position, delay, 0);
 }
 
 IC void CScriptSound::SetMinDistance(const float fMinDistance)
 {
-	VERIFY(m_sound._handle());
-	if (!m_sound._feedback()) return;
-	m_sound.set_range(fMinDistance, GetMaxDistance());
+    VERIFY(m_sound._handle());
+    if (!m_sound._feedback())
+        return;
+    m_sound.set_range(fMinDistance, GetMaxDistance());
 }
 
 IC void CScriptSound::SetMaxDistance(const float fMaxDistance)
 {
-	VERIFY(m_sound._handle());
-	if (!m_sound._feedback()) return;
-	m_sound.set_range(GetMinDistance(), fMaxDistance);
+    VERIFY(m_sound._handle());
+    if (!m_sound._feedback())
+        return;
+    m_sound.set_range(GetMinDistance(), fMaxDistance);
 }
 
 IC bool CScriptSound::IsPlaying() const
 {
-	//  commented for comfort work with -nosound command line option
-	//	VERIFY				(m_sound._handle());
-	return (!!m_sound._feedback());
+    //  commented for comfort work with -nosound command line option
+    //	VERIFY				(m_sound._handle());
+    return (!!m_sound._feedback());
 }
 
 IC void CScriptSound::AttachTail(LPCSTR caSoundName)
 {
-	m_sound.attach_tail(caSoundName);
+    m_sound.attach_tail(caSoundName);
 }
 
 IC void CScriptSound::Stop()
 {
-	VERIFY(m_sound._handle());
-	m_sound.stop();
+    VERIFY(m_sound._handle());
+    m_sound.stop();
 }
 
 IC void CScriptSound::StopDeffered()
 {
-	VERIFY(m_sound._handle());
-	m_sound.stop_deffered();
+    VERIFY(m_sound._handle());
+    m_sound.stop_deffered();
 }
 
 IC void CScriptSound::SetPosition(const Fvector& position)
 {
-	VERIFY(m_sound._handle());
-	m_sound.set_position(position);
+    VERIFY(m_sound._handle());
+    m_sound.set_position(position);
 }
 
 IC void CScriptSound::SetFrequency(float frequency)
 {
-	VERIFY(m_sound._handle());
-	m_sound.set_frequency(frequency);
+    VERIFY(m_sound._handle());
+    m_sound.set_frequency(frequency);
 }
 
 IC void CScriptSound::SetVolume(float volume)
 {
-	VERIFY(m_sound._handle());
-	m_sound.set_volume(volume);
+    VERIFY(m_sound._handle());
+    m_sound.set_volume(volume);
 }
 
 IC const CSound_params* CScriptSound::GetParams()
 {
-	VERIFY(m_sound._handle());
-	return (m_sound.get_params());
+    VERIFY(m_sound._handle());
+    return (m_sound.get_params());
 }
 
 IC void CScriptSound::SetParams(CSound_params* sound_params)
 {
-	VERIFY(m_sound._handle());
-	m_sound.set_params(sound_params);
+    VERIFY(m_sound._handle());
+    m_sound.set_params(sound_params);
 }

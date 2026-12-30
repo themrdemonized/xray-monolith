@@ -11,18 +11,17 @@
 
 #include "stdafx.h"
 
-
 //AVO: lua re-org
 #include "lua.hpp"
 /*extern "C" {
-	#include <lua/lua.h>
-	#include <lua/lualib.h>
-	#include <lua/lauxlib.h>
+    #include <lua/lua.h>
+    #include <lua/lualib.h>
+    #include <lua/lauxlib.h>
 }*/
 //-AVO
 
 #pragma warning(push)
-#pragma warning(disable:4995)
+#pragma warning(disable : 4995)
 #include <luabind/luabind.hpp>
 #pragma warning(pop)
 

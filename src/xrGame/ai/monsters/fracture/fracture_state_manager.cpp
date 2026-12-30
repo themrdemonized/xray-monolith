@@ -18,12 +18,12 @@
 
 CStateManagerFracture::CStateManagerFracture(CFracture* obj) : inherited(obj)
 {
-	add_state(eStateRest, xr_new<CStateMonsterRest<CFracture>>(obj));
-	add_state(eStateAttack, xr_new<CStateMonsterAttack<CFracture>>(obj));
-	add_state(eStateEat, xr_new<CStateMonsterEat<CFracture>>(obj));
-	add_state(eStateHearDangerousSound, xr_new<CStateMonsterHearDangerousSound<CFracture>>(obj));
-	add_state(eStatePanic, xr_new<CStateMonsterPanic<CFracture>>(obj));
-	add_state(eStateHitted, xr_new<CStateMonsterHitted<CFracture>>(obj));
+    add_state(eStateRest, xr_new<CStateMonsterRest<CFracture>>(obj));
+    add_state(eStateAttack, xr_new<CStateMonsterAttack<CFracture>>(obj));
+    add_state(eStateEat, xr_new<CStateMonsterEat<CFracture>>(obj));
+    add_state(eStateHearDangerousSound, xr_new<CStateMonsterHearDangerousSound<CFracture>>(obj));
+    add_state(eStatePanic, xr_new<CStateMonsterPanic<CFracture>>(obj));
+    add_state(eStateHitted, xr_new<CStateMonsterHitted<CFracture>>(obj));
 }
 
 CStateManagerFracture::~CStateManagerFracture()
@@ -32,53 +32,56 @@ CStateManagerFracture::~CStateManagerFracture()
 
 void CStateManagerFracture::execute()
 {
-	u32 state_id = u32(-1);
-	const CEntityAlive* enemy = object->EnemyMan.get_enemy();
+    u32 state_id = u32(-1);
+    const CEntityAlive* enemy = object->EnemyMan.get_enemy();
 
-	if (enemy)
-	{
-		// a Lua-proposed state is taken only if registered and its own start conditions pass
-		u32 proposed = object->script_combat_substate();
-		CSState* proposed_state = (proposed != u32(-1)) ? get_state_if_present(proposed) : 0;
+    if (enemy)
+    {
+        // a Lua-proposed state is taken only if registered and its own start conditions pass
+        u32 proposed = object->script_combat_substate();
+        CSState* proposed_state = (proposed != u32(-1)) ? get_state_if_present(proposed) : 0;
 
-		if (proposed_state && proposed_state->check_start_conditions())
-		{
-			state_id = proposed;
-		}
-		else
-		{
-			switch (object->EnemyMan.get_danger_type())
-			{
-			case eStrong: state_id = eStatePanic;
-				break;
-			case eWeak: state_id = eStateAttack;
-				break;
-			}
-		}
-	}
-	else if (object->HitMemory.is_hit())
-	{
-		state_id = eStateHitted;
-	}
-	else if (object->hear_interesting_sound || object->hear_dangerous_sound)
-	{
-		state_id = eStateHearDangerousSound;
-	}
-	else
-	{
-		if (can_eat()) state_id = eStateEat;
-		else
-		{
-			// Rest & Idle states here 
-			state_id = eStateRest;
-		}
-	}
+        if (proposed_state && proposed_state->check_start_conditions())
+        {
+            state_id = proposed;
+        }
+        else
+        {
+            switch (object->EnemyMan.get_danger_type())
+            {
+            case eStrong:
+                state_id = eStatePanic;
+                break;
+            case eWeak:
+                state_id = eStateAttack;
+                break;
+            }
+        }
+    }
+    else if (object->HitMemory.is_hit())
+    {
+        state_id = eStateHitted;
+    }
+    else if (object->hear_interesting_sound || object->hear_dangerous_sound)
+    {
+        state_id = eStateHearDangerousSound;
+    }
+    else
+    {
+        if (can_eat())
+            state_id = eStateEat;
+        else
+        {
+            // Rest & Idle states here
+            state_id = eStateRest;
+        }
+    }
 
-	// установить текущее состояние
-	select_state(state_id);
+    // установить текущее состояние
+    select_state(state_id);
 
-	// выполнить текущее состояние
-	get_state_current()->execute();
+    // выполнить текущее состояние
+    get_state_current()->execute();
 
-	prev_substate = current_substate;
+    prev_substate = current_substate;
 }

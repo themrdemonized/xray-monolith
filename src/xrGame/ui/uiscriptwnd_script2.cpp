@@ -19,13 +19,13 @@
 
 using namespace luabind;
 
-#pragma optimize("s",on)
+#pragma optimize("s", on)
 export_class script_register_ui_window2(export_class&& instance)
 {
-	return std::move(instance)
-		.def("OnKeyboard", &BaseType::OnKeyboardAction, &WrapType::OnKeyboard_static)
-		.def("OnMouse", &BaseType::OnMouseAction, &WrapType::OnMouse_static)
-		.def("OnMouseMoveRelative", &BaseType::OnMouseMoveRelative, &WrapType::OnMouseMoveRelative_static)
-		.def("Update", &BaseType::Update, &WrapType::Update_static)
-		.def("Dispatch", &BaseType::Dispatch, &WrapType::Dispatch_static);
+    return std::move(instance)
+        .def("OnKeyboard", &BaseType::OnKeyboardAction, &WrapType::OnKeyboard_static)
+        .def("OnMouse", &BaseType::OnMouseAction, &WrapType::OnMouse_static)
+        .def("OnMouseMoveRelative", &BaseType::OnMouseMoveRelative, &WrapType::OnMouseMoveRelative_static)
+        .def("Update", &BaseType::Update, &WrapType::Update_static)
+        .def("Dispatch", &BaseType::Dispatch, &WrapType::Dispatch_static);
 }

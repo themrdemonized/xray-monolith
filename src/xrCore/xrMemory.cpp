@@ -37,9 +37,9 @@ XRCORE_API void dump_phase()
 
 xrMemory::xrMemory()
 #ifdef DEBUG_MEMORY_MANAGER
-# ifdef PROFILE_CRITICAL_SECTIONS
-    :debug_cs(MUTEX_PROFILE_ID(xrMemory))
-# endif // PROFILE_CRITICAL_SECTIONS
+#ifdef PROFILE_CRITICAL_SECTIONS
+    : debug_cs(MUTEX_PROFILE_ID(xrMemory))
+#endif // PROFILE_CRITICAL_SECTIONS
 #endif // DEBUG_MEMORY_MANAGER
 {
 #ifdef DEBUG_MEMORY_MANAGER
@@ -47,9 +47,9 @@ xrMemory::xrMemory()
     debug_mode = FALSE;
 
 #endif // DEBUG_MEMORY_MANAGER
-	mem_copy = xrMemCopy_x86;
-	mem_fill = xrMemFill_x86;
-	mem_fill32 = xrMemFill32_x86;
+    mem_copy = xrMemCopy_x86;
+    mem_fill = xrMemFill_x86;
+    mem_fill32 = xrMemFill32_x86;
 }
 
 #ifdef DEBUG_MEMORY_MANAGER
@@ -63,22 +63,22 @@ void xrMemory::_initialize(BOOL bDebug)
     debug_info_update = 0;
 #endif // DEBUG_MEMORY_MANAGER
 
-	stat_calls = 0;
-	stat_counter = 0;
+    stat_calls = 0;
+    stat_counter = 0;
 
-	u32 features = CPU::ID.feature;
-	if (features & _CPU_FEATURE_MMX)
-	{
-		mem_copy = xrMemCopy_MMX;
-		mem_fill = xrMemFill_x86;
-		mem_fill32 = xrMemFill32_MMX;
-	}
-	else
-	{
-		mem_copy = xrMemCopy_x86;
-		mem_fill = xrMemFill_x86;
-		mem_fill32 = xrMemFill32_x86;
-	}
+    u32 features = CPU::ID.feature;
+    if (features & _CPU_FEATURE_MMX)
+    {
+        mem_copy = xrMemCopy_MMX;
+        mem_fill = xrMemFill_x86;
+        mem_fill32 = xrMemFill32_MMX;
+    }
+    else
+    {
+        mem_copy = xrMemCopy_x86;
+        mem_fill = xrMemFill_x86;
+        mem_fill32 = xrMemFill32_x86;
+    }
 
 #ifndef M_BORLAND
 #ifndef PURE_ALLOC
@@ -97,18 +97,20 @@ void xrMemory::_initialize(BOOL bDebug)
 #endif // M_BORLAND
 
 #ifdef DEBUG_MEMORY_MANAGER
-    if (!Core.ParamsData.test(ECoreParams::memo)) mem_initialized = TRUE;
-    else g_bMEMO = TRUE;
-#else // DEBUG_MEMORY_MANAGER
-	mem_initialized = TRUE;
+    if (!Core.ParamsData.test(ECoreParams::memo))
+        mem_initialized = TRUE;
+    else
+        g_bMEMO = TRUE;
+#else  // DEBUG_MEMORY_MANAGER
+    mem_initialized = TRUE;
 #endif // DEBUG_MEMORY_MANAGER
 
-	// DUMP_PHASE;
+    // DUMP_PHASE;
     g_pStringContainer = str_container::create();
-	shared_str_initialized = true;
-	// DUMP_PHASE;
-	g_pSharedMemoryContainer = xr_new<smem_container>();
-	// DUMP_PHASE;
+    shared_str_initialized = true;
+    // DUMP_PHASE;
+    g_pSharedMemoryContainer = xr_new<smem_container>();
+    // DUMP_PHASE;
 }
 
 #ifdef DEBUG_MEMORY_MANAGER
@@ -125,21 +127,23 @@ void xrMemory::_destroy()
 #endif // DEBUG
 
 #ifdef DEBUG_MEMORY_MANAGER
-    if (debug_mode) dbg_dump_str_leaks();
+    if (debug_mode)
+        dbg_dump_str_leaks();
 #endif // DEBUG_MEMORY_MANAGER
 
-	// Stop interning new strings. Referenced values keep their pool alive until their last release.
-	g_pStringContainer = nullptr;
+    // Stop interning new strings. Referenced values keep their pool alive until their last release.
+    g_pStringContainer = nullptr;
 
-	xr_delete(g_pSharedMemoryContainer);
+    xr_delete(g_pSharedMemoryContainer);
 
 #ifndef M_BORLAND
-# ifdef DEBUG_MEMORY_MANAGER
-    if (debug_mode) dbg_dump_leaks();
-# endif // DEBUG_MEMORY_MANAGER
+#ifdef DEBUG_MEMORY_MANAGER
+    if (debug_mode)
+        dbg_dump_leaks();
+#endif // DEBUG_MEMORY_MANAGER
 #endif // M_BORLAND
 
-	mem_initialized = FALSE;
+    mem_initialized = FALSE;
 #ifdef DEBUG_MEMORY_MANAGER
     debug_mode = FALSE;
 #endif // DEBUG_MEMORY_MANAGER
@@ -147,23 +151,32 @@ void xrMemory::_destroy()
 
 void xrMemory::mem_compact()
 {
-	PROF_EVENT("mem_compact", PROF_CAT(Debug));
+    PROF_EVENT("mem_compact", PROF_CAT(Debug));
 #ifdef DEBUG_MEMORY_MANAGER
-	RegFlushKey(HKEY_CLASSES_ROOT);
-	RegFlushKey(HKEY_CURRENT_USER);
-	if (g_allow_heap_min)
-		_heapmin();
-	HeapCompact(GetProcessHeap(), 0);
-	if (g_pSharedMemoryContainer) g_pSharedMemoryContainer->clean();
+    RegFlushKey(HKEY_CLASSES_ROOT);
+    RegFlushKey(HKEY_CURRENT_USER);
+    if (g_allow_heap_min)
+        _heapmin();
+    HeapCompact(GetProcessHeap(), 0);
+    if (g_pSharedMemoryContainer)
+        g_pSharedMemoryContainer->clean();
 #endif
 }
 
 #ifdef DEBUG_MEMORY_MANAGER
-ICF u8* acc_header(void* P) { u8* _P = (u8*)P; return _P - 1; }
-ICF u32 get_header(void* P) { return (u32)*acc_header(P); }
+ICF u8* acc_header(void* P)
+{
+    u8* _P = (u8*)P;
+    return _P - 1;
+}
+ICF u32 get_header(void* P)
+{
+    return (u32)*acc_header(P);
+}
 void xrMemory::mem_statistic(LPCSTR fn)
 {
-    if (!debug_mode) return;
+    if (!debug_mode)
+        return;
     mem_compact();
 
     debug_cs.Enter();
@@ -180,7 +193,8 @@ void xrMemory::mem_statistic(LPCSTR fn)
     fprintf(Fa, "$BEGIN CHUNK #2\n");
     for (u32 it = 0; it < debug_info.size(); it++)
     {
-        if (0 == debug_info[it]._p) continue;
+        if (0 == debug_info[it]._p)
+            continue;
 
         u32 p_current = get_header(debug_info[it]._p);
         int pool_id = (mem_generic == p_current) ? -1 : p_current;
@@ -273,20 +287,20 @@ void xrMemory::mem_statistic(LPCSTR fn)
 // xr_strdup
 char* xr_strdup(const char* string)
 {
-	if (string == nullptr)
-		return nullptr;
+    if (string == nullptr)
+        return nullptr;
 
-	const size_t len = xr_strlen(string) + 1;
-	char* memory = (char*)Memory.mem_alloc(len);
-	CopyMemory(memory, string, len);
-	return memory;
+    const size_t len = xr_strlen(string) + 1;
+    char* memory = (char*)Memory.mem_alloc(len);
+    CopyMemory(memory, string, len);
+    return memory;
 }
 
 XRCORE_API BOOL is_stack_ptr(void* _ptr)
 {
-	int local_value = 0;
-	void* ptr_refsound = _ptr;
-	void* ptr_local = &local_value;
-	ptrdiff_t difference = (ptrdiff_t)_abs(s64(ptrdiff_t(ptr_local) - ptrdiff_t(ptr_refsound)));
-	return (difference < (512 * 1024));
+    int local_value = 0;
+    void* ptr_refsound = _ptr;
+    void* ptr_local = &local_value;
+    ptrdiff_t difference = (ptrdiff_t)_abs(s64(ptrdiff_t(ptr_local) - ptrdiff_t(ptr_refsound)));
+    return (difference < (512 * 1024));
 }

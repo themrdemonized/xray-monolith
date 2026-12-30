@@ -14,16 +14,16 @@ CObjectFactory* g_object_factory = 0;
 
 CObjectFactory::CObjectFactory()
 {
-	m_actual = false;
-	register_classes();
+    m_actual = false;
+    register_classes();
 }
 
 CObjectFactory::~CObjectFactory()
 {
-	delete_data(m_clsids);
+    delete_data(m_clsids);
 }
 
 void CObjectFactory::init()
 {
-	register_script_classes();
+    register_script_classes();
 }

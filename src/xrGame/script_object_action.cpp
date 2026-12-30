@@ -16,6 +16,6 @@ CScriptObjectAction::~CScriptObjectAction()
 
 void CScriptObjectAction::SetObject(CScriptGameObject* tpLuaGameObject)
 {
-	m_tpObject = tpLuaGameObject->operator CObject*();
-	m_bCompleted = false;
+    m_tpObject = tpLuaGameObject->operator CObject*();
+    m_bCompleted = false;
 }

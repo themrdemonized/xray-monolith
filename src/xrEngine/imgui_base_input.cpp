@@ -15,7 +15,7 @@
 namespace xr_imgui
 {
     static bool xray_cursor_state = true;
-    
+
     struct ide_backend
     {
         char* clipboard_text_data;
@@ -38,17 +38,17 @@ namespace xr_imgui
 
         // Clipboard functionality
         io.SetClipboardTextFn = [](void*, const char* text)
-            {
-                os_clipboard::copy_to_clipboard(text);
-            };
+        {
+            os_clipboard::copy_to_clipboard(text);
+        };
         io.GetClipboardTextFn = [](void* user_data) -> const char*
-            {
-                ide_backend& bd = *(ide_backend*)user_data;
-                if (bd.clipboard_text_data)
-                    xr_free(bd.clipboard_text_data);
-                os_clipboard::paste_from_clipboard(&bd.clipboard_text_data[0], 2048);
-                return bd.clipboard_text_data;
-            };
+        {
+            ide_backend& bd = *(ide_backend*)user_data;
+            if (bd.clipboard_text_data)
+                xr_free(bd.clipboard_text_data);
+            os_clipboard::paste_from_clipboard(&bd.clipboard_text_data[0], 2048);
+            return bd.clipboard_text_data;
+        };
         io.ClipboardUserData = m_backend_data;
 
         ImGui_UpdateKeyboardCodePage(keyboard_code_page);
@@ -79,7 +79,8 @@ namespace xr_imgui
 
     void ide::IR_Capture()
     {
-        if (m_input) return;
+        if (m_input)
+            return;
         m_input = true;
         IInputReceiver::IR_Capture();
         ImGuiIO& io = ImGui::GetIO();
@@ -95,13 +96,14 @@ namespace xr_imgui
 
     void ide::IR_Release()
     {
-        if (!m_input) return;
+        if (!m_input)
+            return;
         m_input = false;
         IInputReceiver::IR_Release();
         ImGuiIO& io = ImGui::GetIO();
         io.MouseDrawCursor = false;
 
-        Fvector2 pos = { io.MousePos.x, io.MousePos.y };
+        Fvector2 pos = {io.MousePos.x, io.MousePos.y};
         pos.x = iFloor(pos.x * (UI_BASE_WIDTH / (float)Device.clientWidth));
         pos.y = iFloor(pos.y * (UI_BASE_HEIGHT / (float)Device.clientHeight));
 
@@ -199,22 +201,38 @@ namespace xr_imgui
         ImGuiIO& io = ImGui::GetIO();
 
         const auto check = [&, this](ImGuiKey mod, int xr_key)
-            {
-                if (!IR_GetKeyState(xr_key))
-                    io.AddKeyEvent(mod, false);
-            };
+        {
+            if (!IR_GetKeyState(xr_key))
+                io.AddKeyEvent(mod, false);
+        };
 
         switch (key)
         {
-        case DIK_LCONTROL:  check(ImGuiMod_Ctrl,    DIK_RCONTROL);  break;
-        case DIK_RCONTROL:  check(ImGuiMod_Ctrl,    DIK_LCONTROL);  break;
-        case DIK_LSHIFT:    check(ImGuiMod_Shift,   DIK_RSHIFT);    break;
-        case DIK_RSHIFT:    check(ImGuiMod_Shift,   DIK_LSHIFT);    break;
-        case DIK_LALT:      check(ImGuiMod_Alt,     DIK_RALT);      break;
-        case DIK_RALT:      check(ImGuiMod_Alt,     DIK_LALT);      break;
-        case DIK_LWIN:      check(ImGuiMod_Super,   DIK_RWIN);      break;
-        case DIK_RWIN:      check(ImGuiMod_Super,   DIK_LWIN);      break;
-        }                                              
+        case DIK_LCONTROL:
+            check(ImGuiMod_Ctrl, DIK_RCONTROL);
+            break;
+        case DIK_RCONTROL:
+            check(ImGuiMod_Ctrl, DIK_LCONTROL);
+            break;
+        case DIK_LSHIFT:
+            check(ImGuiMod_Shift, DIK_RSHIFT);
+            break;
+        case DIK_RSHIFT:
+            check(ImGuiMod_Shift, DIK_LSHIFT);
+            break;
+        case DIK_LALT:
+            check(ImGuiMod_Alt, DIK_RALT);
+            break;
+        case DIK_RALT:
+            check(ImGuiMod_Alt, DIK_LALT);
+            break;
+        case DIK_LWIN:
+            check(ImGuiMod_Super, DIK_RWIN);
+            break;
+        case DIK_RWIN:
+            check(ImGuiMod_Super, DIK_LWIN);
+            break;
+        }
 
         const auto imkey = xr_key_to_imgui_key(key);
         if (imkey == ImGuiKey_None)
@@ -230,7 +248,8 @@ namespace xr_imgui
     void ide::InputChar(WPARAM param)
     {
         ImGuiIO& io = ImGui::GetIO();
-        if (!io.WantTextInput) return;
+        if (!io.WantTextInput)
+            return;
 
         wchar_t wch = 0;
         ::MultiByteToWideChar(keyboard_code_page, MB_PRECOMPOSED, (char*)&param, 1, &wch, 1);
@@ -239,7 +258,8 @@ namespace xr_imgui
 
     void ide::EnableInput(bool bInput)
     {
-        if (m_input == bInput) return;
+        if (m_input == bInput)
+            return;
         bInput ? IR_Capture() : IR_Release();
     }
 } // namespace xr_imgui

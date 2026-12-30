@@ -16,67 +16,69 @@ class ENGINE_API CLAItem;
 #include "../Include/xrRender/ThunderboltRender.h"
 
 #ifdef INGAME_EDITOR
-# define INGAME_EDITOR_VIRTUAL virtual
+#define INGAME_EDITOR_VIRTUAL virtual
 #else // #ifdef INGAME_EDITOR
-# define INGAME_EDITOR_VIRTUAL
+#define INGAME_EDITOR_VIRTUAL
 #endif // #ifdef INGAME_EDITOR
 
 class CEnvironment;
 
 struct SThunderboltDesc
 {
-	// geom
-	//IRender_DetailModel* l_model;
-	FactoryPtr<IThunderboltDescRender> m_pRender;
-	// sound
-	ref_sound snd;
+    // geom
+    //IRender_DetailModel* l_model;
+    FactoryPtr<IThunderboltDescRender> m_pRender;
+    // sound
+    ref_sound snd;
 
-	// gradient
-	struct SFlare
-	{
-		float fOpacity;
-		Fvector2 fRadius;
-		shared_str texture;
-		shared_str shader;
-		//ref_shader hShader;
-		FactoryPtr<IFlareRender> m_pFlare;
+    // gradient
+    struct SFlare
+    {
+        float fOpacity;
+        Fvector2 fRadius;
+        shared_str texture;
+        shared_str shader;
+        //ref_shader hShader;
+        FactoryPtr<IFlareRender> m_pFlare;
 
-		SFlare()
-		{
-			fOpacity = 0;
-			fRadius.set(0.f, 0.f);
-		}
-	};
+        SFlare()
+        {
+            fOpacity = 0;
+            fRadius.set(0.f, 0.f);
+        }
+    };
 
-	SFlare* m_GradientTop;
-	SFlare* m_GradientCenter;
-	shared_str name;
-	CLAItem* color_anim;
+    SFlare* m_GradientTop;
+    SFlare* m_GradientCenter;
+    shared_str name;
+    CLAItem* color_anim;
+
 public:
-	SThunderboltDesc();
-	INGAME_EDITOR_VIRTUAL ~SThunderboltDesc();
-	void load(CInifile& pIni, shared_str const& sect);
-	INGAME_EDITOR_VIRTUAL void create_top_gradient(CInifile& pIni, shared_str const& sect);
-	INGAME_EDITOR_VIRTUAL void create_center_gradient(CInifile& pIni, shared_str const& sect);
+    SThunderboltDesc();
+    INGAME_EDITOR_VIRTUAL ~SThunderboltDesc();
+    void load(CInifile& pIni, shared_str const& sect);
+    INGAME_EDITOR_VIRTUAL void create_top_gradient(CInifile& pIni, shared_str const& sect);
+    INGAME_EDITOR_VIRTUAL void create_center_gradient(CInifile& pIni, shared_str const& sect);
 };
 
 #undef INGAME_EDITOR_VIRTUAL
 
 struct SThunderboltCollection
 {
-	DEFINE_VECTOR(SThunderboltDesc*, DescVec, DescIt);
-	DescVec palette;
-	shared_str section;
-public:
-	SThunderboltCollection();
-	~SThunderboltCollection();
-	void load(CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
+    DEFINE_VECTOR(SThunderboltDesc*, DescVec, DescIt);
+    DescVec palette;
+    shared_str section;
 
-	SThunderboltDesc* GetRandomDesc()
-	{
-		VERIFY(palette.size() > 0);
-		return palette[Random.randI(palette.size())];
-	}
+public:
+    SThunderboltCollection();
+    ~SThunderboltCollection();
+    void load(CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
+
+    SThunderboltDesc* GetRandomDesc()
+    {
+        VERIFY(palette.size() > 0);
+        return palette[Random.randI(palette.size())];
+    }
 };
 
 #define THUNDERBOLT_CACHE_SIZE 8
@@ -84,84 +86,87 @@ public:
 //
 class ENGINE_API CEffect_Thunderbolt
 {
-	friend class dxThunderboltRender;
+    friend class dxThunderboltRender;
+
 protected:
-	DEFINE_VECTOR(SThunderboltCollection*, CollectionVec, CollectionVecIt);
-	CollectionVec collection;
-	SThunderboltDesc* current;
+    DEFINE_VECTOR(SThunderboltCollection*, CollectionVec, CollectionVecIt);
+    CollectionVec collection;
+    SThunderboltDesc* current;
+
 private:
-	Fmatrix current_xform;
-	Fvector3 current_direction;
+    Fmatrix current_xform;
+    Fvector3 current_direction;
 
-	FactoryPtr<IThunderboltRender> m_pRender;
+    FactoryPtr<IThunderboltRender> m_pRender;
 
-	//ref_geom hGeom_model;
-	// states
-	enum EState
-	{
-		stIdle,
-		stWorking
-	};
+    //ref_geom hGeom_model;
+    // states
+    enum EState
+    {
+        stIdle,
+        stWorking
+    };
 
-	EState state;
+    EState state;
 
-	//ref_geom hGeom_gradient;
+    //ref_geom hGeom_gradient;
 
-	Fvector lightning_center;
-	float lightning_size;
-	float lightning_phase;
+    Fvector lightning_center;
+    float lightning_size;
+    float lightning_phase;
 
-	float life_time;
-	float current_time;
-	float next_lightning_time;
-	BOOL bEnabled;
+    float life_time;
+    float current_time;
+    float next_lightning_time;
+    BOOL bEnabled;
 
-	// params
-	// Fvector2 p_var_alt;
-	// float p_var_long;
-	// float p_min_dist;
-	// float p_tilt;
-	// float p_second_prop;
-	// float p_sky_color;
-	// float p_sun_color;
-	// float p_fog_color;
+    // params
+    // Fvector2 p_var_alt;
+    // float p_var_long;
+    // float p_min_dist;
+    // float p_tilt;
+    // float p_second_prop;
+    // float p_sky_color;
+    // float p_sun_color;
+    // float p_fog_color;
 private:
-	BOOL RayPick(const Fvector& s, const Fvector& d, float& range);
-	void Bolt(shared_str id, float period, float life_time);
-	void ScriptBolt();
+    BOOL RayPick(const Fvector& s, const Fvector& d, float& range);
+    void Bolt(shared_str id, float period, float life_time);
+    void ScriptBolt();
+
 public:
-	CEffect_Thunderbolt();
-	~CEffect_Thunderbolt();
+    CEffect_Thunderbolt();
+    ~CEffect_Thunderbolt();
 
-	void OnFrame(shared_str id, float period, float duration);
-	void Render();
+    void OnFrame(shared_str id, float period, float duration);
+    void Render();
 
-	shared_str AppendDef(CEnvironment& environment, CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
-	bool RequestBolt(CEnvironment& environment, LPCSTR sect, const Fvector& point, float height, float flash,
-	                 float glow, float duration, bool sound);
+    shared_str AppendDef(CEnvironment& environment, CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
+    bool RequestBolt(CEnvironment& environment, LPCSTR sect, const Fvector& point, float height, float flash,
+                     float glow, float duration, bool sound);
 
 private:
-	// undo flash while paused, kept last to preserve offsets
-	Fvector3 base_sky_color;
-	Fvector3 base_sun_color;
-	Fvector3 base_fog_color;
-	Fvector3 base_sun_dir;
-	Fvector3 flash_sky_color;
-	Fvector3 flash_sun_color;
-	Fvector3 flash_fog_color;
-	Fvector3 flash_sun_dir;
-	bool flash_applied;
+    // undo flash while paused, kept last to preserve offsets
+    Fvector3 base_sky_color;
+    Fvector3 base_sun_color;
+    Fvector3 base_fog_color;
+    Fvector3 base_sun_dir;
+    Fvector3 flash_sky_color;
+    Fvector3 flash_sun_color;
+    Fvector3 flash_fog_color;
+    Fvector3 flash_sun_dir;
+    bool flash_applied;
 
-	// script bolt, started by the next OnFrame
-	float flash_power;
-	float glow_power;
-	shared_str script_collection;
-	Fvector3 script_point;
-	float script_height;
-	float script_flash;
-	float script_glow;
-	float script_duration;
-	bool script_sound;
+    // script bolt, started by the next OnFrame
+    float flash_power;
+    float glow_power;
+    shared_str script_collection;
+    Fvector3 script_point;
+    float script_height;
+    float script_flash;
+    float script_glow;
+    float script_duration;
+    bool script_sound;
 };
 
 #endif //ThunderboltH

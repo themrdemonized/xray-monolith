@@ -13,25 +13,25 @@
 
 CScriptEffector::~CScriptEffector()
 {
-	Msg("CScriptEffector::~CScriptEffector() called");
+    Msg("CScriptEffector::~CScriptEffector() called");
 }
 
 BOOL CScriptEffector::Process(SPPInfo& pp)
 {
-	return (!!process(&pp));
+    return (!!process(&pp));
 }
 
 bool CScriptEffector::process(SPPInfo* pp)
 {
-	return (!!inherited::Process(*pp));
+    return (!!inherited::Process(*pp));
 }
 
 void CScriptEffector::Add()
 {
-	Actor()->Cameras().AddPPEffector(this);
+    Actor()->Cameras().AddPPEffector(this);
 }
 
 void CScriptEffector::Remove()
 {
-	Actor()->Cameras().RemovePPEffector(m_tEffectorType);
+    Actor()->Cameras().RemovePPEffector(m_tEffectorType);
 }

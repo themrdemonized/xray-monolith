@@ -11,59 +11,63 @@
 class CLightProjector : public pureAppActivate
 {
 private:
-	static const int P_rt_size = 512;
-	static const int P_o_size = 51;
-	static const int P_o_line = P_rt_size / P_o_size;
-	static const int P_o_count = P_o_line * P_o_line;
+    static const int P_rt_size = 512;
+    static const int P_o_size = 51;
+    static const int P_o_line = P_rt_size / P_o_size;
+    static const int P_o_count = P_o_line * P_o_line;
 
-	//
-	typedef R_dsgraph::DSGraphItem<dxRender_Visual*, false> NODE;
+    //
+    typedef R_dsgraph::DSGraphItem<dxRender_Visual*, false> NODE;
 
-	struct recv
-	{
-		IRenderable* O;
-		Fvector C;
-		Fmatrix UVgen;
-		Fvector UVclamp_min;
-		Fvector UVclamp_max;
-		Fbox BB;
-		DWORD dwFrame;
-		DWORD dwTimeValid;
-	};
+    struct recv
+    {
+        IRenderable* O;
+        Fvector C;
+        Fmatrix UVgen;
+        Fvector UVclamp_min;
+        Fvector UVclamp_max;
+        Fbox BB;
+        DWORD dwFrame;
+        DWORD dwTimeValid;
+    };
 
 private:
-	IRenderable* current;
-	xr_vector<recv> cache; // same as number of slots
-	xr_vector<IRenderable*> receivers;
-	xr_vector<int> taskid;
-	xr_vector<dxRender_Visual*> lstVisuals;
+    IRenderable* current;
+    xr_vector<recv> cache; // same as number of slots
+    xr_vector<IRenderable*> receivers;
+    xr_vector<int> taskid;
+    xr_vector<dxRender_Visual*> lstVisuals;
 
-	ref_rt RT;
-	shared_str c_xform;
-	shared_str c_clamp;
-	shared_str c_factor;
-	xrCriticalSection cs;
+    ref_rt RT;
+    shared_str c_xform;
+    shared_str c_clamp;
+    shared_str c_factor;
+    xrCriticalSection cs;
+
 public:
-	void set_object(IRenderable* O, IDSGraphManager& DM);
-	BOOL shadowing() { return current != 0; }
-	void calculate();
-	void setup(int slot);
+    void set_object(IRenderable* O, IDSGraphManager& DM);
+    BOOL shadowing()
+    {
+        return current != 0;
+    }
+    void calculate();
+    void setup(int slot);
 
-	void finalize()
-	{
-		receivers.clear();
-		taskid.clear();
-	}
+    void finalize()
+    {
+        receivers.clear();
+        taskid.clear();
+    }
 
-	void invalidate();
+    void invalidate();
 
-	virtual void OnAppActivate();
+    virtual void OnAppActivate();
 #ifdef DEBUG
-	void					render			();
+    void render();
 #endif
 
-	CLightProjector();
-	~CLightProjector();
+    CLightProjector();
+    ~CLightProjector();
 };
 
 #endif // !defined(AFX_LIGHTPRJ_H__CFA216D9_CACB_4515_9FBE_7C531649168F__INCLUDED_)

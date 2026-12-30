@@ -5,22 +5,21 @@
 
 CUI3tButton::CUI3tButton()
 {
-	m_bTextureEnable = false;
-	m_bUseTextColor[S_Disabled] = true;
-	m_bUseTextColor[S_Highlighted] = false;
-	m_bUseTextColor[S_Touched] = false;
+    m_bTextureEnable = false;
+    m_bUseTextColor[S_Disabled] = true;
+    m_bUseTextColor[S_Highlighted] = false;
+    m_bUseTextColor[S_Touched] = false;
 
-	m_dwTextColor[S_Enabled] = 0xFFFFFFFF;
-	m_dwTextColor[S_Disabled] = 0xFFAAAAAA;
-	m_dwTextColor[S_Highlighted] = 0xFFFFFFFF;
-	m_dwTextColor[S_Touched] = 0xFFFFFFFF;
+    m_dwTextColor[S_Enabled] = 0xFFFFFFFF;
+    m_dwTextColor[S_Disabled] = 0xFFAAAAAA;
+    m_dwTextColor[S_Highlighted] = 0xFFFFFFFF;
+    m_dwTextColor[S_Touched] = 0xFFFFFFFF;
 
-	m_background = NULL;
-	m_back_frameline = NULL;
-	m_back_framewindow = NULL;
-	m_frameline_mode = Framemode_None;
+    m_background = NULL;
+    m_back_frameline = NULL;
+    m_back_framewindow = NULL;
+    m_frameline_mode = Framemode_None;
 }
-
 
 CUI3tButton::~CUI3tButton()
 {
@@ -28,131 +27,149 @@ CUI3tButton::~CUI3tButton()
 
 void CUI3tButton::OnClick()
 {
-	CUIButton::OnClick();
-	PlaySoundT();
+    CUIButton::OnClick();
+    PlaySoundT();
 }
 
 bool CUI3tButton::OnMouseDown(int mouse_btn)
 {
-	return CUIButton::OnMouseDown(mouse_btn);
+    return CUIButton::OnMouseDown(mouse_btn);
 }
 
 void CUI3tButton::OnFocusLost()
 {
-	inherited::OnFocusLost();
+    inherited::OnFocusLost();
 }
 
 void CUI3tButton::OnFocusReceive()
 {
-	inherited::OnFocusReceive();
-	PlaySoundH();
+    inherited::OnFocusReceive();
+    PlaySoundH();
 }
 
 void CUI3tButton::InitSoundH(LPCSTR sound_file)
 {
-	::Sound->create(m_sound_h, sound_file, st_Effect, sg_SourceType);
+    ::Sound->create(m_sound_h, sound_file, st_Effect, sg_SourceType);
 }
 
 void CUI3tButton::InitSoundT(LPCSTR sound_file)
 {
-	::Sound->create(m_sound_t, sound_file, st_Effect, sg_SourceType);
+    ::Sound->create(m_sound_t, sound_file, st_Effect, sg_SourceType);
 }
 
 void CUI3tButton::PlaySoundT()
 {
-	if (m_sound_t._handle())
-		m_sound_t.play(NULL, sm_2D);
+    if (m_sound_t._handle())
+        m_sound_t.play(NULL, sm_2D);
 }
 
 void CUI3tButton::PlaySoundH()
 {
-	if (m_sound_h._handle())
-		m_sound_h.play(NULL, sm_2D);
+    if (m_sound_h._handle())
+        m_sound_h.play(NULL, sm_2D);
 }
 
 void CUI3tButton::InitButton(Fvector2 pos, Fvector2 size)
 {
-	// Custom draw: the background is painted by DrawTexture, so keep it out of the child list, which
-	// runs after DrawTexture and would paint it a second time over anything layered on the face.
-	if (m_frameline_mode == Framemode_Line)
-	{
-		if (!m_back_frameline)
-		{
-			m_back_frameline = xr_new<CUI_IB_FrameLineWnd>();
-			m_back_frameline->SetAutoDelete(true);
-			m_back_frameline->SetCustomDraw(true);
-			AttachChild(m_back_frameline);
-		}
-		m_back_frameline->SetWndPos(Fvector2().set(0, 0));
-		m_back_frameline->SetWndSize(size);
-	}
-	else if (m_frameline_mode == Framemode_Window)
-	{
-		if (!m_back_framewindow)
-		{
-			m_back_framewindow = xr_new<CUI_IB_FrameWindow>();
-			m_back_framewindow->SetAutoDelete(true);
-			AttachChild(m_back_framewindow);
-		}
-		m_back_framewindow->SetWndPos(Fvector2().set(0, 0));
-		m_back_framewindow->SetWndSize(size);
-	}
-	else
-	{
-		if (!m_background)
-		{
-			m_background = xr_new<CUI_IB_Static>();
-			m_background->SetAutoDelete(true);
-			m_background->SetCustomDraw(true);
-			AttachChild(m_background);
-		}
-		m_background->SetWndPos(Fvector2().set(0, 0));
-		m_background->SetWndSize(size);
-	}
-	CUIButton::SetWndPos(pos);
-	CUIButton::SetWndSize(size);
+    // Custom draw: the background is painted by DrawTexture, so keep it out of the child list, which
+    // runs after DrawTexture and would paint it a second time over anything layered on the face.
+    if (m_frameline_mode == Framemode_Line)
+    {
+        if (!m_back_frameline)
+        {
+            m_back_frameline = xr_new<CUI_IB_FrameLineWnd>();
+            m_back_frameline->SetAutoDelete(true);
+            m_back_frameline->SetCustomDraw(true);
+            AttachChild(m_back_frameline);
+        }
+        m_back_frameline->SetWndPos(Fvector2().set(0, 0));
+        m_back_frameline->SetWndSize(size);
+    }
+    else if (m_frameline_mode == Framemode_Window)
+    {
+        if (!m_back_framewindow)
+        {
+            m_back_framewindow = xr_new<CUI_IB_FrameWindow>();
+            m_back_framewindow->SetAutoDelete(true);
+            AttachChild(m_back_framewindow);
+        }
+        m_back_framewindow->SetWndPos(Fvector2().set(0, 0));
+        m_back_framewindow->SetWndSize(size);
+    }
+    else
+    {
+        if (!m_background)
+        {
+            m_background = xr_new<CUI_IB_Static>();
+            m_background->SetAutoDelete(true);
+            m_background->SetCustomDraw(true);
+            AttachChild(m_background);
+        }
+        m_background->SetWndPos(Fvector2().set(0, 0));
+        m_background->SetWndSize(size);
+    }
+    CUIButton::SetWndPos(pos);
+    CUIButton::SetWndSize(size);
 }
 
 void CUI3tButton::SetWidth(float width)
 {
-	CUIButton::SetWidth(width);
-	if (m_background) { m_background->SetWidth(width); }
-	else if (m_back_frameline) { m_back_frameline->SetWidth(width); }
-	else if (m_back_framewindow) { m_back_framewindow->SetWidth(width); }
+    CUIButton::SetWidth(width);
+    if (m_background)
+    {
+        m_background->SetWidth(width);
+    }
+    else if (m_back_frameline)
+    {
+        m_back_frameline->SetWidth(width);
+    }
+    else if (m_back_framewindow)
+    {
+        m_back_framewindow->SetWidth(width);
+    }
 }
 
 void CUI3tButton::SetHeight(float height)
 {
-	CUIButton::SetHeight(height);
-	if (m_background) { m_background->SetHeight(height); }
-	else if (m_back_frameline) { m_back_frameline->SetHeight(height); }
-	else if (m_back_framewindow) { m_back_framewindow->SetHeight(height); }
+    CUIButton::SetHeight(height);
+    if (m_background)
+    {
+        m_background->SetHeight(height);
+    }
+    else if (m_back_frameline)
+    {
+        m_back_frameline->SetHeight(height);
+    }
+    else if (m_back_framewindow)
+    {
+        m_back_framewindow->SetHeight(height);
+    }
 }
 
 void CUI3tButton::InitTexture(LPCSTR tex_name)
 {
-	string_path tex_enabled;
-	string_path tex_disabled;
-	string_path tex_touched;
-	string_path tex_highlighted;
+    string_path tex_enabled;
+    string_path tex_disabled;
+    string_path tex_touched;
+    string_path tex_highlighted;
 
-	// enabled state texture
-	xr_strcpy(tex_enabled, tex_name);
-	xr_strcat(tex_enabled, "_e");
+    // enabled state texture
+    xr_strcpy(tex_enabled, tex_name);
+    xr_strcat(tex_enabled, "_e");
 
-	// pressed state texture
-	xr_strcpy(tex_disabled, tex_name);
-	xr_strcat(tex_disabled, "_d");
+    // pressed state texture
+    xr_strcpy(tex_disabled, tex_name);
+    xr_strcat(tex_disabled, "_d");
 
-	// touched state texture
-	xr_strcpy(tex_touched, tex_name);
-	xr_strcat(tex_touched, "_t");
+    // touched state texture
+    xr_strcpy(tex_touched, tex_name);
+    xr_strcat(tex_touched, "_t");
 
-	// touched state texture
-	xr_strcpy(tex_highlighted, tex_name);
-	xr_strcat(tex_highlighted, "_h");
+    // touched state texture
+    xr_strcpy(tex_highlighted, tex_name);
+    xr_strcat(tex_highlighted, "_h");
 
-	this->InitTexture(tex_enabled, tex_disabled, tex_touched, tex_highlighted);
+    this->InitTexture(tex_enabled, tex_disabled, tex_touched, tex_highlighted);
 }
 
 void CUI3tButton::InitTexture(LPCSTR tex_enabled,
@@ -160,76 +177,85 @@ void CUI3tButton::InitTexture(LPCSTR tex_enabled,
                               LPCSTR tex_touched,
                               LPCSTR tex_highlighted)
 {
-	if (m_background)
-	{
-		m_background->InitState(S_Enabled, tex_enabled);
-		m_background->InitState(S_Disabled, tex_disabled);
-		m_background->InitState(S_Touched, tex_touched);
-		m_background->InitState(S_Highlighted, tex_highlighted);
-	}
-	else if (m_back_frameline)
-	{
-		m_back_frameline->InitState(S_Enabled, tex_enabled);
-		m_back_frameline->InitState(S_Disabled, tex_disabled);
-		m_back_frameline->InitState(S_Touched, tex_touched);
-		m_back_frameline->InitState(S_Highlighted, tex_highlighted);
-	}
-	else if (m_back_framewindow)
-	{
-		m_back_framewindow->InitState(S_Enabled, tex_enabled);
-		m_back_framewindow->InitState(S_Disabled, tex_disabled);
-		m_back_framewindow->InitState(S_Touched, tex_touched);
-		m_back_framewindow->InitState(S_Highlighted, tex_highlighted);
-	}
+    if (m_background)
+    {
+        m_background->InitState(S_Enabled, tex_enabled);
+        m_background->InitState(S_Disabled, tex_disabled);
+        m_background->InitState(S_Touched, tex_touched);
+        m_background->InitState(S_Highlighted, tex_highlighted);
+    }
+    else if (m_back_frameline)
+    {
+        m_back_frameline->InitState(S_Enabled, tex_enabled);
+        m_back_frameline->InitState(S_Disabled, tex_disabled);
+        m_back_frameline->InitState(S_Touched, tex_touched);
+        m_back_frameline->InitState(S_Highlighted, tex_highlighted);
+    }
+    else if (m_back_framewindow)
+    {
+        m_back_framewindow->InitState(S_Enabled, tex_enabled);
+        m_back_framewindow->InitState(S_Disabled, tex_disabled);
+        m_back_framewindow->InitState(S_Touched, tex_touched);
+        m_back_framewindow->InitState(S_Highlighted, tex_highlighted);
+    }
 
-	this->m_bTextureEnable = true;
+    this->m_bTextureEnable = true;
 }
 
 void CUI3tButton::SetTextureOffset(float x, float y)
 {
-	if (m_background)
-	{
-		this->m_background->SetTextureOffset(x, y);
-	}
+    if (m_background)
+    {
+        this->m_background->SetTextureOffset(x, y);
+    }
 }
 
 void CUI3tButton::Draw()
 {
-	inherited::Draw();
+    inherited::Draw();
 }
 
 void CUI3tButton::DrawTexture()
 {
-	if (m_bTextureEnable)
-	{
-		if (m_background)
-		{
-			m_background->SetStretchTexture(true);
-			m_background->Draw();
-		}
-		else if (m_back_frameline)
-		{
-			m_back_frameline->Draw();
-		}
-		else if (m_back_framewindow)
-		{
-			m_back_framewindow->Draw();
-		}
-	}
+    if (m_bTextureEnable)
+    {
+        if (m_background)
+        {
+            m_background->SetStretchTexture(true);
+            m_background->Draw();
+        }
+        else if (m_back_frameline)
+        {
+            m_back_frameline->Draw();
+        }
+        else if (m_back_framewindow)
+        {
+            m_back_framewindow->Draw();
+        }
+    }
 }
 
 void CUI3tButton::Update()
 {
-	inherited::Update();
+    inherited::Update();
 
-	const IBState state = CurrentIBState();
+    const IBState state = CurrentIBState();
 
-	if (m_bTextureEnable)
-	{
-		if (m_background) { m_background->SetCurrentState(state); }
-		else if (m_back_frameline) { m_back_frameline->SetCurrentState(state); }
-		else if (m_back_framewindow) { m_back_framewindow->SetCurrentState(state); }
-	}
+    if (m_bTextureEnable)
+    {
+        if (m_background)
+        {
+            m_background->SetCurrentState(state);
+        }
+        else if (m_back_frameline)
+        {
+            m_back_frameline->SetCurrentState(state);
+        }
+        else if (m_back_framewindow)
+        {
+            m_back_framewindow->SetCurrentState(state);
+        }
+    }
 
-	TextItemControl()->SetTextColor(StateTextColor(state));
+    TextItemControl()->SetTextColor(StateTextColor(state));
 }

@@ -1,5 +1,5 @@
-#ifndef	RenderVisual_included
-#define	RenderVisual_included
+#ifndef RenderVisual_included
+#define RenderVisual_included
 #pragma once
 
 class IKinematics;
@@ -9,42 +9,69 @@ struct vis_data;
 
 enum IRenderVisualFlags
 {
-	eIgnoreOptimization = (1 << 0), // Used for geometry culling optimization
-	eNoShadow = (1 << 1),
+    eIgnoreOptimization = (1 << 0), // Used for geometry culling optimization
+    eNoShadow = (1 << 1),
 };
 
 class IRenderVisual
 {
 public:
-	IRenderVisual() { flags.zero(); }
+    IRenderVisual()
+    {
+        flags.zero();
+    }
 
-	virtual ~IRenderVisual()
-	{
-	}
+    virtual ~IRenderVisual()
+    {
+    }
 
-	virtual vis_data& _BCL getVisData() = 0;
-	virtual u32 getType() = 0;
+    virtual vis_data& _BCL getVisData() = 0;
+    virtual u32 getType() = 0;
 
-	Flags16 flags;
+    Flags16 flags;
     bool ishand = false;
 
-	virtual u32 _BCL getID() { return 1; }
-	virtual shared_str _BCL getDebugName() { return nullptr; }
+    virtual u32 _BCL getID()
+    {
+        return 1;
+    }
+    virtual shared_str _BCL getDebugName()
+    {
+        return nullptr;
+    }
 
-	virtual LPCSTR _BCL getDebugShader() { return nullptr; }
-	virtual LPCSTR _BCL getDebugTexture() { return nullptr; }
-	
-	virtual LPCSTR _BCL getDebugShaderDef() { return nullptr; }
-	virtual LPCSTR _BCL getDebugTextureDef() { return nullptr; }
+    virtual LPCSTR _BCL getDebugShader()
+    {
+        return nullptr;
+    }
+    virtual LPCSTR _BCL getDebugTexture()
+    {
+        return nullptr;
+    }
 
-	virtual xr_vector<IRenderVisual*>* get_children() { return nullptr; };
-	virtual xr_vector<IRenderVisual*>* get_children_invisible() { return nullptr; };
+    virtual LPCSTR _BCL getDebugShaderDef()
+    {
+        return nullptr;
+    }
+    virtual LPCSTR _BCL getDebugTextureDef()
+    {
+        return nullptr;
+    }
 
-	virtual void SetShaderTexture(LPCSTR shader, LPCSTR texture) {};
-	virtual void ResetShaderTexture() {};
-	virtual void SetHudShaders(bool hud) {};
-	virtual void MarkAsHot(bool is_hot) {};				//--DSR-- HeatVision
-	virtual void MarkAsGlowing(bool is_glowing) {};		//--DSR-- SilencerOverheat
+    virtual xr_vector<IRenderVisual*>* get_children()
+    {
+        return nullptr;
+    };
+    virtual xr_vector<IRenderVisual*>* get_children_invisible()
+    {
+        return nullptr;
+    };
+
+    virtual void SetShaderTexture(LPCSTR shader, LPCSTR texture) {};
+    virtual void ResetShaderTexture() {};
+    virtual void SetHudShaders(bool hud) {};
+    virtual void MarkAsHot(bool is_hot) {};         //--DSR-- HeatVision
+    virtual void MarkAsGlowing(bool is_glowing) {}; //--DSR-- SilencerOverheat
     virtual void MarkIgnoreOptimization(BOOL value)
     {
         flags.set(IRenderVisualFlags::eIgnoreOptimization, value);
@@ -60,11 +87,24 @@ public:
         }
     }
 
-	virtual IRenderVisual* _BCL dcast_RenderVisual() { return this; }
-	virtual IKinematics* _BCL dcast_PKinematics() { return 0; }
-	virtual IKinematicsAnimated* dcast_PKinematicsAnimated() { return 0; }
-	virtual IParticleCustom* dcast_ParticleCustom() { return 0; }
-    virtual void setashand() {
+    virtual IRenderVisual* _BCL dcast_RenderVisual()
+    {
+        return this;
+    }
+    virtual IKinematics* _BCL dcast_PKinematics()
+    {
+        return 0;
+    }
+    virtual IKinematicsAnimated* dcast_PKinematicsAnimated()
+    {
+        return 0;
+    }
+    virtual IParticleCustom* dcast_ParticleCustom()
+    {
+        return 0;
+    }
+    virtual void setashand()
+    {
         ishand = true;
 
         xr_vector<IRenderVisual*>* children = get_children();
@@ -80,4 +120,4 @@ public:
     }
 };
 
-#endif	//	RenderVisual_included
+#endif //	RenderVisual_included

@@ -1,8 +1,8 @@
 #include "stdafx.h"
 
 #ifdef USE_MEMORY_MONITOR
-# include <time.h>
-# include <direct.h>
+#include <time.h>
+#include <direct.h>
 
 #define STATIC
 //#define STATIC static
@@ -19,52 +19,52 @@ STATIC CRITICAL_SECTION critical_section;
 namespace memory_monitor
 {
 
-LPCSTR inline file_name()
-{
-    static string_path file = " ";
-    if (file[0] == ' ')
+    LPCSTR inline file_name()
     {
-        _mkdir(output_folder);
+        static string_path file = " ";
+        if (file[0] == ' ')
+        {
+            _mkdir(output_folder);
 
-        __time64_t long_time;
-        _time64(&long_time);
-        tm new_time;
-        new_time = *_localtime64(&long_time);
-        string256 file_name;
-        strftime(file_name, sizeof(file_name), "%Y.%m.%d.%H.%M.%S", &new_time);
-        strconcat(sizeof(file), file, output_folder, file_name, output_extension);
-    }
-    return file;
-}
-
-STATIC inline FILE* file()
-{
-    static FILE* m_file = 0;
-    static char buffer[buffer_size];
-    if (!m_file)
-    {
-        m_file = fopen(file_name(), "wb");
-        VERIFY(m_file);
-        setvbuf(m_file, buffer, _IOFBF, buffer_size);
+            __time64_t long_time;
+            _time64(&long_time);
+            tm new_time;
+            new_time = *_localtime64(&long_time);
+            string256 file_name;
+            strftime(file_name, sizeof(file_name), "%Y.%m.%d.%H.%M.%S", &new_time);
+            strconcat(sizeof(file), file, output_folder, file_name, output_extension);
+        }
+        return file;
     }
 
-    return (m_file);
-}
-
-union _allocation_size
-{
-    struct
+    STATIC inline FILE* file()
     {
-        u32 allocation : 1;
-        u32 size : 31;
+        static FILE* m_file = 0;
+        static char buffer[buffer_size];
+        if (!m_file)
+        {
+            m_file = fopen(file_name(), "wb");
+            VERIFY(m_file);
+            setvbuf(m_file, buffer, _IOFBF, buffer_size);
+        }
+
+        return (m_file);
+    }
+
+    union _allocation_size
+    {
+        struct
+        {
+            u32 allocation : 1;
+            u32 size : 31;
+        };
+        u32 allocation_size;
     };
-    u32 allocation_size;
-};
 
-STATIC bool use_monitor()
-{
-    return (!!strstr(GetCommandLine(), "-memory_monitor"));
-}
+    STATIC bool use_monitor()
+    {
+        return (!!strstr(GetCommandLine(), "-memory_monitor"));
+    }
 }
 
 void memory_monitor::flush_each_time(const bool& value)
@@ -79,11 +79,11 @@ void memory_monitor::flush_each_time(const bool& value)
 
 namespace memory_monitor
 {
-STATIC void initialize()
-{
-    VERIFY(use_monitor());
-    InitializeCriticalSection(&critical_section);
-}
+    STATIC void initialize()
+    {
+        VERIFY(use_monitor());
+        InitializeCriticalSection(&critical_section);
+    }
 }
 XRCORE_API int memory_monitor::counter = 0;
 XRCORE_API int memory_monitor::counter_alloc = 0;
@@ -93,8 +93,8 @@ void memory_monitor::monitor_alloc(const void* allocation_address, const u32& al
     counter++;
     counter_alloc++;
     //if(0==stricmp(allocation_description,"char"))
-//{
-// int d = 65+56;
+    //{
+    // int d = 65+56;
     //}
     if (!use_monitor())
         return;
@@ -113,7 +113,7 @@ void memory_monitor::monitor_alloc(const void* allocation_address, const u32& al
     temp.size = allocation_size;
     fwrite(&temp, sizeof(temp), 1, file());
     fwrite(&allocation_address, sizeof(allocation_address), 1, file());
-    fwrite(allocation_description, (xr_strlen(allocation_description) + 1)*sizeof(char), 1, file());
+    fwrite(allocation_description, (xr_strlen(allocation_description) + 1) * sizeof(char), 1, file());
 
     if (!detaching)
         ;

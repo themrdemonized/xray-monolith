@@ -5,10 +5,10 @@
 
 ICollidable::ICollidable()
 {
-	collidable.model = nullptr;
+    collidable.model = nullptr;
 }
 
 ICollidable::~ICollidable()
 {
-	xr_delete(collidable.model);
+    xr_delete(collidable.model);
 }

@@ -6,136 +6,136 @@
 
 CStatGraph::CStatGraph()
 {
-	Device.seqRender.Add(this, REG_PRIORITY_LOW - 1000);
-	OnDeviceCreate();
-	mn = 0;
-	mx = 1;
-	max_item_count = 1;
-	lt.set(0, 0);
-	rb.set(200, 200);
-	grid.set(1, 1);
-	grid_color = 0xFF000000;
-	rect_color = 0xFF000000;
-	grid_step.set(1, 1);
+    Device.seqRender.Add(this, REG_PRIORITY_LOW - 1000);
+    OnDeviceCreate();
+    mn = 0;
+    mx = 1;
+    max_item_count = 1;
+    lt.set(0, 0);
+    rb.set(200, 200);
+    grid.set(1, 1);
+    grid_color = 0xFF000000;
+    rect_color = 0xFF000000;
+    grid_step.set(1, 1);
 
-	AppendSubGraph(stCurve);
+    AppendSubGraph(stCurve);
 }
 
 CStatGraph::~CStatGraph()
 {
-	Device.seqRender.Remove(this);
-	OnDeviceDestroy();
-	m_Markers.clear();
+    Device.seqRender.Remove(this);
+    OnDeviceDestroy();
+    m_Markers.clear();
 }
 
 void CStatGraph::OnDeviceCreate()
 {
-	m_pRender->OnDeviceCreate();
-	// hGeomLine.create (FVF::F_TL0uv,RCache.Vertex.Buffer(),RCache.Index.Buffer());
-	// hGeomTri.create (FVF::F_TL0uv,RCache.Vertex.Buffer(),RCache.QuadIB);
+    m_pRender->OnDeviceCreate();
+    // hGeomLine.create (FVF::F_TL0uv,RCache.Vertex.Buffer(),RCache.Index.Buffer());
+    // hGeomTri.create (FVF::F_TL0uv,RCache.Vertex.Buffer(),RCache.QuadIB);
 }
 
 void CStatGraph::OnDeviceDestroy()
 {
-	m_pRender->OnDeviceDestroy();
-	// hGeomLine.destroy ();
-	// hGeomTri.destroy ();
+    m_pRender->OnDeviceDestroy();
+    // hGeomLine.destroy ();
+    // hGeomTri.destroy ();
 }
 
 void CStatGraph::OnRender()
 {
-	m_pRender->OnRender(*this);
-	/*
-	RCache.OnFrameEnd();
+    m_pRender->OnRender(*this);
+    /*
+    RCache.OnFrameEnd();
 
-	RenderBack();
+    RenderBack();
 
-	u32 TriElem = 0;
-	u32 LineElem = 0;
-	for (SubGraphVecIt it=subgraphs.begin(); it!=subgraphs.end(); it++)
-	{
-	switch (it->style)
-	{
-	case stBar:
-	{
-	TriElem += it->elements.size()*4;
-	}break;
-	case stCurve:
-	{
-	LineElem += it->elements.size()*2;
-	}break;
-	case stBarLine:
-	{
-	LineElem += it->elements.size()*4;
-	}break;
-	case stPoint:
-	{
-	// TriElem += it->elements.size()*4;
-	}break;
-	};
-	};
+    u32 TriElem = 0;
+    u32 LineElem = 0;
+    for (SubGraphVecIt it=subgraphs.begin(); it!=subgraphs.end(); it++)
+    {
+    switch (it->style)
+    {
+    case stBar:
+    {
+    TriElem += it->elements.size()*4;
+    }break;
+    case stCurve:
+    {
+    LineElem += it->elements.size()*2;
+    }break;
+    case stBarLine:
+    {
+    LineElem += it->elements.size()*4;
+    }break;
+    case stPoint:
+    {
+    // TriElem += it->elements.size()*4;
+    }break;
+    };
+    };
 
-	u32 dwOffsetTri = 0, dwOffsetLine = 0,dwCount;
-	FVF::TL0uv* pv_Tri_start = NULL;
-	FVF::TL0uv* pv_Tri;
-	FVF::TL0uv* pv_Line_start = NULL;
-	FVF::TL0uv* pv_Line;
+    u32 dwOffsetTri = 0, dwOffsetLine = 0,dwCount;
+    FVF::TL0uv* pv_Tri_start = NULL;
+    FVF::TL0uv* pv_Tri;
+    FVF::TL0uv* pv_Line_start = NULL;
+    FVF::TL0uv* pv_Line;
 
-	if (TriElem)
-	{
-	pv_Tri_start = (FVF::TL0uv*)RCache.Vertex.Lock(TriElem,hGeomTri->vb_stride,dwOffsetTri);
-	pv_Tri = pv_Tri_start;
+    if (TriElem)
+    {
+    pv_Tri_start = (FVF::TL0uv*)RCache.Vertex.Lock(TriElem,hGeomTri->vb_stride,dwOffsetTri);
+    pv_Tri = pv_Tri_start;
 
-	pv_Tri = pv_Tri_start;
-	for (SubGraphVecIt it=subgraphs.begin(); it!=subgraphs.end(); it++)
-	{
-	switch(it->style)
-	{
-	case stBar: RenderBars (&pv_Tri, &(it->elements)); break;
-	};
-	};
-	dwCount = u32(pv_Tri-pv_Tri_start);
-	RCache.Vertex.Unlock (dwCount,hGeomTri->vb_stride);
-	RCache.set_Geometry (hGeomTri);
-	RCache.Render (D3DPT_TRIANGLELIST,dwOffsetTri,0, dwCount, 0, dwCount/2);
-	};
+    pv_Tri = pv_Tri_start;
+    for (SubGraphVecIt it=subgraphs.begin(); it!=subgraphs.end(); it++)
+    {
+    switch(it->style)
+    {
+    case stBar: RenderBars (&pv_Tri, &(it->elements)); break;
+    };
+    };
+    dwCount = u32(pv_Tri-pv_Tri_start);
+    RCache.Vertex.Unlock (dwCount,hGeomTri->vb_stride);
+    RCache.set_Geometry (hGeomTri);
+    RCache.Render (D3DPT_TRIANGLELIST,dwOffsetTri,0, dwCount, 0, dwCount/2);
+    };
 
-	if (LineElem)
-	{
-	pv_Line_start = (FVF::TL0uv*)RCache.Vertex.Lock(LineElem,hGeomLine->vb_stride,dwOffsetLine);
-	pv_Line = pv_Line_start;
+    if (LineElem)
+    {
+    pv_Line_start = (FVF::TL0uv*)RCache.Vertex.Lock(LineElem,hGeomLine->vb_stride,dwOffsetLine);
+    pv_Line = pv_Line_start;
 
-	for (SubGraphVecIt it=subgraphs.begin(); it!=subgraphs.end(); it++)
-	{
-	switch(it->style)
-	{
-	case stCurve: RenderLines (&pv_Line, &(it->elements)); break;
-	case stBarLine: RenderBarLines (&pv_Line, &(it->elements)); break;
-	};
-	};
+    for (SubGraphVecIt it=subgraphs.begin(); it!=subgraphs.end(); it++)
+    {
+    switch(it->style)
+    {
+    case stCurve: RenderLines (&pv_Line, &(it->elements)); break;
+    case stBarLine: RenderBarLines (&pv_Line, &(it->elements)); break;
+    };
+    };
 
-	dwCount = u32(pv_Line-pv_Line_start);
-	RCache.Vertex.Unlock (dwCount,hGeomLine->vb_stride);
-	RCache.set_Geometry (hGeomLine);
-	RCache.Render (D3DPT_LINELIST,dwOffsetLine,dwCount/2);
-	};
+    dwCount = u32(pv_Line-pv_Line_start);
+    RCache.Vertex.Unlock (dwCount,hGeomLine->vb_stride);
+    RCache.set_Geometry (hGeomLine);
+    RCache.Render (D3DPT_LINELIST,dwOffsetLine,dwCount/2);
+    };
 
-	if (!m_Markers.empty())
-	{
-	dwOffsetLine = 0;
-	LineElem = m_Markers.size()*2;
+    if (!m_Markers.empty())
+    {
+    dwOffsetLine = 0;
+    LineElem = m_Markers.size()*2;
 
-	pv_Line_start = (FVF::TL0uv*)RCache.Vertex.Lock(LineElem,hGeomLine->vb_stride,dwOffsetLine);
-	pv_Line = pv_Line_start;
+    pv_Line_start = (FVF::TL0uv*)RCache.Vertex.Lock(LineElem,hGeomLine->vb_stride,dwOffsetLine);
+    pv_Line = pv_Line_start;
 
-	RenderMarkers (&pv_Line, &(m_Markers));
+    RenderMarkers (&pv_Line, &(m_Markers));
 
-	dwCount = u32(pv_Line-pv_Line_start);
-	RCache.Vertex.Unlock (dwCount,hGeomLine->vb_stride);
-	RCache.set_Geometry (hGeomLine);
-	RCache.Render (D3DPT_LINELIST,dwOffsetLine,dwCount/2);
-	}
-	*/
+    dwCount = u32(pv_Line-pv_Line_start);
+    RCache.Vertex.Unlock (dwCount,hGeomLine->vb_stride);
+    RCache.set_Geometry (hGeomLine);
+    RCache.Render (D3DPT_LINELIST,dwOffsetLine,dwCount/2);
+    }
+    */
 };
 
 /*

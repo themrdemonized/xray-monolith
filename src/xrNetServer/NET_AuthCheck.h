@@ -9,4 +9,4 @@ void XRNETSERVER_API fill_auth_check_params(xr_auth_strings_t& ignore,
 bool XRNETSERVER_API allow_to_include_path(xr_auth_strings_t const& ignore,
                                            LPCSTR path);
 
-#endif//#ifndef NET_AUTH_CHECK_INCLUDED
+#endif //#ifndef NET_AUTH_CHECK_INCLUDED

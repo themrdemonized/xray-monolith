@@ -1,21 +1,21 @@
 #pragma once
 #include "weaponcustomauto.h"
 
-class CWeaponPistol :
-	public CWeaponAutoPistol
+class CWeaponPistol : public CWeaponAutoPistol
 {
-	typedef CWeaponAutoPistol inherited;
-public:
-	CWeaponPistol();
-	virtual ~CWeaponPistol();
+    typedef CWeaponAutoPistol inherited;
 
-	virtual void Load(LPCSTR section);
+public:
+    CWeaponPistol();
+    virtual ~CWeaponPistol();
+
+    virtual void Load(LPCSTR section);
 
 protected:
-	virtual bool AllowFireWhileWorking()
-	{
-		return true;
-	}
+    virtual bool AllowFireWhileWorking()
+    {
+        return true;
+    }
 
-	ESoundTypes m_eSoundClose;
+    ESoundTypes m_eSoundClose;
 };

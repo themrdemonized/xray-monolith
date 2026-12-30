@@ -22,100 +22,104 @@
 #include "xrServer_Object_Base.h"
 
 #pragma warning(push)
-#pragma warning(disable: 4584)
+#pragma warning(disable : 4584)
 template <typename Base, typename LuabindBase = xr_empty>
 class DLL_PureWrapper : public Base, public LuabindBase
 {
 public:
-	IC DLL_PureWrapper() {}
-	virtual ~DLL_PureWrapper() {}
+    IC DLL_PureWrapper()
+    {
+    }
+    virtual ~DLL_PureWrapper()
+    {
+    }
 
-	virtual DLL_Pure* _construct()
-	{
-		return call_member<DLL_Pure*>(this, "_construct");
-	}
+    virtual DLL_Pure* _construct()
+    {
+        return call_member<DLL_Pure*>(this, "_construct");
+    }
 
-	static DLL_Pure* _construct_static(Base* self_)
-	{
-		return self_->Base::_construct();
-	}
+    static DLL_Pure* _construct_static(Base* self_)
+    {
+        return self_->Base::_construct();
+    }
 };
 
-/*	
+/*
 template <typename base, typename luabind_base = Loki::EmptyType>
 class ISpatialWrapper : public heritage<base,luabind_base>::result {
 public:
-	IC						ISpatialWrapper				() {};
-	virtual					~ISpatialWrapper			() {};
-	virtual	void			spatial_register			()
-	{
-		call_member<void>(this,"spatial_register");
-	}
+    IC						ISpatialWrapper				() {};
+    virtual					~ISpatialWrapper			() {};
+    virtual	void			spatial_register			()
+    {
+        call_member<void>(this,"spatial_register");
+    }
 
-	static	void			spatial_register_static		(base *self)
-	{
-		self->base::spatial_register();
-	}
+    static	void			spatial_register_static		(base *self)
+    {
+        self->base::spatial_register();
+    }
 
-	virtual	void			spatial_unregister			()
-	{
-		call_member<void>(this,"spatial_unregister");
-	}
-	
-	static	void			spatial_unregister_static	(base *self)
-	{
-		self->base::spatial_unregister();
-	}
+    virtual	void			spatial_unregister			()
+    {
+        call_member<void>(this,"spatial_unregister");
+    }
 
-	virtual	void			spatial_move				()
-	{
-		call_member<void>(this,"spatial_move");
-	}
+    static	void			spatial_unregister_static	(base *self)
+    {
+        self->base::spatial_unregister();
+    }
 
-	static	void			spatial_move_static			(base *self)
-	{
-		self->base::spatial_move();
-	}
+    virtual	void			spatial_move				()
+    {
+        call_member<void>(this,"spatial_move");
+    }
 
-	virtual	Fvector			spatial_sector_point		()
-	{
-		return	(call_member<Fvector>(this,"spatial_sector_point"));
-	}
+    static	void			spatial_move_static			(base *self)
+    {
+        self->base::spatial_move();
+    }
 
-	static	Fvector			spatial_sector_point_static	(base *self)
-	{
-		return	(self->base::spatial_sector_point());
-	}
-	
-	virtual	CObject*		dcast_CObject				()
-	{
-		return	(call_member<CObject*>(this,"dcast_CObject"));
-	}
+    virtual	Fvector			spatial_sector_point		()
+    {
+        return	(call_member<Fvector>(this,"spatial_sector_point"));
+    }
 
-	static	CObject*		dcast_CObject_static		(base *self)
-	{
-		return	(self->base::dcast_CObject());
-	}
+    static	Fvector			spatial_sector_point_static	(base *self)
+    {
+        return	(self->base::spatial_sector_point());
+    }
 
-	virtual	Feel::Sound*	dcast_FeelSound				()
-	{
-		return	(call_member<Feel::Sound*>(this,"dcast_FeelSound"));
-	}
+    virtual	CObject*		dcast_CObject				()
+    {
+        return	(call_member<CObject*>(this,"dcast_CObject"));
+    }
 
-	static	Feel::Sound*	dcast_FeelSound_static		(base *self)
-	{
-		return	(self->base::dcast_FeelSound());
-	}
+    static	CObject*		dcast_CObject_static		(base *self)
+    {
+        return	(self->base::dcast_CObject());
+    }
 
-	virtual	IRenderable*	dcast_Renderable			()
-	{
-		return	(call_member<IRenderable*>(this,"dcast_Renderable"));
-	}
+    virtual	Feel::Sound*	dcast_FeelSound				()
+    {
+        return	(call_member<Feel::Sound*>(this,"dcast_FeelSound"));
+    }
 
-	static	IRenderable*	dcast_Renderable_static		(base *self)
-	{
-		return	(self->base::dcast_Renderable());
-	}
+    static	Feel::Sound*	dcast_FeelSound_static		(base *self)
+    {
+        return	(self->base::dcast_FeelSound());
+    }
+
+    virtual	IRenderable*	dcast_Renderable			()
+    {
+        return	(call_member<IRenderable*>(this,"dcast_Renderable"));
+    }
+
+    static	IRenderable*	dcast_Renderable_static		(base *self)
+    {
+        return	(self->base::dcast_Renderable());
+    }
 };
 
 typedef ISpatialWrapper<ISpatial,::luabind::wrap_base> CISpatialWrapper;
@@ -125,26 +129,26 @@ template <typename Base, typename LuabindBase = xr_empty>
 class ISheduledWrapper : public Base, public LuabindBase
 {
 public:
-	IC ISheduledWrapper() = default;
-	virtual ~ISheduledWrapper() = default;
+    IC ISheduledWrapper() = default;
+    virtual ~ISheduledWrapper() = default;
 
-	virtual float shedule_Scale() override
-	{
-		return 1.f;
-	}
+    virtual float shedule_Scale() override
+    {
+        return 1.f;
+    }
 
-	virtual void shedule_Update(u32 dt) override
-	{
-		Base::shedule_Update(dt);
-	}
+    virtual void shedule_Update(u32 dt) override
+    {
+        Base::shedule_Update(dt);
+    }
 };
 
 template <typename Base, typename LuabindBase = xr_empty>
 class IRenderableWrapper : public Base, public LuabindBase
 {
 public:
-	IC IRenderableWrapper() = default;
-	virtual ~IRenderableWrapper() = default;
+    IC IRenderableWrapper() = default;
+    virtual ~IRenderableWrapper() = default;
 };
 
 //typedef DLL_PureWrapper<CObject,::luabind::wrap_base> CObjectDLL_Pure;
@@ -183,7 +187,6 @@ public:
 ///**/
 //};
 
-
 using CDLL_PureWrapper = DLL_PureWrapper<DLL_Pure, luabind::wrap_base>;
 using CGameObjectDLL_Pure = DLL_PureWrapper<CGameObject, luabind::wrap_base>;
 //typedef ISpatialWrapper<CGameObjectDLL_Pure>				CGameObjectISpatial;
@@ -196,90 +199,86 @@ using CGameObjectIRenderable = IRenderableWrapper<CGameObjectISheduled>;
 
 #pragma warning(pop)
 
-class CGameObjectWrapper :
-	public CGameObjectIRenderable
+class CGameObjectWrapper : public CGameObjectIRenderable
 {
 public:
-	IC CGameObjectWrapper()
-	{
-	};
+    IC CGameObjectWrapper() {
+    };
 
-	virtual ~CGameObjectWrapper()
-	{
-	};
+    virtual ~CGameObjectWrapper() {
+    };
 
-	virtual bool use(CGameObject* who_use)
-	{
-		return call<bool>("use", who_use);
-	}
+    virtual bool use(CGameObject* who_use)
+    {
+        return call<bool>("use", who_use);
+    }
 
-	static bool use_static(CGameObject* self, CGameObject* who_use)
-	{
-		return self->CGameObject::use(who_use);
-	}
+    static bool use_static(CGameObject* self, CGameObject* who_use)
+    {
+        return self->CGameObject::use(who_use);
+    }
 
+    virtual void net_Import(NET_Packet& packet)
+    {
+        call<void>("net_Import", &packet);
+    }
 
-	virtual void net_Import(NET_Packet& packet)
-	{
-		call<void>("net_Import", &packet);
-	}
+    static void net_Import_static(CGameObject* self, NET_Packet* packet)
+    {
+        self->CGameObject::net_Import(*packet);
+    }
 
-	static void net_Import_static(CGameObject* self, NET_Packet* packet)
-	{
-		self->CGameObject::net_Import(*packet);
-	}
+    virtual void net_Export(NET_Packet& packet)
+    {
+        call<void>("net_Export", &packet);
+    }
 
-	virtual void net_Export(NET_Packet& packet)
-	{
-		call<void>("net_Export", &packet);
-	}
+    static void net_Export_static(CGameObject* self, NET_Packet* packet)
+    {
+        self->CGameObject::net_Export(*packet);
+    }
 
-	static void net_Export_static(CGameObject* self, NET_Packet* packet)
-	{
-		self->CGameObject::net_Export(*packet);
-	}
+    virtual BOOL net_Spawn(CSE_Abstract* data)
+    {
+        return (::luabind::call_member<bool>(this, "net_Spawn", data));
+    }
 
-	virtual BOOL net_Spawn(CSE_Abstract* data)
-	{
-		return (::luabind::call_member<bool>(this, "net_Spawn", data));
-	}
-
-	static bool net_Spawn_static(CGameObject* self, CSE_Abstract* abstract)
-	{
-		return (!!self->CGameObject::net_Spawn(abstract));
-	}
+    static bool net_Spawn_static(CGameObject* self, CSE_Abstract* abstract)
+    {
+        return (!!self->CGameObject::net_Spawn(abstract));
+    }
 };
 
 class CEntityWrapper : public CEntity, public ::luabind::wrap_base
 {
 public:
-	IC CEntityWrapper()
-	{
-	}
+    IC CEntityWrapper()
+    {
+    }
 
-	virtual ~CEntityWrapper()
-	{
-	}
+    virtual ~CEntityWrapper()
+    {
+    }
 
-	virtual void HitSignal(float P, Fvector& local_dir, CObject* who, s16 element)
-	{
-		::luabind::call_member<void>(this, "HitSignal", P, local_dir, who, element);
-	}
+    virtual void HitSignal(float P, Fvector& local_dir, CObject* who, s16 element)
+    {
+        ::luabind::call_member<void>(this, "HitSignal", P, local_dir, who, element);
+    }
 
-	static void HitSignal_static(CEntity* self, float P, Fvector& local_dir, CObject* who, s16 element)
-	{
-		ai().script_engine().script_log(eLuaMessageTypeError,
-		                                "You are trying to call a pure virtual function CEntity::HitSignal!");
-	}
+    static void HitSignal_static(CEntity* self, float P, Fvector& local_dir, CObject* who, s16 element)
+    {
+        ai().script_engine().script_log(eLuaMessageTypeError,
+                                        "You are trying to call a pure virtual function CEntity::HitSignal!");
+    }
 
-	virtual void HitImpulse(float P, Fvector& vWorldDir, Fvector& vLocalDir)
-	{
-		::luabind::call_member<void>(this, "HitImpulse", P, vWorldDir, vLocalDir);
-	}
+    virtual void HitImpulse(float P, Fvector& vWorldDir, Fvector& vLocalDir)
+    {
+        ::luabind::call_member<void>(this, "HitImpulse", P, vWorldDir, vLocalDir);
+    }
 
-	static void HitImpulse_static(float P, Fvector& vWorldDir, Fvector& vLocalDir)
-	{
-		ai().script_engine().script_log(eLuaMessageTypeError,
-		                                "You are trying to call a pure virtual function CEntity::HitImpulse!");
-	}
+    static void HitImpulse_static(float P, Fvector& vWorldDir, Fvector& vLocalDir)
+    {
+        ai().script_engine().script_log(eLuaMessageTypeError,
+                                        "You are trying to call a pure virtual function CEntity::HitImpulse!");
+    }
 };

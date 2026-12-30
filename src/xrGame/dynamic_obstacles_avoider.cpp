@@ -16,39 +16,37 @@
 
 void dynamic_obstacles_avoider::query()
 {
-	ai().moving_objects().query_action_dynamic(
-		object().get_moving_object()
-	);
+    ai().moving_objects().query_action_dynamic(
+        object().get_moving_object());
 
-	m_current_iteration.swap(object().get_moving_object()->dynamic_query());
+    m_current_iteration.swap(object().get_moving_object()->dynamic_query());
 }
 
 bool dynamic_obstacles_avoider::movement_enabled() const
 {
-	switch (object().get_moving_object()->action())
-	{
-	case moving_object::action_wait:
-		{
-			return (false);
-		}
-	case moving_object::action_move:
-		{
-			return (true);
-		}
-	default: NODEFAULT;
-	}
+    switch (object().get_moving_object()->action())
+    {
+    case moving_object::action_wait: {
+        return (false);
+    }
+    case moving_object::action_move: {
+        return (true);
+    }
+    default:
+        NODEFAULT;
+    }
 #ifdef DEBUG
-	return			(false);
+    return (false);
 #endif //DEBUG
 }
 
 bool dynamic_obstacles_avoider::process_query(const bool& change_path_state)
 {
-	if (!movement_enabled())
-		return (true);
+    if (!movement_enabled())
+        return (true);
 
-	m_inactive_query.set_intersection(m_current_iteration);
-	m_active_query.set_intersection(m_current_iteration);
+    m_inactive_query.set_intersection(m_current_iteration);
+    m_active_query.set_intersection(m_current_iteration);
 
-	return (inherited::process_query(change_path_state));
+    return (inherited::process_query(change_path_state));
 }

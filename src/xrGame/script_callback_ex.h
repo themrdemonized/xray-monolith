@@ -14,24 +14,25 @@
 IC bool compare_safe(const luabind::object& o1, const luabind::object& o2)
 {
     if (o1.type() == LUA_TNIL && o2.type() == LUA_TNIL)
-        return						(true);
+        return (true);
 
-    return							(o1 == o2);
+    return (o1 == o2);
 }
 
 #if XRAY_EXCEPTIONS
-#	define process_error \
-		catch(::luabind::error &e) {\
-			if (e.state())\
-				ai().script_engine().print_output(e.state(),"",LUA_ERRRUN);\
-			else\
-				ai().script_engine().print_output(ai().script_engine().lua(),"",LUA_ERRRUN);\
-		}
+#define process_error                                                                      \
+    catch (::luabind::error & e)                                                           \
+    {                                                                                      \
+        if (e.state())                                                                     \
+            ai().script_engine().print_output(e.state(), "", LUA_ERRRUN);                  \
+        else                                                                               \
+            ai().script_engine().print_output(ai().script_engine().lua(), "", LUA_ERRRUN); \
+    }
 #else
-#	define process_error
+#define process_error
 #endif
 
-template<typename TResult>
+template <typename TResult>
 class CScriptCallbackEx
 {
 public:
@@ -40,18 +41,25 @@ public:
 private:
     using functor_type = luabind::functor<ResultType>;
     using object_type = luabind::object;
-    using unspecified_bool_type = bool(CScriptCallbackEx::*)() const;
+    using unspecified_bool_type = bool (CScriptCallbackEx::*)() const;
 
 protected:
     functor_type m_functor;
     object_type m_object;
 
 private:
-    bool empty() const { return !!m_functor.lua_state(); }
+    bool empty() const
+    {
+        return !!m_functor.lua_state();
+    }
 
 public:
-    CScriptCallbackEx() {}
-    virtual ~CScriptCallbackEx() {}
+    CScriptCallbackEx()
+    {
+    }
+    virtual ~CScriptCallbackEx()
+    {
+    }
 
     CScriptCallbackEx(const CScriptCallbackEx& callback)
     {
@@ -95,9 +103,9 @@ public:
     void clear()
     {
         m_functor.~functor_type();
-        new(&m_functor) functor_type();
+        new (&m_functor) functor_type();
         m_object.~object_type();
-        new(&m_object) object_type();
+        new (&m_object) object_type();
     }
 
     operator unspecified_bool_type() const
@@ -105,8 +113,8 @@ public:
         return !m_functor.is_valid() ? 0 : &CScriptCallbackEx::empty;
     }
 
-    template<typename... Args>
-    TResult operator()(Args &&...args) const
+    template <typename... Args>
+    TResult operator()(Args&&... args) const
     {
         try
         {
@@ -136,8 +144,8 @@ public:
         return TResult(0);
     }
 
-    template<typename... Args>
-    TResult operator()(Args &&...args)
+    template <typename... Args>
+    TResult operator()(Args&&... args)
     {
         try
         {
@@ -168,9 +176,9 @@ public:
     }
 };
 
-template<>
-template<typename... Args>
-void CScriptCallbackEx<void>::operator()(Args &&...args) const
+template <>
+template <typename... Args>
+void CScriptCallbackEx<void>::operator()(Args&&... args) const
 {
     try
     {
@@ -200,9 +208,9 @@ void CScriptCallbackEx<void>::operator()(Args &&...args) const
     }
 }
 
-template<>
-template<typename... Args>
-void CScriptCallbackEx<void>::operator()(Args &&...args)
+template <>
+template <typename... Args>
+void CScriptCallbackEx<void>::operator()(Args&&... args)
 {
     try
     {

@@ -3,7 +3,6 @@
 // Medkit - аптечка, повышающая здоровье
 ///////////////////////////////////////////////////////////////
 
-
 #pragma once
 
 #include "eatable_item_object.h"
@@ -12,8 +11,8 @@
 class CMedkit : public CEatableItemObject
 {
 public:
-	CMedkit();
-	virtual ~CMedkit();
-	
-	DECLARE_SCRIPT_REGISTER_FUNCTION
+    CMedkit();
+    virtual ~CMedkit();
+
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

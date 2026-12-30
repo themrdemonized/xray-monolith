@@ -2,8 +2,6 @@
 #define _GIF_RESOURCE_
 #pragma once
 
-
-
 class CGIFResource : private xray::noncopyable
 {
 public:

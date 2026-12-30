@@ -6,31 +6,40 @@ class CUIArtefactDetectorElite;
 
 class CEliteDetector : public CCustomDetector
 {
-	typedef CCustomDetector inherited;
-public:
-	CEliteDetector();
-	virtual ~CEliteDetector();
-	virtual void render_item_3d_ui();
-	virtual LPCSTR ui_xml_tag() const { return "elite"; }
-protected:
-	virtual void UpdateAf();
-	virtual void CreateUI();
-	virtual void ResetUI();
-	CUIArtefactDetectorElite& ui();
-};
+    typedef CCustomDetector inherited;
 
+public:
+    CEliteDetector();
+    virtual ~CEliteDetector();
+    virtual void render_item_3d_ui();
+    virtual LPCSTR ui_xml_tag() const
+    {
+        return "elite";
+    }
+
+protected:
+    virtual void UpdateAf();
+    virtual void CreateUI();
+    virtual void ResetUI();
+    CUIArtefactDetectorElite& ui();
+};
 
 class CScientificDetector : public CEliteDetector
 {
-	typedef CEliteDetector inherited;
+    typedef CEliteDetector inherited;
+
 public:
-	CScientificDetector();
-	virtual ~CScientificDetector();
-	virtual void Load(LPCSTR section);
-	virtual void OnH_B_Independent(bool just_before_destroy);
-	virtual void shedule_Update(u32 dt);
-	virtual LPCSTR ui_xml_tag() const { return "scientific"; }
+    CScientificDetector();
+    virtual ~CScientificDetector();
+    virtual void Load(LPCSTR section);
+    virtual void OnH_B_Independent(bool just_before_destroy);
+    virtual void shedule_Update(u32 dt);
+    virtual LPCSTR ui_xml_tag() const
+    {
+        return "scientific";
+    }
+
 protected:
-	virtual void UpdateWork();
-	CZoneList m_zones;
+    virtual void UpdateWork();
+    CZoneList m_zones;
 };

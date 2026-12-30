@@ -5,8 +5,8 @@ class IPhysicsShellHolder;
 extern XRPHYSICS_API CPhysicsShell* actor_camera_shell;
 #ifdef DEBUG
 extern XRPHYSICS_API BOOL dbg_draw_camera_collision;
-extern XRPHYSICS_API float	camera_collision_character_skin_depth ;
-extern XRPHYSICS_API float	camera_collision_character_shift_z ;
+extern XRPHYSICS_API float camera_collision_character_skin_depth;
+extern XRPHYSICS_API float camera_collision_character_shift_z;
 #endif
 extern XRPHYSICS_API BOOL g_clamp_actor_camera_collision;
 XRPHYSICS_API bool test_camera_box(const Fvector& box_size, const Fmatrix& xform, IPhysicsShellHolder* l_actor);

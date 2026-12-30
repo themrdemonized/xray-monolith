@@ -7,51 +7,52 @@
 #include "ps_instance.h"
 #include "IGame_Persistent.h"
 
-CPS_Instance::CPS_Instance(bool destroy_on_game_load) :
-	m_destroy_on_game_load(destroy_on_game_load)
+CPS_Instance::CPS_Instance(bool destroy_on_game_load) : m_destroy_on_game_load(destroy_on_game_load)
 {
-	renderable.pROS_Allowed = FALSE;
+    renderable.pROS_Allowed = FALSE;
 
-	m_iLifeTime = int_max;
-	m_bAutoRemove = TRUE;
-	m_bDead = FALSE;
+    m_iLifeTime = int_max;
+    m_bAutoRemove = TRUE;
+    m_bDead = FALSE;
 }
-extern ENGINE_API xr_atomic_bool			g_bRendering; 
+extern ENGINE_API xr_atomic_bool g_bRendering;
 
 //----------------------------------------------------
 CPS_Instance::~CPS_Instance()
 {
-	VERIFY(!g_bRendering);
-	ISpatialOwner::spatial_unregister();
+    VERIFY(!g_bRendering);
+    ISpatialOwner::spatial_unregister();
 }
 
 //----------------------------------------------------
 void CPS_Instance::shedule_Update(u32 dt)
 {
-	if (renderable.pROS) ::Render->ros_destroy(renderable.pROS); //. particles doesn't need ROS
+    if (renderable.pROS)
+        ::Render->ros_destroy(renderable.pROS); //. particles doesn't need ROS
 
-	// ISheduled::shedule_Update(dt);
-	m_iLifeTime -= dt;
+    // ISheduled::shedule_Update(dt);
+    m_iLifeTime -= dt;
 
-	// remove???
-	if (m_bDead) return;
-	if (m_bAutoRemove && m_iLifeTime <= 0)
-		PSI_destroy();
+    // remove???
+    if (m_bDead)
+        return;
+    if (m_bAutoRemove && m_iLifeTime <= 0)
+        PSI_destroy();
 }
 
 //----------------------------------------------------
 void CPS_Instance::PSI_destroy()
 {
-	m_bDead = TRUE;
-	m_iLifeTime = 0;
-	m_NeedDestroy = true;
+    m_bDead = TRUE;
+    m_iLifeTime = 0;
+    m_NeedDestroy = true;
     ISpatialOwner::spatial_unregister();
-	//g_pGamePersistent->ps_destroy.push_back	(this);
+    //g_pGamePersistent->ps_destroy.push_back	(this);
 }
 
 //----------------------------------------------------
 void CPS_Instance::PSI_internal_delete()
 {
-	CPS_Instance* self = this;
-	xr_delete(self);
+    CPS_Instance* self = this;
+    xr_delete(self);
 }

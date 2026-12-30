@@ -4,5 +4,5 @@
 
 struct console_registrator
 {
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

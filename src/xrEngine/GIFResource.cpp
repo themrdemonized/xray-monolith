@@ -5,16 +5,13 @@
 
 #include "gif_lib.h"
 
-
-
 #define DEFAULT_DELAY 10 // milliseconds
-
-
 
 static int Read_GIF_Fn(GifFileType* handle, GifByteType* buffer, int bytesToRead)
 {
     CStreamReader* const reader = static_cast<CStreamReader*>(handle->UserData);
-    if (reader->eof()) return 0;
+    if (reader->eof())
+        return 0;
 
     const u32 pos = reader->tell();
     reader->r(buffer, static_cast<u32>(bytesToRead));
@@ -23,15 +20,17 @@ static int Read_GIF_Fn(GifFileType* handle, GifByteType* buffer, int bytesToRead
 
 static const char* ToString_GifRecordType(GifRecordType type)
 {
-#define _CASE(T) case GifRecordType::T: return #T
+#define _CASE(T)           \
+    case GifRecordType::T: \
+        return #T
     switch (type)
     {
         _CASE(SCREEN_DESC_RECORD_TYPE);
         _CASE(IMAGE_DESC_RECORD_TYPE);
         _CASE(EXTENSION_RECORD_TYPE);
         _CASE(TERMINATE_RECORD_TYPE);
-        default:
-            return "UNDEFINED_RECORD_TYPE";
+    default:
+        return "UNDEFINED_RECORD_TYPE";
     }
 #undef _CASE
 }
@@ -93,9 +92,9 @@ static IC void fill_gif_image_rect(GifFileType* gif, u8* dstImage,
 }
 
 static bool decode_gif(GifFileType* gif, u8* tempImage, u8* tempLine,
-                            xr_vector<CGIFResource::Image>& out,
-                            u32 imageSize,
-                            const char* fname)
+                       xr_vector<CGIFResource::Image>& out,
+                       u32 imageSize,
+                       const char* fname)
 {
     GifRecordType record_type = GifRecordType::UNDEFINED_RECORD_TYPE;
     bool done = false;
@@ -124,130 +123,99 @@ static bool decode_gif(GifFileType* gif, u8* tempImage, u8* tempLine,
 
         switch (record_type)
         {
-            case GifRecordType::EXTENSION_RECORD_TYPE:
+        case GifRecordType::EXTENSION_RECORD_TYPE: {
+            int code = 0;
+            GifByteType* ext = nullptr;
+            if (DGifGetExtension(gif, &code, &ext) != GIF_OK)
             {
-                int code = 0;
-                GifByteType* ext = nullptr;
-                if (DGifGetExtension(gif, &code, &ext) != GIF_OK)
-                {
-                    Msg("! [ERROR]: Failed to read GIF extension (%s) in '%s'", get_gif_error_string(gif), fname);
-                    done = true;
-                    break;
-                }
-
-                while (ext)
-                {
-                    if (code == GRAPHICS_EXT_FUNC_CODE)
-                    {
-                        DGifExtensionToGCB(ext[0], &ext[1], &tempGCB);
-                        lastDelay = static_cast<u32>(tempGCB.DelayTime) * 10;
-                        transparentIdx = tempGCB.TransparentColor;
-                        prevDisposalMode = nextDisposalMode;
-                        nextDisposalMode = tempGCB.DisposalMode;
-                        hasGCB = true;
-
-                        if(lastDelay == 0)
-                        {
-                            lastDelay = DEFAULT_DELAY;
-                        }
-                    }
-
-                    if (DGifGetExtensionNext(gif, &ext) != GIF_OK)
-                    {
-                        Msg("! [ERROR]: Failed to read next GIF extension (%s) in '%s'", get_gif_error_string(gif), fname);
-                        done = true;
-                        break;
-                    }
-                }
+                Msg("! [ERROR]: Failed to read GIF extension (%s) in '%s'", get_gif_error_string(gif), fname);
+                done = true;
                 break;
             }
-            case GifRecordType::IMAGE_DESC_RECORD_TYPE:
+
+            while (ext)
             {
-                if (DGifGetImageDesc(gif) != GIF_OK)
+                if (code == GRAPHICS_EXT_FUNC_CODE)
                 {
-                    Msg("! [ERROR]: Failed to read GIF image description (%s) in '%s'", get_gif_error_string(gif), fname);
+                    DGifExtensionToGCB(ext[0], &ext[1], &tempGCB);
+                    lastDelay = static_cast<u32>(tempGCB.DelayTime) * 10;
+                    transparentIdx = tempGCB.TransparentColor;
+                    prevDisposalMode = nextDisposalMode;
+                    nextDisposalMode = tempGCB.DisposalMode;
+                    hasGCB = true;
+
+                    if (lastDelay == 0)
+                    {
+                        lastDelay = DEFAULT_DELAY;
+                    }
+                }
+
+                if (DGifGetExtensionNext(gif, &ext) != GIF_OK)
+                {
+                    Msg("! [ERROR]: Failed to read next GIF extension (%s) in '%s'", get_gif_error_string(gif), fname);
                     done = true;
                     break;
                 }
+            }
+            break;
+        }
+        case GifRecordType::IMAGE_DESC_RECORD_TYPE: {
+            if (DGifGetImageDesc(gif) != GIF_OK)
+            {
+                Msg("! [ERROR]: Failed to read GIF image description (%s) in '%s'", get_gif_error_string(gif), fname);
+                done = true;
+                break;
+            }
 
-                if (hasGCB)
+            if (hasGCB)
+            {
+                hasGCB = false;
+            }
+            else
+            {
+                // Reset the graphics control block
+                lastDelay = DEFAULT_DELAY;
+                transparentIdx = NO_TRANSPARENT_COLOR;
+                nextDisposalMode = DISPOSAL_UNSPECIFIED;
+            }
+
+            if (!out.empty())
+            {
+                if (prevDisposalMode == DISPOSE_BACKGROUND)
                 {
-                    hasGCB = false;
+                    fill_gif_image_rect(gif, tempImage, top, left, width, height, 0x00, 0x00, 0x00, 0x00);
                 }
-                else
+                else if (prevDisposalMode == DISPOSE_PREVIOUS)
                 {
-                    // Reset the graphics control block
-                    lastDelay = DEFAULT_DELAY;
-                    transparentIdx = NO_TRANSPARENT_COLOR;
-                    nextDisposalMode = DISPOSAL_UNSPECIFIED;
+                    const u8* const prevImage = out.back().data;
+                    copy_gif_image_rect(gif, tempImage, prevImage, top, left, width, height);
                 }
+                //else if (prevDisposalMode == DISPOSAL_UNSPECIFIED)
+                //{
+                //    // Skip
+                //}
+                //else if (prevDisposalMode == DISPOSE_DO_NOT)
+                //{
+                //    // Skip
+                //}
+            }
 
-                if (!out.empty())
+            left = gif->Image.Left;
+            top = gif->Image.Top;
+            width = gif->Image.Width;
+            height = gif->Image.Height;
+            ColorMapObject* const colorMap = gif->Image.ColorMap ? gif->Image.ColorMap : gif->SColorMap;
+            VERIFY(colorMap);
+            VERIFY((left + width) <= gif->SWidth);
+            VERIFY((top + height) <= gif->SHeight);
+
+            if (gif->Image.Interlace)
+            {
+                constexpr GifWord InterlacedOffset[]{0, 4, 2, 1};
+                constexpr GifWord InterlacedJumps[]{8, 8, 4, 2};
+                for (GifWord i = 0; i < 4 && !done; ++i)
                 {
-                    if (prevDisposalMode == DISPOSE_BACKGROUND)
-                    {
-                        fill_gif_image_rect(gif, tempImage, top, left, width, height, 0x00, 0x00, 0x00, 0x00);
-                    }
-                    else if (prevDisposalMode == DISPOSE_PREVIOUS)
-                    {
-                        const u8* const prevImage = out.back().data;
-                        copy_gif_image_rect(gif, tempImage, prevImage, top, left, width, height);
-                    }
-                    //else if (prevDisposalMode == DISPOSAL_UNSPECIFIED)
-                    //{
-                    //    // Skip
-                    //}
-                    //else if (prevDisposalMode == DISPOSE_DO_NOT)
-                    //{
-                    //    // Skip
-                    //}
-                }
-
-                left = gif->Image.Left;
-                top = gif->Image.Top;
-                width = gif->Image.Width;
-                height = gif->Image.Height;
-                ColorMapObject* const colorMap = gif->Image.ColorMap ? gif->Image.ColorMap : gif->SColorMap;
-                VERIFY(colorMap);
-                VERIFY((left + width) <= gif->SWidth);
-                VERIFY((top + height) <= gif->SHeight);
-
-                if (gif->Image.Interlace)
-                {
-			        constexpr GifWord InterlacedOffset[]{0, 4, 2, 1};
-			        constexpr GifWord InterlacedJumps[]{8, 8, 4, 2};
-			        for (GifWord i = 0; i < 4 && !done; ++i)
-                    {
-				        for (GifWord y = InterlacedOffset[i]; y < height; y += InterlacedJumps[i])
-                        {
-                            if (DGifGetLine(gif, tempLine, width) != GIF_OK)
-                            {
-                                Msg("! [ERROR]: Failed to read GIF image line (%s) in '%s'", get_gif_error_string(gif), fname);
-                                done = true;
-                                break;
-                            }
-
-                            const GifWord canY = top + y;
-                            for (GifWord x = 0; x < width; ++x)
-                            {
-                                const GifWord canX = left + x;
-                                const u32 offset = static_cast<u32>((canY * gif->SWidth + canX) * 4);
-                                const int idx = tempLine[x];
-
-                                VERIFY(idx < colorMap->ColorCount);
-
-                                if (transparentIdx == NO_TRANSPARENT_COLOR || idx != transparentIdx)
-                                {
-                                    const GifColorType c = colorMap->Colors[idx];
-                                    write_pixel(tempImage, offset, c.Red, c.Green, c.Blue, 0xFF);
-                                }
-                            }
-				        }
-			        }
-                }
-                else
-                {
-                    for (GifWord y = 0; y < height; ++y)
+                    for (GifWord y = InterlacedOffset[i]; y < height; y += InterlacedJumps[i])
                     {
                         if (DGifGetLine(gif, tempLine, width) != GIF_OK)
                         {
@@ -260,8 +228,8 @@ static bool decode_gif(GifFileType* gif, u8* tempImage, u8* tempLine,
                         for (GifWord x = 0; x < width; ++x)
                         {
                             const GifWord canX = left + x;
-                            const int idx = tempLine[x];
                             const u32 offset = static_cast<u32>((canY * gif->SWidth + canX) * 4);
+                            const int idx = tempLine[x];
 
                             VERIFY(idx < colorMap->ColorCount);
 
@@ -273,35 +241,60 @@ static bool decode_gif(GifFileType* gif, u8* tempImage, u8* tempLine,
                         }
                     }
                 }
-
-                if (!done)
+            }
+            else
+            {
+                for (GifWord y = 0; y < height; ++y)
                 {
-                    u8* const imgData = static_cast<u8*>(Memory.mem_alloc(imageSize));
-                    CopyMemory(imgData, tempImage, imageSize);
-                    CGIFResource::Image& newImage = out.emplace_back();
-                    newImage.data = imgData;
-                    newImage.delay = lastDelay;
+                    if (DGifGetLine(gif, tempLine, width) != GIF_OK)
+                    {
+                        Msg("! [ERROR]: Failed to read GIF image line (%s) in '%s'", get_gif_error_string(gif), fname);
+                        done = true;
+                        break;
+                    }
+
+                    const GifWord canY = top + y;
+                    for (GifWord x = 0; x < width; ++x)
+                    {
+                        const GifWord canX = left + x;
+                        const int idx = tempLine[x];
+                        const u32 offset = static_cast<u32>((canY * gif->SWidth + canX) * 4);
+
+                        VERIFY(idx < colorMap->ColorCount);
+
+                        if (transparentIdx == NO_TRANSPARENT_COLOR || idx != transparentIdx)
+                        {
+                            const GifColorType c = colorMap->Colors[idx];
+                            write_pixel(tempImage, offset, c.Red, c.Green, c.Blue, 0xFF);
+                        }
+                    }
                 }
-                break;
             }
-            case GifRecordType::TERMINATE_RECORD_TYPE:
+
+            if (!done)
             {
-                done = true;
-                result = true;
-                break;
+                u8* const imgData = static_cast<u8*>(Memory.mem_alloc(imageSize));
+                CopyMemory(imgData, tempImage, imageSize);
+                CGIFResource::Image& newImage = out.emplace_back();
+                newImage.data = imgData;
+                newImage.delay = lastDelay;
             }
-            default:
-            {
-                Msg("! [ERROR]: Unexpected GIF record [%s] in '%s'", ToString_GifRecordType(record_type), fname);
-                done = true;
-                break;
-            }
+            break;
+        }
+        case GifRecordType::TERMINATE_RECORD_TYPE: {
+            done = true;
+            result = true;
+            break;
+        }
+        default: {
+            Msg("! [ERROR]: Unexpected GIF record [%s] in '%s'", ToString_GifRecordType(record_type), fname);
+            done = true;
+            break;
+        }
         }
     } while (!done);
     return result;
 }
-
-
 
 CGIFResource::CGIFResource()
     : m_Images(), m_Width(0), m_Height(0), m_ImageSize(0)
@@ -329,7 +322,8 @@ bool CGIFResource::Load(const char* fname)
     if (!gif)
     {
         const char* errStr = GifErrorString(err);
-        if (!errStr) errStr = "<no-desc>";
+        if (!errStr)
+            errStr = "<no-desc>";
 
         Msg("! Can't load gif '%s' (%s)", fname, errStr);
         FS.r_close(reader);

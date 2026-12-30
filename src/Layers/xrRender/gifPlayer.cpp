@@ -3,8 +3,6 @@
 #include "gifPlayer.h"
 #include "../../xrEngine/GIFResource.h"
 
-
-
 CGIFAnimationPlayer::CGIFAnimationPlayer()
     : m_Frames(),
       m_ActiveFrame(nullptr),
@@ -32,7 +30,7 @@ bool CGIFAnimationPlayer::Load(const char* fname)
     VERIFY(m_Frames.empty());
 
     CGIFResource res;
-    if(!res.Load(fname))
+    if (!res.Load(fname))
         return false;
 
     const xr_vector<CGIFResource::Image>& images = res.GetImages();
@@ -79,8 +77,8 @@ bool CGIFAnimationPlayer::Load(const char* fname)
         if (FAILED(result))
         {
             m_Frames.pop_back();
-	        FATAL("Can't create gif texture");
-	        R_CHK(result);
+            FATAL("Can't create gif texture");
+            R_CHK(result);
             return false;
         }
 
@@ -91,13 +89,13 @@ bool CGIFAnimationPlayer::Load(const char* fname)
         if (FAILED(result))
         {
             m_Frames.pop_back();
-	        FATAL("Can't create gif texture");
-	        R_CHK(result);
+            FATAL("Can't create gif texture");
+            R_CHK(result);
             return false;
         }
 
-		D3DLOCKED_RECT R;
-		R_CHK(texture->LockRect(0, &R, nullptr, 0));
+        D3DLOCKED_RECT R;
+        R_CHK(texture->LockRect(0, &R, nullptr, 0));
         R_ASSERT(R.Pitch >= INT(pitch));
 
         u8* pDst = static_cast<u8*>(R.pBits);

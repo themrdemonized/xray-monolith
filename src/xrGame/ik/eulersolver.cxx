@@ -56,17 +56,17 @@ typedef struct
 //	the euler solver to use
 // simple_jt:
 //	 indicates which variable (0,1,2) is the simple term in the rotation matrix
-//	(ie: occurs as +/- sin(x) or +/- cos(x) without any other terms. 
+//	(ie: occurs as +/- sin(x) or +/- cos(x) without any other terms.
 // simple_jt_index:
 //	indicates which entry in the rotation matrix corresponds to the
-//	sin(x) or cos(x) term described above. This entry also encodes 
+//	sin(x) or cos(x) term described above. This entry also encodes
 //      the sign of this term
 // simple_jt_type
 //      indicates whether the entry is a sin term or a cos term
 // complex_jt1
 //	indicates which variable (0,1,2) is the first complex term in the rotation
 //	matrix. (ie: occurs as +/- sin(x)*f and +/- cos(x)*f where f is either
-//      sin(simple_jt) or cos(simple_jt) 
+//      sin(simple_jt) or cos(simple_jt)
 // complex_jt1_index1:
 //      indicates which entry in the matrix jt corresponds to sin(x)*f
 // complex_jt1_index2
@@ -76,19 +76,19 @@ typedef struct
 //
 // For example, the rotation matrix R = R(y)*R(x)*R(z) leads to the following
 // system of equations:
-// 
+//
 //	sin(x)     =  R[1][2]
 //   sin(y)*cos(x) = -R[0][2]
 //   cos(y)*cos(x) =  R[2][2]
 //   sin(z)*cos(x) = -R[1][0]
-//   cos(z)*cos(x) =  R[1][1] 
-// 
+//   cos(z)*cos(x) =  R[1][1]
+//
 // and there are two sets of solutions to these equations
 //
 // family1 corresponds to the set of solutions for x in -90 to 90 degrees
 // family2 corresponds to the set of solutions for x in 90 to 270 degrees
 //
-//  
+//
 // R = R(z)*R(x)*R(y) yields the following set of equations:
 //
 //	sin(x)     = -R[2][1]
@@ -96,7 +96,7 @@ typedef struct
 //   cos(y)*cos(x) =  R[2][2]
 //   sin(z)*cos(x) =  R[0][1]
 //   cos(z)*cos(x) =  R[1][1]
-//  
+//
 struct EulerTableEntry
 {
 	int simple_jt_type;
@@ -322,8 +322,8 @@ inline void get_psi_parameters(const Matrix c,
 }
 
 //
-// Create one simple joint limit and two complex joint limits 
-// based on the euler convention 
+// Create one simple joint limit and two complex joint limits
+// based on the euler convention
 //
 EulerPsiSolver::EulerPsiSolver(int etype,
                                const Matrix c,
@@ -368,9 +368,9 @@ int EulerPsiSolver::Singularities(float psi[2]) const
 
 
 //
-// Solve for psi ranges that lie in joint limits. Return each 
+// Solve for psi ranges that lie in joint limits. Return each
 // family for each joint in psi1[0..2] and psi2[0..2]
-// 
+//
 
 void EulerPsiSolver::SolvePsiRanges(AngleIntList psi1[3],
                                     AngleIntList psi2[3]) const

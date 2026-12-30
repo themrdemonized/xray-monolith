@@ -3,22 +3,25 @@
 template <typename _Object>
 class CStateMonsterPanicRun : public CState<_Object>
 {
-	typedef CState<_Object> inherited;
+    typedef CState<_Object> inherited;
 
 public:
-	CStateMonsterPanicRun(_Object* obj) : inherited(obj)
-	{
-	}
+    CStateMonsterPanicRun(_Object* obj) : inherited(obj)
+    {
+    }
 
-	virtual ~CStateMonsterPanicRun()
-	{
-	}
+    virtual ~CStateMonsterPanicRun()
+    {
+    }
 
-	virtual void initialize();
-	virtual void execute();
-	virtual void remove_links(CObject* object) { inherited::remove_links(object); }
+    virtual void initialize();
+    virtual void execute();
+    virtual void remove_links(CObject* object)
+    {
+        inherited::remove_links(object);
+    }
 
-	virtual bool check_completion();
+    virtual bool check_completion();
 };
 
 #include "monster_state_panic_run_inline.h"

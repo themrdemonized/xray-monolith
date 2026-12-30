@@ -8,32 +8,43 @@ class CParticlesObject;
 class CFlare : public CHudItemObject
 {
 private:
-	typedef CHudItemObject inherited;
+    typedef CHudItemObject inherited;
 
-	enum FlareStates { eFlareHidden, eFlareShowing, eFlareIdle, eFlareHiding, eFlareDropping };
+    enum FlareStates
+    {
+        eFlareHidden,
+        eFlareShowing,
+        eFlareIdle,
+        eFlareHiding,
+        eFlareDropping
+    };
 
-	CLAItem* light_lanim;
-	ref_light light_render;
-	intrusive_ptr<CParticlesObject> m_pFlareParticles;
-	float m_work_time_sec;
-	void SwitchOn();
-	void SwitchOff();
-	void FirePoint(Fvector&);
-	void ParticlesMatrix(Fmatrix&);
+    CLAItem* light_lanim;
+    ref_light light_render;
+    intrusive_ptr<CParticlesObject> m_pFlareParticles;
+    float m_work_time_sec;
+    void SwitchOn();
+    void SwitchOff();
+    void FirePoint(Fvector&);
+    void ParticlesMatrix(Fmatrix&);
+
 public:
-	virtual void UpdateCL();
-	virtual void Load(LPCSTR section);
-	virtual BOOL net_Spawn(CSE_Abstract* DC);
-	virtual void net_Destroy();
+    virtual void UpdateCL();
+    virtual void Load(LPCSTR section);
+    virtual BOOL net_Spawn(CSE_Abstract* DC);
+    virtual void net_Destroy();
 
-	virtual void OnStateSwitch(u32 S, u32 oldState);
-	virtual void OnAnimationEnd(u32 state);
+    virtual void OnStateSwitch(u32 S, u32 oldState);
+    virtual void OnAnimationEnd(u32 state);
 
-	virtual void UpdateXForm();
+    virtual void UpdateXForm();
 
-	void ActivateFlare();
-	void DropFlare();
-	bool IsFlareActive();
+    void ActivateFlare();
+    void DropFlare();
+    bool IsFlareActive();
 
-	virtual CFlare* cast_flare() { return this; }
+    virtual CFlare* cast_flare()
+    {
+        return this;
+    }
 };
