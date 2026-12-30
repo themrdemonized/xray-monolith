@@ -330,12 +330,12 @@ public:
 	//äëÿ îòîáðîàæåíèÿ èêîíîê àïãðåéäîâ â èíòåðôåéñå
 	int GetScopeX()
 	{
-		return pSettings->r_s32(m_scopes[m_cur_scope], "scope_x");
+		return pSettings->r_s32(m_scopes[GetValidScopeIndex()], "scope_x");
 	}
 
 	int GetScopeY()
 	{
-		return pSettings->r_s32(m_scopes[m_cur_scope], "scope_y");
+		return pSettings->r_s32(m_scopes[GetValidScopeIndex()], "scope_y");
 	}
 
 	int GetSilencerX()
@@ -370,9 +370,16 @@ public:
 			return {};
 		}
 		if (m_modular_attachments) {
-			return m_scopes[m_cur_scope];
+			return m_scopes[GetValidScopeIndex()];
 		}
-		return pSettings->r_string(m_scopes[m_cur_scope], "scope_name");
+		return pSettings->r_string(m_scopes[GetValidScopeIndex()], "scope_name");
+	}
+
+	// While a save loads, the index can be ahead of the list: upgrades that add scopes are installed later.
+	// net_Spawn corrects an index that is still too high then.
+	u8 GetValidScopeIndex() const
+	{
+		return m_cur_scope < m_scopes.size() ? m_cur_scope : 0;
 	}
 
 	const shared_str& GetSilencerName() const
