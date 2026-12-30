@@ -8,16 +8,16 @@ The Modded Exes comes with MT version. Standard version is available by `main-le
 
 MT is a version with numerous performance improvements to the engine adapted from [IX-Ray](https://github.com/ixray-team/ixray-1.6-stcop) and [OpenXRay](https://github.com/OpenXRay/xray-16).
 
-On average expect 30%-50% performance increase, will be higher if you were CPU bound before.
+In CPU heavy scenarios MT version gives 50-200% more performance compared to legacy version. By utilizing threads better, 1% and 0.1% fps were improved significantly, frametime is more stable with minimized hitches and variation
 
 MT version includes all features of standard Modded Exes described below, plus:
   * Reworked render graph, sector and portal traversals
   * MT Rendering: Port of OpenXRay's deferred contexts to Anomaly with expansion (https://github.com/themrdemonized/xray-monolith/pull/976):
     * [General info](docs/mt_renderer.md)
     * Port of OpenXRay's implementation of deferred contexts by vTurbine onto existing MT architecture. Additionally new changes were introduced to improve performance further. Currently parallelized:
-      * Scene traversal and capturing
-      * Rendering statics, split statics data into sub arrays which are recorded into own contexts
-      * Rendering grass details
+      * Scene traversal and capturing. Static and grass capturing starts as soon as camera is updated in parallel to game thread.
+      * Rendering statics, split statics data into sub arrays which are recorded into own contexts, configurable via cvar
+      * Rendering grass
       * Rendering sun shadows, parallel cascade rendering
       * Rendering lights, reusing contexts for shadows
     * related PRs that were adapted:
@@ -165,6 +165,68 @@ The original engine is used in S.T.A.L.K.E.R. Call of Pripyat game released by G
 13. A short video demonstration of the entire process: https://youtu.be/MmZwyM2QO38
 
 ## Changelog
+**2026.12.31**
+* MT Rendering: Port of OpenXRay's deferred contexts to Anomaly with expansion (https://github.com/themrdemonized/xray-monolith/pull/976)
+* Predictive GC budget for parallel Lua GC to reduce GC lag at the end of frame
+* Optimize `r2_lights_details`:
+  * Per-light grass caching — all six point-light faces reuse the same filtered instance data, even across different shadow atlases.
+  * Empty draw elimination — empty models and shader variants skip GPU resource binding entirely.
+* Update `rs_stats`, show shadow maps stats separately
+* Reimplemented `Details cache update optimization` (https://github.com/themrdemonized/xray-monolith/pull/462) by knallpsi on top of MT Rendering
+* Post fix of `Port R4 full-detail distance control to Anomaly MT` (https://github.com/themrdemonized/xray-monolith/pull/683), always render `eIgnoreOptimization` objects in `R4FullDetailRejectSpatial`, fixes disappearing far away big objects such as helicopters
+* Grass visibility and HOM optimizations:
+  * Test up to 16 grass slots together against HOM. Fully occluded groups skip individual tests.
+  * Reject distant groups and slots before performing unnecessary occlusion checks.
+  * Exclude empty slots from visibility processing.
+  * Maintain accurate group bounds when grass finishes loading while the camera is stationary.
+* damoldavskiy:
+  * Fix procedural anims (https://github.com/themrdemonized/xray-monolith/pull/1020)
+  * HUD instance attachments fix (https://github.com/themrdemonized/xray-monolith/pull/1027)
+* DarkSunRise:
+  * fix(xrCore): check CreateFileMapping against null (https://github.com/themrdemonized/xray-monolith/pull/1011)
+  * perf(xml): reuse repeated gameplay includes within one document (https://github.com/themrdemonized/xray-monolith/pull/1017)
+  * fix(hud): release movement and script layer animators (https://github.com/themrdemonized/xray-monolith/pull/1012)
+  * perf(lua): reuse declaration patterns in the script unlocalizer (https://github.com/themrdemonized/xray-monolith/pull/1013)
+  * fix(engine): clear deferred particles on level teardown (https://github.com/themrdemonized/xray-monolith/pull/1014)
+* devinhorowitz: Keep subfolders when a script lists a folder (https://github.com/themrdemonized/xray-monolith/pull/1003)
+* DissidentEast: Port ixray ALife clean fixes and off-mesh patrol resolution (https://github.com/themrdemonized/xray-monolith/pull/1009)
+* erepb:
+  * fix demo\_record NaN heading (https://github.com/themrdemonized/xray-monolith/pull/1035)
+  * Fix db.actor.satiety always reading as full (https://github.com/themrdemonized/xray-monolith/pull/1034)
+  * fix level change autosave (https://github.com/themrdemonized/xray-monolith/pull/1033)
+* lulnope:
+  * Fix a crash when the killer has no client object (https://github.com/themrdemonized/xray-monolith/pull/1031)
+  * Don't crash on a PDA contact that already has its map spot (https://github.com/themrdemonized/xray-monolith/pull/1029)
+  * Forget the use target when the object under the crosshair is deleted (https://github.com/themrdemonized/xray-monolith/pull/1028)
+  * Fix physics objects that fall through slopes on their first contact (https://github.com/themrdemonized/xray-monolith/pull/1030)
+  * Fix a crash when a monster is hit by an object that no longer exists (https://github.com/themrdemonized/xray-monolith/pull/1036)
+  * Don't delete a level.add\_call call while the calls are running (https://github.com/themrdemonized/xray-monolith/pull/1037)
+  * Check a call's action and condition for null when calls are compared (https://github.com/themrdemonized/xray-monolith/pull/1038)
+  * Stalker: forget all best items when one of them is deleted (https://github.com/themrdemonized/xray-monolith/pull/1039)
+  * Memory: enable() on a dead creature no longer dereferences null (https://github.com/themrdemonized/xray-monolith/pull/1040)
+  * Stalker animation: critical wound without a weapon in hand (https://github.com/themrdemonized/xray-monolith/pull/1041)
+  * Fix out-of-bounds write for objects with an invalid game vertex (https://github.com/themrdemonized/xray-monolith/pull/1042)
+  * Fix crash while reporting a failed game path (https://github.com/themrdemonized/xray-monolith/pull/1043)
+  * Check the saved fire mode against the configured ones (https://github.com/themrdemonized/xray-monolith/pull/1044)
+  * Check the saved scope index against the configured scopes (https://github.com/themrdemonized/xray-monolith/pull/1046)
+  * Fix crashes of weapons whose parent isn't an inventory owner (https://github.com/themrdemonized/xray-monolith/pull/1047)
+* noisethanks:
+  * fix(monsters): clear the override animation when asked to (https://github.com/themrdemonized/xray-monolith/pull/1008)
+  * fix(fs): guard FS\_Path against changes while it is read (https://github.com/themrdemonized/xray-monolith/pull/1006)
+  * lmarshal: check lengths and upvalues when decoding (https://github.com/themrdemonized/xray-monolith/pull/1005)
+  * Upstream prep/packet bounds (https://github.com/themrdemonized/xray-monolith/pull/1007)
+  * fix(sound): keep the override alias alive while a HUD sound plays (https://github.com/themrdemonized/xray-monolith/pull/1004)
+* TheLostInPlace:
+  * scripts and hud: hud calls from scripts no longer crash, reloads run on the main thread (https://github.com/themrdemonized/xray-monolith/pull/994)
+  * dx11 sun and grass fixes: sun shafts without ssfx, stray blades, r\_\_fast\_details\_update (https://github.com/themrdemonized/xray-monolith/pull/1000)
+  * dx11 render fixes: vid\_restart leaks, reflected lights, sky colors (https://github.com/themrdemonized/xray-monolith/pull/1001)
+  * saves and loading: failed saves keep the old one, quick load with frozen time finishes (https://github.com/themrdemonized/xray-monolith/pull/995)
+  * luajit: generate the files only when something changed (https://github.com/themrdemonized/xray-monolith/pull/998)
+* Um-Yeah-No: Thunderbolt cloud flashes, fix script bolt thunder delay (https://github.com/themrdemonized/xray-monolith/pull/1032)
+* Verdatim25: Additive Animations and other Animation Helpers (https://github.com/themrdemonized/xray-monolith/pull/973)
+* Viktor100500: Add optional DX11 texture budgeting and sky streaming for low-memory systems (https://github.com/themrdemonized/xray-monolith/pull/1026)
+* MarkAlexey: Loading screen: print tips as text, not as a format string (https://github.com/themrdemonized/xray-monolith/pull/939)
+
 **2026.12.26**
 * Fixed possible crash with `attempt to index field 'actor' (a nil value)` when trying to leave the level while talk window is active
 * Fixed memory leaks in weapon files
