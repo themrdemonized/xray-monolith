@@ -118,7 +118,10 @@ public:
             if (speed != old_speed)
                 fTimeStarted = SoundRender->fTimer_Value - (SoundRender->fTimer_Value - fTimeStarted) * old_speed / speed;
 
-            fTimeToStop = SoundRender->fTimer_Value + ((get_length_sec() - (SoundRender->fTimer_Value - fTimeStarted) * speed) / (speed * psSpeedOfSound));
+            // A looped sound has no end: keep the 0xffffffff that the FSM set. A deadline that comes out as exactly 0 would
+            // look like "not started" to the check above, and the next change of speed would not move fTimeStarted
+            if (m_current_state != stPlayingLooped && m_current_state != stSimulatingLooped)
+                fTimeToStop = SoundRender->fTimer_Value + ((get_length_sec() - (SoundRender->fTimer_Value - fTimeStarted) * speed) / (speed * psSpeedOfSound));
         }
     }
 
