@@ -16,18 +16,17 @@ class CAI_Rat;
 
 namespace steering_behaviour
 {
-	class alignment :
-		public base,
-		private debug::make_final<alignment>,
-		private xray::noncopyable
-	{
-	public:
-		alignment(CAI_Rat const* object);
-		virtual Fvector direction();
+    class alignment : public base,
+                      private debug::make_final<alignment>,
+                      private xray::noncopyable
+    {
+    public:
+        alignment(CAI_Rat const* object);
+        virtual Fvector direction();
 
-	private:
-		typedef base inherited;
-	};
+    private:
+        typedef base inherited;
+    };
 } // namespace steering_behaviour
 
 #endif // STEERING_BEHAVIOUR_ALIGNMENT_H_INCLUDED

@@ -12,23 +12,21 @@
 
 using namespace luabind;
 
-#pragma optimize("s",on)
+#pragma optimize("s", on)
 void CActionPlannerAction<CScriptGameObject>::script_register(lua_State* L)
 {
-	module(L)
-	[
-		class_<CScriptActionPlannerAction, bases<CScriptActionPlanner, CScriptActionBase>, CScriptActionPlannerActionWrapper>("planner_action")
-		.def(constructor<>())
-		.def(constructor<CScriptGameObject*>())
-		.def(constructor<CScriptGameObject*, LPCSTR>())
-		.def("setup", &CScriptActionPlannerAction::setup, &CScriptActionPlannerActionWrapper::setup_static)
-		.def("initialize", &CScriptActionPlannerAction::initialize,
-		     &CScriptActionPlannerActionWrapper::initialize_static)
-		.def("execute", &CScriptActionPlannerAction::execute, &CScriptActionPlannerActionWrapper::execute_static)
-		.def("finalize", &CScriptActionPlannerAction::finalize, &CScriptActionPlannerActionWrapper::finalize_static)
+    module(L)
+        [class_<CScriptActionPlannerAction, bases<CScriptActionPlanner, CScriptActionBase>, CScriptActionPlannerActionWrapper>("planner_action")
+             .def(constructor<>())
+             .def(constructor<CScriptGameObject*>())
+             .def(constructor<CScriptGameObject*, LPCSTR>())
+             .def("setup", &CScriptActionPlannerAction::setup, &CScriptActionPlannerActionWrapper::setup_static)
+             .def("initialize", &CScriptActionPlannerAction::initialize,
+                  &CScriptActionPlannerActionWrapper::initialize_static)
+             .def("execute", &CScriptActionPlannerAction::execute, &CScriptActionPlannerActionWrapper::execute_static)
+             .def("finalize", &CScriptActionPlannerAction::finalize, &CScriptActionPlannerActionWrapper::finalize_static)
 #ifdef LOG_ACTION
-			.def("show",						&CScriptActionPlannerAction::show)
+             .def("show", &CScriptActionPlannerAction::show)
 #endif
-		.def("weight", &CScriptActionPlannerAction::weight, &CScriptActionPlannerActionWrapper::weight_static)
-	];
+             .def("weight", &CScriptActionPlannerAction::weight, &CScriptActionPlannerActionWrapper::weight_static)];
 }

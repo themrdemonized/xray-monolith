@@ -13,19 +13,20 @@
 
 class ENGINE_API CEngine
 {
-	HMODULE hPSGP;
+    HMODULE hPSGP;
+
 public:
-	BENCH_SEC_SCRAMBLEMEMBER1
-	// DLL api stuff
-	CEngineAPI External;
-	CEventAPI Event;
-	CSheduler Sheduler;
+    BENCH_SEC_SCRAMBLEMEMBER1
+    // DLL api stuff
+    CEngineAPI External;
+    CEventAPI Event;
+    CSheduler Sheduler;
 
-	void Initialize();
-	void Destroy();
+    void Initialize();
+    void Destroy();
 
-	CEngine();
-	~CEngine();
+    CEngine();
+    ~CEngine();
 };
 
 ENGINE_API extern xrDispatchTable PSGP;

@@ -7,29 +7,29 @@ template <typename _Object>
 class CStateControllerAttack : public CState<_Object>
 {
 protected:
-	typedef CState<_Object> inherited;
-	typedef CState<_Object>* state_ptr;
+    typedef CState<_Object> inherited;
+    typedef CState<_Object>* state_ptr;
 
 public:
-	CStateControllerAttack(_Object* obj);
+    CStateControllerAttack(_Object* obj);
 
-	virtual ~CStateControllerAttack()
-	{
-	}
+    virtual ~CStateControllerAttack()
+    {
+    }
 
-	virtual void initialize();
-	virtual void finalize();
-	virtual void critical_finalize();
+    virtual void initialize();
+    virtual void finalize();
+    virtual void critical_finalize();
 
-	virtual void execute();
-	virtual void setup_substates();
-	virtual void check_force_state();
+    virtual void execute();
+    virtual void setup_substates();
+    virtual void check_force_state();
 
-	virtual void remove_links(CObject*)
-	{
-	}
+    virtual void remove_links(CObject*)
+    {
+    }
 
-	bool check_home_point();
+    bool check_home_point();
 };
 
 #include "controller_state_attack_inline.h"

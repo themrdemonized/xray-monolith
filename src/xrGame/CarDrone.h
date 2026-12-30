@@ -101,24 +101,78 @@ public:
     void ControlPressRolRs(bool status);
     void ControlPressRolLs(bool status);
 
-    u16 GetControlEle() { return m_control_ele; };
-    u16 GetControlYaw() { return m_control_yaw; };
-    u16 GetControlPit() { return m_control_pit; };
-    u16 GetControlRol() { return m_control_rol; };
-    void SetControlEle(u16 val) { m_control_ele = val; };
-    void SetControlYaw(u16 val) { m_control_yaw = val; };
-    void SetControlPit(u16 val) { m_control_pit = val; };
-    void SetControlRol(u16 val) { m_control_rol = val; };
-    float GetControlEleScale() { return m_control_ele_force; };
-    float GetControlYawScale() { return m_control_yaw_force; };
-    float GetControlPitScale() { return m_control_pit_force; };
-    float GetControlRolScale() { return m_control_rol_force; };
-    void SetControlEleScale(float val) { m_control_ele_force = val; };
-    void SetControlYawScale(float val) { m_control_yaw_force = val; };
-    void SetControlPitScale(float val) { m_control_pit_force = val; };
-    void SetControlRolScale(float val) { m_control_rol_force = val; };
+    u16 GetControlEle()
+    {
+        return m_control_ele;
+    };
+    u16 GetControlYaw()
+    {
+        return m_control_yaw;
+    };
+    u16 GetControlPit()
+    {
+        return m_control_pit;
+    };
+    u16 GetControlRol()
+    {
+        return m_control_rol;
+    };
+    void SetControlEle(u16 val)
+    {
+        m_control_ele = val;
+    };
+    void SetControlYaw(u16 val)
+    {
+        m_control_yaw = val;
+    };
+    void SetControlPit(u16 val)
+    {
+        m_control_pit = val;
+    };
+    void SetControlRol(u16 val)
+    {
+        m_control_rol = val;
+    };
+    float GetControlEleScale()
+    {
+        return m_control_ele_force;
+    };
+    float GetControlYawScale()
+    {
+        return m_control_yaw_force;
+    };
+    float GetControlPitScale()
+    {
+        return m_control_pit_force;
+    };
+    float GetControlRolScale()
+    {
+        return m_control_rol_force;
+    };
+    void SetControlEleScale(float val)
+    {
+        m_control_ele_force = val;
+    };
+    void SetControlYawScale(float val)
+    {
+        m_control_yaw_force = val;
+    };
+    void SetControlPitScale(float val)
+    {
+        m_control_pit_force = val;
+    };
+    void SetControlRolScale(float val)
+    {
+        m_control_rol_force = val;
+    };
 
-    float GetPowerEfficiency() { return m_power_efficiency; };
-    void SetPowerEfficiency(float val) { m_power_efficiency = val; };
+    float GetPowerEfficiency()
+    {
+        return m_power_efficiency;
+    };
+    void SetPowerEfficiency(float val)
+    {
+        m_power_efficiency = val;
+    };
 };
 #endif

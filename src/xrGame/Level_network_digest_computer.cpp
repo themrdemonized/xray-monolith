@@ -7,16 +7,16 @@ extern void GetCDKey_FromRegistry(char* CDKeyStr);
 
 char const* ComputeClientDigest(string128& dest)
 {
-	xr_strcpy(dest, sizeof(dest), DEFAULT_MODULE_HASH);
-	return dest;
+    xr_strcpy(dest, sizeof(dest), DEFAULT_MODULE_HASH);
+    return dest;
 };
 
 void CLevel::SendClientDigestToServer()
 {
-	string128 tmp_digest;
-	NET_Packet P;
-	P.w_begin(M_SV_DIGEST);
-	m_client_digest = ComputeClientDigest(tmp_digest);
-	P.w_stringZ(m_client_digest);
-	SecureSend(P, net_flags(TRUE, TRUE, TRUE, TRUE));
+    string128 tmp_digest;
+    NET_Packet P;
+    P.w_begin(M_SV_DIGEST);
+    m_client_digest = ComputeClientDigest(tmp_digest);
+    P.w_stringZ(m_client_digest);
+    SecureSend(P, net_flags(TRUE, TRUE, TRUE, TRUE));
 }

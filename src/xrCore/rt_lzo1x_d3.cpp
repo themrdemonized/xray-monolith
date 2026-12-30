@@ -36,58 +36,67 @@
    http://www.oberhumer.com/opensource/lzo/
  */
 
-
 #include "rt_config1x.h"
 
 #define LZO_TEST_OVERRUN
 
-
-#define SLOW_MEMCPY(a,b,l)      { do *a++ = *b++; while (--l > 0); }
-#define FAST_MEMCPY(a,b,l)      { lzo_memcpy(a,b,l); a += l; }
+#define SLOW_MEMCPY(a, b, l) \
+    {                        \
+        do                   \
+            *a++ = *b++;     \
+        while (--l > 0);     \
+    }
+#define FAST_MEMCPY(a, b, l) \
+    {                        \
+        lzo_memcpy(a, b, l); \
+        a += l;              \
+    }
 
 #if 1 && defined(FAST_MEMCPY)
-#  define DICT_MEMMOVE(op,m_pos,m_len,m_off) \
-        if (m_off >= (m_len)) \
-            FAST_MEMCPY(op,m_pos,m_len) \
-        else \
-            SLOW_MEMCPY(op,m_pos,m_len)
+#define DICT_MEMMOVE(op, m_pos, m_len, m_off) \
+    if (m_off >= (m_len))                     \
+        FAST_MEMCPY(op, m_pos, m_len)         \
+    else                                      \
+        SLOW_MEMCPY(op, m_pos, m_len)
 #else
-#  define DICT_MEMMOVE(op,m_pos,m_len,m_off) \
-        SLOW_MEMCPY(op,m_pos,m_len)
+#define DICT_MEMMOVE(op, m_pos, m_len, m_off) \
+    SLOW_MEMCPY(op, m_pos, m_len)
 #endif
 
 #if !defined(FAST_MEMCPY)
-#  define FAST_MEMCPY   SLOW_MEMCPY
+#define FAST_MEMCPY SLOW_MEMCPY
 #endif
 
-
-#define COPY_DICT_DICT(m_len,m_off) \
-    { \
-        const lzo_bytep m_pos; \
-        m_off -= pd(op, out); assert(m_off > 0); \
-        if (m_off > dict_len) goto lookbehind_overrun; \
-        m_pos = dict_end - m_off; \
-        if (m_len > m_off) \
-        { \
-            m_len -= m_off; \
-            FAST_MEMCPY(op,m_pos,m_off) \
-            m_pos = out; \
-            SLOW_MEMCPY(op,m_pos,m_len) \
-        } \
-        else \
-            FAST_MEMCPY(op,m_pos,m_len) \
+#define COPY_DICT_DICT(m_len, m_off)      \
+    {                                     \
+        const lzo_bytep m_pos;            \
+        m_off -= pd(op, out);             \
+        assert(m_off > 0);                \
+        if (m_off > dict_len)             \
+            goto lookbehind_overrun;      \
+        m_pos = dict_end - m_off;         \
+        if (m_len > m_off)                \
+        {                                 \
+            m_len -= m_off;               \
+            FAST_MEMCPY(op, m_pos, m_off) \
+            m_pos = out;                  \
+            SLOW_MEMCPY(op, m_pos, m_len) \
+        }                                 \
+        else                              \
+            FAST_MEMCPY(op, m_pos, m_len) \
     }
 
-#define COPY_DICT(m_len,m_off) \
-    assert(m_len >= 2); assert(m_off > 0); assert(op > out); \
-    if (m_off <= pd(op, out)) \
-    { \
-        const lzo_bytep m_pos = op - m_off; \
-        DICT_MEMMOVE(op,m_pos,m_len,m_off) \
-    } \
-    else \
-        COPY_DICT_DICT(m_len,m_off)
-
+#define COPY_DICT(m_len, m_off)               \
+    assert(m_len >= 2);                       \
+    assert(m_off > 0);                        \
+    assert(op > out);                         \
+    if (m_off <= pd(op, out))                 \
+    {                                         \
+        const lzo_bytep m_pos = op - m_off;   \
+        DICT_MEMMOVE(op, m_pos, m_len, m_off) \
+    }                                         \
+    else                                      \
+        COPY_DICT_DICT(m_len, m_off)
 
 LZO_PUBLIC(int)
 lzo1x_decompress_dict_safe(const lzo_bytep in, lzo_uint in_len,
@@ -95,10 +104,8 @@ lzo1x_decompress_dict_safe(const lzo_bytep in, lzo_uint in_len,
                            lzo_voidp wrkmem /* NOT USED */,
                            const lzo_bytep dict, lzo_uint dict_len)
 
-
 #include "rt_lzo1x_d.ch"
 
-
-/*
+    /*
 vi:ts=4:et
 */

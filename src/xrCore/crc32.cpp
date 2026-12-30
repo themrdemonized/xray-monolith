@@ -111,9 +111,11 @@ u32 path_crc32(const char* path, u32 len)
     u32 ulCRC = 0xffffffff;
     u8* buffer = (u8*)path;
 
-    while (len--) {
+    while (len--)
+    {
         const u8 c = *buffer;
-        if (c != '/' && c != '\\') {
+        if (c != '/' && c != '\\')
+        {
             ulCRC = (ulCRC >> 8) ^ crc32_table[(ulCRC & 0xFF) ^ *buffer];
         }
         ++buffer;

@@ -2,17 +2,17 @@
 #include "dxPixEventWrapper.h"
 #include "../R_Backend.h"
 
-#ifdef	DEBUG
+#ifdef DEBUG
 
 dxPixEventWrapper::dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName)
-	: cmd_list(cmd_list)
+    : cmd_list(cmd_list)
 {
-	cmd_list.gpu_mark_begin(wszName);
+    cmd_list.gpu_mark_begin(wszName);
 }
 
 dxPixEventWrapper::~dxPixEventWrapper()
 {
-	cmd_list.gpu_mark_end();
+    cmd_list.gpu_mark_end();
 }
 
-#endif	//	DEBUG
+#endif //	DEBUG

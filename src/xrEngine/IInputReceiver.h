@@ -9,60 +9,50 @@
 class ENGINE_API IInputReceiver
 {
 public:
-	static void IR_GetLastMouseDelta(Ivector2& p);
-	static void IR_GetMousePosScreen(Ivector2& p);
-	static void IR_GetMousePosReal(HWND hwnd, Ivector2& p);
-	static void IR_GetMousePosReal(Ivector2& p);
-	static void IR_GetMousePosIndependent(Fvector2& f);
-	static void IR_GetMousePosIndependentCrop(Fvector2& f);
-	BOOL IR_GetKeyState(int dik);
-	BOOL IR_GetBtnState(int btn);
-	virtual void IR_Capture();
-	virtual void IR_Release();
+    static void IR_GetLastMouseDelta(Ivector2& p);
+    static void IR_GetMousePosScreen(Ivector2& p);
+    static void IR_GetMousePosReal(HWND hwnd, Ivector2& p);
+    static void IR_GetMousePosReal(Ivector2& p);
+    static void IR_GetMousePosIndependent(Fvector2& f);
+    static void IR_GetMousePosIndependentCrop(Fvector2& f);
+    BOOL IR_GetKeyState(int dik);
+    BOOL IR_GetBtnState(int btn);
+    virtual void IR_Capture();
+    virtual void IR_Release();
 
-	virtual void IR_OnDeactivate(void);
-	virtual void IR_OnActivate(void);
+    virtual void IR_OnDeactivate(void);
+    virtual void IR_OnActivate(void);
 
-	// p, the receiver directly below this one, left the input stack. Only compare p: it may be in its destructor.
-	virtual void IR_OnReleasedBelow(IInputReceiver* p)
-	{
-	};
+    // p, the receiver directly below this one, left the input stack. Only compare p: it may be in its destructor.
+    virtual void IR_OnReleasedBelow(IInputReceiver* p) {
+    };
 
-	virtual void IR_OnMousePress(int btn)
-	{
-	};
+    virtual void IR_OnMousePress(int btn) {
+    };
 
-	virtual void IR_OnMouseRelease(int btn)
-	{
-	};
+    virtual void IR_OnMouseRelease(int btn) {
+    };
 
-	virtual void IR_OnMouseHold(int btn)
-	{
-	};
+    virtual void IR_OnMouseHold(int btn) {
+    };
 
-	virtual void IR_OnMouseWheel(int direction)
-	{
-	};
+    virtual void IR_OnMouseWheel(int direction) {
+    };
 
-	virtual void IR_OnMouseMove(int x, int y)
-	{
-	};
+    virtual void IR_OnMouseMove(int x, int y) {
+    };
 
-	virtual void IR_OnMouseStop(int x, int y)
-	{
-	};
+    virtual void IR_OnMouseStop(int x, int y) {
+    };
 
-	virtual void IR_OnKeyboardPress(int dik)
-	{
-	};
+    virtual void IR_OnKeyboardPress(int dik) {
+    };
 
-	virtual void IR_OnKeyboardRelease(int dik)
-	{
-	};
+    virtual void IR_OnKeyboardRelease(int dik) {
+    };
 
-	virtual void IR_OnKeyboardHold(int dik)
-	{
-	};
+    virtual void IR_OnKeyboardHold(int dik) {
+    };
 };
 
 ENGINE_API extern float psMouseSens;

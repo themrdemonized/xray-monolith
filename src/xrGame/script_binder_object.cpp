@@ -12,14 +12,14 @@
 
 CScriptBinderObject::CScriptBinderObject(CScriptGameObject* object)
 {
-	m_object = object;
+    m_object = object;
 }
 
 CScriptBinderObject::~CScriptBinderObject()
 {
 #ifdef DEBUG
-	if (m_object)
-		Msg			("Destroying binded object %s",m_object->Name());
+    if (m_object)
+        Msg("Destroying binded object %s", m_object->Name());
 #endif
 }
 
@@ -33,7 +33,7 @@ void CScriptBinderObject::reload(LPCSTR section)
 
 bool CScriptBinderObject::net_Spawn(SpawnType DC)
 {
-	return (true);
+    return (true);
 }
 
 void CScriptBinderObject::net_Destroy()
@@ -62,7 +62,7 @@ void CScriptBinderObject::load(IReader* input_packet)
 
 bool CScriptBinderObject::net_SaveRelevant()
 {
-	return (false);
+    return (false);
 }
 
 void CScriptBinderObject::net_Relcase(CScriptGameObject* object)

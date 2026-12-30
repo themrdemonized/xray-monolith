@@ -28,256 +28,347 @@ class CFrustum;
 
 namespace Opcode
 {
-	class OPCODE_Model;
-	class AABBNoLeafNode;
+    class OPCODE_Model;
+    class AABBNoLeafNode;
 };
 
-#pragma pack(push,8)
+#pragma pack(push, 8)
 namespace CDB
 {
-	// Triangle
-	class XRCDB_API TRI //*** 16 bytes total (was 32 :)
-	{
-	public:
-		u32 verts [3]; // 3*4 = 12b
-		union
-		{
-			u32 dummy; // 4b
-			struct
-			{
-				u32 material:14; // 
-				u32 suppress_shadows:1; // 
-				u32 suppress_wm:1; // 
-				u32 sector:16; // 
-			};
-		};
+    // Triangle
+    class XRCDB_API TRI //*** 16 bytes total (was 32 :)
+    {
+    public:
+        u32 verts[3]; // 3*4 = 12b
+        union
+        {
+            u32 dummy; // 4b
+            struct
+            {
+                u32 material : 14;        //
+                u32 suppress_shadows : 1; //
+                u32 suppress_wm : 1;      //
+                u32 sector : 16;          //
+            };
+        };
 
-	public:
-		IC u32 IDvert(u32 ID) { return verts[ID]; }
-	};
+    public:
+        IC u32 IDvert(u32 ID)
+        {
+            return verts[ID];
+        }
+    };
 
-	// Build callback
-	typedef void __stdcall build_callback(Fvector* V, int Vcnt, TRI* T, int Tcnt, void* params);
+    // Build callback
+    typedef void __stdcall build_callback(Fvector* V, int Vcnt, TRI* T, int Tcnt, void* params);
 
-	// Model definition
-	class XRCDB_API MODEL
-	{
-		friend class COLLIDER;
+    // Model definition
+    class XRCDB_API MODEL
+    {
+        friend class COLLIDER;
 
-		enum
-		{
-			S_READY = 0,
-			S_INIT = 1,
-			S_BUILD = 2,
-			S_forcedword = u32(-1)
-		};
+        enum
+        {
+            S_READY = 0,
+            S_INIT = 1,
+            S_BUILD = 2,
+            S_forcedword = u32(-1)
+        };
 
-	private:
-		Opcode::OPCODE_Model* tree;
-		xr_atomic_u32 status; // 0=ready, 1=init, 2=building
+    private:
+        Opcode::OPCODE_Model* tree;
+        xr_atomic_u32 status; // 0=ready, 1=init, 2=building
 
-		// tris
-		TRI* tris;
-		int tris_count;
-		Fvector* verts;
-		int verts_count;
-	public:
-		MODEL();
-		~MODEL();
+        // tris
+        TRI* tris;
+        int tris_count;
+        Fvector* verts;
+        int verts_count;
 
-		IC Fvector* get_verts() { return verts; }
-		IC const Fvector* get_verts() const { return verts; }
-		IC int get_verts_count() const { return verts_count; }
-		IC const TRI* get_tris() const { return tris; }
-		IC TRI* get_tris() { return tris; }
-		IC int get_tris_count() const { return tris_count; }
-		xr_task_group async_cform_load;
-		IC void syncronize()
-		{
-			if (S_READY != status)
-			{
-				Log ("! WARNING: syncronized CDB::query");
-				PROF_EVENT("CDB::MODEL::syncronize", PROF_CAT(Wait));
-				async_cform_load.wait();
-			}
-		}
+    public:
+        MODEL();
+        ~MODEL();
 
-		static void build_thread(void*);
-		// Copies the geometry and runs the material remap callback. This is the cheap
-		// half, and it publishes verts/tris, so callers that only read the arrays
-		// need nothing else.
-		void build_arrays(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
-		// Builds the OPCODE tree over the arrays published by build_arrays. This is
-		// the expensive half and the only part worth moving to a background task.
-		void build_tree();
-		void build_internal(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
-		void build(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
-		u32 memory();
-	};
+        IC Fvector* get_verts()
+        {
+            return verts;
+        }
+        IC const Fvector* get_verts() const
+        {
+            return verts;
+        }
+        IC int get_verts_count() const
+        {
+            return verts_count;
+        }
+        IC const TRI* get_tris() const
+        {
+            return tris;
+        }
+        IC TRI* get_tris()
+        {
+            return tris;
+        }
+        IC int get_tris_count() const
+        {
+            return tris_count;
+        }
+        xr_task_group async_cform_load;
+        IC void syncronize()
+        {
+            if (S_READY != status)
+            {
+                Log("! WARNING: syncronized CDB::query");
+                PROF_EVENT("CDB::MODEL::syncronize", PROF_CAT(Wait));
+                async_cform_load.wait();
+            }
+        }
 
-	// Collider result
-	struct XRCDB_API RESULT
-	{
-		Fvector verts [3];
+        static void build_thread(void*);
+        // Copies the geometry and runs the material remap callback. This is the cheap
+        // half, and it publishes verts/tris, so callers that only read the arrays
+        // need nothing else.
+        void build_arrays(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
+        // Builds the OPCODE tree over the arrays published by build_arrays. This is
+        // the expensive half and the only part worth moving to a background task.
+        void build_tree();
+        void build_internal(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
+        void build(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
+        u32 memory();
+    };
 
-		union
-		{
-			u32 dummy; // 4b
-			struct
-			{
-				u32 material:14; // 
-				u32 suppress_shadows:1; // 
-				u32 suppress_wm:1; // 
-				u32 sector:16; // 
-			};
-		};
+    // Collider result
+    struct XRCDB_API RESULT
+    {
+        Fvector verts[3];
 
-		int id;
-		float range;
-		float u, v;
-	};
+        union
+        {
+            u32 dummy; // 4b
+            struct
+            {
+                u32 material : 14;        //
+                u32 suppress_shadows : 1; //
+                u32 suppress_wm : 1;      //
+                u32 sector : 16;          //
+            };
+        };
 
-	// Collider Options
-	enum
-	{
-		OPT_CULL = (1 << 0),
-		OPT_ONLYFIRST = (1 << 1),
-		OPT_ONLYNEAREST = (1 << 2),
-		OPT_FULL_TEST = (1 << 3) // for box & frustum queries - enable class III test(s)
-	};
+        int id;
+        float range;
+        float u, v;
+    };
 
-	// Collider itself
-	class XRCDB_API COLLIDER
-	{
-		// Ray data and methods
-		u32 ray_mode;
-		u32 box_mode;
-		u32 frustum_mode;
-		u32 obb_mode;
+    // Collider Options
+    enum
+    {
+        OPT_CULL = (1 << 0),
+        OPT_ONLYFIRST = (1 << 1),
+        OPT_ONLYNEAREST = (1 << 2),
+        OPT_FULL_TEST = (1 << 3) // for box & frustum queries - enable class III test(s)
+    };
 
-		// Result management
-		xr_vector<RESULT> rd;
-	public:
-		COLLIDER();
-		~COLLIDER();
+    // Collider itself
+    class XRCDB_API COLLIDER
+    {
+        // Ray data and methods
+        u32 ray_mode;
+        u32 box_mode;
+        u32 frustum_mode;
+        u32 obb_mode;
 
-		ICF void ray_options(u32 f) { ray_mode = f; }
-		void ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range = 10000.f);
+        // Result management
+        xr_vector<RESULT> rd;
 
-		ICF void box_options(u32 f) { box_mode = f; }
-		void box_query(const MODEL* m_def, const Fvector& b_center, const Fvector& b_dim);
+    public:
+        COLLIDER();
+        ~COLLIDER();
 
-		ICF void frustum_options(u32 f) { frustum_mode = f; }
-		void frustum_query(const MODEL* m_def, const CFrustum& F);
+        ICF void ray_options(u32 f)
+        {
+            ray_mode = f;
+        }
+        void ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range = 10000.f);
 
-		ICF void obb_options(u32 f) { obb_mode = f; }
-		void obb_query(const MODEL* m_def, const Fobb& _obb);
+        ICF void box_options(u32 f)
+        {
+            box_mode = f;
+        }
+        void box_query(const MODEL* m_def, const Fvector& b_center, const Fvector& b_dim);
 
-		ICF RESULT* r_begin() { return &*rd.begin(); };
-		ICF RESULT* r_end() { return &*rd.end(); };
-		RESULT& r_add();
-		void r_free();
-		ICF int r_count() { return rd.size(); };
-		ICF void r_clear() { rd.clear_not_free(); };
-		ICF void r_clear_compact() { rd.clear_and_free(); };
-		IC xr_vector<RESULT>& r_vec() { return rd; };
-	};
+        ICF void frustum_options(u32 f)
+        {
+            frustum_mode = f;
+        }
+        void frustum_query(const MODEL* m_def, const CFrustum& F);
 
-	//
-	class XRCDB_API Collector
-	{
-	public:
-#pragma pack(push,1)
-		struct edge
-		{
-			u32 face_id;
-			u32 edge_id;
-			u32 vertex_id0;
-			u32 vertex_id1;
-		};
+        ICF void obb_options(u32 f)
+        {
+            obb_mode = f;
+        }
+        void obb_query(const MODEL* m_def, const Fobb& _obb);
+
+        ICF RESULT* r_begin()
+        {
+            return &*rd.begin();
+        };
+        ICF RESULT* r_end()
+        {
+            return &*rd.end();
+        };
+        RESULT& r_add();
+        void r_free();
+        ICF int r_count()
+        {
+            return rd.size();
+        };
+        ICF void r_clear()
+        {
+            rd.clear_not_free();
+        };
+        ICF void r_clear_compact()
+        {
+            rd.clear_and_free();
+        };
+        IC xr_vector<RESULT>& r_vec()
+        {
+            return rd;
+        };
+    };
+
+    //
+    class XRCDB_API Collector
+    {
+    public:
+#pragma pack(push, 1)
+        struct edge
+        {
+            u32 face_id;
+            u32 edge_id;
+            u32 vertex_id0;
+            u32 vertex_id1;
+        };
 #pragma pack(pop)
 
-		xr_vector<Fvector> verts;
-		xr_vector<TRI> faces;
-		xr_vector<edge>		edges;
+        xr_vector<Fvector> verts;
+        xr_vector<TRI> faces;
+        xr_vector<edge> edges;
 
-		u32 VPack(const Fvector& V, float eps);
+        u32 VPack(const Fvector& V, float eps);
 
-		void add_face(const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector);
-		void add_face_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy);
-		void add_face_packed(const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector,
-		                     float eps = EPS);
-		void add_face_packed_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy, float eps = EPS);
-		void remove_duplicate_T();
-		void calc_adjacency(xr_vector<u32>& dest);
+        void add_face(const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector);
+        void add_face_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy);
+        void add_face_packed(const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector,
+                             float eps = EPS);
+        void add_face_packed_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy, float eps = EPS);
+        void remove_duplicate_T();
+        void calc_adjacency(xr_vector<u32>& dest);
 
-		Fvector* getV() { return &*verts.begin(); }
-		size_t getVS() { return verts.size(); }
-		TRI* getT() { return &*faces.begin(); }
-		size_t getTS() { return faces.size(); }
-		ICF void			reserve			(u32 tris_size){ faces.reserve(tris_size); verts.reserve(tris_size*3); }
+        Fvector* getV()
+        {
+            return &*verts.begin();
+        }
+        size_t getVS()
+        {
+            return verts.size();
+        }
+        TRI* getT()
+        {
+            return &*faces.begin();
+        }
+        size_t getTS()
+        {
+            return faces.size();
+        }
+        ICF void reserve(u32 tris_size)
+        {
+            faces.reserve(tris_size);
+            verts.reserve(tris_size * 3);
+        }
 
-		void clear()
-		{
-			verts.clear();
-			faces.clear();
-		}
-	};
+        void clear()
+        {
+            verts.clear();
+            faces.clear();
+        }
+    };
 
-	struct non_copyable
-	{
-		non_copyable()
-		{
-		}
+    struct non_copyable
+    {
+        non_copyable()
+        {
+        }
 
-	private:
-		non_copyable(const non_copyable&)
-		{
-		}
+    private:
+        non_copyable(const non_copyable&)
+        {
+        }
 
-		non_copyable& operator=(const non_copyable&)
-		{
-		}
-	};
+        non_copyable& operator=(const non_copyable&)
+        {
+        }
+    };
 
 #pragma warning(push)
-#pragma warning(disable:4275)
-	const u32 clpMX = 24, clpMY = 16, clpMZ = 24;
+#pragma warning(disable : 4275)
+    const u32 clpMX = 24, clpMY = 16, clpMZ = 24;
 
-	class XRCDB_API CollectorPacked : public non_copyable
-	{
-		typedef xr_vector<u32> DWORDList;
-		typedef DWORDList::iterator DWORDIt;
+    class XRCDB_API CollectorPacked : public non_copyable
+    {
+        typedef xr_vector<u32> DWORDList;
+        typedef DWORDList::iterator DWORDIt;
 
-	private:
-		xr_vector<Fvector> verts;
-		xr_vector<TRI> faces;
-		xr_vector<u32> flags;
-		Fvector VMmin, VMscale;
-		DWORDList VM [clpMX + 1][clpMY + 1][clpMZ + 1];
-		Fvector VMeps;
+    private:
+        xr_vector<Fvector> verts;
+        xr_vector<TRI> faces;
+        xr_vector<u32> flags;
+        Fvector VMmin, VMscale;
+        DWORDList VM[clpMX + 1][clpMY + 1][clpMZ + 1];
+        Fvector VMeps;
 
-		u32 VPack(const Fvector& V);
-	public:
-		CollectorPacked(const Fbox& bb, int apx_vertices = 5000, int apx_faces = 5000);
+        u32 VPack(const Fvector& V);
 
-		//		__declspec(noinline) CollectorPacked &operator=	(const CollectorPacked &object)
-		//		{
-		//			verts
-		//		}
+    public:
+        CollectorPacked(const Fbox& bb, int apx_vertices = 5000, int apx_faces = 5000);
 
-		void add_face(const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector, u32 flags);
-		void add_face_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy, u32 flags);
+        //		__declspec(noinline) CollectorPacked &operator=	(const CollectorPacked &object)
+        //		{
+        //			verts
+        //		}
 
-		xr_vector<Fvector>& getV_Vec() { return verts; }
-		Fvector* getV() { return &*verts.begin(); }
-		size_t getVS() { return verts.size(); }
-		TRI* getT() { return &*faces.begin(); }
-		u32 getfFlags(u32 index) { return flags[index]; }
-		IC TRI& getT(u32 index) { return faces[index]; }
-		size_t getTS() { return faces.size(); }
-		void clear();
-	};
+        void add_face(const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector, u32 flags);
+        void add_face_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy, u32 flags);
+
+        xr_vector<Fvector>& getV_Vec()
+        {
+            return verts;
+        }
+        Fvector* getV()
+        {
+            return &*verts.begin();
+        }
+        size_t getVS()
+        {
+            return verts.size();
+        }
+        TRI* getT()
+        {
+            return &*faces.begin();
+        }
+        u32 getfFlags(u32 index)
+        {
+            return flags[index];
+        }
+        IC TRI& getT(u32 index)
+        {
+            return faces[index];
+        }
+        size_t getTS()
+        {
+            return faces.size();
+        }
+        void clear();
+    };
 #pragma warning(pop)
 };
 

@@ -16,18 +16,17 @@ class CAI_Rat;
 
 namespace steering_behaviour
 {
-	class cohesion :
-		public base,
-		private debug::make_final<cohesion>,
-		private xray::noncopyable
-	{
-	public:
-		cohesion(CAI_Rat const* object);
-		virtual Fvector direction();
+    class cohesion : public base,
+                     private debug::make_final<cohesion>,
+                     private xray::noncopyable
+    {
+    public:
+        cohesion(CAI_Rat const* object);
+        virtual Fvector direction();
 
-	private:
-		typedef base inherited;
-	};
+    private:
+        typedef base inherited;
+    };
 } // namespace steering_behaviour
 
 #endif // STEERING_BEHAVIOUR_COHESION_H_INCLUDED

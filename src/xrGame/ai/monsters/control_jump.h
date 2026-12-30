@@ -4,185 +4,208 @@
 
 struct SControlJumpData : public ControlCom::IComData
 {
-	CObject* target_object;
-	Fvector target_position;
-	float force_factor;
+    CObject* target_object;
+    Fvector target_position;
+    float force_factor;
 
-	enum EFlags
-	{
-		eEnablePredictPosition = u32(1) << 0,
-		ePrepareSkip = u32(1) << 1,
-		// do not use prepare state
-		ePrepareInMove = u32(1) << 2,
-		eGlideOnPrepareFailed = u32(1) << 3,
-		// if not set then cannot start jump
-		eGlidePlayAnimOnce = u32(1) << 4,
-		eGroundSkip = u32(1) << 5,
-		eUseTargetPosition = u32(1) << 6,
-		eDontUseVelocityBounce = u32(1) << 7,
-		eUseAutoAim = u32(1) << 8,
-	};
+    enum EFlags
+    {
+        eEnablePredictPosition = u32(1) << 0,
+        ePrepareSkip = u32(1) << 1,
+        // do not use prepare state
+        ePrepareInMove = u32(1) << 2,
+        eGlideOnPrepareFailed = u32(1) << 3,
+        // if not set then cannot start jump
+        eGlidePlayAnimOnce = u32(1) << 4,
+        eGroundSkip = u32(1) << 5,
+        eUseTargetPosition = u32(1) << 6,
+        eDontUseVelocityBounce = u32(1) << 7,
+        eUseAutoAim = u32(1) << 8,
+    };
 
-	flags32 flags;
+    flags32 flags;
 
-	struct _prepare
-	{
-		MotionID motion;
-	} state_prepare;
+    struct _prepare
+    {
+        MotionID motion;
+    } state_prepare;
 
-	struct _prepare_in_move
-	{
-		MotionID motion;
-		u32 velocity_mask;
-	} state_prepare_in_move;
+    struct _prepare_in_move
+    {
+        MotionID motion;
+        u32 velocity_mask;
+    } state_prepare_in_move;
 
+    struct _glide
+    {
+        MotionID motion;
+    } state_glide;
 
-	struct _glide
-	{
-		MotionID motion;
-	} state_glide;
-
-	struct _ground
-	{
-		MotionID motion;
-		u32 velocity_mask;
-	} state_ground;
+    struct _ground
+    {
+        MotionID motion;
+        u32 velocity_mask;
+    } state_ground;
 };
 
 class CControlJump : public CControl_ComCustom<SControlJumpData>
 {
-	typedef CControl_ComCustom<SControlJumpData> inherited;
+    typedef CControl_ComCustom<SControlJumpData> inherited;
 
-	enum EStateAnimJump
-	{
-		eStatePrepare,
-		eStatePrepareInMove,
-		eStateGlide,
-		eStateGround,
-		eStateNone
-	};
+    enum EStateAnimJump
+    {
+        eStatePrepare,
+        eStatePrepareInMove,
+        eStateGlide,
+        eStateGround,
+        eStateNone
+    };
 
+    // loadable parameters
+    u32 m_delay_after_jump;
+    float m_jump_factor;
+    float m_trace_ground_range;
+    float m_hit_trace_range;
+    float m_build_line_distance;
+    float m_min_distance;
+    float m_max_distance;
+    float m_max_angle;
+    float m_max_height;
+    float m_auto_aim_factor;
+    Fvector m_jump_start_pos;
 
-	// loadable parameters
-	u32 m_delay_after_jump;
-	float m_jump_factor;
-	float m_trace_ground_range;
-	float m_hit_trace_range;
-	float m_build_line_distance;
-	float m_min_distance;
-	float m_max_distance;
-	float m_max_angle;
-	float m_max_height;
-	float m_auto_aim_factor;
-	Fvector m_jump_start_pos;
+    // script-forced flag mask applied at activate(); 0 = vanilla
+    u32 m_script_flags_mask = 0;
 
-	// script-forced flag mask applied at activate(); 0 = vanilla
-	u32 m_script_flags_mask = 0;
+    // set by load(): a species that registers the ability after the manager loaded (bloodsucker.cpp Load order)
+    // never fills the band above, and can_jump on the zero band refuses every target
+    bool m_config_loaded = false;
 
-	// set by load(): a species that registers the ability after the manager loaded (bloodsucker.cpp Load order)
-	// never fills the band above, and can_jump on the zero band refuses every target
-	bool m_config_loaded = false;
+    // run-time params
+    u32 m_time_next_allowed;
+    u32 m_time_started;        // time jump started
+    float m_jump_time;         // physical-counted time of jump
+    float m_blend_speed;       // current anim blend speed
+    Fvector m_target_position; // save target position for internal needs
 
-	// run-time params
-	u32 m_time_next_allowed;
-	u32 m_time_started; // time jump started
-	float m_jump_time; // physical-counted time of jump
-	float m_blend_speed; // current anim blend speed
-	Fvector m_target_position; // save target position for internal needs
+    u32 m_last_saved_pos_time;
+    Fvector m_last_saved_pos;
 
-	u32 m_last_saved_pos_time;
-	Fvector m_last_saved_pos;
+    // state flags
+    bool m_object_hitted;
+    bool m_velocity_bounced;
 
-	// state flags
-	bool m_object_hitted;
-	bool m_velocity_bounced;
+    // animation
+    EStateAnimJump m_anim_state_prev;
+    EStateAnimJump m_anim_state_current;
 
-	// animation
-	EStateAnimJump m_anim_state_prev;
-	EStateAnimJump m_anim_state_current;
-
-	u32 m_last_time_added_impulse;
+    u32 m_last_time_added_impulse;
 
 public:
-	virtual void load(LPCSTR section);
-	virtual void reinit();
-	virtual bool check_start_conditions();
-	virtual void activate();
-	virtual void on_release();
-	virtual void on_event(ControlCom::EEventType, ControlCom::IEventData*);
+    virtual void load(LPCSTR section);
+    virtual void reinit();
+    virtual bool check_start_conditions();
+    virtual void activate();
+    virtual void on_release();
+    virtual void on_event(ControlCom::EEventType, ControlCom::IEventData*);
 
+    float relative_time();
+    bool in_auto_aim();
+    float get_auto_aim_factor() const
+    {
+        return m_auto_aim_factor;
+    }
+    // the active jump's live flag mask (SControlJumpData::EFlags); read while jumping to name the leap variant
+    u32 get_active_flags() const
+    {
+        return m_data.flags.get();
+    }
+    Fvector get_jump_start_pos() const
+    {
+        return m_jump_start_pos;
+    }
+    // process jump
+    virtual void update_frame();
 
-	float relative_time();
-	bool in_auto_aim();
-	float get_auto_aim_factor() const { return m_auto_aim_factor; }
-	// the active jump's live flag mask (SControlJumpData::EFlags); read while jumping to name the leap variant
-	u32 get_active_flags() const { return m_data.flags.get(); }
-	Fvector get_jump_start_pos() const { return m_jump_start_pos; }
-	// process jump
-	virtual void update_frame();
+    // check for distance and angle difference
+    virtual bool can_jump(CObject* target);
 
-	// check for distance and angle difference
-	virtual bool can_jump(CObject* target);
+    bool can_jump(Fvector const& target, bool const aggressive_jump);
+    bool jump_intersect_geometry(Fvector const& target, CObject* ignored_object);
 
-	bool can_jump(Fvector const& target, bool const aggressive_jump);
-	bool jump_intersect_geometry(Fvector const& target, CObject* ignored_object);
+    // stop/break jump and all of jumping states
+    virtual void stop();
 
-	// stop/break jump and all of jumping states
-	virtual void stop();
+    float get_max_distance() const
+    {
+        return m_max_distance;
+    }
+    float get_min_distance() const
+    {
+        return m_min_distance;
+    }
+    bool is_config_loaded() const
+    {
+        return m_config_loaded;
+    }
 
-	float get_max_distance() const { return m_max_distance; }
-	float get_min_distance() const { return m_min_distance; }
-	bool is_config_loaded() const { return m_config_loaded; }
+    // negative argument keeps the current value
+    void set_jump_params(float min_dist, float max_dist, float max_angle, float max_height, float delay_ms)
+    {
+        if (min_dist >= 0.f)
+            m_min_distance = min_dist;
+        if (max_dist >= 0.f)
+            m_max_distance = max_dist;
+        if (max_angle >= 0.f)
+            m_max_angle = max_angle;
+        if (max_height >= 0.f)
+            m_max_height = max_height;
+        if (delay_ms >= 0.f)
+            m_delay_after_jump = (u32)delay_ms;
+    }
 
-	// negative argument keeps the current value
-	void set_jump_params(float min_dist, float max_dist, float max_angle, float max_height, float delay_ms)
-	{
-		if (min_dist >= 0.f) m_min_distance = min_dist;
-		if (max_dist >= 0.f) m_max_distance = max_dist;
-		if (max_angle >= 0.f) m_max_angle = max_angle;
-		if (max_height >= 0.f) m_max_height = max_height;
-		if (delay_ms >= 0.f) m_delay_after_jump = (u32)delay_ms;
-	}
+    // script-forced flag mask, OR'd onto the per-call fill at activate(); 0 = vanilla.
+    // auto_aim_factor >= 0 writes the air-control gain the glide steering reads (0 in most configs,
+    // so the eUseAutoAim flag alone steers nothing); negative keeps the loaded value.
+    void set_script_flags(u32 mask, float auto_aim_factor)
+    {
+        m_script_flags_mask = mask;
+        if (auto_aim_factor >= 0.f)
+            m_auto_aim_factor = auto_aim_factor;
+    }
 
-	// script-forced flag mask, OR'd onto the per-call fill at activate(); 0 = vanilla.
-	// auto_aim_factor >= 0 writes the air-control gain the glide steering reads (0 in most configs,
-	// so the eUseAutoAim flag alone steers nothing); negative keeps the loaded value.
-	void set_script_flags(u32 mask, float auto_aim_factor)
-	{
-		m_script_flags_mask = mask;
-		if (auto_aim_factor >= 0.f) m_auto_aim_factor = auto_aim_factor;
-	}
+    SControlJumpData& setup_data()
+    {
+        return m_data;
+    }
 
-	SControlJumpData& setup_data() { return m_data; }
-
-	void remove_links(CObject* object);
+    void remove_links(CObject* object);
 
 private:
-	void calculate_jump_time(Fvector const& target, bool check_force_factor);
-	// service routines		
-	// build path after jump 
-	void grounding();
-	// get target position according to object center point
-	Fvector get_target(CObject* obj);
-	// check for hit object
-	void hit_test();
+    void calculate_jump_time(Fvector const& target, bool check_force_factor);
+    // service routines
+    // build path after jump
+    void grounding();
+    // get target position according to object center point
+    Fvector get_target(CObject* obj);
+    // check for hit object
+    void hit_test();
 
-	// check current jump state		
-	bool is_on_the_ground();
+    // check current jump state
+    bool is_on_the_ground();
 
-	// position prediction
-	Fvector predict_position(CObject* obj, const Fvector& pos);
+    // position prediction
+    Fvector predict_position(CObject* obj, const Fvector& pos);
 
-	void start_jump(const Fvector& point);
+    void start_jump(const Fvector& point);
 
-	// animation control method
-	void select_next_anim_state();
+    // animation control method
+    void select_next_anim_state();
 
-	IC bool is_flag(SControlJumpData::EFlags flag);
+    IC bool is_flag(SControlJumpData::EFlags flag);
 };
-
 
 IC bool CControlJump::is_flag(SControlJumpData::EFlags flag)
 {
-	return (m_data.flags.is(flag) == TRUE);
+    return (m_data.flags.is(flag) == TRUE);
 }

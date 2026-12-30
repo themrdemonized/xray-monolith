@@ -5,26 +5,32 @@
 
 namespace award_system
 {
-	class player_state_climber : public player_state_param
-	{
-		typedef player_state_param inherited;
-	public:
-		player_state_climber(game_state_accumulator* owner);
+    class player_state_climber : public player_state_param
+    {
+        typedef player_state_param inherited;
 
-		~player_state_climber()
-		{
-		};
+    public:
+        player_state_climber(game_state_accumulator* owner);
 
-		virtual void update()
-		{
-		};
-		virtual u32 const get_u32_param();
-		virtual float const get_float_param() { return 0.0f; };
-		virtual void reset_game() { m_player_is_climber = false; };
+        ~player_state_climber() {
+        };
 
-		virtual void OnPlayerRankChanged();
-	protected:
-		bool m_player_is_climber;
-	}; //class player_state_climber
+        virtual void update() {
+        };
+        virtual u32 const get_u32_param();
+        virtual float const get_float_param()
+        {
+            return 0.0f;
+        };
+        virtual void reset_game()
+        {
+            m_player_is_climber = false;
+        };
+
+        virtual void OnPlayerRankChanged();
+
+    protected:
+        bool m_player_is_climber;
+    }; //class player_state_climber
 
 }

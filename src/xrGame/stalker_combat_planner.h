@@ -15,35 +15,35 @@ class CAI_Stalker;
 class CStalkerCombatPlanner : public CActionPlannerActionScript<CAI_Stalker>
 {
 public:
-	enum
-	{
-		POST_COMBAT_WAIT_INTERVAL = 3000,
-	};
+    enum
+    {
+        POST_COMBAT_WAIT_INTERVAL = 3000,
+    };
 
 private:
-	typedef CActionPlannerActionScript<CAI_Stalker> inherited;
+    typedef CActionPlannerActionScript<CAI_Stalker> inherited;
 
 private:
-	u32 m_last_level_time;
-	u16 m_last_enemy_id;
-	bool m_last_wounded;
+    u32 m_last_level_time;
+    u16 m_last_enemy_id;
+    bool m_last_wounded;
 
 protected:
-	void add_evaluators();
-	void add_actions();
+    void add_evaluators();
+    void add_actions();
 
 public:
-	void xr_stdcall on_best_cover_changed(const CCoverPoint* new_cover, const CCoverPoint* old_cover);
+    void xr_stdcall on_best_cover_changed(const CCoverPoint* new_cover, const CCoverPoint* old_cover);
 
 public:
-	CStalkerCombatPlanner(CAI_Stalker* object = 0, LPCSTR action_name = "");
-	virtual ~CStalkerCombatPlanner();
-	virtual void setup(CAI_Stalker* object, CPropertyStorage* storage);
-	virtual void update();
-	virtual bool allow_action_switch(const _action_id_type& from_action_id, const _action_id_type& to_action_id);
-	virtual void initialize();
-	virtual void execute();
-	virtual void finalize();
-	virtual void save(NET_Packet& packet);
-	virtual void load(IReader& packet);
+    CStalkerCombatPlanner(CAI_Stalker* object = 0, LPCSTR action_name = "");
+    virtual ~CStalkerCombatPlanner();
+    virtual void setup(CAI_Stalker* object, CPropertyStorage* storage);
+    virtual void update();
+    virtual bool allow_action_switch(const _action_id_type& from_action_id, const _action_id_type& to_action_id);
+    virtual void initialize();
+    virtual void execute();
+    virtual void finalize();
+    virtual void save(NET_Packet& packet);
+    virtual void load(IReader& packet);
 };

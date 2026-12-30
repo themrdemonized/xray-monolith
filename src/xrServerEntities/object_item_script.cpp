@@ -11,97 +11,93 @@
 #include "object_factory.h"
 
 #ifndef NO_XR_GAME
-#	include "attachable_item.h"
+#include "attachable_item.h"
 
 ObjectFactory::CLIENT_BASE_CLASS* CObjectItemScript::client_object() const
 {
-	ObjectFactory::CLIENT_SCRIPT_BASE_CLASS* object;
-	try
-	{
-		object = ::luabind::object_cast<ObjectFactory::CLIENT_SCRIPT_BASE_CLASS*>(
-			m_client_creator(), ::luabind::adopt<::luabind::result>());
-	}
-	catch (...)
-	{
-		return (0);
-	}
-	R_ASSERT(object);
-	return (object->_construct());
+    ObjectFactory::CLIENT_SCRIPT_BASE_CLASS* object;
+    try
+    {
+        object = ::luabind::object_cast<ObjectFactory::CLIENT_SCRIPT_BASE_CLASS*>(
+            m_client_creator(), ::luabind::adopt<::luabind::result>());
+    }
+    catch (...)
+    {
+        return (0);
+    }
+    R_ASSERT(object);
+    return (object->_construct());
 }
 
 #endif
 
 ObjectFactory::SERVER_BASE_CLASS* CObjectItemScript::server_object(LPCSTR section) const
 {
-	typedef ObjectFactory::SERVER_SCRIPT_BASE_CLASS SERVER_SCRIPT_BASE_CLASS;
-	typedef ObjectFactory::SERVER_BASE_CLASS SERVER_BASE_CLASS;
-	SERVER_SCRIPT_BASE_CLASS* object;
+    typedef ObjectFactory::SERVER_SCRIPT_BASE_CLASS SERVER_SCRIPT_BASE_CLASS;
+    typedef ObjectFactory::SERVER_BASE_CLASS SERVER_BASE_CLASS;
+    SERVER_SCRIPT_BASE_CLASS* object;
 
-	try
-	{
-		::luabind::object* instance = 0;
-		try
-		{
-			instance = xr_new<::luabind::object>((::luabind::object)(m_server_creator(section)));
-		}
-		catch (const std::exception& e)
-		{
-			Msg("Exception [%s] raised while creating server object from section [%s]", e.what(), section);
-			return (0);
-		}
-		catch (...)
-		{
-			Msg("Exception raised while creating server object from section [%s]", section);
-			return (0);
-		}
-		object = ::luabind::object_cast<ObjectFactory::SERVER_SCRIPT_BASE_CLASS*>(
-			*instance, ::luabind::adopt<::luabind::result>());
-		xr_delete(instance);
-	}
-	catch (const std::exception& e)
-	{
-		Msg("Exception [%s] raised while casting and adopting script server object from section [%s]", e.what(),
-		    section);
-		return (0);
-	}
-	catch (...)
-	{
-		Msg("Exception raised while creating script server object from section [%s]", section);
-		return (0);
-	}
+    try
+    {
+        ::luabind::object* instance = 0;
+        try
+        {
+            instance = xr_new<::luabind::object>((::luabind::object)(m_server_creator(section)));
+        }
+        catch (const std::exception& e)
+        {
+            Msg("Exception [%s] raised while creating server object from section [%s]", e.what(), section);
+            return (0);
+        }
+        catch (...)
+        {
+            Msg("Exception raised while creating server object from section [%s]", section);
+            return (0);
+        }
+        object = ::luabind::object_cast<ObjectFactory::SERVER_SCRIPT_BASE_CLASS*>(
+            *instance, ::luabind::adopt<::luabind::result>());
+        xr_delete(instance);
+    }
+    catch (const std::exception& e)
+    {
+        Msg("Exception [%s] raised while casting and adopting script server object from section [%s]", e.what(),
+            section);
+        return (0);
+    }
+    catch (...)
+    {
+        Msg("Exception raised while creating script server object from section [%s]", section);
+        return (0);
+    }
 
-	R_ASSERT(object);
-	SERVER_BASE_CLASS* o = object->init();
-	R_ASSERT(o);
-	return (o);
+    R_ASSERT(object);
+    SERVER_BASE_CLASS* o = object->init();
+    R_ASSERT(o);
+    return (o);
 }
 
 CObjectItemScript::CObjectItemScript(
 #ifndef NO_XR_GAME
-	::luabind::object client_creator,
+    ::luabind::object client_creator,
 #endif
-	::luabind::object server_creator,
-	const CLASS_ID& clsid,
-	LPCSTR script_clsid
-) :
-	inherited(clsid, script_clsid)
+    ::luabind::object server_creator,
+    const CLASS_ID& clsid,
+    LPCSTR script_clsid) : inherited(clsid, script_clsid)
 {
 #ifndef NO_XR_GAME
-	m_client_creator = client_creator;
+    m_client_creator = client_creator;
 #endif
-	m_server_creator = server_creator;
+    m_server_creator = server_creator;
 }
 
 #ifndef NO_XR_GAME
 
 CObjectItemScript::CObjectItemScript(
-	::luabind::object unknown_creator,
-	const CLASS_ID& clsid,
-	LPCSTR script_clsid
-) :
-	inherited(clsid, script_clsid)
+    ::luabind::object unknown_creator,
+    const CLASS_ID& clsid,
+    LPCSTR script_clsid) : inherited(clsid, script_clsid)
 {
-	m_client_creator = m_server_creator = unknown_creator;
+    m_client_creator = m_server_creator = unknown_creator;
 }
 
 #endif

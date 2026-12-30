@@ -7,18 +7,17 @@
 #include "../xrRenderDX10/dx10BufferUtils.h"
 #endif
 
-struct	vertHW
+struct vertHW
 {
-	Fvector4 pos_frac;
-	Fvector2 uv;
+    Fvector4 pos_frac;
+    Fvector2 uv;
 };
 
 static D3DVERTEXELEMENT9 dwDecl[] =
-{
-	{ 0, 0,  D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 }, // pos.frac
-	{ 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 }, // uv
-	D3DDECL_END()
-};
+    {
+        {0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},  // pos.frac
+        {0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0}, // uv
+        D3DDECL_END()};
 
 CDetail::~CDetail()
 {
@@ -26,148 +25,149 @@ CDetail::~CDetail()
 
 void CDetail::Unload()
 {
-	if (vertices)
-	{
-		xr_free(vertices);
-		vertices = 0;
-	}
-	if (indices)
-	{
-		xr_free(indices);
-		indices = 0;
-	}
-	shader.destroy();
+    if (vertices)
+    {
+        xr_free(vertices);
+        vertices = 0;
+    }
+    if (indices)
+    {
+        xr_free(indices);
+        indices = 0;
+    }
+    shader.destroy();
 
-	//LVutner: Release (per-object) IB/VB
+    //LVutner: Release (per-object) IB/VB
 #if defined(USE_DX11)
-	_RELEASE(hw_VB);
-	_RELEASE(hw_IB);
-	hw_Geom.destroy();
+    _RELEASE(hw_VB);
+    _RELEASE(hw_IB);
+    hw_Geom.destroy();
 #endif
 }
 
 void CDetail::transfer(Fmatrix& mXform, fvfVertexOut* vDest, u32 C, u16* iDest, u32 iOffset)
 {
-	// Transfer vertices
-	{
-		CDetail::fvfVertexIn *srcIt = vertices, *srcEnd = vertices + number_vertices;
-		CDetail::fvfVertexOut* dstIt = vDest;
-		for (; srcIt != srcEnd; srcIt++, dstIt++)
-		{
-			mXform.transform_tiny(dstIt->P, srcIt->P);
-			dstIt->C = C;
-			dstIt->u = srcIt->u;
-			dstIt->v = srcIt->v;
-		}
-	}
+    // Transfer vertices
+    {
+        CDetail::fvfVertexIn *srcIt = vertices, *srcEnd = vertices + number_vertices;
+        CDetail::fvfVertexOut* dstIt = vDest;
+        for (; srcIt != srcEnd; srcIt++, dstIt++)
+        {
+            mXform.transform_tiny(dstIt->P, srcIt->P);
+            dstIt->C = C;
+            dstIt->u = srcIt->u;
+            dstIt->v = srcIt->v;
+        }
+    }
 
-	// Transfer indices (in 32bit lines)
-	VERIFY(iOffset<65535);
-	{
-		u32 item = (iOffset << 16) | iOffset;
-		u32 count = number_indices / 2;
-		LPDWORD sit = LPDWORD(indices);
-		LPDWORD send = sit + count;
-		LPDWORD dit = LPDWORD(iDest);
-		for (; sit != send; dit++, sit++) *dit = *sit + item;
-		if (number_indices & 1)
-			iDest[number_indices - 1] = u16(indices[number_indices - 1] + u16(iOffset));
-	}
+    // Transfer indices (in 32bit lines)
+    VERIFY(iOffset < 65535);
+    {
+        u32 item = (iOffset << 16) | iOffset;
+        u32 count = number_indices / 2;
+        LPDWORD sit = LPDWORD(indices);
+        LPDWORD send = sit + count;
+        LPDWORD dit = LPDWORD(iDest);
+        for (; sit != send; dit++, sit++)
+            *dit = *sit + item;
+        if (number_indices & 1)
+            iDest[number_indices - 1] = u16(indices[number_indices - 1] + u16(iOffset));
+    }
 }
 
 void CDetail::transfer(Fmatrix& mXform, fvfVertexOut* vDest, u32 C, u16* iDest, u32 iOffset, float du, float dv)
 {
-	// Transfer vertices
-	{
-		CDetail::fvfVertexIn *srcIt = vertices, *srcEnd = vertices + number_vertices;
-		CDetail::fvfVertexOut* dstIt = vDest;
-		for (; srcIt != srcEnd; srcIt++, dstIt++)
-		{
-			mXform.transform_tiny(dstIt->P, srcIt->P);
-			dstIt->C = C;
-			dstIt->u = srcIt->u + du;
-			dstIt->v = srcIt->v + dv;
-		}
-	}
+    // Transfer vertices
+    {
+        CDetail::fvfVertexIn *srcIt = vertices, *srcEnd = vertices + number_vertices;
+        CDetail::fvfVertexOut* dstIt = vDest;
+        for (; srcIt != srcEnd; srcIt++, dstIt++)
+        {
+            mXform.transform_tiny(dstIt->P, srcIt->P);
+            dstIt->C = C;
+            dstIt->u = srcIt->u + du;
+            dstIt->v = srcIt->v + dv;
+        }
+    }
 
-	// Transfer indices (in 32bit lines)
-	VERIFY(iOffset<65535);
-	{
-		u32 item = (iOffset << 16) | iOffset;
-		u32 count = number_indices / 2;
-		LPDWORD sit = LPDWORD(indices);
-		LPDWORD send = sit + count;
-		LPDWORD dit = LPDWORD(iDest);
-		for (; sit != send; dit++, sit++) *dit = *sit + item;
-		if (number_indices & 1)
-			iDest[number_indices - 1] = u16(indices[number_indices - 1] + u16(iOffset));
-	}
+    // Transfer indices (in 32bit lines)
+    VERIFY(iOffset < 65535);
+    {
+        u32 item = (iOffset << 16) | iOffset;
+        u32 count = number_indices / 2;
+        LPDWORD sit = LPDWORD(indices);
+        LPDWORD send = sit + count;
+        LPDWORD dit = LPDWORD(iDest);
+        for (; sit != send; dit++, sit++)
+            *dit = *sit + item;
+        if (number_indices & 1)
+            iDest[number_indices - 1] = u16(indices[number_indices - 1] + u16(iOffset));
+    }
 }
 
 void CDetail::Load(IReader* S)
 {
-	// Shader
-	string256 fnT, fnS;
-	S->r_stringZ(fnS, sizeof(fnS));
-	S->r_stringZ(fnT, sizeof(fnT));
-	shader.create(fnS, fnT);
+    // Shader
+    string256 fnT, fnS;
+    S->r_stringZ(fnS, sizeof(fnS));
+    S->r_stringZ(fnT, sizeof(fnT));
+    shader.create(fnS, fnT);
 
-	// Params
-	m_Flags.assign(S->r_u32());
-	m_fMinScale = S->r_float();
-	m_fMaxScale = S->r_float();
-	number_vertices = S->r_u32();
-	number_indices = S->r_u32();
-	R_ASSERT(0==(number_indices%3));
+    // Params
+    m_Flags.assign(S->r_u32());
+    m_fMinScale = S->r_float();
+    m_fMaxScale = S->r_float();
+    number_vertices = S->r_u32();
+    number_indices = S->r_u32();
+    R_ASSERT(0 == (number_indices % 3));
 
-	// Vertices                             
-	u32 size_vertices = number_vertices * sizeof(fvfVertexIn);
-	vertices = xr_alloc<CDetail::fvfVertexIn>(number_vertices);
-	S->r(vertices, size_vertices);
+    // Vertices
+    u32 size_vertices = number_vertices * sizeof(fvfVertexIn);
+    vertices = xr_alloc<CDetail::fvfVertexIn>(number_vertices);
+    S->r(vertices, size_vertices);
 
-	// Indices
-	u32 size_indices = number_indices * sizeof(u16);
-	indices = xr_alloc<u16>(number_indices);
-	S->r(indices, size_indices);
+    // Indices
+    u32 size_indices = number_indices * sizeof(u16);
+    indices = xr_alloc<u16>(number_indices);
+    S->r(indices, size_indices);
 
-	// Validate indices
+    // Validate indices
 #ifdef DEBUG
-	for (u32 idx = 0; idx<number_indices; idx++)
-		R_ASSERT	(indices[idx]<(u16)number_vertices);
+    for (u32 idx = 0; idx < number_indices; idx++)
+        R_ASSERT(indices[idx] < (u16)number_vertices);
 #endif
 
-	// Calc BB & SphereRadius
-	bv_bb.invalidate();
-	for (u32 i = 0; i < number_vertices; i++)
-		bv_bb.modify(vertices[i].P);
-	bv_bb.getsphere(bv_sphere.P, bv_sphere.R);
+    // Calc BB & SphereRadius
+    bv_bb.invalidate();
+    for (u32 i = 0; i < number_vertices; i++)
+        bv_bb.modify(vertices[i].P);
+    bv_bb.getsphere(bv_sphere.P, bv_sphere.R);
 
 #ifndef _EDITOR
-	Optimize();
+    Optimize();
 #endif
 
-	// Upload the optimized vertices and indices.
+    // Upload the optimized vertices and indices.
 #if defined(USE_DX11)
-	{
-		xr_vector<vertHW> pV;
-		for (u32 v = 0; v < number_vertices; v++)
-		{
-			vertHW V;
-			V.pos_frac.x = vertices[v].P.x;
-			V.pos_frac.y = vertices[v].P.y;
-			V.pos_frac.z = vertices[v].P.z;
-			V.pos_frac.w = vertices[v].P.y / (bv_bb.max.y - bv_bb.min.y);
+    {
+        xr_vector<vertHW> pV;
+        for (u32 v = 0; v < number_vertices; v++)
+        {
+            vertHW V;
+            V.pos_frac.x = vertices[v].P.x;
+            V.pos_frac.y = vertices[v].P.y;
+            V.pos_frac.z = vertices[v].P.z;
+            V.pos_frac.w = vertices[v].P.y / (bv_bb.max.y - bv_bb.min.y);
 
-			V.uv.x = vertices[v].u;
-			V.uv.y = vertices[v].v;
-			pV.push_back(V);
-		}
-		R_CHK(dx10BufferUtils::CreateVertexBuffer(&hw_VB, pV.data(), number_vertices * sizeof(vertHW)));
-		R_CHK(dx10BufferUtils::CreateIndexBuffer(&hw_IB, indices, size_indices));
-		hw_Geom.create(dwDecl, hw_VB, hw_IB);
-	}
+            V.uv.x = vertices[v].u;
+            V.uv.y = vertices[v].v;
+            pV.push_back(V);
+        }
+        R_CHK(dx10BufferUtils::CreateVertexBuffer(&hw_VB, pV.data(), number_vertices * sizeof(vertHW)));
+        R_CHK(dx10BufferUtils::CreateIndexBuffer(&hw_IB, indices, size_indices));
+        hw_Geom.create(dwDecl, hw_VB, hw_IB);
+    }
 #endif
-
 }
 
 #ifndef _EDITOR
@@ -175,27 +175,27 @@ void CDetail::Load(IReader* S)
 
 void CDetail::Optimize()
 {
-	xr_vector<u16> vec_indices, vec_permute;
-	const int cache = HW.Caps.geometry.dwVertexCache;
+    xr_vector<u16> vec_indices, vec_permute;
+    const int cache = HW.Caps.geometry.dwVertexCache;
 
-	// Stripify
-	vec_indices.assign(indices, indices + number_indices);
-	vec_permute.resize(number_vertices);
-	int vt_old = xrSimulate(vec_indices, cache);
-	xrStripify(vec_indices, vec_permute, cache, 0);
-	int vt_new = xrSimulate(vec_indices, cache);
-	if (vt_new < vt_old)
-	{
-		// Msg					("* DM: %d verts, %d indices, VT: %d/%d",number_vertices,number_indices,vt_old,vt_new);
+    // Stripify
+    vec_indices.assign(indices, indices + number_indices);
+    vec_permute.resize(number_vertices);
+    int vt_old = xrSimulate(vec_indices, cache);
+    xrStripify(vec_indices, vec_permute, cache, 0);
+    int vt_new = xrSimulate(vec_indices, cache);
+    if (vt_new < vt_old)
+    {
+        // Msg					("* DM: %d verts, %d indices, VT: %d/%d",number_vertices,number_indices,vt_old,vt_new);
 
-		// Copy faces
-		CopyMemory(indices, &*vec_indices.begin(), vec_indices.size()*sizeof(u16));
+        // Copy faces
+        CopyMemory(indices, &*vec_indices.begin(), vec_indices.size() * sizeof(u16));
 
-		// Permute vertices
-		xr_vector<fvfVertexIn> verts;
-		verts.assign(vertices, vertices + number_vertices);
-		for (u32 i = 0; i < verts.size(); i++)
-			vertices[i] = verts[vec_permute[i]];
-	}
+        // Permute vertices
+        xr_vector<fvfVertexIn> verts;
+        verts.assign(vertices, vertices + number_vertices);
+        for (u32 i = 0; i < verts.size(); i++)
+            vertices[i] = verts[vec_permute[i]];
+    }
 }
 #endif

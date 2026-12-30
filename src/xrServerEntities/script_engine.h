@@ -39,136 +39,141 @@ struct lua_State;
 struct lua_Debug;
 
 #ifdef USE_DEBUGGER
-#	ifndef USE_LUA_STUDIO
-		class CScriptDebugger;
-#	else // #ifndef USE_LUA_STUDIO
-		namespace cs {
-			namespace lua_studio {
-				struct world;
-			} // namespace lua_studio
-		} // namespace cs
+#ifndef USE_LUA_STUDIO
+class CScriptDebugger;
+#else  // #ifndef USE_LUA_STUDIO
+namespace cs
+{
+    namespace lua_studio
+    {
+        struct world;
+    } // namespace lua_studio
+} // namespace cs
 
-		class lua_studio_engine;
-#	endif // #ifndef USE_LUA_STUDIO
+class lua_studio_engine;
+#endif // #ifndef USE_LUA_STUDIO
 #endif
 
 class CScriptEngine : public CScriptStorage
 {
 public:
-	typedef CScriptStorage inherited;
-	typedef ScriptEngine::EScriptProcessors EScriptProcessors;
-	typedef associative_vector<EScriptProcessors, CScriptProcess*> CScriptProcessStorage;
+    typedef CScriptStorage inherited;
+    typedef ScriptEngine::EScriptProcessors EScriptProcessors;
+    typedef associative_vector<EScriptProcessors, CScriptProcess*> CScriptProcessStorage;
 
 private:
-	bool m_reload_modules;
+    bool m_reload_modules;
 
 protected:
-	CScriptProcessStorage m_script_processes;
-	int m_stack_level;
-	shared_str m_class_registrators;
+    CScriptProcessStorage m_script_processes;
+    int m_stack_level;
+    shared_str m_class_registrators;
 
 protected:
 #ifdef USE_DEBUGGER
-#	ifndef USE_LUA_STUDIO
-		CScriptDebugger			*m_scriptDebugger;
-#	else // #ifndef USE_LUA_STUDIO
-		cs::lua_studio::world*	m_lua_studio_world;
-		lua_studio_engine*		m_lua_studio_engine;
-#	endif // #ifndef USE_LUA_STUDIO
+#ifndef USE_LUA_STUDIO
+    CScriptDebugger* m_scriptDebugger;
+#else  // #ifndef USE_LUA_STUDIO
+    cs::lua_studio::world* m_lua_studio_world;
+    lua_studio_engine* m_lua_studio_engine;
+#endif // #ifndef USE_LUA_STUDIO
 #endif // #ifdef USE_DEBUGGER
 
 private:
-	string128 m_last_no_file;
-	u32 m_last_no_file_length;
+    string128 m_last_no_file;
+    u32 m_last_no_file_length;
 
 #ifdef USE_LUA_FUNCTOR_CACHE
 
-	// Functor cache
-	struct FunctorCacheKey
-	{
-		xr_string function_name;
-		size_t result_type_hash;
-		
-		bool operator<(const FunctorCacheKey& other) const
-		{
-			int name_cmp = xr_strcmp(function_name.c_str(), other.function_name.c_str());
-			if (name_cmp != 0)
-				return name_cmp < 0;
-			return result_type_hash < other.result_type_hash;
-		}
+    // Functor cache
+    struct FunctorCacheKey
+    {
+        xr_string function_name;
+        size_t result_type_hash;
 
-		bool operator==(const FunctorCacheKey& other) const
-		{
-			return result_type_hash == other.result_type_hash && function_name == other.function_name;
-		}
-	};
+        bool operator<(const FunctorCacheKey& other) const
+        {
+            int name_cmp = xr_strcmp(function_name.c_str(), other.function_name.c_str());
+            if (name_cmp != 0)
+                return name_cmp < 0;
+            return result_type_hash < other.result_type_hash;
+        }
 
-	struct FunctorCacheKeyHash
-	{
-		size_t operator()(const FunctorCacheKey& s) const noexcept
-		{
-			size_t h1 = xr_hash<std::string_view>()(s.function_name.c_str());
-			size_t h2 = s.result_type_hash;
-			return hash_combine(0, h1, h2);
-		}
-	};
-	
-	typedef xr_unordered_map<FunctorCacheKey, ::luabind::object, FunctorCacheKeyHash> FunctorCache;
-	FunctorCache m_functor_cache;
+        bool operator==(const FunctorCacheKey& other) const
+        {
+            return result_type_hash == other.result_type_hash && function_name == other.function_name;
+        }
+    };
+
+    struct FunctorCacheKeyHash
+    {
+        size_t operator()(const FunctorCacheKey& s) const noexcept
+        {
+            size_t h1 = xr_hash<std::string_view>()(s.function_name.c_str());
+            size_t h2 = s.result_type_hash;
+            return hash_combine(0, h1, h2);
+        }
+    };
+
+    typedef xr_unordered_map<FunctorCacheKey, ::luabind::object, FunctorCacheKeyHash> FunctorCache;
+    FunctorCache m_functor_cache;
 
 public:
-	bool m_cache_valid;
-	void invalidate_functor_cache();
+    bool m_cache_valid;
+    void invalidate_functor_cache();
 #endif
 
-	bool no_file_exists(LPCSTR file_name, u32 string_length);
-	void add_no_file(LPCSTR file_name, u32 string_length);
+    bool no_file_exists(LPCSTR file_name, u32 string_length);
+    void add_no_file(LPCSTR file_name, u32 string_length);
 
 public:
-	CScriptEngine();
-	virtual ~CScriptEngine();
-	void init();
-	virtual void unload();
-	static int lua_panic(lua_State* L);
-	static void lua_error(lua_State* L);
-	static void lua_error_not_crash(lua_State* L);
-	static int lua_pcall_failed(lua_State* L);
+    CScriptEngine();
+    virtual ~CScriptEngine();
+    void init();
+    virtual void unload();
+    static int lua_panic(lua_State* L);
+    static void lua_error(lua_State* L);
+    static void lua_error_not_crash(lua_State* L);
+    static int lua_pcall_failed(lua_State* L);
 #ifdef DEBUG
-	static	void				lua_hook_call				(lua_State *L, lua_Debug *dbg);
+    static void lua_hook_call(lua_State* L, lua_Debug* dbg);
 #endif // #ifdef DEBUG
-	void setup_callbacks();
-	void load_common_scripts();
-	bool load_file(LPCSTR caScriptName, LPCSTR namespace_name);
-	IC CScriptProcess* script_process(const EScriptProcessors& process_id) const;
-	IC void add_script_process(const EScriptProcessors& process_id, CScriptProcess* script_process);
-	void remove_script_process(const EScriptProcessors& process_id);
-	void setup_auto_load();
-	void process_file_if_exists(LPCSTR file_name, bool warn_if_not_exist);
-	void process_file(LPCSTR file_name);
-	void process_file(LPCSTR file_name, bool reload_modules);
-	bool function_object(LPCSTR function_to_call, ::luabind::object& object, int type = LUA_TFUNCTION);
-	void register_script_classes();
-	IC void parse_script_namespace(LPCSTR function_to_call, LPSTR name_space, u32 const namespace_size, LPSTR function,
-	                               u32 const function_size);
+    void setup_callbacks();
+    void load_common_scripts();
+    bool load_file(LPCSTR caScriptName, LPCSTR namespace_name);
+    IC CScriptProcess* script_process(const EScriptProcessors& process_id) const;
+    IC void add_script_process(const EScriptProcessors& process_id, CScriptProcess* script_process);
+    void remove_script_process(const EScriptProcessors& process_id);
+    void setup_auto_load();
+    void process_file_if_exists(LPCSTR file_name, bool warn_if_not_exist);
+    void process_file(LPCSTR file_name);
+    void process_file(LPCSTR file_name, bool reload_modules);
+    bool function_object(LPCSTR function_to_call, ::luabind::object& object, int type = LUA_TFUNCTION);
+    void register_script_classes();
+    IC void parse_script_namespace(LPCSTR function_to_call, LPSTR name_space, u32 const namespace_size, LPSTR function,
+                                   u32 const function_size);
 
-	template <typename _result_type>
-	IC bool functor(LPCSTR function_to_call, ::luabind::functor<_result_type>& lua_function);
+    template <typename _result_type>
+    IC bool functor(LPCSTR function_to_call, ::luabind::functor<_result_type>& lua_function);
 
 #ifdef USE_DEBUGGER
-#	ifndef USE_LUA_STUDIO
-			void				stopDebugger				();
-			void				restartDebugger				();
-			CScriptDebugger		*debugger					();
-#	else // ifndef USE_LUA_STUDIO
-			void				try_connect_to_debugger		();
-			void				disconnect_from_debugger	();
-	inline cs::lua_studio::world* debugger					() const { return m_lua_studio_world; }
-#	endif // ifndef USE_LUA_STUDIO
+#ifndef USE_LUA_STUDIO
+    void stopDebugger();
+    void restartDebugger();
+    CScriptDebugger* debugger();
+#else  // ifndef USE_LUA_STUDIO
+    void try_connect_to_debugger();
+    void disconnect_from_debugger();
+    inline cs::lua_studio::world* debugger() const
+    {
+        return m_lua_studio_world;
+    }
+#endif // ifndef USE_LUA_STUDIO
 #endif
-	virtual void on_error(lua_State* state);
-	void collect_all_garbage();
+    virtual void on_error(lua_State* state);
+    void collect_all_garbage();
 
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };
 
 #include "script_engine_inline.h"

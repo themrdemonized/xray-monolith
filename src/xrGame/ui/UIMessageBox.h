@@ -1,6 +1,5 @@
 #pragma once
 
-
 #include "UIStatic.h"
 #include "../../xrServerEntities/script_export_space.h"
 
@@ -10,65 +9,75 @@ class CUIEditBox;
 class CUIMessageBox : public CUIStatic
 {
 private:
-	typedef CUIStatic inherited;
+    typedef CUIStatic inherited;
+
 public:
-	CUIMessageBox();
-	virtual ~CUIMessageBox();
+    CUIMessageBox();
+    virtual ~CUIMessageBox();
 
-	//разновидности MessageBox
-	typedef enum
-	{
-		MESSAGEBOX_OK,
-		MESSAGEBOX_INFO,
-		MESSAGEBOX_YES_NO,
-		MESSAGEBOX_YES_NO_CANCEL,
-		MESSAGEBOX_DIRECT_IP,
-		MESSAGEBOX_PASSWORD,
-		MESSAGEBOX_RA_LOGIN,
-		MESSAGEBOX_QUIT_WINDOWS,
-		MESSAGEBOX_QUIT_GAME,
-		MESSAGEBOX_YES_NO_COPY
-	} E_MESSAGEBOX_STYLE;
+    //разновидности MessageBox
+    typedef enum
+    {
+        MESSAGEBOX_OK,
+        MESSAGEBOX_INFO,
+        MESSAGEBOX_YES_NO,
+        MESSAGEBOX_YES_NO_CANCEL,
+        MESSAGEBOX_DIRECT_IP,
+        MESSAGEBOX_PASSWORD,
+        MESSAGEBOX_RA_LOGIN,
+        MESSAGEBOX_QUIT_WINDOWS,
+        MESSAGEBOX_QUIT_GAME,
+        MESSAGEBOX_YES_NO_COPY
+    } E_MESSAGEBOX_STYLE;
 
-	virtual void InitMessageBox(LPCSTR xml_template);
-	void Clear();
-	virtual void SetText(LPCSTR str);
-	virtual LPCSTR GetText();
-	LPCSTR GetHost();
-	LPCSTR GetPassword();
-	LPCSTR GetUserPassword();
-	void SetUserPasswordMode(bool);
-	void SetPasswordMode(bool);
-	E_MESSAGEBOX_STYLE GetBoxStyle() { return m_eMessageBoxStyle; };
+    virtual void InitMessageBox(LPCSTR xml_template);
+    void Clear();
+    virtual void SetText(LPCSTR str);
+    virtual LPCSTR GetText();
+    LPCSTR GetHost();
+    LPCSTR GetPassword();
+    LPCSTR GetUserPassword();
+    void SetUserPasswordMode(bool);
+    void SetPasswordMode(bool);
+    E_MESSAGEBOX_STYLE GetBoxStyle()
+    {
+        return m_eMessageBoxStyle;
+    };
 
-	void SetTextEditURL(LPCSTR text);
-	LPCSTR GetTextEditURL();
+    void SetTextEditURL(LPCSTR text);
+    LPCSTR GetTextEditURL();
 
-	virtual bool OnMouseAction(float x, float y, EUIMessages mouse_action);
-	virtual void SendMessage(CUIWindow* pWnd, s16 msg, void* pData);
+    virtual bool OnMouseAction(float x, float y, EUIMessages mouse_action);
+    virtual void SendMessage(CUIWindow* pWnd, s16 msg, void* pData);
 
-	void OnYesOk();
+    void OnYesOk();
 
-	virtual CUIWindow* ui_cast_window() { return this; }
-	virtual CUIStatic* ui_cast_static() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
+    virtual CUIStatic* ui_cast_static()
+    {
+        return this;
+    }
 
 protected:
-	xr_string m_ret_val;
-	CUI3tButton* m_UIButtonYesOk;
-	CUI3tButton* m_UIButtonNo;
-	CUI3tButton* m_UIButtonCancel;
-	CUI3tButton* m_UIButtonCopy;
+    xr_string m_ret_val;
+    CUI3tButton* m_UIButtonYesOk;
+    CUI3tButton* m_UIButtonNo;
+    CUI3tButton* m_UIButtonCancel;
+    CUI3tButton* m_UIButtonCopy;
 
-	CUIStatic* m_UIStaticPicture;
-	CUITextWnd* m_UIStaticText;
-	CUITextWnd* m_UIStaticHost;
-	CUITextWnd* m_UIStaticPass;
-	CUITextWnd* m_UIStaticUserPass;
-	CUIEditBox* m_UIEditHost;
-	CUIEditBox* m_UIEditPass;
-	CUIEditBox* m_UIEditUserPass;
-	CUIEditBox* m_UIEditURL;
+    CUIStatic* m_UIStaticPicture;
+    CUITextWnd* m_UIStaticText;
+    CUITextWnd* m_UIStaticHost;
+    CUITextWnd* m_UIStaticPass;
+    CUITextWnd* m_UIStaticUserPass;
+    CUIEditBox* m_UIEditHost;
+    CUIEditBox* m_UIEditPass;
+    CUIEditBox* m_UIEditUserPass;
+    CUIEditBox* m_UIEditURL;
 
-	E_MESSAGEBOX_STYLE m_eMessageBoxStyle;
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    E_MESSAGEBOX_STYLE m_eMessageBoxStyle;
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

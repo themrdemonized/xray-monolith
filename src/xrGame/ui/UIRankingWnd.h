@@ -23,55 +23,61 @@ class CUIScrollView;
 class CUIRankingWnd : public CUIWindow, public CUIWndCallback
 {
 private:
-	typedef CUIWindow inherited;
+    typedef CUIWindow inherited;
 
-	CUIFrameWindow* m_background;
-	CUIFrameWindow* m_down_background;
+    CUIFrameWindow* m_background;
+    CUIFrameWindow* m_down_background;
 
-	CUIScrollView* m_achievements;
-	CUIFrameWindow* m_achievements_background;
+    CUIScrollView* m_achievements;
+    CUIFrameWindow* m_achievements_background;
 
-	//Alundaio: CoC Rankings
-	CUIScrollView* m_coc_ranking;
-	CUIScrollView* m_coc_ranking_actor_view;
-	CUIFrameWindow* m_coc_ranking_background;
-	//-Alundaio 
+    //Alundaio: CoC Rankings
+    CUIScrollView* m_coc_ranking;
+    CUIScrollView* m_coc_ranking_actor_view;
+    CUIFrameWindow* m_coc_ranking_background;
+    //-Alundaio
 
-	DEFINE_VECTOR(CUIAchievements*, ACHIEVES_VEC, ACHIEVES_VEC_IT);
-	ACHIEVES_VEC m_achieves_vec;
+    DEFINE_VECTOR(CUIAchievements*, ACHIEVES_VEC, ACHIEVES_VEC_IT);
+    ACHIEVES_VEC m_achieves_vec;
 
-	//Alundaio: CoC Rankings
-	DEFINE_VECTOR(CUIRankingsCoC*, RANKINGCOC_VEC, RANKINGCOC_VEC_IT);
-	RANKINGCOC_VEC m_coc_ranking_vec;
+    //Alundaio: CoC Rankings
+    DEFINE_VECTOR(CUIRankingsCoC*, RANKINGCOC_VEC, RANKINGCOC_VEC_IT);
+    RANKINGCOC_VEC m_coc_ranking_vec;
 
-	CUIRankingsCoC* m_coc_ranking_actor;
+    CUIRankingsCoC* m_coc_ranking_actor;
 
-	//-Alundaio
+    //-Alundaio
 
-	enum { max_stat_info = 32 };
+    enum
+    {
+        max_stat_info = 32
+    };
 
-	CUITextWnd* m_stat_caption[max_stat_info];
-	CUITextWnd* m_stat_info[max_stat_info];
+    CUITextWnd* m_stat_caption[max_stat_info];
+    CUITextWnd* m_stat_info[max_stat_info];
 
-	u32 m_delay;
-	u32 m_previous_time;
-	u32 m_stat_count;
+    u32 m_delay;
+    u32 m_previous_time;
+    u32 m_stat_count;
 
 public:
-	CUIRankingWnd();
-	virtual ~CUIRankingWnd();
+    CUIRankingWnd();
+    virtual ~CUIRankingWnd();
 
-	virtual void Show(bool status);
-	virtual void Update();
-	virtual void DrawHint();
-	virtual void ResetAll();
+    virtual void Show(bool status);
+    virtual void Update();
+    virtual void DrawHint();
+    virtual void ResetAll();
 
-	void Init(LPCSTR xml_name);
-	void update_info();
+    void Init(LPCSTR xml_name);
+    void update_info();
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 protected:
-	void add_achievement(CUIXml& xml, shared_str const& faction_id);
-	void get_statistic();
+    void add_achievement(CUIXml& xml, shared_str const& faction_id);
+    void get_statistic();
 }; // class CUIRankingWnd

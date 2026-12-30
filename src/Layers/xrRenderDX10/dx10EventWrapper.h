@@ -15,8 +15,12 @@ enum dx10_marker_color : u32
 
 // Each scope is also a CPU profiler zone.
 #define PIX_EVENT(Name) PIX_EVENT_CTX(RCache, Name)
-#define PIX_EVENT_CTX(C, Name) PROF_EVENT(#Name, PROF_CAT(Rendering)); dxPixEventWrapper pixEvent##Name(C, L#Name)
-#define PIX_EVENT_C(Name, Color) PROF_EVENT(#Name, PROF_CAT(Rendering)); dxPixEventWrapper pixEvent##Name(RCache, L#Name, Color)
+#define PIX_EVENT_CTX(C, Name)              \
+    PROF_EVENT(#Name, PROF_CAT(Rendering)); \
+    dxPixEventWrapper pixEvent##Name(C, L#Name)
+#define PIX_EVENT_C(Name, Color)            \
+    PROF_EVENT(#Name, PROF_CAT(Rendering)); \
+    dxPixEventWrapper pixEvent##Name(RCache, L#Name, Color)
 
 void dx10_annotate_frame();
 

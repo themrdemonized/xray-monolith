@@ -10,9 +10,9 @@
 
 enum EActorCameraCollisionMode
 {
-	eActorCamCollisionLegacy = 0,
-	eActorCamCollisionNearPlanePushOut = 1,
-	eActorCamCollisionAnchoredSweep = 2,
+    eActorCamCollisionLegacy = 0,
+    eActorCamCollisionNearPlanePushOut = 1,
+    eActorCamCollisionAnchoredSweep = 2,
 };
 
 extern XRPHYSICS_API int g_actor_camera_collision_mode; // EActorCameraCollisionMode

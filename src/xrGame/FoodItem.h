@@ -6,10 +6,13 @@
 class CFoodItem : public CEatableItemObject
 {
 public:
-	CFoodItem();
-	virtual ~CFoodItem();
+    CFoodItem();
+    virtual ~CFoodItem();
 
-	virtual CFoodItem* cast_food_item() { return this; }
+    virtual CFoodItem* cast_food_item()
+    {
+        return this;
+    }
 
-	DECLARE_SCRIPT_REGISTER_FUNCTION
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

@@ -3,14 +3,14 @@
 
 struct trajectory_pick
 {
-	Fvector center;
-	Fvector z_axis;
-	Fvector y_axis;
-	Fvector x_axis;
-	Fvector sizes;
-	u8 invert_x;
-	u8 invert_y;
-	u8 invert_z;
+    Fvector center;
+    Fvector z_axis;
+    Fvector y_axis;
+    Fvector x_axis;
+    Fvector sizes;
+    u8 invert_x;
+    u8 invert_y;
+    u8 invert_z;
 };
 
 bool trajectory_intersects_geometry(float trajectory_time,

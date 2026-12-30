@@ -13,19 +13,22 @@ class CUIXml;
 class CUIOutfitImmunity : public CUIWindow
 {
 public:
-	CUIOutfitImmunity();
-	virtual ~CUIOutfitImmunity();
+    CUIOutfitImmunity();
+    virtual ~CUIOutfitImmunity();
 
-	void InitFromXml(CUIXml& xml_doc, LPCSTR base_str, u32 hit_type);
-	void SetProgressValue(float cur, float comp);
+    void InitFromXml(CUIXml& xml_doc, LPCSTR base_str, u32 hit_type);
+    void SetProgressValue(float cur, float comp);
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 protected:
-	CUIStatic m_name; // texture + name
-	CUIDoubleProgressBar m_progress;
-	CUITextWnd m_value; // 100%
-	float m_magnitude;
+    CUIStatic m_name; // texture + name
+    CUIDoubleProgressBar m_progress;
+    CUITextWnd m_value; // 100%
+    float m_magnitude;
 }; // class CUIOutfitImmunity
 
 // -------------------------------------------------------------------------------------
@@ -33,19 +36,25 @@ protected:
 class CUIOutfitInfo : public CUIWindow
 {
 public:
-	CUIOutfitInfo();
-	virtual ~CUIOutfitInfo();
+    CUIOutfitInfo();
+    virtual ~CUIOutfitInfo();
 
-	void InitFromXml(CUIXml& xml_doc);
-	void UpdateInfo(CCustomOutfit* cur_outfit, CCustomOutfit* slot_outfit = NULL);
-	void UpdateInfo(CHelmet* cur_helmet, CHelmet* slot_helmet = NULL);
+    void InitFromXml(CUIXml& xml_doc);
+    void UpdateInfo(CCustomOutfit* cur_outfit, CCustomOutfit* slot_outfit = NULL);
+    void UpdateInfo(CHelmet* cur_helmet, CHelmet* slot_helmet = NULL);
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 protected:
-	enum { max_count = ALife::eHitTypeMax - 2 };
+    enum
+    {
+        max_count = ALife::eHitTypeMax - 2
+    };
 
-	//	CUIStatic*			m_caption;
-	CUIStatic* m_Prop_line;
-	CUIOutfitImmunity* m_items[max_count];
+    //	CUIStatic*			m_caption;
+    CUIStatic* m_Prop_line;
+    CUIOutfitImmunity* m_items[max_count];
 }; // class CUIOutfitInfo

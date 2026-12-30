@@ -7,79 +7,85 @@
 
 enum FS_List
 {
-	FS_ListFiles = (1 << 0),
-	FS_ListFolders = (1 << 1),
-	FS_ClampExt = (1 << 2),
-	FS_RootOnly = (1 << 3),
-	FS_forcedword = u32(-1)
+    FS_ListFiles = (1 << 0),
+    FS_ListFolders = (1 << 1),
+    FS_ClampExt = (1 << 2),
+    FS_RootOnly = (1 << 3),
+    FS_forcedword = u32(-1)
 };
 
 class XRCORE_API FS_Path
 {
 public:
-	enum
-	{
-		flRecurse = (1 << 0),
-		flNotif = (1 << 1),
-		flNeedRescan = (1 << 2),
-	};
+    enum
+    {
+        flRecurse = (1 << 0),
+        flNotif = (1 << 1),
+        flNeedRescan = (1 << 2),
+    };
 
 public:
-	LPSTR m_Path;
-	LPSTR m_Root;
-	LPSTR m_Add;
-	LPSTR m_DefExt;
-	LPSTR m_FilterCaption;
-	Flags32 m_Flags;
+    LPSTR m_Path;
+    LPSTR m_Root;
+    LPSTR m_Add;
+    LPSTR m_DefExt;
+    LPSTR m_FilterCaption;
+    Flags32 m_Flags;
+
 private:
-	// Guards m_Path, m_Root and m_Add against _set() and _set_root() while _update() reads m_Path
-	mutable xrSRWLock m_PathLock;
-public:
-	FS_Path(LPCSTR _Root, LPCSTR _Add, LPCSTR _DefExt = 0, LPCSTR _FilterString = 0, u32 flags = 0);
-	FS_Path(const FS_Path&) = delete;
-	FS_Path& operator=(const FS_Path&) = delete;
-	~FS_Path();
-	LPCSTR _update(string_path& dest, LPCSTR src) const;
-	void _set(LPCSTR add);
-	void _set_root(LPCSTR root);
+    // Guards m_Path, m_Root and m_Add against _set() and _set_root() while _update() reads m_Path
+    mutable xrSRWLock m_PathLock;
 
-	void __stdcall rescan_path_cb();
+public:
+    FS_Path(LPCSTR _Root, LPCSTR _Add, LPCSTR _DefExt = 0, LPCSTR _FilterString = 0, u32 flags = 0);
+    FS_Path(const FS_Path&) = delete;
+    FS_Path& operator=(const FS_Path&) = delete;
+    ~FS_Path();
+    LPCSTR _update(string_path& dest, LPCSTR src) const;
+    void _set(LPCSTR add);
+    void _set_root(LPCSTR root);
+
+    void __stdcall rescan_path_cb();
 };
 
 #ifdef _EDITOR
 namespace std
 {
-struct _finddata_t;
+    struct _finddata_t;
 };
-# define _FINDDATA_T std::_finddata_t
+#define _FINDDATA_T std::_finddata_t
 #else
 struct _finddata64i32_t;
-# define _FINDDATA_T _finddata64i32_t
+#define _FINDDATA_T _finddata64i32_t
 #endif
 
 struct XRCORE_API FS_File
 {
-	enum
-	{
-		flSubDir = (1 << 0),
-		flVFS = (1 << 1),
-	};
+    enum
+    {
+        flSubDir = (1 << 0),
+        flVFS = (1 << 1),
+    };
 
-	unsigned attrib;
-	time_t time_write;
-	long size;
-	xr_string name; // low-case name
-	void set(const xr_string& nm, long sz, time_t modif, unsigned attr);
+    unsigned attrib;
+    time_t time_write;
+    long size;
+    xr_string name; // low-case name
+    void set(const xr_string& nm, long sz, time_t modif, unsigned attr);
+
 public:
-	FS_File()
-	{
-	}
+    FS_File()
+    {
+    }
 
-	FS_File(const xr_string& nm);
-	FS_File(const _FINDDATA_T& f);
-	FS_File(const xr_string& nm, const _FINDDATA_T& f);
-	FS_File(const xr_string& nm, long sz, time_t modif, unsigned attr);
-	bool operator<(const FS_File& _X) const { return xr_strcmp(name.c_str(), _X.name.c_str()) < 0; }
+    FS_File(const xr_string& nm);
+    FS_File(const _FINDDATA_T& f);
+    FS_File(const xr_string& nm, const _FINDDATA_T& f);
+    FS_File(const xr_string& nm, long sz, time_t modif, unsigned attr);
+    bool operator<(const FS_File& _X) const
+    {
+        return xr_strcmp(name.c_str(), _X.name.c_str()) < 0;
+    }
 };
 
 DEFINE_SET(FS_File, FS_FileSet, FS_FileSetIt);

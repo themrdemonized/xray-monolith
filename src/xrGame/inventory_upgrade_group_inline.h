@@ -11,18 +11,18 @@
 
 namespace inventory
 {
-	namespace upgrade
-	{
-		IC const shared_str& Group::id() const
-		{
-			return (m_id);
-		}
+    namespace upgrade
+    {
+        IC const shared_str& Group::id() const
+        {
+            return (m_id);
+        }
 
-		IC LPCSTR Group::id_str() const
-		{
-			return (m_id.c_str());
-		}
-	} // namespace upgrade
+        IC LPCSTR Group::id_str() const
+        {
+            return (m_id.c_str());
+        }
+    } // namespace upgrade
 } // namespace inventory
 
 #endif // INVENTORY_UPGRADE_GROUP_INLINE_H_INCLUDED

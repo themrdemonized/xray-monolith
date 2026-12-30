@@ -22,7 +22,7 @@
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Preprocessor
-#define OPCODE_API 
+#define OPCODE_API
 #ifndef __ICECORE_H__
 #ifdef WIN32
 #include <windows.h>
@@ -35,16 +35,16 @@
 #include <float.h>
 
 #ifndef ASSERT
-#define	ASSERT	assert
+#define ASSERT assert
 #endif
 
-#define	Log
-#define	SetIceError		false
-#define	EC_OUTOFMEMORY	"Out of memory"
-#define	Alignment
+#define Log
+#define SetIceError false
+#define EC_OUTOFMEMORY "Out of memory"
+#define Alignment
 
 #include "OPC_Preprocessor.h"
-#define ICECORE_API	OPCODE_API
+#define ICECORE_API OPCODE_API
 
 #include "OPC_Types.h"
 #include "OPC_FPU.h"
@@ -60,7 +60,7 @@ using namespace IceCore;
 
 #ifndef __ICEMATHS_H__
 #include <Math.h>
-#define ICEMATHS_API	OPCODE_API
+#define ICEMATHS_API OPCODE_API
 
 namespace IceMaths
 {
@@ -75,7 +75,7 @@ using namespace IceMaths;
 #endif
 
 #ifndef __MESHMERIZER_H__
-#define MESHMERIZER_API	OPCODE_API
+#define MESHMERIZER_API OPCODE_API
 
 namespace Meshmerizer
 {
@@ -90,10 +90,10 @@ using namespace Meshmerizer;
 
 namespace Opcode
 {
-	// Bulk-of-the-work
+    // Bulk-of-the-work
 #include "OPC_Settings.h"
 #include "OPC_Common.h"
-	//		#include "OPC_TreeBuilders.h"
+    //		#include "OPC_TreeBuilders.h"
 #include "OPC_AABBTree.h"
 #include "OPC_OptimizedTree.h"
 #include "OPC_Model.h"

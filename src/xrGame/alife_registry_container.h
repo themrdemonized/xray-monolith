@@ -16,7 +16,6 @@
 #include "character_info_defs.h"
 #include "relation_registry_defs.h"
 
-
 #include "GameTaskDefs.h"
 #include "game_news.h"
 #include "map_location_defs.h"
@@ -31,13 +30,13 @@ using CSpecificCharacterRegistry = CALifeAbstractRegistry<shared_str, int>;
 class CALifeRegistryContainer
 {
 public:
-    CInfoPortionRegistry       m_info_portions;
-    CRelationRegistry          m_character_relations;
-    CGameNewsRegistry          m_game_news;
+    CInfoPortionRegistry m_info_portions;
+    CRelationRegistry m_character_relations;
+    CGameNewsRegistry m_game_news;
     CSpecificCharacterRegistry m_specific_characters;
-    CMapLocationRegistry       m_map_locations;
-    CGameTaskRegistry          m_game_tasks;
-    CActorStatisticRegistry    m_actor_statistics;
+    CMapLocationRegistry m_map_locations;
+    CGameTaskRegistry m_game_tasks;
+    CActorStatisticRegistry m_actor_statistics;
 
     template <typename T>
     T& get();

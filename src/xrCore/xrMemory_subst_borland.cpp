@@ -6,7 +6,8 @@ MEMPOOL mem_pools[mem_pools_count];
 // Borland doesn't support marked aligned allocs ???
 void* xrMemory::mem_alloc(size_t size)
 {
-    if (0 == size) size = 1;
+    if (0 == size)
+        size = 1;
     void* data = malloc(size);
     if (!data)
         Debug.fatal(DEBUG_INFO, "Out of memory. Memory request: %d K", size / 1024);

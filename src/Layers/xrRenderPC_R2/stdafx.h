@@ -4,15 +4,15 @@
 
 #pragma once
 
-#pragma warning(disable:4995)
+#pragma warning(disable : 4995)
 #include "../../xrEngine/stdafx.h"
-#pragma warning(disable:4995)
+#pragma warning(disable : 4995)
 #include <d3dx9.h>
-#pragma warning(default:4995)
-#pragma warning(disable:4714)
-#pragma warning( 4 : 4018 )
-#pragma warning( 4 : 4244 )
-#pragma warning(disable:4237)
+#pragma warning(default : 4995)
+#pragma warning(disable : 4714)
+#pragma warning(4 : 4018)
+#pragma warning(4 : 4244)
+#pragma warning(disable : 4237)
 
 #include "../xrRender/xrD3DDefs.h"
 
@@ -22,11 +22,11 @@
 #include "../xrRender/R_Backend_Runtime.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 
-#define		R_R1	1
-#define		R_R2	2
-#define		R_R3	3
-#define		R_R4	4
-#define		RENDER	R_R2
+#define R_R1 1
+#define R_R2 2
+#define R_R3 3
+#define R_R4 4
+#define RENDER R_R2
 
 #include "../xrRender/resourcemanager.h"
 
@@ -44,11 +44,11 @@
 
 IC void jitter(CBlender_Compile& C)
 {
-	C.r_Sampler("jitter0", JITTER(0), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
-	C.r_Sampler("jitter1", JITTER(1), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
-	C.r_Sampler("jitter2", JITTER(2), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
-	C.r_Sampler("jitter3", JITTER(3), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
-	C.r_Sampler("jitter4", JITTER(4), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
+    C.r_Sampler("jitter0", JITTER(0), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
+    C.r_Sampler("jitter1", JITTER(1), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
+    C.r_Sampler("jitter2", JITTER(2), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
+    C.r_Sampler("jitter3", JITTER(3), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
+    C.r_Sampler("jitter4", JITTER(4), true, D3DTADDRESS_WRAP, D3DTEXF_POINT, D3DTEXF_NONE, D3DTEXF_POINT);
 }
 
 #include <fast_dynamic_cast/fast_dynamic_cast.hpp>

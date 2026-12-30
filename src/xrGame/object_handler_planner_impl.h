@@ -10,27 +10,27 @@
 
 IC bool CObjectHandlerPlanner::object_action(u32 action_id, CObject* object)
 {
-	return ((action_id >> 16) == object->ID());
+    return ((action_id >> 16) == object->ID());
 }
 
 IC u16 CObjectHandlerPlanner::current_action_object_id() const
 {
-	return (action_object_id(current_action_id()));
+    return (action_object_id(current_action_id()));
 }
 
 IC u16 CObjectHandlerPlanner::action_object_id(_condition_type action_id) const
 {
-	return u16(action_id >> 16);
+    return u16(action_id >> 16);
 }
 
 IC void CObjectHandlerPlanner::add_condition(CActionBase<CAI_Stalker>* action, u16 id,
                                              ObjectHandlerSpace::EWorldProperties property, _value_type value)
 {
-	action->add_condition(CWorldProperty(uid(id, property), value));
+    action->add_condition(CWorldProperty(uid(id, property), value));
 }
 
 IC void CObjectHandlerPlanner::add_effect(CActionBase<CAI_Stalker>* action, u16 id,
                                           ObjectHandlerSpace::EWorldProperties property, _value_type value)
 {
-	action->add_effect(CWorldProperty(uid(id, property), value));
+    action->add_effect(CWorldProperty(uid(id, property), value));
 }

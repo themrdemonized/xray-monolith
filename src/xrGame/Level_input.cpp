@@ -34,10 +34,10 @@
 //-Alundaio
 
 #ifdef DEBUG
-#	include "ai/monsters/BaseMonster/base_monster.h"
+#include "ai/monsters/BaseMonster/base_monster.h"
 
 // Lain: add
-#   include "level_debug.h"
+#include "level_debug.h"
 #endif
 
 #ifdef DEBUG
@@ -48,15 +48,17 @@ extern void restore_actor();
 bool g_bDisableAllInput = false;
 extern float g_fTimeFactor;
 
-#define CURRENT_ENTITY()	(game?((GameID() == eGameIDSingle) ? CurrentEntity() : CurrentControlEntity()):NULL)
+#define CURRENT_ENTITY() (game ? ((GameID() == eGameIDSingle) ? CurrentEntity() : CurrentControlEntity()) : NULL)
 
 void CLevel::IR_OnMouseWheel(int direction)
 {
-	if (g_bDisableAllInput) return;
+    if (g_bDisableAllInput)
+        return;
 
-	/* avo: script callback */
+    /* avo: script callback */
 #ifdef MOUSE_INPUT_CALLBACKS
-    if (g_actor) {
+    if (g_actor)
+    {
         // demonized: add mouse wheel callback with consuming input
         ::luabind::functor<bool> funct;
         if (ai().script_engine().functor("_G.COnMouseWheel", funct))
@@ -69,38 +71,40 @@ void CLevel::IR_OnMouseWheel(int direction)
         g_actor->callback(GameObject::eMouseWheel)(direction);
     }
 #endif
-	/* avo: end */
+    /* avo: end */
 
-	if (CurrentGameUI()->IR_UIOnMouseWheel(direction)) return;
-	if (Device.Paused()
+    if (CurrentGameUI()->IR_UIOnMouseWheel(direction))
+        return;
+    if (Device.Paused()
 #ifdef DEBUG
         && !psActorFlags.test(AF_NO_CLIP)
 #endif //DEBUG
-	)
-		return;
+    )
+        return;
 
-	if (CURRENT_ENTITY())
-	{
-		IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
-		if (IR) IR->IR_OnMouseWheel(direction);
-	}
+    if (CURRENT_ENTITY())
+    {
+        IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
+        if (IR)
+            IR->IR_OnMouseWheel(direction);
+    }
 }
 
-ENGINE_API int mouse_button_2_key[] = { MOUSE_1, MOUSE_2, MOUSE_3, MOUSE_4, MOUSE_5, MOUSE_6, MOUSE_7, MOUSE_8 };
+ENGINE_API int mouse_button_2_key[] = {MOUSE_1, MOUSE_2, MOUSE_3, MOUSE_4, MOUSE_5, MOUSE_6, MOUSE_7, MOUSE_8};
 
 void CLevel::IR_OnMousePress(int btn)
 {
-	IR_OnKeyboardPress(mouse_button_2_key[btn]);
+    IR_OnKeyboardPress(mouse_button_2_key[btn]);
 }
 
 void CLevel::IR_OnMouseRelease(int btn)
 {
-	IR_OnKeyboardRelease(mouse_button_2_key[btn]);
+    IR_OnKeyboardRelease(mouse_button_2_key[btn]);
 }
 
 void CLevel::IR_OnMouseHold(int btn)
 {
-	IR_OnKeyboardHold(mouse_button_2_key[btn]);
+    IR_OnKeyboardHold(mouse_button_2_key[btn]);
 }
 
 void CLevel::IR_OnMouseMove(int dx, int dy)
@@ -112,26 +116,30 @@ void CLevel::IR_OnMouseMove(int dx, int dy)
             return;
     }
 
-	if (g_bDisableAllInput) return;
+    if (g_bDisableAllInput)
+        return;
 
 #ifdef MOUSE_INPUT_CALLBACKS
-/* avo: script callback */
-    if (g_actor) g_actor->callback(GameObject::eMouseMove)(dx, dy);
+    /* avo: script callback */
+    if (g_actor)
+        g_actor->callback(GameObject::eMouseMove)(dx, dy);
     /* avo: end */
 #endif // INPUT_CALLBACKS
 
-	if (CurrentGameUI()->IR_UIOnMouseMove(dx, dy)) return;
-	if (Device.Paused() && !IsDemoPlay()
+    if (CurrentGameUI()->IR_UIOnMouseMove(dx, dy))
+        return;
+    if (Device.Paused() && !IsDemoPlay()
 #ifdef DEBUG
         && !psActorFlags.test(AF_NO_CLIP)
 #endif //DEBUG
-	)
-		return;
-	if (CURRENT_ENTITY())
-	{
-		IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
-		if (IR) IR->IR_OnMouseMove(dx, dy);
-	}
+    )
+        return;
+    if (CURRENT_ENTITY())
+    {
+        IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
+        if (IR)
+            IR->IR_OnMouseMove(dx, dy);
+    }
 
     POINT p;
     p.x = Device.clientWidth / 2;
@@ -146,8 +154,8 @@ extern bool g_block_all_except_movement;
 
 // Lain: added TEMP!!!
 #ifdef DEBUG
-	extern float g_separate_factor;
-	extern float g_separate_radius;
+extern float g_separate_factor;
+extern float g_separate_radius;
 #endif
 
 #include <luabind/functor.hpp>
@@ -159,12 +167,12 @@ extern string_path g_last_saved_game;
 
 void CLevel::IR_OnKeyboardPress(int key)
 {
-	if (Device.dwPrecacheFrame)
-		return;
+    if (Device.dwPrecacheFrame)
+        return;
 
-	bool b_ui_exist = (!!CurrentGameUI());
+    bool b_ui_exist = (!!CurrentGameUI());
 
-	EGameActions _curr = get_binded_action(key);
+    EGameActions _curr = get_binded_action(key);
 
     if (_curr == kEDITOR)
     {
@@ -191,237 +199,239 @@ void CLevel::IR_OnKeyboardPress(int key)
             return;
     }
 
-	if (g_block_all_except_movement)
-	{
-		if (!(_curr < kCAM_1 || _curr == kWPN_FIRE || _curr == kPAUSE || _curr == kDROP || _curr == kSCREENSHOT || _curr == kQUIT || _curr == kCONSOLE || _curr == kQUICK_LOAD || _curr == kQUICK_SAVE))
-			return;
-	}
+    if (g_block_all_except_movement)
+    {
+        if (!(_curr < kCAM_1 || _curr == kWPN_FIRE || _curr == kPAUSE || _curr == kDROP || _curr == kSCREENSHOT || _curr == kQUIT || _curr == kCONSOLE || _curr == kQUICK_LOAD || _curr == kQUICK_SAVE))
+            return;
+    }
 
-	/* avo: script callback */
+    /* avo: script callback */
 #ifdef INPUT_CALLBACKS
-	if (!g_bDisableAllInput && g_actor) g_actor->callback(GameObject::eKeyPress)(key);
+    if (!g_bDisableAllInput && g_actor)
+        g_actor->callback(GameObject::eKeyPress)(key);
 #endif
-	/* avo: end */
+    /* avo: end */
 
-	if (_curr == kPAUSE)
-	{
+    if (_curr == kPAUSE)
+    {
 #ifdef INGAME_EDITOR
-        if (Device.editor())	return;
+        if (Device.editor())
+            return;
 #endif // INGAME_EDITOR
 
-		if (!g_block_pause && (IsGameTypeSingle() || IsDemoPlay()))
-		{
+        if (!g_block_pause && (IsGameTypeSingle() || IsDemoPlay()))
+        {
 #ifdef DEBUG
-            if(psActorFlags.test(AF_NO_CLIP))
+            if (psActorFlags.test(AF_NO_CLIP))
                 Device.Pause(!Device.Paused(), TRUE, TRUE, "li_pause_key_no_clip");
             else
 #endif //DEBUG
-			Device.Pause(!Device.Paused(), TRUE, TRUE, "li_pause_key");
-		}
-		return;
-	}
+                Device.Pause(!Device.Paused(), TRUE, TRUE, "li_pause_key");
+        }
+        return;
+    }
 
-	if (b_ui_exist && CurrentGameUI()->GetActorMenu().IsShown() && CurrentGameUI()->GetActorMenu().b_sort_hotkeys)
-	{
-		switch (key)
-		{
-		case DIK_1:
-		case DIK_2:
-		case DIK_3:
-		case DIK_4:
-		case DIK_5:
-		case DIK_6:
-		case DIK_7:
-		case DIK_8:
-		case DIK_9:
-		case DIK_0:
-		{
-			u16 tab = u16(key - DIK_1);
-			if (CurrentGameUI()->GetActorMenu().m_sort_buttons.size() > tab && CurrentGameUI()->GetActorMenu().m_sort_buttons.at(tab)->IsEnabled())
-				CurrentGameUI()->GetActorMenu().SelectInventoryTab(tab);
-			return;
-		}
-		break;
-		}
-	}
+    if (b_ui_exist && CurrentGameUI()->GetActorMenu().IsShown() && CurrentGameUI()->GetActorMenu().b_sort_hotkeys)
+    {
+        switch (key)
+        {
+        case DIK_1:
+        case DIK_2:
+        case DIK_3:
+        case DIK_4:
+        case DIK_5:
+        case DIK_6:
+        case DIK_7:
+        case DIK_8:
+        case DIK_9:
+        case DIK_0: {
+            u16 tab = u16(key - DIK_1);
+            if (CurrentGameUI()->GetActorMenu().m_sort_buttons.size() > tab && CurrentGameUI()->GetActorMenu().m_sort_buttons.at(tab)->IsEnabled())
+                CurrentGameUI()->GetActorMenu().SelectInventoryTab(tab);
+            return;
+        }
+        break;
+        }
+    }
 
     if (!g_bDisableAllInput)
     {
         CUIPdaWnd* pda = b_ui_exist ? &CurrentGameUI()->GetPdaMenu() : nullptr;
         if (pda && CurrentGameUI()->TopInputReceiver() == pda) // Fix PDA hotkey input for disabled state
-            if (pda->IsShown() && !pda->IsEnabled() && pda->OnKeyboardAction(key, WINDOW_KEY_PRESSED)) return;
+            if (pda->IsShown() && !pda->IsEnabled() && pda->OnKeyboardAction(key, WINDOW_KEY_PRESSED))
+                return;
     }
 
-	switch (_curr)
-	{
-	case kSCREENSHOT:
-		Render->Screenshot();
-		return;
-		break;
+    switch (_curr)
+    {
+    case kSCREENSHOT:
+        Render->Screenshot();
+        return;
+        break;
 
-	case kCONSOLE:
-		Console->Show();
-		return;
-		break;
+    case kCONSOLE:
+        Console->Show();
+        return;
+        break;
 
-	case kQUIT:
-		{
-		if (b_ui_exist && CurrentGameUI()->TopInputReceiver())
-		{
-			if(Device.Paused())
-			{
-				// Снимаем паузу, через Esc
-				Device.Pause(FALSE, TRUE, TRUE, "kQUIT");
-				return;
-			}
+    case kQUIT: {
+        if (b_ui_exist && CurrentGameUI()->TopInputReceiver())
+        {
+            if (Device.Paused())
+            {
+                // Снимаем паузу, через Esc
+                Device.Pause(FALSE, TRUE, TRUE, "kQUIT");
+                return;
+            }
 
-			if (CurrentGameUI()->IR_UIOnKeyboardPress(key)) return; //special case for mp and main_menu
-			CurrentGameUI()->TopInputReceiver()->HideDialog();
-		}
-		else
-		{
-			Console->Execute("main_menu");
-		}
-		return;
-		}
-		break;
-	};
+            if (CurrentGameUI()->IR_UIOnKeyboardPress(key))
+                return; //special case for mp and main_menu
+            CurrentGameUI()->TopInputReceiver()->HideDialog();
+        }
+        else
+        {
+            Console->Execute("main_menu");
+        }
+        return;
+    }
+    break;
+    };
 
-	if (g_bDisableAllInput || !bReady || !b_ui_exist) return;
+    if (g_bDisableAllInput || !bReady || !b_ui_exist)
+        return;
 
-	if (b_ui_exist && CurrentGameUI()->IR_UIOnKeyboardPress(key)) return;
+    if (b_ui_exist && CurrentGameUI()->IR_UIOnKeyboardPress(key))
+        return;
 
-	if (Device.Paused() && !IsDemoPlay()
+    if (Device.Paused() && !IsDemoPlay()
 #ifdef DEBUG
         && !psActorFlags.test(AF_NO_CLIP)
 #endif //DEBUG
-	)
-		return;
+    )
+        return;
 
-	if (game && game->OnKeyboardPress(get_binded_action(key))) return;
+    if (game && game->OnKeyboardPress(get_binded_action(key)))
+        return;
 
     /*
-	if (_curr == kQUICK_SAVE && IsGameTypeSingle())
-	{
-		Console->Execute("save");
-		return;
-	}
-	if (_curr == kQUICK_LOAD && IsGameTypeSingle())
-	{
+    if (_curr == kQUICK_SAVE && IsGameTypeSingle())
+    {
+        Console->Execute("save");
+        return;
+    }
+    if (_curr == kQUICK_LOAD && IsGameTypeSingle())
+    {
 #ifdef DEBUG
         FS.get_path					("$game_config$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
         FS.get_path					("$game_scripts$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
         FS.rescan_pathes			();
 #endif // DEBUG
-		Console->Execute("load_last_save");
-		return;
-	}
+        Console->Execute("load_last_save");
+        return;
+    }
     */
 
 #ifndef MASTER_GOLD
-    switch (key) {
+    switch (key)
+    {
     case DIK_F7: {
-                     if (GameID() != eGameIDSingle) return;
-                     FS.get_path					("$game_config$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
-                     FS.get_path					("$game_scripts$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
-                     FS.rescan_pathes			();
-                     NET_Packet					net_packet;
-                     net_packet.w_begin			(M_RELOAD_GAME);
-                     Send						(net_packet,net_flags(TRUE));
-                     return;
+        if (GameID() != eGameIDSingle)
+            return;
+        FS.get_path("$game_config$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
+        FS.get_path("$game_scripts$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
+        FS.rescan_pathes();
+        NET_Packet net_packet;
+        net_packet.w_begin(M_RELOAD_GAME);
+        Send(net_packet, net_flags(TRUE));
+        return;
     }
     case DIK_DIVIDE: {
-                         if (!Server)
-                             break;
+        if (!Server)
+            break;
 
-                         SetGameTimeFactor			(g_fTimeFactor);
+        SetGameTimeFactor(g_fTimeFactor);
 
 #ifdef DEBUG
-                         if(!m_bEnvPaused)
-                             SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), g_fTimeFactor);
-#else //DEBUG
-                         SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), g_fTimeFactor);
+        if (!m_bEnvPaused)
+            SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), g_fTimeFactor);
+#else  //DEBUG
+        SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), g_fTimeFactor);
 #endif //DEBUG
 
-                         break;
+        break;
     }
     case DIK_MULTIPLY: {
-                           if (!Server)
-                               break;
+        if (!Server)
+            break;
 
-                           SetGameTimeFactor			(1000.f);
+        SetGameTimeFactor(1000.f);
 #ifdef DEBUG
-                           if(!m_bEnvPaused)
-                               SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), 1000.f);
-#else //DEBUG
-                           SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), 1000.f);
+        if (!m_bEnvPaused)
+            SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), 1000.f);
+#else  //DEBUG
+        SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), 1000.f);
 #endif //DEBUG
 
-                           break;
-    }
-#ifdef DEBUG
-    case DIK_SUBTRACT:{
-                          if (!Server)
-                              break;
-                          if(m_bEnvPaused)
-                              SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), g_fTimeFactor);
-                          else
-                              SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), 0.00001f);
-
-                          m_bEnvPaused = !m_bEnvPaused;
-                          break;
-    }
-#endif //DEBUG
-    case DIK_NUMPAD5:
-    {
-                        if (GameID()!=eGameIDSingle)
-                        {
-                            Msg("For this game type Demo Record is disabled.");
-                            ///				return;
-                        };
-                        if(!pInput->iGetAsyncKeyState(DIK_LSHIFT))
-                        {
-                            Console->Hide	();
-                            Console->Execute("demo_record 1");
-                        }
-    }
         break;
+    }
+#ifdef DEBUG
+    case DIK_SUBTRACT: {
+        if (!Server)
+            break;
+        if (m_bEnvPaused)
+            SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), g_fTimeFactor);
+        else
+            SetEnvironmentGameTimeFactor(GetEnvironmentGameTime(), 0.00001f);
+
+        m_bEnvPaused = !m_bEnvPaused;
+        break;
+    }
+#endif //DEBUG
+    case DIK_NUMPAD5: {
+        if (GameID() != eGameIDSingle)
+        {
+            Msg("For this game type Demo Record is disabled.");
+            ///				return;
+        };
+        if (!pInput->iGetAsyncKeyState(DIK_LSHIFT))
+        {
+            Console->Hide();
+            Console->Execute("demo_record 1");
+        }
+    }
+    break;
 
 #ifdef DEBUG
 
         // Lain: added TEMP!!!
-    case DIK_UP:
-    {
-                   g_separate_factor /= 0.9f;
-                   break;
+    case DIK_UP: {
+        g_separate_factor /= 0.9f;
+        break;
     }
-    case DIK_DOWN:
-    {
-                     g_separate_factor *= 0.9f;
-                     if ( g_separate_factor < 0.1f )
-                     {
-                         g_separate_factor = 0.1f;
-                     }
-                     break;
+    case DIK_DOWN: {
+        g_separate_factor *= 0.9f;
+        if (g_separate_factor < 0.1f)
+        {
+            g_separate_factor = 0.1f;
+        }
+        break;
     }
-    case DIK_LEFT:
-    {
-                     g_separate_radius *= 0.9f;
-                     if ( g_separate_radius < 0 )
-                     {
-                         g_separate_radius = 0;
-                     }
-                     break;
+    case DIK_LEFT: {
+        g_separate_radius *= 0.9f;
+        if (g_separate_radius < 0)
+        {
+            g_separate_radius = 0;
+        }
+        break;
     }
-    case DIK_RIGHT:
-    {
-                      g_separate_radius /= 0.9f;
-                      break;
+    case DIK_RIGHT: {
+        g_separate_radius /= 0.9f;
+        break;
     }
 
     case DIK_RETURN: {
-                         bDebug	= !bDebug;
-                         return;
+        bDebug = !bDebug;
+        return;
     }
     case DIK_BACK:
         if (GameID() == eGameIDSingle)
@@ -430,147 +440,155 @@ void CLevel::IR_OnKeyboardPress(int key)
         return;
 
     case DIK_F4: {
-                     if (pInput->iGetAsyncKeyState(DIK_LALT))
-                         break;
+        if (pInput->iGetAsyncKeyState(DIK_LALT))
+            break;
 
-                     if (pInput->iGetAsyncKeyState(DIK_RALT))
-                         break;
+        if (pInput->iGetAsyncKeyState(DIK_RALT))
+            break;
 
-                     bool bOk = false;
-                     u32 i=0, j, n=Objects.o_count();
-                     if (pCurrentEntity)
-                     for ( ; i<n; ++i)
-                     if (Objects.o_get_by_iterator(i) == pCurrentEntity)
-                         break;
-                     if (i < n) {
-                         j = i;
-                         bOk = false;
-                         for (++i; i <n; ++i) {
-                             CEntityAlive* tpEntityAlive = smart_cast<CEntityAlive*>(Objects.o_get_by_iterator(i));
-                             if (tpEntityAlive) {
-                                 bOk = true;
-                                 break;
-                             }
-                         }
-                         if (!bOk)
-                         for (i = 0; i <j; ++i) {
-                             CEntityAlive* tpEntityAlive = smart_cast<CEntityAlive*>(Objects.o_get_by_iterator(i));
-                             if (tpEntityAlive) {
-                                 bOk = true;
-                                 break;
-                             }
-                         }
-                         if (bOk) {
-                             CObject *tpObject = CurrentEntity();
-                             CObject *__I = Objects.o_get_by_iterator(i);
-                             CObject **I = &__I;
+        bool bOk = false;
+        u32 i = 0, j, n = Objects.o_count();
+        if (pCurrentEntity)
+            for (; i < n; ++i)
+                if (Objects.o_get_by_iterator(i) == pCurrentEntity)
+                    break;
+        if (i < n)
+        {
+            j = i;
+            bOk = false;
+            for (++i; i < n; ++i)
+            {
+                CEntityAlive* tpEntityAlive = smart_cast<CEntityAlive*>(Objects.o_get_by_iterator(i));
+                if (tpEntityAlive)
+                {
+                    bOk = true;
+                    break;
+                }
+            }
+            if (!bOk)
+                for (i = 0; i < j; ++i)
+                {
+                    CEntityAlive* tpEntityAlive = smart_cast<CEntityAlive*>(Objects.o_get_by_iterator(i));
+                    if (tpEntityAlive)
+                    {
+                        bOk = true;
+                        break;
+                    }
+                }
+            if (bOk)
+            {
+                CObject* tpObject = CurrentEntity();
+                CObject* __I = Objects.o_get_by_iterator(i);
+                CObject** I = &__I;
 
-                             SetEntity(*I);
-                             if (tpObject != *I)
-                             {
-                                 CActor* pActor = smart_cast<CActor*> (tpObject);
-                                 if (pActor)
-                                     pActor->inventory().Items_SetCurrentEntityHud(false);
-                             }
-                             if (tpObject)
-                             {
-                                 Engine.Sheduler.Unregister	(tpObject);
-                                 Engine.Sheduler.Register	(tpObject, TRUE);
-                             };
-                             Engine.Sheduler.Unregister	(*I);
-                             Engine.Sheduler.Register	(*I, TRUE);
+                SetEntity(*I);
+                if (tpObject != *I)
+                {
+                    CActor* pActor = smart_cast<CActor*>(tpObject);
+                    if (pActor)
+                        pActor->inventory().Items_SetCurrentEntityHud(false);
+                }
+                if (tpObject)
+                {
+                    Engine.Sheduler.Unregister(tpObject);
+                    Engine.Sheduler.Register(tpObject, TRUE);
+                };
+                Engine.Sheduler.Unregister(*I);
+                Engine.Sheduler.Register(*I, TRUE);
 
-                             CActor* pActor = smart_cast<CActor*> (*I);
-                             if (pActor)
-                             {
-                                 pActor->inventory().Items_SetCurrentEntityHud(true);
+                CActor* pActor = smart_cast<CActor*>(*I);
+                if (pActor)
+                {
+                    pActor->inventory().Items_SetCurrentEntityHud(true);
 
-                                 CHudItem* pHudItem = smart_cast<CHudItem*>(pActor->inventory().ActiveItem());
-                                 if (pHudItem)
-                                 {
-									 pHudItem->OnStateSwitch(pHudItem->GetState(), pHudItem->GetState());
-                                 }
-                             }
-                         }
-                     }
-                     return;
+                    CHudItem* pHudItem = smart_cast<CHudItem*>(pActor->inventory().ActiveItem());
+                    if (pHudItem)
+                    {
+                        pHudItem->OnStateSwitch(pHudItem->GetState(), pHudItem->GetState());
+                    }
+                }
+            }
+        }
+        return;
     }
         // Lain: added
-    case DIK_F5:
-    {
-                   if ( CBaseMonster* pBM = smart_cast<CBaseMonster*>(CurrentEntity()))
-                   {
-                       DBG().log_debug_info();
-                   }
-                   break;
+    case DIK_F5: {
+        if (CBaseMonster* pBM = smart_cast<CBaseMonster*>(CurrentEntity()))
+        {
+            DBG().log_debug_info();
+        }
+        break;
     }
 
     case MOUSE_1: {
-                      if (GameID() != eGameIDSingle)
-                          break;
+        if (GameID() != eGameIDSingle)
+            break;
 
-                      if (pInput->iGetAsyncKeyState(DIK_LALT)) {
-                          if (smart_cast<CActor*>(CurrentEntity()))
-                              try_change_current_entity	();
-                          else
-                              restore_actor				();
-                          return;
-                      }
-                      break;
+        if (pInput->iGetAsyncKeyState(DIK_LALT))
+        {
+            if (smart_cast<CActor*>(CurrentEntity()))
+                try_change_current_entity();
+            else
+                restore_actor();
+            return;
+        }
+        break;
     }
-        /**/
+    /**/
 #endif
 #ifdef DEBUG
-    case DIK_F9:{
-                    //		if (!ai().get_alife())
-	//			break;
-                    //		const_cast<CALifeSimulatorHeader&>(ai().alife().header()).set_state(ALife::eZoneStateSurge);
-                    break;
+    case DIK_F9: {
+        //		if (!ai().get_alife())
+        //			break;
+        //		const_cast<CALifeSimulatorHeader&>(ai().alife().header()).set_state(ALife::eZoneStateSurge);
+        break;
     }
         return;
         //	case DIK_F10:{
-	//		ai().level_graph().set_dest_point();
-	//		ai().level_graph().build_detail_path();
-	//		if (!Objects.FindObjectByName("m_stalker_e0000") || !Objects.FindObjectByName("localhost/dima"))
-	//			return;
-	//		if (!m_bSynchronization) {
-	//			m_bSynchronization	= true;
-	//			ai().level_graph().set_start_point();
-	//			m_bSynchronization	= false;
-	//		}
-	//		::luabind::functor<void>	functor;
-	//		ai().script_engine().functor("alife_test.set_switch_online",functor);
-	//		functor(0,false);
-	//	}
-	//		return;
-	//	case DIK_F11:
-	//		ai().level_graph().build_detail_path();
-	//		if (!Objects.FindObjectByName("m_stalker_e0000") || !Objects.FindObjectByName("localhost/dima"))
-	//			return;
-	//		if (!m_bSynchronization) {
-	//			m_bSynchronization	= true;
-	//			ai().level_graph().set_dest_point();
-	//			ai().level_graph().select_cover_point();
-	//			m_bSynchronization	= false;
-	//		}
-	//		return;
+        //		ai().level_graph().set_dest_point();
+        //		ai().level_graph().build_detail_path();
+        //		if (!Objects.FindObjectByName("m_stalker_e0000") || !Objects.FindObjectByName("localhost/dima"))
+        //			return;
+        //		if (!m_bSynchronization) {
+        //			m_bSynchronization	= true;
+        //			ai().level_graph().set_start_point();
+        //			m_bSynchronization	= false;
+        //		}
+        //		::luabind::functor<void>	functor;
+        //		ai().script_engine().functor("alife_test.set_switch_online",functor);
+        //		functor(0,false);
+        //	}
+        //		return;
+        //	case DIK_F11:
+        //		ai().level_graph().build_detail_path();
+        //		if (!Objects.FindObjectByName("m_stalker_e0000") || !Objects.FindObjectByName("localhost/dima"))
+        //			return;
+        //		if (!m_bSynchronization) {
+        //			m_bSynchronization	= true;
+        //			ai().level_graph().set_dest_point();
+        //			ai().level_graph().select_cover_point();
+        //			m_bSynchronization	= false;
+        //		}
+        //		return;
 #endif // DEBUG
     }
 #endif // MASTER_GOLD
 
-	if (bindConsoleCmds.execute(key))
-		return;
+    if (bindConsoleCmds.execute(key))
+        return;
 
-	if (CURRENT_ENTITY())
-	{
-		IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
-		if (IR) IR->IR_OnKeyboardPress(get_binded_action(key));
-	}
+    if (CURRENT_ENTITY())
+    {
+        IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
+        if (IR)
+            IR->IR_OnKeyboardPress(get_binded_action(key));
+    }
 
 #ifdef _DEBUG
-    CObject *obj = Level().Objects.FindObjectByName("monster");
-    if (obj) {
-        CBaseMonster *monster = smart_cast<CBaseMonster *>(obj);
+    CObject* obj = Level().Objects.FindObjectByName("monster");
+    if (obj)
+    {
+        CBaseMonster* monster = smart_cast<CBaseMonster*>(obj);
         if (monster)
             monster->debug_on_key(key);
     }
@@ -579,7 +597,8 @@ void CLevel::IR_OnKeyboardPress(int key)
 
 void CLevel::IR_OnKeyboardRelease(int key)
 {
-	if (!bReady) return;
+    if (!bReady)
+        return;
 
     ::luabind::functor<bool> funct;
     if (ai().script_engine().functor("level_input.on_key_release", funct))
@@ -588,28 +607,33 @@ void CLevel::IR_OnKeyboardRelease(int key)
             return;
     }
 
-    if (g_bDisableAllInput) return;
+    if (g_bDisableAllInput)
+        return;
 
 #ifdef INPUT_CALLBACKS
-	/* avo: script callback */
-	if (g_actor) g_actor->callback(GameObject::eKeyRelease)(key);
-	/* avo: end */
+    /* avo: script callback */
+    if (g_actor)
+        g_actor->callback(GameObject::eKeyRelease)(key);
+    /* avo: end */
 #endif // INPUT_CALLBACKS
 
-	if (CurrentGameUI() && CurrentGameUI()->IR_UIOnKeyboardRelease(key)) return;
-	if (game && game->OnKeyboardRelease(get_binded_action(key))) return;
-	if (Device.Paused()
+    if (CurrentGameUI() && CurrentGameUI()->IR_UIOnKeyboardRelease(key))
+        return;
+    if (game && game->OnKeyboardRelease(get_binded_action(key)))
+        return;
+    if (Device.Paused()
 #ifdef DEBUG
         && !psActorFlags.test(AF_NO_CLIP)
 #endif //DEBUG
-	)
-		return;
+    )
+        return;
 
-	if (CURRENT_ENTITY())
-	{
-		IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
-		if (IR) IR->IR_OnKeyboardRelease(get_binded_action(key));
-	}
+    if (CURRENT_ENTITY())
+    {
+        IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
+        if (IR)
+            IR->IR_OnKeyboardRelease(get_binded_action(key));
+    }
 }
 
 void CLevel::IR_OnKeyboardHold(int key)
@@ -621,35 +645,36 @@ void CLevel::IR_OnKeyboardHold(int key)
             return;
     }
 
-	if (g_bDisableAllInput) return;
+    if (g_bDisableAllInput)
+        return;
 
 #ifdef INPUT_CALLBACKS
-	/* avo: script callback */
-	if (g_actor) g_actor->callback(GameObject::eKeyHold)(key);
-	/* avo: end */
+    /* avo: script callback */
+    if (g_actor)
+        g_actor->callback(GameObject::eKeyHold)(key);
+    /* avo: end */
 #endif // INPUT_CALLBACKS
-
 
 #ifdef DEBUG
     // Lain: added
-    if ( key == DIK_UP )
+    if (key == DIK_UP)
     {
         static u32 time = Device.dwTimeGlobal;
-        if ( Device.dwTimeGlobal - time > 20 )
+        if (Device.dwTimeGlobal - time > 20)
         {
-            if ( CBaseMonster* pBM = smart_cast<CBaseMonster*>(CurrentEntity()) )
+            if (CBaseMonster* pBM = smart_cast<CBaseMonster*>(CurrentEntity()))
             {
                 DBG().debug_info_up();
                 time = Device.dwTimeGlobal;
             }
         }
     }
-    else if ( key == DIK_DOWN )
+    else if (key == DIK_DOWN)
     {
         static u32 time = Device.dwTimeGlobal;
-        if ( Device.dwTimeGlobal - time > 20 )
+        if (Device.dwTimeGlobal - time > 20)
         {
-            if ( CBaseMonster* pBM = smart_cast<CBaseMonster*>(CurrentEntity()) )
+            if (CBaseMonster* pBM = smart_cast<CBaseMonster*>(CurrentEntity()))
             {
                 DBG().debug_info_down();
                 time = Device.dwTimeGlobal;
@@ -659,18 +684,20 @@ void CLevel::IR_OnKeyboardHold(int key)
 
 #endif // DEBUG
 
-	if (CurrentGameUI() && CurrentGameUI()->IR_UIOnKeyboardHold(key)) return;
-	if (Device.Paused() && !Level().IsDemoPlay()
+    if (CurrentGameUI() && CurrentGameUI()->IR_UIOnKeyboardHold(key))
+        return;
+    if (Device.Paused() && !Level().IsDemoPlay()
 #ifdef DEBUG
         && !psActorFlags.test(AF_NO_CLIP)
 #endif //DEBUG
-	)
-		return;
-	if (CURRENT_ENTITY())
-	{
-		IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
-		if (IR) IR->IR_OnKeyboardHold(get_binded_action(key));
-	}
+    )
+        return;
+    if (CURRENT_ENTITY())
+    {
+        IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
+        if (IR)
+            IR->IR_OnKeyboardHold(get_binded_action(key));
+    }
 }
 
 void CLevel::IR_OnMouseStop(int /**axis/**/, int /**value/**/)
@@ -679,33 +706,33 @@ void CLevel::IR_OnMouseStop(int /**axis/**/, int /**value/**/)
 
 void CLevel::IR_OnActivate()
 {
-	if (!pInput) return;
-	int i;
-	for (i = 0; i < CInput::COUNT_KB_BUTTONS; i++)
-	{
-		if (IR_GetKeyState(i))
-		{
-			EGameActions action = get_binded_action(i);
-			switch (action)
-			{
-			case kFWD:
-			case kBACK:
-			case kL_STRAFE:
-			case kR_STRAFE:
-			case kLEFT:
-			case kRIGHT:
-			case kUP:
-			case kDOWN:
-			case kCROUCH:
-			case kACCEL:
-			case kL_LOOKOUT:
-			case kR_LOOKOUT:
-			case kWPN_FIRE:
-				{
-					IR_OnKeyboardPress(i);
-				}
-				break;
-			};
-		};
-	}
+    if (!pInput)
+        return;
+    int i;
+    for (i = 0; i < CInput::COUNT_KB_BUTTONS; i++)
+    {
+        if (IR_GetKeyState(i))
+        {
+            EGameActions action = get_binded_action(i);
+            switch (action)
+            {
+            case kFWD:
+            case kBACK:
+            case kL_STRAFE:
+            case kR_STRAFE:
+            case kLEFT:
+            case kRIGHT:
+            case kUP:
+            case kDOWN:
+            case kCROUCH:
+            case kACCEL:
+            case kL_LOOKOUT:
+            case kR_LOOKOUT:
+            case kWPN_FIRE: {
+                IR_OnKeyboardPress(i);
+            }
+            break;
+            };
+        };
+    }
 }

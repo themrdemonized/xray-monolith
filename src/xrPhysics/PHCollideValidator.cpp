@@ -9,55 +9,54 @@ _flags<CLClassBits> CPHCollideValidator::NonTypeFlags = {CLClassBits(0)};
 
 void CPHCollideValidator::Init()
 {
-	freeGroupID = 0;
-	NonTypeFlags.set(cbNCGroupObject,TRUE);
+    freeGroupID = 0;
+    NonTypeFlags.set(cbNCGroupObject, TRUE);
 
-	ClassFlags.set(cbClassDynamic | cbClassCharacter | cbClassSmall | cbClassRagDoll | cbClassAnimated | cbClassFrozen,
-	               TRUE);
-	ClassNCFlags.set(cbNCClassCharacter | cbNCClassSmall | cbNCClassDynamic | cbNCClassRagDoll | cbNCClassAnimated |
-	                 cbNCClassFrozen, TRUE);
+    ClassFlags.set(cbClassDynamic | cbClassCharacter | cbClassSmall | cbClassRagDoll | cbClassAnimated | cbClassFrozen,
+                   TRUE);
+    ClassNCFlags.set(cbNCClassCharacter | cbNCClassSmall | cbNCClassDynamic | cbNCClassRagDoll | cbNCClassAnimated |
+                         cbNCClassFrozen,
+                     TRUE);
 }
 
 CGID CPHCollideValidator::RegisterGroup()
 {
-	++freeGroupID;
-	return freeGroupID - 1;
+    ++freeGroupID;
+    return freeGroupID - 1;
 }
 
 void CPHCollideValidator::InitObject(CPHObject& obj)
 {
-	obj.collide_class_bits().assign(0);
-	obj.collide_class_bits().set(cbClassDynamic,TRUE);
-	obj.collide_bits() = 0;
+    obj.collide_class_bits().assign(0);
+    obj.collide_class_bits().set(cbClassDynamic, TRUE);
+    obj.collide_bits() = 0;
 }
 
 void CPHCollideValidator::RegisterObjToGroup(CGID group, CPHObject& obj)
 {
-	R_ASSERT(group<freeGroupID);
-	obj.collide_bits() = group;
-	obj.collide_class_bits().set(cbNCGroupObject,TRUE);
+    R_ASSERT(group < freeGroupID);
+    obj.collide_bits() = group;
+    obj.collide_class_bits().set(cbNCGroupObject, TRUE);
 }
 
 bool CPHCollideValidator::IsGroupObject(const CPHObject& obj)
 {
-	return !!obj.collide_class_bits().test(cbNCGroupObject);
+    return !!obj.collide_class_bits().test(cbNCGroupObject);
 }
-
 
 bool CPHCollideValidator::IsAnimatedObject(const CPHObject& obj)
 {
-	return !!obj.collide_class_bits().test(cbClassAnimated);
+    return !!obj.collide_class_bits().test(cbClassAnimated);
 }
-
 
 void CPHCollideValidator::RegisterObjToLastGroup(CPHObject& obj)
 {
-	RegisterObjToGroup(LastGroupRegistred(), obj);
+    RegisterObjToGroup(LastGroupRegistred(), obj);
 }
 
 CGID CPHCollideValidator::LastGroupRegistred()
 {
-	return freeGroupID - 1;
+    return freeGroupID - 1;
 }
 
 void CPHCollideValidator::RestoreGroupObject(const CPHObject& obj)
@@ -66,63 +65,63 @@ void CPHCollideValidator::RestoreGroupObject(const CPHObject& obj)
 
 void CPHCollideValidator::SetStaticNotCollide(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbNCStatic,TRUE);
+    obj.collide_class_bits().set(cbNCStatic, TRUE);
 }
 
 void CPHCollideValidator::SetDynamicNotCollide(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbNCClassDynamic,TRUE);
+    obj.collide_class_bits().set(cbNCClassDynamic, TRUE);
 }
 
 void CPHCollideValidator::SetNonDynamicObject(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbClassDynamic,FALSE);
+    obj.collide_class_bits().set(cbClassDynamic, FALSE);
 }
 
 void CPHCollideValidator::SetCharacterClass(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbClassCharacter,TRUE);
+    obj.collide_class_bits().set(cbClassCharacter, TRUE);
 }
 
 void CPHCollideValidator::SetCharacterClassNotCollide(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbNCClassCharacter,TRUE);
+    obj.collide_class_bits().set(cbNCClassCharacter, TRUE);
 }
 
 void CPHCollideValidator::SetRagDollClass(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbClassRagDoll,TRUE);
+    obj.collide_class_bits().set(cbClassRagDoll, TRUE);
 }
 
 void CPHCollideValidator::SetRagDollClassNotCollide(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbNCClassRagDoll,TRUE);
+    obj.collide_class_bits().set(cbNCClassRagDoll, TRUE);
 }
 
 //Относит физический объект к классу анимированных объектов
 void CPHCollideValidator::SetAnimatedClass(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbClassAnimated,TRUE);
+    obj.collide_class_bits().set(cbClassAnimated, TRUE);
 }
 
 //Задаёт игнорирование коллизий данного физического
 //объекта с анимированными телами
 void CPHCollideValidator::SetAnimatedClassNotCollide(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbNCClassAnimated,TRUE);
+    obj.collide_class_bits().set(cbNCClassAnimated, TRUE);
 }
 
 void CPHCollideValidator::SetClassSmall(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbClassSmall,TRUE);
+    obj.collide_class_bits().set(cbClassSmall, TRUE);
 }
 
 void CPHCollideValidator::SetClassSmallNotCollide(CPHObject& obj)
 {
-	obj.collide_class_bits().set(cbNCClassSmall,TRUE);
+    obj.collide_class_bits().set(cbNCClassSmall, TRUE);
 }
 
 CGID RegisterGroup()
 {
-	return CPHCollideValidator::RegisterGroup();
+    return CPHCollideValidator::RegisterGroup();
 }

@@ -17,51 +17,56 @@ class CScriptParticles;
 
 class CScriptParticlesCustom : public CParticlesObject
 {
-	CObjectAnimator* m_animator;
-	CScriptParticles* m_owner;
-public:
-	CScriptParticlesCustom(CScriptParticles* owner, LPCSTR caParticlesName);
-	virtual ~CScriptParticlesCustom();
-	virtual void shedule_Update(u32 dt);
+    CObjectAnimator* m_animator;
+    CScriptParticles* m_owner;
 
-	void LoadPath(LPCSTR caPathName);
-	void StartPath(bool looped);
-	void StopPath();
-	void PausePath(bool val);
-	virtual void PSI_internal_delete();
-	virtual void PSI_destroy();
-	void remove_owner();
+public:
+    CScriptParticlesCustom(CScriptParticles* owner, LPCSTR caParticlesName);
+    virtual ~CScriptParticlesCustom();
+    virtual void shedule_Update(u32 dt);
+
+    void LoadPath(LPCSTR caPathName);
+    void StartPath(bool looped);
+    void StopPath();
+    void PausePath(bool val);
+    virtual void PSI_internal_delete();
+    virtual void PSI_destroy();
+    void remove_owner();
 };
 
 class CScriptParticles
 {
 private:
-	Fmatrix m_transform;
+    Fmatrix m_transform;
+
 public:
-	intrusive_ptr<CScriptParticlesCustom> m_particles;
-	CScriptParticles(LPCSTR caParticlesName);
-	virtual ~CScriptParticles();
+    intrusive_ptr<CScriptParticlesCustom> m_particles;
+    CScriptParticles(LPCSTR caParticlesName);
+    virtual ~CScriptParticles();
 
-	void Play(bool bHudMode = false);
-	void PlayAtPos(const Fvector& pos, bool bHudMode = false);
-	void Stop();
-	void StopDeffered();
+    void Play(bool bHudMode = false);
+    void PlayAtPos(const Fvector& pos, bool bHudMode = false);
+    void Stop();
+    void StopDeffered();
 
-	bool IsPlaying() const;
-	bool IsLooped() const;
+    bool IsPlaying() const;
+    bool IsLooped() const;
 
-	void MoveTo(const Fvector& pos, const Fvector& vel);
-	void XFORMMoveTo(const Fvector & pos);
-	void SetDirection(const Fvector& dir);
-	void SetOrientation(float yaw, float pitch, float roll);
-	void SetHudMode(bool bHudMode);
-	Fvector LastPosition() const { return m_transform.c; }
-	void LoadPath(LPCSTR caPathName);
-	void StartPath(bool looped);
-	void StopPath();
-	void PausePath(bool val);
+    void MoveTo(const Fvector& pos, const Fvector& vel);
+    void XFORMMoveTo(const Fvector& pos);
+    void SetDirection(const Fvector& dir);
+    void SetOrientation(float yaw, float pitch, float roll);
+    void SetHudMode(bool bHudMode);
+    Fvector LastPosition() const
+    {
+        return m_transform.c;
+    }
+    void LoadPath(LPCSTR caPathName);
+    void StartPath(bool looped);
+    void StopPath();
+    void PausePath(bool val);
 
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };
 
 #include "script_particles_inline.h"

@@ -16,11 +16,11 @@ class CObject;
 class CAgentManagerPlanner : public CActionPlanner<CAgentManager>
 {
 protected:
-	typedef CActionPlanner<CAgentManager> inherited;
+    typedef CActionPlanner<CAgentManager> inherited;
 
 public:
-	virtual void setup(CAgentManager* object);
-	void add_evaluators();
-	void add_actions();
-	void remove_links(CObject* object);
+    virtual void setup(CAgentManager* object);
+    void add_evaluators();
+    void add_actions();
+    void remove_links(CObject* object);
 };

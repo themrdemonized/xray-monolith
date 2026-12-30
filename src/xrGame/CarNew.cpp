@@ -11,13 +11,13 @@
 
 bool CCar::is_ai_obstacle() const
 {
-	/* npcs will try to walk around car when it is on the way. */
-	return true;
+    /* npcs will try to walk around car when it is on the way. */
+    return true;
 }
 
 void CCar::SetUseAction(LPCSTR txt)
 {
-	m_sUseAction._set(txt);
+    m_sUseAction._set(txt);
 }
 
 u16 CCar::GetCameraBone()
@@ -80,7 +80,6 @@ CCar::SVisualCamera::SVisualCamera(CCar* obj)
 
 CCar::SVisualCamera::~SVisualCamera()
 {
-
 }
 
 void CCar::SVisualCamera::net_Spawn(CSE_Abstract* DC)

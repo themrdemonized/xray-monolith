@@ -40,33 +40,74 @@ using std::swap;
 #define xr_string std::string
 
 template <class T>
-class xr_vector : public std::vector < T >
+class xr_vector : public std::vector<T>
 {
 public:
     typedef size_t size_type;
     typedef T& reference;
     typedef const T& const_reference;
+
 public:
-    xr_vector() : std::vector<T>() {}
-    xr_vector(size_t _count, const T& _value) : std::vector<T>(_count, _value) {}
-    explicit xr_vector(size_t _count) : std::vector<T>(_count) {}
-    void clear() { erase(begin(), end()); }
-    void clear_and_free() { std::vector<T>::clear(); }
-    void clear_not_free() { erase(begin(), end()); }
-    ICF const_reference operator[] (size_type _Pos) const { {VERIFY(_Pos < size()); } return (*(begin() + _Pos)); }
-    ICF reference operator[] (size_type _Pos) { {VERIFY(_Pos < size()); } return (*(begin() + _Pos)); }
+    xr_vector() : std::vector<T>()
+    {
+    }
+    xr_vector(size_t _count, const T& _value) : std::vector<T>(_count, _value)
+    {
+    }
+    explicit xr_vector(size_t _count) : std::vector<T>(_count)
+    {
+    }
+    void clear()
+    {
+        erase(begin(), end());
+    }
+    void clear_and_free()
+    {
+        std::vector<T>::clear();
+    }
+    void clear_not_free()
+    {
+        erase(begin(), end());
+    }
+    ICF const_reference operator[](size_type _Pos) const
+    {
+        {
+            VERIFY(_Pos < size());
+        }
+        return (*(begin() + _Pos));
+    }
+    ICF reference operator[](size_type _Pos)
+    {
+        {
+            VERIFY(_Pos < size());
+        }
+        return (*(begin() + _Pos));
+    }
 };
 
 template <>
-class xr_vector<bool> : public std::vector < bool >
+class xr_vector<bool> : public std::vector<bool>
 {
     typedef bool T;
+
 public:
-    xr_vector<T>() : std::vector<T>() {}
-    xr_vector<T>(size_t _count, const T& _value) : std::vector<T>(_count, _value) {}
-    explicit xr_vector<T>(size_t _count) : std::vector<T>(_count) {}
-    u32 size() const { return (u32)std::vector<T>::size(); }
-    void clear() { erase(begin(), end()); }
+    xr_vector<T>() : std::vector<T>()
+    {
+    }
+    xr_vector<T>(size_t _count, const T& _value) : std::vector<T>(_count, _value)
+    {
+    }
+    explicit xr_vector<T>(size_t _count) : std::vector<T>(_count)
+    {
+    }
+    u32 size() const
+    {
+        return (u32)std::vector<T>::size();
+    }
+    void clear()
+    {
+        erase(begin(), end());
+    }
 };
 
 #else
@@ -75,93 +116,138 @@ template <class T>
 class xalloc
 {
 public:
-	typedef size_t size_type;
-	typedef ptrdiff_t difference_type;
-	typedef T* pointer;
-	typedef const T* const_pointer;
-	typedef T& reference;
-	typedef const T& const_reference;
-	typedef T value_type;
+    typedef size_t size_type;
+    typedef ptrdiff_t difference_type;
+    typedef T* pointer;
+    typedef const T* const_pointer;
+    typedef T& reference;
+    typedef const T& const_reference;
+    typedef T value_type;
 
 public:
-	template <class _Other>
-	struct rebind
-	{
-		typedef xalloc<_Other> other;
-	};
+    template <class _Other>
+    struct rebind
+    {
+        typedef xalloc<_Other> other;
+    };
 
 public:
-	pointer address(reference _Val) const { return (&_Val); }
-	const_pointer address(const_reference _Val) const { return (&_Val); }
+    pointer address(reference _Val) const
+    {
+        return (&_Val);
+    }
+    const_pointer address(const_reference _Val) const
+    {
+        return (&_Val);
+    }
 
-	xalloc()
-	{
-	}
+    xalloc()
+    {
+    }
 
-	xalloc(const xalloc<T>&)
-	{
-	}
+    xalloc(const xalloc<T>&)
+    {
+    }
 
-	template <class _Other>
-	xalloc(const xalloc<_Other>&)
-	{
-	}
+    template <class _Other>
+    xalloc(const xalloc<_Other>&)
+    {
+    }
 
-	template <class _Other>
-	xalloc<T>& operator=(const xalloc<_Other>&) { return (*this); }
+    template <class _Other>
+    xalloc<T>& operator=(const xalloc<_Other>&)
+    {
+        return (*this);
+    }
 
-	pointer allocate(size_type n, const void* p = 0) const { return xr_alloc<T>((u32)n); }
-	char* _charalloc(size_type n) { return (char*)allocate(n); }
-	void deallocate(pointer p, size_type n) const { xr_free(p); }
-	void deallocate(void* p, size_type n) const { xr_free(p); }
-	void construct(pointer p, const T& _Val) { ::new((void*)p) T(_Val); }
+    pointer allocate(size_type n, const void* p = 0) const
+    {
+        return xr_alloc<T>((u32)n);
+    }
+    char* _charalloc(size_type n)
+    {
+        return (char*)allocate(n);
+    }
+    void deallocate(pointer p, size_type n) const
+    {
+        xr_free(p);
+    }
+    void deallocate(void* p, size_type n) const
+    {
+        xr_free(p);
+    }
+    void construct(pointer p, const T& _Val)
+    {
+        ::new ((void*)p) T(_Val);
+    }
 
-	template <typename... Args>
-	static void construct(pointer* ptr, Args&&... args)
-	{
-		new (ptr) T(std::forward<Args>(args)...);
-	}
+    template <typename... Args>
+    static void construct(pointer* ptr, Args&&... args)
+    {
+        new (ptr) T(std::forward<Args>(args)...);
+    }
 
-	void destroy(pointer p) { p->~value_type(); }
+    void destroy(pointer p)
+    {
+        p->~value_type();
+    }
 
-	size_type max_size() const
-	{
-		size_type _Count = (size_type)(-1) / sizeof(T);
-		return (0 < _Count ? _Count : 1);
-	}
+    size_type max_size() const
+    {
+        size_type _Count = (size_type)(-1) / sizeof(T);
+        return (0 < _Count ? _Count : 1);
+    }
 };
 
 struct xr_allocator
 {
-	template <typename T>
-	struct helper
-	{
-		typedef xalloc<T> result;
-	};
+    template <typename T>
+    struct helper
+    {
+        typedef xalloc<T> result;
+    };
 
-	static void* alloc(const u32& n) { return xr_malloc((u32)n); }
+    static void* alloc(const u32& n)
+    {
+        return xr_malloc((u32)n);
+    }
 
-	template <typename T>
-	static void dealloc(T*& p) { xr_free(p); }
+    template <typename T>
+    static void dealloc(T*& p)
+    {
+        xr_free(p);
+    }
 };
 
 template <class _Ty, class _Other>
-inline bool operator==(const xalloc<_Ty>&, const xalloc<_Other>&) { return (true); }
+inline bool operator==(const xalloc<_Ty>&, const xalloc<_Other>&)
+{
+    return (true);
+}
 
 template <class _Ty, class _Other>
-inline bool operator!=(const xalloc<_Ty>&, const xalloc<_Other>&) { return (false); }
+inline bool operator!=(const xalloc<_Ty>&, const xalloc<_Other>&)
+{
+    return (false);
+}
 
 namespace std
 {
-	template <class _Tp1, class _Tp2>
-	inline xalloc<_Tp2>& __stl_alloc_rebind(xalloc<_Tp1>& __a, const _Tp2*) { return (xalloc<_Tp2>&)(__a); }
+    template <class _Tp1, class _Tp2>
+    inline xalloc<_Tp2>& __stl_alloc_rebind(xalloc<_Tp1>& __a, const _Tp2*)
+    {
+        return (xalloc<_Tp2>&)(__a);
+    }
 
-	template <class _Tp1, class _Tp2>
-	inline xalloc<_Tp2> __stl_alloc_create(xalloc<_Tp1>&, const _Tp2*) { return xalloc<_Tp2>(); }
+    template <class _Tp1, class _Tp2>
+    inline xalloc<_Tp2> __stl_alloc_create(xalloc<_Tp1>&, const _Tp2*)
+    {
+        return xalloc<_Tp2>();
+    }
 };
 
 // array
-template<typename Type, size_t Size>
+template <typename Type, size_t Size>
 using xr_array = std::array<Type, Size>;
 
 // vector
@@ -169,88 +255,103 @@ template <typename T, typename allocator = xalloc<T>>
 class xr_vector : public std::vector<T, allocator>
 {
 private:
-	typedef std::vector<T, allocator> inherited;
+    typedef std::vector<T, allocator> inherited;
 
 public:
-	typedef allocator allocator_type;
+    typedef allocator allocator_type;
 
 public:
-	xr_vector() : inherited()
-	{
-	}
+    xr_vector() : inherited()
+    {
+    }
 
-	xr_vector(size_t _count, const T& _value) : inherited(_count, _value)
-	{
-	}
+    xr_vector(size_t _count, const T& _value) : inherited(_count, _value)
+    {
+    }
 
-	explicit xr_vector(size_t _count) : inherited(_count)
-	{
-	}
+    explicit xr_vector(size_t _count) : inherited(_count)
+    {
+    }
 
-	u32 size() const { return (u32)inherited::size(); }
+    u32 size() const
+    {
+        return (u32)inherited::size();
+    }
 
-	void clear_and_free() { inherited::clear(); inherited::shrink_to_fit(); }
-	void clear_not_free() { inherited::clear(); }
+    void clear_and_free()
+    {
+        inherited::clear();
+        inherited::shrink_to_fit();
+    }
+    void clear_not_free()
+    {
+        inherited::clear();
+    }
 
-	void clear_and_reserve()
-	{
-		if (capacity() <= (size() + size() / 4)) clear_not_free();
-		else
-		{
-			u32 old = size();
-			clear_and_free();
-			reserve(old);
-		}
-	}
+    void clear_and_reserve()
+    {
+        if (capacity() <= (size() + size() / 4))
+            clear_not_free();
+        else
+        {
+            u32 old = size();
+            clear_and_free();
+            reserve(old);
+        }
+    }
 
-	// demonized: Swap and Pop, does NOT preserve order
-	iterator erase_fast(iterator it)
-	{
-		iterator prev = std::prev(end());
-		if (it != prev)
-		{
-			if constexpr (std::is_trivially_move_assignable_v<T>)
-				*it = std::move(back());
-			else if constexpr (std::is_swappable_v<T>)
-				std::iter_swap(it, prev);
-			else
-				*it = back();
-		}		
-		
-		pop_back();
-		return it;
-	}
+    // demonized: Swap and Pop, does NOT preserve order
+    iterator erase_fast(iterator it)
+    {
+        iterator prev = std::prev(end());
+        if (it != prev)
+        {
+            if constexpr (std::is_trivially_move_assignable_v<T>)
+                *it = std::move(back());
+            else if constexpr (std::is_swappable_v<T>)
+                std::iter_swap(it, prev);
+            else
+                *it = back();
+        }
 
-	iterator erase_fast(const_iterator cit)
-	{
-		return erase_fast(std::next(begin(), std::distance(cbegin(), cit)));
-	}
+        pop_back();
+        return it;
+    }
+
+    iterator erase_fast(const_iterator cit)
+    {
+        return erase_fast(std::next(begin(), std::distance(cbegin(), cit)));
+    }
 
 #ifdef M_DONTDEFERCLEAR_EXT
-	void clear() { clear_and_free(); }
+    void clear()
+    {
+        clear_and_free();
+    }
 #else
-    void clear() { clear_not_free(); }
+    void clear()
+    {
+        clear_not_free();
+    }
 #endif
 
-	const_reference operator[](size_type _Pos) const
-	{
-		{
-			VERIFY2(_Pos < size(),
-			        make_string("index is out of range: index requested[%d], size of container[%d]", _Pos, size()).c_str
-			        ());
-		}
-		return (*(begin() + _Pos));
-	}
+    const_reference operator[](size_type _Pos) const
+    {
+        {
+            VERIFY2(_Pos < size(),
+                    make_string("index is out of range: index requested[%d], size of container[%d]", _Pos, size()).c_str());
+        }
+        return (*(begin() + _Pos));
+    }
 
-	reference operator[](size_type _Pos)
-	{
-		{
-			VERIFY2(_Pos < size(),
-			        make_string("index is out of range: index requested[%d], size of container[%d]", _Pos, size()).c_str
-			        ());
-		}
-		return (*(begin() + _Pos));
-	}
+    reference operator[](size_type _Pos)
+    {
+        {
+            VERIFY2(_Pos < size(),
+                    make_string("index is out of range: index requested[%d], size of container[%d]", _Pos, size()).c_str());
+        }
+        return (*(begin() + _Pos));
+    }
 };
 
 // vector<bool>
@@ -258,22 +359,34 @@ template <>
 class xr_vector<bool, xalloc<bool>> : public std::vector<bool, xalloc<bool>>
 {
 private:
-	typedef std::vector<bool, xalloc<bool>> inherited;
+    typedef std::vector<bool, xalloc<bool>> inherited;
 
 public:
-	u32 size() const { return (u32)inherited::size(); }
-	void clear() { erase(begin(), end()); }
+    u32 size() const
+    {
+        return (u32)inherited::size();
+    }
+    void clear()
+    {
+        erase(begin(), end());
+    }
 };
 
 template <typename allocator>
 class xr_vector<bool, allocator> : public std::vector<bool, allocator>
 {
 private:
-	typedef std::vector<bool, allocator> inherited;
+    typedef std::vector<bool, allocator> inherited;
 
 public:
-	u32 size() const { return (u32)inherited::size(); }
-	void clear() { erase(begin(), end()); }
+    u32 size() const
+    {
+        return (u32)inherited::size();
+    }
+    void clear()
+    {
+        erase(begin(), end());
+    }
 };
 
 // deque
@@ -281,10 +394,13 @@ template <typename T, typename allocator = xalloc<T>>
 class xr_deque : public std::deque<T, allocator>
 {
 public:
-	typedef typename allocator allocator_type;
-	typedef typename allocator_type::value_type value_type;
-	typedef typename allocator_type::size_type size_type;
-	u32 size() const { return (u32)__super::size(); }
+    typedef typename allocator allocator_type;
+    typedef typename allocator_type::value_type value_type;
+    typedef typename allocator_type::size_type size_type;
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 // queue
@@ -296,26 +412,26 @@ template <typename T, int MaxLen, typename container = xr_deque<T>>
 class xr_fixedqueue : public xr_queue<T, container>
 {
 private:
-	typedef xr_queue<T, container> inherited;
-	void check_and_pop_front()
-	{
-		if (this->size() == MaxLen)
-			this->c.pop_front();
-	}
+    typedef xr_queue<T, container> inherited;
+    void check_and_pop_front()
+    {
+        if (this->size() == MaxLen)
+            this->c.pop_front();
+    }
 
 public:
-	void push(const T& value)
-	{
-		check_and_pop_front();
-		inherited::push(value);
-	}
+    void push(const T& value)
+    {
+        check_and_pop_front();
+        inherited::push(value);
+    }
 
-	template<typename... Args>
-	void emplace(Args&&... args)
-	{
-		check_and_pop_front();
-		inherited::emplace(std::forward<Args>(args)...);
-	}
+    template <typename... Args>
+    void emplace(Args&&... args)
+    {
+        check_and_pop_front();
+        inherited::emplace(std::forward<Args>(args)...);
+    }
 };
 
 // stack
@@ -323,27 +439,66 @@ template <typename _Ty, class _C = xr_vector<_Ty>>
 class xr_stack
 {
 public:
-	typedef typename _C::allocator_type allocator_type;
-	typedef typename allocator_type::value_type value_type;
-	typedef typename allocator_type::size_type size_type;
+    typedef typename _C::allocator_type allocator_type;
+    typedef typename allocator_type::value_type value_type;
+    typedef typename allocator_type::size_type size_type;
 
-	//explicit stack(const allocator_type& _Al = allocator_type()) : c(_Al) {}
-	allocator_type get_allocator() const { return (c.get_allocator()); }
-	bool empty() const { return (c.empty()); }
-	u32 size() const { return c.size(); }
-	value_type& top() { return (c.back()); }
-	const value_type& top() const { return (c.back()); }
-	void push(const value_type& _X) { c.push_back(_X); }
-	void pop() { c.pop_back(); }
-	bool operator==(const xr_stack<_Ty, _C>& _X) const { return (c == _X.c); }
-	bool operator!=(const xr_stack<_Ty, _C>& _X) const { return (!(*this == _X)); }
-	bool operator<(const xr_stack<_Ty, _C>& _X) const { return (c < _X.c); }
-	bool operator>(const xr_stack<_Ty, _C>& _X) const { return (_X < *this); }
-	bool operator<=(const xr_stack<_Ty, _C>& _X) const { return (!(_X < *this)); }
-	bool operator>=(const xr_stack<_Ty, _C>& _X) const { return (!(*this < _X)); }
+    //explicit stack(const allocator_type& _Al = allocator_type()) : c(_Al) {}
+    allocator_type get_allocator() const
+    {
+        return (c.get_allocator());
+    }
+    bool empty() const
+    {
+        return (c.empty());
+    }
+    u32 size() const
+    {
+        return c.size();
+    }
+    value_type& top()
+    {
+        return (c.back());
+    }
+    const value_type& top() const
+    {
+        return (c.back());
+    }
+    void push(const value_type& _X)
+    {
+        c.push_back(_X);
+    }
+    void pop()
+    {
+        c.pop_back();
+    }
+    bool operator==(const xr_stack<_Ty, _C>& _X) const
+    {
+        return (c == _X.c);
+    }
+    bool operator!=(const xr_stack<_Ty, _C>& _X) const
+    {
+        return (!(*this == _X));
+    }
+    bool operator<(const xr_stack<_Ty, _C>& _X) const
+    {
+        return (c < _X.c);
+    }
+    bool operator>(const xr_stack<_Ty, _C>& _X) const
+    {
+        return (_X < *this);
+    }
+    bool operator<=(const xr_stack<_Ty, _C>& _X) const
+    {
+        return (!(_X < *this));
+    }
+    bool operator>=(const xr_stack<_Ty, _C>& _X) const
+    {
+        return (!(*this < _X));
+    }
 
 protected:
-	_C c;
+    _C c;
 };
 
 #define USE_ROBINHOOD
@@ -378,14 +533,14 @@ template <typename K, class V>
 using xr_pair = std::pair<K, V>;
 
 template <typename K, class V, class Hasher = xr_hash<K>, class Traits = std::equal_to<K>,
-	typename allocator = xalloc<std::pair<const K, V>>>
+          typename allocator = xalloc<std::pair<const K, V>>>
 using xr_unordered_map = std::unordered_map<K, V, Hasher, Traits, allocator>;
 
 template <class T, class Hasher = xr_hash<T>, class Traits = std::equal_to<T>, typename allocator = xalloc<T>>
 using xr_unordered_set = std::unordered_set<T, Hasher, Traits, allocator>;
 
 template <typename K, class V, class Hasher = xr_hash<K>, class Traits = std::equal_to<K>,
-	typename allocator = xalloc<std::pair<const K, V>>>
+          typename allocator = xalloc<std::pair<const K, V>>>
 using xr_unordered_flat_map = std::unordered_map<K, V, Hasher, Traits, allocator>;
 
 template <class T, class Hasher = xr_hash<T>, class Traits = std::equal_to<T>, typename allocator = xalloc<T>>
@@ -397,14 +552,20 @@ template <typename T, typename allocator = xalloc<T>>
 class xr_list : public std::list<T, allocator>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 template <typename T, typename allocator = xalloc<T>>
 class xr_forward_list : public std::forward_list<T, allocator>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 template <typename T, typename allocator = xalloc<T>>
@@ -420,86 +581,89 @@ public:
     using reference = typename base_type::reference;
     using const_reference = typename base_type::const_reference;
 
-	xrSRWLock& get_lock() { return lock; }
+    xrSRWLock& get_lock()
+    {
+        return lock;
+    }
 
     // Size operations
-    u32 size() const 
-    { 
+    u32 size() const
+    {
         xrSRWLockGuard guard(lock, true);
-		return (u32)base_type::size();
-	}
+        return (u32)base_type::size();
+    }
 
-	bool empty() const
-	{
-		xrSRWLockGuard guard(lock, true);
-		return base_type::empty();
-	}
+    bool empty() const
+    {
+        xrSRWLockGuard guard(lock, true);
+        return base_type::empty();
+    }
 
-	// Element access
-	reference front()
-	{
-		xrSRWLockGuard guard(lock, true);
-		return base_type::front();
-	}
+    // Element access
+    reference front()
+    {
+        xrSRWLockGuard guard(lock, true);
+        return base_type::front();
+    }
 
-	const_reference front() const
-	{
-		xrSRWLockGuard guard(lock, true);
-		return base_type::front();
-	}
+    const_reference front() const
+    {
+        xrSRWLockGuard guard(lock, true);
+        return base_type::front();
+    }
 
-	reference back()
-	{
-		xrSRWLockGuard guard(lock, true);
-		return base_type::back();
-	}
+    reference back()
+    {
+        xrSRWLockGuard guard(lock, true);
+        return base_type::back();
+    }
 
-	const_reference back() const
-	{
-		xrSRWLockGuard guard(lock, true);
-		return base_type::back();
-	}
+    const_reference back() const
+    {
+        xrSRWLockGuard guard(lock, true);
+        return base_type::back();
+    }
 
-	// Modifiers
-	void push_front(const T& value)
-	{
-		xrSRWLockGuard guard(lock);
-		base_type::push_front(value);
-	}
+    // Modifiers
+    void push_front(const T& value)
+    {
+        xrSRWLockGuard guard(lock);
+        base_type::push_front(value);
+    }
 
-	void push_back(const T& value)
-	{
-		xrSRWLockGuard guard(lock);
-		base_type::push_back(value);
-	}
+    void push_back(const T& value)
+    {
+        xrSRWLockGuard guard(lock);
+        base_type::push_back(value);
+    }
 
-	void pop_front()
-	{
-		xrSRWLockGuard guard(lock);
-		base_type::pop_front();
-	}
+    void pop_front()
+    {
+        xrSRWLockGuard guard(lock);
+        base_type::pop_front();
+    }
 
-	void pop_back()
-	{
-		xrSRWLockGuard guard(lock);
+    void pop_back()
+    {
+        xrSRWLockGuard guard(lock);
         base_type::pop_back();
     }
 
     iterator erase(const_iterator position)
     {
         xrSRWLockGuard guard(lock);
-		return base_type::erase(position);
-	}
+        return base_type::erase(position);
+    }
 
-	iterator erase(const_iterator first, const_iterator last)
-	{
-		xrSRWLockGuard guard(lock);
-		return base_type::erase(first, last);
-	}
+    iterator erase(const_iterator first, const_iterator last)
+    {
+        xrSRWLockGuard guard(lock);
+        return base_type::erase(first, last);
+    }
 
-	void clear()
-	{
-		xrSRWLockGuard guard(lock);
+    void clear()
+    {
+        xrSRWLockGuard guard(lock);
         base_type::clear();
     }
 };
@@ -508,28 +672,40 @@ template <typename K, class P = std::less<K>, typename allocator = xalloc<K>>
 class xr_set : public std::set<K, P, allocator>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 template <typename K, class P = std::less<K>, typename allocator = xalloc<K>>
 class xr_multiset : public std::multiset<K, P, allocator>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 template <typename K, class V, class P = std::less<K>, typename allocator = xalloc<std::pair<const K, V>>>
 class xr_map : public std::map<K, V, P, allocator>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 template <typename K, class V, class P = std::less<K>, typename allocator = xalloc<std::pair<const K, V>>>
 class xr_multimap : public std::multimap<K, V, P, allocator>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 
 // Insertion order map
@@ -555,7 +731,7 @@ public:
 
 private:
     list_type m_sequence;
-    map_type  m_lookup;
+    map_type m_lookup;
 
 public:
     // --- Construction & Assignment ---
@@ -571,7 +747,9 @@ public:
     }
 
     xr_ordered_map(xr_ordered_map&& other) noexcept
-        : m_sequence(std::move(other.m_sequence)), m_lookup(std::move(other.m_lookup)) {}
+        : m_sequence(std::move(other.m_sequence)), m_lookup(std::move(other.m_lookup))
+    {
+    }
 
     xr_ordered_map(std::initializer_list<value_type> init)
     {
@@ -586,7 +764,8 @@ public:
         if (this != &other)
         {
             clear();
-            for (const auto& pair : other.m_sequence) insert(pair);
+            for (const auto& pair : other.m_sequence)
+                insert(pair);
         }
         return *this;
     }
@@ -602,22 +781,58 @@ public:
     }
 
     // --- Iterators (Preserves Insertion Order) ---
-    iterator               begin()        noexcept { return m_sequence.begin(); }
-    const_iterator         begin()  const noexcept { return m_sequence.begin(); }
-    const_iterator         cbegin() const noexcept { return m_sequence.cbegin(); }
+    iterator begin() noexcept
+    {
+        return m_sequence.begin();
+    }
+    const_iterator begin() const noexcept
+    {
+        return m_sequence.begin();
+    }
+    const_iterator cbegin() const noexcept
+    {
+        return m_sequence.cbegin();
+    }
 
-    iterator               end()          noexcept { return m_sequence.end(); }
-    const_iterator         end()    const noexcept { return m_sequence.end(); }
-    const_iterator         cend()   const noexcept { return m_sequence.cend(); }
+    iterator end() noexcept
+    {
+        return m_sequence.end();
+    }
+    const_iterator end() const noexcept
+    {
+        return m_sequence.end();
+    }
+    const_iterator cend() const noexcept
+    {
+        return m_sequence.cend();
+    }
 
-    reverse_iterator       rbegin()       noexcept { return m_sequence.rbegin(); }
-    const_reverse_iterator rbegin() const noexcept { return m_sequence.rbegin(); }
-    reverse_iterator       rend()         noexcept { return m_sequence.rend(); }
-    const_reverse_iterator rend()   const noexcept { return m_sequence.rend(); }
+    reverse_iterator rbegin() noexcept
+    {
+        return m_sequence.rbegin();
+    }
+    const_reverse_iterator rbegin() const noexcept
+    {
+        return m_sequence.rbegin();
+    }
+    reverse_iterator rend() noexcept
+    {
+        return m_sequence.rend();
+    }
+    const_reverse_iterator rend() const noexcept
+    {
+        return m_sequence.rend();
+    }
 
     // --- Capacity ---
-    bool      empty() const noexcept { return m_sequence.empty(); }
-    size_type size()  const noexcept { return m_sequence.size(); }
+    bool empty() const noexcept
+    {
+        return m_sequence.empty();
+    }
+    size_type size() const noexcept
+    {
+        return m_sequence.size();
+    }
 
     // --- Modifiers ---
     void clear() noexcept
@@ -631,12 +846,12 @@ public:
         auto map_it = m_lookup.find(value.first);
         if (map_it != m_lookup.end())
         {
-            return { map_it->second, false };
+            return {map_it->second, false};
         }
         m_sequence.push_back(value);
         iterator list_it = std::prev(m_sequence.end());
-        m_lookup.insert({ value.first, list_it });
-        return { list_it, true };
+        m_lookup.insert({value.first, list_it});
+        return {list_it, true};
     }
 
     template <typename... Args>
@@ -651,7 +866,8 @@ public:
     size_type erase(const key_type& key)
     {
         auto map_it = m_lookup.find(key);
-        if (map_it == m_lookup.end()) return 0;
+        if (map_it == m_lookup.end())
+            return 0;
 
         m_sequence.erase(map_it->second);
         m_lookup.erase(map_it);
@@ -661,7 +877,8 @@ public:
     // Erase by iterator: O(log N) map lookup + O(1) unlinking
     iterator erase(const_iterator pos)
     {
-        if (pos == m_sequence.end()) return m_sequence.end();
+        if (pos == m_sequence.end())
+            return m_sequence.end();
 
         auto next_it = std::next(pos);
         m_lookup.erase(pos->first);
@@ -720,7 +937,8 @@ public:
 };
 
 template <typename Key, typename T, size_t MaxKeys = 65536, size_t INVALID_INDEX = Key(-1)>
-class xr_sparse_map {
+class xr_sparse_map
+{
     // Ensure Key is an unsigned integer
     static_assert(std::is_integral<Key>::value, "Key must be an integral type.");
     static_assert(std::is_unsigned<Key>::value, "Key must be an unsigned type (to avoid negative indexing).");
@@ -744,7 +962,6 @@ public:
     using const_reverse_iterator = typename xr_vector<value_type>::const_reverse_iterator;
 
 private:
-
     // sparse[ID] returns the index in the dense array
     xr_vector<sparse_index_t> m_sparse;
     // dense contains the actual contiguous data for fast iteration
@@ -762,26 +979,65 @@ public:
     }
 
     // --- Iterators ---
-    iterator               begin()        noexcept { return m_dense.begin(); }
-    const_iterator         begin()  const noexcept { return m_dense.begin(); }
-    const_iterator         cbegin() const noexcept { return m_dense.cbegin(); }
+    iterator begin() noexcept
+    {
+        return m_dense.begin();
+    }
+    const_iterator begin() const noexcept
+    {
+        return m_dense.begin();
+    }
+    const_iterator cbegin() const noexcept
+    {
+        return m_dense.cbegin();
+    }
 
-    iterator               end()          noexcept { return m_dense.end(); }
-    const_iterator         end()    const noexcept { return m_dense.end(); }
-    const_iterator         cend()   const noexcept { return m_dense.cend(); }
+    iterator end() noexcept
+    {
+        return m_dense.end();
+    }
+    const_iterator end() const noexcept
+    {
+        return m_dense.end();
+    }
+    const_iterator cend() const noexcept
+    {
+        return m_dense.cend();
+    }
 
-    reverse_iterator       rbegin()       noexcept { return m_dense.rbegin(); }
-    const_reverse_iterator rbegin() const noexcept { return m_dense.rbegin(); }
-    reverse_iterator       rend()         noexcept { return m_dense.rend(); }
-    const_reverse_iterator rend()   const noexcept { return m_dense.rend(); }
+    reverse_iterator rbegin() noexcept
+    {
+        return m_dense.rbegin();
+    }
+    const_reverse_iterator rbegin() const noexcept
+    {
+        return m_dense.rbegin();
+    }
+    reverse_iterator rend() noexcept
+    {
+        return m_dense.rend();
+    }
+    const_reverse_iterator rend() const noexcept
+    {
+        return m_dense.rend();
+    }
 
     // --- Capacity ---
-    bool empty() const { return m_dense.empty(); }
-    size_type size() const { return m_dense.size(); }
+    bool empty() const
+    {
+        return m_dense.empty();
+    }
+    size_type size() const
+    {
+        return m_dense.size();
+    }
 
 private:
     // Correctly typed size for own logic
-    sparse_index_t dense_size() const { return static_cast<sparse_index_t>(m_dense.size()); }
+    sparse_index_t dense_size() const
+    {
+        return static_cast<sparse_index_t>(m_dense.size());
+    }
 
 public:
     void clear()
@@ -823,7 +1079,7 @@ public:
         sparse_index_t& idx = m_sparse[key];
         if (idx != INVALID_INDEX)
         {
-            return { m_dense.begin() + idx, false }; // Already exists
+            return {m_dense.begin() + idx, false}; // Already exists
         }
 
         if (key == 0 && !m_dense.empty())
@@ -843,11 +1099,10 @@ public:
             m_dense.emplace_back(
                 std::piecewise_construct,
                 std::forward_as_tuple(key),
-                std::forward_as_tuple(std::forward<Args>(args)...)
-            );
+                std::forward_as_tuple(std::forward<Args>(args)...));
         }
 
-        return { m_dense.begin() + idx, true };
+        return {m_dense.begin() + idx, true};
     }
 
     template <typename... Args>
@@ -863,7 +1118,7 @@ public:
 
     T& operator[](const Key& key)
     {
-        // Calling emplace with no extra arguments perfectly forwards an empty list, 
+        // Calling emplace with no extra arguments perfectly forwards an empty list,
         // resulting in T() being constructed (which acts identically to T{}).
         // It returns a pair; .first gets the iterator, ->second gets the value reference.
         return emplace(key).first->second;
@@ -896,7 +1151,8 @@ public:
         check_bounds(key);
 
         sparse_index_t idx = m_sparse[key];
-        if (idx == INVALID_INDEX) return 0;
+        if (idx == INVALID_INDEX)
+            return 0;
 
         erase_at_index(idx);
         return 1;
@@ -905,13 +1161,14 @@ public:
     // Erase by Iterator
     iterator erase(iterator pos)
     {
-        if (pos == end()) return end();
+        if (pos == end())
+            return end();
 
         // Get the index by calculating the distance from the start
         sparse_index_t idx = static_cast<sparse_index_t>(std::distance(m_dense.begin(), pos));
         erase_at_index(idx);
 
-        // Return the iterator pointing to the same slot 
+        // Return the iterator pointing to the same slot
         // (which now contains the swapped-in element or is end())
         return m_dense.begin() + idx;
     }
@@ -939,13 +1196,14 @@ public:
     // Complexity: O(N log N) for the sort + O(N) for the index rebuild.
     void sort()
     {
-        if (m_dense.empty()) return;
+        if (m_dense.empty())
+            return;
 
         // 1. Sort the dense array by Key (first member of the pair)
         std::sort(m_dense.begin(), m_dense.end(), [](const value_type& a, const value_type& b)
-        {
-            return a.first < b.first;
-         });
+                  {
+                      return a.first < b.first;
+                  });
 
         // 2. The indices are now wrong, so we must rebuild the sparse array
         rebuild_sparse();
@@ -964,51 +1222,121 @@ private:
 };
 
 #ifdef STLPORT
-template <typename V, class _HashFcn = std::hash<V>, class _EqualKey = std::equal_to<V>, typename allocator = xalloc<V> > class xr_hash_set : public std::hash_set < V, _HashFcn, _EqualKey, allocator > { public: u32 size() const { return (u32)__super::size(); } };
-template <typename V, class _HashFcn = std::hash<V>, class _EqualKey = std::equal_to<V>, typename allocator = xalloc<V> > class xr_hash_multiset : public std::hash_multiset < V, _HashFcn, _EqualKey, allocator > { public: u32 size() const { return (u32)__super::size(); } };
+template <typename V, class _HashFcn = std::hash<V>, class _EqualKey = std::equal_to<V>, typename allocator = xalloc<V>>
+class xr_hash_set : public std::hash_set<V, _HashFcn, _EqualKey, allocator>
+{
+public:
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
+};
+template <typename V, class _HashFcn = std::hash<V>, class _EqualKey = std::equal_to<V>, typename allocator = xalloc<V>>
+class xr_hash_multiset : public std::hash_multiset<V, _HashFcn, _EqualKey, allocator>
+{
+public:
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
+};
 
-template <typename K, class V, class _HashFcn = std::hash<K>, class _EqualKey = std::equal_to<K>, typename allocator = xalloc<std::pair<K, V> > > class xr_hash_map : public std::hash_map < K, V, _HashFcn, _EqualKey, allocator > { public: u32 size() const { return (u32)__super::size(); } };
-template <typename K, class V, class _HashFcn = std::hash<K>, class _EqualKey = std::equal_to<K>, typename allocator = xalloc<std::pair<K, V> > > class xr_hash_multimap : public std::hash_multimap < K, V, _HashFcn, _EqualKey, allocator > { public: u32 size() const { return (u32)__super::size(); } };
+template <typename K, class V, class _HashFcn = std::hash<K>, class _EqualKey = std::equal_to<K>, typename allocator = xalloc<std::pair<K, V>>>
+class xr_hash_map : public std::hash_map<K, V, _HashFcn, _EqualKey, allocator>
+{
+public:
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
+};
+template <typename K, class V, class _HashFcn = std::hash<K>, class _EqualKey = std::equal_to<K>, typename allocator = xalloc<std::pair<K, V>>>
+class xr_hash_multimap : public std::hash_multimap<K, V, _HashFcn, _EqualKey, allocator>
+{
+public:
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
+};
 #else
 template <typename K, class V, class Hasher = xr_hash<K>>
 class xr_hash_map : public xr_unordered_map<K, V, Hasher>
 {
 public:
-	u32 size() const { return (u32)__super::size(); }
+    u32 size() const
+    {
+        return (u32) __super::size();
+    }
 };
 #endif // #ifdef STLPORT
 
 #endif
 
 template <class _Ty1, class _Ty2>
-inline std::pair<_Ty1, _Ty2> mk_pair(_Ty1 _Val1, _Ty2 _Val2) { return (std::pair<_Ty1, _Ty2>(_Val1, _Val2)); }
+inline std::pair<_Ty1, _Ty2> mk_pair(_Ty1 _Val1, _Ty2 _Val2)
+{
+    return (std::pair<_Ty1, _Ty2>(_Val1, _Val2));
+}
 
 struct pred_str
 {
-	IC bool operator()(const char* x, const char* y) const noexcept { return xr_strcmp(x, y) < 0; }
+    IC bool operator()(const char* x, const char* y) const noexcept
+    {
+        return xr_strcmp(x, y) < 0;
+    }
 };
 
 struct pred_stri
 {
-	IC bool operator()(const char* x, const char* y) const noexcept { return stricmp(x, y) < 0; }
+    IC bool operator()(const char* x, const char* y) const noexcept
+    {
+        return stricmp(x, y) < 0;
+    }
 };
 
 // STL extensions
-#define DEF_VECTOR(N,T) typedef xr_vector< T > N; typedef N::iterator N##_it;
-#define DEF_LIST(N,T) typedef xr_list< T > N; typedef N::iterator N##_it;
-#define DEF_DEQUE(N,T) typedef xr_deque< T > N; typedef N::iterator N##_it;
-#define DEF_MAP(N,K,T) typedef xr_map< K, T > N; typedef N::iterator N##_it;
+#define DEF_VECTOR(N, T)    \
+    typedef xr_vector<T> N; \
+    typedef N::iterator N##_it;
+#define DEF_LIST(N, T)    \
+    typedef xr_list<T> N; \
+    typedef N::iterator N##_it;
+#define DEF_DEQUE(N, T)    \
+    typedef xr_deque<T> N; \
+    typedef N::iterator N##_it;
+#define DEF_MAP(N, K, T)    \
+    typedef xr_map<K, T> N; \
+    typedef N::iterator N##_it;
 
-#define DEFINE_DEQUE(T,N,I) typedef xr_deque< T > N; typedef N::iterator I;
-#define DEFINE_LIST(T,N,I) typedef xr_list< T > N; typedef N::iterator I;
-#define DEFINE_VECTOR(T,N,I) typedef xr_vector< T > N; typedef N::iterator I;
-#define DEFINE_MAP(K,T,N,I) typedef xr_map< K , T > N; typedef N::iterator I;
-#define DEFINE_MAP_PRED(K,T,N,I,P) typedef xr_map< K, T, P > N; typedef N::iterator I;
-#define DEFINE_MMAP(K,T,N,I) typedef xr_multimap< K, T > N; typedef N::iterator I;
-#define DEFINE_SVECTOR(T,C,N,I) typedef svector< T, C > N; typedef N::iterator I;
-#define DEFINE_SET(T,N,I) typedef xr_set< T > N; typedef N::iterator I;
-#define DEFINE_SET_PRED(T,N,I,P) typedef xr_set< T, P > N; typedef N::iterator I;
-#define DEFINE_STACK(T,N) typedef xr_stack< T > N;
+#define DEFINE_DEQUE(T, N, I) \
+    typedef xr_deque<T> N;    \
+    typedef N::iterator I;
+#define DEFINE_LIST(T, N, I) \
+    typedef xr_list<T> N;    \
+    typedef N::iterator I;
+#define DEFINE_VECTOR(T, N, I) \
+    typedef xr_vector<T> N;    \
+    typedef N::iterator I;
+#define DEFINE_MAP(K, T, N, I) \
+    typedef xr_map<K, T> N;    \
+    typedef N::iterator I;
+#define DEFINE_MAP_PRED(K, T, N, I, P) \
+    typedef xr_map<K, T, P> N;         \
+    typedef N::iterator I;
+#define DEFINE_MMAP(K, T, N, I)  \
+    typedef xr_multimap<K, T> N; \
+    typedef N::iterator I;
+#define DEFINE_SVECTOR(T, C, N, I) \
+    typedef svector<T, C> N;       \
+    typedef N::iterator I;
+#define DEFINE_SET(T, N, I) \
+    typedef xr_set<T> N;    \
+    typedef N::iterator I;
+#define DEFINE_SET_PRED(T, N, I, P) \
+    typedef xr_set<T, P> N;         \
+    typedef N::iterator I;
+#define DEFINE_STACK(T, N) typedef xr_stack<T> N;
 
 #include "FixedVector.h"
 #include "buffer_vector.h"

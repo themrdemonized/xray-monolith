@@ -1,5 +1,5 @@
 // HUDCrosshair.h:  крестик прицела, отображающий текущую дисперсию
-// 
+//
 //////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -14,28 +14,31 @@ struct SPickParam;
 class CHUDRecon
 {
 private:
-	bool bDoTransform;
-	Fmatrix transform;
-	u32 color;
-	float dist;
-	float power;
-	u32 pass;
+    bool bDoTransform;
+    Fmatrix transform;
+    u32 color;
+    float dist;
+    float power;
+    u32 pass;
 
-	LPCSTR line1;
-	LPCSTR line2;
+    LPCSTR line1;
+    LPCSTR line2;
 
-	float fuzzyShowInfo;
+    float fuzzyShowInfo;
 
 public:
-	CHUDRecon();
-	~CHUDRecon();
+    CHUDRecon();
+    ~CHUDRecon();
 
-	u32 GetColor() { return color; };
+    u32 GetColor()
+    {
+        return color;
+    };
 
-	void SetOpacity(float a);
-	void SetTransform(const Fmatrix& m);
-	void SetDoTransform(bool d);
+    void SetOpacity(float a);
+    void SetTransform(const Fmatrix& m);
+    void SetDoTransform(bool d);
 
-	void Update(const SPickParam& pp);
-	void Render() const;
+    void Update(const SPickParam& pp);
+    void Render() const;
 };

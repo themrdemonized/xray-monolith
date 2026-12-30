@@ -16,37 +16,37 @@
 class MESHMERIZER_API IndexedTriangle
 {
 public:
-	//! Constructor
-	inline_ IndexedTriangle()
-	{
-	}
+    //! Constructor
+    inline_ IndexedTriangle()
+    {
+    }
 
-	//! Constructor
-	inline_ IndexedTriangle(udword r0, udword r1, udword r2)
-	{
-		mVRef[0] = r0;
-		mVRef[1] = r1;
-		mVRef[2] = r2;
-	}
+    //! Constructor
+    inline_ IndexedTriangle(udword r0, udword r1, udword r2)
+    {
+        mVRef[0] = r0;
+        mVRef[1] = r1;
+        mVRef[2] = r2;
+    }
 
-	//! Copy constructor
-	inline_ IndexedTriangle(const IndexedTriangle& triangle)
-	{
-		mVRef[0] = triangle.mVRef[0];
-		mVRef[1] = triangle.mVRef[1];
-		mVRef[2] = triangle.mVRef[2];
-	}
+    //! Copy constructor
+    inline_ IndexedTriangle(const IndexedTriangle& triangle)
+    {
+        mVRef[0] = triangle.mVRef[0];
+        mVRef[1] = triangle.mVRef[1];
+        mVRef[2] = triangle.mVRef[2];
+    }
 
-	//! Destructor
-	inline_ ~IndexedTriangle()
-	{
-	}
+    //! Destructor
+    inline_ ~IndexedTriangle()
+    {
+    }
 
-	//! Vertex-references
-	udword mVRef[3];
+    //! Vertex-references
+    udword mVRef[3];
 
-	// Methods
-	bool IsDegenerate() const;
+    // Methods
+    bool IsDegenerate() const;
 };
 
 #endif // __ICETRIANGLE_H__

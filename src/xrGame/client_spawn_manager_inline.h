@@ -13,8 +13,8 @@ IC CClientSpawnManager::CClientSpawnManager()
 }
 
 #ifdef DEBUG
-IC	const CClientSpawnManager::REQUEST_REGISTRY &CClientSpawnManager::registry	() const
+IC const CClientSpawnManager::REQUEST_REGISTRY& CClientSpawnManager::registry() const
 {
-	return		(m_registry);
+    return (m_registry);
 }
 #endif // DEBUG

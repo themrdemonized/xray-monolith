@@ -3,14 +3,12 @@
 
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
-	switch (uMsg)
-	{
-	case WM_SYSKEYDOWN:
-		{
-			return true;
-		}
-	case WM_ACTIVATE:
-		{
+    switch (uMsg)
+    {
+    case WM_SYSKEYDOWN: {
+        return true;
+    }
+    case WM_ACTIVATE: {
 #ifdef INGAME_EDITOR
         if (editor())
         {
@@ -18,69 +16,66 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             break;
         }
 #endif // #ifdef INGAME_EDITOR
-			OnWM_Activate(wParam, lParam);
-			return (false);
-		}
-	case WM_SETCURSOR:
-		{
+        OnWM_Activate(wParam, lParam);
+        return (false);
+    }
+    case WM_SETCURSOR: {
 #ifdef INGAME_EDITOR
         if (editor())
             break;
 #endif // #ifdef INGAME_EDITOR
 
-			result = 1;
-			return (true);
-		}
-	case WM_SYSCOMMAND:
-		{
+        result = 1;
+        return (true);
+    }
+    case WM_SYSCOMMAND: {
 #ifdef INGAME_EDITOR
         if (editor())
             break;
 #endif // #ifdef INGAME_EDITOR
 
-			// Prevent moving/sizing and power loss in fullscreen mode
-			switch (wParam)
-			{
-			case SC_MOVE:
-			case SC_SIZE:
-			case SC_MAXIMIZE:
-			case SC_MONITORPOWER:
-				result = 1;
-				return (true);
-			}
-			return (false);
-		}
-	case WM_CLOSE:
-		{
-			Engine.Event.Defer("KERNEL:disconnect");
-			Engine.Event.Defer("KERNEL:quit");								 
+        // Prevent moving/sizing and power loss in fullscreen mode
+        switch (wParam)
+        {
+        case SC_MOVE:
+        case SC_SIZE:
+        case SC_MAXIMIZE:
+        case SC_MONITORPOWER:
+            result = 1;
+            return (true);
+        }
+        return (false);
+    }
+    case WM_CLOSE: {
+        Engine.Event.Defer("KERNEL:disconnect");
+        Engine.Event.Defer("KERNEL:quit");
 #ifdef INGAME_EDITOR
         if (editor())
             break;
 #endif // #ifdef INGAME_EDITOR
 
-			result = 0;
-			return (true);
-		}
-	case WM_HOTKEY: // prevent 'ding' sounds caused by Alt+key combinations
-	case WM_SYSCHAR:
-		result = 0;
-		return true;
+        result = 0;
+        return (true);
+    }
+    case WM_HOTKEY: // prevent 'ding' sounds caused by Alt+key combinations
+    case WM_SYSCHAR:
+        result = 0;
+        return true;
 
-	case WM_CHAR:
-		Device.imgui().InputChar(wParam);
-		return false;
+    case WM_CHAR:
+        Device.imgui().InputChar(wParam);
+        return false;
 
-	case WM_INPUTLANGCHANGE:
-		Device.imgui().UpdateInputLang();
-		return false;
+    case WM_INPUTLANGCHANGE:
+        Device.imgui().UpdateInputLang();
+        return false;
 
-	case WM_DISPLAYCHANGE:
-		InterlockedExchange(&g_monitor_list_dirty, 1);
-		return false;
-	}
+    case WM_DISPLAYCHANGE:
+        InterlockedExchange(&g_monitor_list_dirty, 1);
+        return false;
+    }
 
-	return (false);
+    return (false);
 }
 
 //-----------------------------------------------------------------------------
@@ -89,9 +84,9 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 //-----------------------------------------------------------------------------
 LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	LRESULT result;
-	if (Device.on_message(hWnd, uMsg, wParam, lParam, result))
-		return (result);
+    LRESULT result;
+    if (Device.on_message(hWnd, uMsg, wParam, lParam, result))
+        return (result);
 
-	return (DefWindowProc(hWnd, uMsg, wParam, lParam));
+    return (DefWindowProc(hWnd, uMsg, wParam, lParam));
 }

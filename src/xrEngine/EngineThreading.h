@@ -2,8 +2,8 @@
 
 namespace XRay::Engine
 {
-	void PreRenderThread();
+    void PreRenderThread();
     void PreRenderPostTransformsThread();
-	void CalculateBonesThread();
-	void GameThread();
+    void CalculateBonesThread();
+    void GameThread();
 }

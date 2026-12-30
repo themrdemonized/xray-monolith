@@ -34,7 +34,7 @@
 
 
 /*
- * Put angle in range 0 .. 2*M_PI. Bounds on range of Psi 
+ * Put angle in range 0 .. 2*M_PI. Bounds on range of Psi
  */
 /*
 const double LowBound  = 0;
@@ -79,7 +79,7 @@ static int solve_trig1_aux(float c,
 		if (theta[0] > theta[1])
 		{
 			swap(theta[0], theta[1]);
-			//	temp = theta[0]; 
+			//	temp = theta[0];
 			//    theta[0] = theta[1];
 			//   theta[1] = temp;
 		}
@@ -100,7 +100,7 @@ static int solve_trig1(float a, float b, float c, float theta[2])
 }
 
 #if 0
-int consistency_check(double a, double b, double c, 
+int consistency_check(double a, double b, double c,
 		      double a2b2, double atan2ba)
 {
     float t[2], t2[2];
@@ -131,7 +131,7 @@ int PsiEquation::crit_points(float* t) const
 {
 	if (!(*status_ptr & GOT_CRITS))
 	{
-		// CANNOT use solve_trig1_aux here 
+		// CANNOT use solve_trig1_aux here
 		*num_crits_ptr = (u8)solve_trig1(beta, -alpha, 0, (float *)crit_pts);
 		*status_ptr |= GOT_CRITS;
 	}
@@ -154,7 +154,7 @@ int PsiEquation::crit_points(float* t) const
 
 //
 // Return the roots of the equation
-// 
+//
 int PsiEquation::roots(float* t) const
 {
 	if (!(*status_ptr & GOT_ROOTS))
@@ -186,19 +186,19 @@ int PsiEquation::solve(float v, float* t) const
 }
 
 /*
- * Returns the regions of intersections of 
+ * Returns the regions of intersections of
  *
- *	a * cos(psi) + b*sin(psi) + c = low 
+ *	a * cos(psi) + b*sin(psi) + c = low
  * and
  *	a * cos(psi) + b*sin(psi) + c = high
- * 
+ *
  * from 0 to 3 possible regions
  *
  */
 
 #if 0
-int PsiEquation::clip(float low, 
-		      float high, 
+int PsiEquation::clip(float low,
+		      float high,
 		      AngleIntList &a) const
 {
     float s[2], t[2], psi[6];
@@ -227,14 +227,14 @@ int PsiEquation::clip(float low,
 	    n = 0;
     }
 
-    else 
+    else
     {
 	int j, k, l;
 
 	k = l = 0;
 	j = 1;
 
-	/* If curve intersects the low boundary first */ 
+	/* If curve intersects the low boundary first */
 	if (m && (s[0] < t[0] || n == 0))
 	{
 	    /* Check deriv to see if curve going out of or into boundary */
@@ -256,24 +256,24 @@ int PsiEquation::clip(float low,
 	    else
 	    {
 		psi[0] = t[0];
-		l = 1; 
+		l = 1;
 	    }
 	}
 
 	/* Sort the intersections */
 
 	while (k < m && l < n)
-	    if (s[k] < t[l]) 
+	    if (s[k] < t[l])
 		psi[j++] = s[k++];
 	    else
 		psi[j++] = t[l++];
 
 	while (k < m)
-	    psi[j++] = s[k++]; 
+	    psi[j++] = s[k++];
 
 	while (l < n)
 	    psi[j++] = t[l++];
-	
+
 	/* If odd number of boundary pts need to add right bounds */
 
 	if (j & 0x1)
@@ -296,9 +296,9 @@ int PsiEquation::clip(float low,
 // Calculates the range of psi above and below the specified value y
 //
 // ie: above contains all ranges of psi such that
-//   1 <= y <=  alpha*cos(psi) + beta*sin(psi) + xi 
-// and below contains all the range of psi such that   
-//   0 >= y >=  alpha*cos(psi) + beta*sin(psi) + xi 
+//   1 <= y <=  alpha*cos(psi) + beta*sin(psi) + xi
+// and below contains all the range of psi such that
+//   0 >= y >=  alpha*cos(psi) + beta*sin(psi) + xi
 //
 
 int PsiEquation::partition(float y,
@@ -306,7 +306,7 @@ int PsiEquation::partition(float y,
 			   AngleIntList &below) const
 {
     float s[2];
-    int n = solve_trig1(alpha, beta, y - xi, s); 
+    int n = solve_trig1(alpha, beta, y - xi, s);
 
     // Curve is entirely above or below y
     switch(n)

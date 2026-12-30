@@ -7,26 +7,32 @@ class CUIFrameLineWnd;
 class CUIEditBox : public CUIOptionsItem, public CUICustomEdit
 {
 public:
-	CUIEditBox();
+    CUIEditBox();
 
-	virtual void InitCustomEdit(Fvector2 pos, Fvector2 size);
+    virtual void InitCustomEdit(Fvector2 pos, Fvector2 size);
 
-	// CUIOptionsItem
-	virtual void SetCurrentOptValue(); // opt->current
-	virtual void SaveBackUpOptValue(); // current->backup
-	virtual void SaveOptValue(); // current->opt
-	virtual void UndoOptValue(); // backup->current
-	virtual bool IsChangedOptValue() const; // backup!=current
+    // CUIOptionsItem
+    virtual void SetCurrentOptValue();      // opt->current
+    virtual void SaveBackUpOptValue();      // current->backup
+    virtual void SaveOptValue();            // current->opt
+    virtual void UndoOptValue();            // backup->current
+    virtual bool IsChangedOptValue() const; // backup!=current
 
-	// CUIMultiTextureOwner
-	virtual void InitTexture(LPCSTR texture);
-	virtual void InitTextureEx(LPCSTR texture, LPCSTR shader);
+    // CUIMultiTextureOwner
+    virtual void InitTexture(LPCSTR texture);
+    virtual void InitTextureEx(LPCSTR texture, LPCSTR shader);
 
-	virtual CUIWindow* ui_cast_window() { return this; }
-	virtual CUIStatic* ui_cast_static() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
+    virtual CUIStatic* ui_cast_static()
+    {
+        return this;
+    }
 
 protected:
-	CUIFrameLineWnd* m_frameLine;
-	shared_str m_opt_backup_value;
-DECLARE_SCRIPT_REGISTER_FUNCTION
+    CUIFrameLineWnd* m_frameLine;
+    shared_str m_opt_backup_value;
+    DECLARE_SCRIPT_REGISTER_FUNCTION
 };

@@ -24,7 +24,6 @@ DWORD __stdcall NTGetModuleBaseName(HANDLE hProcess,
                                     LPTSTR lpBaseName,
                                     DWORD nSize);
 
-
 // The TOOLHELP32 specific version of GetModuleFilenameEx
 DWORD __stdcall TLHELPGetModuleFileNameEx(DWORD dwPID,
                                           HANDLE hProcess,
@@ -39,7 +38,6 @@ DWORD __stdcall NTGetModuleFileNameEx(DWORD dwPID,
                                       LPTSTR szFilename,
                                       DWORD nSize);
 
-
 // A helper function to get the import descriptor for a the specified
 // module.
 PIMAGE_IMPORT_DESCRIPTOR
@@ -47,18 +45,16 @@ GetNamedImportDescriptor(HMODULE hModule,
                          LPCSTR szImportMod);
 
 // A useful macro.
-#define MakePtr( cast , ptr , AddValue ) \
-                                 (cast)( (DWORD)(ptr)+(DWORD)(AddValue))
-
+#define MakePtr(cast, ptr, AddValue) \
+    (cast)((DWORD)(ptr) + (DWORD)(AddValue))
 
 #ifdef _DEBUG
 // The function that initializes the MemStress system during DllMain's
 // process attach.
-BOOL InternalMemStressInitialize ( void ) ;
+BOOL InternalMemStressInitialize(void);
 // The function that shuts down the MemStress system during DllMain's
 // process detach.
-BOOL InternalMemStressShutdown ( void ) ;
-#endif  // _DEBUG
+BOOL InternalMemStressShutdown(void);
+#endif // _DEBUG
 
-
-#endif  // _INTERNAL_H
+#endif // _INTERNAL_H

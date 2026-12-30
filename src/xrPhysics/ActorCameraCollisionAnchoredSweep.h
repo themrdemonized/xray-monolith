@@ -16,9 +16,9 @@ class CPhysicsShell;
 class IPhysicsShellHolder;
 
 // Mode 2 settings
-extern XRPHYSICS_API float g_cam_anchored_sweep_margin; // extra clearance added to the near-plane sphere, m
+extern XRPHYSICS_API float g_cam_anchored_sweep_margin;        // extra clearance added to the near-plane sphere, m
 extern XRPHYSICS_API float g_cam_anchored_sweep_recover_speed; // 1/s, how fast a retracted eye eases back out
-extern XRPHYSICS_API float g_cam_anchored_sweep_min_mass; // dynamic objects lighter than this are ignored, kg
+extern XRPHYSICS_API float g_cam_anchored_sweep_min_mass;      // dynamic objects lighter than this are ignored, kg
 
 extern XRPHYSICS_API CPhysicsShell* actor_camera_probe_shell;
 

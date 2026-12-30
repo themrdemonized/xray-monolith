@@ -9,106 +9,109 @@
 #include "XR_IOConsole.h"
 #include "line_editor.h"
 
-
 void CConsole::add_cmd_history(const xr_string& str)
 {
-	if (str.empty()) return;
+    if (str.empty())
+        return;
 
-	if (!m_cmd_history.empty() && m_cmd_history.back() == str)
-		return;
+    if (!m_cmd_history.empty() && m_cmd_history.back() == str)
+        return;
 
-	m_cmd_history.push_back(str);
-	if (m_cmd_history.size() > m_cmd_history_max)
-	{
-		m_cmd_history.erase(m_cmd_history.begin());
-	}
+    m_cmd_history.push_back(str);
+    if (m_cmd_history.size() > m_cmd_history_max)
+    {
+        m_cmd_history.erase(m_cmd_history.begin());
+    }
 }
 
 void CConsole::next_cmd_history_idx()
 {
-	--m_cmd_history_idx;
+    --m_cmd_history_idx;
 
-	if (m_cmd_history_idx < -1)
-	{
-		m_cmd_history_idx = -1;
-	}
+    if (m_cmd_history_idx < -1)
+    {
+        m_cmd_history_idx = -1;
+    }
 }
 
 void CConsole::IR_OnMouseWheel(int direction)
 {
-	if (!bVisible) return;
+    if (!bVisible)
+        return;
 
-	if (direction > 0)
-		scroll_delta += 3; 
-	else
-		scroll_delta -= 3;
+    if (direction > 0)
+        scroll_delta += 3;
+    else
+        scroll_delta -= 3;
 
-	if (scroll_delta < 0) scroll_delta = 0;
+    if (scroll_delta < 0)
+        scroll_delta = 0;
 }
 
 void CConsole::prev_cmd_history_idx()
 {
-	if (m_cmd_history.empty()) return;
+    if (m_cmd_history.empty())
+        return;
 
-	++m_cmd_history_idx;
-	if (m_cmd_history_idx >= (int)m_cmd_history.size())
-	{
-		m_cmd_history_idx = (int)m_cmd_history.size() - 1;
-	}
+    ++m_cmd_history_idx;
+    if (m_cmd_history_idx >= (int)m_cmd_history.size())
+    {
+        m_cmd_history_idx = (int)m_cmd_history.size() - 1;
+    }
 }
 
 void CConsole::reset_cmd_history_idx()
 {
-	m_cmd_history_idx = -1;
+    m_cmd_history_idx = -1;
 }
 
 void CConsole::next_selected_tip()
 {
-	++m_select_tip;
-	check_next_selected_tip();
+    ++m_select_tip;
+    check_next_selected_tip();
 }
 
 void CConsole::check_next_selected_tip()
 {
-	if (m_select_tip >= (int)m_tips.size())
-	{
-		m_select_tip = m_tips.size() - 1;
-	}
+    if (m_select_tip >= (int)m_tips.size())
+    {
+        m_select_tip = m_tips.size() - 1;
+    }
 
-	int sel_dif = m_select_tip - VIEW_TIPS_COUNT + 1;
-	if (sel_dif < 0)
-	{
-		sel_dif = 0;
-	}
+    int sel_dif = m_select_tip - VIEW_TIPS_COUNT + 1;
+    if (sel_dif < 0)
+    {
+        sel_dif = 0;
+    }
 
-	if (sel_dif > m_start_tip)
-	{
-		m_start_tip = sel_dif;
-	}
+    if (sel_dif > m_start_tip)
+    {
+        m_start_tip = sel_dif;
+    }
 }
 
 void CConsole::prev_selected_tip()
 {
-	--m_select_tip;
-	check_prev_selected_tip();
+    --m_select_tip;
+    check_prev_selected_tip();
 }
 
 void CConsole::check_prev_selected_tip()
 {
-	if (m_select_tip < 0)
-	{
-		m_select_tip = 0;
-	}
+    if (m_select_tip < 0)
+    {
+        m_select_tip = 0;
+    }
 
-	if (m_start_tip > m_select_tip)
-	{
-		m_start_tip = m_select_tip;
-	}
+    if (m_start_tip > m_select_tip)
+    {
+        m_start_tip = m_select_tip;
+    }
 }
 
 void CConsole::reset_selected_tip()
 {
-	m_select_tip = -1;
-	m_start_tip = 0;
-	m_disable_tips = false;
+    m_select_tip = -1;
+    m_start_tip = 0;
+    m_disable_tips = false;
 }

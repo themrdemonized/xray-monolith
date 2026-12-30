@@ -3,7 +3,6 @@
 // MilitaryOutfit - защитный костюм военного
 ///////////////////////////////////////////////////////////////
 
-
 #pragma once
 
 #include "customoutfit.h"
@@ -11,8 +10,9 @@
 class CMilitaryOutfit : public CCustomOutfit
 {
 private:
-	typedef CCustomOutfit inherited;
+    typedef CCustomOutfit inherited;
+
 public:
-	CMilitaryOutfit(void);
-	virtual ~CMilitaryOutfit(void);
+    CMilitaryOutfit(void);
+    virtual ~CMilitaryOutfit(void);
 };

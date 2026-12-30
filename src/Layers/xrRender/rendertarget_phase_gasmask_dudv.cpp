@@ -12,7 +12,7 @@ void CRenderTarget::phase_gasmask_dudv()
     float h = float(Device.dwHeight);
 
     Fvector2 p0, p1;
-#if defined(USE_DX10) || defined(USE_DX11)	
+#if defined(USE_DX10) || defined(USE_DX11)
     p0.set(0.0f, 0.0f);
     p1.set(1.0f, 1.0f);
 #else
@@ -30,17 +30,21 @@ void CRenderTarget::phase_gasmask_dudv()
         u_setrt(RCache, dest_rt, nullptr, nullptr, nullptr);
 #else
     u_setrt(RCache, rt_Generic_0, nullptr, nullptr, nullptr);
-#endif		
+#endif
 
     RCache.set_CullMode(CULL_NONE);
     RCache.set_Stencil(FALSE);
 
     //Fill vertex buffer
     FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
-    pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
-    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-    pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-    pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+    pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y);
+    pv++;
+    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y);
+    pv++;
+    pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y);
+    pv++;
+    pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y);
+    pv++;
     dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
     //Set pass

@@ -18,36 +18,37 @@ constexpr u32 occq_size = 2 * occq_size_base * RenderContext::ShadowContextCount
 class R_occlusion
 {
 private:
-	struct _Q
-	{
-		u32 order;
-		ID3DQuery* Q;
-	};
+    struct _Q
+    {
+        u32 order;
+        ID3DQuery* Q;
+    };
 
-	static const u32 iInvalidHandle = 0xFFFFFFFF;
+    static const u32 iInvalidHandle = 0xFFFFFFFF;
 
-	BOOL enabled; // 
-	xr_vector<_Q> pool; // sorted (max ... min), insertions are usually at the end
-	xr_vector<_Q> used; // id's are generated from this and it is cleared from back only
-	xr_vector<u32> fids; // free id's
-	xrCriticalSection render_lock;
-	u32 next_order = 0;
-	u32 last_create_failure_frame = u32(-1);
+    BOOL enabled;        //
+    xr_vector<_Q> pool;  // sorted (max ... min), insertions are usually at the end
+    xr_vector<_Q> used;  // id's are generated from this and it is cleared from back only
+    xr_vector<u32> fids; // free id's
+    xrCriticalSection render_lock;
+    u32 next_order = 0;
+    u32 last_create_failure_frame = u32(-1);
+
 public:
 #if defined(USE_DX10) || defined(USE_DX11)
-	typedef u64 occq_result;
-#else	//	USE_DX10
-	typedef u32 occq_result;
-#endif	//	USE_DX10
+    typedef u64 occq_result;
+#else  //	USE_DX10
+    typedef u32 occq_result;
+#endif //	USE_DX10
 public:
-	R_occlusion();
-	~R_occlusion();
+    R_occlusion();
+    ~R_occlusion();
 
-	void occq_create(u32 limit);
-	void occq_destroy();
-	u32 occq_begin(u32& ID); // returns 'order'
-	void occq_end(u32& ID);
-	occq_result occq_get(u32& ID);
-	void occq_refresh();
-	void occq_stats();
+    void occq_create(u32 limit);
+    void occq_destroy();
+    u32 occq_begin(u32& ID); // returns 'order'
+    void occq_end(u32& ID);
+    occq_result occq_get(u32& ID);
+    void occq_refresh();
+    void occq_stats();
 };

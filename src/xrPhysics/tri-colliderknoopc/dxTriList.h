@@ -3,301 +3,272 @@
 
 #define __DXTRILIST_INCLUDED__
 
-
 //#include "../ode_include.h"
 #include "../../3rd party/ode/include/ode/common.h"
 
-
 struct dcVector3
 {
-	float x, y, z;
+    float x, y, z;
 
+    dcVector3()
+    {
+    }
 
-	dcVector3()
-	{
-	}
+    dcVector3(dReal x, dReal y, dReal z)
+    {
+        this->x = (float)x;
 
-	dcVector3(dReal x, dReal y, dReal z)
-	{
-		this->x = (float)x;
+        this->y = (float)y;
 
-		this->y = (float)y;
+        this->z = (float)z;
+    }
 
-		this->z = (float)z;
-	}
+    dcVector3(const dReal* v)
+    {
+        x = (float)v[0];
 
+        y = (float)v[1];
 
-	dcVector3(const dReal* v)
-	{
-		x = (float)v[0];
+        z = (float)v[2];
+    }
 
-		y = (float)v[1];
+    ~dcVector3()
+    {
+    }
 
-		z = (float)v[2];
-	}
+    operator float*()
+    {
+        //&slipch
 
+        return reinterpret_cast<float*>(this);
+    }
 
-	~dcVector3()
-	{
-	}
+    /* Add */
 
+    dcVector3 operator+(const dcVector3& v) const
+    {
+        dcVector3 Out;
 
-	operator float*()
-	{
-		//&slipch
+        Out.x = x + v.x;
 
-		return reinterpret_cast<float*>(this);
-	}
+        Out.y = y + v.y;
 
-	/* Add */
+        Out.z = z + v.z;
 
-	dcVector3 operator+(const dcVector3& v) const
-	{
-		dcVector3 Out;
+        return Out;
+    }
 
-		Out.x = x + v.x;
+    dcVector3& operator+=(const dcVector3& v)
+    {
+        x += v.x;
 
-		Out.y = y + v.y;
+        y += v.y;
 
-		Out.z = z + v.z;
+        z += v.z;
 
-		return Out;
-	}
+        return *this;
+    }
 
+    /* Sub */
 
-	dcVector3& operator+=(const dcVector3& v)
-	{
-		x += v.x;
+    dcVector3 operator-(const dcVector3& v) const
+    {
+        dcVector3 Out;
 
-		y += v.y;
+        Out.x = x - v.x;
 
-		z += v.z;
+        Out.y = y - v.y;
 
-		return *this;
-	}
+        Out.z = z - v.z;
 
+        return Out;
+    }
 
-	/* Sub */
+    dcVector3& operator-=(const dcVector3& v)
+    {
+        x -= v.x;
 
-	dcVector3 operator-(const dcVector3& v) const
-	{
-		dcVector3 Out;
+        y -= v.y;
 
-		Out.x = x - v.x;
+        z -= v.z;
 
-		Out.y = y - v.y;
+        return *this;
+    }
 
-		Out.z = z - v.z;
+    /* Mul */
 
-		return Out;
-	}
+    dcVector3 operator*(const dcVector3& v) const
+    {
+        dcVector3 Out;
 
+        Out.x = x * v.x;
 
-	dcVector3& operator-=(const dcVector3& v)
-	{
-		x -= v.x;
+        Out.y = y * v.y;
 
-		y -= v.y;
+        Out.z = z * v.z;
 
-		z -= v.z;
+        return Out;
+    }
 
-		return *this;
-	}
+    dcVector3 operator*(float Scalar) const
+    {
+        dcVector3 Out;
 
+        Out.x = x * Scalar;
 
-	/* Mul */
+        Out.y = y * Scalar;
 
-	dcVector3 operator*(const dcVector3& v) const
-	{
-		dcVector3 Out;
+        Out.z = z * Scalar;
 
-		Out.x = x * v.x;
+        return Out;
+    }
 
-		Out.y = y * v.y;
+    dcVector3& operator*=(const dcVector3& v)
+    {
+        x *= v.x;
 
-		Out.z = z * v.z;
+        y *= v.y;
 
-		return Out;
-	}
+        z *= v.z;
 
+        return *this;
+    }
 
-	dcVector3 operator*(float Scalar) const
-	{
-		dcVector3 Out;
+    dcVector3& operator*=(float Scalar)
+    {
+        x *= Scalar;
 
-		Out.x = x * Scalar;
+        y *= Scalar;
 
-		Out.y = y * Scalar;
+        z *= Scalar;
 
-		Out.z = z * Scalar;
+        return *this;
+    }
 
-		return Out;
-	}
+    /* Div */
 
+    dcVector3 operator/(const dcVector3& v) const
+    {
+        dcVector3 Out;
 
-	dcVector3& operator*=(const dcVector3& v)
-	{
-		x *= v.x;
+        Out.x = x / v.x;
 
-		y *= v.y;
+        Out.y = y / v.y;
 
-		z *= v.z;
+        Out.z = z / v.z;
 
-		return *this;
-	}
+        return Out;
+    }
 
+    dcVector3 operator/(float Scalar) const
+    {
+        dcVector3 Out;
 
-	dcVector3& operator*=(float Scalar)
-	{
-		x *= Scalar;
+        Out.x = x / Scalar;
 
-		y *= Scalar;
+        Out.y = y / Scalar;
 
-		z *= Scalar;
+        Out.z = z / Scalar;
 
-		return *this;
-	}
+        return Out;
+    }
 
+    dcVector3& operator/=(const dcVector3& v)
+    {
+        x /= v.x;
 
-	/* Div */
+        y /= v.y;
 
-	dcVector3 operator/(const dcVector3& v) const
-	{
-		dcVector3 Out;
+        z /= v.z;
 
-		Out.x = x / v.x;
+        return *this;
+    }
 
-		Out.y = y / v.y;
+    dcVector3& operator/=(float Scalar)
+    {
+        x /= Scalar;
 
-		Out.z = z / v.z;
+        y /= Scalar;
 
-		return Out;
-	}
+        z /= Scalar;
 
+        return *this;
+    }
 
-	dcVector3 operator/(float Scalar) const
-	{
-		dcVector3 Out;
+    /* Negative */
 
-		Out.x = x / Scalar;
+    dcVector3& operator-()
+    {
+        x = -x;
 
-		Out.y = y / Scalar;
+        y = -y;
 
-		Out.z = z / Scalar;
+        z = -z;
 
-		return Out;
-	}
+        return *this;
+    }
 
+    /* Comparison */
 
-	dcVector3& operator/=(const dcVector3& v)
-	{
-		x /= v.x;
+    bool operator==(const dcVector3& v) const
+    {
+        return x == v.x && y == v.y && z == v.z;
+    }
 
-		y /= v.y;
+    bool operator!=(const dcVector3& v) const
+    {
+        return v.x != x || v.y != y || v.z != z;
+    }
 
-		z /= v.z;
+    float DotProduct(const dcVector3& v) const
+    {
+        return x * v.x + y * v.y + z * v.z;
+    }
 
-		return *this;
-	}
+    dcVector3 CrossProduct(const dcVector3& v) const
+    {
+        dcVector3 Out;
 
+        Out.x = y * v.z - z * v.y;
 
-	dcVector3& operator/=(float Scalar)
-	{
-		x /= Scalar;
+        Out.y = z * v.x - x * v.z;
 
-		y /= Scalar;
+        Out.z = x * v.y - y * v.x;
 
-		z /= Scalar;
+        return Out;
+    }
 
-		return *this;
-	}
+    float MagnitudeSq() const
+    {
+        return DotProduct(*this);
+    }
 
+    float Magnitude() const
+    {
+        return _sqrt(MagnitudeSq());
+    }
 
-	/* Negative */
+    void Normalize()
+    {
+        operator/=(Magnitude());
+    }
 
-	dcVector3& operator-()
-	{
-		x = -x;
+    /* Member access */
 
-		y = -y;
+    float& operator[](int Index)
+    {
+        return *(&x + Index);
+    }
 
-		z = -z;
-
-		return *this;
-	}
-
-
-	/* Comparison */
-
-	bool operator==(const dcVector3& v) const
-	{
-		return x == v.x && y == v.y && z == v.z;
-	}
-
-
-	bool operator!=(const dcVector3& v) const
-	{
-		return v.x != x || v.y != y || v.z != z;
-	}
-
-
-	float DotProduct(const dcVector3& v) const
-	{
-		return x * v.x + y * v.y + z * v.z;
-	}
-
-
-	dcVector3 CrossProduct(const dcVector3& v) const
-	{
-		dcVector3 Out;
-
-		Out.x = y * v.z - z * v.y;
-
-		Out.y = z * v.x - x * v.z;
-
-		Out.z = x * v.y - y * v.x;
-
-		return Out;
-	}
-
-
-	float MagnitudeSq() const
-	{
-		return DotProduct(*this);
-	}
-
-
-	float Magnitude() const
-	{
-		return _sqrt(MagnitudeSq());
-	}
-
-
-	void Normalize()
-	{
-		operator/=(Magnitude());
-	}
-
-
-	/* Member access */
-
-	float& operator[](int Index)
-	{
-		return *(&x + Index);
-	}
-
-
-	float operator[](int Index) const
-	{
-		return *(&x + Index);
-	}
+    float operator[](int Index) const
+    {
+        return *(&x + Index);
+    }
 };
-
 
 /* Class ID */
 
 extern int dTriListClass;
-
 
 /* Per triangle callback */
 
@@ -307,7 +278,6 @@ void dGeomTriListSetCallback(dGeomID g, dTriCallback* Callback);
 
 dTriCallback* dGeomTriListGetCallback(dGeomID g);
 
-
 /* Per object callback */
 
 typedef void dTriArrayCallback(dGeomID TriList, dGeomID RefObject, const int* TriIndices, int TriCount);
@@ -316,94 +286,81 @@ void dGeomTriListSetArrayCallback(dGeomID g, dTriArrayCallback* ArrayCallback);
 
 dTriArrayCallback* dGeomTriListGetArrayCallback(dGeomID g);
 
-
 /* Construction */
 
 dxGeom* dCreateTriList(dSpaceID space, dTriCallback* Callback, dTriArrayCallback* ArrayCallback);
-
 
 /* Setting data */
 
 void dGeomTriListBuild(dGeomID g, const dcVector3* Vertices, int VertexCount, const int* Indices, int IndexCount);
 
-
 /* Getting data */
 
 void dGeomTriListGetTriangle(dGeomID g, int Index, dVector3* v0, dVector3* v1, dVector3* v2);
-
 
 /* Internal types */
 
 class dcTriListCollider;
 
-
 struct dxTriList
 {
-	dReal p[4]; // dxPlane
+    dReal p[4]; // dxPlane
 
-	dTriCallback* Callback;
+    dTriCallback* Callback;
 
-	dTriArrayCallback* ArrayCallback;
+    dTriArrayCallback* ArrayCallback;
 
-	dcTriListCollider* Collider;
+    dcTriListCollider* Collider;
 };
-
 
 struct dcPlane
 {
-	dcVector3 Normal;
+    dcVector3 Normal;
 
-	float Distance;
+    float Distance;
 
+    dcPlane()
+    {
+    }
 
-	dcPlane()
-	{
-	}
+    dcPlane(const dcVector3& v0, const dcVector3& v1, const dcVector3& v2)
+    {
+        dcVector3 u = v1 - v0;
 
-	dcPlane(const dcVector3& v0, const dcVector3& v1, const dcVector3& v2)
-	{
-		dcVector3 u = v1 - v0;
+        dcVector3 v = v2 - v0;
 
-		dcVector3 v = v2 - v0;
+        Normal = u.CrossProduct(v);
 
+        Distance = v0.DotProduct(Normal);
 
-		Normal = u.CrossProduct(v);
+        Normalize();
+    }
 
-		Distance = v0.DotProduct(Normal);
+    void Normalize()
+    {
+        float Factor = 1.0f / Normal.Magnitude();
 
-		Normalize();
-	}
+        Normal *= Factor;
 
+        Distance *= Factor;
+    }
 
-	void Normalize()
-	{
-		float Factor = 1.0f / Normal.Magnitude();
-
-		Normal *= Factor;
-
-		Distance *= Factor;
-	}
-
-
-	bool Contains(const dcVector3& RefObject, float Epsilon = 0.0f) const
-	{
-		return Normal.DotProduct(RefObject) - Distance >= - Epsilon; //@slipch ">=" instead ">"
-	}
+    bool Contains(const dcVector3& RefObject, float Epsilon = 0.0f) const
+    {
+        return Normal.DotProduct(RefObject) - Distance >= -Epsilon; //@slipch ">=" instead ">"
+    }
 };
-
 
 template <class T>
 const T& dcMAX(const T& x, const T& y)
 {
-	return x > y ? x : y;
+    return x > y ? x : y;
 }
-
 
 template <class T>
 const T& dcMIN(const T& x, const T& y)
 {
-	return x < y ? x : y;
+    return x < y ? x : y;
 }
 
-
-#endif	//__DXTRILIST_INCLUDED__
+#endif //__DXTRILIST_INCLUDED__

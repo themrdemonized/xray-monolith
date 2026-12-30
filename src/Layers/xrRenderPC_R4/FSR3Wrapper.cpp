@@ -28,8 +28,8 @@ void FSR3Wrapper::InitFSR3()
 
     FfxInterface fsrInterface;
 
-    FfxErrorCode errorCode = ffxGetInterfaceDX11(&fsrInterface, ffxGetDeviceDX11(HW.pDevice), 
-        scratchBuffer, scratchBufferSize, FFX_FSR3_CONTEXT_COUNT);
+    FfxErrorCode errorCode = ffxGetInterfaceDX11(&fsrInterface, ffxGetDeviceDX11(HW.pDevice),
+                                                 scratchBuffer, scratchBufferSize, FFX_FSR3_CONTEXT_COUNT);
 
     if (errorCode != FFX_OK)
     {
@@ -38,8 +38,8 @@ void FSR3Wrapper::InitFSR3()
         return;
     }
 
-    m_contextDesc.maxRenderSize = { Device.Real_Width, Device.Real_Height };
-    m_contextDesc.maxUpscaleSize = { Device.Target_Width, Device.Target_Height };
+    m_contextDesc.maxRenderSize = {Device.Real_Width, Device.Real_Height};
+    m_contextDesc.maxUpscaleSize = {Device.Target_Width, Device.Target_Height};
 
     m_contextDesc.backendInterfaceUpscaling = fsrInterface;
     m_contextDesc.fpMessage = FfxLogCallback;
@@ -49,7 +49,7 @@ void FSR3Wrapper::InitFSR3()
     m_contextDesc.flags |= FFX_FSR3_ENABLE_AUTO_EXPOSURE;
 
     FfxErrorCode ret = ffxFsr3ContextCreate(&m_context, &m_contextDesc);
-    
+
     if (ret != FFX_OK)
     {
         Msg("! FSR : Failed to initialize the FSR3 context! : { %s }", ResultToString(ret).c_str());
@@ -63,11 +63,7 @@ void FSR3Wrapper::InitFSR3()
     FSR3publicid = Random.randI(99999);
 
     Msg("- FSR : Initialized successfully [ %i ].", FSR3publicid);
-
 }
-
-
-
 
 void FSR3Wrapper::DispatchUpscale()
 {
@@ -77,7 +73,7 @@ void FSR3Wrapper::DispatchUpscale()
         //InitFSR3();
         return;
     }
-   
+
     FfxFsr3DispatchUpscaleDescription dispatchParameters = {};
 
     dispatchParameters.commandList = HW.get_context(CHW::IMM_CTX_ID);
@@ -88,23 +84,23 @@ void FSR3Wrapper::DispatchUpscale()
     //dispatchParameters.reactive = ffxGetResourceDX11(nullptr, L"FSR2_InputReactiveMap");
     //dispatchParameters.transparencyAndComposition = ffxGetResourceDX11(nullptr, L"FSR2_TransparencyAndCompositionMap");
     dispatchParameters.upscaleOutput = ffxGetResource(RImplementation.Target->rt_sceneAA->pSurface, L"FSR3_Output", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
-    
+
     dispatchParameters.jitterOffset.x = Device.HaltonJittering[Device.dwFrame % 72].x;
     dispatchParameters.jitterOffset.y = Device.HaltonJittering[Device.dwFrame % 72].y;
 
     dispatchParameters.motionVectorScale.x = -(float)Device.Real_Width;
     dispatchParameters.motionVectorScale.y = -(float)Device.Real_Height;
-    
+
     dispatchParameters.reset = false;
-    
+
     dispatchParameters.enableSharpening = false;
     dispatchParameters.sharpness = 0.0f;
-    
+
     dispatchParameters.frameTimeDelta = float(Device.dwTimeDelta);
     dispatchParameters.preExposure = 1.0f;
     dispatchParameters.renderSize.width = Device.Real_Width;
     dispatchParameters.renderSize.height = Device.Real_Height;
-    
+
     dispatchParameters.cameraFar = g_pGamePersistent->Environment().CurrentEnv->far_plane;
     dispatchParameters.cameraNear = VIEWPORT_NEAR;
     dispatchParameters.cameraFovAngleVertical = deg2rad(Device.fFOV);

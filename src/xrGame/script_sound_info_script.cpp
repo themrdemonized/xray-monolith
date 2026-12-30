@@ -4,18 +4,16 @@
 
 using namespace luabind;
 
-#pragma optimize("s",on)
+#pragma optimize("s", on)
 void CScriptSoundInfo::script_register(lua_State* L)
 {
-	module(L)
-	[
-		class_<CScriptSoundInfo>("SoundInfo")
-		.def_readwrite("who", &CScriptSoundInfo::who)
-		.def_readwrite("danger", &CScriptSoundInfo::dangerous)
-		.def_readwrite("position", &CScriptSoundInfo::position)
-		.def_readwrite("power", &CScriptSoundInfo::power)
-		.def_readwrite("time", &CScriptSoundInfo::time)
-		.def_readwrite("type", &CScriptSoundInfo::type)
-		.def_readwrite("count", &CScriptSoundInfo::count)
-	];
+    module(L)
+        [class_<CScriptSoundInfo>("SoundInfo")
+             .def_readwrite("who", &CScriptSoundInfo::who)
+             .def_readwrite("danger", &CScriptSoundInfo::dangerous)
+             .def_readwrite("position", &CScriptSoundInfo::position)
+             .def_readwrite("power", &CScriptSoundInfo::power)
+             .def_readwrite("time", &CScriptSoundInfo::time)
+             .def_readwrite("type", &CScriptSoundInfo::type)
+             .def_readwrite("count", &CScriptSoundInfo::count)];
 }

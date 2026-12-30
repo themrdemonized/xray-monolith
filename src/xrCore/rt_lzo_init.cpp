@@ -36,9 +36,7 @@
    http://www.oberhumer.com/opensource/lzo/
  */
 
-
 #include "rt_lzo_conf.h"
-
 
 /***********************************************************************
 // Runtime check of the assumptions about the size of builtin types,
@@ -64,7 +62,7 @@ ACCCHK_ASSERT_IS_UNSIGNED_T(lzo_uint)
 
 ACCCHK_ASSERT_IS_SIGNED_T(lzo_int32)
 ACCCHK_ASSERT_IS_UNSIGNED_T(lzo_uint32)
-ACCCHK_ASSERT((LZO_UINT32_C(1) << (int)(8*sizeof(LZO_UINT32_C(1))-1)) > 0)
+ACCCHK_ASSERT((LZO_UINT32_C(1) << (int)(8 * sizeof(LZO_UINT32_C(1)) - 1)) > 0)
 ACCCHK_ASSERT(sizeof(lzo_uint32) >= 4)
 
 #if !defined(__LZO_UINTPTR_T_IS_POINTER)
@@ -80,7 +78,6 @@ ACCCHK_ASSERT(sizeof(lzo_xint) == sizeof(lzo_uint32) || sizeof(lzo_xint) == size
 #endif
 #undef ACCCHK_ASSERT
 
-
 /***********************************************************************
 //
 ************************************************************************/
@@ -88,37 +85,37 @@ ACCCHK_ASSERT(sizeof(lzo_xint) == sizeof(lzo_uint32) || sizeof(lzo_xint) == size
 LZO_PUBLIC(int)
 _lzo_config_check(void)
 {
-	lzo_bool r = 1;
-	union
-	{
-		unsigned char c[2 * sizeof(lzo_xint)];
-		lzo_xint l[2];
-	} u;
+    lzo_bool r = 1;
+    union
+    {
+        unsigned char c[2 * sizeof(lzo_xint)];
+        lzo_xint l[2];
+    } u;
 
 #if !defined(LZO_CFG_NO_CONFIG_CHECK)
 #if defined(LZO_ABI_BIG_ENDIAN)
-    u.l[0] = u.l[1] = 0; u.c[sizeof(lzo_xint) - 1] = 128;
+    u.l[0] = u.l[1] = 0;
+    u.c[sizeof(lzo_xint) - 1] = 128;
     r &= (u.l[0] == 128);
 #endif
 #if defined(LZO_ABI_LITTLE_ENDIAN)
-	u.l[0] = u.l[1] = 0;
-	u.c[0] = 128;
-	r &= (u.l[0] == 128);
+    u.l[0] = u.l[1] = 0;
+    u.c[0] = 128;
+    r &= (u.l[0] == 128);
 #endif
 #if defined(LZO_UNALIGNED_OK_2)
-	u.l[0] = u.l[1] = 0;
-	r &= ((*(const lzo_ushortp)(const lzo_voidp)&u.c[1]) == 0);
+    u.l[0] = u.l[1] = 0;
+    r &= ((*(const lzo_ushortp)(const lzo_voidp)&u.c[1]) == 0);
 #endif
 #if defined(LZO_UNALIGNED_OK_4)
-	u.l[0] = u.l[1] = 0;
-	r &= ((*(const lzo_uint32p)(const lzo_voidp)&u.c[1]) == 0);
+    u.l[0] = u.l[1] = 0;
+    r &= ((*(const lzo_uint32p)(const lzo_voidp)&u.c[1]) == 0);
 #endif
 #endif
 
-	LZO_UNUSED(u);
-	return r == 1 ? LZO_E_OK : LZO_E_ERROR;
+    LZO_UNUSED(u);
+    return r == 1 ? LZO_E_OK : LZO_E_ERROR;
 }
-
 
 /***********************************************************************
 //
@@ -130,47 +127,45 @@ LZO_PUBLIC(int)
 __lzo_init_v2(unsigned v, int s1, int s2, int s3, int s4, int s5,
               int s6, int s7, int s8, int s9)
 {
-	int r;
+    int r;
 
 #if defined(__LZO_IN_MINILZO)
 #elif (LZO_CC_MSC && ((_MSC_VER) < 700))
 #else
 #define ACC_WANT_ACC_CHK_CH 1
 #undef ACCCHK_ASSERT
-#define ACCCHK_ASSERT(expr)  LZO_COMPILE_TIME_ASSERT(expr)
+#define ACCCHK_ASSERT(expr) LZO_COMPILE_TIME_ASSERT(expr)
 #include "rt_miniacc.h"
 #endif
 #undef ACCCHK_ASSERT
 
-	__lzo_init_done = 1;
+    __lzo_init_done = 1;
 
-	if (v == 0)
-		return LZO_E_ERROR;
+    if (v == 0)
+        return LZO_E_ERROR;
 
-	r = (s1 == -1 || s1 == (int)sizeof(short)) &&
-		(s2 == -1 || s2 == (int)sizeof(int)) &&
-		(s3 == -1 || s3 == (int)sizeof(long)) &&
-		(s4 == -1 || s4 == (int)sizeof(lzo_uint32)) &&
-		(s5 == -1 || s5 == (int)sizeof(lzo_uint)) &&
-		(s6 == -1 || s6 == (int)lzo_sizeof_dict_t) &&
-		(s7 == -1 || s7 == (int)sizeof(char *)) &&
-		(s8 == -1 || s8 == (int)sizeof(lzo_voidp)) &&
-		(s9 == -1 || s9 == (int)sizeof(lzo_callback_t));
-	if (!r)
-		return LZO_E_ERROR;
+    r = (s1 == -1 || s1 == (int)sizeof(short)) &&
+        (s2 == -1 || s2 == (int)sizeof(int)) &&
+        (s3 == -1 || s3 == (int)sizeof(long)) &&
+        (s4 == -1 || s4 == (int)sizeof(lzo_uint32)) &&
+        (s5 == -1 || s5 == (int)sizeof(lzo_uint)) &&
+        (s6 == -1 || s6 == (int)lzo_sizeof_dict_t) &&
+        (s7 == -1 || s7 == (int)sizeof(char*)) &&
+        (s8 == -1 || s8 == (int)sizeof(lzo_voidp)) &&
+        (s9 == -1 || s9 == (int)sizeof(lzo_callback_t));
+    if (!r)
+        return LZO_E_ERROR;
 
-	r = _lzo_config_check();
-	if (r != LZO_E_OK)
-		return r;
+    r = _lzo_config_check();
+    if (r != LZO_E_OK)
+        return r;
 
-	return r;
+    return r;
 }
-
 
 #if !defined(__LZO_IN_MINILZO)
 #include "rt_lzo_dll.ch"
 #endif
-
 
 /*
 vi:ts=4:et

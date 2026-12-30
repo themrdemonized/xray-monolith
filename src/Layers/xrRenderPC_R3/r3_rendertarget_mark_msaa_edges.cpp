@@ -1,18 +1,18 @@
 #include "stdafx.h"
 
 /*
-	GSC:
-	Here was resource leak
-	due to some bug in Microsoft beta run-time we changed
-	RCache.StateManager.SetDepthEnable( FALSE );
-	to the next line
-	RCache.StateManager.SetDepthEnable(TRUE);
-	Problem was in that state created with DepthEnable=0 and DepthFunc=D3D11_COMPARISON_NEVER
-	returned in the GetDesc method other values.
+    GSC:
+    Here was resource leak
+    due to some bug in Microsoft beta run-time we changed
+    RCache.StateManager.SetDepthEnable( FALSE );
+    to the next line
+    RCache.StateManager.SetDepthEnable(TRUE);
+    Problem was in that state created with DepthEnable=0 and DepthFunc=D3D11_COMPARISON_NEVER
+    returned in the GetDesc method other values.
 
-	Anomaly:
-	Most likely this problem was fixed in df5de3b3e40135a39af3a4bc56d0dbe44a2c18a6 commit
-	Right now, let's set disable depth buffer at this stage. 
+    Anomaly:
+    Most likely this problem was fixed in df5de3b3e40135a39af3a4bc56d0dbe44a2c18a6 commit
+    Right now, let's set disable depth buffer at this stage.
 */
 
 void CRenderTarget::mark_msaa_edges()
@@ -36,7 +36,7 @@ void CRenderTarget::mark_msaa_edges()
     RCache.set_Element(s_mark_msaa_edges->E[0]);
     RCache.set_Geometry(g_combine_2UV);
     RCache.StateManager.SetStencil(TRUE, D3DCMP_ALWAYS, 0x80, 0xFF, 0x80, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE,
-        D3DSTENCILOP_KEEP);
+                                   D3DSTENCILOP_KEEP);
     RCache.StateManager.SetColorWriteEnable(0);
     RCache.StateManager.SetDepthFunc(D3DCMP_ALWAYS);
     RCache.StateManager.SetDepthEnable(FALSE);

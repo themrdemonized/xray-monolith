@@ -4,42 +4,40 @@
 class ENGINE_API pure_relcase
 {
 private:
-	int m_ID;
-public:
-	template <typename class_type>
-	pure_relcase(void (xr_stdcall class_type::* function_to_bind)(CObject*))
-	{
-		R_ASSERT(g_pGameLevel);
-		class_type* self = static_cast<class_type*>(this);
-		g_pGameLevel->Objects.relcase_register(
-			CObjectList::RELCASE_CALLBACK(
-				self,
-				function_to_bind
-			),
-			&m_ID
-		);
-	}
+    int m_ID;
 
-	virtual ~pure_relcase();
+public:
+    template <typename class_type>
+    pure_relcase(void (xr_stdcall class_type::*function_to_bind)(CObject*))
+    {
+        R_ASSERT(g_pGameLevel);
+        class_type* self = static_cast<class_type*>(this);
+        g_pGameLevel->Objects.relcase_register(
+            CObjectList::RELCASE_CALLBACK(
+                self,
+                function_to_bind),
+            &m_ID);
+    }
+
+    virtual ~pure_relcase();
 };
 
 class ENGINE_API pure_relcase_visual
 {
 private:
     int m_ID;
+
 public:
     template <typename class_type>
-    pure_relcase_visual(void (xr_stdcall class_type::* function_to_bind)(CObject*))
+    pure_relcase_visual(void (xr_stdcall class_type::*function_to_bind)(CObject*))
     {
         R_ASSERT(g_pGameLevel);
         class_type* self = static_cast<class_type*>(this);
         g_pGameLevel->Objects.relcase_visual_register(
             CObjectList::RELCASE_CALLBACK(
                 self,
-                function_to_bind
-            ),
-            &m_ID
-        );
+                function_to_bind),
+            &m_ID);
     }
 
     virtual ~pure_relcase_visual();

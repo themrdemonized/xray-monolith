@@ -5,7 +5,7 @@ xr_unordered_flat_map<xr_string, ref_shader> g_UIShadersCache;
 
 static ref_shader& GetCachedUIShader(const char* sh, const char* tex)
 {
-    xr_string key{ tex ? tex : "" };
+    xr_string key{tex ? tex : ""};
     key += "_";
     key += sh;
 
@@ -23,7 +23,7 @@ static ref_shader& GetCachedUIShader(const char* sh, const char* tex)
 
 void dxUIShader::Copy(IUIShader& _in)
 {
-	*this = *((dxUIShader*)&_in);
+    *this = *((dxUIShader*)&_in);
 }
 
 void dxUIShader::create(LPCSTR sh, LPCSTR tex, bool no_cache)

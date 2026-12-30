@@ -12,23 +12,28 @@ namespace xr_imgui
 {
     struct ide_backend;
 
-    class ide :
-        public pureRender,
-        public pureFrame,
-        public pureAppActivate,
-        public pureAppDeactivate,
-        public pureAppStart,
-        public pureAppEnd,
-        public pureScreenResolutionChanged,
-        public IInputReceiver
+    class ide : public pureRender,
+                public pureFrame,
+                public pureAppActivate,
+                public pureAppDeactivate,
+                public pureAppStart,
+                public pureAppEnd,
+                public pureScreenResolutionChanged,
+                public IInputReceiver
     {
     public:
         ide();
         ~ide();
 
-        bool is_shown() const { return m_shown; }
+        bool is_shown() const
+        {
+            return m_shown;
+        }
         void Show(bool bShow = true);
-        bool is_input() const { return m_input; }
+        bool is_input() const
+        {
+            return m_input;
+        }
         void EnableInput(bool bInput = true);
 
     public:

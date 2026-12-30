@@ -20,14 +20,14 @@ void dxImGuiRender::Copy(IImGuiRender& _in)
 void dxImGuiRender::SetState(ImDrawData* data)
 {
 #if defined(USE_DX11) || defined(USE_DX10)
-    D3D_VIEWPORT VP = { 0, 0, data->DisplaySize.x, data->DisplaySize.y, 0, 1.f };
+    D3D_VIEWPORT VP = {0, 0, data->DisplaySize.x, data->DisplaySize.y, 0, 1.f};
 #if defined(USE_DX11)
     HW.get_context(CHW::IMM_CTX_ID)->RSSetViewports(1, &VP);
 #else
     HW.pDevice->RSSetViewports(1, &VP);
 #endif
 #else
-    D3DVIEWPORT9 VP = { 0, 0, data->DisplaySize.x, data->DisplaySize.y, 0, 1.f };
+    D3DVIEWPORT9 VP = {0, 0, data->DisplaySize.x, data->DisplaySize.y, 0, 1.f};
     HW.pDevice->SetViewport(&VP);
 #endif
 
@@ -90,8 +90,7 @@ void dxImGuiRender::OnDeviceCreate(ImGuiContext* context)
         [](void* ptr, void* /*user_data*/)
         {
             xr_free(ptr);
-        }
-    );
+        });
     ImGui::SetCurrentContext(context);
 
 #if defined(USE_DX11)
@@ -120,17 +119,17 @@ void dxImGuiRender::OnDeviceResetBegin()
 #elif defined(USE_DX10)
     ImGui_ImplDX10_InvalidateDeviceObjects();
 #else
-	// Retain a temporary reference so we can check ownership after backend teardown.
-	IDirect3DTexture9* fontTexture = reinterpret_cast<IDirect3DTexture9*>(ImGui::GetIO().Fonts->TexID);
-	if (fontTexture)
-		fontTexture->AddRef();
+    // Retain a temporary reference so we can check ownership after backend teardown.
+    IDirect3DTexture9* fontTexture = reinterpret_cast<IDirect3DTexture9*>(ImGui::GetIO().Fonts->TexID);
+    if (fontTexture)
+        fontTexture->AddRef();
     ImGui_ImplDX9_InvalidateDeviceObjects();
-	if (fontTexture)
-	{
-		const ULONG references = fontTexture->Release();
-		if (references)
-			Msg("! DX9 reset: resource still referenced: ImGui font texture (%lu)", references);
-	}
+    if (fontTexture)
+    {
+        const ULONG references = fontTexture->Release();
+        if (references)
+            Msg("! DX9 reset: resource still referenced: ImGui font texture (%lu)", references);
+    }
 #endif
 }
 

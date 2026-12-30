@@ -47,7 +47,7 @@ inline float max(float x, float y)
 
 //
 // Sets the low bound for the interval
-// 
+//
 void AngleInt::SetLow(float l)
 {
 	low = angle_normalize(l);
@@ -55,7 +55,7 @@ void AngleInt::SetLow(float l)
 
 //
 // Sets the high bound for the interval
-// 
+//
 void AngleInt::SetHigh(float h)
 {
 	high = angle_normalize(h);
@@ -196,7 +196,7 @@ int AngleInt::IsSubsetOf(const AngleInt& a, float eps) const
 // WARNING:
 // Assumption is that a is not a superset or subset of *this and that
 // a is not full range or fully empty
-// 
+//
 
 int AngleInt::merge_aux(const AngleInt& a, AngleInt& b, float eps) const
 {
@@ -239,8 +239,8 @@ int AngleInt::merge(const AngleInt& a, AngleInt& b, float eps) const
 //
 
 //
-// Returns the size of the range 
-// 
+// Returns the size of the range
+//
 float AngleInt::Range() const
 {
 	return (low < high) ? (high - low) : high + (2 * M_PI - low);
@@ -288,8 +288,8 @@ void AngleIntList::remove(AngleIntListNode* t)
 
 //
 // Given that b is a subset of a within some eps then return
-// c (based on a) such that numerically b ia subset of c 
-// 
+// c (based on a) such that numerically b ia subset of c
+//
 void swell(const AngleInt& a,
            const AngleInt& b,
            AngleInt& c)
@@ -334,7 +334,7 @@ void swell(const AngleInt& a,
 
 //
 // Adds the interval (l,h) to the list. If possible merge it with
-// other intervals 
+// other intervals
 //
 void AngleIntList::Add(float l, float h, float eps)
 {
@@ -365,7 +365,7 @@ void AngleIntList::Add(float l, float h, float eps)
 			}
 
 
-				// a already completely contains a node 
+				// a already completely contains a node
 			else if (temp->D.IsSubsetOf(a, eps))
 			{
 				swell(a, temp->D, a);
@@ -452,7 +452,7 @@ void AngleIntList::Copy(AngleIntList& dest) const
 
 
 //
-// For iterating througn an angle interval from low+eps..high-eps. 
+// For iterating througn an angle interval from low+eps..high-eps.
 // reverse specifies whether you want to iterate *outside* the interval
 // instead of inside of it
 //
@@ -507,9 +507,9 @@ int AngleIntIterator::Next(float& a)
 
 
 //
-// Intersect one psi interval with another and return the 
+// Intersect one psi interval with another and return the
 // list of intersections in c
-// 
+//
 
 static void aint_intersect_aux(const AngleInt& a, const AngleInt& b, AngleIntList& c)
 {
@@ -586,9 +586,9 @@ static void aint_intersect(const AngleInt& a, const AngleInt& b, AngleIntList& c
 }
 
 //
-// Union one psi interval with another and return the 
+// Union one psi interval with another and return the
 // list of intersections in c
-// 
+//
 
 static void aint_union_aux(const AngleInt& a, const AngleInt& b, AngleIntList& c)
 {

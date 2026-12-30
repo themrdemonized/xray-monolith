@@ -28,7 +28,7 @@ T& CALifeRegistryContainer::get()
     else
     {
         VERIFY(!"no entry");
-        return {};//static_assert(false, "Unsupported registry type");
+        return {}; //static_assert(false, "Unsupported registry type");
     }
 }
 
@@ -52,6 +52,6 @@ const T& CALifeRegistryContainer::get() const
     else
     {
         VERIFY(!"no entry");
-        return {};//static_assert(false, "Unsupported registry type");
+        return {}; //static_assert(false, "Unsupported registry type");
     }
 }

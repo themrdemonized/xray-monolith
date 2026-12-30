@@ -3,7 +3,7 @@
 
 void light_Package::clear()
 {
-	v_point.clear();
-	v_spot.clear();
-	v_shadowed.clear();
+    v_point.clear();
+    v_spot.clear();
+    v_shadowed.clear();
 }

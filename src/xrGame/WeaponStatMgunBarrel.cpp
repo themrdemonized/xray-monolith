@@ -4,7 +4,7 @@
 #include "../Include/xrRender/Kinematics.h"
 #include "../xrphysics/PhysicsShell.h"
 
-SStmBarrel::SStmBarrel(CWeaponStatMgun *stm, LPCSTR name)
+SStmBarrel::SStmBarrel(CWeaponStatMgun* stm, LPCSTR name)
 {
     m_stm = stm;
     m_name._set(name);
@@ -52,21 +52,21 @@ void SStmBarrel::Load(LPCSTR section)
     LoadFlameParticles(section, Name());
 }
 
-BOOL SStmBarrel::net_Spawn(CSE_Abstract *DC)
+BOOL SStmBarrel::net_Spawn(CSE_Abstract* DC)
 {
-    IKinematics *K = m_stm->Visual()->dcast_PKinematics();
-    CInifile *ini = K->LL_UserData();
+    IKinematics* K = m_stm->Visual()->dcast_PKinematics();
+    CInifile* ini = K->LL_UserData();
     m_fire_bid = ini->line_exist(Name(), "fire_bone") ? K->LL_BoneID(ini->r_string(Name(), "fire_bone")) : BI_NONE;
     m_drop_bid = ini->line_exist(Name(), "drop_bone") ? K->LL_BoneID(ini->r_string(Name(), "drop_bone")) : BI_NONE;
     return TRUE;
 }
 
-void SStmBarrel::net_Export(NET_Packet &P)
+void SStmBarrel::net_Export(NET_Packet& P)
 {
     P.w_u16(u16(iAmmoElapsed & 0xffff));
 }
 
-void SStmBarrel::net_Import(NET_Packet &P)
+void SStmBarrel::net_Import(NET_Packet& P)
 {
     iAmmoElapsed = P.r_u16();
 }
@@ -74,7 +74,7 @@ void SStmBarrel::net_Import(NET_Packet &P)
 void SStmBarrel::UpdateEx()
 {
     VERIFY3(m_fire_bid != BI_NONE, "Fire bone incorrect.", m_stm->cNameSect_str());
-    IKinematics *K = m_stm->Visual()->dcast_PKinematics();
+    IKinematics* K = m_stm->Visual()->dcast_PKinematics();
     m_fire_xfm.mul_43(m_stm->XFORM(), K->LL_GetTransform(m_fire_bid));
     m_fire_pos.set(0, 0, 0);
     m_fire_xfm.transform_tiny(m_fire_pos);
@@ -82,7 +82,7 @@ void SStmBarrel::UpdateEx()
     m_fire_xfm.transform_dir(m_fire_dir);
 }
 
-void SStmBarrel::StartParticles(CParticlesObject *&pParticles, LPCSTR particles_name, const Fvector &pos, const Fvector &vel, bool auto_remove_flag)
+void SStmBarrel::StartParticles(CParticlesObject*& pParticles, LPCSTR particles_name, const Fvector& pos, const Fvector& vel, bool auto_remove_flag)
 {
     if (particles_name == nullptr)
         return;
@@ -96,7 +96,7 @@ void SStmBarrel::StartParticles(CParticlesObject *&pParticles, LPCSTR particles_
     pParticles->Play(false);
 }
 
-void SStmBarrel::StopParticles(CParticlesObject *&pParticles)
+void SStmBarrel::StopParticles(CParticlesObject*& pParticles)
 {
     if (pParticles == nullptr)
         return;
@@ -104,7 +104,7 @@ void SStmBarrel::StopParticles(CParticlesObject *&pParticles)
     Particles::Details::Destroy(pParticles);
 }
 
-void SStmBarrel::UpdateParticles(CParticlesObject *&pParticles, const Fvector &pos, const Fvector &vel)
+void SStmBarrel::UpdateParticles(CParticlesObject*& pParticles, const Fvector& pos, const Fvector& vel)
 {
     if (!pParticles)
         return;
@@ -185,11 +185,11 @@ void SStmBarrel::UpdateFlameParticles()
     }
 }
 
-void SStmBarrel::StartSmokeParticles(const Fvector &play_pos, const Fvector &parent_vel)
+void SStmBarrel::StartSmokeParticles(const Fvector& play_pos, const Fvector& parent_vel)
 {
     if (0 == m_sSmokeParticles.size())
         return;
-    CParticlesObject *pSmokeParticles = nullptr;
+    CParticlesObject* pSmokeParticles = nullptr;
     StartParticles(pSmokeParticles, m_sSmokeParticles.c_str(), play_pos, parent_vel, true);
 }
 
@@ -236,7 +236,7 @@ void SStmBarrel::Light_Start()
     }
 }
 
-void SStmBarrel::Light_Render(const Fvector &P)
+void SStmBarrel::Light_Render(const Fvector& P)
 {
     float light_scale = light_time / light_lifetime;
     R_ASSERT(light_render);
@@ -275,7 +275,7 @@ void SStmBarrel::StopLight()
     }
 }
 
-void SStmBarrel::OnShellDrop(const Fvector &play_pos, const Fvector &parent_vel)
+void SStmBarrel::OnShellDrop(const Fvector& play_pos, const Fvector& parent_vel)
 {
     if (m_sShellParticles.size() == 0)
         return;
@@ -292,7 +292,7 @@ void SStmBarrel::SetAmmoElapsed(int num)
 /*----------------------------------------------------------------------------------------------------
     APIs
 ----------------------------------------------------------------------------------------------------*/
-SStmBarrel *CWeaponStatMgun::Barrel(LPCSTR name)
+SStmBarrel* CWeaponStatMgun::Barrel(LPCSTR name)
 {
     if (name == nullptr)
         return nullptr;
@@ -308,7 +308,7 @@ SStmBarrel *CWeaponStatMgun::Barrel(LPCSTR name)
 
 float CWeaponStatMgun::BarrelRPM(LPCSTR name)
 {
-    SStmBarrel *brl = Barrel(name);
+    SStmBarrel* brl = Barrel(name);
     return (brl) ? brl->fOneShotTime * 60.0F : 0.0F;
 }
 #endif

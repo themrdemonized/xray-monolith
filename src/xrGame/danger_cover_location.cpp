@@ -12,5 +12,5 @@
 
 const Fvector& CDangerCoverLocation::position() const
 {
-	return (m_cover->position());
+    return (m_cover->position());
 }

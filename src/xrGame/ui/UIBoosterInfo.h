@@ -10,20 +10,23 @@ class UIBoosterInfoItem;
 class CUIBoosterInfo : public CUIWindow
 {
 public:
-	CUIBoosterInfo();
-	virtual ~CUIBoosterInfo();
-	void InitFromXml(CUIXml& xml);
-	void SetInfo(const shared_str& section);
+    CUIBoosterInfo();
+    virtual ~CUIBoosterInfo();
+    void InitFromXml(CUIXml& xml);
+    void SetInfo(const shared_str& section);
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 protected:
-	UIBoosterInfoItem* m_booster_items[eBoostExplImmunity];
-	UIBoosterInfoItem* m_booster_satiety;
-	UIBoosterInfoItem* m_booster_anabiotic;
-	UIBoosterInfoItem* m_booster_time;
+    UIBoosterInfoItem* m_booster_items[eBoostExplImmunity];
+    UIBoosterInfoItem* m_booster_satiety;
+    UIBoosterInfoItem* m_booster_anabiotic;
+    UIBoosterInfoItem* m_booster_time;
 
-	CUIStatic* m_Prop_line;
+    CUIStatic* m_Prop_line;
 }; // class CUIBoosterInfo
 
 // -----------------------------------
@@ -31,21 +34,24 @@ protected:
 class UIBoosterInfoItem : public CUIWindow
 {
 public:
-	UIBoosterInfoItem();
-	virtual ~UIBoosterInfoItem();
+    UIBoosterInfoItem();
+    virtual ~UIBoosterInfoItem();
 
-	void Init(CUIXml& xml, LPCSTR section);
-	void SetCaption(LPCSTR name);
-	void SetValue(float value);
+    void Init(CUIXml& xml, LPCSTR section);
+    void SetCaption(LPCSTR name);
+    void SetValue(float value);
 
-	virtual CUIWindow* ui_cast_window() { return this; }
+    virtual CUIWindow* ui_cast_window()
+    {
+        return this;
+    }
 
 private:
-	CUIStatic* m_caption;
-	CUITextWnd* m_value;
-	float m_magnitude;
-	bool m_show_sign;
-	shared_str m_unit_str;
-	shared_str m_texture_minus;
-	shared_str m_texture_plus;
+    CUIStatic* m_caption;
+    CUITextWnd* m_value;
+    float m_magnitude;
+    bool m_show_sign;
+    shared_str m_unit_str;
+    shared_str m_texture_minus;
+    shared_str m_texture_plus;
 }; // class UIBoosterInfoItem

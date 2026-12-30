@@ -9,8 +9,9 @@
 class CNeedles : public CArtefact
 {
 private:
-	typedef CArtefact inherited;
+    typedef CArtefact inherited;
+
 public:
-	CNeedles(void);
-	virtual ~CNeedles(void);
+    CNeedles(void);
+    virtual ~CNeedles(void);
 };

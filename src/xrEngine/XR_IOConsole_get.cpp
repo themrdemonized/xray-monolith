@@ -9,116 +9,114 @@
 #include "XR_IOConsole.h"
 #include "xr_ioc_cmd.h"
 
-
 bool CConsole::GetBool(LPCSTR cmd) const
 {
-	IConsole_Command* cc = GetCommand(cmd);
-	CCC_Mask* cf = fast_dynamic_cast<CCC_Mask*>(cc);
-	if (cf)
-	{
-		return (cf->GetValue() != 0);
-	}
+    IConsole_Command* cc = GetCommand(cmd);
+    CCC_Mask* cf = fast_dynamic_cast<CCC_Mask*>(cc);
+    if (cf)
+    {
+        return (cf->GetValue() != 0);
+    }
 
-	CCC_Integer* ci = fast_dynamic_cast<CCC_Integer*>(cc);
-	if (ci)
-	{
-		return (ci->GetValue() != 0);
-	}
-	return false;
+    CCC_Integer* ci = fast_dynamic_cast<CCC_Integer*>(cc);
+    if (ci)
+    {
+        return (ci->GetValue() != 0);
+    }
+    return false;
 }
 
 float CConsole::GetFloat(LPCSTR cmd, float& min, float& max) const
 {
-	min = 0.0f;
-	max = 0.0f;
-	IConsole_Command* cc = GetCommand(cmd);
-	CCC_Float* cf = fast_dynamic_cast<CCC_Float*>(cc);
-	if (cf)
-	{
-		cf->GetBounds(min, max);
-		return cf->GetValue();
-	}
-	Msg("! [%s] Failed to get float value, try getting string and casting to float instead (get_console():get_string)", cmd);
-	return 0.0f;
+    min = 0.0f;
+    max = 0.0f;
+    IConsole_Command* cc = GetCommand(cmd);
+    CCC_Float* cf = fast_dynamic_cast<CCC_Float*>(cc);
+    if (cf)
+    {
+        cf->GetBounds(min, max);
+        return cf->GetValue();
+    }
+    Msg("! [%s] Failed to get float value, try getting string and casting to float instead (get_console():get_string)", cmd);
+    return 0.0f;
 }
 
 IConsole_Command* CConsole::GetCommand(LPCSTR cmd) const
 {
-	vecCMD_CIT it = Commands.find(cmd);
-	if (it == Commands.end())
-		return NULL;
-	else
-		return it->second;
+    vecCMD_CIT it = Commands.find(cmd);
+    if (it == Commands.end())
+        return NULL;
+    else
+        return it->second;
 }
-
 
 int CConsole::GetInteger(LPCSTR cmd, int& min, int& max) const
 {
-	min = 0;
-	max = 1;
-	IConsole_Command* cc = GetCommand(cmd);
+    min = 0;
+    max = 1;
+    IConsole_Command* cc = GetCommand(cmd);
 
-	CCC_Integer* cf = fast_dynamic_cast<CCC_Integer*>(cc);
-	if (cf)
-	{
-		cf->GetBounds(min, max);
-		return cf->GetValue();
-	}
-	CCC_Mask* cm = fast_dynamic_cast<CCC_Mask*>(cc);
-	if (cm)
-	{
-		min = 0;
-		max = 1;
-		return (cm->GetValue()) ? 1 : 0;
-	}
-	return 0;
+    CCC_Integer* cf = fast_dynamic_cast<CCC_Integer*>(cc);
+    if (cf)
+    {
+        cf->GetBounds(min, max);
+        return cf->GetValue();
+    }
+    CCC_Mask* cm = fast_dynamic_cast<CCC_Mask*>(cc);
+    if (cm)
+    {
+        min = 0;
+        max = 1;
+        return (cm->GetValue()) ? 1 : 0;
+    }
+    return 0;
 }
 
 LPCSTR CConsole::GetString(LPCSTR cmd) const
 {
-	IConsole_Command* cc = GetCommand(cmd);
-	if (!cc)
-		return NULL;
+    IConsole_Command* cc = GetCommand(cmd);
+    if (!cc)
+        return NULL;
 
-	static IConsole_Command::TStatus stat;
-	cc->Status(stat);
-	return stat;
+    static IConsole_Command::TStatus stat;
+    cc->Status(stat);
+    return stat;
 }
 
 LPCSTR CConsole::GetToken(LPCSTR cmd) const
 {
-	return GetString(cmd);
+    return GetString(cmd);
 }
 
 xr_token* CConsole::GetXRToken(LPCSTR cmd) const
 {
-	IConsole_Command* cc = GetCommand(cmd);
+    IConsole_Command* cc = GetCommand(cmd);
 
-	CCC_Token* cf = fast_dynamic_cast<CCC_Token*>(cc);
-	if (cf)
-	{
-		return cf->GetToken();
-	}
-	return NULL;
+    CCC_Token* cf = fast_dynamic_cast<CCC_Token*>(cc);
+    if (cf)
+    {
+        return cf->GetToken();
+    }
+    return NULL;
 }
 
 Fvector* CConsole::GetFVectorPtr(LPCSTR cmd) const
 {
-	IConsole_Command* cc = GetCommand(cmd);
-	CCC_Vector3* cf = fast_dynamic_cast<CCC_Vector3*>(cc);
-	if (cf)
-	{
-		return cf->GetValuePtr();
-	}
-	return NULL;
+    IConsole_Command* cc = GetCommand(cmd);
+    CCC_Vector3* cf = fast_dynamic_cast<CCC_Vector3*>(cc);
+    if (cf)
+    {
+        return cf->GetValuePtr();
+    }
+    return NULL;
 }
 
 Fvector CConsole::GetFVector(LPCSTR cmd) const
 {
-	Fvector* pV = GetFVectorPtr(cmd);
-	if (pV)
-	{
-		return *pV;
-	}
-	return Fvector().set(0.0f, 0.0f, 0.0f);
+    Fvector* pV = GetFVectorPtr(cmd);
+    if (pV)
+    {
+        return *pV;
+    }
+    return Fvector().set(0.0f, 0.0f, 0.0f);
 }

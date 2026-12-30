@@ -2,17 +2,21 @@
 
 static void PushFSQ(FVF::TL* pv, float w, float h)
 {
-    u32   C   = color_rgba(0, 0, 0, 255);
+    u32 C = color_rgba(0, 0, 0, 255);
     float d_Z = EPS_S;
     float d_W = 1.0f;
 
-    pv->set(0, h, d_Z, d_W, C, 0.0f, 1.0f); pv++;
-    pv->set(0, 0, d_Z, d_W, C, 0.0f, 0.0f); pv++;
-    pv->set(w, h, d_Z, d_W, C, 1.0f, 1.0f); pv++;
-    pv->set(w, 0, d_Z, d_W, C, 1.0f, 0.0f); pv++;
+    pv->set(0, h, d_Z, d_W, C, 0.0f, 1.0f);
+    pv++;
+    pv->set(0, 0, d_Z, d_W, C, 0.0f, 0.0f);
+    pv++;
+    pv->set(w, h, d_Z, d_W, C, 1.0f, 1.0f);
+    pv++;
+    pv->set(w, 0, d_Z, d_W, C, 1.0f, 0.0f);
+    pv++;
 }
 
-template<class T>
+template <class T>
 static void Swap(T& a, T& b)
 {
     T tmp = a;
@@ -27,7 +31,7 @@ void CRenderTarget::phase_hdr10_lens_flare()
     float orig_w = float(Device.dwWidth);
     float orig_h = float(Device.dwHeight);
 
-    float flare_w = floor(float(Device.dwWidth)  / 2.0f);
+    float flare_w = floor(float(Device.dwWidth) / 2.0f);
     float flare_h = floor(float(Device.dwHeight) / 2.0f);
 
     u32 Offset = 0;
@@ -52,9 +56,9 @@ void CRenderTarget::phase_hdr10_lens_flare()
         u_setrt(RCache, rt_HDR10_HalfRes[dst], NULL, NULL, NULL);
         RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
     }
-    
+
     Swap(src, dst);
-    
+
     // feature generation
     // viewport size already set
     {
@@ -73,9 +77,11 @@ void CRenderTarget::phase_hdr10_lens_flare()
     {
         // ping pong between buffers, sampling the src target, applying blur at different scales (Kawase)
         // viewport already set to correct resolution
-        for (int pass = 0; pass < ps_r4_hdr10_flare_blur_passes; pass++) {
+        for (int pass = 0; pass < ps_r4_hdr10_flare_blur_passes; pass++)
+        {
             // alternating horizontal and vertical blurs per pass
-            for (int dir = 0; dir < 2; dir++) {
+            for (int dir = 0; dir < 2; dir++)
+            {
                 Swap(src, dst);
 
                 RCache.set_Element(s_hdr10_lens_flare_blur->E[src]);

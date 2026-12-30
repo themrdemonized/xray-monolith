@@ -7,13 +7,13 @@
 class GlobalFeelTouch : public Feel::Touch
 {
 public:
-	GlobalFeelTouch();
-	virtual ~GlobalFeelTouch();
+    GlobalFeelTouch();
+    virtual ~GlobalFeelTouch();
 
-	virtual void feel_touch_update(Fvector& P, float R);
-	//virtual void			feel_touch_deny				(CObject* O, DWORD	T); - implemented in inherited class
+    virtual void feel_touch_update(Fvector& P, float R);
+    //virtual void			feel_touch_deny				(CObject* O, DWORD	T); - implemented in inherited class
 
-	bool is_object_denied(CObject const* O);
+    bool is_object_denied(CObject const* O);
 }; //class GlobalFeelTouch
 
 #endif //#ifndef GLOBAL_FEEL_TOUCH_HPP

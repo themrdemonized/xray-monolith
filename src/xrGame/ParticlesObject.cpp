@@ -16,58 +16,56 @@
 
 const Fvector zero_vel = {0.f, 0.f, 0.f};
 
-CParticlesObject::CParticlesObject(LPCSTR p_name, BOOL bAutoRemove, bool destroy_on_game_load) :
-	inherited(destroy_on_game_load)
+CParticlesObject::CParticlesObject(LPCSTR p_name, BOOL bAutoRemove, bool destroy_on_game_load) : inherited(destroy_on_game_load)
 {
-	Init(p_name, 0, bAutoRemove);
+    Init(p_name, 0, bAutoRemove);
 }
 
 void CParticlesObject::Init(LPCSTR p_name, IRender_Sector* S, BOOL bAutoRemove)
 {
-	m_bLooped = false;
-	m_bStopping = false;
-	m_bAutoRemove = bAutoRemove;
-	float time_limit = 0.0f;
+    m_bLooped = false;
+    m_bStopping = false;
+    m_bAutoRemove = bAutoRemove;
+    float time_limit = 0.0f;
 
-	if (!g_dedicated_server)
-	{
-		// create visual
-		renderable.visual = Render->model_CreateParticles(p_name);
-		VERIFY(renderable.visual);
-		IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-		VERIFY(V);
-		time_limit = V->GetTimeLimit();
-	}
-	else
-	{
-		time_limit = 1.0f;
-	}
+    if (!g_dedicated_server)
+    {
+        // create visual
+        renderable.visual = Render->model_CreateParticles(p_name);
+        VERIFY(renderable.visual);
+        IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+        VERIFY(V);
+        time_limit = V->GetTimeLimit();
+    }
+    else
+    {
+        time_limit = 1.0f;
+    }
 
-	if (time_limit > 0.f)
-	{
-		m_iLifeTime = iFloor(time_limit * 1000.f);
-	}
-	else
-	{
-		if (bAutoRemove)
-		{
-			R_ASSERT3(!m_bAutoRemove, "Can't set auto-remove flag for looped particle system.", p_name);
-		}
-		else
-		{
-			m_iLifeTime = 0;
-			m_bLooped = true;
-		}
-	}
+    if (time_limit > 0.f)
+    {
+        m_iLifeTime = iFloor(time_limit * 1000.f);
+    }
+    else
+    {
+        if (bAutoRemove)
+        {
+            R_ASSERT3(!m_bAutoRemove, "Can't set auto-remove flag for looped particle system.", p_name);
+        }
+        else
+        {
+            m_iLifeTime = 0;
+            m_bLooped = true;
+        }
+    }
 
+    // spatial
+    SpatialComponent->spatial.type = 0;
+    SpatialComponent->spatial.sector = S;
 
-	// spatial
-	SpatialComponent->spatial.type = 0;
-	SpatialComponent->spatial.sector = S;
+    NeedUpdate = CParticlesAsync::NeedForceUpdate();
 
-	NeedUpdate = CParticlesAsync::NeedForceUpdate();
-
-	dwLastTime = Device.dwTimeGlobal;
+    dwLastTime = Device.dwTimeGlobal;
 }
 
 //----------------------------------------------------
@@ -77,167 +75,178 @@ CParticlesObject::~CParticlesObject()
 
 void CParticlesObject::UpdateSpatial()
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	// spatial	(+ workaround occasional bug inside particle-system)
-	vis_data& vis = renderable.visual->getVisData();
-	if (_valid(vis.sphere))
-	{
-		Fvector P;
-		float R;
-		renderable.xform.transform_tiny(P, vis.sphere.P);
-		R = vis.sphere.R;
-		if (0 == SpatialComponent->spatial.type)
-		{
-			// First 'valid' update - register
-			SpatialComponent->spatial.type = STYPE_PARTICLE;
-			SpatialComponent->spatial.sphere.set(P, R);
-			spatial_register();
-		}
-		else
-		{
-			bool bMove = false;
-			if (!P.similar(SpatialComponent->spatial.sphere.P, EPS_L * 10.f)) bMove = true;
-			if (!fsimilar(R, SpatialComponent->spatial.sphere.R, 0.15f)) bMove = true;
-			if (bMove)
-			{
-				SpatialComponent->spatial.sphere.set(P, R);
-				spatial_move();
-			}
-		}
-	}
+    // spatial	(+ workaround occasional bug inside particle-system)
+    vis_data& vis = renderable.visual->getVisData();
+    if (_valid(vis.sphere))
+    {
+        Fvector P;
+        float R;
+        renderable.xform.transform_tiny(P, vis.sphere.P);
+        R = vis.sphere.R;
+        if (0 == SpatialComponent->spatial.type)
+        {
+            // First 'valid' update - register
+            SpatialComponent->spatial.type = STYPE_PARTICLE;
+            SpatialComponent->spatial.sphere.set(P, R);
+            spatial_register();
+        }
+        else
+        {
+            bool bMove = false;
+            if (!P.similar(SpatialComponent->spatial.sphere.P, EPS_L * 10.f))
+                bMove = true;
+            if (!fsimilar(R, SpatialComponent->spatial.sphere.R, 0.15f))
+                bMove = true;
+            if (bMove)
+            {
+                SpatialComponent->spatial.sphere.set(P, R);
+                spatial_move();
+            }
+        }
+    }
 }
 
 const shared_str CParticlesObject::Name()
 {
-	if (g_dedicated_server) return "";
+    if (g_dedicated_server)
+        return "";
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	return (V) ? V->Name() : "";
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    return (V) ? V->Name() : "";
 }
 
 intrusive_ptr<CParticlesObject> Particles::Details::Create(LPCSTR p_name, BOOL bAutoRemove, bool remove_on_game_load)
 {
-	intrusive_ptr<CParticlesObject> Particle = xr_new<CParticlesObject>(p_name, bAutoRemove, remove_on_game_load);
-	g_pGamePersistent->ps_active_deffer.push_back(Particle);
+    intrusive_ptr<CParticlesObject> Particle = xr_new<CParticlesObject>(p_name, bAutoRemove, remove_on_game_load);
+    g_pGamePersistent->ps_active_deffer.push_back(Particle);
 
-	return Particle;
+    return Particle;
 }
 
 void CParticlesObject::Play(bool bHudMode)
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	if (bHudMode)
-		V->SetHudMode(bHudMode);
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    if (bHudMode)
+        V->SetHudMode(bHudMode);
 
-	V->Play();
-	dwLastTime = Device.dwTimeGlobal - 33ul;
+    V->Play();
+    dwLastTime = Device.dwTimeGlobal - 33ul;
 
-	PerformAllTheWork();
-	m_bStopping = false;
+    PerformAllTheWork();
+    m_bStopping = false;
 
-	if (NeedUpdate)
-	{
-		CParticlesAsync::ForceUpdate(this);
-		NeedUpdate = false;
-	}
+    if (NeedUpdate)
+    {
+        CParticlesAsync::ForceUpdate(this);
+        NeedUpdate = false;
+    }
 }
 
 void CParticlesObject::play_at_pos(const Fvector& pos, BOOL xform)
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	Fmatrix m;
-	m.translate(pos);
-	V->UpdateParent(m, zero_vel, xform);
-	V->Play();
-	dwLastTime = Device.dwTimeGlobal - 33ul;
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    Fmatrix m;
+    m.translate(pos);
+    V->UpdateParent(m, zero_vel, xform);
+    V->Play();
+    dwLastTime = Device.dwTimeGlobal - 33ul;
 
-	PerformAllTheWork();
-	m_bStopping = false;
+    PerformAllTheWork();
+    m_bStopping = false;
 
-	if (NeedUpdate)
-	{
-		CParticlesAsync::ForceUpdate(this);
-		NeedUpdate = false;
-	}
+    if (NeedUpdate)
+    {
+        CParticlesAsync::ForceUpdate(this);
+        NeedUpdate = false;
+    }
 }
 
 void CParticlesObject::Stop(BOOL bDefferedStop)
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	V->Stop(bDefferedStop);
-	m_bStopping = true;
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    V->Stop(bDefferedStop);
+    m_bStopping = true;
 }
 
 void CParticlesObject::Update(u32 _dt)
 {
-	PROF_EVENT("CParticlesObject::shedule_Update", PROF_CAT(VFX));
-	inherited::shedule_Update(_dt);
+    PROF_EVENT("CParticlesObject::shedule_Update", PROF_CAT(VFX));
+    inherited::shedule_Update(_dt);
 
-	if (g_dedicated_server)
-		return;
+    if (g_dedicated_server)
+        return;
 
-	if (m_bDead)
-		return;
+    if (m_bDead)
+        return;
 
-	UpdateSpatial();
+    UpdateSpatial();
 }
 
 void CParticlesObject::PerformAllTheWork()
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	// Update
-	UpdateSpatial();
+    // Update
+    UpdateSpatial();
 }
 
 void CParticlesObject::SetXFORM(const Fmatrix& m)
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	V->UpdateParent(m, zero_vel,TRUE);
-	renderable.xform.set(m);
-	UpdateSpatial();
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    V->UpdateParent(m, zero_vel, TRUE);
+    renderable.xform.set(m);
+    UpdateSpatial();
 }
 
 void CParticlesObject::UpdateParent(const Fmatrix& m, const Fvector& vel)
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	V->UpdateParent(m, vel,FALSE);
-	UpdateSpatial();
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    V->UpdateParent(m, vel, FALSE);
+    UpdateSpatial();
 }
 
 Fvector& CParticlesObject::Position()
 {
-	if (g_dedicated_server)
-	{
-		static Fvector _pos = Fvector().set(0, 0, 0);
-		return _pos;
-	}
-	vis_data& vis = renderable.visual->getVisData();
-	return vis.sphere.P;
+    if (g_dedicated_server)
+    {
+        static Fvector _pos = Fvector().set(0, 0, 0);
+        return _pos;
+    }
+    vis_data& vis = renderable.visual->getVisData();
+    return vis.sphere.P;
 }
 
 float CParticlesObject::shedule_Scale()
 {
-	if (g_dedicated_server) return 5.0f;
+    if (g_dedicated_server)
+        return 5.0f;
 
-	return Device.vCameraPosition.distance_to(Position()) / 200.f;
+    return Device.vCameraPosition.distance_to(Position()) / 200.f;
 }
 
 void CParticlesObject::renderable_Render(IDSGraphManager* DM)
@@ -245,56 +254,62 @@ void CParticlesObject::renderable_Render(IDSGraphManager* DM)
     if (!renderable.visual)
         return;
 
-	DM->add_Dynamic(renderable.visual, &renderable.xform);
-	renderable.visual->getVisData().hom_frame = Device.dwFrame;
+    DM->add_Dynamic(renderable.visual, &renderable.xform);
+    renderable.visual->getVisData().hom_frame = Device.dwFrame;
 }
 
 bool CParticlesObject::IsAutoRemove()
 {
-	if (m_bAutoRemove) return true;
-	else return false;
+    if (m_bAutoRemove)
+        return true;
+    else
+        return false;
 }
 
 void CParticlesObject::SetAutoRemove(bool auto_remove)
 {
-	VERIFY(m_bStopping || !IsLooped());
-	m_bAutoRemove = auto_remove;
+    VERIFY(m_bStopping || !IsLooped());
+    m_bAutoRemove = auto_remove;
 }
 
 void CParticlesObject::SetHudMode(bool bHudMode)
 {
-	if (g_dedicated_server) return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	V->SetHudMode(bHudMode);
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    V->SetHudMode(bHudMode);
 }
 
 void CParticlesObject::SetLiveUpdate(BOOL b)
 {
-	if(g_dedicated_server)		return;
+    if (g_dedicated_server)
+        return;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	V->SetLiveUpdate(b);
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    V->SetLiveUpdate(b);
 }
 
 BOOL CParticlesObject::GetLiveUpdate()
 {
-	if(g_dedicated_server)		return FALSE;
+    if (g_dedicated_server)
+        return FALSE;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	return V->GetLiveUpdate();
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    return V->GetLiveUpdate();
 }
 
 //играются ли партиклы, отличается от PSI_Alive, тем что после
 //остановки Stop партиклы могут еще доигрывать анимацию IsPlaying = true
 bool CParticlesObject::IsPlaying()
 {
-	if (g_dedicated_server) return false;
+    if (g_dedicated_server)
+        return false;
 
-	IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
-	VERIFY(V);
-	return !!V->IsPlaying();
+    IParticleCustom* V = renderable.visual ? renderable.visual->dcast_ParticleCustom() : NULL;
+    VERIFY(V);
+    return !!V->IsPlaying();
 }

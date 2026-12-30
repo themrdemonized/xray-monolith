@@ -5,17 +5,17 @@
 struct xr_token;
 
 #ifdef __BORLANDC__
-XRCORE_API AnsiString& _Trim ( AnsiString& str );
-XRCORE_API LPCSTR _GetItem ( LPCSTR src, int, AnsiString& p, char separator=',', LPCSTR ="", bool trim=true);
-XRCORE_API LPCSTR _GetItems ( LPCSTR src, int idx_start, int idx_end, AnsiString& dst, char separator );
-XRCORE_API LPCSTR _CopyVal ( LPCSTR src, AnsiString& dst, char separator=',' );
-XRCORE_API AnsiString _ListToSequence ( const AStringVec& lst );
-XRCORE_API AnsiString _ListToSequence2 ( const AStringVec& lst );
-XRCORE_API void _SequenceToList ( AStringVec& lst, LPCSTR in, char separator=',' );
-XRCORE_API AnsiString& _ReplaceItem ( LPCSTR src, int index, LPCSTR new_item, AnsiString& dst, char separator );
-XRCORE_API AnsiString& _ReplaceItems ( LPCSTR src, int idx_start, int idx_end, LPCSTR new_items, AnsiString& dst, char separator );
-XRCORE_API AnsiString FloatTimeToStrTime (float v, bool h=true, bool m=true, bool s=true, bool ms=false);
-XRCORE_API float StrTimeToFloatTime (LPCSTR buf, bool h=true, bool m=true, bool s=true, bool ms=false);
+XRCORE_API AnsiString& _Trim(AnsiString& str);
+XRCORE_API LPCSTR _GetItem(LPCSTR src, int, AnsiString& p, char separator = ',', LPCSTR = "", bool trim = true);
+XRCORE_API LPCSTR _GetItems(LPCSTR src, int idx_start, int idx_end, AnsiString& dst, char separator);
+XRCORE_API LPCSTR _CopyVal(LPCSTR src, AnsiString& dst, char separator = ',');
+XRCORE_API AnsiString _ListToSequence(const AStringVec& lst);
+XRCORE_API AnsiString _ListToSequence2(const AStringVec& lst);
+XRCORE_API void _SequenceToList(AStringVec& lst, LPCSTR in, char separator = ',');
+XRCORE_API AnsiString& _ReplaceItem(LPCSTR src, int index, LPCSTR new_item, AnsiString& dst, char separator);
+XRCORE_API AnsiString& _ReplaceItems(LPCSTR src, int idx_start, int idx_end, LPCSTR new_items, AnsiString& dst, char separator);
+XRCORE_API AnsiString FloatTimeToStrTime(float v, bool h = true, bool m = true, bool s = true, bool ms = false);
+XRCORE_API float StrTimeToFloatTime(LPCSTR buf, bool h = true, bool m = true, bool s = true, bool ms = false);
 #endif
 
 XRCORE_API int _GetItemCount(LPCSTR, char separator = ',');
@@ -25,7 +25,7 @@ template <int count>
 inline LPSTR _GetItem(LPCSTR src, int index, char (&dst)[count], char separator = ',', LPCSTR def = "",
                       bool trim = true)
 {
-	return _GetItem(src, index, dst, count, separator, def, trim);
+    return _GetItem(src, index, dst, count, separator, def, trim);
 }
 
 XRCORE_API LPSTR _GetItems(LPCSTR, int, int, LPSTR, char separator = ',');
