@@ -11,6 +11,7 @@
 #ifndef _EDITOR
 
 #include "..\..\Include\xrRender\RenderDeviceRender.h"
+#include "R_DStreams.h"
 #include "xr_effgamma.h"
 
 class CResourceManager;
@@ -74,8 +75,16 @@ public:
 
 public:
 	CResourceManager* Resources;
+	_VertexStream Vertex;
+	_IndexStream Index;
+	ID3DIndexBuffer* QuadIB;
+	ID3DIndexBuffer* old_QuadIB;
+
 	ref_shader m_WireShader;
 	ref_shader m_SelectionShader;
+
+	void RestoreQuadIBData(); // Igor: is used to test bug with rain, particles corruption
+	void CreateQuadIB();
 
 private:
 

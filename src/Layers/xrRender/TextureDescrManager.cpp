@@ -13,13 +13,21 @@ class cl_dt_scaler : public R_constant_setup
 public:
 	float scale;
 
+#ifdef USE_DX11
+	bool early_local() const override { return true; }
+#endif
 	cl_dt_scaler(float s) : scale(s)
 	{
 	};
 
-	virtual void setup(R_constant* C)
+	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
-		RCache.set_c(C, scale, scale, scale, 1 / r__dtex_range);
+#if RENDER == R_R4
+		const float range = cmd_list.early_static ? RImplementation.early.detail_range : r__dtex_range;
+#else
+		const float range = r__dtex_range;
+#endif
+		cmd_list.set_c(C, scale, scale, scale, 1 / range);
 	}
 };
 

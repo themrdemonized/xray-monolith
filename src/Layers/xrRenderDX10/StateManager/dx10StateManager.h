@@ -2,10 +2,12 @@
 #define	dx10StateManager_included
 #pragma once
 
+class CBackend;
+
 class dx10StateManager
 {
 public:
-	dx10StateManager();
+	explicit dx10StateManager(CBackend& cmd_list_in);
 	~dx10StateManager();
 
 	//	Set all states to default
@@ -57,6 +59,8 @@ private:
 	void ValidateBDesc();
 
 private:
+	CBackend& cmd_list;
+
 	//	All states are supposed to live along all application lifetime
 	ID3DRasterizerState* m_pRState; //	Weak link
 	ID3DDepthStencilState* m_pDepthStencilState; //	Weak link
@@ -96,7 +100,5 @@ private:
 	UINT m_uiSampleMask;
 	FLOAT m_BlendFactor[4];
 };
-
-extern dx10StateManager StateManager;
 
 #endif	//	dx10StateManager_included

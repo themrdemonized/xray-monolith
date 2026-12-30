@@ -275,7 +275,7 @@ public:
 	xr_delegate<void()> ParticleWorkerCallback;
 	xr_delegate<void()> ModelDefferClear;
 
-	bool isRendering;
+	xr_atomic_bool isRendering;
 
 	// CPU stamps of one frame for the perf hub, written only while frame_record_on
 	// Each field has one writer, and the hub reads them after the join
@@ -299,6 +299,9 @@ public:
 	// LuaGC
 	int LuaGCCount;
 	bool LuaGCDone;
+	xr_atomic_u64 LuaGCFrameStart{ 0 };
+	xr_atomic_u64 LuaGCRenderDuration{ 0 };
+	u64 LuaGCStepCost{ 0 };
     xr_delegate<int()> LuaGC;
     xr_delegate<void()> LuaGCDebug;
 
@@ -371,6 +374,22 @@ public:
 	void Clear();
 	void End();
 	void FrameMove();
+
+	// World camera only. HUD, attached-camera and icon projections are separate.
+	struct CameraFrame
+	{
+		u32 frame, width, height;
+		float fov, aspect, viewport_near, far_plane;
+		Fvector eye, direction, top, right;
+		Fmatrix view, project, inv_view, transform, inv_transform;
+		Fmatrix prev_view, prev_project, prev_transform;
+	};
+
+	// Staging never advances history. A late camera change uses separate
+	// storage so outstanding visibility and recording tasks keep their view.
+	const CameraFrame& StageCameraFrame();
+	const CameraFrame& CurrentCameraFrame() const { return reuseStagedCamera ? stagedCamera : lateCamera; }
+	bool IsCameraFrameCurrent(const CameraFrame& frame) const;
 
 	void overdrawBegin();
 	void overdrawEnd();
@@ -513,6 +532,7 @@ public:
 
 	// Multi-threading
 	xr_task_group secondary_tasks;
+	xr_task_group calculate_bones_tasks;
 
 	ICF void remove_from_seq_parallel(const xr_delegate<void()>& delegate)
 	{
@@ -651,6 +671,14 @@ private:
     editor::ide* m_editor;
     engine_impl* m_engine;
 #endif // #ifdef INGAME_EDITOR
+
+private:
+	CameraFrame stagedCamera, lateCamera;
+	bool cameraStaged = false;
+	bool reuseStagedCamera = false;
+	void CaptureCameraFrame(CameraFrame& camera) const;
+	bool CameraInputsMatch(const CameraFrame& camera) const;
+	void CommitCameraFrame();
 };
 
 extern ENGINE_API CRenderDevice Device;

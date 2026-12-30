@@ -420,7 +420,7 @@ void CResourceManager::DeferredUpload()
 #ifdef USE_DX11
 			// Neither the snapshot nor the prefetch cache is a material owner.
 			if (adaptive && t->cold && !t->bNoEvict && !t->directAccess.load(std::memory_order_relaxed) &&
-				t->dwReference.load(std::memory_order_relaxed) <= (t->bPrefetched ? 4u : 3u))
+				t->ref_count.load(std::memory_order_relaxed) <= (t->bPrefetched ? 4u : 3u))
 			{
 				cold.push_back(pin);
 				continue;
@@ -448,7 +448,7 @@ void CResourceManager::DeferredUpload()
 			for (auto& pin : cold)
 			{
 				CTexture* t = pin._get();
-				const u32 refs = t->dwReference.load(std::memory_order_relaxed);
+				const u32 refs = t->ref_count.load(std::memory_order_relaxed);
 				if (refs == 1) continue; // Only the temporary pin remains.
 				if (pressure && refs <= (t->bPrefetched ? 4u : 3u) && t->cold && !t->bNoEvict &&
 					!t->directAccess.load(std::memory_order_relaxed))
@@ -637,7 +637,7 @@ void CResourceManager::_DumpMemoryUsage()
 		{
 			u32 m = I->second->flags.MemoryUsage;
 			shared_str n = I->second->cName;
-			mtex.insert(mk_pair(m, mk_pair(I->second->dwReference.load(std::memory_order_relaxed), n)));
+			mtex.insert(mk_pair(m, mk_pair(I->second->ref_count.load(std::memory_order_relaxed), n)));
 		}
 	}
 
@@ -730,9 +730,9 @@ void CResourceManager::EvictStalledTextures() {
       continue;
     }
     // The prefetch reference does not count as a user
-    if (tex->dwReference.load(std::memory_order_relaxed) > (tex->bPrefetched ? 2u : 1u)) {
+    if (tex->ref_count.load(std::memory_order_relaxed) > (tex->bPrefetched ? 2u : 1u)) {
 #ifdef DEBUG
-      u32 refs = tex->dwReference.load(std::memory_order_relaxed);
+      u32 refs = tex->ref_count.load(std::memory_order_relaxed);
       if (refs > 2)
         Msg("* [TexEvict] stuck: [%4d] %s", refs, tex->cName.c_str());
       skip_refs++;

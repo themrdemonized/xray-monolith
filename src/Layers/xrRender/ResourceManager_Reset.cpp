@@ -43,9 +43,6 @@ void CResourceManager::reset_begin()
 	}
 #endif
 
-	// destroy everything, renderer may use
-	::Render->reset_begin();
-
 	// destroy state-blocks
 	for (u32 _it = 0; _it < v_states.size(); _it++)
 	_RELEASE(v_states[_it]->state);
@@ -57,16 +54,16 @@ void CResourceManager::reset_begin()
 	//	DX10 cut 		rtc_it->second->reset_begin();
 
 	// destroy DStreams
-	RCache.old_QuadIB = RCache.QuadIB;
-	HW.stats_manager.decrement_stats_ib(RCache.QuadIB);
+	dxRenderDeviceRender::Instance().old_QuadIB = dxRenderDeviceRender::Instance().QuadIB;
+	HW.stats_manager.decrement_stats_ib(dxRenderDeviceRender::Instance().QuadIB);
 #if !defined(USE_DX10) && !defined(USE_DX11)
-	dx9_release_reset_resource(RCache.QuadIB, "quad index buffer");
+	dx9_release_reset_resource(dxRenderDeviceRender::Instance().QuadIB, "quad index buffer");
 #else
-	_RELEASE(RCache.QuadIB);
+	_RELEASE(dxRenderDeviceRender::Instance().QuadIB);
 #endif
 
-	RCache.Index.reset_begin();
-	RCache.Vertex.reset_begin();
+	dxRenderDeviceRender::Instance().Index.reset_begin();
+	dxRenderDeviceRender::Instance().Vertex.reset_begin();
 
 #if !defined(USE_DX10) && !defined(USE_DX11)
 	// Aliases can keep a default-pool texture alive after its CRT owner was destroyed.
@@ -117,29 +114,29 @@ void CResourceManager::reset_end()
 	g_dx9_reset_in_progress = false;
 #endif
 	// create RDStreams
-	RCache.Vertex.reset_end();
-	RCache.Index.reset_end();
+	dxRenderDeviceRender::Instance().Vertex.reset_end();
+	dxRenderDeviceRender::Instance().Index.reset_end();
 	Evict();
-	RCache.CreateQuadIB();
+	dxRenderDeviceRender::Instance().CreateQuadIB();
 
 	// remark geom's which point to dynamic VB/IB
 	{
 		for (u32 _it = 0; _it < v_geoms.size(); _it++)
 		{
 			SGeometry* _G = v_geoms[_it];
-			if (_G->vb == RCache.Vertex.old_pVB)
-				_G->vb = RCache.Vertex.Buffer();
+			if (_G->vb == dxRenderDeviceRender::Instance().Vertex.old_pVB)
+				_G->vb = dxRenderDeviceRender::Instance().Vertex.Buffer();
 
 			// Here we may recover the buffer using one of 
 			// RCache's index buffers.
 			// Do not remove else.
-			if (_G->ib == RCache.Index.old_pIB)
+			if (_G->ib == dxRenderDeviceRender::Instance().Index.old_pIB)
 			{
-				_G->ib = RCache.Index.Buffer();
+				_G->ib = dxRenderDeviceRender::Instance().Index.Buffer();
 			}
-			else if (_G->ib == RCache.old_QuadIB)
+			else if (_G->ib == dxRenderDeviceRender::Instance().old_QuadIB)
 			{
-				_G->ib = RCache.QuadIB;
+				_G->ib = dxRenderDeviceRender::Instance().QuadIB;
 			}
 		}
 	}
@@ -182,7 +179,7 @@ void mdump(C c)
 {
 	if (0 == c.size()) return;
 	for (C::iterator I = c.begin(); I != c.end(); I++)
-		Msg("*        : %3d: %s", I->second->dwReference.load(std::memory_order_relaxed), I->second->cName.c_str());
+		Msg("*        : %3d: %s", I->second->ref_count.load(std::memory_order_relaxed), I->second->cName.c_str());
 }
 
 CResourceManager::~CResourceManager()

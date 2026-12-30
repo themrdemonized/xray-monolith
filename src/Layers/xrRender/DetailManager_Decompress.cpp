@@ -106,7 +106,11 @@ void CDetailManager::cache_Decompress(Slot* S)
 	Fvector* verts = g_pGameLevel->ObjectSpace.GetStaticVerts();
 #endif
 
-	if (0 == triCount) return;
+	if (triCount == 0)
+	{
+		D.empty = true;
+		return;
+	}
 
 	// Build shading table
 	float alpha255 [dm_obj_in_slot][4];
@@ -181,8 +185,6 @@ void CDetailManager::cache_Decompress(Slot* S)
 #endif
 
 			CDetail* Dobj = objects[DS.r_id(index)];
-			SlotItem* ItemP = poolSI.create();
-			SlotItem& Item = *ItemP;
 
 			// Position (XZ)
 			float rx = (float(x) / float(d_size)) * dm_slot_size + D.vis.box.min.x;
@@ -260,6 +262,8 @@ RDEVICE.Statistic->TEST0.End		();
 			if (no_push) continue;
 			if (y < D.vis.box.min.y) continue;
 			Item_P.y = y;
+			SlotItem* ItemP = poolSI.create();
+			SlotItem& Item = *ItemP;
 			Item.normal = terrain_normal; // Save terrain normal here to feed the grass shader later.
 
 			// Angles and scale
@@ -318,7 +322,8 @@ RDEVICE.Statistic->TEST0.End		();
             if (Dobj->m_Flags.is(DO_NO_WAVING)) Item.vis_ID = 0;
             else
             {
-                if (::Random.randI(0, 3) == 0) Item.vis_ID = 2; // Second wave
+                static thread_local CRandom wave_rng;
+                if (wave_rng.randI(0, 3) == 0) Item.vis_ID = 2; // Second wave
                 else Item.vis_ID = 1; // First wave
             }
 #else
@@ -330,6 +335,13 @@ RDEVICE.Statistic->TEST0.End		();
 			// Save it
 			D.G[index].items.push_back(ItemP);
 		}
+	}
+
+	// Density, slope and material filters can reject every sample.
+	if (!Bounds.is_valid())
+	{
+		D.empty = true;
+		return;
 	}
 
 	// Update bounds to more tight and real ones

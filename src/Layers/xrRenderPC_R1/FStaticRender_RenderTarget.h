@@ -63,17 +63,18 @@ private:
 	bool NeedColorMapping();
 	BOOL NeedPostProcess();
 	BOOL Available() { return bAvailable; }
-	BOOL Perform();
 
 	void calc_tc_noise(Fvector2& p0, Fvector2& p1);
 	void calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
-	void phase_distortion();
 public:
 	CRenderTarget();
 	~CRenderTarget();
 
 	void Begin();
 	void End();
+	BOOL Perform();
+	void phase_distortion();
+	void phase_combine(BOOL bDistort, BOOL bCMap);
 
 	void DoAsyncScreenshot();
 
@@ -98,8 +99,8 @@ public:
 			param_color_map_influence = 0.f;
 	}
 
-	virtual u32 get_width() { return curWidth; }
-	virtual u32 get_height() { return curHeight; }
+	virtual u32 get_width(CBackend& cmd_list) { return curWidth; }
+	virtual u32 get_height(CBackend& cmd_list) { return curHeight; }
 
 	u32 get_rtwidth() { return rtWidth; }
 	u32 get_rtheight() { return rtHeight; }

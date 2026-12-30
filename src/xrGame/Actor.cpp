@@ -1180,8 +1180,28 @@ void CActor::UpdateCL()
 	SetZoomAimingMode(false);
 	CWeapon* pWeapon = smart_cast<CWeapon*>(inventory().ActiveItem());
 
-	cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
-    m_legs_controller.update(this);
+	{
+		PROF_EVENT("Actor: camera update", PROF_CAT(GameLogic));
+		cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
+	}
+
+#ifndef DEDICATED_SERVER
+	const auto startEarlyVisibility = [this]()
+	{
+		if (this == Level().CurrentViewEntity() && this == Level().CurrentEntity() &&
+			g_Alive() && !m_holder && cam_active == eacFirstEye && !Level().Cameras().GetCamEffector(cefDemo))
+			::Render->StartEarlyVisibility();
+	};
+	// The weapon can enable the scope viewport or clear it after a weapon switch.
+	const bool waitForSecondVP = Device.m_SecondViewport.IsSVPActive() || (pWeapon && pWeapon->IsSecondVPZoomPresent());
+	if (!waitForSecondVP)
+		startEarlyVisibility();
+#endif
+
+	{
+		PROF_EVENT("Actor: legs update", PROF_CAT(GameLogic));
+		m_legs_controller.update(this);
+	}
 
 #ifdef STATIONARYMGUN_NEW
 	CWeaponStatMgun *stm = smart_cast<CWeaponStatMgun *>(Holder());
@@ -1269,6 +1289,11 @@ void CActor::UpdateCL()
 		}
 	}
 
+#ifndef DEDICATED_SERVER
+	if (waitForSecondVP)
+		startEarlyVisibility();
+#endif
+
 	UpdateDefferedMessages();
 
 	if (g_Alive())
@@ -1292,7 +1317,10 @@ void CActor::UpdateCL()
 	Cameras().hud_camera_Matrix(trans);
 
 	if (IsFocused())
+	{
+		PROF_EVENT("Actor: player HUD update", PROF_CAT(GameLogic));
 		g_player_hud->update(trans);
+	}
 
 	if (psActorFlags.test(AF_MULTI_ITEM_PICKUP))
 		m_bPickupMode = false;
@@ -2193,7 +2221,7 @@ void CActor::SetVisibilityFromObject(u16 who_id, float value)
 
 void CActor::RenderCamAttached(IDSGraphManager* DM)
 {
-	if (cam_active == eacFirstEye && ::Render->active_phase() == 0)
+	if (cam_active == eacFirstEye && DM->get_phase() == IRender_interface::PHASE_NORMAL)
 	{
 		if (GetAttachments()->size())
 		{
@@ -2265,7 +2293,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
 
 	if (cam_active == eacFirstEye)
 	{
-		if (::Render->active_phase() == 0) // can render first person body here
+		if (DM->get_phase() == IRender_interface::PHASE_NORMAL) // can render first person body here
 		{
 			if (canRenderLegs(this, m_holder))
 			{
@@ -2317,7 +2345,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                         auto& v = pItem->object();
                         if (needAdjust)
                             v.XFORM().c.mad(diff, m);
-                        v.renderable_Render(DM);
+                        v.renderable_Render_safed(DM);
                     }
 
                     // Move torch
@@ -2328,7 +2356,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                             auto& v = I->object();
                             if (needAdjust)
                                 v.XFORM().c.mad(diff, m);
-                            v.renderable_Render(DM);
+                            v.renderable_Render_safed(DM);
                         }
                     }
 

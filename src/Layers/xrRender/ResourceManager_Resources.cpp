@@ -496,11 +496,11 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
 		// The caller's reference, taken before the load task can let go of its own
-		T->dwReference.fetch_add(1, std::memory_order_relaxed);
+		T->ref_count.fetch_add(1, std::memory_order_relaxed);
 		if (Device.b_is_Ready)
 		{
 			// Pin keeps T alive while the task runs
-			T->dwReference.fetch_add(1, std::memory_order_relaxed);
+			T->ref_count.fetch_add(1, std::memory_order_relaxed);
 			const DWORD this_thread_id = GetCurrentThreadId();
 			textures_load_tasks.run([T, this_thread_id]()
 			{
@@ -576,7 +576,7 @@ CMatrix* CResourceManager::_CreateMatrix(LPCSTR Name)
 	{
 		CMatrix* M = xr_new<CMatrix>();
 		M->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		M->dwReference.store(1, std::memory_order_relaxed);
+		M->ref_count.store(1, std::memory_order_relaxed);
 		m_matrices.insert(mk_pair(M->set_name(Name), M));
 		return M;
 	}
@@ -610,7 +610,7 @@ CConstant* CResourceManager::_CreateConstant(LPCSTR Name)
 	{
 		CConstant* C = xr_new<CConstant>();
 		C->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-		C->dwReference.store(1, std::memory_order_relaxed);
+		C->ref_count.store(1, std::memory_order_relaxed);
 		m_constants.insert(mk_pair(C->set_name(Name), C));
 		return C;
 	}

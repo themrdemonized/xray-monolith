@@ -12,6 +12,7 @@
 #endif
 
 #include "hwcaps.h"
+#include "render_context_defs.h"
 
 #include "../../build_config_defines.h"
 
@@ -31,6 +32,15 @@ public:
 	CHW();
 	~CHW();
 
+#if defined(USE_DX11)
+	static constexpr u32 D3DWorkerContextCount = RenderContext::DeferredContextCount;
+	static constexpr u32 IMM_CTX_ID = D3DWorkerContextCount;
+	static constexpr u32 D3DContextCount = RenderContext::ContextCount;
+#elif defined(USE_DX10)
+	static constexpr u32 IMM_CTX_ID = 0;
+	static constexpr u32 D3DContextCount = 1;
+#endif
+
 	void CreateD3D();
 	void DestroyD3D();
 	void CreateDevice(HWND hw, bool move_window);
@@ -41,6 +51,19 @@ public:
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	IDXGIOutput* FindOutputOnCurrentAdapter(HMONITOR hMon);
+#	if defined(USE_DX11)
+	IC ID3D11DeviceContext* get_context(u32 context_id)
+#	else
+	IC ID3D10Device* get_context(u32 context_id)
+#	endif
+	{
+		VERIFY(context_id < D3DContextCount);
+#	if defined(USE_DX11)
+		return d3d_contexts_pool[context_id];
+#	else
+		return pContext;
+#	endif
+	}
 #endif
 
 	void selectResolution(u32& dwWidth, u32& dwHeight, BOOL bWindowed);
@@ -74,7 +97,7 @@ public:
 	IDXGISwapChain1*        m_pSwapChain;
 	ID3D11RenderTargetView*	pBaseRT;	//	combine with DX9 pBaseRT via typedef
 	ID3D11DepthStencilView*	pBaseZB;
-	ID3DUserDefinedAnnotation* pAnnotation;
+	ID3D11DeviceContext* d3d_contexts_pool[D3DContextCount]{};
 
 	CHWCaps					Caps;
 

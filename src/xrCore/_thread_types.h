@@ -11,6 +11,7 @@
 
 // Atomic types
 using xr_atomic_u32 = std::atomic_uint32_t;
+using xr_atomic_u64 = std::atomic_uint64_t;
 using xr_atomic_s32 = std::atomic_int;
 using xr_atomic_bool = std::atomic_bool;
 
@@ -32,6 +33,7 @@ public:
 #else
 using xr_task_group = concurrency::task_group;
 #endif
+using xr_concurrency_event = concurrency::event;
 
 template <typename T, typename U>
 using xr_concurrent_unordered_map = concurrency::concurrent_unordered_map<T, U>;

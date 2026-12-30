@@ -3,13 +3,19 @@
 #pragma once
 
 #include "../../xrcore/xr_resource.h"
+#include "../../xrCore/xrSyncronize.h"
 
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
+#	ifdef USE_DX11
+#		include "render_context_defs.h"
+#		include "../../xrCore/profiler.h"
+#	endif
 #endif	//	USE_DX10
 
 
+class CBackend;
 class ECORE_API R_constant_setup;
 
 enum
@@ -176,7 +182,8 @@ struct ECORE_API R_constant : public xr_resource
 #if defined(USE_DX10) || defined(USE_DX11)
 			gs.equal(C.gs) &&
 #	ifdef USE_DX11
-			hs.equal(C.hs) && ds.equal(C.ds) && cs.equal(C.cs) &&
+			// Early bindings omit unused handlers. Keep different reflection masks distinct.
+			used == C.used && hs.equal(C.hs) && ds.equal(C.ds) && cs.equal(C.cs) &&
 #	endif
 #endif
 			samp.equal(C.samp) && handler == C.handler;
@@ -194,7 +201,10 @@ typedef resptr_core<R_constant, resptr_base<R_constant>> ref_constant;
 class ECORE_API R_constant_setup
 {
 public:
-	virtual void setup(R_constant* C) = 0;
+	virtual void setup(CBackend& cmd_list, R_constant* C) = 0;
+#ifdef USE_DX11
+	virtual bool early_local() const { return false; }
+#endif
 
 	virtual ~R_constant_setup()
 	{
@@ -210,7 +220,24 @@ public:
 #if defined(USE_DX10) || defined(USE_DX11)
 	typedef std::pair<u32, ref_cbuffer> cb_table_record;
 	typedef xr_vector<cb_table_record> cb_table;
+#	ifdef USE_DX11
+	cb_table m_CBTable[RenderContext::ContextCount];
+
+	// Only reflected, used constants whose setup is safe during FrameMove.
+	struct StaticBinding
+	{
+		R_constant* constant;
+		const Fvector4* value; // null for a backend-local setup
+	};
+	xr_vector<StaticBinding> early_bindings;
+#if XRCORE_PROFILER == PROFILER_OPTICK
+	xr_vector<R_constant*> early_blockers;
+#endif
+	bool early_safe = false;
+	void prepare_early_bindings();
+#	else
 	cb_table m_CBTable;
+#	endif
 #endif	//	USE_DX10
 private:
 	void fatal(LPCSTR s, LPCSTR name);
@@ -221,7 +248,8 @@ private:
 #endif	//	USE_DX10
 
 public:
-	//R_constant_table() = default;
+	R_constant_table() = default;
+	R_constant_table(const R_constant_table& other) : xr_resource_flagged(other) { _copy(other); }
 	~R_constant_table();
 
 	//R_constant_table& operator=(const R_constant& Other) = delete;
@@ -230,8 +258,8 @@ public:
 	void clear();
 	BOOL parse(void* desc, u32 destination);
 	void merge(R_constant_table* C);
-	R_constant* get(LPCSTR name); // slow search
-	R_constant* get(shared_str& name); // fast search
+	R_constant* get(LPCSTR name) const; // slow search
+	R_constant* get(const shared_str& name) const; // fast search
 
 	BOOL equal(R_constant_table& C);
 	BOOL equal(R_constant_table* C) { return equal(*C); }

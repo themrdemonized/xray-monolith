@@ -13,8 +13,12 @@ CRT::CRT()
 	pSurface = NULL;
 	pRT = NULL;
 	pZRT = NULL;
+	sampleCount = 1;
 #ifdef USE_DX11
+	dsv_all = NULL;
 	pUAView = NULL;
+	useUAV = false;
+	n_slices = 1;
 #endif
 	dwWidth = 0;
 	dwHeight = 0;
@@ -30,7 +34,7 @@ CRT::~CRT()
 }
 
 #ifdef USE_DX11
-void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV, bool mips)
+void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV, bool mips)
 #else
 void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool mips)
 #endif
@@ -46,6 +50,13 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool m
 	dwWidth = w;
 	dwHeight = h;
 	fmt = f;
+	sampleCount = SampleCount;
+	generate_mips = mips;
+#ifdef USE_DX11
+	this->useUAV = useUAV;
+	R_ASSERT(slices_num >= 1);
+	n_slices = slices_num;
+#endif
 
 	// Get caps
 	//D3DCAPS9	caps;
@@ -121,7 +132,11 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool m
 		mips = true;
 	}
 	desc.MipLevels = mips && !bUseAsDepth && SampleCount == 1 ? 0 : 1;
+#ifdef USE_DX11
+	desc.ArraySize = n_slices;
+#else
 	desc.ArraySize = 1;
+#endif
 	desc.Format = dx10FMT;
 	desc.SampleDesc.Count = SampleCount;
 	desc.Usage = D3D_USAGE_DEFAULT;
@@ -160,15 +175,27 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool m
 		ViewDesc.Format = DXGI_FORMAT_UNKNOWN;
 		if (SampleCount <= 1)
 		{
+#ifdef USE_DX11
+			ViewDesc.ViewDimension = (n_slices > 1) ? D3D_DSV_DIMENSION_TEXTURE2DARRAY : D3D_DSV_DIMENSION_TEXTURE2D;
+#else
 			ViewDesc.ViewDimension = D3D_DSV_DIMENSION_TEXTURE2D;
+#endif
 		}
 		else
 		{
+#ifdef USE_DX11
+			VERIFY(n_slices == 1);
+#endif
 			ViewDesc.ViewDimension = D3D_DSV_DIMENSION_TEXTURE2DMS;
 			ViewDesc.Texture2DMS.UnusedField_NothingToDefine = 0;
 		}
 
-		ViewDesc.Texture2D.MipSlice = 0;
+#ifdef USE_DX11
+		if (n_slices > 1)
+			ViewDesc.Texture2DArray.MipSlice = 0;
+		else
+#endif
+			ViewDesc.Texture2D.MipSlice = 0;
 		switch (desc.Format)
 		{
 		case DXGI_FORMAT_R24G8_TYPELESS:
@@ -179,7 +206,27 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool m
 			break;
 		}
 
+#ifdef USE_DX11
+		if (n_slices > 1)
+			ViewDesc.Texture2DArray.ArraySize = n_slices;
+
+		CHK_DX(HW.pDevice->CreateDepthStencilView( pSurface, &ViewDesc, &dsv_all));
+
+		dsv_per_slice.resize(n_slices);
+		for (u32 idx = 0; idx < n_slices; ++idx)
+		{
+			if (n_slices > 1)
+			{
+				ViewDesc.Texture2DArray.ArraySize = 1;
+				ViewDesc.Texture2DArray.FirstArraySlice = idx;
+			}
+			CHK_DX(HW.pDevice->CreateDepthStencilView(pSurface, &ViewDesc, &dsv_per_slice[idx]));
+		}
+		for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+			set_slice_write(context_id, -1);
+#else
 		CHK_DX(HW.pDevice->CreateDepthStencilView( pSurface, &ViewDesc, &pZRT));
+#endif
 	}
 	else
 		CHK_DX(HW.pDevice->CreateRenderTargetView( pSurface, 0, &pRT ));
@@ -210,7 +257,16 @@ void CRT::destroy()
 		pTexture = nullptr;		 
 	}
 	_RELEASE(pRT);
+#ifdef USE_DX11
+	for (ID3DDepthStencilView*& dsv : dsv_per_slice)
+		_RELEASE(dsv);
+	dsv_per_slice.clear();
+	_RELEASE(dsv_all);
+	ZeroMemory(pZRTContexts, sizeof(pZRTContexts));
+	pZRT = NULL;
+#else
 	_RELEASE(pZRT);
+#endif
 
 	HW.stats_manager.decrement_stats_rtarget(pSurface);
 	_RELEASE(pSurface);
@@ -226,13 +282,57 @@ void CRT::reset_begin()
 
 void CRT::reset_end()
 {
-	create(*cName, dwWidth, dwHeight, fmt);
+#ifdef USE_DX11
+	create(*cName, dwWidth, dwHeight, fmt, sampleCount, n_slices, useUAV, generate_mips);
+#else
+	create(*cName, dwWidth, dwHeight, fmt, sampleCount, generate_mips);
+#endif
 }
 
 #ifdef USE_DX11
+void CRT::set_slice_read(int slice)
+{
+	VERIFY(slice < 0 || u32(slice) < n_slices);
+	VERIFY(pTexture);
+	pTexture->set_slice(slice);
+}
+
+void CRT::set_slice_write(u32 context_id, int slice)
+{
+	VERIFY(context_id < RenderContext::ContextCount);
+	VERIFY(slice < 0 || u32(slice) < n_slices);
+	if (slice < 0)
+	{
+		VERIFY(dsv_all);
+		pZRTContexts[context_id] = dsv_all;
+	}
+	else
+	{
+		VERIFY(u32(slice) < dsv_per_slice.size());
+		VERIFY(dsv_per_slice[slice]);
+		pZRTContexts[context_id] = dsv_per_slice[slice];
+	}
+
+	// Legacy immediate-only paths still use pZRT directly.
+	if (context_id == CHW::IMM_CTX_ID)
+		pZRT = pZRTContexts[context_id];
+}
+
+ID3DDepthStencilView* CRT::get_ZB(u32 context_id) const
+{
+	VERIFY(context_id < RenderContext::ContextCount);
+	return pZRTContexts[context_id];
+}
+
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV, bool mips)
 {
-	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, useUAV, mips));
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, 1, useUAV, mips));
+}
+
+void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, u32 slices_num, bool useUAV, bool mips)
+{
+	R_ASSERT(slices_num >= 1);
+	_set(DEV->_CreateRT(Name, w, h, f, SampleCount, slices_num, useUAV, mips));
 }
 #else
 void resptrcode_crt::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool mips)

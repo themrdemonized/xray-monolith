@@ -27,20 +27,10 @@ static int facetable[6][4] = {
 };
 
 //////////////////////////////////////////////////////////////////////////
-void CRender::render_rain()
+void CRender::calculate_rain()
 {
-	//return;
-	float fRainFactor = 0;
-	if (ps_ssfx_gloss_method == 0)
-		fRainFactor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
-	else
-		fRainFactor = g_pGamePersistent->Environment().wetness_factor;
-
-	if (fRainFactor < EPS_L) return;
-
-	PIX_EVENT(render_rain);
-
-	D3DXMATRIX m_LightViewProj;
+	PROF_EVENT("calculate_rain");
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
 
 	//	Use light as placeholder for rain data.
 	// нет необходимости создавать каждый кадр структуру размером почти в киллобайт на стеке.
@@ -106,11 +96,6 @@ void CRender::render_rain()
 		}
 		//hull.compute_caster_model	(cull_planes,fuckingsun->direction);
 		hull.compute_caster_model(cull_planes, RainLight.direction);
-#ifdef	_DEBUG
-		for (u32 it=0; it<cull_planes.size(); it++)
-			Target->dbg_addplane(cull_planes[it], 0xffffffff);
-#endif
-
 		// COP - 100 km away
 		rainwet_cull_COP.mad(Device.vCameraPosition, RainLight.direction, -tweak_rain_COP_initial_offs);
 		rainwet_cull_COP.x += fBoundingSphereRadius * Device.vCameraDirection.x;
@@ -197,35 +182,45 @@ void CRender::render_rain()
 		adjust.translate(diff);
 		rainwet_cull_xform.mulA_44(adjust);
 
-		RainLight.X.D.minX = 0;
-		RainLight.X.D.maxX = limit;
-		RainLight.X.D.minY = 0;
-		RainLight.X.D.maxY = limit;
+		RainLight.X.D[0].minX = 0;
+		RainLight.X.D[0].maxX = limit;
+		RainLight.X.D[0].minY = 0;
+		RainLight.X.D[0].maxY = limit;
 
 		// full-xform
 		FPU::m24r();
 	}
 
 	// Begin SMAP-render
-	phase = PHASE_SMAP;
-	GMRainWet.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
-	GMRainWet.r_dsgraph_capture_static();
+	dsgraph.shadow_textures_ready = o.mt_render;
+	dsgraph.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
+	dsgraph.r_dsgraph_capture_static();
 
 	// Finalize & Cleanup
-	RainLight.X.D.combine = rainwet_cull_xform;
+	RainLight.X.D[0].combine = rainwet_cull_xform;
+}
+
+void CRender::render_rain()
+{
+	VERIFY(m_rain_pending);
+	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
+
+	CDSGraphManager& dsgraph = DSGraphPool.get_context(m_rain_context);
+	CBackend& commands = dsgraph.render_backend();
+	PIX_EVENT_CTX(commands, render_rain);
+	light& RainLight = *Lights.rain_light;
 
 	// Render shadow-map
 	//. !!! We should clip based on shrinked frustum (again)
 	{
-		bool bDeffered_Shadows = GMRainWet.RGraph.mapStaticPasses[0][0].size() || GMRainWet.RGraph.mapDynamicPasses[0][0].size();
-		bool bForward_Shadows = GMRainWet.RGraph.mapStaticPasses[1][0].size() || GMRainWet.RGraph.mapDynamicPasses[1][0].size() || GMRainWet.RGraph.mapStaticSorted.Sorted.size() || GMRainWet.RGraph.mapDynamicSorted.Sorted.size();
-		if(bDeffered_Shadows || bForward_Shadows)
+		const bool bNormal = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
+		if (bNormal)
 		{
-			Target->phase_smap_direct(&RainLight, SE_SUN_RAIN_SMAP);
-			RCache.set_xform_world(Fidentity);
-			RCache.set_xform_view(Fidentity);
-			RCache.set_xform_project(RainLight.X.D.combine);
-			GMRainWet.r_dsgraph_render_graph(0);
+			Target->phase_smap_direct(commands, &RainLight, SE_SUN_RAIN_SMAP);
+			commands.set_xform_world(Fidentity);
+			commands.set_xform_view(Fidentity);
+			commands.set_xform_project(RainLight.X.D[0].combine);
+			dsgraph.r_dsgraph_render_graph(0);
 		}
 	}
 
@@ -233,13 +228,49 @@ void CRender::render_rain()
 	{
 		//		fuckingsun->svis.end					();
 	}
+}
+
+void CRender::sync_rain()
+{
+	wait_rain_calculation();
+
+	if (!m_rain_pending)
+		return;
+
+	// Immediate mode and unsafe textures both record here, after the gather has joined.
+	if (!DSGraphPool.get_context(m_rain_context).shadow_textures_ready)
+		render_rain();
+
+	flush_rain();
+}
+
+void CRender::flush_rain()
+{
+	VERIFY(m_rain_pending);
+	VERIFY(m_rain_context != CDSGraphManagerPool::ContextInvalid);
+
+	CBackend& cmd_list = RCache;
+	if (o.mt_render)
+	{
+		DSGraphPool.get_context(m_rain_context).cmd_list.submit();
+		cmd_list.Invalidate();
+	}
+
+	DSGraphPool.release_context(m_rain_context);
+	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
 	// Restore XForms
-	RCache.set_xform_world(Fidentity);
-	RCache.set_xform_view(Device.mView);
-	RCache.set_xform_project(Device.mProject);
+	cmd_list.set_xform_world(Fidentity);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
 
-	// Accumulate
-	Target->phase_rain();
-	Target->draw_rain(RainLight);
+	light& RainLight = *Lights.rain_light;
+
+	// The read view is shared across contexts. Select it only for accumulation.
+	Target->rt_smap_depth->set_slice_read(0);
+	Target->phase_rain(cmd_list);
+	Target->draw_rain(cmd_list, RainLight);
+
+	RainLight.frame_render = Device.dwFrame;
+	m_rain_pending = false;
 }

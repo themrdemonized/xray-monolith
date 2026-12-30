@@ -116,6 +116,9 @@ typedef resptr_core<SState, resptr_base<SState>> ref_state;
 struct ECORE_API SDeclaration : public xr_resource_flagged
 {
 #if defined(USE_DX10) || defined(USE_DX11)
+#ifdef USE_DX11
+	xrSRWLock layout_lock;
+#endif
 	//	Maps input signature to input layout
 	xr_map<ID3DBlob*, ID3DInputLayout*>		vs_to_layout;
 	xr_vector<D3D_INPUT_ELEMENT_DESC>		dx10_dcl_code;

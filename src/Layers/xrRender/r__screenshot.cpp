@@ -69,8 +69,8 @@ static ID3DTexture2D* HDR10ToSDR(ID3DResource* pSrcTexture, u32 size)
 	HRESULT hr = HW.pDevice->CreateTexture2D(&desc, NULL, &pStaging);
 	if (SUCCEEDED(hr))
 	{
-		HW.pContext->CopyResource(pStaging, pSrcTexture);
-		hr = HW.pContext->Map(pStaging, 0, D3D_MAP_READ, 0, &MappedData);
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(pStaging, pSrcTexture);
+		hr = HW.get_context(CHW::IMM_CTX_ID)->Map(pStaging, 0, D3D_MAP_READ, 0, &MappedData);
 	}
 	if (FAILED(hr))
 	{
@@ -130,7 +130,7 @@ static ID3DTexture2D* HDR10ToSDR(ID3DResource* pSrcTexture, u32 size)
 			pixels[y * w + x] = out;
 		}
 
-	HW.pContext->Unmap(pStaging, 0);
+	HW.get_context(CHW::IMM_CTX_ID)->Unmap(pStaging, 0);
 	_RELEASE(pStaging);
 
 	desc.Width = w;
@@ -157,7 +157,7 @@ static void HDR10SavePNG(ID3DResource* pSrcTexture)
 	WICPixelFormatGUID format = GUID_WICPixelFormat48bppRGB;
 	HRESULT hr;
 
-	if (SUCCEEDED(hr = D3DX11SaveTextureToMemory(HW.pContext, pSrcTexture, D3DX11_IFF_DDS, &pPixels, 0)) &&
+	if (SUCCEEDED(hr = D3DX11SaveTextureToMemory(HW.get_context(CHW::IMM_CTX_ID), pSrcTexture, D3DX11_IFF_DDS, &pPixels, 0)) &&
 		SUCCEEDED(hr = CreateStreamOnHGlobal(NULL, TRUE, &pStream)) &&
 		SUCCEEDED(hr = CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pFactory))) &&
 		SUCCEEDED(hr = pFactory->CreateEncoder(GUID_ContainerFormatPng, NULL, &pEncoder)) &&
@@ -283,7 +283,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 			//	D3DX10_TEXTURE_LOAD_INFO *pLoadInfo
 
 #ifdef USE_DX11
-			CHK_DX(D3DX11LoadTextureFromTexture(HW.pContext, pSrcTexture,
+			CHK_DX(D3DX11LoadTextureFromTexture(HW.get_context(CHW::IMM_CTX_ID), pSrcTexture,
 				NULL, pSrcSmallTexture ));
 #else
 			CHK_DX(D3DX10LoadTextureFromTexture( pSrcTexture,
@@ -293,7 +293,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 			// save (logical & physical)
 			ID3DBlob* saved = 0;
 #ifdef USE_DX11
-			HRESULT hr = D3DX11SaveTextureToMemory(HW.pContext, pSrcSmallTexture, D3DX11_IFF_DDS, &saved, 0);
+			HRESULT hr = D3DX11SaveTextureToMemory(HW.get_context(CHW::IMM_CTX_ID), pSrcSmallTexture, D3DX11_IFF_DDS, &saved, 0);
 #else
 			HRESULT hr = D3DX10SaveTextureToMemory(pSrcSmallTexture, D3DX10_IFF_DDS, &saved, 0);
 			//HRESULT hr					= D3DXSaveTextureToFileInMemory (&saved,D3DXIFF_DDS,texture,0);
@@ -335,7 +335,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 			//	D3DX10_TEXTURE_LOAD_INFO *pLoadInfo
 
 #ifdef USE_DX11
-			CHK_DX(D3DX11LoadTextureFromTexture(HW.pContext, pSrcTexture,
+			CHK_DX(D3DX11LoadTextureFromTexture(HW.get_context(CHW::IMM_CTX_ID), pSrcTexture,
 				NULL, pSrcSmallTexture ));
 #else
 			CHK_DX(D3DX10LoadTextureFromTexture( pSrcTexture,
@@ -344,7 +344,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 			// save (logical & physical)
 			ID3DBlob* saved = 0;
 #ifdef USE_DX11
-			HRESULT hr = D3DX11SaveTextureToMemory(HW.pContext, pSrcSmallTexture, D3DX11_IFF_DDS, &saved, 0);
+			HRESULT hr = D3DX11SaveTextureToMemory(HW.get_context(CHW::IMM_CTX_ID), pSrcSmallTexture, D3DX11_IFF_DDS, &saved, 0);
 #else
 			HRESULT hr = D3DX10SaveTextureToMemory(pSrcSmallTexture, D3DX10_IFF_DDS, &saved, 0);
 			//HRESULT hr					= D3DXSaveTextureToFileInMemory (&saved,D3DXIFF_DDS,texture,0);
@@ -379,7 +379,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 				(g_pGameLevel) ? g_pGameLevel->name().c_str() : "mainmenu", ps_r_screenshot_token == 0 ? "jpg" : (ps_r_screenshot_token == 1 ? "png" : "tga"));
 			ID3DBlob* saved = 0;
 #ifdef USE_DX11
-			CHK_DX(D3DX11SaveTextureToMemory(HW.pContext, pSrcTexture, ps_r_screenshot_token == 0 ? D3DX11_IFF_JPG : (ps_r_screenshot_token == 1 ? D3DX11_IFF_PNG : D3DX11_IFF_BMP), &saved, 0));
+			CHK_DX(D3DX11SaveTextureToMemory(HW.get_context(CHW::IMM_CTX_ID), pSrcTexture, ps_r_screenshot_token == 0 ? D3DX11_IFF_JPG : (ps_r_screenshot_token == 1 ? D3DX11_IFF_PNG : D3DX11_IFF_BMP), &saved, 0));
 #else
 			CHK_DX(D3DX10SaveTextureToMemory( pSrcTexture, ps_r_screenshot_token == 0 ? D3DX10_IFF_JPG : (ps_r_screenshot_token == 1 ? D3DX10_IFF_PNG : D3DX10_IFF_BMP), &saved, 0));
 #endif
@@ -399,11 +399,11 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 
 		// TODO: this won't work due to texture format incompat
 		ID3DTexture2D* pTex = Target->t_ss_async;
-		HW.pContext->CopyResource(pTex, pSrcTexture);
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(pTex, pSrcTexture);
 
 		D3D_MAPPED_TEXTURE2D MappedData;
 #ifdef USE_DX11
-		HW.pContext->Map(pTex, 0, D3D_MAP_READ, 0, &MappedData);
+		HW.get_context(CHW::IMM_CTX_ID)->Map(pTex, 0, D3D_MAP_READ, 0, &MappedData);
 #else
 		pTex->Map(0, D3D_MAP_READ, 0, &MappedData);
 #endif
@@ -422,7 +422,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 		u32* data = (u32*)xr_malloc(Device.dwHeight * Device.dwHeight * 4);
 		imf_Process(data, Device.dwHeight, Device.dwHeight, (u32*)MappedData.pData, Device.dwWidth, Device.dwHeight, imf_lanczos3);
 #ifdef USE_DX11
-		HW.pContext->Unmap(pTex, 0);
+		HW.get_context(CHW::IMM_CTX_ID)->Unmap(pTex, 0);
 #else
 		pTex->Unmap(0);
 #endif
@@ -692,7 +692,7 @@ void CRender::ScreenshotAsyncEnd(CMemoryWriter& memory_writer)
 	D3D_MAPPED_TEXTURE2D MappedData;
 
 #ifdef USE_DX11
-	HW.pContext->Map(pTex, 0, D3D_MAP_READ, 0, &MappedData);
+	HW.get_context(CHW::IMM_CTX_ID)->Map(pTex, 0, D3D_MAP_READ, 0, &MappedData);
 #else
 	pTex->Map(0, D3D_MAP_READ, 0, &MappedData);
 #endif
@@ -718,7 +718,7 @@ void CRender::ScreenshotAsyncEnd(CMemoryWriter& memory_writer)
 	}
 
 #ifdef USE_DX11
-	HW.pContext->Unmap(pTex, 0);
+	HW.get_context(CHW::IMM_CTX_ID)->Unmap(pTex, 0);
 #else
 	pTex->Unmap(0);
 #endif
@@ -934,7 +934,7 @@ static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::
 	//	D3DX10_TEXTURE_LOAD_INFO *pLoadInfo
 
 #ifdef USE_DX11
-	CHK_DX(D3DX11LoadTextureFromTexture(HW.pContext, pSrcTexture,
+	CHK_DX(D3DX11LoadTextureFromTexture(HW.get_context(CHW::IMM_CTX_ID), pSrcTexture,
 		NULL, pSrcSmallTexture));
 #else
 	CHK_DX(D3DX10LoadTextureFromTexture(pSrcTexture,
@@ -946,7 +946,7 @@ static void CaptureTexture(LPCSTR path, Fvector2 dimensions, IRender_interface::
 	// save (logical & physical)
 	ID3DBlob* saved = 0;
 #ifdef USE_DX11
-	HRESULT hr = D3DX11SaveTextureToMemory(HW.pContext, pSrcSmallTexture, D3DX11_IFF_DDS, &saved, 0);
+	HRESULT hr = D3DX11SaveTextureToMemory(HW.get_context(CHW::IMM_CTX_ID), pSrcSmallTexture, D3DX11_IFF_DDS, &saved, 0);
 #else
 	HRESULT hr = D3DX10SaveTextureToMemory(pSrcSmallTexture, D3DX10_IFF_DDS, &saved, 0);
 	//HRESULT hr					= D3DXSaveTextureToFileInMemory (&saved,D3DXIFF_DDS,texture,0);

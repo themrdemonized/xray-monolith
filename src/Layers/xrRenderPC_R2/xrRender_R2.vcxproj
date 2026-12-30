@@ -525,7 +525,7 @@
     <ClInclude Include="r2.h" />
     <ClInclude Include="r2_rendertarget.h" />
     <ClInclude Include="r2_rendertarget_wallmarks.h" />
-    <ClInclude Include="r2_types.h" />
+    <ClInclude Include="..\xrRender\r2_types.h" />
     <ClInclude Include="SMAP_Allocator.h" />
     <ClInclude Include="stdafx.h" />
   </ItemGroup>

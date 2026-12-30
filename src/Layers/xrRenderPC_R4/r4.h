@@ -6,7 +6,7 @@
 
 #include "../xrRender/PSLibrary.h"
 
-#include "r2_types.h"
+#include "../xrRender/r2_types.h"
 #include "r4_rendertarget.h"
 
 #include "../xrRender/hom.h"
@@ -117,6 +117,9 @@ public:
 
 		u32 forcegloss : 1;
 		u32 forceskinw : 1;
+		u32 mt_calculate : 1;
+		u32 mt_render : 1;
+		u32 support_rt_arrays : 1;
 		
 		// HDR10
 		u32 dx11_hdr10 : 1;
@@ -142,6 +145,13 @@ public:
 		u32 ls_unshadowed_spot_in;
 		u32 ls_unshadowed_point_rendered;
 		u32 ls_unshadowed_spot_rendered;
+		// Local lights own their queries independently of R_occlusion.
+		u32 light_queries_issued;
+		u32 light_queries_polled;
+		u32 light_queries_visible;
+		u32 light_queries_culled;
+		u32 light_queries_not_ready;
+		u32 light_queries_failed;
 	} stats;
 
 public:
@@ -181,18 +191,20 @@ public:
 
 
 
-	shared_str c_sbase;
-	shared_str c_lmaterial;
-	bool o_hotness_own = false;
-	float o_hemi;
-	float o_hemi_cube[CROS_impl::NUM_FACES];
-	float o_sun;
-
 	bool m_bMakeAsyncSS;
 	bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
-	xr_vector<sun::cascade> m_sun_cascades;
+	xr_array<sun::cascade, light::DirectionalDataCount> m_sun_cascades;
+	CDSGraphManagerPool::GraphContextID m_sun_contexts[light::DirectionalDataCount] =
+	{
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+		CDSGraphManagerPool::ContextInvalid,
+	};
+	bool m_sun_pending = false;
+	bool m_rain_pending = false;
+	CDSGraphManagerPool::GraphContextID m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
-    u32 m_sun_frame[3];
+    u32 m_sun_frame[3]{};
     Fmatrix m_sun_savematrix[3];
 
     LPCSTR MapTextures[4]; // Buffer for 4 height textures
@@ -202,21 +214,113 @@ public:
 	Fvector3 rainwet_cull_COP;
 	Fmatrix rainwet_cull_xform;
 
-	CDSGraphManager GMRainWet = CDSGraphManager(u32(0), u32(STYPE_RENDERABLE), { true,false,false,false,true,false,false });
-	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false });
+	CDSGraphManager GMUI3D = CDSGraphManager(0, 0, { true,true,false,true,false,false,false }, PHASE_NORMAL);
 	virtual IDSGraphManager* GetUI3DGraph() override { return &GMUI3D; }
 
-	CDSGraphManager GMBase = CDSGraphManager(u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
+	CDSGraphManagerPool DSGraphPool{
+		u32(CDSGraphManager::VQ_HOM + CDSGraphManager::VQ_SSA + CDSGraphManager::VQ_FADE),
 		u32(STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE),
-		{ true,true,true,true,false,false,false });
+		{ true,true,true,true,false,false,false }, PHASE_NORMAL };
+	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
-	xr_task_group												main_task_static, main_task_dynamic, sun_cascades_task, raimwet_task;
+	static constexpr u32 MinStaticPackets = 256;
+
+	struct StaticRange
+	{
+		u32 start = 0, count = 0;
+		bool early = false;
+	};
+
+	struct StaticPlan
+	{
+		StaticRange ranges[RenderContext::SceneStaticCount];
+		u32 workers = 0;
+	} scene_plan;
+
+	// Values used by opaque shaders before Device publishes the final frame matrices.
+	struct StaticFrame
+	{
+		Fvector4 eye, direction, top, screen, screen_params, near_far, jitter;
+		Fvector4 fog_plane, fog_params, fog_color, rain, wind, wind_anim;
+		Fvector4 sun_color, sun_world, sun_eye, ambient, hemi, hmodel;
+		Fvector4 decompress, parallax, pom, terrain_pom, terrain_offset, flora;
+		Fvector4 upscaling;
+		const Fvector4* renderer_value(const R_constant_setup* setup) const;
+		void capture(const CRenderDevice::CameraFrame& camera);
+	};
+
+	struct EarlyVisibility
+	{
+		// Written on the render thread before dispatch. The camera stays fixed until all workers finish.
+		u32 frame = u32(-1);
+		bool active = false;
+		bool grass = false;
+		bool sorted = false;
+		bool record = false;
+		int workers, adaptive;
+		float detail_range;
+		StaticFrame constants;
+		const CRenderDevice::CameraFrame* camera = nullptr;
+		Fvector4 prev_wind;
+		xr_vector<StaticRange> safe_runs; // Scratch owned by the early static worker.
+		xr_concurrency_event prepared;
+		float lod;
+		CSector* sector = nullptr;
+		xr_task_group statics, details;
+		xr_concurrency_event traversed;
+	} early;
+
+	struct EarlySun
+	{
+		bool active = false;
+		u32 update_mask;
+		CSector* sector;
+		Fvector position, direction;
+		xr_array<sun::cascade, light::DirectionalDataCount> cascades;
+		xr_concurrency_event ready[light::DirectionalDataCount];
+	} early_sun;
+
+	void start_early_sun();
+	bool early_sun_matches() const;
+	void discard_early_sun();
+	void StartEarlyVisibility() override;
+	void CancelEarlyVisibility() override;
+	bool early_view_matches() const;
+	void update_visibility_thresholds();
+	void record_early_static();
+	void discard_early_static();
+
+	struct GrassBenders
+	{
+		int count = 0;
+		Fvector4 setup;
+		Fvector4 pos[16], dir[16], prev_pos[16], prev_dir[16];
+		void capture();
+	} benders;
+	void CaptureGrassBenders() override { benders.capture(); }
+
+	xr_task_group main_calculate_task;
+	// Each shadow worker can record its pass immediately after calculation.
+	xr_task_group sun_calculate_task;
+	xr_task_group rain_calculate_task;
+	// Main-view details use packed instances and need no scene graph.
+	CBackend detail_cmd_list;
+	xr_task_group detail_render_task;
+	CBackend scene_static_cmd_lists[RenderContext::SceneStaticCount];
+	CBackend scene_dynamic_cmd_list;
+	xr_task_group scene_static_tasks[RenderContext::SceneStaticCount];
+	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
+	enum class SunRecording : u8 { Pending, Async, Serial };
+	SunRecording m_sun_recording = SunRecording::Pending;
+	xr_concurrency_event m_detail_frame_ready;
+	xr_atomic_bool m_cancel_sun_details{ false };
 
 	xr_set<light*>												v_all_lights;
 	xr_list<light*>												v_all_lights_dque;
 
 private:
 	// Loading / Unloading
+	void clear_level_graphs();
 	void LoadBuffers(CStreamReader* fs, BOOL _alternative);
 	void LoadVisuals(IReader* fs);
 	void LoadLights(IReader* fs);
@@ -230,18 +334,32 @@ public:
 	void render_forward();
 	void render_Reticle();
 	void render_smap_direct(Fmatrix& mCombined);
-	void render_indirect(light* L);
-	void render_lights(light_Package& LP);
-	void render_menu();
+	void render_indirect(CBackend& cmd_list, light* L);
+	void render_lights(CBackend& cmd_list, light_Package& LP);
+	void calculate_main();
+	void wait_main_calculation();
+	void wait_sun_calculation();
+	void wait_rain_calculation();
+	void wait_calculation_tasks();
+	void discard_calculations();
+	void calculate_rain();
 	void render_rain();
+	void sync_rain();
+	void flush_rain();
 
+	void calculate_sun_cascade(u32 cascade_ind, sun::cascade_frame& frame);
+	void calculate_sun_cascades();
+	void begin_smap_pass(u32 cascade_ind, bool translucent_shadows);
 	void render_sun_cascade(u32 cascade_ind);
+	void accumulate_cascade(u32 cascade_ind);
 	void init_cacades();
 	void render_sun_cascades();
+	void sync_sun_cascades();
+	void flush_sun_cascades();
 
 public:
-	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq);
-	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq);
+	ShaderElement* rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
+	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
 	D3DVERTEXELEMENT9* getVB_Format(int id, BOOL _alt = FALSE);
 	ID3DVertexBuffer* getVB(int id, BOOL _alt = FALSE);
 	ID3DIndexBuffer* getIB(int id, BOOL _alt = FALSE);
@@ -260,58 +378,42 @@ public:
 	IC void occq_end(u32& ID) { HWOCC.occq_end(ID); }
 	IC R_occlusion::occq_result occq_get(u32& ID) { return HWOCC.occq_get(ID); }
 
-	ICF void apply_object(IRenderable* O)
+	ICF void apply_object(CBackend& cmd_list, IRenderable* O, u32 phase = PHASE_NORMAL)
 	{
-		RCache.bus_object.apply(O);
-		if (0 == O) return;
-		if (0 == O->renderable_ROS()) return;
-		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
-		LT.update_smooth(O);
-		o_hemi = 0.75f * LT.get_hemi();
-		//o_hemi						= 0.5f*LT.get_hemi			()	;
-		o_sun = 0.75f * LT.get_sun();
+		cmd_list.bus_object.apply(O);
+		cmd_list.o_hotness_own = false;
+		if (phase == PHASE_SMAP)
+		{
+			// Cascades can draw the same attachment concurrently. Even the lighting
+			// getters can update its shared ROS, so use neutral inputs for apply_lmaterial.
+			cmd_list.o_hemi = 0.f;
+			cmd_list.o_sun = 0.f;
+			for (float& face : cmd_list.o_hemi_cube)
+				face = 0.f;
+			if (!O || (!cmd_list.hemi.c_hotness && !cmd_list.hemi.c_glowing))
+				return;
+		}
+		else
+		{
+			if (!O) return;
+			auto* LT = static_cast<CROS_impl*>(O->renderable_ROS());
+			if (!LT) return;
+			LT->update_smooth(O);
+			cmd_list.o_hemi = 0.75f * LT->get_hemi();
+			cmd_list.o_sun = 0.75f * LT->get_sun();
+			CopyMemory(cmd_list.o_hemi_cube, LT->get_hemi_cube(), sizeof(cmd_list.o_hemi_cube));
+		}
 		//--DSR-- HeatVision_start
 		float hotness = O->GetHotness();
-		o_hotness_own = ShaderBus::object_hotness(O->renderable.bus_values, hotness);
-		RCache.hemi.set_hotness(hotness, O->GetTransparency(), 0.f, 0.f);			//--DSR-- HeatVision
-		RCache.hemi.set_glowing(															//--DSR-- SilencerOverheat
+		cmd_list.o_hotness_own = ShaderBus::object_hotness(O->renderable.bus_values, hotness);
+		cmd_list.hemi.set_hotness(hotness, O->GetTransparency(), 0.f, 0.f);			//--DSR-- HeatVision
+		cmd_list.hemi.set_glowing(															//--DSR-- SilencerOverheat
 			sil_glow_color.x, 
 			sil_glow_color.y,
 			sil_glow_color.z, O->GetGlowing());
 		//--DSR-- HeatVision_end
-		CopyMemory(o_hemi_cube, LT.get_hemi_cube(), CROS_impl::NUM_FACES*sizeof(float));
 	}
 	
-	IC void apply_lmaterial()
-	{
-		RCache.bus_object.apply_static();
-		// an object's own obj_hotness skips the hot texture check, only for the draw right after apply_object
-		const bool hotness_own = o_hotness_own;
-		o_hotness_own = false;
-		R_constant* C = RCache.get_c(c_sbase); // get sampler
-		if (0 == C) return;
-		VERIFY(RC_dest_sampler == C->destination);
-		VERIFY(RC_dx10texture == C->type);
-		CTexture* T = RCache.get_ActiveTexture(u32(C->samp.index));
-		VERIFY(T);
-		float mtl = T ? T->m_material : 0.f;
-#ifdef	DEBUG
-        if (ps_r2_ls_flags.test(R2FLAG_GLOBALMATERIAL))	mtl=ps_r2_gmaterial;
-#endif
-		if (!hotness_own && !(T && T->m_is_hot))						//--DSR-- HeatVision
-			RCache.hemi.set_hotness(0.f, 0.f, 0.f, 0.f);
-		if (!(T && T->m_is_glowing))									//--DSR-- SilencerOverheat
-			RCache.hemi.set_glowing(0.f, 0.f, 0.f, 0.f);
-
-		RCache.hemi.set_material(o_hemi, o_sun, 0, (mtl < 5 ? (mtl + .5f) / 4.f : mtl));
-		RCache.hemi.set_pos_faces(o_hemi_cube[CROS_impl::CUBE_FACE_POS_X],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_POS_Y],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_POS_Z]);
-		RCache.hemi.set_neg_faces(o_hemi_cube[CROS_impl::CUBE_FACE_NEG_X],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_NEG_Y],
-		                          o_hemi_cube[CROS_impl::CUBE_FACE_NEG_Z]);
-	}
-
 public:
 	// feature level
 	virtual GenerationLevel get_generation() { return IRender_interface::GENERATION_R2; }
@@ -346,6 +448,7 @@ public:
 	virtual IRenderVisual* getVisual(int id);
 	virtual IRender_Sector* detectSector(const Fvector& P);
 	virtual IRender_Target* getTarget();
+	virtual CBackend& get_imm_command_list();
 
 	// Main
 	virtual void flush();
@@ -437,6 +540,7 @@ public:
 	// Main
 	virtual void Calculate();
 	virtual void Render();
+	virtual void RenderMenu();
 	virtual void RenderUI3DDirect();
 	bool GetUI3DIconAtlasInfo(u32& width, u32& height, float& resolution) override;
 	bool BeginUI3DIconAtlas() override;
@@ -453,10 +557,9 @@ public:
 	virtual void ImportParticles();
 
 	// Render mode
-	virtual void rmNear();
-	virtual void rmFar();
-	virtual void rmNormal();
-	virtual u32 active_phase() { return phase; }; //Swartz: actor shadow
+	virtual void rmNear(CBackend& cmd_list);
+	virtual void rmFar(CBackend& cmd_list);
+	virtual void rmNormal(CBackend& cmd_list);
 	void RenderToTarget(RRT target) override;
 	u32 ScopeBegin(LPCWSTR name) override;
 	void ScopeEnd(u32 scope) override;

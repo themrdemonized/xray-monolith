@@ -17,24 +17,24 @@ const float SSM_tex_size = 32.f;
 //////////////////////////////////////////////////////////////////////////
 // binders for lighting
 //////////////////////////////////////////////////////////////////////////
-void cl_light_PR::setup(R_constant* C)
+void cl_light_PR::setup(CBackend& cmd_list, R_constant* C)
 {
 	Fvector& P = RImplementation.r1_dlight_light->position;
 	float R = RImplementation.r1_dlight_light->range;
-	if (RImplementation.phase == CRender::PHASE_POINT) RCache.set_c(C, P.x, P.y, P.z, .5f / R);
-	else RCache.set_c(C, P.x, P.y, P.z, 1.f / R);
+	if (RImplementation.r1_dlight_light->flags.type == IRender_Light::POINT) cmd_list.set_c(C, P.x, P.y, P.z, .5f / R);
+	else cmd_list.set_c(C, P.x, P.y, P.z, 1.f / R);
 }
 
-void cl_light_C::setup(R_constant* C)
+void cl_light_C::setup(CBackend& cmd_list, R_constant* C)
 {
 	Fcolor _C = RImplementation.r1_dlight_light->color;
 	_C.mul_rgb(RImplementation.r1_dlight_scale);
-	RCache.set_c(C, _C.r, _C.g, _C.b, 1.f);
+	cmd_list.set_c(C, _C.r, _C.g, _C.b, 1.f);
 }
 
-void cl_light_XFORM::setup(R_constant* C)
+void cl_light_XFORM::setup(CBackend& cmd_list, R_constant* C)
 {
-	RCache.set_c(C, RImplementation.r1_dlight_tcgen);
+	cmd_list.set_c(C, RImplementation.r1_dlight_tcgen);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -98,7 +98,7 @@ void CLightR_Manager::render_point	()
 			RCache.set_Geometry		(hGeom);
 			u32 triLock				= _min(256u,triCount);
 			u32	vOffset;
-			CLightR_Vertex* VB		= (CLightR_Vertex*)RCache.Vertex.Lock(triLock*3,hGeom->vb_stride,vOffset);
+			CLightR_Vertex* VB		= (CLightR_Vertex*)dxRenderDeviceRender::Instance().Vertex.Lock(triLock*3,hGeom->vb_stride,vOffset);
 
 			// Cull and triangulate polygons
 			Fvector	cam		= Device.vCameraPosition;
@@ -125,16 +125,16 @@ void CLightR_Manager::render_point	()
 
 				if (actual>=triLock)
 				{
-					RCache.Vertex.Unlock		(actual*3,hGeom->vb_stride);
+					dxRenderDeviceRender::Instance().Vertex.Unlock		(actual*3,hGeom->vb_stride);
 					if (actual) RCache.Render	(D3DPT_TRIANGLELIST,vOffset,actual);
 					actual						= 0;
 					triLock						= _min(256u,triCount-t);
-					VB							= (CLightR_Vertex*)RCache.Vertex.Lock(triLock*3,hGeom->vb_stride,vOffset);
+					VB							= (CLightR_Vertex*)dxRenderDeviceRender::Instance().Vertex.Lock(triLock*3,hGeom->vb_stride,vOffset);
 				}
 			}
 
 			// Unlock and render
-			RCache.Vertex.Unlock		(actual*3,hGeom->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock		(actual*3,hGeom->vb_stride);
 			if (actual) RCache.Render	(D3DPT_TRIANGLELIST,vOffset,actual);
 		}
 		Device.Statistic->RenderDUMP_Lights.End	();
@@ -154,6 +154,9 @@ void CLightR_Manager::render_point(u32 _priority)
 	for (xr_vector<light*>::iterator it = selected_point.begin(); it != selected_point.end(); it++)
 	{
 		light* L = *it;
+		// GMLight belongs to this light. Keep its phase until the next capture,
+		// where it is refreshed from the light's current type.
+		L->GMLight.set_phase(CRender::PHASE_POINT);
 		VERIFY(L->SpatialComponent->spatial.sector && _valid(L->range));
 
 		//		0. Dimm & Clip
@@ -218,7 +221,7 @@ void CLightR_Manager::render_point(u32 _priority)
 		bHUD = F.testSphere_dirty(Device.vCameraPosition,2.f);
 
 		//		5. Dump sorting tree
-		RCache.set_Constants((R_constant_table*)0);
+		L->GMLight.cmd_list.set_Constants((R_constant_table*)0);
 		if (bHUD&&_priority == 0)
 			g_hud->Render_Last(&L->GMLight);
 
@@ -240,6 +243,9 @@ void CLightR_Manager::render_spot(u32 _priority)
 	for (xr_vector<light*>::iterator it = selected_spot.begin(); it != selected_spot.end(); it++)
 	{
 		light* L = *it;
+		// GMLight belongs to this light. Keep its phase until the next capture,
+		// where it is refreshed from the light's current type.
+		L->GMLight.set_phase(CRender::PHASE_SPOT);
 
 		//		0. Dimm & Clip
 		float lc_dist = lc_COP.distance_to(L->SpatialComponent->spatial.sphere.P) - L->SpatialComponent->spatial.sphere.R;
@@ -308,7 +314,7 @@ void CLightR_Manager::render_spot(u32 _priority)
 
 		//		4. Dump sorting tree
 		//	RCache.set_ClipPlanes					(true,	&L_combine);
-		RCache.set_Constants((R_constant_table*)0);
+		L->GMLight.cmd_list.set_Constants((R_constant_table*)0);
 
 		if (bHUD&&_priority == 0)
 			g_hud->Render_Last(&L->GMLight);
@@ -326,7 +332,6 @@ void CLightR_Manager::render(u32 _priority)
 {
 	if (selected_spot.size())
 	{
-		RImplementation.phase = CRender::PHASE_SPOT;
 		render_spot(_priority);
 
 		if (_priority == 1)
@@ -334,7 +339,6 @@ void CLightR_Manager::render(u32 _priority)
 	}
 	if (selected_point.size())
 	{
-		RImplementation.phase = CRender::PHASE_POINT;
 		render_point(_priority);
 
 		if (_priority == 1)

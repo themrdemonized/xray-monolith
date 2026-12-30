@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "DetailManager.h"
+#include "../../xrCore/profiler.h"
 
 void CDetailManager::cache_Initialize()
 {
@@ -16,18 +17,29 @@ void CDetailManager::cache_Initialize()
 			cache_Task(j, i, slt);
 		}
 	VERIFY(cache_Validate());
+}
 
-	for (u32 _mz1 = 0; _mz1 < dm_cache1_line; _mz1++)
+void CDetailManager::cache_RebuildGroup(u32 mx, u32 mz)
+{
+	auto& group = cache_level1[mz][mx];
+	group.count = group.next_hom_test = group.last_cached_frame = 0;
+	group.box.invalidate();
+	for (u32 z = 0; z < dm_cache1_count; ++z)
 	{
-		for (u32 _mx1 = 0; _mx1 < dm_cache1_line; _mx1++)
+		for (u32 x = 0; x < dm_cache1_count; ++x)
 		{
-			CacheSlot1& MS = cache_level1[_mz1][_mx1];
-			for (int _z = 0; _z < dm_cache1_count; _z++)
-				for (int _x = 0; _x < dm_cache1_count; _x++)
-					MS.slots[_z * dm_cache1_count + _x] = &cache[_mz1 * dm_cache1_count + _z][_mx1 * dm_cache1_count +
-						_x];
+			Slot* slot = cache[mz * dm_cache1_count + z][mx * dm_cache1_count + x];
+			if (slot->empty || slot->type == stPending)
+				continue;
+
+			group.slots[group.count++] = slot;
+			group.box.merge(slot->vis.box);
+			group.next_hom_test = std::max(group.next_hom_test, slot->vis.hom_frame);
+			group.last_cached_frame = std::max(group.last_cached_frame, u32(slot->frame));
 		}
 	}
+	if (group.count)
+		group.box.getsphere(group.sphere.P, group.sphere.R);
 }
 
 CDetailManager::Slot* CDetailManager::cache_Query(int r_x, int r_z)
@@ -53,6 +65,7 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 	// Unpacking
 	u32 old_type = D->type;
 	D->type = stPending;
+	D->frame = 0;
 	D->sx = sx;
 	D->sz = sz;
 
@@ -66,9 +79,9 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 		for (u32 clr = 0; clr < D->G[i].items.size(); clr++)
 			poolSI.destroy(D->G[i].items[clr]);
 		D->G[i].items.clear();
-		D->G[i].r_items[0].clear_not_free();
-		D->G[i].r_items[1].clear_not_free();
-		D->G[i].r_items[2].clear_not_free();
+		// A recycled slot must not retain instances from its old coordinates.
+		for (auto& items : D->G[i].r_items)
+			items.clear_not_free();
 	}
 
 	if (old_type != stPending)
@@ -96,9 +109,9 @@ BOOL CDetailManager::cache_Validate()
 	return TRUE;
 }
 
-void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
+void CDetailManager::cache_Update(int v_x, int v_z, const Fvector& view)
 {
-	bool bNeedMegaUpdate = (cache_cx != v_x) || (cache_cz != v_z);
+	const bool shifted = cache_cx != v_x || cache_cz != v_z;
 	// *****	Cache shift
 	while (cache_cx != v_x)
 	{
@@ -159,82 +172,94 @@ void CDetailManager::cache_Update(int v_x, int v_z, Fvector& view, int limit)
 		}
 	}
 
-	// Task performer
-	if(ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE))
+	const u32 pending = cache_task.size();
+	PROF_TAG("Grass slots pending", pending);
+
+	// A full unpack also needs a rebuild when the initial camera is at the cache origin.
+	const bool unpack_all = pending == dm_cache_size || ps_r2_ls_flags_ext.test(R2FLAGEXT_FAST_DETAILS_UPDATE);
+	if (pending && unpack_all)
 	{
-		while (cache_task.size())
+		while (!cache_task.empty())
 		{
-			// Decompress and remove task
-			cache_Decompress	(cache_task.back());
-			cache_task.pop_back	();
+			cache_Decompress(cache_task.back());
+			cache_task.pop_back();
 		}
 	}
-	else
+	else if (pending)
+		cache_DecompressNearest(view, shifted);
+
+	PROF_TAG("Grass slots decompressed", u32(pending - cache_task.size()));
+	if (shifted || (pending && unpack_all))
 	{
-		BOOL bFullUnpack = FALSE;
-		if (cache_task.size() == dm_cache_size)
+		for (u32 mz = 0; mz < dm_cache1_line; ++mz)
+			for (u32 mx = 0; mx < dm_cache1_line; ++mx)
+				cache_RebuildGroup(mx, mz);
+	}
+}
+
+void CDetailManager::cache_DecompressNearest(const Fvector& view, bool rebuild_all)
+{
+	struct Candidate
+	{
+		float distance_sq;
+		u32 index;
+	};
+	Candidate nearest[dm_max_decompress];
+	u32 count = 0;
+	{
+		PROF_EVENT("Grass slot selection", PROF_CAT(Visibility));
+		for (u32 i = 0; i < cache_task.size(); ++i)
 		{
-			limit = dm_cache_size;
-			bFullUnpack = TRUE;
-		}
+			Slot* slot = cache_task[i];
+			VERIFY(slot->type == stPending);
+			Fvector center;
+			slot->vis.box.getcenter(center);
+			const float distance_sq = view.distance_to_sqr(center);
 
-		for (int iteration = 0; cache_task.size() && (iteration < limit); iteration++)
-		{
-			u32 best_id = 0;
-			float best_dist = flt_max;
+			// A strict comparison preserves queue order for equally distant slots.
+			if (count < dm_max_decompress)
+				++count;
+			else if (distance_sq >= nearest[count - 1].distance_sq)
+				continue;
 
-			if (bFullUnpack)
+			u32 pos = count - 1;
+			while (pos && distance_sq < nearest[pos - 1].distance_sq)
 			{
-				best_id = cache_task.size() - 1;
+				nearest[pos] = nearest[pos - 1];
+				--pos;
 			}
-			else
-			{
-				for (u32 entry = 0; entry < cache_task.size(); entry++)
-				{
-					// Gain access to data
-					Slot* S = cache_task[entry];
-					VERIFY(stPending == S->type);
-
-					// Estimate
-					Fvector C;
-					S->vis.box.getcenter(C);
-					float D = view.distance_to_sqr(C);
-
-					// Select
-					if (D < best_dist)
-					{
-						best_dist = D;
-						best_id = entry;
-					}
-				}
-			}
-
-			// Decompress and remove task
-			cache_Decompress(cache_task[best_id]);
-			cache_task.erase(best_id);
+			nearest[pos] = {distance_sq, i};
 		}
 	}
 
-	if (bNeedMegaUpdate)
+	// Decompression consumes random numbers for wind variants. Keep nearest-first order.
+	std::pair<u32, u32> dirty_groups[dm_max_decompress];
+	u32 dirty_count = 0;
+	for (u32 i = 0; i < count; ++i)
 	{
-		for (u32 _mz1 = 0; _mz1 < dm_cache1_line; _mz1++)
-		{
-			for (u32 _mx1 = 0; _mx1 < dm_cache1_line; _mx1++)
-			{
-				CacheSlot1& MS = cache_level1[_mz1][_mx1];
-				MS.empty = TRUE;
-				MS.vis.clear();
-				for (int _i = 0; _i < dm_cache1_count * dm_cache1_count; _i++)
-				{
-					Slot* PS = *MS.slots[_i];
-					Slot& S = *PS;
-					MS.vis.box.merge(S.vis.box);
-					if (!S.empty) MS.empty = FALSE;
-				}
-				MS.vis.box.getsphere(MS.vis.sphere.P, MS.vis.sphere.R);
-			}
-		}
+		Slot* slot = cache_task[nearest[i].index];
+		cache_Decompress(slot);
+		if (rebuild_all || slot->empty)
+			continue;
+
+		// Slots can finish after the camera stops. Rebuild each affected group once.
+		const u32 mx = w2cg_X(slot->sx) / dm_cache1_count;
+		const u32 mz = w2cg_Z(slot->sz) / dm_cache1_count;
+		if (mx >= dm_cache1_line || mz >= dm_cache1_line)
+			continue; // The outermost cache row and column are outside the group grid.
+
+		const auto group = std::make_pair(mx, mz);
+		if (std::find(dirty_groups, dirty_groups + dirty_count, group) == dirty_groups + dirty_count)
+			dirty_groups[dirty_count++] = group;
 	}
+
+	// Erase from the back so all remaining indices and queue order stay valid.
+	std::sort(nearest, nearest + count, [](const Candidate& a, const Candidate& b) { return a.index > b.index; });
+	for (u32 i = 0; i < count; ++i)
+		cache_task.erase(nearest[i].index);
+
+	for (u32 i = 0; i < dirty_count; ++i)
+		cache_RebuildGroup(dirty_groups[i].first, dirty_groups[i].second);
 }
 
 DetailSlot& CDetailManager::QueryDB(int sx, int sz)

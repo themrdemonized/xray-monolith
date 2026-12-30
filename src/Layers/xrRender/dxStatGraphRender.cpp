@@ -8,8 +8,8 @@ void dxStatGraphRender::Copy(IStatGraphRender& _in)
 
 void dxStatGraphRender::OnDeviceCreate()
 {
-	hGeomLine.create(FVF::F_TL0uv, RCache.Vertex.Buffer(), RCache.Index.Buffer());
-	hGeomTri.create(FVF::F_TL0uv, RCache.Vertex.Buffer(), RCache.QuadIB);
+	hGeomLine.create(FVF::F_TL0uv, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().Index.Buffer());
+	hGeomTri.create(FVF::F_TL0uv, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 }
 
 void dxStatGraphRender::OnDeviceDestroy()
@@ -61,7 +61,7 @@ void dxStatGraphRender::OnRender(CStatGraph& owner)
 
 	if (TriElem)
 	{
-		pv_Tri_start = (FVF::TL0uv*)RCache.Vertex.Lock(TriElem, hGeomTri->vb_stride, dwOffsetTri);
+		pv_Tri_start = (FVF::TL0uv*)dxRenderDeviceRender::Instance().Vertex.Lock(TriElem, hGeomTri->vb_stride, dwOffsetTri);
 		pv_Tri = pv_Tri_start;
 
 		pv_Tri = pv_Tri_start;
@@ -74,14 +74,14 @@ void dxStatGraphRender::OnRender(CStatGraph& owner)
 			};
 		};
 		dwCount = u32(pv_Tri - pv_Tri_start);
-		RCache.Vertex.Unlock(dwCount, hGeomTri->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, hGeomTri->vb_stride);
 		RCache.set_Geometry(hGeomTri);
 		RCache.Render(D3DPT_TRIANGLELIST, dwOffsetTri, 0, dwCount, 0, dwCount / 2);
 	};
 
 	if (LineElem)
 	{
-		pv_Line_start = (FVF::TL0uv*)RCache.Vertex.Lock(LineElem, hGeomLine->vb_stride, dwOffsetLine);
+		pv_Line_start = (FVF::TL0uv*)dxRenderDeviceRender::Instance().Vertex.Lock(LineElem, hGeomLine->vb_stride, dwOffsetLine);
 		pv_Line = pv_Line_start;
 
 		for (CStatGraph::SubGraphVecIt it = owner.subgraphs.begin(); it != owner.subgraphs.end(); it++)
@@ -96,7 +96,7 @@ void dxStatGraphRender::OnRender(CStatGraph& owner)
 		};
 
 		dwCount = u32(pv_Line - pv_Line_start);
-		RCache.Vertex.Unlock(dwCount, hGeomLine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, hGeomLine->vb_stride);
 		RCache.set_Geometry(hGeomLine);
 		RCache.Render(D3DPT_LINELIST, dwOffsetLine, dwCount / 2);
 	};
@@ -106,13 +106,13 @@ void dxStatGraphRender::OnRender(CStatGraph& owner)
 		dwOffsetLine = 0;
 		LineElem = owner.m_Markers.size() * 2;
 
-		pv_Line_start = (FVF::TL0uv*)RCache.Vertex.Lock(LineElem, hGeomLine->vb_stride, dwOffsetLine);
+		pv_Line_start = (FVF::TL0uv*)dxRenderDeviceRender::Instance().Vertex.Lock(LineElem, hGeomLine->vb_stride, dwOffsetLine);
 		pv_Line = pv_Line_start;
 
 		RenderMarkers(owner, &pv_Line, &(owner.m_Markers));
 
 		dwCount = u32(pv_Line - pv_Line_start);
-		RCache.Vertex.Unlock(dwCount, hGeomLine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, hGeomLine->vb_stride);
 		RCache.set_Geometry(hGeomLine);
 		RCache.Render(D3DPT_LINELIST, dwOffsetLine, dwCount / 2);
 	}
@@ -122,7 +122,7 @@ void dxStatGraphRender::RenderBack(CStatGraph& owner)
 {
 	// draw back
 	u32 dwOffset, dwCount;
-	FVF::TL0uv* pv_start = (FVF::TL0uv*)RCache.Vertex.Lock(4, hGeomTri->vb_stride, dwOffset);
+	FVF::TL0uv* pv_start = (FVF::TL0uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, hGeomTri->vb_stride, dwOffset);
 	FVF::TL0uv* pv = pv_start;
 	// base rect
 	pv->set(owner.lt.x, owner.rb.y, owner.back_color);
@@ -135,12 +135,12 @@ void dxStatGraphRender::RenderBack(CStatGraph& owner)
 	pv++; // 3
 	// render	
 	dwCount = u32(pv - pv_start);
-	RCache.Vertex.Unlock(dwCount, hGeomTri->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, hGeomTri->vb_stride);
 	RCache.set_Geometry(hGeomTri);
 	RCache.Render(D3DPT_TRIANGLELIST, dwOffset, 0, dwCount, 0, dwCount / 2);
 
 	//draw rect
-	pv_start = (FVF::TL0uv*)RCache.Vertex.Lock(5, hGeomLine->vb_stride, dwOffset);
+	pv_start = (FVF::TL0uv*)dxRenderDeviceRender::Instance().Vertex.Lock(5, hGeomLine->vb_stride, dwOffset);
 	pv = pv_start;
 	// base rect
 	pv->set(owner.lt.x, owner.lt.y, owner.rect_color);
@@ -155,7 +155,7 @@ void dxStatGraphRender::RenderBack(CStatGraph& owner)
 	pv++; // 0
 	// render	
 	dwCount = u32(pv - pv_start);
-	RCache.Vertex.Unlock(dwCount, hGeomLine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, hGeomLine->vb_stride);
 	RCache.set_Geometry(hGeomLine);
 	RCache.Render(D3DPT_LINESTRIP, dwOffset, 4);
 
@@ -168,7 +168,7 @@ void dxStatGraphRender::RenderBack(CStatGraph& owner)
 	int Num_H_LinesUp = (owner.grid.y < PNum_H_LinesUp) ? owner.grid.y : PNum_H_LinesUp;
 	int Num_H_LinesDwn = (owner.grid.y < PNum_H_LinesUp) ? owner.grid.y : PNum_H_LinesDwn;
 
-	pv_start = (FVF::TL0uv*)RCache.Vertex.Lock(2 + 2 * owner.grid.x + Num_H_LinesUp * 2 + Num_H_LinesDwn * 2,
+	pv_start = (FVF::TL0uv*)dxRenderDeviceRender::Instance().Vertex.Lock(2 + 2 * owner.grid.x + Num_H_LinesUp * 2 + Num_H_LinesDwn * 2,
 	                                           hGeomLine->vb_stride, dwOffset);
 	pv = pv_start;
 	// base Coordinate Line
@@ -209,7 +209,7 @@ void dxStatGraphRender::RenderBack(CStatGraph& owner)
 	//	}
 
 	dwCount = u32(pv - pv_start);
-	RCache.Vertex.Unlock(dwCount, hGeomLine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, hGeomLine->vb_stride);
 	RCache.set_Geometry(hGeomLine);
 	RCache.Render(D3DPT_LINELIST, dwOffset, dwCount / 2);
 }

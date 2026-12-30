@@ -115,7 +115,7 @@ namespace ShaderBus
 		u32 refusals;
 		LPCSTR refusal;
 		u32 last_change_frame;
-		u32 bound_frame;
+		xr_atomic_u32 bound_frame; // A lane can be bound by several command lists at once.
 		u16 index;
 		u16 nonce;
 		// the last writer's kind, the declared kind before any write

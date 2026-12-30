@@ -1313,6 +1313,126 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt">
 		<text>Многопоточные тесты видимости и рендеринг травы (r2_mt)</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate">
+		<text>Параллельный расчёт сцены и теней (r2_mt_calculate)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
+		<text>Рассчитывает видимую геометрию сцены, каскады солнечных теней и геометрию теней для дождя в рабочих потоках. Управляет расчётом сцены на процессоре независимо от r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early">
+		<text>Ранний расчёт видимости (r2_mt_visibility_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early_desc">
+		<text>Требуется r2_mt_calculate. При игре от первого лица проверка видимости статической геометрии начинается во время обновления игровых объектов. При включённом r2_mt также раньше начинается расчёт видимости травы. Отключите, чтобы дождаться завершения обновления объектов.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries">
+		<text>Параллельный поиск объектов для локальных теней (r2_mt_light_queries)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries_desc">
+		<text>Требует r2_mt_calculate. Поиск динамических объектов, отбрасывающих тени от локальных источников света, выполняется параллельно, если в атласе есть хотя бы шесть подходящих карт теней. Не зависит от r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap">
+		<text>Совмещение поиска объектов и отрисовки локальных теней (r2_mt_light_query_overlap)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap_desc">
+		<text>Требует r2_mt_light_queries. Сбор и отрисовка динамической геометрии для первых источников света начинаются, пока рабочие потоки ищут объекты для остальных. При отключении сбор геометрии начинается после завершения всех запросов группы.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers">
+		<text>Число задач поиска объектов для локальных теней (r2_mt_light_query_workers)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers_desc">
+		<text>Максимальное число параллельных задач для r2_mt_light_queries, от 1 до 4. Для небольших групп источников света используется меньше задач. По умолчанию 2.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render">
+		<text>Многопоточный рендеринг (DX11) (r2_mt_render)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_desc">
+		<text>Разрешает рабочим потокам записывать команды рендеринга геометрии сцены, солнечных теней, травы, теней локальных источников света и карт теней для дождя. Только DX11. Отключение не отключает отложенные контексты или параллельный расчёт сцены.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static">
+		<text>Параллельный рендеринг статической геометрии (DX11) (r2_mt_render_static)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_desc">
+		<text>Требует r2_mt_render. Распределяет подходящую статическую геометрию между рабочими потоками, пока поток рендеринга записывает команды для подходящей динамической геометрии. Сохраняет порядок отрисовки и при необходимости использует последовательный рендеринг. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early">
+		<text>Ранняя запись команд отрисовки статической геометрии (DX11) (r2_mt_render_static_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early_desc">
+		<text>Требуются r2_mt_render, r2_mt_render_static и r2_mt_visibility_early. Начинает запись команд отрисовки подходящей статической геометрии сразу после расчёта видимости. При игре от первого лица запись может идти параллельно с обновлением объектов. Если отключить, ранний расчёт видимости сохранится, а запись начнётся после обновления объектов.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers">
+		<text>Рабочие потоки для статической геометрии (DX11) (r2_mt_render_static_workers)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers_desc">
+		<text>Требует r2_mt_render и r2_mt_render_static. Задаёт максимальное число отложенных контекстов для отрисовки статической геометрии основной сцены (от 2 до 5). По умолчанию 3. Для небольших очередей может использоваться меньше контекстов.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_early">
+		<text>Ранний сбор статической геометрии для солнечных теней (DX11) (r2_mt_render_sun_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_early_desc">
+		<text>Требует r2_mt_render, r2_mt_calculate и r2_mt_visibility_early. Во время обновления игрока собирает статическую геометрию, отбрасывающую тени, для каждого каскада. Динамические объекты обрабатываются после обновления.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task">
+		<text>Параллельный рендеринг солнечных теней (DX11) (r2_mt_render_sun_task)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task_desc">
+		<text>Требует r2_mt_render. Записывает команды рендеринга каскадов солнечных теней в рабочем потоке. Расчёт солнечных теней отдельно управляется параметром r2_mt_calculate. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details">
+		<text>Параллельный рендеринг травы и мелких деталей (DX11) (r2_mt_render_details)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details_desc">
+		<text>Требует r2_mt_render. Записывает команды рендеринга травы и мелких деталей основного вида в рабочем потоке, когда это возможно. Выделенный отложенный контекст используется и при отключённой опции. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups">
+		<text>Групповая проверка видимости травы (r__detail_hom_groups)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups_desc">
+		<text>Проверять до 16 участков травы за один раз. Если препятствие полностью скрывает группу, движок пропускает проверку отдельных участков. Частично видимые группы проверяются по участкам.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights">
+		<text>Параллельный рендеринг теней локальных источников света (DX11) (r2_mt_render_lights)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
+		<text>Требует r2_mt_render. Записывает команды рендеринга подходящей статической геометрии теней локальных источников света в рабочих потоках. Не зависит от r2_mt_light_queries. При отключённой опции рендеринг локальных теней по-прежнему использует отложенные контексты. Только DX11.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_uncached">
+		<text>Параллельная обработка некэшированных теней локальных источников света (DX11) (r2_mt_render_light_uncached)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_uncached_desc">
+		<text>Требует r2_mt_calculate, r2_mt_render и r2_mt_render_lights. Рабочие потоки собирают статическую геометрию и записывают команды отрисовки теней для движущихся источников света и тех, чей кэш ещё формируется. Если отключить эту опцию, рабочие потоки будут обрабатывать только кэшированные тени.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline">
+		<text>Опережающая запись команд теней локальных источников света (DX11) (r2_mt_render_light_pipeline)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline_desc">
+		<text>Требует r2_mt_render и r2_mt_render_lights. Пока основной поток обрабатывает освещение с текущим атласом теней, рабочие потоки записывают команды для следующего атласа.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_retained">
+		<text>Сохранение списков команд теней локальных источников света (DX11) (r2_mt_render_light_retained)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_retained_desc">
+		<text>Требует r2_mt_render_light_pipeline. Рабочие потоки записывают команды для нескольких атласов теней без ожидания отрисовки каждого атласа. При отключении команды записываются с опережением на один атлас.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass">
+		<text>Параллельная отрисовка теней травы от локальных источников света (DX11) (r2_mt_render_light_grass)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass_desc">
+		<text>Требует r2_mt_render, r2_mt_render_lights и r2_lights_details. Рабочие потоки отрисовывают тени травы вместе с кэшированной статической геометрией для источников света в открытом секторе. Если видимость зависит от порталов, тени травы отрисовывает основной поток.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots">
+		<text>Параллельное накопление локального освещения (DX11) (r2_mt_render_spots)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_desc">
+		<text>Требуется r2_mt_render. Рабочие потоки записывают команды освещения для групп прожекторов и граней точечных источников света с тенями во время построения карт теней. Не зависит от r2_mt_render_lights. Малые группы обрабатываются в основном потоке.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric">
+		<text>Параллельное накопление объёмного освещения (DX11) (r2_mt_render_spots_volumetric)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric_desc">
+		<text>Требуется r2_mt_render_spots. Рабочие потоки записывают команды объёмного освещения вместе с командами освещения для подходящих прожекторов и граней точечных источников света с тенями. При отключении источники с объёмным освещением обрабатываются в основном потоке.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Многопоточные вычисления пуль (mt_bullets)</text>
 	</string>

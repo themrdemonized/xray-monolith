@@ -270,7 +270,7 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 
 			bool collision_found = false;
 
-			for (ISpatialShared Ptr : r_spatial)
+			for (const ISpatialShared& Ptr : r_spatial)
 			{
 				CObject const* object = Ptr->dcast_CObject();
 

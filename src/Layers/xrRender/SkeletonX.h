@@ -12,6 +12,7 @@
 // refs
 class CKinematics;
 class Fvisual;
+class CBackend;
 
 //.#pragma pack(push,4)
 
@@ -50,8 +51,8 @@ protected:
 	};
 
 	void _Copy(CSkeletonX* V);
-	void _Render_soft(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
-	void _Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
+	void _Render_soft(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
+	void _Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase);
 	void _Load(const char* N, IReader* data, u32& dwVertCount);
 
 	virtual void _Load_hw(Fvisual& V, void* data) = 0;
@@ -99,6 +100,7 @@ protected:
 	                       u16 bone_id, u32 iBase, u32 iCount) =0;
 public:
 	BOOL has_visible_bones();
+	bool uses_software_skinning() const { return RenderMode == RM_SKINNING_SOFT; }
 
 	//--DSR-- SilencerOverheat_start
 	BOOL has_bone_id(u16 bone_id)

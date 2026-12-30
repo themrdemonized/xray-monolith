@@ -390,7 +390,12 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 
 	if (ShaderDesc.ConstantBuffers)
 	{
+#ifdef USE_DX11
+		for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+			m_CBTable[context_id].reserve(ShaderDesc.ConstantBuffers);
+#else
 		m_CBTable.reserve(ShaderDesc.ConstantBuffers);
+#endif
 		//	Parse single constant table
 		ID3DShaderReflectionConstantBuffer* pTable = 0;
 
@@ -412,8 +417,16 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 					? CB_BufferVertexShader : CB_BufferGeometryShader;*/
 
 				parseConstants(pTable, updatedDest);
+#ifdef USE_DX11
+				for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+				{
+					ref_cbuffer tempBuffer = dxRenderDeviceRender::Instance().Resources->_CreateConstantBuffer(context_id, pTable);
+					m_CBTable[context_id].push_back(cb_table_record(uiBufferIndex, tempBuffer));
+				}
+#else
 				ref_cbuffer tempBuffer = dxRenderDeviceRender::Instance().Resources->_CreateConstantBuffer(pTable);
 				m_CBTable.push_back(cb_table_record(uiBufferIndex, tempBuffer));
+#endif
 			}
 		}
 	}

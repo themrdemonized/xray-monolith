@@ -25,14 +25,30 @@
 inline void CObjectList::o_crow(CObject* O)
 {
 	Objects& crows = get_crows();
-	VERIFY(std::find(crows.begin(), crows.end(), O) == crows.end());
-	crows.push_back(O);
+	const auto enqueue = [&]
+	{
+		VERIFY(std::find(crows.begin(), crows.end(), O) == crows.end());
+		crows.push_back(O);
+	};
+
+	// Render and scheduler workers share this queue across different objects.
+	// Losing an entry would leave Props.crow set and prevent future updates.
+	if (&crows == &m_crows[1])
+	{
+		static xrSRWLock worker_crows_lock;
+		xrSRWLockGuard guard(worker_crows_lock);
+		enqueue();
+	}
+	else
+		enqueue();
 
 	O->dwFrame_AsCrow = Device.dwFrame;
 }
 
 void CObject::MakeMeCrow()
 {
+	xrCriticalSectionGuard guard(&renderable_lock);
+
 	if (Props.crow)
 		return;
 
@@ -52,8 +68,8 @@ void CObject::MakeMeCrow()
 
 	VERIFY(dwFrame_AsCrow == device_frame_id);
 
-	Props.crow = 1;
 	g_pGameLevel->Objects.o_crow(this);
+	Props.crow = 1;
 }
 
 void CObject::cName_set(shared_str N)

@@ -1,30 +1,28 @@
 #pragma once
 #include "_thread_types.h"
 #include <fast_dynamic_cast/fast_dynamic_cast.hpp>
-#include "_thread_types.h"
 
 // resource itself, the base class for all derived resources
 class XRCORE_API xr_resource
 {
 public:
-	enum { RF_REGISTERED = 1 << 0 };
+	xr_resource() = default;
+	virtual ~xr_resource() = default;
+
+	xr_resource(const xr_resource&) : ref_count(0) {}
+	xr_resource& operator=(const xr_resource&) { return *this; }
+
+	xr_atomic_u32 ref_count{0};
 
 	// count the final release leaves behind while the resource is being deleted
 	static constexpr u32 DYING = 1u << 31;
 
-public:
-	xr_atomic_u32 dwReference;
-
-	xr_resource() : dwReference(0) {}
-	xr_resource(const xr_resource&) : dwReference(0) {}
-	xr_resource& operator=(const xr_resource&) { return *this; }
-
 	// takes a reference unless the final release already marked the resource dying
 	bool try_acquire()
 	{
-		u32 c = dwReference.load(std::memory_order_relaxed);
+		u32 c = ref_count.load(std::memory_order_relaxed);
 		while (!(c & DYING))
-			if (dwReference.compare_exchange_weak(c, c + 1, std::memory_order_relaxed))
+			if (ref_count.compare_exchange_weak(c, c + 1, std::memory_order_relaxed))
 				return true;
 		return false;
 	}
@@ -35,20 +33,15 @@ class XRCORE_API xr_resource_flagged : public xr_resource
 public:
 	enum { RF_REGISTERED = 1 << 0 };
 
-public:
-	u32 dwFlags;
-	int skinning;
-	bool hud_disabled;
-
-	xr_resource_flagged() : dwFlags(0)
-	{
-	}
+	u32 dwFlags{0};
+	int skinning{0};
+	bool hud_disabled{false};
 };
 
 class XRCORE_API xr_resource_named : public xr_resource_flagged
 {
 public:
-	shared_str cName;
+	shared_str cName{0};
 
 	const char* set_name(const char* name)
 	{
@@ -56,13 +49,6 @@ public:
 		return *cName;
 	}
 
-	xr_resource_named() : cName(0)
-	{
-	}
-
-	~xr_resource_named()
-	{
-	}
 };
 
 // resptr_BASE
@@ -76,15 +62,15 @@ protected:
 	void _inc()
 	{
 		if (0 == p_) return;
-		p_->dwReference.fetch_add(1, std::memory_order_relaxed);
+		p_->ref_count.fetch_add(1, std::memory_order_relaxed);
 	}
 
 	void _dec()
 	{
 		if (0 == p_) return;
 		// the final release marks the resource dying so lookups skip it
-		u32 c = p_->dwReference.load(std::memory_order_relaxed);
-		while (!p_->dwReference.compare_exchange_weak(c, c == 1 ? xr_resource::DYING : c - 1,
+		u32 c = p_->ref_count.load(std::memory_order_relaxed);
+		while (!p_->ref_count.compare_exchange_weak(c, c == 1 ? xr_resource::DYING : c - 1,
 		                                              std::memory_order_acq_rel, std::memory_order_relaxed))
 		{
 		}
@@ -94,7 +80,7 @@ protected:
 public:
 	ICF void _set(T* rhs)
 	{
-		if (0 != rhs) rhs->dwReference.fetch_add(1, std::memory_order_relaxed);
+		if (0 != rhs) rhs->ref_count.fetch_add(1, std::memory_order_relaxed);
 		_dec();
 		p_ = rhs;
 	}

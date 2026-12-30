@@ -241,11 +241,11 @@ void SLWrapper::SL_DLSS_Evaluate()
 
     // Tag
     sl::ResourceTag inputs[] = { colorInTag, colorOutTag, depthTag, mvecTag }; // maskTag
-    slSetTagForFrame(*Device.PCL_currentFrame, m_viewport, inputs, _countof(inputs), HW.pContext);
+    slSetTagForFrame(*Device.PCL_currentFrame, m_viewport, inputs, _countof(inputs), HW.get_context(CHW::IMM_CTX_ID));
     
     // Inform SL that DLSS should be injected at this point for the specific viewport
     const sl::BaseStructure* dlssinputs[] = { &m_viewport };
-    if (SL_FAILED(result, slEvaluateFeature(sl::kFeatureDLSS, *Device.PCL_currentFrame, dlssinputs, _countof(dlssinputs), HW.pContext)))
+    if (SL_FAILED(result, slEvaluateFeature(sl::kFeatureDLSS, *Device.PCL_currentFrame, dlssinputs, _countof(dlssinputs), HW.get_context(CHW::IMM_CTX_ID))))
     {
         Msg("! NV Streamline : Failed the DLSS evaluation [ %s ]", sl::getResultAsStr(result));
         return;

@@ -42,7 +42,12 @@ void R_constant_table::_copy(const R_constant_table& Other)
 {
 	table = Other.table;
 #if defined(USE_DX10) || defined(USE_DX11)
+#	ifdef USE_DX11
+	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+		m_CBTable[context_id] = Other.m_CBTable[context_id];
+#	else
 	m_CBTable = Other.m_CBTable;
+#	endif
 #endif
 }
 
@@ -53,14 +58,14 @@ IC bool p_sort_constants(const ref_constant& C1, const ref_constant& C2) noexcep
 	return C1->name < C2->name;
 }
 
-R_constant* R_constant_table::get(LPCSTR S)
+R_constant* R_constant_table::get(LPCSTR S) const
 {
     // demonized: make shared_str and use override, str most likely already exists, faster
     shared_str s(S);
     return get(s);
 }
 
-R_constant* R_constant_table::get(shared_str& S)
+R_constant* R_constant_table::get(const shared_str& S) const
 {
 	// demonized: use lower_bound for shared_str search, sorted by pointer
     static auto sortFunc = [](const ref_constant& C, const shared_str& S) noexcept { return C->name < S; };
@@ -297,9 +302,18 @@ void R_constant_table::merge(R_constant_table* T)
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO:	DX10:	Implement merge with validity check
+#	ifdef USE_DX11
+	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+	{
+		m_CBTable[context_id].reserve(m_CBTable[context_id].size() + T->m_CBTable[context_id].size());
+		for (u32 i = 0; i < T->m_CBTable[context_id].size(); ++i)
+			m_CBTable[context_id].push_back(T->m_CBTable[context_id][i]);
+	}
+#	else
 	m_CBTable.reserve(m_CBTable.size() + T->m_CBTable.size());
 	for (u32 i = 0; i < T->m_CBTable.size(); ++i)
 		m_CBTable.push_back(T->m_CBTable[i]);
+#	endif
 #endif	//	USE_DX10
 }
 
@@ -310,7 +324,12 @@ void R_constant_table::clear()
 		table[it] = 0; //.g_constant_allocator.destroy(table[it]);
 	table.clear();
 #if defined(USE_DX10) || defined(USE_DX11)
+#	ifdef USE_DX11
+	for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
+		m_CBTable[context_id].clear();
+#	else
 	m_CBTable.clear();
+#	endif
 #endif	//	
 }
 

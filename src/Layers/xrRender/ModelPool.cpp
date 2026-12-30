@@ -720,7 +720,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
 		        if (_IsValidShader(pV->m_lod,priority,strictB2F)){
 	                RCache.set_Shader		(pV->m_lod->shader?pV->m_lod->shader:EDevice.m_WireShader);
     	            RCache.set_xform_world	(mTransform);
-        	        pV->m_lod->Render		(1.f);
+					pV->m_lod->Render		(RCache, 1.f, CRender::PHASE_NORMAL);
                 }
             }else{
                 I = pV->children.begin		();
@@ -729,7 +729,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
                     if (_IsValidShader(*I,priority,strictB2F)){
                         RCache.set_Shader		((*I)->shader?(*I)->shader:EDevice.m_WireShader);
                         RCache.set_xform_world	(mTransform);
-                        (*I)->Render		 	(m_fLOD);
+                        (*I)->Render		 	(RCache, m_fLOD, CRender::PHASE_NORMAL);
                     }
                 }
             }
@@ -744,7 +744,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
 		        if (_IsValidShader(*I,priority,strictB2F)){
 	                RCache.set_Shader		((*I)->shader?(*I)->shader:EDevice.m_WireShader);
     	            RCache.set_xform_world	(mTransform);
-        	        (*I)->Render		 	(m_fLOD);
+					(*I)->Render		 	(RCache, m_fLOD, CRender::PHASE_NORMAL);
                 }
             }
         }
@@ -768,7 +768,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
             if (_IsValidShader(m_pVisual,priority,strictB2F)){
                 RCache.set_Shader			(m_pVisual->shader?m_pVisual->shader:EDevice.m_WireShader);
                 RCache.set_xform_world		(mTransform);
-                m_pVisual->Render		 	(m_fLOD);
+                m_pVisual->Render		 	(RCache, m_fLOD, CRender::PHASE_NORMAL);
             }
         }
     }break;
@@ -777,7 +777,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
             if (_IsValidShader(m_pVisual,priority,strictB2F)){
                 RCache.set_Shader			(m_pVisual->shader?m_pVisual->shader:EDevice.m_WireShader);
                 RCache.set_xform_world		(mTransform);
-                m_pVisual->Render		 	(m_fLOD);
+                m_pVisual->Render		 	(RCache, m_fLOD, CRender::PHASE_NORMAL);
             }
         }
         break;

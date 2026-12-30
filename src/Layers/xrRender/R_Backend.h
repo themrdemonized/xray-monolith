@@ -17,6 +17,17 @@
 #include "r_backend_tree.h"
 #include "../../xrEngine/shader_bus.h"
 
+#if defined(USE_DX10) || defined(USE_DX11)
+#	include "HW.h"
+#endif
+
+#if defined(USE_DX10) || defined(USE_DX11)
+#	include "../xrRenderDX10/StateManager/dx10StateManager.h"
+#	include "../xrRenderDX10/StateManager/dx10SamplerStateCache.h"
+#	include "../xrRenderDX10/StateManager/dx10ShaderResourceStateCache.h"
+#	include "../xrRenderDX10/StateManager/dx10StateCache.h"
+#endif
+
 #ifdef USE_DX11
 #	include "..\xrRenderPC_R4\r_backend_lod.h"
 #endif
@@ -52,11 +63,35 @@ struct R_statistics
 	R_statistics_element s_dynamic_2B;
 	R_statistics_element s_dynamic_3B;
 	R_statistics_element s_dynamic_4B;
+
+	void merge(const R_statistics& other)
+	{
+		auto add = [](R_statistics_element& dst, const R_statistics_element& src)
+		{
+			dst.verts += src.verts;
+			dst.dips += src.dips;
+		};
+		add(s_static, other.s_static);
+		add(s_flora, other.s_flora);
+		add(s_flora_lods, other.s_flora_lods);
+		add(s_details, other.s_details);
+		add(s_ui, other.s_ui);
+		add(s_dynamic, other.s_dynamic);
+		add(s_dynamic_sw, other.s_dynamic_sw);
+		add(s_dynamic_inst, other.s_dynamic_inst);
+		add(s_dynamic_1B, other.s_dynamic_1B);
+		add(s_dynamic_2B, other.s_dynamic_2B);
+		add(s_dynamic_3B, other.s_dynamic_3B);
+		add(s_dynamic_4B, other.s_dynamic_4B);
+	}
 };
 
 // shader bus obj_ lanes of the current constant table, written per draw from the drawn object
+class CBackend;
+
 class ECORE_API R_bus_object
 {
+	CBackend& cmd_list;
 	R_constant* c[ShaderBus::max_object_lanes];
 	ShaderBus::lane* lanes[ShaderBus::max_object_lanes];
 	u32 count;
@@ -67,10 +102,10 @@ class ECORE_API R_bus_object
 	void write_defaults();
 
 public:
-	// true while a mask target is bound, so a particle drawn into it keeps its smoothing as the colour draw left it
+	// Set while redrawing particles into a mask target.
 	bool redraw;
 
-	R_bus_object() : drawn(nullptr), redraw(false) { unmap(); }
+	explicit R_bus_object(CBackend& cmd_list_in) : cmd_list(cmd_list_in), drawn(nullptr), redraw(false) { unmap(); }
 	void unmap()
 	{
 		count = 0;
@@ -116,18 +151,17 @@ public:
 #endif	//	USE_DX10
 
 
-public:
-	// Dynamic geometry streams
-	_VertexStream Vertex;
-	_IndexStream Index;
-	ID3DIndexBuffer* QuadIB;
-	ID3DIndexBuffer* old_QuadIB;
-	ID3DIndexBuffer* CuboidIB;
 	R_xforms xforms;
 	R_hemi hemi;
 	R_bus_object bus_object;
+	bool o_hotness_own = false;
 	R_tree tree;
+#if defined(USE_DX10) || defined(USE_DX11)
+	u32 context_id = CHW::IMM_CTX_ID;
+#endif
 #ifdef USE_DX11
+	bool early_static = false;
+	ID3DUserDefinedAnnotation* pAnnotation = nullptr;
 	R_LOD LOD;
 #endif
 
@@ -145,7 +179,10 @@ public:
 	DWORD dummy0; //	Padding to avoid warning	
 	DWORD dummy1; //	Padding to avoid warning	
 	DWORD dummy2; //	Padding to avoid warning	
-#endif    
+
+	dx10StateManager StateManager;
+	dx10ShaderResourceStateCache SRVSManager;
+#endif
 private:
 	// Render-targets
 	ID3DRenderTargetView* pRT[4];
@@ -179,9 +216,11 @@ private:
 #	endif
 #endif	//	USE_DX10
 
+#if defined(DEBUG) || defined(USE_DX10) || defined(USE_DX11)
+	LPCSTR vs_name = nullptr;
+#endif
 #ifdef DEBUG
 	LPCSTR							ps_name;
-	LPCSTR							vs_name;
 #if defined(USE_DX10) || defined(USE_DX11)
 	LPCSTR							gs_name;
 #	ifdef USE_DX11
@@ -213,6 +252,9 @@ private:
 
 	// Lists-expanded
 	CTexture* textures_ps [mtMaxPixelShaderTextures]; // stages
+#ifdef USE_DX11
+	int texture_slices_ps[mtMaxPixelShaderTextures]; // Last slice bound to each slot on this backend
+#endif
 	u32 textures_ps_used; // pixel stages from here up are empty
 	//CTexture*						textures_vs	[5	];	// dmap + 4 vs
 	CTexture* textures_vs [mtMaxVertexShaderTextures]; // 4 vs
@@ -229,8 +271,9 @@ private:
 	CMatrix*						matrices	[8	];	// matrices are supported only for FFP
 #endif
 
-	void Invalidate();
 public:
+	void Invalidate();
+
 	struct _stats
 	{
 		u32 polys;
@@ -250,8 +293,46 @@ public:
 		u32 xforms;
 		u32 target_rt;
 		u32 target_zb;
-        
-		R_statistics r;
+
+		// Shadow maps can be reused across frames. Classify each draw by its
+		// pass, since both scene and shadow work can use the immediate context.
+		R_statistics scene;
+		R_statistics shadow;
+
+		R_statistics& geometry(bool shadow_pass) { return shadow_pass ? shadow : scene; }
+
+#ifdef USE_DX11
+		// Detail recording time is local to this backend until submission.
+		u64 detail_render_ticks;
+		u32 detail_render_count;
+#endif
+
+		void merge(const _stats& other)
+		{
+			calls += other.calls;
+			verts += other.verts;
+			polys += other.polys;
+			vs += other.vs;
+			ps += other.ps;
+			xforms += other.xforms;
+			target_rt += other.target_rt;
+			target_zb += other.target_zb;
+#ifdef USE_DX11
+			detail_render_ticks += other.detail_render_ticks;
+			detail_render_count += other.detail_render_count;
+#endif
+#ifdef DEBUG
+			decl += other.decl;
+			vb += other.vb;
+			ib += other.ib;
+			states += other.states;
+			textures += other.textures;
+			matrices += other.matrices;
+			constants += other.constants;
+#endif
+			scene.merge(other.scene);
+			shadow.merge(other.shadow);
+		}
 	} stat;
 
 public:
@@ -279,6 +360,14 @@ public:
 		return T;
 	}
 
+	float o_hemi;
+	float o_hemi_cube[6];
+	float o_sun;
+
+	void apply_lmaterial();
+	void gpu_mark_begin(LPCWSTR name);
+	void gpu_mark_end();
+
 #if defined(USE_DX10) || defined(USE_DX11)
 	IC void get_ConstantDirect(shared_str& n, u32 DataSize, void** pVData, void** pGData, void** pPData);
 #else	//USE_DX10
@@ -300,10 +389,19 @@ public:
 	IC const Fmatrix& get_xform_view();
 	IC const Fmatrix& get_xform_project();
 
+	u32 curr_rt_width{};
+	u32 curr_rt_height{};
+
+	IC void set_pass_targets(const ref_rt& mrt0, const ref_rt& mrt1, const ref_rt& mrt2, const ref_rt& zb);
+
 	IC void set_RT(ID3DRenderTargetView* RT, u32 ID = 0);
 	IC void set_ZB(ID3DDepthStencilView* ZB);
 	IC ID3DRenderTargetView* get_RT(u32 ID = 0);
 	IC ID3DDepthStencilView* get_ZB();
+	IC void ClearRT(ID3DRenderTargetView* rt, const Fcolor& color);
+	IC void ClearRT(ID3DRenderTargetView* rt, const FLOAT color[4]);
+	IC void ClearZB(ID3DDepthStencilView* zb, float depth);
+	IC void ClearZB(ID3DDepthStencilView* zb, float depth, u8 stencil);
 
 	IC void set_Constants(R_constant_table* C);
 	IC void set_Constants(ref_ctable& C) { set_Constants(&*C); }
@@ -394,6 +492,7 @@ public:
 	void set_ClipPlanes(u32 _enable, Fplane* _planes = NULL, u32 count = 0);
 	void set_ClipPlanes(u32 _enable, Fmatrix* _xform = NULL, u32 fmask = 0xff);
 	IC void set_Scissor(Irect* rect = NULL);
+	IC void SetViewport(const D3D_VIEWPORT& viewport) const;
 
 	// constants
 	ICF R_constant* get_c(LPCSTR n)
@@ -465,16 +564,35 @@ public:
 #ifdef USE_DX11
     ICF void RenderInstancedIndexed(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC, u32 instanceCount, u32 startInstanceLocation);
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
+	// A finished list owns its recording independently of the deferred context.
+	// Only the render thread executes it and merges its counters.
+	class CommandList
+	{
+		friend class CBackend;
+		ID3D11CommandList* commands = nullptr;
+		_stats counters;
+
+	public:
+		CommandList() = default;
+		CommandList(const CommandList&) = delete;
+		CommandList& operator=(const CommandList&) = delete;
+		~CommandList() { _RELEASE(commands); }
+
+		u32 execute();
+	};
+
+	void finish(CommandList& list);
+	void submit();
+	void discard();
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
 #endif
 
 	// Device create / destroy / frame signaling
-	void RestoreQuadIBData(); // Igor: is used to test bug with rain, particles corruption
-	void CreateQuadIB();
 	void OnFrameBegin();
 	void OnFrameEnd();
 	void OnDeviceCreate();
 	void OnDeviceDestroy();
+	void SetupStates();
 
 	// Debug render
 	void dbg_DP(D3DPRIMITIVETYPE pt, ref_geom geom, u32 vBase, u32 pc);
@@ -511,7 +629,18 @@ public:
 	void dbg_DrawLINE				(Fmatrix& T, Fvector& p1, Fvector& p2, u32 C);
 	void dbg_DrawEllipse			(Fmatrix& T, u32 C);
 
-	CBackend() { Invalidate(); };
+	CBackend()
+		: xforms(*this), hemi(*this), bus_object(*this), tree(*this)
+#ifdef USE_DX11
+		, LOD(*this)
+#endif
+#if defined(USE_DX10) || defined(USE_DX11)
+		, StateManager(*this)
+		, constants(*this)
+#endif
+	{
+		Invalidate();
+	};
 
 private:
 	// Debug Draw
@@ -529,7 +658,7 @@ private:
 	//	DirectX 10 internal functionality
 	//void CreateConstantBuffers();
 	//void DestroyConstantBuffers();
-	void ApplyVertexLayout();
+	bool ApplyVertexLayout();
 	void ApplyRTandZB();
 	void ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology);
 	bool CBuffersNeedUpdate(ref_cbuffer buf1[MaxCBuffers], ref_cbuffer buf2[MaxCBuffers], u32& uiMin, u32& uiMax);
@@ -542,7 +671,8 @@ private:
 };
 #pragma warning(pop)
 
-extern ECORE_API CBackend RCache;
+ECORE_API CBackend& GetRCache();
+#define RCache GetRCache()
 
 #ifndef _EDITOR
 #	include "D3DUtils.h"
