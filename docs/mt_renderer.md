@@ -285,6 +285,16 @@ still contributes to the lighting. The renderer checks the whole batch before it
 using the graphs. A texture that needs the render thread or a caster in a forward or
 sorted pass can leave the graphs for the render thread to draw after the workers finish.
 
+With `r2_mt_render_sun_early` on, the actor update can start gathering static shadow
+casters alongside the main view. Each cascade that needs a fresh map traverses the
+outdoor sector with its own light frustum. After the update, the renderer checks the
+camera, sun and cascade settings. If they still match, each cascade waits for its own
+static graph and adds the dynamic casters. Early gathering reserves only the CPU graphs.
+`OnFrameBegin()` resets every backend to the immediate context, so the sun task assigns
+the deferred contexts after gathering, including for cached maps that still need to
+accumulate lighting. A mismatch or a possible texture eviction
+leaves gathering to the regular path. Grass still uses the main view's prepared instances.
+
 The main view and several cascades can draw the same script attachment at once. Even
 reading its lighting can update shared state. On DX11, `PHASE_SMAP` skips
 [`renderable_ROS()`](../src/Layers/xrRenderPC_R4/r4.h) and sets the sun, hemisphere and
@@ -562,6 +572,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r2_mt_render_static` | 1 | splits the main static queue and lets the render thread record dynamic geometry at the same time |
 | `r2_mt_render_static_early` | 1 | starts recording eligible static ranges as soon as early visibility finishes sorting. Requires `r2_mt_visibility_early` and `r2_mt_render_static` with `r2_mt_render` on |
 | `r2_mt_render_static_workers` | 5 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. The effective cap is also limited to one fewer than the process's available logical processors, with a minimum of one worker. Small queues or gaps can reduce the actual count |
+| `r2_mt_render_sun_early` | 1 | starts gathering static sun shadow casters during early visibility on R4. Requires `r2_mt_calculate`, `r2_mt_visibility_early` and `r2_mt_render` |
 | `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
 | `r2_mt_render_lights` | 1 | lets workers record static local shadows. At 0 the render thread records the shadow casters on an atlas context |

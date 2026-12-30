@@ -21,6 +21,7 @@ extern int ps_r2_mt_visibility_overlap;
 extern int ps_r2_mt_render;
 #if RENDER == R_R4
 extern int ps_r2_mt_render_sun_task;
+extern int ps_r2_mt_render_sun_early;
 #endif
 
 static void set_visibility_thresholds()
@@ -45,14 +46,18 @@ extern int ps_r2_mt_render_static_adaptive;
 
 // A fast scan can become due later this frame. Leave all possible eviction
 // boundaries to the usual post-eviction path.
+static bool early_textures_safe()
+{
+	return !ps_r__tex_evict_enabled || (Device.dwFrame % 60 && Device.dwFrame % u32(ps_r__tex_evict_interval));
+}
+
 static bool can_record_early()
 {
-	return ps_r2_mt_render && ps_r2_mt_render_static && ps_r2_mt_render_static_early &&
-		(!ps_r__tex_evict_enabled || (Device.dwFrame % 60 && Device.dwFrame % u32(ps_r__tex_evict_interval)));
+	return ps_r2_mt_render && ps_r2_mt_render_static && ps_r2_mt_render_static_early && early_textures_safe();
 }
 
 // Publish the normal frame thresholds once. Calculate must not rewrite them
-// while either early worker is still classifying objects.
+// while early workers are still classifying objects.
 void CRender::update_visibility_thresholds()
 {
 	// Transfer to global space to avoid deep pointer access
@@ -122,9 +127,11 @@ void CRender::StartEarlyVisibility()
 			Fvector origin = camera.eye;
 			CFrustum view;
 			view.CreateFromMatrix(transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+			GMBase.staged_view = &camera;
 			GMBase.traverse(early.sector, view, origin, transform);
 			early.traversed.set();
 			GMBase.r_dsgraph_capture_static();
+			GMBase.staged_view = nullptr;
 			auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
 			if (sort && queue.size() >= MinStaticPackets)
 			{
@@ -141,6 +148,9 @@ void CRender::StartEarlyVisibility()
 			PROF_EVENT("Early visibility: grass", PROF_CAT(Visibility));
 			Details->PrepareEarlyVisibility();
 		});
+
+	if (ps_r2_mt_render_sun_early && ps_r2_mt_render && early_textures_safe())
+		start_early_sun();
 }
 
 bool CRender::early_view_matches() const
@@ -166,6 +176,8 @@ void CRender::CancelEarlyVisibility()
 	if (!early.active)
 		return;
 	PROF_EVENT("Early visibility: discard", PROF_CAT(Visibility));
+	if (early_sun.active && !m_sun_pending)
+		discard_early_sun();
 	early.statics.wait();
 	if (early.record)
 		discard_early_static();
@@ -217,6 +229,10 @@ void CRender::wait_sun_calculation()
 {
 	PROF_EVENT("Sun: join task", PROF_CAT(Rendering));
 	sun_calculate_task.wait();
+#if RENDER == R_R4
+	if (m_sun_pending)
+		early_sun.active = false;
+#endif
 }
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -384,6 +400,11 @@ void CRender::Calculate()
 	}
 
 #if RENDER == R_R4
+	// A setting can change after the actor launched the capture. Join before
+	// eviction touches textures referenced by early shadow packets.
+	if (early_sun.active && !early_textures_safe())
+		discard_early_sun();
+
 	// Eviction must finish before shadow workers check and bind this frame's textures.
 	if (ps_r__tex_evict_enabled)
 	{
@@ -449,6 +470,9 @@ void CRender::Calculate()
 		!o.sunstatic;
 #if RENDER == R_R4
 	calculate_sun = calculate_sun && !Core.ParamsData.test(ECoreParams::r4_dev);
+	if (early_sun.active && (!calculate_sun || !o.mt_render || !ps_r2_mt_render_sun_early || !early_sun_matches()))
+		discard_early_sun();
+	PROF_TAG("Early sun accepted", u32(early_sun.active));
 #endif
 
 	if (calculate_sun)

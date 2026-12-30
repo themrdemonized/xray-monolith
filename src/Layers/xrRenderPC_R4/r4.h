@@ -251,7 +251,7 @@ public:
 
 	struct EarlyVisibility
 	{
-		// Written on the render thread before dispatch. The camera stays fixed until both joins.
+		// Written on the render thread before dispatch. The camera stays fixed until all workers finish.
 		u32 frame = u32(-1);
 		bool active = false;
 		bool grass = false;
@@ -270,6 +270,19 @@ public:
 		xr_concurrency_event traversed;
 	} early;
 
+	struct EarlySun
+	{
+		bool active = false;
+		u32 update_mask;
+		CSector* sector;
+		Fvector position, direction;
+		xr_array<sun::cascade, light::DirectionalDataCount> cascades;
+		xr_concurrency_event ready[light::DirectionalDataCount];
+	} early_sun;
+
+	void start_early_sun();
+	bool early_sun_matches() const;
+	void discard_early_sun();
 	void StartEarlyVisibility() override;
 	void CancelEarlyVisibility() override;
 	bool early_view_matches() const;

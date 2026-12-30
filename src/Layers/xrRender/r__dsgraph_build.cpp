@@ -35,9 +35,9 @@ ICF float CalcSSA(float& distSQ, Fvector& C, dxRender_Visual* V)
 ICF float StaticSSA(const CDSGraphManager& graph, float& distSQ, dxRender_Visual* visual)
 {
 #if RENDER == R_R4
-	if (&graph == &RImplementation.GMBase && RImplementation.early.active)
+	if (graph.staged_view)
 	{
-		distSQ = graph.i_vBase.distance_to_sqr(visual->vis.sphere.P) + EPS;
+		distSQ = graph.staged_view->eye.distance_to_sqr(visual->vis.sphere.P) + EPS;
 		return _sqr(visual->vis.sphere.R) / distSQ;
 	}
 #endif
@@ -56,8 +56,7 @@ ICF bool R4FullDetailRejectStatic(const CDSGraphManager& graph, dxRender_Visual*
 	if (pVisual->Type == MT_LOD)
 		return false;
 
-	const float farPlane = &graph == &RImplementation.GMBase && RImplementation.early.active ?
-		RImplementation.early.camera->far_plane : g_pGamePersistent->Environment().CurrentEnv->far_plane;
+	const float farPlane = graph.staged_view ? graph.staged_view->far_plane : g_pGamePersistent->Environment().CurrentEnv->far_plane;
 	const float fullDetailDistance = std::max(100.f, farPlane * ps_r4_full_detail_distance_scale);
 	float distanceSquared;
 	const float ssa = StaticSSA(graph, distanceSquared, pVisual);

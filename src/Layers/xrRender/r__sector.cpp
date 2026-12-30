@@ -144,9 +144,9 @@ void CSector::traverse(CFrustum &&F, CDSGraphManager& DM)
 
 #if RENDER == R_R4
 	// Device's saved matrices still describe the previous view during actor updates.
-	const bool early = &DM == &RImplementation.GMBase && RImplementation.early.active;
-	const Fvector& cam_pos = early ? DM.i_vBase : Device.vCameraPosition_saved;
-	const float test_sphere_r = (early ? RImplementation.early.camera->viewport_near : VIEWPORT_NEAR) + EPS_L;
+	const auto* camera = DM.staged_view;
+	const Fvector& cam_pos = camera ? camera->eye : Device.vCameraPosition_saved;
+	const float test_sphere_r = (camera ? camera->viewport_near : VIEWPORT_NEAR) + EPS_L;
 #else
 	Fvector& cam_pos = Device.vCameraPosition_saved;
 	float test_sphere_r = VIEWPORT_NEAR + EPS_L;

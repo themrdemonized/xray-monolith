@@ -226,6 +226,7 @@ int ps_r2_mt_light_queries = 1;
 int ps_r2_mt_light_query_overlap = 1;
 int ps_r2_mt_light_query_workers = 2;
 int ps_r2_mt_render = 1;
+int ps_r2_mt_render_sun_early = 1;
 int ps_r2_mt_render_sun_task = 1;
 int ps_r2_mt_render_details = 1;
 int ps_r2_mt_render_lights = 1;
@@ -1851,6 +1852,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_visibility_early", &ps_r2_mt_visibility_early, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_static_early", &ps_r2_mt_render_static_early, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_sun_early", &ps_r2_mt_render_sun_early, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);

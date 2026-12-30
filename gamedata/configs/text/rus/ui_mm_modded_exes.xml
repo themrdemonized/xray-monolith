@@ -1360,6 +1360,12 @@
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers_desc">
 		<text>Требует r2_mt_render и r2_mt_render_static. Задаёт максимальное число отложенных контекстов для отрисовки статической геометрии основной сцены (от 2 до 5). По умолчанию 3. Для небольших очередей может использоваться меньше контекстов.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_early">
+		<text>Ранний сбор статической геометрии для солнечных теней (DX11) (r2_mt_render_sun_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_early_desc">
+		<text>Требует r2_mt_render, r2_mt_calculate и r2_mt_visibility_early. Во время обновления игрока собирает статическую геометрию, отбрасывающую тени, для каждого каскада. Динамические объекты обрабатываются после обновления.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task">
 		<text>Параллельный рендеринг солнечных теней (DX11) (r2_mt_render_sun_task)</text>
 	</string>

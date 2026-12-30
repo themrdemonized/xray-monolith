@@ -27,6 +27,7 @@ namespace sun
 
 		Fmatrix xform;
 		xr_vector<ray> rays;
+		u32 resolution;
 		float size;
 		float bias;
 		bool reset_chain;
@@ -42,8 +43,8 @@ namespace sun
 	{
 		Fmatrix fullxform_inv;
 		Fmatrix mdir_View;
-		Fmatrix m_viewport;
-		Fmatrix m_viewport_inv;
+		cascade* cascades;
+		Fvector eye, view_dir, light_dir;
 		Fvector L_dir;
 		Fvector L_up;
 		Fvector L_pos;

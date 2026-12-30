@@ -32,6 +32,7 @@ PAGE = filter_false(page {
 		def = 5,
 		step = 1,
 	}),
+	get_item_if_exists(list_bool { id = "r2_mt_render_sun_early", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_sun_task", def = "1" }),
 	get_item_if_exists(list_bool { id = "r2_mt_render_details", def = "1" }),
 	get_item_if_exists(list_bool { id = "r__detail_hom_groups", def = "1" }),

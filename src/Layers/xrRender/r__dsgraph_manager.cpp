@@ -122,14 +122,23 @@ void CDSGraphManagerPool::allocate_shadow_context(
 {
 	acquire_graph(context_id, options, doptions, mask, phase);
 #ifdef USE_DX11
-	// acquire_graph leaves the owned backend invalidated for immediate draws.
 	if (RImplementation.o.mt_render)
-		m_contexts[context_id].cmd_list.context_id = command_context_for_graph(context_id);
+		bind_shadow_backend(context_id);
 #endif
 }
 
+#ifdef USE_DX11
+void CDSGraphManagerPool::bind_shadow_backend(GraphContextID context_id)
+{
+	VERIFY(context_id != ContextImmediate);
+	auto& backend = get_context(context_id).cmd_list;
+	VERIFY(backend.context_id == CHW::IMM_CTX_ID);
+	backend.context_id = command_context_for_graph(context_id);
+}
+#endif
+
 void CDSGraphManagerPool::acquire_graph(GraphContextID context_id, u32 options, u32 doptions,
-	const bool* mask, u32 phase)
+	const bool (&mask)[CDSGraphManager::ConfigMaskCount], u32 phase)
 {
 	verify_context_id(context_id);
 	VERIFY(m_initialized);

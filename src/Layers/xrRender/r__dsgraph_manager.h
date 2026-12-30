@@ -71,6 +71,8 @@ public:
 	// inserts go to the hidden mask list alone, for an object the game does not draw
 	bool									bus_mask_only = false;
 #ifdef USE_DX11
+	// Portal and SSA tests use the viewer even when the graph origin is a light.
+	const CRenderDevice::CameraFrame* staged_view = nullptr;
 	// Sun and rain opt in before capture. The first unsafe packet keeps this graph on the render thread.
 	bool shadow_textures_ready = false;
 #endif
@@ -218,6 +220,7 @@ public:
 		bus_mask_on = false;
 		bus_mask_only = false;
 #ifdef USE_DX11
+		staged_view = nullptr;
 		shadow_textures_ready = false;
 #endif
 		val_busTag = 0;
@@ -273,9 +276,15 @@ public:
 	void initialize();
 	void destroy();
 
-	// Shadow passes can lease a specific graph and its corresponding DX11 context.
+	// Early gathers reserve only a CPU graph. Frame begin resets every backend ID.
+	void acquire_graph(GraphContextID context_id, u32 options, u32 doptions,
+		const bool (&mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+#ifdef USE_DX11
+	void bind_shadow_backend(GraphContextID context_id);
+#endif
 	GraphContextID allocate_context(u32 options, u32 doptions,
 		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
+	// Shadow passes that start after frame begin can lease both at once.
 	void allocate_shadow_context(GraphContextID context_id, u32 options, u32 doptions,
 		bool(&& mask)[CDSGraphManager::ConfigMaskCount], u32 phase);
 	CDSGraphManager& get_context(GraphContextID context_id);
@@ -299,7 +308,6 @@ private:
 	template <typename Func>
 	void for_each_backend(bool include_immediate, Func&& func);
 
-	void acquire_graph(GraphContextID context_id, u32 options, u32 doptions, const bool* mask, u32 phase);
 	void verify_context_id(GraphContextID context_id) const;
 	void verify_worker_contexts_released() const;
 
