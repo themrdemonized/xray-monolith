@@ -1180,8 +1180,28 @@ void CActor::UpdateCL()
 	SetZoomAimingMode(false);
 	CWeapon* pWeapon = smart_cast<CWeapon*>(inventory().ActiveItem());
 
-	cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
-    m_legs_controller.update(this);
+	{
+		PROF_EVENT("Actor: camera update", PROF_CAT(GameLogic));
+		cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
+	}
+
+#ifndef DEDICATED_SERVER
+	const auto startEarlyVisibility = [this]()
+	{
+		if (this == Level().CurrentViewEntity() && this == Level().CurrentEntity() &&
+			g_Alive() && !m_holder && cam_active == eacFirstEye && !Level().Cameras().GetCamEffector(cefDemo))
+			::Render->StartEarlyVisibility();
+	};
+	// The weapon can enable the scope viewport or clear it after a weapon switch.
+	const bool waitForSecondVP = Device.m_SecondViewport.IsSVPActive() || (pWeapon && pWeapon->IsSecondVPZoomPresent());
+	if (!waitForSecondVP)
+		startEarlyVisibility();
+#endif
+
+	{
+		PROF_EVENT("Actor: legs update", PROF_CAT(GameLogic));
+		m_legs_controller.update(this);
+	}
 
 #ifdef STATIONARYMGUN_NEW
 	CWeaponStatMgun *stm = smart_cast<CWeaponStatMgun *>(Holder());
@@ -1269,6 +1289,11 @@ void CActor::UpdateCL()
 		}
 	}
 
+#ifndef DEDICATED_SERVER
+	if (waitForSecondVP)
+		startEarlyVisibility();
+#endif
+
 	UpdateDefferedMessages();
 
 	if (g_Alive())
@@ -1292,7 +1317,10 @@ void CActor::UpdateCL()
 	Cameras().hud_camera_Matrix(trans);
 
 	if (IsFocused())
+	{
+		PROF_EVENT("Actor: player HUD update", PROF_CAT(GameLogic));
 		g_player_hud->update(trans);
+	}
 
 	if (psActorFlags.test(AF_MULTI_ITEM_PICKUP))
 		m_bPickupMode = false;
@@ -1405,13 +1433,6 @@ void CActor::UpdateCL()
 	// Update environment radiation value if hud is not shown
 	if (!psHUD_Flags.test(HUD_DRAW))
 		CurrentGameUI()->UIMainIngameWnd->get_hud_states()->UpdateZones();
-
-#ifndef DEDICATED_SERVER
-	// The weapon may change the second viewport after cam_Update().
-	if (this == Level().CurrentViewEntity() && this == Level().CurrentEntity() &&
-		g_Alive() && !m_holder && cam_active == eacFirstEye && !Level().Cameras().GetCamEffector(cefDemo))
-		::Render->StartEarlyVisibility();
-#endif
 }
 
 void CActor::set_safemode(bool status)

@@ -172,16 +172,18 @@ compare `calculate_main` with `Main visibility: join task` on the render thread.
 `Main visibility: join dynamic` shows how long the main visibility task waits for dynamic
 objects after it finishes the static queue.
 
-On R4, `r2_mt_visibility_early` can start this work at the end of the view
-[actor's update](../src/xrGame/Actor.cpp). In first person, the renderer takes the
-current camera and starts the HOM, portal traversal and static queue while the other
-objects and the HUD update. With `r2_mt` on, the grass worker can use the same HOM to
+On R4, `r2_mt_visibility_early` can start this work right after `cam_Update()` in the
+[view actor's update](../src/xrGame/Actor.cpp). In first person, the renderer can
+start the HOM, portal traversal and static queue while the actor updates the legs
+and HUD. If the weapon supports a second viewport or one is still active, the actor
+waits for the weapon update and starts this work only if the viewport is off.
+With `r2_mt` on, the grass worker can use the same HOM to
 pack instances. The dynamic worker starts in `Calculate()` and waits only for traversal.
 It gathers the HUD after the dynamic objects. Static recording can start while this
 worker finishes. The order of the draws stays the same.
 
-[The device](../src/xrEngine/device.cpp) stages a world camera frame at the end of
-the actor update. Visibility, grass and early static draws share the same view,
+[The device](../src/xrEngine/device.cpp) stages a world camera frame when early
+visibility starts. Visibility, grass and early static draws share the same view,
 projection and previous frame transforms. After object updates and precaching,
 the device checks the camera again. It reuses the staged frame when the inputs
 match. Otherwise it builds the final view separately so workers can finish reading
@@ -192,8 +194,9 @@ HUD and attached camera projections, wind and grass benders still update after
 The regular path handles other cameras, the second viewport, precaching and portal
 diagnostics. If the final camera or resolution changed, the renderer joins both early
 tasks, discards their results and gathers again. In Optick look for
-`Early visibility: launch` inside the actor update and check `Early visibility accepted`
-in `Calculate()`.
+`Early visibility: launch` between `Actor: camera update` and `Actor: legs update`.
+When the actor waits for the weapon, look for the launch after the legs update
+and before `Actor: player HUD update`. Check `Early visibility accepted` in `Calculate()`.
 Compare `Early visibility: join static` and `Main visibility: join task` together.
 
 The early worker sorts the first opaque static queue when static recording is enabled.
@@ -223,8 +226,8 @@ the remaining object updates. The render thread starts the other ranges in
 `DEFER_PART0_SPLIT` and joins both groups before playback.
 
 A range can start early when every draw uses a regular or progressive mesh, the
-default field of view, ready DDS textures and shader constants available at the
-end of the actor update. Trees wait for the current benders and wind. Frames that
+default field of view, ready DDS textures and shader constants available when
+early visibility starts. Trees wait for the current benders and wind. Frames that
 may evict textures use the regular recording path. If the final view or shader
 inputs change, the renderer discards the recorded lists before gathering again.
 
