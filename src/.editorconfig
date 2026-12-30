@@ -13,6 +13,9 @@ indent_style = space
 indent_size = 4
 tab_width = 4
 
+# Keep pointer and reference symbols next to the type.
+cpp_space_pointer_reference_alignment = left
+
 # Scope indentation
 cpp_indent_access_specifiers = false
 cpp_indent_namespace_contents = true
