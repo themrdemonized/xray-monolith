@@ -1320,7 +1320,7 @@
 		<text>Рассчитывает видимую геометрию сцены, каскады солнечных теней и геометрию теней для дождя в рабочих потоках. Управляет расчётом сцены на процессоре независимо от r2_mt_render.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early">
-		<text>Ранний расчёт видимости (DX11) (r2_mt_visibility_early)</text>
+		<text>Ранний расчёт видимости (r2_mt_visibility_early)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early_desc">
 		<text>Требуется r2_mt_calculate. При игре от первого лица проверка видимости статической геометрии начинается во время обновления игровых объектов. При включённом r2_mt также раньше начинается расчёт видимости травы. Отключите, чтобы дождаться завершения обновления объектов.</text>
