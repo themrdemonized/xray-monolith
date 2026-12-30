@@ -894,6 +894,8 @@ namespace
 
 	float display_hz = 60.f;
 	float eco_hz = 60.f;
+	// The device refresh both rates were last read with
+	float read_period = 0.f;
 
 	// Current refresh of the monitor holding the game window, the rate a windowed vsync paces to
 	float window_refresh(float fallback)
@@ -911,8 +913,11 @@ namespace
 	// The pause and menu cap waits on the device refresh, a windowed vsync on the monitor's current one
 	void read_refresh()
 	{
-		const float period = refresh_rate > 0.f ? refresh_rate : GetMonitorRefresh();
-		eco_hz = period > 0.f ? 1.f / period : 60.f;
+		// Filling a cleared device refresh here lets the next clear show up
+		if (refresh_rate == 0.f)
+			refresh_rate = GetMonitorRefresh();
+		read_period = refresh_rate;
+		eco_hz = 1.f / refresh_rate;
 		display_hz = HW.m_ChainDescFullscreen.Windowed ? window_refresh(eco_hz) : eco_hz;
 	}
 
@@ -980,6 +985,10 @@ namespace
 		for (u32 f = perf_newest; f && f >= from && f + perf_cap > perf_newest; --f)
 			if (perf[f % perf_cap].frame == f)
 				perf_window.push_back(&perf[f % perf_cap]);
+
+		// A display or monitor change clears the device refresh
+		if (refresh_rate != read_period)
+			read_refresh();
 
 		// The frame cap if there is one, else the pause or menu cap, else the display refresh
 		s.vsync = psDeviceFlags.test(rsVSync);
