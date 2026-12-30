@@ -146,6 +146,9 @@ public:
 	const CInventoryItem* m_best_found_item_to_kill;
 	const CInventoryItem* m_best_found_ammo;
 
+private:
+	void forget_best_item(const CObject* object);
+
 	// covers being used
 public:
 	CCoverEvaluatorCloseToEnemy* m_ce_close;

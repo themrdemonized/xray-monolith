@@ -39,6 +39,14 @@ public:
 	virtual void create_physic_shell();
 	virtual CPhysicItem* cast_physics_item() { return this; }
 	virtual CPhysicsShellHolder* cast_physics_shell_holder() { return this; }
+	virtual void OnChangeVisual();
+	Fvector shell_scale_point(const Fvector& point) const;
+
+private:
+	static void _BCL ShellScaleBoneCallback(CBoneInstance* B);
+	CBoneInstance* shell_scale_root_bone();
+	void add_shell_scale_callback();
+	void remove_shell_scale_callback();
 };
 
 #include "physic_item_inline.h"

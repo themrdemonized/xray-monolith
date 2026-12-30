@@ -337,15 +337,19 @@ void CSheduler::ProcessStep()
 	u32 ItemsCount = Items.size();
 	float target = psShedulerTarget;
 
-    u32 batchSize = g_pGameLevel && g_pGameLevel->schedulerFlush ? 65536 : SchedulerBatchSize;
+	const u32 batchSize = g_pGameLevel && g_pGameLevel->schedulerFlush ? 65536 : SchedulerBatchSize;
+	const auto budget_expired = [this]()
+	{
+		return Device.dwPrecacheFrame == 0 && CPU::QPC() >= cycles_limit;
+	};
 
 	{
 		xrSRWLockGuard g(ItemsLock);
+		bool collected_due_item = false;
 		while (!Items.empty() && Top().dwTimeForExecute < dwTime && ItemsBatch.size() < batchSize)
 		{
-			// Optional: Also stop collecting if we are already out of time
-			// (Prevents grabbing items we won't even touch)
-			if (Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
+			// Inspect one due item so collection cannot prevent all queue progress.
+			if (collected_due_item && budget_expired())
 				break;
 
 			// Add item to batch
@@ -355,9 +359,11 @@ void CSheduler::ProcessStep()
 				ItemsBatch.push_back(std::move(T));
 			}	
 			PopImpl();
+			collected_due_item = true;
 		}
 	}
 
+	PROF_TAG("Scheduler batch", u32(ItemsBatch.size()));
 	if (ItemsBatch.empty())
 	{
 		// always try to decrease target
@@ -368,6 +374,8 @@ void CSheduler::ProcessStep()
 	static xr_vector<Item> ItemsProcessed;
 	ItemsProcessed.clear();
 	int i = 0;
+	bool processed_item = false;
+	bool budget_pressure_reported = false;
 	{
 		for (i = 0; i < ItemsBatch.size(); ++i)
 		{
@@ -375,11 +383,16 @@ void CSheduler::ProcessStep()
 			if (m_bTerminating)
 				break;
 
-			// Stop if really underestimated the cost of batch, check every 8th item
-			if ((i % 8) == 0 && Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
+			// Let one update run if collection used the budget, then leave later items due.
+			if (budget_expired())
 			{
-				psShedulerTarget += (psShedulerReaction * 3);
-				break;
+				if (!budget_pressure_reported)
+				{
+					psShedulerTarget += (psShedulerReaction * 3);
+					budget_pressure_reported = true;
+				}
+				if (processed_item)
+					break;
 			}
 
 			Item& T = ItemsBatch[i];
@@ -408,9 +421,12 @@ void CSheduler::ProcessStep()
 			ItemsProcessed.push_back(std::move(TNext));
 
 			m_current_step_obj = NULL;
+			processed_item = true;
 		}
 	}
 
+	PROF_TAG("Scheduler processed", u32(ItemsProcessed.size()));
+	PROF_TAG("Scheduler requeued", u32(ItemsBatch.size() - i));
 	if (SchedulerLog)
 		Msg("Sheduler: cycles_start[%llu] cycles_limit[%llu] qpc_freq[%llu] Target[%f] psShedulerReaction[%f] NewTarget[%f] ItemsCount[%d] ItemsBatch[%d], ItemsActuallyProcessed [%d]",
 			cycles_start,
@@ -518,8 +534,10 @@ void CSheduler::UpdateDeferred()
 {
 	PROF_EVENT(PROF_CAT(GameLogic));
 
+	PROF_TAG("Scheduler budget ms", Device.dwPrecacheFrame ? 0.f : psShedulerCurrent);
 	cycles_start = CPU::QPC();
-	cycles_limit = CPU::qpc_freq * u64(iCeil(psShedulerCurrent)) / 1000ull + cycles_start;
+	// Keep the adaptive target's fractional milliseconds when converting to ticks.
+	cycles_limit = cycles_start + u64(double(CPU::qpc_freq) * psShedulerCurrent / 1000.0 + 0.5);
 
 	// Normal (sheduled)
 	m_processing_now = true;

@@ -32,7 +32,7 @@ enum script_attachment_type
 	eSA_undefined
 };
 
-enum script_attachment_hud
+enum script_attachment_hud_category
 {
 	eSAH_Parent = 0,
 	eSAH_Actor,
@@ -143,6 +143,9 @@ private:
 
 public:
 	script_attachment(LPCSTR name, LPCSTR model_name);
+	// Remove ownership now, but keep submitted geometry alive until the next frame.
+	static void DestroyDeferred(script_attachment*& attachment);
+	static void DestroyPending();
 	~script_attachment()
 	{
 		if (m_physics_shell)
@@ -316,6 +319,14 @@ public:
 	u32 PlayMotionCB(LPCSTR name, bool mixin, float speed, LPCSTR motion_end_cb);
 	u32 PlayMotion(LPCSTR name, bool mixin = true, float speed = 1.f);
 	u32 motion_length(const MotionID& M, const CMotionDef*& md, float speed);
+    // additive animations
+    ::luabind::object PlayMotion_Add(LPCSTR name, bool bMixIn, float speed);
+    ::luabind::object List_Motions();
+    void ClearSpecificAddBlends(::luabind::object table = ::luabind::newtable(ai().script_engine().lua()));
+    void ClearAddBlends();
+    u16 GetMotionFlag(LPCSTR anm_name_b);
+    bool SetMotionFlag(LPCSTR anm_name_b, u16 fl, bool Override);
+
 	LPCSTR CurrentMotion() { return m_current_motion.size() ? m_current_motion.c_str() : nullptr; }
 	const CMotionDef* CurrentMotionDef() { return m_current_motion_def; }
 

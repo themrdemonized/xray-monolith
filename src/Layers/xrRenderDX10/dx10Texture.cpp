@@ -3,6 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#ifdef USE_DX11
+#include "../xrRenderPC_R4/TextureBudget.h"
+#endif
 #pragma hdrstop
 
 #pragma warning(disable:4995)
@@ -163,7 +166,7 @@ void TW_Save(ID3DTexture2D* T, LPCSTR name, LPCSTR prefix, LPCSTR postfix)
 	strconcat(sizeof(fn2), fn2, "debug\\", fn, ".dds");
 	Log("* debug texture save: ", fn2);
 #ifdef USE_DX11
-	R_CHK(D3DX11SaveTextureToFile(HW.pContext, T, D3DX11_IFF_DDS, fn2));
+	R_CHK(D3DX11SaveTextureToFile(HW.get_context(CHW::IMM_CTX_ID), T, D3DX11_IFF_DDS, fn2));
 #else
 	R_CHK(D3DX10SaveTextureToFile(T, D3DX10_IFF_DDS, fn2));
 #endif
@@ -526,8 +529,37 @@ _DDS:
 #else
 			D3DX10_IMAGE_LOAD_INFO LoadInfo;
 #endif
+#ifdef USE_DX11
+			const int requested = img_loaded_lod;
+			const bool compressed = (IMG.Format >= DXGI_FORMAT_BC1_TYPELESS && IMG.Format <= DXGI_FORMAT_BC5_SNORM) ||
+				(IMG.Format >= DXGI_FORMAT_BC6H_TYPELESS && IMG.Format <= DXGI_FORMAT_BC7_UNORM);
+			if (TextureBudget::Enabled() && compressed && IMG.ImageFileFormat == D3DX11_IFF_DDS &&
+				IMG.ResourceDimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D && IMG.ArraySize == 1 &&
+				IMG.MipLevels > 1 && TextureBudget::IsMaterial(fname))
+			{
+				// Use only complete, block-aligned levels already in the file.
+				const u32 edge = TextureBudget::Read().MaxEdge();
+				UINT w = IMG.Width, h = IMG.Height;
+				for (UINT i = 1; edge && i < IMG.MipLevels && (w > edge || h > edge); ++i)
+				{
+					if (w % 8 || h % 8 || w < 8 || h < 8)
+						break;
+					w /= 2;
+					h /= 2;
+					if (int(i) > img_loaded_lod)
+						img_loaded_lod = int(i);
+				}
+			}
+#endif
 			LoadInfo.FirstMipLevel = img_loaded_lod;
 			LoadInfo.MipLevels = IMG.MipLevels;
+#ifdef USE_DX11
+			if (img_loaded_lod > requested)
+			{
+				LoadInfo.MipLevels -= img_loaded_lod;
+				TextureBudget::CountReduced();
+			}
+#endif
 			LoadInfo.Width = IMG.Width;
 			LoadInfo.Height = IMG.Height;
 

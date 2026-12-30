@@ -65,10 +65,15 @@ PAGE = filter_false(page {
 	list_bool { id = "r__actor_shadow_in_demo_record", def = "1"},
 	list_bool { id = "g_use_non_linear_inertia", def = "1"},
 	get_item_if_exists(list_bool { id = "pfx_volumetric_mode", def = "0"}),
-	get_item_if_exists(check { id = "r2_lights_details", def = false }),
 
 	line {},
 
+	get_item_if_exists(check { id = "r2_lights_details", def = false }),
+	get_item_if_exists(track {
+		id = "r2_detail_instancing_buffer_size",
+		def = 8192,
+		step = 64,
+	}),
 	vector {
 		id = "ssfx_grass_shadows",
 		x_min = 0,

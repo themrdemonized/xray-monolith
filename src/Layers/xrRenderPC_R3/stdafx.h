@@ -36,6 +36,7 @@
 #include "../xrRender/Shader.h"
 #include "../xrRender/R_Backend.h"
 #include "../xrRender/R_Backend_Runtime.h"
+#include "../xrRender/dxRenderDeviceRender.h"
 
 #include "../xrRender/resourcemanager.h"
 

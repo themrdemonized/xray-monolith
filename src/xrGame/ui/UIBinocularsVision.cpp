@@ -363,6 +363,9 @@ void CUIBinocularsVision::Update()
 		m_active_objects.end()
 		);
 
+	// This override updates targets directly, bypassing CUIWindow::Update's deletion queue cleanup.
+	CollectGarbage();
+
 	it = m_active_objects.begin();
 	for (; it != m_active_objects.end(); ++it)
 	{
@@ -386,6 +389,7 @@ void CUIBinocularsVision::Show(bool status)
 		for (CUIBinocularsVisionObject* object : m_active_objects)
 			DetachChild(object);
 		m_active_objects.clear();
+		CollectGarbage();
 	}
 }
 

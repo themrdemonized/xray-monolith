@@ -30,6 +30,11 @@ void CMovementManager::show_game_path_info()
 	Msg("! CURRENT LEVEL : %s", *Level().name());
 	Fvector temp = ai().game_graph().vertex(object().ai_location().game_vertex_id())->level_point();
 	Msg("! CURRENT game point position : [%f][%f][%f]",VPUSH(temp));
+	if (!ai().game_graph().valid_vertex_id(game_dest_vertex_id()))
+	{
+		Msg("! TARGET game vertex is invalid : [%u]", u32(game_dest_vertex_id()));
+		return;
+	}
 	const GameGraph::CVertex* vertex = ai().game_graph().vertex(game_dest_vertex_id());
 	Msg("! TARGET LEVEL : %s", *ai().game_graph().header().level(vertex->level_id()).name());
 	temp = vertex->level_point();

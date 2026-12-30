@@ -130,7 +130,8 @@ void CEntity::Hit(SHit* pHDS)
 	// If Local() - perform some logic
 	if (Local() && !g_Alive() && !AlreadyDie() && (m_killer_id == INVALID_OBJECT_ID))
 	{
-		KillEntity(pHDS->whoID);
+		// the source of the hit doesn't exist any more: whoID can be 0, the actor
+		KillEntity(pHDS->who ? pHDS->whoID : ID());
 	}
 	//must be last!!! @slipch
 	inherited::Hit(pHDS);

@@ -88,6 +88,7 @@ public:
 	void GrassBendersSet(u8 idx, xr_object_id id, Fvector position, Fvector3 dir, float fade, float speed, float str, float radius, GrassBenders_Anim anim, bool resetTime);
 	float GrassBenderToValue(float& current, float go_to, float intensity, bool use_easing);
 
+    u32 ssfx_rain;
 	CPerlinNoise1D* PerlinNoise1D;
 
 	struct grass_data
@@ -107,7 +108,7 @@ public:
 		Fvector4 prev_pos[16];
 		Fvector4 prev_dir[16];
 	} grass_shader_data;
-
+ 
 public:
 	void destroy_particles(bool all_particles);
 
@@ -208,6 +209,8 @@ public:
 	virtual float OnThunderboltSound(LPCSTR file, float distance) { return 1.0f; }
 	// looped rain ambient volume gate, overridden by the game layer to ask Lua. Returns 1.0 for vanilla.
 	virtual float OnRainSound(LPCSTR file) { return 1.0f; }
+	// text queued by the game logic is emptied only by a drawn frame, so a skipped one drops it
+	virtual void OnFrameSkipped() {}
 
 	struct pda_data
 	{
@@ -234,6 +237,7 @@ public:
 	virtual void Activate(bool bActive) = 0;
 	virtual bool IsActive() = 0;
 	virtual bool CanSkipSceneRendering() = 0;
+	virtual bool SaveScreenshotPending() = 0;
 	virtual void DestroyInternal(bool bForce) = 0;
 };
 

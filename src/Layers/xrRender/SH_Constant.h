@@ -13,11 +13,11 @@ public:
 	enum { modeProgrammable=0, modeWaveForm };
 
 public:
-	Fcolor const_float;
-	u32 const_dword;
+	Fcolor const_float{0.0f, 0.0f, 0.0f, 0.0f};
+	u32 const_dword{0};
 
-	u32 dwFrame;
-	u32 dwMode;
+	u32 dwFrame{0};
+	u32 dwMode{0};
 	WaveForm _R;
 	WaveForm _G;
 	WaveForm _B;
@@ -27,11 +27,6 @@ public:
 	/*CConstant& operator=(const CConstant& Other) = delete;
 	CConstant& operator=(CConstant&& Other) = delete;
 	CConstant(const CConstant& Other) = delete;*/
-
-	CConstant()
-	{
-		Memory.mem_fill(this, 0, sizeof(CConstant));
-	}
 
 	IC void set_float(float r, float g, float b, float a)
 	{

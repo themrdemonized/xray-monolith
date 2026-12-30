@@ -100,12 +100,18 @@ void _draw_cam_pos(CGameFont* pFont)
 
 void CStats::Show()
 {
-	static u32 dw_lastframe;
-
-	if (dw_lastframe == Device.dwTimeGlobal)
+	// Console and device rendering can both call Show on the same frame.
+	static u32 lastFrame = u32(-1);
+	static u64 lastTime = 0;
+	if (lastFrame == Device.dwFrame)
 		return;
 
-	dw_lastframe = Device.dwTimeGlobal;
+	// Use the real frame interval. Simulation time can be paused or clamped at 100 ms.
+	const u64 now = CPU::QPC();
+	if (Device.dwFrame == lastFrame + 1 && lastTime && now > lastTime)
+		fFPS = float(double(CPU::qpc_freq) / double(now - lastTime));
+	lastFrame = Device.dwFrame;
+	lastTime = now;
 
 	// Stop timers
 	{
@@ -167,22 +173,11 @@ void CStats::Show()
 		g_SpatialSpacePhysic->stat_remove.FrameEnd();
 	}
 
-	// calc FPS & TPS
-	if (Device.fTimeDelta > EPS_S)
+	if (RenderTOTAL.result > EPS_S)
 	{
-		float fps = 1.f / Device.fTimeDelta;
-		//if (Engine.External.tune_enabled) vtune.update (fps);
-		float fOne = 0.3f;
-		float fInv = 1.f - fOne;
-		fFPS = fInv * fFPS + fOne * fps;
-
-		if (RenderTOTAL.result > EPS_S)
-		{
-			u32 rendered_polies = Device.m_pRender->GetCacheStatPolys();
-			fTPS = fInv * fTPS + fOne * float(rendered_polies) / (RenderTOTAL.result * 1000.f);
-			//fTPS = fInv*fTPS + fOne*float(RCache.stat.polys)/(RenderTOTAL.result*1000.f);
-			fRFPS = fInv * fRFPS + fOne * 1000.f / RenderTOTAL.result;
-		}
+		const u32 rendered_polies = Device.m_pRender->GetCacheStatPolys();
+		fTPS = .7f * fTPS + .3f * float(rendered_polies) / (RenderTOTAL.result * 1000.f);
+		fRFPS = .7f * fRFPS + .3f * 1000.f / RenderTOTAL.result;
 	}
 	{
 		float mem_count = float(Memory.stat_calls);
@@ -226,51 +221,46 @@ void CStats::Show()
 	{
 		static float r_ps = 0;
 		static float b_ps = 0;
-		r_ps = .99f * r_ps + .01f * (clRAY.count / clRAY.result);
-		b_ps = .99f * b_ps + .01f * (clBOX.count / clBOX.result);
+		if (clRAY.result > 0.f)
+			r_ps = .99f * r_ps + .01f * (clRAY.count / clRAY.result);
+		if (clBOX.result > 0.f)
+			b_ps = .99f * b_ps + .01f * (clBOX.count / clBOX.result);
 
 		CSound_stats snd_stat;
 		::Sound->statistic(&snd_stat, 0);
 		F.SetColor(0xFFFFFFFF);
 
 		F.OutSet(0, 0);
-		F.OutNext("FPS/RFPS:    %3.1f/%3.1f", fFPS, fRFPS);
+		F.OutNext("FPS/RFPS:    %5.1f/%5.1f", fFPS, fRFPS);
 		F.OutNext("TPS:         %2.2f M", fTPS);
 		m_pRender->OutData1(F);
-		//F.OutNext ("VERT:        %d/%d", RCache.stat.verts,RCache.stat.calls?RCache.stat.verts/RCache.stat.calls:0);
-		//F.OutNext ("POLY:        %d/%d", RCache.stat.polys,RCache.stat.calls?RCache.stat.polys/RCache.stat.calls:0);
-		//F.OutNext ("DIP/DP:      %d", RCache.stat.calls);
 #ifdef DEBUG
-        F.OutSkip();
+		F.OutSkip();
 #ifdef FS_DEBUG
-        F.OutNext("mapped:      %d", g_file_mapped_memory);
-        F.OutSkip();
+		F.OutNext("mapped:      %d", g_file_mapped_memory);
+		F.OutSkip();
 #endif
-        m_pRender->OutData2(F);
-        //F.OutNext ("SH/T/M/C:    %d/%d/%d/%d",RCache.stat.states,RCache.stat.textures,RCache.stat.matrices,RCache.stat.constants);
-		//F.OutNext ("RT/PS/VS:    %d/%d/%d", RCache.stat.target_rt,RCache.stat.ps,RCache.stat.vs);
-		//F.OutNext ("DCL/VB/IB:   %d/%d/%d", RCache.stat.decl,RCache.stat.vb,RCache.stat.ib);
+		m_pRender->OutData2(F);
 #endif
 		m_pRender->OutData3(F);
-		//F.OutNext ("xforms:      %d", RCache.stat.xforms);
 		F.OutSkip();
 
-#define PPP(a) (100.f*float(a)/float(EngineTOTAL.result))
+		const auto percent = [](float value, float total) { return total > 0.f ? 100.f * value / total : 0.f; };
 		F.OutNext("*** ENGINE:  %2.2fms", EngineTOTAL.result);
 		F.OutNext("Memory:      %2.2fa", fMem_calls);
-		F.OutNext("uClients:    %2.2fms, %2.1f%%, crow(%d)/active(%d)/total(%d)", UpdateClient.result,
-		          PPP(UpdateClient.result), UpdateClient_crows, UpdateClient_active, UpdateClient_total);
-		F.OutNext("uSheduler:   %2.2fms, %2.1f%%", Sheduler.result, PPP(Sheduler.result));
+		F.OutNext("uClients:    %2.2fms, %2.1f%%", UpdateClient.result, percent(UpdateClient.result, EngineTOTAL.result));
+		F.OutNext("  Objects:   crow[%u] active[%u] total[%u]", UpdateClient_crows, UpdateClient_active, UpdateClient_total);
+		F.OutNext("uSheduler:   %2.2fms, %2.1f%%", Sheduler.result, percent(Sheduler.result, EngineTOTAL.result));
 		F.OutNext("uSheduler_L: %2.2fms", fShedulerLoad);
 		F.OutNext("uParticles:  Qstart[%d] Qactive[%d] Qdestroy[%d]", Particles_starting, Particles_active,
-		          Particles_destroy);
+			Particles_destroy);
 		F.OutNext("spInsert:    o[%.2fms, %2.1f%%], p[%.2fms, %2.1f%%]", g_SpatialSpace->stat_insert.result,
-		          PPP(g_SpatialSpace->stat_insert.result), g_SpatialSpacePhysic->stat_insert.result,
-		          PPP(g_SpatialSpacePhysic->stat_insert.result));
+			percent(g_SpatialSpace->stat_insert.result, EngineTOTAL.result), g_SpatialSpacePhysic->stat_insert.result,
+			percent(g_SpatialSpacePhysic->stat_insert.result, EngineTOTAL.result));
 		F.OutNext("spRemove:    o[%.2fms, %2.1f%%], p[%.2fms, %2.1f%%]", g_SpatialSpace->stat_remove.result,
-		          PPP(g_SpatialSpace->stat_remove.result), g_SpatialSpacePhysic->stat_remove.result,
-		          PPP(g_SpatialSpacePhysic->stat_remove.result));
-		F.OutNext("Physics:     %2.2fms, %2.1f%%", Physics.result, PPP(Physics.result));
+			percent(g_SpatialSpace->stat_remove.result, EngineTOTAL.result), g_SpatialSpacePhysic->stat_remove.result,
+			percent(g_SpatialSpacePhysic->stat_remove.result, EngineTOTAL.result));
+		F.OutNext("Physics:     %2.2fms, %2.1f%%", Physics.result, percent(Physics.result, EngineTOTAL.result));
 		F.OutNext("  collider:  %2.2fms", ph_collision.result);
 		F.OutNext("  solver:    %2.2fms, %d", ph_core.result, ph_core.count);
 		F.OutNext("aiThink:     %2.2fms, %d", AI_Think.result, AI_Think.count);
@@ -282,13 +272,11 @@ void CStats::Show()
 		F.OutNext("  RayCast:   %2.2fms", AI_Vis_RayTests.result);
 		F.OutSkip();
 
-#undef  PPP
-#define PPP(a) (100.f*float(a)/float(RenderTOTAL.result))
 		F.OutNext("*** RENDER:  %2.2fms", RenderTOTAL.result);
-		F.OutNext("R_CALC:      %2.2fms, %2.1f%%", RenderCALC.result, PPP(RenderCALC.result));
+		F.OutNext("R_CALC:      %2.2fms, %2.1f%%", RenderCALC.result, percent(RenderCALC.result, RenderTOTAL.result));
 		F.OutNext("  HOM:       %2.2fms, %d", RenderCALC_HOM.result, RenderCALC_HOM.count);
 		F.OutNext("  Skeletons: %2.2fms, %d", Animation.result, Animation.count);
-		F.OutNext("R_DUMP:      %2.2fms, %2.1f%%", RenderDUMP.result, PPP(RenderDUMP.result));
+		F.OutNext("R_DUMP:      %2.2fms, %2.1f%%", RenderDUMP.result, percent(RenderDUMP.result, RenderTOTAL.result));
 		F.OutNext("  Wait-L:    %2.2fms", RenderDUMP_Wait.result);
 		F.OutNext("  Wait-S:    %2.2fms", RenderDUMP_Wait_S.result);
 		F.OutNext("  Skinning:  %2.2fms", RenderDUMP_SKIN.result);
@@ -296,7 +284,7 @@ void CStats::Show()
 		F.OutNext("  DT_Render: %2.2fms", RenderDUMP_DT_Render.result);
 		F.OutNext("  DT_Cache:  %2.2fms", RenderDUMP_DT_Cache.result);
 		F.OutNext("  Wallmarks: %2.2fms, %d/%d - %d", RenderDUMP_WM.result, RenderDUMP_WMS_Count, RenderDUMP_WMD_Count,
-		          RenderDUMP_WMT_Count);
+			RenderDUMP_WMT_Count);
 		F.OutNext("  Glows:     %2.2fms", RenderDUMP_Glows.result);
 		F.OutNext("  Lights:    %2.2fms, %d", RenderDUMP_Lights.result, RenderDUMP_Lights.count);
 		F.OutNext("  RT:        %2.2fms, %d", RenderDUMP_RT.result, RenderDUMP_RT.count);
@@ -320,48 +308,37 @@ void CStats::Show()
 		F.OutNext("netClientCompressor:   %2.2fms", netClientCompressor.result);
 		F.OutNext("netServerCompressor:   %2.2fms", netServerCompressor.result);
 
-		F.OutSkip();
-
-		F.OutSkip();
+		F.OutSkip(2);
 		F.OutNext("TEST 0:      %2.2fms, %d", TEST0.result, TEST0.count);
 		F.OutNext("TEST 1:      %2.2fms, %d", TEST1.result, TEST1.count);
 		F.OutNext("TEST 2:      %2.2fms, %d", TEST2.result, TEST2.count);
 		F.OutNext("TEST 3:      %2.2fms, %d", TEST3.result, TEST3.count);
 #ifdef DEBUG_MEMORY_MANAGER
-        F.OutSkip();
-        F.OutNext("str: cmp[%3d], dock[%3d], qpc[%3d]", Memory.stat_strcmp, Memory.stat_strdock, CPU::qpc_counter);
-        Memory.stat_strcmp = 0;
-        Memory.stat_strdock = 0;
-        CPU::qpc_counter = 0;
+		F.OutSkip();
+		F.OutNext("str: cmp[%3d], dock[%3d], qpc[%3d]", Memory.stat_strcmp, Memory.stat_strdock, CPU::qpc_counter);
 #else // DEBUG_MEMORY_MANAGER
 		F.OutSkip();
 		F.OutNext("qpc[%3d]", CPU::qpc_counter);
-		CPU::qpc_counter = 0;
 #endif // DEBUG_MEMORY_MANAGER
-		//  F.OutSet (640,0);
 		F.OutSkip();
 		m_pRender->OutData4(F);
-		/*
-		F.OutNext ("static:        %3.1f/%d", RCache.stat.r.s_static.verts/1024.f, RCache.stat.r.s_static.dips );
-		F.OutNext ("flora:         %3.1f/%d", RCache.stat.r.s_flora.verts/1024.f, RCache.stat.r.s_flora.dips );
-		F.OutNext ("  flora_lods:  %3.1f/%d", RCache.stat.r.s_flora_lods.verts/1024.f, RCache.stat.r.s_flora_lods.dips );
-		F.OutNext ("dynamic:       %3.1f/%d", RCache.stat.r.s_dynamic.verts/1024.f, RCache.stat.r.s_dynamic.dips );
-		F.OutNext ("  dynamic_sw:  %3.1f/%d", RCache.stat.r.s_dynamic_sw.verts/1024.f, RCache.stat.r.s_dynamic_sw.dips );
-		F.OutNext ("  dynamic_inst:%3.1f/%d", RCache.stat.r.s_dynamic_inst.verts/1024.f, RCache.stat.r.s_dynamic_inst.dips );
-		F.OutNext ("  dynamic_1B:  %3.1f/%d", RCache.stat.r.s_dynamic_1B.verts/1024.f, RCache.stat.r.s_dynamic_1B.dips );
-		F.OutNext ("  dynamic_2B:  %3.1f/%d", RCache.stat.r.s_dynamic_2B.verts/1024.f, RCache.stat.r.s_dynamic_2B.dips );
-		F.OutNext ("details:       %3.1f/%d", RCache.stat.r.s_details.verts/1024.f, RCache.stat.r.s_details.dips );
-		*/
-		//////////////////////////////////////////////////////////////////////////
-		// Renderer specific
+
+#ifdef DEBUG_MEMORY_MANAGER
+		Memory.stat_strcmp = 0;
+		Memory.stat_strdock = 0;
+#endif
+		CPU::qpc_counter = 0;
+
+		// Reserve a fixed number of characters at the current font size.
 		F.SetHeightI(f_base_size);
-		F.OutSet(500, 0);
+		const float columnWidth = 64.f * F.SizeOf_('0');
+		F.OutSet(columnWidth, 0);
 		Render->Statistics(&F);
 
 		//////////////////////////////////////////////////////////////////////////
 		// Game specific
 		F.SetHeightI(f_base_size);
-		F.OutSet(800, 0);
+		F.OutSet(2.f * columnWidth, 0);
 		g_pGamePersistent->Statistics(&F);
 
 		//////////////////////////////////////////////////////////////////////////

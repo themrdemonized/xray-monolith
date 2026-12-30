@@ -582,7 +582,7 @@ u16 map_has_object_spot(xr_object_id id, LPCSTR spot_type)
 void map_pan_to(LPCSTR level_name, float x, float z, bool zoom_in)
 {
 	CUIGameCustom* gameUI = CurrentGameUI();
-	if (!gameUI) return;
+	if (!gameUI || !gameUI->HasPdaMenu()) return;
 	CUITaskWnd* taskWnd = gameUI->GetPdaMenu().pUITaskWnd;
 	if (!taskWnd) return;
 	CUIMapWnd* mapWnd = taskWnd->GetMapWnd();
@@ -595,7 +595,7 @@ void map_pan_to(LPCSTR level_name, float x, float z, bool zoom_in)
 void map_pan_to_level(LPCSTR level_name, bool zoom_in)
 {
 	CUIGameCustom* gameUI = CurrentGameUI();
-	if (!gameUI) return;
+	if (!gameUI || !gameUI->HasPdaMenu()) return;
 	CUITaskWnd* taskWnd = gameUI->GetPdaMenu().pUITaskWnd;
 	if (!taskWnd) return;
 	CUIMapWnd* mapWnd = taskWnd->GetMapWnd();
@@ -641,12 +641,14 @@ void start_stop_menu(CUIDialogWnd* pDialog, bool bDoHideIndicators)
 
 void add_dialog_to_render(CUIDialogWnd* pDialog)
 {
-	CurrentGameUI()->AddDialogToRender(pDialog);
+	if (CurrentGameUI())
+		CurrentGameUI()->AddDialogToRender(pDialog);
 }
 
 void remove_dialog_to_render(CUIDialogWnd* pDialog)
 {
-	CurrentGameUI()->RemoveDialogToRender(pDialog);
+	if (CurrentGameUI())
+		CurrentGameUI()->RemoveDialogToRender(pDialog);
 }
 
 void hide_indicators()
@@ -1300,25 +1302,16 @@ void refresh_npc_names()
 
 void LevelPressAction(int cmd)
 {
-	if ((cmd == MOUSE_1 || cmd == MOUSE_2) && !!GetSystemMetrics(SM_SWAPBUTTON))
-		cmd = cmd == MOUSE_1 ? MOUSE_2 : MOUSE_1;
-
 	Level().IR_OnKeyboardPress(cmd);
 }
 
 void LevelReleaseAction(int cmd)
 {
-	if ((cmd == MOUSE_1 || cmd == MOUSE_2) && !!GetSystemMetrics(SM_SWAPBUTTON))
-		cmd = cmd == MOUSE_1 ? MOUSE_2 : MOUSE_1;
-
 	Level().IR_OnKeyboardRelease(cmd);
 }
 
 void LevelHoldAction(int cmd)
 {
-	if ((cmd == MOUSE_1 || cmd == MOUSE_2) && !!GetSystemMetrics(SM_SWAPBUTTON))
-		cmd = cmd == MOUSE_1 ? MOUSE_2 : MOUSE_1;
-
 	Level().IR_OnKeyboardHold(cmd);
 }
 
@@ -1358,8 +1351,6 @@ void start_tutorial(LPCSTR name)
 
 	g_tutorial = xr_new<CUISequencer>();
 	g_tutorial->Start(name);
-	if (g_tutorial2)
-		g_tutorial->m_pStoredInputReceiver = g_tutorial2->m_pStoredInputReceiver;
 }
 
 void stop_tutorial()
@@ -1650,7 +1641,17 @@ void boost_weather_reset()
 	environment()->env_boost.fog_color = 0.f;
 	environment()->env_boost.rain_color = 0.f;
 	environment()->env_boost.sky_color = 0.f;
+	environment()->env_boost.clouds_color = 0.f;
 	environment()->env_boost.sun_color = 0.f;
+}
+
+bool weather_thunderbolt(LPCSTR collection, const Fvector& point, float height, float flash, float glow, float duration,
+                         bool sound)
+{
+	CEnvironment* env = environment();
+	if (!g_pGameLevel || !env->eff_Thunderbolt || !env->CurrentEnv)
+		return false;
+	return env->eff_Thunderbolt->RequestBolt(*env, collection, point, height, flash, glow, duration, sound);
 }
 
 void sun_time(int hour, int minute)
@@ -1689,6 +1690,13 @@ void sun_time(int hour, int minute)
 
 void reload_language()
 {
+	// The main thread may be drawing the old strings and windows
+	if (!Device.IsMainThread())
+	{
+		Engine.Event.Defer("Game:ReloadLanguage");
+		return;
+	}
+
 	CStringTable().ReloadLanguage();
 }
 
@@ -2411,7 +2419,7 @@ Fvector2 get_texture_size(LPCSTR name)
 
 const float get_env_rads()
 {
-	if (!CurrentGameUI())
+	if (!CurrentGameUI() || !CurrentGameUI()->UIMainIngameWnd || !CurrentGameUI()->UIMainIngameWnd->get_hud_states())
 		return 0.f;
 
 	return CurrentGameUI()->UIMainIngameWnd->get_hud_states()->get_main_sensor_value();
@@ -2573,6 +2581,13 @@ void set_active_cam(u8 mode)
 
 void reload_hud_xml()
 {
+	// The main thread may be drawing the old windows
+	if (!Device.IsMainThread())
+	{
+		Engine.Event.Defer("Game:ReloadHud");
+		return;
+	}
+
 	HUD().OnScreenResolutionChanged();
 }
 
@@ -2923,6 +2938,7 @@ void update_pda_news_from_uiwindow(CUIWindow* CUIWindowPItem) {
 	auto news = pItem->getNews();
 	if (!news) {
 		Msg("![update_pda_news_from_uiwindow] cannot get news from pItem");
+		return;
 	}
 
 	GAME_NEWS_VECTOR& news_vector = Actor()->game_news_registry->registry().objects();
@@ -3032,6 +3048,23 @@ void clear_hand_pose(u8 hand, float accrue = 0.f, float falloff = 0.f)
 	return table;
 }
 
+::luabind::object list_hand_motions_total()
+{
+    xr_vector<shared_str> ret = g_player_hud->m_model->ListCycles();
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+    xr_vector<shared_str>::iterator I = ret.begin();
+    xr_vector<shared_str>::iterator E = ret.end();
+    int i = 0;
+    for (; I != E; I++)
+    {
+        LPCSTR ret = (*I).c_str();
+        table[i] = ret;
+        i++;
+    }
+
+    return table;
+}
+
 ::luabind::object get_hand_motion_marks(LPCSTR name)
 {
 	::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -3113,6 +3146,47 @@ void set_hand_motion_marks(LPCSTR name, ::luabind::object table)
 
 		if (mark.intervals.size()) anm_marks->push_back(mark);
 	}
+}
+
+// verdatim: getter and setter for motion flags of hands
+u16 get_hand_motion_flags(LPCSTR name)
+{
+
+    MotionID mid = g_player_hud->m_model->ID_Cycle_Safe(name);
+
+    if (!mid)
+    {
+        Msg("[get_hand_motion_flags] animation %s does not exist!", name);
+        return 65535;
+    }
+
+    CMotionDef *md = g_player_hud->m_model->LL_GetMotionDef(mid);
+
+    u16 fl = md->flags;
+    return fl;
+}
+
+bool load_motion(LPCSTR sect_name, LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim)
+{
+    return g_player_hud -> create_hand_motion(sect_name, alias, hand_anim, item_anim);
+}
+
+bool set_hand_motion_flags(LPCSTR name, u16 flags, bool Override)
+{
+    MotionID mid = g_player_hud->m_model->ID_Cycle_Safe(name);
+
+    if (!mid)
+    {
+        Msg("[get_hand_motion_flags] animation %s does not exist!", name);
+        return FALSE;
+    }
+
+    CMotionDef *md = g_player_hud->m_model->LL_GetMotionDef(mid);
+    if (Override)
+        md->flags = flags;
+    else
+        md->flags |= flags;
+    return TRUE;
 }
 
 void set_part_cycle_time(u8 part, float time, float set_time)
@@ -3304,7 +3378,7 @@ void CLevel::script_register(lua_State* L)
 			// antglobes: Check if the weather is clear
 			def("is_sun_visible", ((bool (*)()) & is_sun_visible)),
 			// Antglobes: Export Screenshot Func + variable resolution & encoding
-			def("take_screenshot", ((void (*)(LPCSTR, Ivector2, IRender_interface::DxEncoding)) &take_screenshot)),
+			def("take_screenshot", ((void (*)(LPCSTR, Fvector2, IRender_interface::DxEncoding)) &take_screenshot)),
 			// def("add_cam_effector", ((float (*)(LPCSTR, int, bool, LPCSTR))&add_cam_effector)),
 
 			// demonized: get result of crosshair ray query
@@ -3566,7 +3640,8 @@ void CLevel::script_register(lua_State* L)
 		def("reload", reload_weather),
 		def("boost_value", boost_weather_value),
 		def("boost_reset", boost_weather_reset),
-		def("sun_time", sun_time)
+		def("sun_time", sun_time),
+		def("thunderbolt", weather_thunderbolt)
 	];
 
 	module(L, "hud_adjust")
@@ -3652,8 +3727,12 @@ void CLevel::script_register(lua_State* L)
 		def("force_set_hand_pose", force_set_hand_pose),
 		def("clear_hand_pose", clear_hand_pose),
 		def("list_hand_motions", list_hand_motions),
+        def("list_hand_motions_total", list_hand_motions_total),
 		def("get_hand_motion_marks", get_hand_motion_marks),
 		def("set_hand_motion_marks", set_hand_motion_marks),
+        def("get_hand_motion_flags", get_hand_motion_flags),
+        def("set_hand_motion_flags", set_hand_motion_flags),
+        def("load_motion", load_motion),
 		def("set_part_cycle_time", set_part_cycle_time),
 		def("play_hud_motion", PlayHudMotion),
 		def("set_hud_motion_freelook", SetHudMotionFreelook),

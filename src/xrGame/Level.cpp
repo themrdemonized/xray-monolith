@@ -41,7 +41,6 @@
 #include "xrEngine/XR_IOConsole.h"
 #include "actor.h"
 #include "player_hud.h"
-#include "UI/UIGameTutorial.h"
 #include "file_transfer.h"
 #include "message_filter.h"
 #include "demoplay_control.h"
@@ -71,8 +70,6 @@
 #endif
 extern ENGINE_API bool g_dedicated_server;
 extern ENGINE_API BOOL	g_bootComplete;
-extern CUISequencer* g_tutorial;
-extern CUISequencer* g_tutorial2;
 
 float g_cl_lvInterp = 0.1;
 u32 lvInterpSteps = 0;
@@ -323,6 +320,7 @@ extern CAI_Space* g_ai_space;
 CLevel::~CLevel()
 {
     PROF_EVENT("CLevel::~CLevel", PROF_CAT(Scene));
+    script_attachment::DestroyPending();
     //crash_saving::save_impl = nullptr; // CLevel not available, disable crash save
     xr_delete(g_player_hud);
     delete_data(m_script_attachments);
@@ -398,10 +396,6 @@ CLevel::~CLevel()
     // and I didn't find better place to put this code in
     // XXX nitrocaster: find better place for this clean()
     CTradeParameters::clean();
-    if (g_tutorial && g_tutorial->m_pStoredInputReceiver == this)
-        g_tutorial->m_pStoredInputReceiver = nullptr;
-    if (g_tutorial2 && g_tutorial2->m_pStoredInputReceiver == this)
-        g_tutorial2->m_pStoredInputReceiver = nullptr;
     if (IsDemoPlay())
     {
         StopPlayDemo();
@@ -1118,12 +1112,13 @@ void CLevel::ClearObjectIDWork()
 BOOL mt_ph_commander = FALSE;
 BOOL mt_TaskManager = FALSE;
 #if XRCORE_PROFILER == PROFILER_OPTICK
-extern std::atomic<u32> g_prof_stalker_updates;
-extern std::atomic<u32> g_prof_binder_updates;
+extern xr_atomic_u32 g_prof_stalker_updates;
+extern xr_atomic_u32 g_prof_binder_updates;
 #endif
 void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
+    Device.SetStreamlineMarker(sl::PCLMarker::eSimulationStart);
 
     // demonized: update wallmarks before rendering
     ::Render->update_Wallmarks();
@@ -1345,6 +1340,8 @@ void CLevel::OnFrame()
 
 	for (auto& glow : g_pGamePersistent->ScriptGlows)
 		glow->Update();
+
+    Device.SetStreamlineMarker(sl::PCLMarker::eSimulationEnd);
 }
 
 int psLUA_GCSTEP = 300;
@@ -1682,7 +1679,7 @@ void CLevel::remove_child(LPCSTR name, bool destroy)
 		return;
 
 	if (destroy)
-		xr_delete(attachment);
+		script_attachment::DestroyDeferred(attachment);
 
 	m_script_attachments.erase(name);
 }

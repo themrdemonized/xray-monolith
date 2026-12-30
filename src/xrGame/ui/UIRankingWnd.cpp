@@ -28,8 +28,6 @@
 #include "UICharacterInfo.h"
 #include "ui_base.h"
 
-#define  PDA_RANKING_XML		"pda_ranking.xml"
-
 
 
 CUIRankingWnd::CUIRankingWnd()
@@ -73,11 +71,11 @@ void CUIRankingWnd::Update()
 	}
 }
 
-void CUIRankingWnd::Init()
+void CUIRankingWnd::Init(LPCSTR xml_name)
 {
-	Fvector2 pos;
-	CUIXml xml;
-	xml.Load(CONFIG_PATH, UI_PATH, PDA_RANKING_XML);
+    Fvector2 pos;
+    CUIXml xml;
+    xml.Load(CONFIG_PATH, UI_PATH, xml_name);
 
 	CUIXmlInit::InitWindow(xml, "main_wnd", 0, this);
 	m_delay = (u32)xml.ReadAttribInt("main_wnd", 0, "delay", 3000);

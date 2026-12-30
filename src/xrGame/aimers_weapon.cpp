@@ -103,7 +103,7 @@ void weapon::compute_bone(u32 const bone_id)
 	mRes.set(R,N, D, mR.c);
 	mRes.mulA_43(m_start_transform);
 
-	Fvector vLoadedFirePoint = pSettings->r_fvector3(m_weapon.cNameSect(), "fire_point");
+	Fvector vLoadedFirePoint = m_weapon.shell_scale_point(pSettings->r_fvector3(m_weapon.cNameSect(), "fire_point"));
 	Fmatrix transform;
 	transform.mul(mRes, offset);
 

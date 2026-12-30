@@ -83,8 +83,8 @@ SInputSignature::SInputSignature(ID3DBlob* pBlob)
 
 SInputSignature::~SInputSignature()
 {
-	_RELEASE(signature);
 	DEV->_DeleteInputSignature(this);
+	_RELEASE(signature);
 }
 #endif	//	USE_DX10
 

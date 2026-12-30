@@ -118,10 +118,7 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
-	GMBase.clear();
-	GMRainWet.clear();
-	for (sun::cascade& cascade : m_sun_cascades)
-		cascade.GMCascade.clear();
+	clear_level_graphs();
 
 	u32 I;
 
@@ -135,6 +132,7 @@ void CRender::level_Unload()
 	// 1.
 	xr_delete(rmPortals);
 	pLastSector = 0;
+	pOutdoorSector = 0;
 	vLastCameraPos.set(0, 0, 0);
 	// 2.
 	for (I = 0; I < Sectors.size(); I++) xr_delete(Sectors[I]);

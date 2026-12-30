@@ -58,6 +58,7 @@ class CPHCall
 {
 	CPHAction* m_action;
 	CPHCondition* m_condition;
+	bool m_removed; // removed while CPHCommander::update() runs, which deletes it at its end
 public:
 	CPHCall(CPHCondition* condition, CPHAction* action);
 	~CPHCall();
@@ -65,6 +66,8 @@ public:
 	bool obsolete();
 	bool equal(CPHReqComparerV* cmp_condition, CPHReqComparerV* cmp_action);
 	bool is_any(CPHReqComparerV* v);
+	void mark_removed() { m_removed = true; }
+	bool removed() const { return m_removed; }
 #ifdef DEBUG
 const CPHAction		*action							()const{	return m_action;	}
 const CPHCondition	*condition						()const{	return m_condition;	}
@@ -80,7 +83,9 @@ class CPHCommander :
 	PHCALL_STORAGE m_calls;
 	PHCALL_STORAGE m_calls_as_add_buffer;
 	PHCALL_STORAGE m_calls_as_remove_buffer;
+	u32 m_updating; // update() is running (a counter: a call may step the physics world, which updates again)
 public:
+	CPHCommander();
 	~CPHCommander();
 
 	/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -120,6 +125,9 @@ private:
 	IC PHCALL_I find_call(CPHReqComparerV* cmp_condition, CPHReqComparerV* cmp_action, PHCALL_STORAGE& cs);
 	IC void remove_call(CPHReqComparerV* cmp_condition, CPHReqComparerV* cmp_action, PHCALL_STORAGE& cs);
 	IC void remove_calls(CPHReqComparerV* cmp_object, PHCALL_STORAGE& cs);
+	void clear(PHCALL_STORAGE& cs);
+	// update() is going through this list: calls are only marked as removed
+	bool is_updating(const PHCALL_STORAGE& cs) const { return m_updating && &cs == &m_calls; }
 private:
 	virtual void update_step() { update(); }
 	virtual void phys_shell_relcase(CPhysicsShell* sh);

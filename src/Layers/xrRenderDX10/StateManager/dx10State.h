@@ -3,6 +3,7 @@
 #pragma once
 
 class SimulatorStates;
+class CBackend;
 
 #include "dx10SamplerStateCache.h"
 
@@ -16,7 +17,7 @@ public:
 	static dx10State* Create(SimulatorStates& state_code);
 
 	//	DX9 unified interface
-	HRESULT Apply();
+	HRESULT Apply(CBackend& cmd_list);
 	void Release();
 
 	//	DX10 specific
@@ -25,6 +26,7 @@ public:
 
 	//	User restricted interface
 private:
+	friend class dx10SamplerStateCache;
 	typedef dx10SamplerStateCache::HArray tSamplerHArray;
 
 private:

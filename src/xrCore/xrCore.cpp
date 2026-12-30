@@ -131,6 +131,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 
 		xrParams::LoadParams();
 		g_extended_object_ids = strstr(Params, "-extended_object_ids") != nullptr;
+		CPU::ApplyAffinity(CPU::ID, !Core.ParamsData.test(ECoreParams::cpu_affinity));
 	}
 	if (init_fs)
 	{

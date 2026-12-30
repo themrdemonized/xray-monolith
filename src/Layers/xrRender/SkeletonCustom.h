@@ -42,8 +42,24 @@ public:
 
 	DEFINE_VECTOR(WMFace, WMFacesVec, WMFacesVecIt);
 	WMFacesVec m_Faces; // 16 
+
+	struct WMVertex
+	{
+		Fvector3 vert;
+		Fvector2 uv;
+		u16 bone_id[4];
+		float weight[3];
+
+		bool operator==(const WMVertex& v) const { return 0 == memcmp(this, &v, sizeof(v)); }
+	};
+
+	xr_vector<WMVertex> m_Vertices;
+	xr_vector<u32> m_Indices;
+
+	void WeldFaces();
 public:
 	Fsphere m_Bounds; // 16		world space
+	bool m_Hidden = false; // the object wears another model
 public:
 	CSkeletonWallmark(CKinematics* p, const Fmatrix* m, ref_shader s, const Fvector& cp, float ts, float te):
 		m_Parent(p), m_XForm(m), m_Shader(s), m_fTimeStart(ts), m_ContactPoint(cp), m_fTimeEnd(te)
@@ -62,7 +78,8 @@ public:
 #endif
 
 	IC CKinematics* Parent() { return m_Parent; }
-	IC u32 VCount() { return m_Faces.size() * 3; }
+	IC void SetParent(CKinematics* p) { m_Parent = p; }
+	IC u32 VCount() { return m_Indices.size(); }
 	IC bool Similar(ref_shader& sh, const Fvector& cp, float eps)
 	{
 		return (m_Shader == sh) && m_ContactPoint.similar(cp, eps);
@@ -70,7 +87,9 @@ public:
 
 	IC float TimeStart() { return m_fTimeStart; }
 	IC float TimeEnd() { return m_fTimeEnd; }
+	IC float Deadline() { return m_fTimeEnd == -1.f ? flt_max : m_fTimeStart + m_fTimeEnd; }
 	IC const Fmatrix* XFORM() { return m_XForm; }
+	IC void UpdateBounds() { m_XForm->transform_tiny(m_Bounds.P, m_LocalBounds.P); }
 	IC const Fvector3& ContactPoint() { return m_ContactPoint; }
 	IC ref_shader Shader() { return m_Shader; }
 };
@@ -125,6 +144,7 @@ public:
 protected:
 	SkeletonWMVec wallmarks;
 	u32 wm_frame;
+	float wm_end_time = 0.f;
 	u32 CurrentFrame;
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
@@ -173,6 +193,9 @@ public:
 	void CalculateWallmarks();
 	void RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* & verts, u32 first_face, u32 faces);
 	void ClearWallmarks();
+	void TakeWallmarks(IKinematics* _from, const Fmatrix* xf);
+	// copies of a model share its bones
+	bool SameModel(const CKinematics* K) const { return bones == K->bones; }
 public:
 
 	bool PickBone(const Fmatrix& parent_xform, IKinematics::pick_result& r, float dist, const Fvector& start,

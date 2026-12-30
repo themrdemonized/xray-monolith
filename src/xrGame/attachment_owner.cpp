@@ -55,7 +55,7 @@ void CAttachmentOwner::net_Destroy()
 void CAttachmentOwner::renderable_Render(IDSGraphManager* DM)
 {
 	for (CAttachableItem* item : m_attached_objects)
-		item->renderable_Render(DM);
+		item->object().renderable_Render_safed(DM);
 }
 
 void __stdcall AttachmentCallback(IKinematics* tpKinematics)

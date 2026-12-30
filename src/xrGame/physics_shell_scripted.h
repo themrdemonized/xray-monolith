@@ -47,7 +47,17 @@ public:
 	void set_LinearVel(Fvector& velocity) { physics_impl().set_LinearVel(velocity); }
 	void get_AngularVel(Fvector& velocity) const { physics_impl().get_AngularVel(velocity); }
 	void set_AngularVel(Fvector& velocity) { physics_impl().set_AngularVel(velocity); }
-    void set_DynamicLimits(float l, float w) { physics_impl().set_DynamicLimits(l, w); }
+	void set_DynamicLimits(float l, float w) { physics_impl().set_DynamicLimits(l, w); }
+	void set_velocity_divisors(float linear, float angular)
+	{
+		if (linear > 0.f && angular > 0.f && !fis_zero(linear) && !fis_zero(angular))
+			physics_impl().set_DynamicScales(linear, angular);
+	}
+	void set_air_resistance(float linear, float angular)
+	{
+		if (linear >= 0.f && angular >= 0.f)
+			physics_impl().SetAirResistance(linear, angular);
+	}
 	void freeze();
 	void unfreeze();
 	void SetScale(Fvector scale);

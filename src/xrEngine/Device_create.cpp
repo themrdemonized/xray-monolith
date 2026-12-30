@@ -229,6 +229,11 @@ PROTECT_API void CRenderDevice::Create()
 		true
 	);
 
+    Target_Width = dwWidth;
+    Target_Height = dwHeight;
+
+    Device_CalcUpscaling();
+
 	DisableProcessWindowsGhosting();
 
 	RECT winRect;

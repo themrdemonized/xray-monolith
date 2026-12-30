@@ -23,22 +23,29 @@ jobs:
           base=$(gh api "$endpoint" --jq '.base.ref')
 
           case "$base" in
-            dev|dev-mt)
+            dev-legacy)
+              exit 0
+              ;;
+            dev)
               if [[ "$BASE_CHANGED" != "true" ]]; then
                 exit 0
               fi
               target="$base"
               ;;
-            all-in-one-vs2022-wpo-mt)
-              target=dev-mt
+            main)
+              target=dev
               ;;
             *)
-              target=dev
+              target=dev-legacy
               ;;
           esac
 
           if [[ "$base" != "$target" ]]; then
             gh api --method PATCH "$endpoint" -f base="$target"
+          fi
+
+          if [[ "$target" != "dev" ]]; then
+            exit 0
           fi
 
           # GITHUB_TOKEN-generated base edits do not trigger pull_request builds.

@@ -187,6 +187,9 @@
     <Filter Include="Interfase implementations\ImGuiRender">
       <UniqueIdentifier>{f1fd0858-3f28-421e-aacd-5bd66732b3c7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="SSFX">
+      <UniqueIdentifier>{59151d8e-2843-43d8-ae86-a9c883e9b476}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\xrRenderDX10\DXCommonTypes.h">
@@ -207,10 +210,19 @@
     <ClInclude Include="..\xrRender\QueryHelper.h">
       <Filter>Core</Filter>
     </ClInclude>
-    <ClInclude Include="r2_types.h">
+    <ClInclude Include="..\xrRender\r2_types.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="r4_light_shadows.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="r4_scene.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="r4.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="TextureBudget.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="..\xrRender\r__dsgraph_types.h">
@@ -799,6 +811,12 @@
     <ClInclude Include="..\xrRender\R_sun_support.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="FSR3Wrapper.h">
+      <Filter>SSFX</Filter>
+    </ClInclude>
+    <ClInclude Include="NGXWrapper.h">
+      <Filter>SSFX</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="stdafx.cpp">
@@ -831,6 +849,9 @@
     <ClCompile Include="r4_R_render.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="TextureBudget.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="..\xrRender\r__dsgraph_build.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -859,9 +880,6 @@
       <Filter>Details</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\DetailManager_Decompress.cpp">
-      <Filter>Details</Filter>
-    </ClCompile>
-    <ClCompile Include="..\xrRender\DetailManager_soft.cpp">
       <Filter>Details</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\DetailManager_VS.cpp">
@@ -1482,6 +1500,15 @@
     </ClCompile>
     <ClCompile Include="..\xrRender\light_vis.cpp">
       <Filter>Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="FSR3Wrapper.cpp">
+      <Filter>SSFX</Filter>
+    </ClCompile>
+    <ClCompile Include="NGXWrapper.cpp">
+      <Filter>SSFX</Filter>
+    </ClCompile>
+    <ClCompile Include="r4_rendertarget_phase_ssfx.cpp">
+      <Filter>SSFX</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

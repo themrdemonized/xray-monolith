@@ -128,9 +128,8 @@ void xrMemory::_destroy()
     if (debug_mode) dbg_dump_str_leaks();
 #endif // DEBUG_MEMORY_MANAGER
 
-	// Release own reference of g_pStringContainer
-	// The actual str_container will be destroyed only when no shared_str instances hold it
-    g_pStringContainer = nullptr;
+	// Stop interning new strings. Referenced values keep their pool alive until their last release.
+	g_pStringContainer = nullptr;
 
 	xr_delete(g_pSharedMemoryContainer);
 
@@ -155,7 +154,6 @@ void xrMemory::mem_compact()
 	if (g_allow_heap_min)
 		_heapmin();
 	HeapCompact(GetProcessHeap(), 0);
-	if (g_pStringContainer) g_pStringContainer->clean();
 	if (g_pSharedMemoryContainer) g_pSharedMemoryContainer->clean();
 #endif
 }

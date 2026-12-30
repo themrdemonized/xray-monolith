@@ -38,6 +38,16 @@ void ATTACK_ON_RUN_STATE::initialize()
 	m_target_vertex = (u32)(-1);
 	m_attacking = false;
 
+    // A restart drops this state's attack animation: m_attacking is false now, so update_attack would never end it.
+    {
+        EMotionAnim override_animation = object->anim().get_override_animation();
+        if (override_animation == eAnimAttackOnRunLeft ||
+            override_animation == eAnimAttackOnRunRight)
+        {
+            object->anim().clear_override_animation();
+        }
+    }
+
 	m_attack_side = !(rand() % 2) ? left : right;
 	m_prepare_side_chosen_time = 0;
 

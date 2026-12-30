@@ -46,11 +46,7 @@ IC void dx10ConstantBuffer::set(R_constant* C, R_constant_load& L, const Fmatrix
 		it[3].set(A._14, A._24, A._34, A._44);
 		break;
 	default:
-#ifdef DEBUG
-		Debug.fatal		(DEBUG_INFO,"Invalid constant run-time-type for '%s'",*C->name);
-#else
-		NODEFAULT;
-#endif
+		break;
 	}
 }
 
@@ -120,12 +116,15 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 	VERIFY(RC_float == C->type);
 	u32 base;
 	Fvector4* it;
+	//	Elements past the end of the declared array are dropped
 	switch (L.cls)
 	{
 	case RC_2x4:
 		//base				= L.index + 2*e;
 		//it					= c_f.access	(base);
 		//c_f.dirty			(base,base+2);
+		if (2 * lineSize * e >= L.size)
+			return;
 		base = (u32)L.index + 2 * lineSize * e;
 		it = Access((u16)base);
 		VERIFY((base+2*lineSize) <= m_uiBufferSize);
@@ -136,6 +135,8 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 		//base				= L.index + 3*e;
 		//it					= c_f.access	(base);
 		//c_f.dirty			(base,base+3);
+		if (3 * lineSize * e >= L.size)
+			return;
 		base = (u32)L.index + 3 * lineSize * e;
 		it = Access((u16)base);
 		VERIFY((base+3*lineSize) <= m_uiBufferSize);
@@ -147,6 +148,8 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 		//base				= L.index + 4*e;
 		//it					= c_f.access	(base);
 		//c_f.dirty			(base,base+4);
+		if (4 * lineSize * e >= L.size)
+			return;
 		base = (u32)L.index + 4 * lineSize * e;
 		it = Access((u16)base);
 		VERIFY((base+4*lineSize) <= m_uiBufferSize);
@@ -156,11 +159,7 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 		it[3].set(A._14, A._24, A._34, A._44);
 		break;
 	default:
-#ifdef DEBUG
-		Debug.fatal		(DEBUG_INFO,"Invalid constant run-time-type for '%s'",*C->name);
-#else
-		NODEFAULT;
-#endif
+		break;
 	}
 }
 
@@ -172,10 +171,15 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 	VERIFY(RC_1x4 == L.cls || RC_1x3 == L.cls || RC_1x2 == L.cls);
 
 	static const u16 lineSize = 4 * sizeof(float);
+	//	Elements past the end of the declared array are dropped
+	if (lineSize * e >= L.size)
+		return;
 	u32 base = (u32)L.index + lineSize * e;
 	Fvector4* it = Access((u16)base);
-	VERIFY((base+lineSize) <= m_uiBufferSize);
-	it->set(A);
+	//	The last element of a narrower array ends before its row does
+	const u32 bytes = _min(L.size - lineSize * e, (u32)lineSize);
+	VERIFY((base+bytes) <= m_uiBufferSize);
+	CopyMemory(it, &A, bytes);
 
 	//u32			base	= L.index + e;
 	//c_f.access	(base)->set	(A);
@@ -193,12 +197,11 @@ IC void dx10ConstantBuffer::set_bytes(R_constant_load& L, const void* data, u32 
 
 IC void* dx10ConstantBuffer::AccessDirect(R_constant_load& L, u32 DataSize)
 {
-	//	Check buffer size in client code: don't know if actual data will cross
-	//	buffer boundaries.
 	VERIFY(L.index<(int)m_uiBufferSize);
 	BYTE* res = ((BYTE*)m_pBufferData) + L.index;
 
-	if ((u32)L.index + DataSize <= m_uiBufferSize)
+	//	A block larger than the declared constant would overwrite its neighbours
+	if (DataSize <= L.size)
 	{
 		m_bChanged = true;
 		return res;

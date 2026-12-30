@@ -1,0 +1,13 @@
+#include "common.h"
+
+float4 main(p_flat I) : COLOR
+{
+	clip(tex2D(s_base, I.tcdh.xy).a - def_aref);
+#ifdef USE_HWSMAP
+	return 0;
+#else
+	// The shared detail vertex shader supplies light-view position, not clip depth.
+	float depth = mul(m_P, float4(I.position.xyz, 1.f)).z;
+	return float4(depth, depth, depth, depth);
+#endif
+}

@@ -65,7 +65,7 @@ void CRenderTarget::phase_combine()
 		phase_ssao();
 
 	// low/hi RTs
-	u_setrt(rt_Generic_0, rt_Generic_1, 0, HW.pBaseZB);
+	u_setrt(RCache, rt_Generic_0, rt_Generic_1, 0, HW.pBaseZB);
 	RCache.set_Stencil(FALSE);
 
 	BOOL split_the_scene_to_minimize_wait = FALSE;
@@ -88,7 +88,7 @@ void CRenderTarget::phase_combine()
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	if (RImplementation.o.nvstencil)
 	{
-		u_stencil_optimize(FALSE);
+		u_stencil_optimize(RCache, FALSE);
 		RCache.set_ColorWriteEnable();
 	}
 	//}
@@ -171,7 +171,7 @@ void CRenderTarget::phase_combine()
 		float scale_X = float(Device.dwWidth) / float(TEX_jitter);
 		float scale_Y = float(Device.dwHeight) / float(TEX_jitter);
 
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
 		pv->set(hclip(EPS, _w), hclip(_h + EPS, _h), p0.x, p1.y, 0, 0, scale_Y);
 		pv++;
 		pv->set(hclip(EPS, _w), hclip(EPS, _h), p0.x, p0.y, 0, 0, 0);
@@ -180,7 +180,7 @@ void CRenderTarget::phase_combine()
 		pv++;
 		pv->set(hclip(_w + EPS, _w), hclip(EPS, _h), p1.x, p0.y, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine_VP->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_VP->vb_stride);
 
 		dxEnvDescriptorMixerRender& envdescren = *(dxEnvDescriptorMixerRender*)(&*envdesc.m_pDescriptorMixer);
 
@@ -211,7 +211,7 @@ void CRenderTarget::phase_combine()
 
 	// Forward rendering
 	{
-		u_setrt(rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
+		u_setrt(RCache, rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
 		RCache.set_CullMode(CULL_CCW);
 		RCache.set_Stencil(FALSE);
 		RCache.set_ColorWriteEnable();
@@ -242,13 +242,12 @@ void CRenderTarget::phase_combine()
 			bDistort = FALSE; 
 		if (bDistort)
 		{
-			u_setrt(rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
+			u_setrt(RCache, rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
 			RCache.set_CullMode(CULL_CCW);
 			RCache.set_Stencil(FALSE);
 			RCache.set_ColorWriteEnable();
 			CHK_DX(HW.pDevice->Clear ( 0L, NULL, D3DCLEAR_TARGET, color_rgba(127,127,0,127), 1.0f, 0L));
 			RImplementation.GMBase.r_dsgraph_render_distort();
-			if (g_pGamePersistent) g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI
 		}
 	}
 
@@ -298,8 +297,8 @@ void CRenderTarget::phase_combine()
 	if (_menu_pp) PP_Complex = FALSE;
 
 	// Combine everything + perform AA
-	if (PP_Complex) u_setrt(rt_Color, 0, 0, HW.pBaseZB); // LDR RT
-	else u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+	if (PP_Complex) u_setrt(RCache, rt_Color, 0, 0, HW.pBaseZB); // LDR RT
+	else u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	//. u_setrt				( Device.dwWidth,Device.dwHeight,HW.pBaseRT,NULL,NULL,HW.pBaseZB);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -326,7 +325,7 @@ void CRenderTarget::phase_combine()
 		p1.set((_w + .5f) / _w, (_h + .5f) / _h);
 
 		// Fill vertex buffer
-		v_aa* pv = (v_aa*)RCache.Vertex.Lock(4, g_aa_AA->vb_stride, Offset);
+		v_aa* pv = (v_aa*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_aa_AA->vb_stride, Offset);
 		pv->p.set(EPS, float(_h + EPS), EPS, 1.f);
 		pv->uv0.set(p0.x, p1.y);
 		pv->uv1.set(p0.x - ddw, p1.y - ddh);
@@ -363,7 +362,7 @@ void CRenderTarget::phase_combine()
 		pv->uv5.set(p1.x - ddw, p0.y, p0.y, p1.x + ddw);
 		pv->uv6.set(p1.x, p0.y - ddh, p0.y + ddh, p1.x);
 		pv++;
-		RCache.Vertex.Unlock(4, g_aa_AA->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_aa_AA->vb_stride);
 
 		//	Set up variable
 
@@ -496,12 +495,12 @@ void CRenderTarget::phase_combine()
 			p1.set						((_w+.5f)/_w, (_h+.5f)/_h );
 
 			// Fill vertex buffer
-			FVF::TL* pv					= (FVF::TL*) RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+			FVF::TL* pv					= (FVF::TL*) dxRenderDeviceRender::Instance().Vertex.Lock	(4,g_combine->vb_stride,Offset);
 			pv->set						((IX+0)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p0.x, p1.y);	pv++;
 			pv->set						((IX+0)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p0.x, p0.y);	pv++;
 			pv->set						((IX+1)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p1.x, p1.y);	pv++;
 			pv->set						((IX+1)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p1.x, p0.y);	pv++;
-			RCache.Vertex.Unlock		(4,g_combine->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock		(4,g_combine->vb_stride);
 
 			// Draw COLOR
 			RCache.set_Shader			(s_combine_dbg_0);
@@ -517,12 +516,12 @@ void CRenderTarget::phase_combine()
 			p1.set						((_w+.5f)/_w, (_h+.5f)/_h );
 
 			// Fill vertex buffer
-			FVF::TL* pv					= (FVF::TL*) RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+			FVF::TL* pv					= (FVF::TL*) dxRenderDeviceRender::Instance().Vertex.Lock	(4,g_combine->vb_stride,Offset);
 			pv->set						((IX+0)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p0.x, p1.y);	pv++;
 			pv->set						((IX+0)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p0.x, p0.y);	pv++;
 			pv->set						((IX+1)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p1.x, p1.y);	pv++;
 			pv->set						((IX+1)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p1.x, p0.y);	pv++;
-			RCache.Vertex.Unlock		(4,g_combine->vb_stride);
+			dxRenderDeviceRender::Instance().Vertex.Unlock		(4,g_combine->vb_stride);
 
 			// Draw COLOR
 			RCache.set_Shader			(s_combine_dbg_1);
@@ -543,7 +542,7 @@ void CRenderTarget::phase_wallmarks()
 	// Targets
 	RCache.set_RT(NULL, 2);
 	RCache.set_RT(NULL, 1);
-	u_setrt(rt_Color,NULL,NULL, HW.pBaseZB);
+	u_setrt(RCache, rt_Color,NULL,NULL, HW.pBaseZB);
 	// Stencil	- draw only where stencil >= 0x1
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
 	RCache.set_CullMode(CULL_CCW);
@@ -555,8 +554,8 @@ void CRenderTarget::phase_combine_volumetric()
 	u32 Offset = 0;
 	Fvector2 p0, p1;
 
-	//u_setrt(rt_Generic_0,0,0,HW.pBaseZB );			// LDR RT
-	u_setrt(rt_Generic_0, rt_Generic_1, 0, HW.pBaseZB);
+	//u_setrt(RCache, rt_Generic_0,0,0,HW.pBaseZB );			// LDR RT
+	u_setrt(RCache, rt_Generic_0, rt_Generic_1, 0, HW.pBaseZB);
 	//	Sets limits to both render targets
 	RCache.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 	{
@@ -616,7 +615,7 @@ void CRenderTarget::phase_combine_volumetric()
 		float scale_Y = float(Device.dwHeight) / float(TEX_jitter);
 
 		// Fill vertex buffer
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine_VP->vb_stride, Offset);
 		pv->set(hclip(EPS, _w), hclip(_h + EPS, _h), p0.x, p1.y, 0, 0, scale_Y);
 		pv++;
 		pv->set(hclip(EPS, _w), hclip(EPS, _h), p0.x, p0.y, 0, 0, 0);
@@ -625,7 +624,7 @@ void CRenderTarget::phase_combine_volumetric()
 		pv++;
 		pv->set(hclip(_w + EPS, _w), hclip(EPS, _h), p1.x, p0.y, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine_VP->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine_VP->vb_stride);
 
 		// Draw
 		RCache.set_Element(s_combine_volumetric->E[0]);

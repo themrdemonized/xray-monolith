@@ -139,8 +139,15 @@ void CControlAnimationBase::clear_override_animation()
 
 void CControlAnimationBase::set_override_animation(EMotionAnim anim, u32 index)
 {
+	// eAnimUndefined turns the override off, it is not an index
+	if (anim == eAnimUndefined)
+	{
+		clear_override_animation();
+		return;
+	}
+
 	if (m_override_animation == anim) return;
-	if (!m_anim_storage[anim]) return;
+	if (u32(anim) >= m_anim_storage.size() || !m_anim_storage[anim]) return;
 
 	m_override_animation = anim;
 	m_override_animation_index = index;
@@ -148,15 +155,22 @@ void CControlAnimationBase::set_override_animation(EMotionAnim anim, u32 index)
 
 void CControlAnimationBase::set_override_animation_script(EMotionAnim anim, u32 index)
 {
+	// eAnimUndefined turns the override off, it is not an index
+	if (anim == eAnimUndefined)
+	{
+		clear_override_animation();
+		return;
+	}
+
 	if (m_override_animation == anim) return;
 
-	if (!m_anim_storage[anim])
+	if (u32(anim) >= m_anim_storage.size() || !m_anim_storage[anim])
 	{
 		Msg("![CControlAnimationBase] wrong animation id.");
 		return;
 	}
 
-	if (m_anim_storage[anim]->count < index)
+	if (index >= m_anim_storage[anim]->count)
 	{
 		Msg("![CControlAnimationBase] wrong animation index.");
 		return;

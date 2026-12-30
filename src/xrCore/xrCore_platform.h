@@ -11,16 +11,19 @@
 #define DIRECTINPUT_VERSION 0x0800 //
 #define _CRT_SECURE_NO_DEPRECATE // vc8.0 stuff, don't deprecate several ANSI functions
 
-// windows.h
+// Minimum supported OS: Windows 10 version 1903 (build 18362).
+#if !defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0A00
 #undef _WIN32_WINNT
-
-#ifndef _WIN32_WINNT
-#ifdef _MSC_VER
-#define _WIN32_WINNT _WIN32_WINNT_WIN7
-#else // ifdef _MSC_VER
-#define _WIN32_WINNT 0x0501
-#endif // ifdef _MSC_VER
-#endif // ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#if !defined(WINVER) || WINVER < 0x0A00
+#undef WINVER
+#define WINVER 0x0A00
+#endif
+#if !defined(NTDDI_VERSION) || NTDDI_VERSION < 0x0A000007
+#undef NTDDI_VERSION
+#define NTDDI_VERSION 0x0A000007 // NTDDI_WIN10_19H1
+#endif
 
 #ifdef __BORLANDC__
 #include <vcl.h>

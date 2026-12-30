@@ -101,6 +101,10 @@ enum class ECoreParams : u8
     volumetric1,
     volumetric2,
     volumetric4,
+
+	cpu_affinity,
+	r4_texture_budget,
+	r4_stream_sky,
 };
 
 namespace xrParams {

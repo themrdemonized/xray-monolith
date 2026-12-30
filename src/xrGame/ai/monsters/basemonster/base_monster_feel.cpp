@@ -248,7 +248,10 @@ void CBaseMonster::HitSignal(float amount, Fvector& vLocalDir, CObject* who, s16
 {
 	if (!g_Alive()) return;
 
-	feel_sound_new(who, SOUND_TYPE_WEAPON_SHOOTING, 0, who->Position(), 1.f);
+	if (who)
+		feel_sound_new(who, SOUND_TYPE_WEAPON_SHOOTING, 0, who->Position(), 1.f);
+	else // the hitter doesn't exist any more: feel the hit at our own position
+		feel_sound_new(NULL, SOUND_TYPE_WEAPON_BULLET_HIT, 0, Position(), 1.f);
 	if (g_Alive()) sound().play(MonsterSound::eMonsterSoundTakeDamage);
 
 	if (element < 0) return;
@@ -270,11 +273,12 @@ void CBaseMonster::HitSignal(float amount, Fvector& vLocalDir, CObject* who, s16
 
 	Morale.on_hit();
 
+	const CGameObject* who_object = smart_cast<const CGameObject*>(who);
 	callback(GameObject::eHit)(
 		lua_game_object(),
 		amount,
 		vLocalDir,
-		smart_cast<const CGameObject*>(who)->lua_game_object(),
+		who_object ? who_object->lua_game_object() : 0,
 		element
 	);
 

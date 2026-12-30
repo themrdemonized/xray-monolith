@@ -171,6 +171,7 @@ CWeapon::CWeapon()
 extern int scope_2dtexactive; //crookr
 CWeapon::~CWeapon()
 {
+	xr_delete(m_zoom_params.m_pVision);
 	xr_delete(m_UIScope);
 	delete_data(m_scopes);
 }
@@ -202,7 +203,7 @@ void CWeapon::UpdateXForm()
 	}
 
 	const CInventoryOwner* parent = smart_cast<const CInventoryOwner*>(E);
-	if (parent && parent->use_simplified_visual())
+	if (!parent || parent->use_simplified_visual())
 		return;
 
 	if (parent->attached(this))
@@ -274,10 +275,10 @@ void CWeapon::UpdateFireDependencies_internal()
 			Fvector& sp = vLoadedShellPoint;
 			Fvector& fps = vLoadedFirePointSilencer;
 
-			parent.transform_tiny(m_current_firedeps.vLastFP, fp);
-			parent.transform_tiny(m_current_firedeps.vLastFP2, fp2);
-			parent.transform_tiny(m_current_firedeps.vLastSP, sp);
-			parent.transform_tiny(m_current_firedeps.vLastFPSilencer, fps);
+			parent.transform_tiny(m_current_firedeps.vLastFP, shell_scale_point(fp));
+			parent.transform_tiny(m_current_firedeps.vLastFP2, shell_scale_point(fp2));
+			parent.transform_tiny(m_current_firedeps.vLastSP, shell_scale_point(sp));
+			parent.transform_tiny(m_current_firedeps.vLastFPSilencer, shell_scale_point(fps));
 
 			m_current_firedeps.vLastFD.set(0.f, 0.f, 1.f);
 			parent.transform_dir(m_current_firedeps.vLastFD);
@@ -1136,7 +1137,18 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 	
 	iAmmoElapsed = E->a_elapsed;
 	m_flagsAddOnState = E->m_addon_flags.get();
-	
+
+	// The configs can have fewer scopes than when the game was saved. The upgrades, which can add some, are installed by now.
+	if (m_cur_scope >= m_scopes.size())
+	{
+		if (m_eScopeStatus == ALife::eAddonAttachable && (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope) != 0)
+		{
+			Msg("! [%s]: its attached scope (%d) isn't among its %d scopes any more, removing it", cName().c_str(), m_cur_scope, (int)m_scopes.size());
+			m_flagsAddOnState &= ~CSE_ALifeItemWeapon::eWeaponAddonScope;
+		}
+		m_cur_scope = 0;
+	}
+
 	if (m_modular_attachments && m_cur_scope == 0 && (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope) != 0 && m_scopes.size() > 1)
 	{
 		m_cur_scope = ::Random.randI(1, m_scopes.size());
@@ -1188,6 +1200,7 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 
 void CWeapon::net_Destroy()
 {
+	xr_delete(m_zoom_params.m_pVision);
 	inherited::net_Destroy();
 
 	//óäàëèòü îáúåêòû ïàðòèêëîâ
@@ -2009,6 +2022,9 @@ void CWeapon::HUD_VisualBulletUpdate(bool force, int force_idx)
 
 bool CWeapon::IsGrenadeLauncherAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 			0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher)) ||
 		ALife::eAddonPermanent == m_eGrenadeLauncherStatus;
@@ -2016,6 +2032,9 @@ bool CWeapon::IsGrenadeLauncherAttached() const
 
 bool CWeapon::IsScopeAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eScopeStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope)) ||
 		ALife::eAddonPermanent == m_eScopeStatus;
@@ -2023,6 +2042,9 @@ bool CWeapon::IsScopeAttached() const
 
 bool CWeapon::IsSilencerAttached() const
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eSilencerStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonSilencer)) ||
 		ALife::eAddonPermanent == m_eSilencerStatus;
@@ -2030,16 +2052,25 @@ bool CWeapon::IsSilencerAttached() const
 
 bool CWeapon::GrenadeLauncherAttachable()
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eGrenadeLauncherStatus);
 }
 
 bool CWeapon::ScopeAttachable()
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eScopeStatus);
 }
 
 bool CWeapon::SilencerAttachable()
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	return (ALife::eAddonAttachable == m_eSilencerStatus);
 }
 
@@ -3650,7 +3681,7 @@ Fmatrix CWeapon::RayTransform()
 		}
 
 		// Offset by the world-space fire point
-		matrix.mulB_43(Fmatrix().translate(vLoadedFirePoint));
+		matrix.mulB_43(Fmatrix().translate(shell_scale_point(vLoadedFirePoint)));
 	}
 
 	ApplyAimModifiers(matrix);

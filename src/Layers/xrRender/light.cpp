@@ -40,8 +40,8 @@ light::light()
 	virtual_size = 0.1f;
 	omnipart_num = 0;
 	sss_id = -1;
-	sss_refresh = 0;
-    sss_remove_latency = 0;
+	sss_refresh = false;
+    //sss_remove_latency = 0;
 
 
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
@@ -278,6 +278,27 @@ void light::set_shadow(bool b)
 }
 
 #if RENDER!=R_R1
+template<bool free>
+void light::clear_level_cache()
+{
+	// Static shadow packets borrow visuals and shader resources from the level.
+	GMLight.RGraph.clear_static<free>();
+	m_moving_frames = 0;
+	m_sectors.clear();
+	SpatialComponent->spatial.sector = nullptr;
+	indirect.clear();
+	indirect_photons = 0;
+	ignore_object = nullptr;
+	std::fill(std::begin(decor_object), std::end(decor_object), nullptr);
+
+	hom.clear();
+	vis.frame2test = 0;
+	vis.visible = true;
+	vis.pending = false;
+}
+
+template void light::clear_level_cache<true>();
+
 void light::get_sectors()
 {
 	if(RImplementation.SectorsCount()<=1) return;
@@ -568,7 +589,7 @@ void light::export_()
 		case IRender_Light::POINT:
 			{
 				// tough: update 6 shadowed lights
-				vis_prepare();
+				vis_prepare(RCache);
 				for (int f = 0; f < 6; f++)
 				{
 					light* L = omnipart[f];
@@ -612,7 +633,7 @@ void light::export_()
 					L->xform_calc();
 					if (ps_r2_shadow_omnipart_vischeck)
 					{
-						L->vis_prepare();
+						L->vis_prepare(RCache);
 					}
 					else
 					{
@@ -629,7 +650,7 @@ void light::export_()
 		case IRender_Light::SPOT:
 			{
 				this->set_volumetric_intensity(m_volumetric_intensity);
-				vis_prepare();
+				vis_prepare(RCache);
 
 				if (vis.pending && !vis.visible)
 					RImplementation.LP_pending.v_shadowed.push_back(this);
@@ -645,7 +666,7 @@ void light::export_()
 		{
 			case IRender_Light::POINT:
 				{
-					vis_prepare();
+					vis_prepare(RCache);
 					if (vis.pending && !vis.visible)
 						RImplementation.LP_pending.v_point.push_back(this);
 					else
@@ -654,7 +675,7 @@ void light::export_()
 				break;
 			case IRender_Light::SPOT:
 				{
-					vis_prepare();
+					vis_prepare(RCache);
 					if (vis.pending && !vis.visible)
 						RImplementation.LP_pending.v_spot.push_back(this);
 					else

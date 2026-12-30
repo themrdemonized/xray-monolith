@@ -5,6 +5,7 @@
 //#include "skeletoncustom.h"
 #include "bone.h"
 #include "skeletonmotiondefs.h"
+
 // refs
 class CKinematicsAnimated;
 class CBlend;
@@ -156,6 +157,7 @@ public:
 	ICF float Speed() { return Dequantize(speed); }
 	ICF float Power() { return Dequantize(power); }
 	bool StopAtEnd();
+    bool SkipFirstFrame();
 };
 
 struct accel_str_pred
@@ -221,7 +223,7 @@ struct ENGINE_API motions_value
 	accel_map m_cycle; // motion data itself (shared)
 	accel_map m_fx; // motion data itself (shared)
 	CPartition m_partition; // partition
-	u32 m_dwReference;
+	xr_atomic_u32 m_dwReference;
 	BoneMotionMap m_motions;
 	MotionDefVec m_mdefs;
 
@@ -268,7 +270,7 @@ protected:
 	{
 		if (0 == p_) return;
 		p_->m_dwReference--;
-		if (0 == p_->m_dwReference) p_ = 0;
+		p_ = 0;
 	}
 
 public:

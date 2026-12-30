@@ -199,7 +199,7 @@ void r_dsgraph_render_R1_box(xr_vector<dxRender_Visual*>& lstVisuals, CSector* _
 				for (u32 pass = 0; pass < E_->passes.size(); pass++)
 				{
 					RCache.set_Element(E_, pass);
-					V->Render(-1.f);
+					V->Render(RCache, -1.f, CRender::PHASE_NORMAL);
 				}
 			}
 		}
@@ -408,9 +408,9 @@ void CLightProjector::calculate()
 	{
 		// Fill vertex buffer
 		u32							Offset;
-		FVF::TL4uv* pv				= (FVF::TL4uv*) RCache.Vertex.Lock	(4,geom_Blur.stride(),Offset);
+		FVF::TL4uv* pv				= (FVF::TL4uv*) dxRenderDeviceRender::Instance().Vertex.Lock	(4,geom_Blur.stride(),Offset);
 		RImplementation.ApplyBlur4	(pv,P_rt_size,P_rt_size,P_blur_kernel);
-		RCache.Vertex.Unlock		(4,geom_Blur.stride());
+		dxRenderDeviceRender::Instance().Vertex.Unlock		(4,geom_Blur.stride());
 
 		// Actual rendering (pass0, temp2real)
 		RCache.set_RT				(RT->pRT);

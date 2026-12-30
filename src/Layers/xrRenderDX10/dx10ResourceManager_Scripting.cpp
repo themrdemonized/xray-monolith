@@ -15,6 +15,7 @@
 #include	"luabind/return_reference_to_policy.hpp"
 
 #include	"../xrRender/dxRenderDeviceRender.h"
+#include "../../xrEngine/x_ray.h"
 
 using namespace luabind;
 
@@ -34,8 +35,13 @@ public:
 
 	LPCSTR _get_level()
 	{
-		const shared_str level_name = g_pGameLevel->name();
-		return level_name.c_str();
+		if (g_pGameLevel)
+		{
+			const shared_str level_name = g_pGameLevel->name();
+			return level_name.c_str();
+		}
+		else
+			return "NULL MAP";
 	}
 };
 
@@ -137,6 +143,12 @@ public:
 		C->SH->flags.bWmark = E;
 		return *this;
 	}
+
+    adopt_compiler& _o_afterUpscaling(bool E)
+    {
+        C->SH->flags.afterUpscaling = E;
+        return *this;
+    }
 
 	adopt_compiler& _pass(LPCSTR vs, LPCSTR ps)
 	{
@@ -418,6 +430,8 @@ void CResourceManager::LS_Load()
 		.def("dx10atoc", &adopt_compiler::_dx10ATOC, return_reference_to<1>())
 		.def("dx10zfunc", &adopt_compiler::_dx10ZFunc, return_reference_to<1>())
 
+        .def("afterupscaling", &adopt_compiler::_o_afterUpscaling, return_reference_to<1>())
+
 		.def("dx10sampler", &adopt_compiler::_dx10sampler) // returns sampler-object
 		.def("dx10Options", &adopt_compiler::_dx10Options), // returns options-object	
 
@@ -511,7 +525,7 @@ BOOL CResourceManager::_lua_HasShader(LPCSTR s_shader)
 #endif
 }
 
-Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
+ref_shader CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 {
 	xrCriticalSectionGuard guard(compileGuard);
 	CBlender_Compile C;
@@ -580,6 +594,14 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 		S.E[1] = C._lua_Compile(s_shader, "normal");
 	}
 
+	if (Script::bfIsObjectPresent(LSVM, s_shader, "normal_lod", LUA_TFUNCTION))
+	{
+		C.iElement = 1;
+		C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+			C.L_textures[0], C.detail_texture, C.detail_scaler);
+		S.E[1] = C._lua_Compile(s_shader, "normal_lod");
+	}
+
 	// Compile element
 	if (Script::bfIsObjectPresent(LSVM, s_shader, "l_point",LUA_TFUNCTION))
 	{
@@ -608,7 +630,7 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 	return _CreateShader(&S);
 }
 
-ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
+ref_selement CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 {
 	ShaderElement E;
 	SH = &E;
@@ -625,6 +647,5 @@ ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 	adopt_compiler ac = adopt_compiler(this, bFirstPass);
 	element(ac, t_0, t_1, t_d);
 	r_End();
-	ShaderElement* _r = dxRenderDeviceRender::Instance().Resources->_CreateElement(E);
-	return _r;
+	return dxRenderDeviceRender::Instance().Resources->_CreateElement(E);
 }

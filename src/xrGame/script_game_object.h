@@ -677,6 +677,7 @@ public:
 	void clear_animations();
 	int animation_count() const;
 	int animation_slot() const;
+	u32 get_motion_length(LPCSTR name) const;
 	CScriptBinderObject* binded_object();
 	void set_previous_point(int point_index);
 	void set_start_point(int point_index);
@@ -1151,6 +1152,16 @@ public:
 
 	//Any class that is derived from CHudItem
 	u32 PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float speed = 0.f, float end = 0.f);
+    // additive anims
+    ::luabind::object PlayHUDMotion_Add(LPCSTR M, bool bMixIn, float speed = 0.f, u16 mode = 1);
+    void ClearSpecificAddBlends(::luabind::object table = ::luabind::newtable(ai().script_engine().lua()));
+    void ClearAddBlends();
+    bool load_motion(LPCSTR alias, LPCSTR hand_anim, LPCSTR item_anim);
+    u16 get_motion_flag_script(LPCSTR anm_name_b);
+    bool set_motion_flag_script(LPCSTR anm_name_b, u16 fl, bool override);
+    ::luabind::object ListMotions();
+
+
 	void SwitchState(u32 state);
 	u32 GetState();
 	::luabind::object GetCurrentMotion();
@@ -1382,7 +1393,8 @@ struct SafeWrapBase
 
     static void log(LPCSTR error)
     {
-        ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "[BusyHandsDebug] Error: %s", error);
+        Msg("! [BusyHandsDebug] Error: %s", error);
+        ai().script_engine().print_stack();
     }
 
     static void log_and_callback(LPCSTR error)

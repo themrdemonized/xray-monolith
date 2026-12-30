@@ -3,6 +3,8 @@
 #include "../xrcdb/ispatial.h"
 #include "irenderable.h"
 #include "ICollidable.h"
+#include "../Include/xrRender/RenderVisual.h"
+#include "../Include/xrRender/Kinematics.h"
 
 IRenderable::IRenderable()
 {
@@ -30,4 +32,17 @@ IRender_ObjectSpecific* IRenderable::renderable_ROS()
 {
 	if (0 == renderable.pROS && renderable.pROS_Allowed) renderable.pROS = Render->ros_create(this);
 	return renderable.pROS;
+}
+
+void IRenderable::renderable_Render_safed(IDSGraphManager* DM)
+{
+	xrCriticalSectionGuard guard(&renderable_lock);
+
+	if (renderable.visual)
+	{
+		if (IKinematics* kinematics = renderable.visual->dcast_PKinematics())
+			kinematics->CalculateBones(TRUE);
+	}
+
+	renderable_Render(DM);
 }

@@ -29,8 +29,6 @@
 #include "../../xrEngine/xr_input.h"
 
 
-#define  PDA_LOGS_XML		"pda_logs.xml"
-
 extern u64 generate_time(u32 years, u32 months, u32 days, u32 hours, u32 minutes, u32 seconds, u32 milliseconds = 0);
 extern void split_time(u64 time, u32& years, u32& months, u32& days, u32& hours, u32& minutes, u32& seconds,
                        u32& milliseconds);
@@ -101,9 +99,9 @@ void CUILogsWnd::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 	CUIWndCallback::OnEvent(pWnd, msg, pData);
 }
 
-void CUILogsWnd::Init()
+void CUILogsWnd::Init(LPCSTR xml_name)
 {
-	m_uiXml.Load(CONFIG_PATH, UI_PATH, PDA_LOGS_XML);
+    m_uiXml.Load(CONFIG_PATH, UI_PATH, xml_name);
 
 	CUIXmlInit::InitWindow(m_uiXml, "main_wnd", 0, this);
 

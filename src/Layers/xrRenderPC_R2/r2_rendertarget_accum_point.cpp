@@ -1,8 +1,8 @@
 #include "stdafx.h"
 
-void CRenderTarget::accum_point(light* L)
+void CRenderTarget::accum_point(CBackend& cmd_list, light* L)
 {
-	phase_accumulator();
+	phase_accumulator(cmd_list);
 	RImplementation.stats.l_visible ++;
 
 	ref_shader shader = L->s_point;
@@ -19,9 +19,9 @@ void CRenderTarget::accum_point(light* L)
 	Device.mView.transform_tiny(L_pos, L->position);
 
 	// Xforms
-	RCache.set_xform_world(L->m_xform);
-	RCache.set_xform_view(Device.mView);
-	RCache.set_xform_project(Device.mProject);
+	cmd_list.set_xform_world(L->m_xform);
+	cmd_list.set_xform_view(Device.mView);
+	cmd_list.set_xform_project(Device.mProject);
 	enable_scissor(L);
 	enable_dbt_bounds(L);
 
@@ -29,38 +29,38 @@ void CRenderTarget::accum_point(light* L)
 	// *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
 	// *** thus can cope without stencil clear with 127 lights
 	// *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
-	RCache.set_Element(s_accum_mask->E[SE_MASK_POINT]); // masker
-	RCache.set_ColorWriteEnable(FALSE);
+	cmd_list.set_Element(s_accum_mask->E[SE_MASK_POINT]); // masker
+	cmd_list.set_ColorWriteEnable(FALSE);
 
 	// backfaces: if (stencil>=1 && zfail)	stencil = light_id
-	RCache.set_CullMode(CULL_CW);
-	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+	cmd_list.set_CullMode(CULL_CW);
+	cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 	                   D3DSTENCILOP_REPLACE);
-	draw_volume(L);
+	draw_volume(cmd_list, L);
 
 	// frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
-	RCache.set_CullMode(CULL_CCW);
-	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+	cmd_list.set_CullMode(CULL_CCW);
+	cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 	                   D3DSTENCILOP_REPLACE);
-	draw_volume(L);
+	draw_volume(cmd_list, L);
 
 	// nv-stencil recompression
-	if (RImplementation.o.nvstencil) u_stencil_optimize();
+	if (RImplementation.o.nvstencil) u_stencil_optimize(cmd_list);
 
 	// *****************************	Minimize overdraw	*************************************
 	// Select shader (front or back-faces), *** back, if intersect near plane
-	RCache.set_ColorWriteEnable();
-	RCache.set_CullMode(CULL_CW); // back
+	cmd_list.set_ColorWriteEnable();
+	cmd_list.set_CullMode(CULL_CW); // back
 	/*
-	if (bIntersect)	RCache.set_CullMode		(CULL_CW);		// back
-	else			RCache.set_CullMode		(CULL_CCW);		// front
+	if (bIntersect)	cmd_list.set_CullMode		(CULL_CW);		// back
+	else			cmd_list.set_CullMode		(CULL_CCW);		// front
 	*/
 
 	// 2D texgens 
 	Fmatrix m_Texgen;
-	u_compute_texgen_screen(m_Texgen);
+	u_compute_texgen_screen(cmd_list, m_Texgen);
 	Fmatrix m_Texgen_J;
-	u_compute_texgen_jitter(m_Texgen_J);
+	u_compute_texgen_jitter(cmd_list, m_Texgen_J);
 
 	// Draw volume with projective texgen
 	{
@@ -78,12 +78,12 @@ void CRenderTarget::accum_point(light* L)
 			_id = SE_L_UNSHADOWED;
 			//m_Shadow				= m_Lmap;
 		}
-		RCache.set_Element(shader->E[_id]);
+		cmd_list.set_Element(shader->E[_id]);
 
 		// Constants
-		RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, 1 / (L_R * L_R));
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_texgen", m_Texgen);
+		cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, 1 / (L_R * L_R));
+		cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
+		cmd_list.set_c("m_texgen", m_Texgen);
 
 		// Fetch4 : enable
 		if (RImplementation.o.HW_smap_FETCH4)
@@ -94,9 +94,9 @@ void CRenderTarget::accum_point(light* L)
 		}
 
 		// Render if (stencil >= light_id && z-pass)
-		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
+		cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 		                   D3DSTENCILOP_KEEP);
-		draw_volume(L);
+		draw_volume(cmd_list, L);
 
 		// Fetch4 : disable
 		if (RImplementation.o.HW_smap_FETCH4)
@@ -110,16 +110,16 @@ void CRenderTarget::accum_point(light* L)
 	// blend-copy
 	if (!RImplementation.o.fp16_blend)
 	{
-		u_setrt(rt_Accumulator,NULL,NULL, HW.pBaseZB);
-		RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
-		RCache.set_c("m_texgen", m_Texgen);
-		draw_volume(L);
+		u_setrt(cmd_list, rt_Accumulator,NULL,NULL, HW.pBaseZB);
+		cmd_list.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
+		cmd_list.set_c("m_texgen", m_Texgen);
+		draw_volume(cmd_list, L);
 	}
 
 	CHK_DX(HW.pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
 
 	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up
-	increment_light_marker();
+	increment_light_marker(cmd_list);
 
 	u_DBT_disable();
 }

@@ -16,7 +16,7 @@ void CBlender_blur::Compile(CBlender_Compile& C)
 	{
 	case 0:	//Fullres Horizontal
 		C.r_Pass("stub_screen_space", "pp_blur", FALSE, FALSE, FALSE);
-		C.r_dx10Texture("s_image", r2_RT_generic0);
+		C.r_dx10Texture("s_image", (RImplementation.o.ssfx_core) ? r2_RT_sceneAA : r2_RT_generic0);
 		C.r_dx10Texture("s_position", r2_RT_P);
 		C.r_dx10Texture("s_lut_atlas", "shaders\\lut_atlas");
 
@@ -36,7 +36,7 @@ void CBlender_blur::Compile(CBlender_Compile& C)
 		break;
 	case 2: //Halfres Horizontal
 		C.r_Pass("stub_screen_space", "pp_blur", FALSE, FALSE, FALSE);
-		C.r_dx10Texture("s_image", r2_RT_generic0);
+		C.r_dx10Texture("s_image", (RImplementation.o.ssfx_core) ? r2_RT_sceneAA : r2_RT_generic0); // r2_RT_generic0
 		C.r_dx10Texture("s_position", r2_RT_P);
 		C.r_dx10Texture("s_lut_atlas", "shaders\\lut_atlas");
 
@@ -56,7 +56,7 @@ void CBlender_blur::Compile(CBlender_Compile& C)
 		break;
 	case 4: //Quarterres Horizontal
 		C.r_Pass("stub_screen_space", "pp_blur", FALSE, FALSE, FALSE);
-		C.r_dx10Texture("s_image", r2_RT_generic0);
+		C.r_dx10Texture("s_image", (RImplementation.o.ssfx_core) ? r2_RT_sceneAA : r2_RT_generic0); // r2_RT_generic0
 		C.r_dx10Texture("s_position", r2_RT_P);
 		C.r_dx10Texture("s_lut_atlas", "shaders\\lut_atlas");
 
@@ -259,6 +259,8 @@ void CBlender_ssfx_ao::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_screen_space", "ssfx_ao", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("s_position", r2_RT_P);
+        C.r_dx10Texture("s_pos_special", r2_RT_ssfx_pos_special);
+
 		C.r_dx10Texture("s_motion_vectors", r2_RT_ssfx_motion_vectors);
 		C.r_dx10Texture("ssfx_ao", r2_RT_ssfx_ao);
 
@@ -366,6 +368,8 @@ void CBlender_ssfx_sss::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_screen_space", "ssfx_sss", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("s_position", r2_RT_P);
+        C.r_dx10Texture("s_pos_special", r2_RT_ssfx_pos_special);
+
 		C.r_dx10Texture("s_motion_vectors", r2_RT_ssfx_motion_vectors);
 		C.r_dx10Texture("sss_image", r2_RT_ssfx_sss);
 
@@ -395,8 +399,8 @@ void CBlender_ssfx_sss::Compile(CBlender_Compile& C)
 
 	case 2:	// SSS Blur Occ Mask - Phase 2
 		C.r_Pass("stub_screen_space", "ssfx_sss_blur", FALSE, FALSE, FALSE);
-
-		C.r_dx10Texture("sss_image", r2_RT_ssfx_temp);
+        
+		C.r_dx10Texture("sss_image", r2_RT_ssfx_temp2);
 
 		C.r_dx10Sampler("smp_nofilter");
 		C.r_dx10Sampler("smp_linear");
@@ -425,6 +429,8 @@ void CBlender_ssfx_sss_ext::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_screen_space", "ssfx_sss_ext", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("s_position", r2_RT_P);
+        C.r_dx10Texture("s_pos_special", r2_RT_ssfx_pos_special);
+
 		C.r_dx10Texture("s_motion_vectors", r2_RT_ssfx_motion_vectors);
 		C.r_dx10Texture("sss_image", r2_RT_ssfx_sss_ext);
 
@@ -441,6 +447,8 @@ void CBlender_ssfx_sss_ext::Compile(CBlender_Compile& C)
 		C.r_Pass("stub_screen_space", "ssfx_sss_ext", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("s_position", r2_RT_P);
+        C.r_dx10Texture("s_pos_special", r2_RT_ssfx_pos_special);
+
 		C.r_dx10Texture("s_motion_vectors", r2_RT_ssfx_motion_vectors);
 		C.r_dx10Texture("sss_image", r2_RT_ssfx_sss_ext2);
 
@@ -507,6 +515,39 @@ void CBlender_ssfx_rain::Compile(CBlender_Compile& C)
 
 		C.r_End();
 		break;
+
+	case 2: // Rain Phase 1
+		C.r_Pass("stub_screen_space", "ssfx_rain_ripples", FALSE, FALSE, FALSE);
+
+        C.r_dx10Texture("ripples_prev", r2_RT_ssfx_rain_ripples_prev);
+
+		C.r_dx10Sampler("smp_linear");
+		C.r_dx10Sampler("smp_nofilter");
+
+		C.r_End();
+		break;
+
+    case 3: //Rain Phase 2
+        C.r_Pass("stub_screen_space", "ssfx_rain_ripples", FALSE, FALSE, FALSE);
+
+        C.r_dx10Texture("ripples_prev", r2_RT_ssfx_rain_ripples);
+
+        C.r_dx10Sampler("smp_linear");
+        C.r_dx10Sampler("smp_nofilter");
+
+        C.r_End();
+        break;
+
+    case 4: // Rain Ripples
+        C.r_Pass("stub_screen_space", "ssfx_rain_ripples_build", FALSE, FALSE, FALSE);
+
+        C.r_dx10Texture("ripples", r2_RT_ssfx_rain_ripples_prev);
+
+        C.r_dx10Sampler("smp_linear");
+        C.r_dx10Sampler("smp_nofilter");
+
+        C.r_End();
+        break;
 	}
 }
 
@@ -552,10 +593,25 @@ void CBlender_ssfx_water_blur::Compile(CBlender_Compile& C)
 		C.r_End();
 		break;
 
-	case 5:	// Water Waves
+
+	case 4:	// Water Waves ( Calculate normal )
+		C.r_Pass("stub_screen_space", "ssfx_water_waves_build", FALSE, FALSE, FALSE);
+
+		C.r_dx10Texture("water_waves", r2_RT_ssfx_water_waves_tmp);
+
+		C.r_dx10Texture("water_n0", "fx\\water_normal");
+		C.r_dx10Texture("water_n1", "water\\water_normal");
+
+		C.r_dx10Sampler("smp_linear");
+		C.r_End();
+		break;
+
+	case 5:	// Water Waves ( Create procedural texture )
 		C.r_Pass("stub_screen_space", "ssfx_water_waves", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("water_waves", "fx\\water_height");
+
+		C.r_dx10Texture("water_n0", "fx\\water_normal");
 
 		C.r_dx10Sampler("smp_linear");
 		C.r_End();
@@ -646,4 +702,41 @@ void CBlender_ssfx_fog_scattering::Compile(CBlender_Compile& C)
 		C.r_End();
 		break;
 	}
+}
+
+
+CBlender_ssfx_terrain::CBlender_ssfx_terrain() { description.CLS = 0; }
+
+CBlender_ssfx_terrain::~CBlender_ssfx_terrain()
+{
+}
+
+void CBlender_ssfx_terrain::Compile(CBlender_Compile& C)
+{
+    IBlender::Compile(C);
+
+    string256 texname;
+
+    switch (C.iElement)
+    {
+    case 0:
+        C.r_Pass("stub_screen_space", "ssfx_terrain_build", FALSE, FALSE, FALSE);
+
+        if (RImplementation.MapTextures[0])
+        {
+            C.r_dx10Texture("s_height1", strconcat(sizeof(texname), texname, RImplementation.MapTextures[0], "_height"));
+            C.r_dx10Texture("s_height2", strconcat(sizeof(texname), texname, RImplementation.MapTextures[1], "_height"));
+            C.r_dx10Texture("s_height3", strconcat(sizeof(texname), texname, RImplementation.MapTextures[2], "_height"));
+            C.r_dx10Texture("s_height4", strconcat(sizeof(texname), texname, RImplementation.MapTextures[3], "_height"));
+
+            C.r_dx10Texture("s_dt_r", RImplementation.MapTextures[0]);
+            C.r_dx10Texture("s_dt_g", RImplementation.MapTextures[1]);
+            C.r_dx10Texture("s_dt_b", RImplementation.MapTextures[2]);
+            C.r_dx10Texture("s_dt_a", RImplementation.MapTextures[3]);
+        }
+
+        C.r_dx10Sampler("smp_linear");
+        C.r_End();
+        break;
+    }
 }

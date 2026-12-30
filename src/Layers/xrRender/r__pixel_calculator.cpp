@@ -61,11 +61,11 @@ r_aabb_ssa r_pixel_calculator::calculate(dxRender_Visual* V)
 		// render-0
 		Device.Clear(); // clear-ZB
 		RCache.set_Shader(V->shader);
-		V->Render(1.f);
+		V->Render(RCache, 1.f, CRender::PHASE_NORMAL);
 
 		// render-1
 		RImplementation.HWOCC.occq_begin(id[face]);
-		V->Render(1.f);
+		V->Render(RCache, 1.f, CRender::PHASE_NORMAL);
 		RImplementation.HWOCC.occq_end(id[face]);
 	}
 

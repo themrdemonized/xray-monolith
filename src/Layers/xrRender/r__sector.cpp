@@ -142,8 +142,15 @@ void CSector::traverse(CFrustum &&F, CDSGraphManager& DM)
 	// If the map reallocates, SNODE becomes invalid, but the Index stays correct.
 	u32 snode_idx = DM.m_sector_frustums.get_index(SNODE);
 
+#if RENDER == R_R4
+	// Device's saved matrices still describe the previous view during actor updates.
+	const auto* camera = DM.staged_view;
+	const Fvector& cam_pos = camera ? camera->eye : Device.vCameraPosition_saved;
+	const float test_sphere_r = (camera ? camera->viewport_near : VIEWPORT_NEAR) + EPS_L;
+#else
 	Fvector& cam_pos = Device.vCameraPosition_saved;
 	float test_sphere_r = VIEWPORT_NEAR + EPS_L;
+#endif
 	// Search visible portals and go through them
 	for (CPortal* PORTAL : m_portals)
 	{

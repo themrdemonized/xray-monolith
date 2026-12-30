@@ -515,7 +515,7 @@ static void bus_pass_mips(const bus_pass_run& r, CRT* const* out)
 		if (r.mips & (1 << o))
 		{
 			RCache.unbind_texture(&*out[o]->pTexture);
-			HW.pContext->GenerateMips(out[o]->pTexture->get_SRView());
+			HW.get_context(CHW::IMM_CTX_ID)->GenerateMips(out[o]->pTexture->get_SRView());
 		}
 }
 
@@ -560,7 +560,7 @@ static void bus_pass_compute(bus_pass_run& r)
 	RCache.set_c("pass_time", t.x, t.y, t.z, t.w);
 
 	for (u32 o = 0; o < r.spec.output_count; ++o)
-		HW.pContext->CSSetUnorderedAccessViews(r.uav_slots[o], 1, r.writes_buffer ? &uav : &out[o]->pUAView, nullptr);
+		HW.get_context(CHW::IMM_CTX_ID)->CSSetUnorderedAccessViews(r.uav_slots[o], 1, r.writes_buffer ? &uav : &out[o]->pUAView, nullptr);
 	const u32 gx = r.spec.group_x;
 	const u32 gy = r.spec.group_y;
 	// each dispatch sees what the one before wrote
@@ -588,7 +588,7 @@ static void bus_pass_compute(bus_pass_run& r)
 
 	ID3D11UnorderedAccessView* none = nullptr;
 	for (u32 o = 0; o < r.spec.output_count; ++o)
-		HW.pContext->CSSetUnorderedAccessViews(r.uav_slots[o], 1, &none, nullptr);
+		HW.get_context(CHW::IMM_CTX_ID)->CSSetUnorderedAccessViews(r.uav_slots[o], 1, &none, nullptr);
 	RCache.clear_cs_resources();
 	if (r.mips)
 		bus_pass_mips(r, out);
@@ -615,7 +615,7 @@ void CRenderTarget::phase_bus(u32 stage)
 	ID3DDepthStencilView* saved_zb = RCache.get_ZB();
 	D3D_VIEWPORT saved_vp[1];
 	UINT viewports = 1;
-	HW.pContext->RSGetViewports(&viewports, saved_vp);
+	HW.get_context(CHW::IMM_CTX_ID)->RSGetViewports(&viewports, saved_vp);
 
 	for (u32 i = 0; i < runs.size(); ++i)
 	{
@@ -628,7 +628,7 @@ void CRenderTarget::phase_bus(u32 stage)
 			CRT* scratch = stage == ShaderBus::stage_scene ? &*bus_scene_copy : &*rt_Generic_0;
 			RCache.set_RT(nullptr);
 			RCache.unbind_texture(&*scratch->pTexture);
-			HW.pContext->CopyResource(scratch->pSurface, scene->pSurface);
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(scratch->pSurface, scene->pSurface);
 		}
 #ifdef USE_DX11
 		if (r.spec.cs.size())
@@ -664,7 +664,7 @@ void CRenderTarget::phase_bus(u32 stage)
 			{
 				RCache.set_RT(nullptr);
 				RCache.unbind_texture(&*pong->pTexture);
-				HW.pContext->CopyResource(pong->pSurface, own->pSurface);
+				HW.get_context(CHW::IMM_CTX_ID)->CopyResource(pong->pSurface, own->pSurface);
 			}
 		}
 		if (out[0])
@@ -683,7 +683,7 @@ void CRenderTarget::phase_bus(u32 stage)
 		vp.Width = w;
 		vp.Height = h;
 		vp.MaxDepth = 1;
-		HW.pContext->RSSetViewports(1, &vp);
+		HW.get_context(CHW::IMM_CTX_ID)->RSSetViewports(1, &vp);
 
 		Fvector4 t;
 		bus_pass_time(r, t);
@@ -696,12 +696,12 @@ void CRenderTarget::phase_bus(u32 stage)
 		const float v0 = r.spec.rect.y;
 		const float u1 = _min(u0 + r.spec.rect.z, 1.f);
 		const float v1 = _min(v0 + r.spec.rect.w, 1.f);
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, offset);
 		pv->set(u0 * sw, v1 * sh, EPS_S, 1.0f, 0, u0, v1); pv++;
 		pv->set(u0 * sw, v0 * sh, EPS_S, 1.0f, 0, u0, v0); pv++;
 		pv->set(u1 * sw, v1 * sh, EPS_S, 1.0f, 0, u1, v1); pv++;
 		pv->set(u1 * sw, v0 * sh, EPS_S, 1.0f, 0, u1, v0); pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// the last run is element 0 into the output
 		for (u32 k = 0; k < r.spec.runs; ++k)
@@ -734,5 +734,5 @@ void CRenderTarget::phase_bus(u32 stage)
 	for (u32 i = 0; i < 4; ++i)
 		RCache.set_RT(saved_rt[i], i);
 	RCache.set_ZB(saved_zb);
-	HW.pContext->RSSetViewports(viewports, saved_vp);
+	HW.get_context(CHW::IMM_CTX_ID)->RSSetViewports(viewports, saved_vp);
 }

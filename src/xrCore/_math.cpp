@@ -284,6 +284,7 @@ void _initialize_cpu(void)
 
 	Msg("* CPU features: %s", features);
 	Msg("* CPU cores/threads: %d/%d\n", CPU::ID.n_cores, CPU::ID.n_threads);
+	CPU::LogTopology(CPU::ID);
 
 	Fidentity.identity(); // Identity matrix
 	Didentity.identity(); // Identity matrix

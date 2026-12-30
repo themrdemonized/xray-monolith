@@ -109,8 +109,8 @@ bool CHUDCrosshair::InitShaderCrosshair()
 void CHUDCrosshair::PushVerts(Fvector* verts, Fvector* uvs, int count, Fmatrix mat, Fvector4 pos) const
 {
 	Fvector2 scr_size = {
-		float(::Render->getTarget()->get_width()),
-		float(::Render->getTarget()->get_height())
+		float(::Render->getTarget()->get_width(::Render->get_imm_command_list())),
+		float(::Render->getTarget()->get_height(::Render->get_imm_command_list()))
 	};
 
 	for (int i = 0; i < count; i++)
@@ -134,8 +134,8 @@ void CHUDCrosshair::RenderShaderCrosshair()
 {
 	// Fetch the render target size
 	Fvector2 scr_size = {
-		float(::Render->getTarget()->get_width()),
-		float(::Render->getTarget()->get_height())
+		float(::Render->getTarget()->get_width(::Render->get_imm_command_list())),
+		float(::Render->getTarget()->get_height(::Render->get_imm_command_list()))
 	};
 
 	float max = maxRadius;
@@ -173,8 +173,8 @@ void CHUDCrosshair::RenderWireCrosshair()
 {
 	// Fetch the render target size
 	Fvector2 scr_size = {
-		float(::Render->getTarget()->get_width()),
-		float(::Render->getTarget()->get_height())
+		float(::Render->getTarget()->get_width(::Render->get_imm_command_list())),
+		float(::Render->getTarget()->get_height(::Render->get_imm_command_list()))
 	};
 
 	float min = minRadius;
@@ -200,7 +200,8 @@ void CHUDCrosshair::RenderWireCrosshair()
 	pos.y = (-(pos.y / pos.w) + 1.f) * 0.5f * scr_size.y;
 
 	// Project vertices for accurate scaling
-	UIRender->StartPrimitive(8, IUIRender::ptLineList, UI().m_currentPointType);
+	// 8 projected vertices plus the 2-point center dot
+	UIRender->StartPrimitive(10, IUIRender::ptLineList, UI().m_currentPointType);
 	PushVerts(verts, NULL, 8, mat, pos);
 
 	// Render a 1px wide line  for the center dot

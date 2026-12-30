@@ -13,6 +13,8 @@
 
 #include "../xrphysics/iPHWorld.h"
 #include "../xrphysics/actorcameracollision.h"
+#include "../xrphysics/ActorCameraCollisionAnchoredSweep.h"
+#include "../xrphysics/ActorCameraCollisionPushOut.h"
 #include "level.h"
 #include "xr_level_controller.h"
 #include "game_cl_base.h"
@@ -770,6 +772,8 @@ void CActor::net_Destroy()
 		this
 	)
 		destroy_physics_shell(actor_camera_shell);
+	destroy_actor_camera_probe_shell(this);
+	destroy_actor_camera_pushout_shell(this);
 
 	// demonized: disable crash saving when actor is destroyed
 	crash_saving::save_impl = nullptr;
@@ -781,7 +785,13 @@ void CActor::net_Relcase(CObject* O)
 	CGameObject* GO = smart_cast<CGameObject*>(O);
 	if (GO && m_pObjectWeLookingAt == GO)
 	{
+		// All of these point to the same object; the next look-at update may only come after the next key press.
 		m_pObjectWeLookingAt = NULL;
+		m_pUsableObject = NULL;
+		m_pPersonWeLookingAt = NULL;
+		m_pInvBoxWeLookingAt = NULL;
+		m_pVehicleWeLookingAt = NULL;
+		m_sDefaultObjAction = NULL;
 	}
 	CHolderCustom* HC = smart_cast<CHolderCustom*>(GO);
 	if (HC && HC == m_pVehicleWeLookingAt)

@@ -74,7 +74,11 @@ public:
 	void AddSkeletonWallmark(const Fmatrix* xf, CKinematics* obj, ref_shader& sh, const Fvector& start,
 	                         const Fvector& dir, float size, float ttl = 0.f, bool ignore_opt = false);
 
-    void RemoveSkeletonWallmarksFromObject(CKinematics* obj);
+    void RemoveSkeletonWallmarksFromObject(const Fmatrix* xf);
+    void RemoveSkeletonWallmarksFromModel(const CKinematics* K);
+
+    // gives the object's marks to its new model, returns when the last one expires
+    float MoveSkeletonWallmarks(const Fmatrix* xf, CKinematics* K);
 
     void UpdateWallmarks();
 

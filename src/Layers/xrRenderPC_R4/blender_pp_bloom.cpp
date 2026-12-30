@@ -14,7 +14,7 @@ void	CBlender_pp_bloom::Compile(CBlender_Compile& C)
     {
     case 0:		
 		C.r_Pass("stub_screen_space", "pp_bloom", FALSE, FALSE, FALSE);
-		C.r_dx10Texture("s_image", r2_RT_generic0);
+        C.r_dx10Texture("s_image", (RImplementation.o.ssfx_core) ? r2_RT_sceneAA : r2_RT_generic0);//  r2_RT_generic0
 
 		C.r_dx10Texture("s_blur_2", r2_RT_blur_2);
 		C.r_dx10Texture("s_blur_4", r2_RT_blur_4);

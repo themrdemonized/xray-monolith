@@ -15,6 +15,8 @@
 //#include "shader.h"
 //#include "R_Backend.h"
 
+#include "../3rd party/streamline-sdk-v2.11.1/include/sl_helpers.h"
+
 #include "../build_config_defines.h"
 
 #define VIEWPORT_NEAR  Device.ViewportNear //0.2f
@@ -59,6 +61,23 @@ public:
 	u32 clientWidth;
 	u32 clientHeight;
 
+    u32 Target_Width;
+    u32 Target_Height;
+    u32 Real_Width;
+    u32 Real_Height;
+
+    float Current_RenderScale = 1.0f;
+
+    typedef enum Upscalers
+    {
+        NONE = 0,
+        FSR = 1,
+        DLSS = 2,
+    };
+
+    sl::FrameToken* PCL_currentFrame{ 0 };
+    bool slDoPCL = false;
+
 	u32 dwPrecacheFrame;
 	BOOL b_is_Ready;
 	BOOL b_is_Active;
@@ -73,6 +92,8 @@ public:
 	u32 dwTimeDelta;
 	u32 dwTimeGlobal;
 	u32 dwTimeContinual;
+
+    Fvector2 HaltonJittering[72];
 
 	Fvector vCameraPosition;
 	Fvector vCameraDirection;
@@ -161,6 +182,7 @@ public:
 
 	public:
 		bool isCamReady; // Oeaa aioiaiinoe eaia?u (FOV, iiceoey, e o.i) e ?aiaa?o aoi?iai au?ii?oa
+		bool isFrameHidden; // The last rendered frame was a scope frame and was not presented
 
 		IC bool IsSVPActive() { return isActive; }
 		void SetSVPActive(bool bState);
@@ -253,7 +275,7 @@ public:
 	xr_delegate<void()> ParticleWorkerCallback;
 	xr_delegate<void()> ModelDefferClear;
 
-	bool isRendering;
+	xr_atomic_bool isRendering;
 
 	// CPU stamps of one frame for the perf hub, written only while frame_record_on
 	// Each field has one writer, and the hub reads them after the join
@@ -277,6 +299,9 @@ public:
 	// LuaGC
 	int LuaGCCount;
 	bool LuaGCDone;
+	xr_atomic_u64 LuaGCFrameStart{ 0 };
+	xr_atomic_u64 LuaGCRenderDuration{ 0 };
+	u64 LuaGCStepCost{ 0 };
     xr_delegate<int()> LuaGC;
     xr_delegate<void()> LuaGCDebug;
 
@@ -337,6 +362,7 @@ public:
 		m_SecondViewport.SetSVPActive(false);
 		m_SecondViewport.SetSVPFrameDelay(2);
 		m_SecondViewport.isCamReady = false;
+		m_SecondViewport.isFrameHidden = false;
 	};
 
 	void Pause(BOOL bOn, BOOL bTimer, BOOL bSound, LPCSTR reason);
@@ -348,6 +374,22 @@ public:
 	void Clear();
 	void End();
 	void FrameMove();
+
+	// World camera only. HUD, attached-camera and icon projections are separate.
+	struct CameraFrame
+	{
+		u32 frame, width, height;
+		float fov, aspect, viewport_near, far_plane;
+		Fvector eye, direction, top, right;
+		Fmatrix view, project, inv_view, transform, inv_transform;
+		Fmatrix prev_view, prev_project, prev_transform;
+	};
+
+	// Staging never advances history. A late camera change uses separate
+	// storage so outstanding visibility and recording tasks keep their view.
+	const CameraFrame& StageCameraFrame();
+	const CameraFrame& CurrentCameraFrame() const { return reuseStagedCamera ? stagedCamera : lateCamera; }
+	bool IsCameraFrameCurrent(const CameraFrame& frame) const;
 
 	void overdrawBegin();
 	void overdrawEnd();
@@ -369,6 +411,9 @@ public:
 	void Reset(bool precache = true);
 
 	bool ChangeOutputMonitor(HMONITOR hTargetMon);
+
+	// The main thread created the render window
+	bool IsMainThread() const { return GetWindowThreadProcessId(m_hWnd, nullptr) == GetCurrentThreadId(); }
 
 	void Initialize(void);
 	void ShutDown(void);
@@ -487,6 +532,7 @@ public:
 
 	// Multi-threading
 	xr_task_group secondary_tasks;
+	xr_task_group calculate_bones_tasks;
 
 	ICF void remove_from_seq_parallel(const xr_delegate<void()>& delegate)
 	{
@@ -523,7 +569,74 @@ public:
 		return v_res1.sub(v_res2).magnitude();
 	}
 
+    IC void Device_CalcUpscaling()
+    {
+        extern u32 ps_r_upscaler_qual_token;
+        extern int ps_ssfx_upscaler;
+
+#if RENDER == R_R4
+        extern u32 ps_r3_msaa;
+        if (ps_r3_msaa > 0)
+        {
+            Msg("! UPSCALING ERROR : MSAA is enabled.");
+            ps_ssfx_upscaler = 0;
+        }
+#else
+        return;
+#endif
+
+        /*
+            1.0f,	// DLAA/NativeAA
+            0.77f,	// Ultra Quality
+            0.666f, // Quality
+            0.58f,	// Balanced
+            0.5f,	// Performance
+            0.33f	// Ultra Performance
+        */
+
+        if (ps_ssfx_upscaler == 0)
+        {
+            Real_Width = Target_Width;
+            Real_Height = Target_Height;
+
+            Msg("- UPSCALING : Resolution [ %ix%i ] -> [ %ix%i ]", Target_Width, Target_Height, Real_Width, Real_Height);
+        }
+        else
+        {
+            float render_scale = 1.0f;
+
+            switch (ps_r_upscaler_qual_token)
+            {
+                //case 1:
+                    //render_scale = 0.77f;
+                    //break;
+            case 2: // Quality
+                render_scale = 0.666f;
+                break;
+            case 3: // Balanced
+                render_scale = 0.58f;
+                break;
+            case 4: // Performance
+                render_scale = 0.5f;
+                break;
+            case 5: // Ultra Performance
+                render_scale = 0.33f;
+                break;
+            default: // DLAA/NativeAA
+                render_scale = 1.0f;
+            }
+
+            Real_Width = Target_Width * render_scale;
+            Real_Height = Target_Height * render_scale;
+
+            Current_RenderScale = render_scale;
+
+            Msg("- UPSCALING : Resolution [ %ix%i ] -> [ %ix%i ]", Target_Width, Target_Height, Real_Width, Real_Height);
+        }
+    }
+
 public:
+	void SetStreamlineMarker(sl::PCLMarker marker);
 	void xr_stdcall on_idle();
 	bool xr_stdcall on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result);
 
@@ -558,6 +671,14 @@ private:
     editor::ide* m_editor;
     engine_impl* m_engine;
 #endif // #ifdef INGAME_EDITOR
+
+private:
+	CameraFrame stagedCamera, lateCamera;
+	bool cameraStaged = false;
+	bool reuseStagedCamera = false;
+	void CaptureCameraFrame(CameraFrame& camera) const;
+	bool CameraInputsMatch(const CameraFrame& camera) const;
+	void CommitCameraFrame();
 };
 
 extern ENGINE_API CRenderDevice Device;

@@ -142,7 +142,7 @@ static void bus_readback_copy(ShaderBus::lane* l, ID3D11Resource* res)
 	}
 
 	D3D11_BOX box = { left, top, 0, left + w, top + h, 1 };
-	HW.pContext->CopySubresourceRegion(slot->staging, 0, 0, 0, 0, res, 0, &box);
+	HW.get_context(CHW::IMM_CTX_ID)->CopySubresourceRegion(slot->staging, 0, 0, 0, 0, res, 0, &box);
 	bus_readback_sent(*slot, r);
 }
 
@@ -236,7 +236,7 @@ void bus_readback_poll()
 			}
 
 			D3D11_MAPPED_SUBRESOURCE m;
-			const HRESULT hr = HW.pContext->Map(slot->staging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
+			const HRESULT hr = HW.get_context(CHW::IMM_CTX_ID)->Map(slot->staging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
 			if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
 				break;
 			slot->busy = false;
@@ -299,7 +299,7 @@ void bus_readback_poll()
 					break;
 				}
 			}
-			HW.pContext->Unmap(slot->staging, 0);
+			HW.get_context(CHW::IMM_CTX_ID)->Unmap(slot->staging, 0);
 
 			if (r.reduce != ShaderBus::reduce_none)
 			{
@@ -454,14 +454,14 @@ static void bus_buffers_update()
 			// a buffer a compute pass writes starts at zero bits on every create, in either format
 			static const UINT zero[4] = {};
 			if (slot->uav)
-				HW.pContext->ClearUnorderedAccessViewUint(slot->uav, zero);
+				HW.get_context(CHW::IMM_CTX_ID)->ClearUnorderedAccessViewUint(slot->uav, zero);
 #endif
 		}
 
 		if (slot->buffer && !slot->gpu && slot->uploaded != l->changes && !l->rows_bound.empty())
 		{
 			D3D_BOX box = { 0, 0, 0, _min(u32(l->rows_bound.size()), l->buffer_bound) * 16, 1, 1 };
-			HW.pContext->UpdateSubresource(slot->buffer, 0, &box, &l->rows_bound[0], 0, 0);
+			HW.get_context(CHW::IMM_CTX_ID)->UpdateSubresource(slot->buffer, 0, &box, &l->rows_bound[0], 0, 0);
 			slot->uploaded = l->changes;
 		}
 	}
@@ -557,7 +557,7 @@ static void bus_readback_copy_rows(ShaderBus::lane* l)
 	}
 
 	D3D11_BOX box = { r.first * 16, 0, 0, (r.first + count) * 16, 1, 1 };
-	HW.pContext->CopySubresourceRegion(slot->staging, 0, 0, 0, 0, buffer->buffer, 0, &box);
+	HW.get_context(CHW::IMM_CTX_ID)->CopySubresourceRegion(slot->staging, 0, 0, 0, 0, buffer->buffer, 0, &box);
 	bus_readback_sent(*slot, r);
 }
 #endif
@@ -608,18 +608,18 @@ static u32 bus_target_texel_bytes(u8 format)
 // fills the target and its history with the clear value and moves its clear count
 static void bus_target_clear(bus_target_slot& s)
 {
-	HW.pContext->ClearRenderTargetView(s.cur->pRT, &s.spec.clear.x);
+	HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(s.cur->pRT, &s.spec.clear.x);
 	if (s.prev)
-		HW.pContext->ClearRenderTargetView(s.prev->pRT, &s.spec.clear.x);
+		HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(s.prev->pRT, &s.spec.clear.x);
 	// every level holds the clear until the first write
 	if (s.spec.mips)
 	{
 		RCache.unbind_texture(&*s.cur->pTexture);
-		HW.pContext->GenerateMips(s.cur->pTexture->get_SRView());
+		HW.get_context(CHW::IMM_CTX_ID)->GenerateMips(s.cur->pTexture->get_SRView());
 		if (s.prev)
 		{
 			RCache.unbind_texture(&*s.prev->pTexture);
-			HW.pContext->GenerateMips(s.prev->pTexture->get_SRView());
+			HW.get_context(CHW::IMM_CTX_ID)->GenerateMips(s.prev->pTexture->get_SRView());
 		}
 	}
 	s.clears = ++bus_target_clear_serial;
@@ -752,7 +752,7 @@ void bus_target_rotate(const shared_str& id)
 
 	RCache.set_RT(nullptr);
 	RCache.unbind_texture(&*s->prev->pTexture);
-	HW.pContext->CopyResource(s->prev->pSurface, s->cur->pSurface);
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(s->prev->pSurface, s->cur->pSurface);
 	s->copied_frame = Device.dwFrame;
 }
 

@@ -33,7 +33,7 @@ public:
 	bool IsLocked() const { return !!lockCounter; }
 
 private:
-	std::atomic_int lockCounter;
+	xr_atomic_s32 lockCounter;
 #ifdef CONFIG_PROFILE_LOCKS
 	const char* id;
 #endif

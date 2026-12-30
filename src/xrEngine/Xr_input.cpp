@@ -320,6 +320,27 @@ void CInput::resetMouseState()
 	}
 }
 
+// DirectInput returns key names in the language of the keyboard layout. When the
+// ANSI code page cannot hold them (they would show as '?'), label the key as on a
+// US keyboard instead.
+static bool get_us_key_label(int dik, LPSTR dest_str, int dest_sz)
+{
+	static const struct { int first; const char* labels; } rows[] = {
+		{DIK_Q, "QWERTYUIOP[]"}, {DIK_A, "ASDFGHJKL;'`"}, {DIK_BACKSLASH, "\\ZXCVBNM,./"}
+	};
+	for (const auto& row : rows)
+	{
+		const int i = dik - row.first;
+		if (i >= 0 && i < static_cast<int>(strlen(row.labels)) && dest_sz > 1)
+		{
+			dest_str[0] = row.labels[i];
+			dest_str[1] = 0;
+			return true;
+		}
+	}
+	return false;
+}
+
 bool CInput::get_dik_name(int dik, LPSTR dest_str, int dest_sz)
 {
 	DIPROPSTRING keyname;
@@ -335,13 +356,16 @@ bool CInput::get_dik_name(int dik, LPSTR dest_str, int dest_sz)
 	if (0 == wcslen(wct))
 		return false;
 
-	int cnt = WideCharToMultiByte(CP_ACP, 0, keyname.wsz, -1, dest_str, dest_sz, NULL, NULL);
-	if (cnt == -1)
+	BOOL lossy = FALSE;
+	const int cnt = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wct, -1, dest_str, dest_sz, NULL, &lossy);
+	if (cnt == 0)
 	{
-		Msg("! cant convert dik_name for dik[%d], prop=[%S]", dik, keyname.wsz);
+		Msg("! cant convert dik_name for dik[%d], prop=[%S]", dik, wct);
 		return false;
 	}
-	return (cnt != -1);
+	if (lossy)
+		return get_us_key_label(dik, dest_str, dest_sz);
+	return true;
 }
 
 bool CInput::dik_to_text(int dik, bool shift, bool caps, bool ctrl, bool alt, bool altgr, LPSTR dest, int dest_sz)
@@ -675,6 +699,7 @@ void CInput::iRelease(IInputReceiver* p)
 				xr_vector<IInputReceiver*>::iterator it = cbStack.begin();
 				std::advance(it, cnt - 1);
 				cbStack.erase(it);
+				cbStack[cnt - 1]->IR_OnReleasedBelow(p);
 				break;
 			}
 	}
@@ -734,6 +759,16 @@ IInputReceiver* CInput::CurrentIR()
 		return cbStack.back();
 	else
 		return NULL;
+}
+
+// Returns the receiver directly below p in the input stack,
+// or nullptr if p is not in the stack or nothing is below it.
+IInputReceiver* CInput::ReceiverBelow(IInputReceiver* p)
+{
+	for (u32 i = cbStack.size(); i > 1; --i)
+		if (cbStack[i - 1] == p)
+			return cbStack[i - 2];
+	return nullptr;
 }
 
 void CInput::unacquire()

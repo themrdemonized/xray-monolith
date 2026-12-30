@@ -22,6 +22,8 @@ public:
 	void Unload();
 
 	light* Create();
+	// The dynamic sun uses the original direction and position after adaptation.
+	static void sun_transform(const Fvector& eye, const Fvector& sun_dir, Fvector& direction, Fvector& position);
 	void Update();
 
 	CLight_DB();

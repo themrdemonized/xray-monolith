@@ -65,7 +65,7 @@ bool CDetailPathManager::valid(const Fvector& position) const
 
 Fvector CDetailPathManager::direction() const
 {
-	if ((m_path.size() < 2) || (m_path.size() <= m_current_travel_point + 1))
+	if ((m_path.size() < 2) || (m_current_travel_point >= m_path.size() - 1))
 		return (Fvector().set(0, 0, 1));
 
 	Fvector direction;
@@ -81,7 +81,7 @@ Fvector CDetailPathManager::direction() const
 
 bool CDetailPathManager::try_get_direction(Fvector& direction) const
 {
-	if ((m_path.size() < 2) || (m_path.size() <= m_current_travel_point + 1))
+	if ((m_path.size() < 2) || (m_current_travel_point >= m_path.size() - 1))
 		return false;
 
 	direction.sub(m_path[m_current_travel_point + 1].position, m_path[m_current_travel_point].position);

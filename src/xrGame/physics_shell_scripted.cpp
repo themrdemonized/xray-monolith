@@ -136,6 +136,8 @@ void cphysics_shell_scripted::script_register(lua_State* L)
 		.def("set_scale", (void (cphysics_shell_scripted::*)(float)) & cphysics_shell_scripted::SetScale)
 		.def("get_scale", &cphysics_shell_scripted::GetScale)
 		.def("get_mass", &cphysics_shell_scripted::GetMass)
+		.def("set_velocity_divisors", &cphysics_shell_scripted::set_velocity_divisors)
+		.def("set_air_resistance", &cphysics_shell_scripted::set_air_resistance)
 		.def("set_dynamic_limits", &cphysics_shell_scripted::set_DynamicLimits)
 	];
 }

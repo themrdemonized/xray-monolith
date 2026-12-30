@@ -3,6 +3,18 @@
 #pragma once
 
 // Common
+extern ECORE_API int trees_branches_cullmode;
+extern ECORE_API int trees_trunk_alphamask;
+extern ECORE_API int ps_ssfx_upscaler_automipmap;
+extern ECORE_API u32 ps_r_upscaler_qual_token;
+extern ECORE_API int ps_ssfx_reflex;
+extern ECORE_API Fvector3 ps_ssfx_sun_resolution;
+extern ECORE_API Fvector3 ps_ssfx_sun_delay;
+extern ECORE_API float ps_ssfx_upscaler_sharp;
+extern ECORE_API int ps_ssfx_upscaler;
+extern ECORE_API u32 ps_r_dlsspreset_token;
+extern ECORE_API Fvector4 ps_ssfx_dlss;
+extern ECORE_API Fvector4 ps_ssfx_fsr;
 extern ECORE_API float ps_ssfx_fog_scattering;
 extern ECORE_API Fvector4 ps_ssfx_motionblur;
 extern ECORE_API Fvector4 ps_ssfx_taa;
@@ -67,6 +79,14 @@ extern ECORE_API xr_token qmsaa__atest_token[];
 
 extern ECORE_API u32 ps_r3_minmax_sm; //	=	0;
 extern ECORE_API xr_token qminmax_sm_token[];
+
+#if defined(USE_DX10) || defined(USE_DX11)
+// r3_depth_clip: 1 = clip geometry at the near/far planes (default, D3D behaviour),
+// 0 = depth clamp (DepthClipEnable = FALSE): geometry closer than the near plane is drawn
+// with clamped depth instead of being cut away. Note: far-plane clipping is disabled too.
+// Applied at runtime in dx10StateManager::Apply(), no restart or shader recompilation needed.
+extern ECORE_API int ps_r3_depth_clip;
+#endif
 
 extern ENGINE_API int ps_r__Supersample;
 extern ECORE_API int ps_r__LightSleepFrames;
@@ -178,6 +198,9 @@ extern ECORE_API float ps_r2_dhemi_light_scale; // 1.f
 extern ECORE_API float ps_r2_dhemi_light_flow; // .1f
 extern ECORE_API int ps_r2_dhemi_count; // 5
 extern ECORE_API int ps_r2_shadow_omnipart_vischeck;
+extern ECORE_API int ps_r2_mt_light_queries;
+extern ECORE_API int ps_r2_mt_light_query_overlap;
+extern ECORE_API int ps_r2_mt_light_query_workers;
 extern ECORE_API float ps_r2_slight_fade; // 1.f
 extern ECORE_API float ps_r2_shadow_lod_min; // 1.f
 extern ECORE_API int ps_r2_wait_sleep;
@@ -342,8 +365,7 @@ enum : u64
 	R3FLAG_MSAA_OPT = (1ull << 28),
 	R2FLAG_TERRAIN_PREPASS = (1ull << 29),
 	R3FLAG_USE_DX10_1 = (1ull << 30),
-	R2FLAG_LIGHTS_DETAILS	= (1ull<<31),
-	R2FLAG_FAST_DETAILS_UPDATE = (1ull<<32)
+	R2FLAG_LIGHTS_DETAILS	= (1ull<<31)
 	//R3FLAG_MSAA_ALPHATEST		= (1ull<<31),
 };
 
@@ -359,6 +381,7 @@ enum: u64
 	R_FLAGEXT_HOM_DEPTH_DRAW = (1ull << 7),
 	R2FLAGEXT_SUN_ZCULLING = (1ull << 8),
 	R2FLAGEXT_SUN_OLD = (1ull << 9),
+	R2FLAGEXT_FAST_DETAILS_UPDATE = (1ull << 10),
 };
 
 enum

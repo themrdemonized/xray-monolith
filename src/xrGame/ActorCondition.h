@@ -96,7 +96,7 @@ public:
 	
 	float xr_stdcall GetAlcohol() { return m_fAlcohol; }
 	float xr_stdcall GetPsy() { return 1.0f - GetPsyHealth(); }
-	virtual float GetSatiety() { return m_fSatiety; }
+	virtual float GetSatiety() const { return m_fSatiety; }
 	virtual void SetSatiety(float satiety) { m_fSatiety = satiety; }
 	IC float GetSatietyPower() const { return IsSleeping() ? m_fV_SatietyPowerSleep * m_fSatiety : m_fV_SatietyPower * m_fSatiety; };
 

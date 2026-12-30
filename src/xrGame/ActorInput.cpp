@@ -53,6 +53,8 @@ void CActor::IR_OnKeyboardPress(int cmd)
 	{
 	case kWPN_FIRE:
 		{
+            		Device.SetStreamlineMarker(sl::PCLMarker::eTriggerFlash);
+
 			if ((mstate_wishful & mcLookout) && !IsGameTypeSingle()) return;
 
 			// Tronex: export to allow/prevent weapon fire if returned false

@@ -553,6 +553,7 @@
     </ClCompile>
     <ClCompile Include="clsid.cpp" />
     <ClCompile Include="cpuid.cpp" />
+    <ClCompile Include="cpu_topology.cpp" />
     <ClCompile Include="crc32.cpp" />
     <ClCompile Include="dump_string.cpp" />
     <ClCompile Include="ShaderSourceCRC.cpp" />
@@ -676,6 +677,7 @@
     <ClInclude Include="compression_ppmd_stream.h" />
     <ClInclude Include="compression_ppmd_stream_inline.h" />
     <ClInclude Include="cpuid.h" />
+    <ClInclude Include="cpu_topology.h" />
     <ClInclude Include="dump_string.h" />
     <CustomBuild Include="FileSystem.h" />
     <ClInclude Include="file_stream_reader.h" />

@@ -68,7 +68,7 @@ private:
 	bool simulate_path_navigation();
 
 public:
-	virtual void build_level_path();
+	void build_level_path(bool separate_compute = false) override;
 	virtual const float& prediction_speed() const;
 #ifdef DEBUG
 	inline	doors::actor const&	get_doors_actor				() const { return *m_doors_actor; }

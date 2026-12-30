@@ -89,6 +89,16 @@ void CRender::level_Load(IReader* fs)
 		//		g_pGamePersistent->LoadTitle("st_loading_details");
 		g_pGamePersistent->LoadTitle();
 		Details->Load();
+
+		// Create Water Shader & Terrain height data
+        if (RImplementation.o.ssfx_water)
+            Target->s_ssfx_water.create("ssfx_water");
+
+        if (RImplementation.o.ssfx_terrain)
+        {
+            UpdateSSFXTerrain_Textures = true;
+            Target->s_ssfx_terrain.create(Target->b_ssfx_terrain, "ssfx_terrain_build");
+        }
 	}
 
 	// Sectors
@@ -118,10 +128,7 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
-	GMBase.clear();
-	GMRainWet.clear();
-	for (sun::cascade& cascade : m_sun_cascades)
-		cascade.GMCascade.clear();
+	clear_level_graphs();
 
 	u32 I;
 

@@ -23,6 +23,11 @@ public:
 	virtual void IR_OnDeactivate(void);
 	virtual void IR_OnActivate(void);
 
+	// p, the receiver directly below this one, left the input stack. Only compare p: it may be in its destructor.
+	virtual void IR_OnReleasedBelow(IInputReceiver* p)
+	{
+	};
+
 	virtual void IR_OnMousePress(int btn)
 	{
 	};

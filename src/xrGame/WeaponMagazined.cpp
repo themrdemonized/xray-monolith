@@ -297,6 +297,17 @@ void CWeaponMagazined::Reload()
 	TryReload();
 }
 
+bool CWeaponMagazined::TryStartShotgunUnjam()
+{
+	if (!IsMisfire() || !HudAnimationExist("anm_reload_misfire"))
+		return false;
+
+	CWeapon::Reload();
+	m_sub_state = eSubstateReloadUnjam;
+	SwitchState(eReload);
+	return true;
+}
+
 bool CWeaponMagazined::TryReload()
 {
 	if (m_pInventory)
@@ -590,6 +601,9 @@ void CWeaponMagazined::ReloadMagazine()
 
 void CWeaponMagazined::OnStateSwitch(u32 S, u32 oldState)
 {
+	if (S != eReload && m_sub_state == eSubstateReloadUnjam)
+		m_sub_state = eSubstateReloadBegin;
+
 	HUD_VisualBulletUpdate();
 	inherited::OnStateSwitch(S, oldState);
 	CInventoryOwner* owner = smart_cast<CInventoryOwner*>(this->H_Parent());
@@ -751,6 +765,15 @@ void CWeaponMagazined::state_Fire(float dt)
 		}
 
 		CInventoryOwner* io = smart_cast<CInventoryOwner*>(H_Parent());
+		CEntity* E = smart_cast<CEntity*>(H_Parent());
+		if (!io || !E)
+		{
+			// a stash, for example, can't fire
+			Msg("! [%s]: in the firing state, but its parent [%s] can't fire, stopping", cName().c_str(), H_Parent()->cName().c_str());
+			StopShooting();
+			return;
+		}
+
 		if (NULL == io->inventory().ActiveItem())
 		{
 			Log("current_state", GetState());
@@ -762,7 +785,6 @@ void CWeaponMagazined::state_Fire(float dt)
 			//Alundaio: This is not supposed to happen but it does. GSC was aware but why no return here? Known to cause crash on game load if npc immediatly enters combat.
 		}
 
-		CEntity* E = smart_cast<CEntity*>(H_Parent());
 		E->g_fireParams(this, p1, d);
 
 		if (!E->g_stateFire())
@@ -786,10 +808,10 @@ void CWeaponMagazined::state_Fire(float dt)
 			// demonized: Add support for arbitrary shot burst at rpm_mode_2
 			if (GetCurrentFireMode() >= 2 || cycleDownCheck())
 			{
-				fShotTimeCounter = fModeShotTime;
+				fShotTimeCounter += fModeShotTime;
 			}
 			else
-				fShotTimeCounter = fOneShotTime;
+				fShotTimeCounter += fOneShotTime;
 			//Alundaio: END
 
 			++m_iShotNum;
@@ -971,6 +993,14 @@ void CWeaponMagazined::OnAnimationEnd(u32 state)
 	{
 	case eReload:
         {
+			if (m_sub_state == eSubstateReloadUnjam)
+			{
+				bMisfire = false;
+				m_sub_state = eSubstateReloadBegin;
+				SwitchState(eIdle);
+				break;
+			}
+
             if (m_needReload)
                 ReloadMagazine();
 
@@ -1130,6 +1160,15 @@ void CWeaponMagazined::switch2_Reload()
 {
 	CWeapon::FireEnd();
 
+	if (m_sub_state == eSubstateReloadUnjam)
+	{
+		m_needReload = false;
+		SetPending(TRUE);
+		PlayReloadSound();
+		PlayHUDMotion("anm_reload_misfire", TRUE, this, eReload);
+		return;
+	}
+
 	m_needReload = true;
 	PlayReloadSound();
 	PlayAnimReload();
@@ -1287,6 +1326,9 @@ bool CWeaponMagazined::PlayAnimCrouchIdleMoving()
 
 bool CWeaponMagazined::CanAttach(PIItem pIItem)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	CScope* pScope = smart_cast<CScope*>(pIItem);
 	CSilencer* pSilencer = smart_cast<CSilencer*>(pIItem);
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
@@ -1325,6 +1367,9 @@ bool CWeaponMagazined::CanAttach(PIItem pIItem)
 
 bool CWeaponMagazined::CanDetach(const char* item_section_name)
 {
+	if (!m_bUseEngineAttachments)
+		return false;
+
 	if (m_eScopeStatus == ALife::eAddonAttachable &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope)
 		&& (!m_modular_attachments || m_scopes[m_cur_scope] == item_section_name)) /* &&
@@ -1761,6 +1806,12 @@ void CWeaponMagazined::PlayAnimShoot()
 void CWeaponMagazined::OnMotionMark(u32 state, const motion_marks& M, float mark_start, float mark_end)
 {
 	inherited::OnMotionMark(state, M, mark_start, mark_end);
+	if (state == eReload && m_sub_state == eSubstateReloadUnjam)
+	{
+		if (xr_strcmp(M.name.c_str(), "clear_jam") == 0)
+			bMisfire = false;
+		return;
+	}
 
     // Edited by Verdatim 18.4.2026
     shared_str reloadMarkName = READ_IF_EXISTS(pSettings, r_string, cNameSect(), "motion_mark_reload", "");
@@ -1918,6 +1969,14 @@ void CWeaponMagazined::load(IReader& input_packet)
 	SetQueueSize(m_iQueueSize);
 	load_data(m_iShotNum, input_packet);
 	load_data(m_iCurFireMode, input_packet);
+	ValidateFireMode();
+}
+
+void CWeaponMagazined::ValidateFireMode()
+{
+	const int count = (int)m_aFireModes.size();
+	if (m_iCurFireMode < 0 || m_iCurFireMode >= count)
+		m_iCurFireMode = count ? count - 1 : 0; // the same default as in Load
 }
 
 void CWeaponMagazined::net_Export(NET_Packet& P)
@@ -1932,6 +1991,7 @@ void CWeaponMagazined::net_Import(NET_Packet& P)
 	inherited::net_Import(P);
 
 	m_iCurFireMode = P.r_u8();
+	ValidateFireMode();
 	SetQueueSize(GetCurrentFireMode());
 }
 

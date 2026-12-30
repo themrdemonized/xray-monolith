@@ -203,6 +203,12 @@ void CLight_DB::add_light(light* L)
 }
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 
+void CLight_DB::sun_transform(const Fvector& eye, const Fvector& sun_dir, Fvector& direction, Fvector& position)
+{
+	direction.set(sun_dir).normalize();
+	position.mad(eye, direction, -500.f);
+}
+
 void CLight_DB::Update()
 {
 	// set sun params
@@ -233,8 +239,7 @@ void CLight_DB::Update()
 
 		VERIFY2(E.sun_dir.y<0, "Invalid sun direction settings in evironment-config");
 		Fvector OD, OP, AD, AP;
-		OD.set(E.sun_dir).normalize();
-		OP.mad(Device.vCameraPosition, OD, -500.f);
+		sun_transform(Device.vCameraPosition, E.sun_dir, OD, OP);
 		AD.set(0, -.75f, 0).add(E.sun_dir);
 
 		// for some reason E.sun_dir can point-up

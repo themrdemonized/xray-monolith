@@ -1392,13 +1392,13 @@ function db.add_stalker(...) end
 function db.del_stalker(...) end
 
 function game_object_on_net_spawn_add_stalker(obj)
-	if IsStalker(obj) then
+	if IsStalker(obj) and obj:id() ~= AC_ID then
 		db.OnlineStalkers[#db.OnlineStalkers+1] = obj:id()
 	end
 end
 
 function game_object_on_net_destroy_del_stalker(obj)
-	if IsStalker(obj) then
+	if IsStalker(obj) and obj:id() ~= AC_ID then
 		local id = obj:id()
 		for i, iddb in ipairs(db.OnlineStalkers) do
 			if iddb == id then

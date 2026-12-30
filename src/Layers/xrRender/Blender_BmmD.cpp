@@ -272,17 +272,25 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 #if RENDER == R_R4
 		if (RImplementation.o.ssfx_terrain)
 		{
+            RImplementation.MapTextures[0] = oR_Name;
+            RImplementation.MapTextures[1] = oG_Name;
+            RImplementation.MapTextures[2] = oB_Name;
+            RImplementation.MapTextures[3] = oA_Name;
+
 			C.r_dx10Texture("s_height_r", strconcat(sizeof(mask), mask, oR_Name, "_height"));
 			C.r_dx10Texture("s_height_g", strconcat(sizeof(mask), mask, oG_Name, "_height"));
 			C.r_dx10Texture("s_height_b", strconcat(sizeof(mask), mask, oB_Name, "_height"));
 			C.r_dx10Texture("s_height_a", strconcat(sizeof(mask), mask, oA_Name, "_height"));
+
+            C.r_dx10Texture("s_terrain_h", r2_RT_ssfx_terrain_h);
+            C.r_dx10Texture("s_rainsplash", r2_RT_ssfx_rain_ripples);
 		}
 #endif
 
 		C.r_dx10Texture("s_puddles_normal", "fx\\water_normal");
 		C.r_dx10Texture("s_puddles_perlin", "fx\\puddles_perlin");
 		C.r_dx10Texture("s_puddles_mask", strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_puddles_mask"));
-		C.r_dx10Texture("s_rainsplash", "fx\\water_sbumpvolume");
+		//C.r_dx10Texture("s_rainsplash", "fx\\water_sbumpvolume");
 
 		C.r_dx10Sampler("smp_base");
 		C.r_dx10Sampler("smp_linear");
@@ -336,6 +344,12 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 			{
 				C.r_dx10Texture("s_lod_texture", "terrain\\default_lod_textures");
 			}
+
+			LPSTR FLodTexture = strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_color");
+			if (FS.exist(fn, "$game_textures$", FLodTexture, ".dds"))
+				C.r_dx10Texture("s_color_texture", FLodTexture);
+			else
+				C.r_dx10Texture("s_color_texture", "none");
 		}
 #endif
 
@@ -364,6 +378,18 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 
 		uber_deffer(C, false, "base", "terrain_low", false, oT2_Name[0] ? oT2_Name : 0, true, z_prepass);
 		if (z_prepass) C.RS.SetRS(D3DRS_ZFUNC, D3DCMP_EQUAL);
+
+#if RENDER == R_R4
+		if (RImplementation.o.ssfx_terrain)
+		{
+			LPSTR LodTexture = strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_color");
+			string_path fn;
+			if (FS.exist(fn, "$game_textures$", LodTexture, ".dds"))
+				C.r_dx10Texture("s_color_texture", LodTexture);
+			else
+				C.r_dx10Texture("s_color_texture", "none");
+		}
+#endif
 
 		C.r_dx10Sampler("smp_linear");
 

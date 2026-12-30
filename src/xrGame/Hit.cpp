@@ -153,8 +153,12 @@ void SHit::ApplyScriptHit(CScriptHit* tLuaHit)
 	impulse = tLuaHit->m_fImpulse;
 	dir = tLuaHit->m_tDirection;
 	hit_type = (ALife::EHitType)(tLuaHit->m_tHitType);
-	who = smart_cast<CObject*>(&tLuaHit->m_tpDraftsman->object());
-	whoID = tLuaHit->m_tpDraftsman->ID();
+	// no draftsman: the source of the hit doesn't exist any more, or a script left it out
+	if (tLuaHit->m_tpDraftsman)
+	{
+		who = smart_cast<CObject*>(&tLuaHit->m_tpDraftsman->object());
+		whoID = tLuaHit->m_tpDraftsman->ID();
+	}
 	weaponID = tLuaHit->m_tpWeaponID;
 	//BulletID = tLuaHit->bulletId;
 }

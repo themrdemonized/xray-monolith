@@ -114,7 +114,7 @@ struct TL_2c3uv
 void CRenderTarget::phase_pp()
 {
 	// combination/postprocess
-	u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+	u_setrt(RCache, Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
 	//	Element 0 for for normal post-process
 	//	Element 4 for color map post-process
 	bool bCMap = u_need_CM();
@@ -151,7 +151,7 @@ void CRenderTarget::phase_pp()
 
 	// Fill vertex buffer
 	float du = ps_r1_pps_u, dv = ps_r1_pps_v;
-	TL_2c3uv* pv = (TL_2c3uv*)RCache.Vertex.Lock(4, g_postprocess.stride(), Offset);
+	TL_2c3uv* pv = (TL_2c3uv*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_postprocess.stride(), Offset);
 	pv->set(du + 0, dv + float(_h), p_color, p_gray, r0.x, r1.y, l0.x, l1.y, n0.x, n1.y);
 	pv++;
 	pv->set(du + 0, dv + 0, p_color, p_gray, r0.x, r0.y, l0.x, l0.y, n0.x, n0.y);
@@ -160,7 +160,7 @@ void CRenderTarget::phase_pp()
 	pv++;
 	pv->set(du + float(_w), dv + 0, p_color, p_gray, r1.x, r0.y, l1.x, l0.y, n1.x, n0.y);
 	pv++;
-	RCache.Vertex.Unlock(4, g_postprocess.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_postprocess.stride());
 
 	// Actual rendering
 	static shared_str s_brightness = "c_brightness";

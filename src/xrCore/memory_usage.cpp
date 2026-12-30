@@ -26,47 +26,68 @@ XRCORE_API void vminfo(size_t* _free, size_t* reserved, size_t* committed)
 }
 
 xrCriticalSection mem_lock;
+// The locked regions use __finally because xrCore builds without C++ unwinding, so a guard destructor
+// would not run when an exception leaves the region and the lock would stay owned
 XRCORE_API void log_vminfo()
 {
-    xrCriticalSectionGuard g(mem_lock);
-	PROF_EVENT("log_vminfo", PROF_CAT(Debug));
-	size_t w_free, w_reserved, w_committed;
-	vminfo(&w_free, &w_reserved, &w_committed);
-	Msg(
-		"* [win32]: free[%lld K], reserved[%lld K], committed[%lld K]",
-		w_free / 1024,
-		w_reserved / 1024,
-		w_committed / 1024
-	);
+	mem_lock.Enter();
+	__try
+	{
+		PROF_EVENT("log_vminfo", PROF_CAT(Debug));
+		size_t w_free, w_reserved, w_committed;
+		vminfo(&w_free, &w_reserved, &w_committed);
+		Msg(
+			"* [win32]: free[%lld K], reserved[%lld K], committed[%lld K]",
+			w_free / 1024,
+			w_reserved / 1024,
+			w_committed / 1024
+		);
+	}
+	__finally
+	{
+		mem_lock.Leave();
+	}
 }
 
 size_t xrMemory::mem_usage(bool assert)
 {
-    xrCriticalSectionGuard g(mem_lock);
-	PROF_EVENT("mem_usage", PROF_CAT(Debug));
-	_HEAPINFO hinfo = {};
-	int status;
 	size_t bytesUsed = 0;
-	while ((status = _heapwalk(&hinfo)) == _HEAPOK)
+	mem_lock.Enter();
+	__try
 	{
-		if (hinfo._useflag == _USEDENTRY)
-			bytesUsed += hinfo._size;
+		PROF_EVENT("mem_usage", PROF_CAT(Debug));
+		// The walk runs without HeapLock and other threads allocate meanwhile, so a failed or faulting walk starts over
+		const int max_walks = 3;
+		int status = _HEAPOK;
+		for (int walk = 0; walk < max_walks; ++walk)
+		{
+			_HEAPINFO hinfo = {};
+			bytesUsed = 0;
+			__try
+			{
+				while ((status = _heapwalk(&hinfo)) == _HEAPOK)
+				{
+					if (hinfo._useflag == _USEDENTRY)
+						bytesUsed += hinfo._size;
+				}
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER)
+			{
+				status = _HEAPBADNODE;
+			}
+			if (status == _HEAPEND || status == _HEAPEMPTY)
+				break;
+		}
+		if (status != _HEAPEND && status != _HEAPEMPTY)
+		{
+			if (assert)
+				Msg("! [x-ray]: heap walk failed %d times, last status %d, process heap stats unavailable", max_walks, status);
+			bytesUsed = 0;
+		}
 	}
-	switch (status)
+	__finally
 	{
-	case _HEAPEMPTY:
-		break;
-	case _HEAPEND:
-		break;
-	case _HEAPBADPTR:
-		if (assert) FATAL("bad pointer to heap");
-		break;
-	case _HEAPBADBEGIN:
-        if (assert) FATAL("bad start of heap");
-		break;
-	case _HEAPBADNODE:
-        if (assert) FATAL("bad node in heap");
-		break;
+		mem_lock.Leave();
 	}
 	return bytesUsed;
 }

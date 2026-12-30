@@ -72,46 +72,57 @@ void smem_container::dump()
 
 s64 smem_container::stat_economy(size_t* memory_usage)
 {
-	xrCriticalSectionGuard guard(cs);
-#ifdef USE_ROBINHOOD
-	// Robin Hood owns malloc allocations, including old tables reused by its node
-	// pool. Query them directly instead of estimating a fixed cost per live entry.
-	size_t used = sizeof(*this) + container.allocated_bytes([](void* allocation) {
-		return _msize(allocation);
-	});
-#else
-	size_t used = sizeof(*this) + index_bytes;
-#endif
-	s64 unshared = 0;
-	for (const auto& item : container)
+	s64 result = 0;
+
+	// __finally releases the lock on an exception, xrCore builds without C++ unwinding
+	cs.Enter();
+	__try
 	{
-		const smem_value* value = item.second;
-		used += sizeof(smem_value) + value->dwLength;
-		unshared += s64(value->dwReference.load(std::memory_order_relaxed)) * value->dwLength;
-	}
+#ifdef USE_ROBINHOOD
+		// Robin Hood owns malloc allocations, including old tables reused by its node
+		// pool. Query them directly instead of estimating a fixed cost per live entry.
+		size_t used = sizeof(*this) + container.allocated_bytes([](void* allocation) {
+			return _msize(allocation);
+		});
+#else
+		size_t used = sizeof(*this) + index_bytes;
+#endif
+		s64 unshared = 0;
+		for (const auto& item : container)
+		{
+			const smem_value* value = item.second;
+			used += sizeof(smem_value) + value->dwLength;
+			unshared += s64(value->dwReference.load(std::memory_order_relaxed)) * value->dwLength;
+		}
 
 #ifdef USE_ROBINHOOD
-	const auto buckets = container.bucket_statistics();
-	Msg("* [x-ray]: shared memory: count[%zu], load factor[%.2f], max_collisions[%zu]",
-		container.size(), container.load_factor(), buckets.max_collisions);
+		const auto buckets = container.bucket_statistics();
+		Msg("* [x-ray]: shared memory: count[%zu], load factor[%.2f], max_collisions[%zu]",
+			container.size(), container.load_factor(), buckets.max_collisions);
 #else
-	size_t collisions = 0;
-	size_t max_collisions = 0;
-	for (size_t i = 0; i < container.bucket_count(); ++i)
-	{
-		const size_t size = container.bucket_size(i);
-		if (size != 0)
-			collisions += size - 1;
-		max_collisions = (std::max)(max_collisions, size);
-	}
-	// Standard unordered containers expose bucket occupancy, but no probe distance.
-	Msg("* [x-ray]: shared memory: count[%zu], load factor[%.2f], max_collisions[%zu]",
-		container.size(), container.load_factor(), max_collisions);
+		size_t collisions = 0;
+		size_t max_collisions = 0;
+		for (size_t i = 0; i < container.bucket_count(); ++i)
+		{
+			const size_t size = container.bucket_size(i);
+			if (size != 0)
+				collisions += size - 1;
+			max_collisions = (std::max)(max_collisions, size);
+		}
+		// Standard unordered containers expose bucket occupancy, but no probe distance.
+		Msg("* [x-ray]: shared memory: count[%zu], load factor[%.2f], max_collisions[%zu]",
+			container.size(), container.load_factor(), max_collisions);
 #endif
 
-	if (memory_usage)
-		*memory_usage = used;
-	return unshared - s64(used);
+		if (memory_usage)
+			*memory_usage = used;
+		result = unshared - s64(used);
+	}
+	__finally
+	{
+		cs.Leave();
+	}
+	return result;
 }
 
 smem_container::~smem_container()

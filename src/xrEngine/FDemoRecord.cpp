@@ -92,12 +92,13 @@ CDemoRecord::CDemoRecord(const char* name, float life_time, BOOL return_ctrl_inp
 		Fvector DYaw;
 		DYaw.set(dir.x, 0.f, dir.z);
 		DYaw.normalize_safe();
-		if (DYaw.x < 0) m_HPB.x = acosf(DYaw.z);
-		else m_HPB.x = 2 * PI - acosf(DYaw.z);
+		// normalize_safe can leave |z| or |y| a rounding step over 1: acosf / asinf would give NaN
+		if (DYaw.x < 0) m_HPB.x = acosf(clampr(DYaw.z, -1.f, 1.f));
+		else m_HPB.x = 2 * PI - acosf(clampr(DYaw.z, -1.f, 1.f));
 
 		// parse pitch
 		dir.normalize_safe();
-		m_HPB.y = asinf(dir.y);
+		m_HPB.y = asinf(clampr(dir.y, -1.f, 1.f));
 		m_HPB.z = 0;
 
 		if (return_ctrl_inputs) {

@@ -105,11 +105,11 @@ IC void stalker_movement_manager_obstacles::remove_query_objects(const Fvector& 
 	m_static_obstacles.active_query().remove_objects(position, radius);
 }
 
-void stalker_movement_manager_obstacles::build_level_path()
+void stalker_movement_manager_obstacles::build_level_path(bool separate_compute)
 {
 #ifndef MASTER_GOLD
 	if (!psAI_Flags.test(aiObstaclesAvoiding)) {
-		inherited::build_level_path	();
+		inherited::build_level_path(separate_compute);
 		return;
 	}
 #endif // MASTER_GOLD
@@ -144,7 +144,7 @@ void stalker_movement_manager_obstacles::build_level_path()
 		if (m_failed_to_build_path)
 			break;
 
-		inherited::build_level_path();
+		inherited::build_level_path(separate_compute);
 
 		if (level_path().failed())
 		{
@@ -157,7 +157,7 @@ void stalker_movement_manager_obstacles::build_level_path()
 
 				level_path().invalidate_failed_info();
 
-				inherited::build_level_path();
+				inherited::build_level_path(separate_compute);
 
 				pure_search_result = !level_path().failed();
 			}

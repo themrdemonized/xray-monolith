@@ -262,6 +262,12 @@ bool CVisualMemoryManager::visible_now(const CGameObject* game_object) const
 
 void CVisualMemoryManager::enable(const CObject* object, bool enable)
 {
+	if (!m_objects)
+	{
+		// --> owner is dead
+		return;
+	}
+
 	VISIBLES::iterator J = std::find(m_objects->begin(), m_objects->end(), object_id(object));
 	if (J == m_objects->end())
 		return;
