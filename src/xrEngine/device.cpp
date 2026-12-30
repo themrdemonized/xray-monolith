@@ -522,75 +522,87 @@ void CRenderDevice::on_idle()
 		XRay::Engine::CalculateBonesThread();
 
 	Device.isRendering = true;
-	Device.LuaGCDone = false;
-	Device.LuaGCCount = 0;
+    Device.LuaGCFrameStart.store(0, std::memory_order_relaxed);
+    Device.LuaGCDone = false;
+    Device.LuaGCCount = 0;
 
 #if defined(STATIC_RENDERER_R4)
     if (PCL_currentFrame)
         slReflexSleep(*PCL_currentFrame);
 #endif
 
-	secondary_tasks.run(&XRay::Engine::GameThread);
-	
-	if (record)
-		frame_record.cap[0] = CPU::QPC();
+    secondary_tasks.run(&XRay::Engine::GameThread);
+
+    if (record)
+        frame_record.cap[0] = CPU::QPC();
 #ifdef ECO_RENDER // ECO_RENDER START
-	if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
-	{
-		PROF_EVENT("Eco Render", PROF_CAT(Wait));
+    if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
+    {
+        PROF_EVENT("Eco Render", PROF_CAT(Wait));
 
-		if (refresh_rate == 0)
-			refresh_rate = GetMonitorRefresh();
+        if (refresh_rate == 0)
+            refresh_rate = GetMonitorRefresh();
 
-		float rr;
+        float rr;
 
-		if (ps_framelimiter)
-			rr = 1.f / ps_framelimiter;
-		else
-			rr = refresh_rate;
+        if (ps_framelimiter)
+            rr = 1.f / ps_framelimiter;
+        else
+            rr = refresh_rate;
 
-		time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
-		while (time_span.count() < rr)
-		{
-			tcurrentf = std::chrono::high_resolution_clock::now();
-			time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
-		}
-		tlastf = std::chrono::high_resolution_clock::now();
-	}
+        time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+        while (time_span.count() < rr)
+        {
+            tcurrentf = std::chrono::high_resolution_clock::now();
+            time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+        }
+        tlastf = std::chrono::high_resolution_clock::now();
+    }
 #endif // ECO_RENDER END
-	if (record)
-		frame_record.cap[1] = CPU::QPC();
+    if (record)
+        frame_record.cap[1] = CPU::QPC();
 
-	bool frame_skipped = false;
+    bool frame_skipped = false;
 #ifndef DEDICATED_SERVER
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitStart);
 
-	Statistic->RenderTOTAL_Real.FrameStart();
-	Statistic->RenderTOTAL_Real.Begin();
+    Statistic->RenderTOTAL_Real.FrameStart();
+    Statistic->RenderTOTAL_Real.Begin();
 
-	if (b_is_Active && Begin())
-	{
-		START_PROFILE("Process seqRender", PROF_CAT(Rendering));
-		seqRender.Process(rp_Render);
-		STOP_PROFILE;
+    if (b_is_Active && Begin())
+    {
+        START_PROFILE("Process seqRender", PROF_CAT(Rendering));
+        seqRender.Process(rp_Render);
+        STOP_PROFILE;
 
-		if (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size())
-		{
-			PROF_EVENT("Draw statistics", PROF_CAT(Debug));
-			RENDER_SCOPE(stats);
-			Statistic->Show();
-		}
+        if (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size())
+        {
+            PROF_EVENT("Draw statistics", PROF_CAT(Debug));
+            RENDER_SCOPE(stats);
+            Statistic->Show();
+        }
 
-		End();
-	}
-	else
-		frame_skipped = true;
-	Statistic->RenderTOTAL_Real.End();
-	Statistic->RenderTOTAL_Real.FrameEnd();
-	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
+        End();
+    }
+    else
+        frame_skipped = true;
+    Statistic->RenderTOTAL_Real.End();
+    Statistic->RenderTOTAL_Real.FrameEnd();
+    Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
 
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitEnd);
 #endif
+    const u64 renderEnd = CPU::QPC();
+    const u64 gcFrameStart = Device.LuaGCFrameStart.load(std::memory_order_relaxed);
+    if (gcFrameStart && renderEnd > gcFrameStart)
+    {
+        const u64 renderDuration = renderEnd - gcFrameStart;
+        const u64 previousRenderDuration = Device.LuaGCRenderDuration.load(std::memory_order_relaxed);
+        const u64 averageRenderDuration = previousRenderDuration
+            ? (previousRenderDuration * 3 + renderDuration) / 4
+            : renderDuration;
+        Device.LuaGCRenderDuration.store(averageRenderDuration, std::memory_order_relaxed);
+    }
 	Device.isRendering = false;
 
 	calculate_bones_tasks.wait();

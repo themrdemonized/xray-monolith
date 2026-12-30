@@ -275,7 +275,7 @@ public:
 	xr_delegate<void()> ParticleWorkerCallback;
 	xr_delegate<void()> ModelDefferClear;
 
-	bool isRendering;
+	xr_atomic_bool isRendering;
 
 	// CPU stamps of one frame for the perf hub, written only while frame_record_on
 	// Each field has one writer, and the hub reads them after the join
@@ -299,6 +299,9 @@ public:
 	// LuaGC
 	int LuaGCCount;
 	bool LuaGCDone;
+	xr_atomic_u64 LuaGCFrameStart{ 0 };
+	xr_atomic_u64 LuaGCRenderDuration{ 0 };
+	xr_atomic_u64 LuaGCStepCost{ 0 };
     xr_delegate<int()> LuaGC;
     xr_delegate<void()> LuaGCDebug;
 
