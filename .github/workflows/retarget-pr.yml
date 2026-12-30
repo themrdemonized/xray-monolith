@@ -23,7 +23,7 @@ jobs:
           base=$(gh api "$endpoint" --jq '.base.ref')
 
           case "$base" in
-            dev-legacy)
+            dev-legacy|dev-preformat)
               exit 0
               ;;
             dev)
