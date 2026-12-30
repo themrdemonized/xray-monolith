@@ -315,8 +315,7 @@ public:
 
     // LuaGC
     int LuaGCCount;
-    bool LuaGCDone;
-    xr_atomic_u64 LuaGCFrameStart{0};
+    u64 LuaGCFrameStart{0};
     xr_atomic_u64 LuaGCRenderDuration{0};
     u64 LuaGCStepCost{0};
     xr_delegate<int()> LuaGC;
