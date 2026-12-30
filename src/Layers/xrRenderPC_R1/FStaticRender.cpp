@@ -442,6 +442,9 @@ void CRender::Calculate()
 
 	Device.Statistic->RenderCALC.Begin();
 
+	// After a device reset, Render() can skip the pass that clears this queue.
+	g_pGamePersistent->AttachmentUIsToRender.clear_not_free();
+
 	// Transfer to global space to avoid deep pointer access
 	IRender_Target* T = getTarget();
 	float fov_factor = _sqr(90.f / Device.fFOV);
