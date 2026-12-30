@@ -2,6 +2,10 @@
 # Encoding conversion, header guards and analyzer rules require separate tools.
 BasedOnStyle: Microsoft
 
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Pointer
+
 UseTab: Never
 IndentWidth: 4
 TabWidth: 4
