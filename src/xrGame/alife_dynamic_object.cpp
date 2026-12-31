@@ -129,14 +129,12 @@ bool CSE_ALifeDynamicObject::synchronize_location()
                                                                                     ai().level_graph().vertex(m_tNodeID),
                                                                                     o_Position)))
     {
-        said.erase(name_replace());
         return (true);
     }
 
     u32 const new_vertex_id = ai().level_graph().vertex(m_tNodeID, o_Position);
     if (!m_bOnline && !ai().level_graph().inside(new_vertex_id, o_Position))
     {
-        said.erase(name_replace());
         return (true);
     }
 
@@ -164,7 +162,6 @@ bool CSE_ALifeDynamicObject::synchronize_location()
 
     m_fDistance = ai().cross_table().vertex(m_tNodeID).distance();
 
-    said.erase(name_replace());
     return (true);
 }
 
