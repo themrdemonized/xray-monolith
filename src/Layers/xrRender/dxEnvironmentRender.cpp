@@ -209,7 +209,7 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 #ifdef USE_DX11
     skyName = nullptr;
     const char* name = owner.sky_texture_name.c_str();
-    if (Core.ParamsData.test(ECoreParams::r4_stream_sky) && name && !strncmp(name, "sky\\", 4) &&
+    if (name && !strncmp(name, "sky\\", 4) &&
         !strchr(name, '#') && !g_pGamePersistent->Environment().m_paused)
     {
         // Keep reflections (#small), clouds and the paused preview on their usual path.
