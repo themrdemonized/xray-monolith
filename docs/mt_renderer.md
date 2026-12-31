@@ -108,10 +108,8 @@ from `xrRenderDX10`.
 
 ## One R4 frame
 
-The flowcharts follow frame 19453 in `MT_RenderTestWithSunTask35.opt` with early
-visibility, early static recording and early sun gathering enabled. Each box names
-the step and the method to look up in the source. Solid arrows show the order of
-work within a task. Dotted arrows show a task launch or a result another task needs.
+The flowcharts desceibe the process with early visibility, early static recording and early sun gathering enabled.
+Each box names the step and the method to look up in the source. Solid arrows show the order of work within a task. Dotted arrows show a task launch or a result another task needs.
 
 The numbers are [DX11 context ids](#dx11-context-ids). Contexts 0–10 record commands.
 The render thread executes the lists on the immediate context (11). The assignment
