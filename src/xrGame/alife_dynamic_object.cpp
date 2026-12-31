@@ -90,12 +90,25 @@ void CSE_ALifeDynamicObject::add_offline(const xr_vector<ALife::_OBJECT_ID>& sav
     alife().graph().add(this, m_tGraphID, false);
 }
 
+static xr_unordered_flat_set<shared_str> said;
+static void MsgOnce(shared_str name, const char* format, ...)
+{
+    if (said.find(name) == said.end())
+    {
+        said.insert(name);
+        va_list marker;
+        va_start(marker, format);
+        Msg(format, marker);
+        va_end(marker);
+    }
+}
+
 bool CSE_ALifeDynamicObject::synchronize_location()
 {
     bool recovered = false;
     if (!ai().level_graph().valid_vertex_id(m_tNodeID))
     {
-        Msg("! [%s] has invalid level vertex [%u] on synchronize_location", name_replace(), m_tNodeID);
+        MsgOnce(name_replace(), "! [%s] has invalid level vertex [%u] on synchronize_location", name_replace(), m_tNodeID);
         if (!ai().level_graph().valid_vertex_position(o_Position))
             return false;
 
@@ -115,11 +128,17 @@ bool CSE_ALifeDynamicObject::synchronize_location()
     if (!recovered && (!ai().level_graph().valid_vertex_position(o_Position) || ai().level_graph().inside(
                                                                                     ai().level_graph().vertex(m_tNodeID),
                                                                                     o_Position)))
+    {
+        said.erase(name_replace());
         return (true);
+    }
 
     u32 const new_vertex_id = ai().level_graph().vertex(m_tNodeID, o_Position);
     if (!m_bOnline && !ai().level_graph().inside(new_vertex_id, o_Position))
+    {
+        said.erase(name_replace());
         return (true);
+    }
 
     m_tNodeID = new_vertex_id;
     GameGraph::_GRAPH_ID tGraphID = ai().cross_table().vertex(m_tNodeID).game_vertex_id();
@@ -145,6 +164,7 @@ bool CSE_ALifeDynamicObject::synchronize_location()
 
     m_fDistance = ai().cross_table().vertex(m_tNodeID).distance();
 
+    said.erase(name_replace());
     return (true);
 }
 
