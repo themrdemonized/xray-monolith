@@ -157,12 +157,10 @@ void dxRenderDeviceRender::OnDeviceDestroy(BOOL bKeepTextures)
     RCache.OnDeviceDestroy();
 #endif
 
-    // Quad
-    QuadIB->Release();
-
     Index.Destroy();
     Vertex.Destroy();
 
+    // Quad
     HW.stats_manager.decrement_stats_ib(QuadIB);
     _RELEASE(QuadIB);
 }
