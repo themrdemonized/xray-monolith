@@ -224,7 +224,10 @@ public:
         return m_bHasDifferentFireModes;
     };
 
-    virtual bool IsGrenadeMode() const { return false; }
+    virtual bool IsGrenadeMode() const
+    {
+        return false;
+    }
 
     virtual int GetCurrentFireMode()
     {

@@ -182,7 +182,10 @@ void dxEnvDescriptorMixerRender::SetSkyTextures(const ref_texture& a, const ref_
     // The resource manager looks up textures by name but owns no reference.
     // Keep only inactive cubes here, most recently displayed first.
     recentSkies.erase(std::remove_if(recentSkies.begin(), recentSkies.end(),
-                                    [&](const ref_texture& t) { return t == a || t == b || !t->flags.bLoaded; }),
+                                     [&](const ref_texture& t)
+                                     {
+                                         return t == a || t == b || !t->flags.bLoaded;
+                                     }),
                       recentSkies.end());
     for (const auto& slot : sky_r_textures)
     {
@@ -391,10 +394,10 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
     }
     else
 #endif
-    if (owner.sky_texture_name.size())
-    {
-        sky_texture.create(owner.sky_texture_name.c_str());
-    }
+        if (owner.sky_texture_name.size())
+        {
+            sky_texture.create(owner.sky_texture_name.c_str());
+        }
 
     if (preview && owner.sky_texture_name.size())
     {
