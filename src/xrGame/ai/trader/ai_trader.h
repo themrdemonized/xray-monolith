@@ -162,6 +162,9 @@ public:
         return CInventoryOwner::Name();
     }
 
+    // a trader keeps what it gets in the ruck, where it can be sold again
+    virtual bool CanPutInSlot(PIItem item, u32 slot) { return slot == PDA_SLOT; }
+
     virtual bool can_attach(const CInventoryItem* inventory_item) const;
     virtual bool use_bolts() const;
     virtual void spawn_supplies();

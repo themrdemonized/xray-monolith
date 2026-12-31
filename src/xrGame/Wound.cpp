@@ -39,7 +39,10 @@ void CWound::save(NET_Packet& output_packet)
 
 void CWound::load(IReader& input_packet)
 {
-    m_iBoneNum = (u8)input_packet.r_u8();
+    m_iBoneNum = input_packet.r_u8();
+    // save() cuts BI_NONE to 255; a model has at most 64 bones, so this can't be a real one
+    if (m_iBoneNum == u8(BI_NONE))
+        m_iBoneNum = BI_NONE;
     for (int i = 0; i < ALife::eHitTypeMax; i++)
     {
         m_Wounds[i] = input_packet.r_float_q8(0.f, WOUND_MAX);

@@ -1252,10 +1252,10 @@ bool CWeaponMagazined::Action(u16 cmd, u32 flags)
             if (ParentIsActor() && Actor()->is_safemode())
                 Actor()->set_safemode(false);
 
-            if (iAmmoElapsed < iMagazineSize || IsMisfire())
+            if (iAmmoElapsed < iMagazineSize || (IsMisfire() && !IsGrenadeMode())) // the jam is the rifle's, not the launcher's
                 Reload();
+            }
         }
-    }
         return true;
     case kWPN_FIREMODE_PREV: {
         if (flags & CMD_START)

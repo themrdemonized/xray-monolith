@@ -493,11 +493,9 @@ bool CUIWindow::OnMouseAction(float x, float y, EUIMessages mouse_action)
     //происходит в обратном порядке, чем рисование окон
     //(последние в списке имеют высший приоритет)
     xrCriticalSectionGuard guard(csUi);
-    WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
-
-    for (; it != m_ChildWndList.rend(); ++it)
+    for (size_t i = m_ChildWndList.size(); i > 0;)
     {
-        CUIWindow* w = (*it);
+        CUIWindow* w = m_ChildWndList[--i];
         Frect wndRect = w->GetWndRect();
         if (wndRect.in(cursor_pos) && w->HitClipPass(GetUICursor().GetCursorPosition()))
         {
@@ -514,8 +512,16 @@ bool CUIWindow::OnMouseAction(float x, float y, EUIMessages mouse_action)
                                  cursor_pos.y - w->GetWndRect().top, mouse_action))
                 return true;
         }
+        // the handler may have added or removed children: go on below w, wherever it is now
+        if (i >= m_ChildWndList.size() || m_ChildWndList[i] != w)
+        {
+            WINDOW_LIST_it it = std::find(m_ChildWndList.begin(), m_ChildWndList.end(), w);
+            if (it != m_ChildWndList.end())
+                i = it - m_ChildWndList.begin();
+            else if (i > m_ChildWndList.size())
+                i = m_ChildWndList.size();
+        }
     }
-
     return false;
 }
 

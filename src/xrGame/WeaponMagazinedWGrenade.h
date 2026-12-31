@@ -101,6 +101,8 @@ public:
         return m_bGrenadeMode;
     }
 
+    virtual bool IsGrenadeMode() const { return m_bGrenadeMode; }
+
     IC void SetGrenadeLauncherMode(bool mode)
     {
         if (!IsGrenadeLauncherAttached())
