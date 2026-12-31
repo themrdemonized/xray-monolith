@@ -441,7 +441,7 @@ void CEnvDescriptorMixer::lerp(CEnvironment* env, CEnvDescriptor& A, CEnvDescrip
 
     clouds_color.lerp(A.clouds_color, B.clouds_color, f);
 
-    sky_rotation = (fi * A.sky_rotation + f * B.sky_rotation);
+    sky_rotation = A.sky_rotation + angle_normalize_signed(B.sky_rotation - A.sky_rotation) * f;
 
     if (Mdf.use_flags.test(eViewDist))
         far_plane = (fi * A.far_plane + f * B.far_plane + Mdf.far_plane) * psVisDistance * modif_power;
@@ -471,7 +471,7 @@ void CEnvDescriptorMixer::lerp(CEnvironment* env, CEnvDescriptor& A, CEnvDescrip
     bolt_duration = fi * A.bolt_duration + f * B.bolt_duration;
 
     wind_velocity = fi * A.wind_velocity + f * B.wind_velocity;
-    wind_direction = fi * A.wind_direction + f * B.wind_direction;
+    wind_direction = A.wind_direction + angle_normalize_signed(B.wind_direction - A.wind_direction) * f;
 
     m_fSunShaftsIntensity = fi * A.m_fSunShaftsIntensity + f * B.m_fSunShaftsIntensity;
     m_fWaterIntensity = fi * A.m_fWaterIntensity + f * B.m_fWaterIntensity;
