@@ -521,8 +521,7 @@ void CRenderDevice::on_idle()
         XRay::Engine::CalculateBonesThread();
 
     Device.isRendering.store(true, std::memory_order_relaxed);
-    Device.LuaGCFrameStart.store(0, std::memory_order_relaxed);
-    Device.LuaGCDone = false;
+    Device.LuaGCFrameStart = CPU::QPC();
     Device.LuaGCCount = 0;
 
 #if defined(STATIC_RENDERER_R4)
@@ -591,17 +590,12 @@ void CRenderDevice::on_idle()
 
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitEnd);
 #endif
-    const u64 renderEnd = CPU::QPC();
-    const u64 gcFrameStart = Device.LuaGCFrameStart.load(std::memory_order_relaxed);
-    if (gcFrameStart && renderEnd > gcFrameStart)
-    {
-        const u64 renderDuration = renderEnd - gcFrameStart;
-        const u64 previousRenderDuration = Device.LuaGCRenderDuration.load(std::memory_order_relaxed);
-        const u64 averageRenderDuration = previousRenderDuration
-                                              ? (previousRenderDuration * 3 + renderDuration) / 4
-                                              : renderDuration;
-        Device.LuaGCRenderDuration.store(averageRenderDuration, std::memory_order_relaxed);
-    }
+    const u64 renderDuration = CPU::QPC() - Device.LuaGCFrameStart;
+    const u64 previousRenderDuration = Device.LuaGCRenderDuration.load(std::memory_order_relaxed);
+    const u64 averageRenderDuration = previousRenderDuration
+                                          ? (previousRenderDuration * 3 + renderDuration) / 4
+                                          : renderDuration;
+    Device.LuaGCRenderDuration.store(averageRenderDuration, std::memory_order_relaxed);
     Device.isRendering.store(false, std::memory_order_relaxed);
 
     calculate_bones_tasks.wait();

@@ -204,39 +204,42 @@ void XRay::Engine::GameThread()
     static auto LuaGC = []()
     {
         PROF_EVENT("seqLuaGC", PROF_CAT(Script));
-        Device.LuaGCFrameStart.store(CPU::QPC(), std::memory_order_relaxed);
+
         // Do at least once
-        do
+        int gcComplete = 0;
+        u64 gcDuration = 0;
         {
             PROF_EVENT("LuaGC step", PROF_CAT(Script));
+            const u64 now = CPU::QPC();
+            gcComplete = Device.LuaGC();
+            gcDuration = CPU::QPC() - now;
             Device.LuaGCCount++;
-            const u64 stepStart = CPU::QPC();
-            const int gcComplete = Device.LuaGC();
-            const u64 stepCost = CPU::QPC() - stepStart;
-            const u64 previousStepCost = Device.LuaGCStepCost;
-            const u64 averageStepCost = previousStepCost
-                                            ? (previousStepCost * 3 + stepCost) / 4
-                                            : stepCost;
-            Device.LuaGCStepCost = averageStepCost;
+        }
 
-            if (gcComplete == 1) // 1 informs that GC cycle is complete
-            {
-                Device.LuaGCDone = true;
-                break;
-            }
+        if (gcComplete == 1) // 1 informs that GC cycle is complete
+            return;
 
+        const u64 predictedRenderEnd = Device.LuaGCFrameStart + Device.LuaGCRenderDuration.load(std::memory_order_relaxed);
+
+        while (true)
+        {
             if (!Device.isRendering.load(std::memory_order_relaxed) || Device.LuaGCCount >= psLua_ParallelGC_CallAmount)
                 break;
 
-            const u64 renderDuration = Device.LuaGCRenderDuration.load(std::memory_order_relaxed);
-            const u64 frameStart = Device.LuaGCFrameStart.load(std::memory_order_relaxed);
-            const u64 elapsed = CPU::QPC() - frameStart;
-            const u64 remaining = renderDuration > elapsed ? renderDuration - elapsed : 0;
-            const u64 predictedStepCost = (stepCost > averageStepCost ? stepCost : averageStepCost);
-            if (remaining <= predictedStepCost + predictedStepCost / 4)
+            const u64 now = CPU::QPC();
+            const u64 remaining = predictedRenderEnd > (now + gcDuration) ? predictedRenderEnd - (now + gcDuration) : 0;
+            if (remaining == 0)
                 break;
 
-        } while (true);
+            PROF_EVENT("LuaGC step", PROF_CAT(Script));
+            gcComplete = Device.LuaGC();
+            const u64 duration = CPU::QPC() - now;
+            Device.LuaGCCount++;
+            if (gcComplete == 1) // 1 informs that GC cycle is complete
+                break;
+
+            gcDuration = (gcDuration + duration) * 0.5;
+        };
     };
     if (psLua_ParallelGC && Device.LuaGC)
         Device.secondary_tasks.run(LuaGC);
