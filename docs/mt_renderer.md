@@ -109,19 +109,13 @@ from `xrRenderDX10`.
 ## One R4 frame
 
 The flowcharts follow frame 19453 in `MT_RenderTestWithSunTask35.opt` with early
-visibility, early static recording and early sun gathering enabled. Look for the
-same event names on the CPU tracks in Optick. Solid arrows show the order of work
-within a task. Dotted arrows show a task launch or a result another task needs.
-Independent branches can overlap.
+visibility, early static recording and early sun gathering enabled. Each box names
+the step and the method to look up in the source. Solid arrows show the order of
+work within a task. Dotted arrows show a task launch or a result another task needs.
 
 The numbers are [DX11 context ids](#dx11-context-ids). Contexts 0–10 record commands.
 The render thread executes the lists on the immediate context (11). The assignment
 of static ranges and local lights to contexts can change from frame to frame.
-
-`CPU` means the step builds data without issuing draws. `NORMAL` and `SMAP` stand
-for the scene graph phases `PHASE_NORMAL` and `PHASE_SMAP`. A target pass such as
-`CRenderTarget::phase_occq()` sets up the pipeline and doesn't change the graph phase.
-`Target` and `Details` refer to `CRenderTarget` and `CDetailManager`.
 
 ### From the camera update to Calculate
 
@@ -133,16 +127,22 @@ the main view, pack grass and gather static sun casters. `GMBase` is the main
 
 ```mermaid
 flowchart TD
-    F["Render: Frame Move<br/>CActor::UpdateCL()<br/>cam_Update()"] --> E["Early visibility: launch<br/>CRender::StartEarlyVisibility()<br/>Device.StageCameraFrame() · CPU"]
-    E -.-> V["Early visibility: static<br/>GMBase.traverse()<br/>r_dsgraph_capture_static()<br/>CPU · NORMAL"]
-    E -.-> G["Early visibility: grass<br/>Details->PrepareEarlyVisibility()<br/>CPU"]
-    E --> S["Early sun: launch<br/>CRender::start_early_sun()<br/>CPU · SMAP"]
-    V --> P["Scene: plan early static<br/>MainScenePass::record_early() · CPU"]
-    P -.-> W["Scene: record static<br/>MainScenePass::record_range()<br/>7, 8 · NORMAL"]
-    S -.-> C["Early sun: gather cascade<br/>traverse()<br/>r_dsgraph_capture_static()<br/>CPU · SMAP"]
-    S --> M["Finish FrameMove()<br/>Device.CommitCameraFrame()<br/>Device.Begin()"]
-    M --> A["IGame_Level::OnRender: Calculate<br/>CRender::Calculate()"]
+    F["Update the camera<br/>(CActor::cam_Update())"] --> E["Start early visibility checks<br/>(CRender::StartEarlyVisibility())"]
+    E -.-> V["Gather visible static geometry<br/>(CDSGraphManager::r_dsgraph_capture_static())"]
+    E -.-> G["Find and pack visible grass<br/>(CDetailManager::PrepareEarlyVisibility())"]
+    E --> S["Start sun shadow gathering<br/>(CRender::start_early_sun())"]
+    V --> P["Split the static draw queue<br/>(MainScenePass::record_early())"]
+    P -.-> W["Record the early static draws<br/>(MainScenePass::record_range())"]
+    S -.-> C["Gather static casters for each cascade<br/>(CDSGraphManager::r_dsgraph_capture_static())"]
+    S --> M["Confirm the final camera transforms<br/>(CRenderDevice::CommitCameraFrame())"]
+    M --> A["Calculate visibility<br/>(CRender::Calculate())"]
 ```
+
+In Optick, look inside `Render: Frame Move` for `Early visibility: launch`.
+`Early visibility: static` fills the main graph in `PHASE_NORMAL`. Each
+`Early sun: gather cascade` fills a shadow graph in `PHASE_SMAP`. Both gathers
+run on the CPU. Only the main view starts recording draws here. In this frame
+the first two `Scene: record static` events used contexts 7 and 8.
 
 [CRender::Calculate()](../src/Layers/xrRender/R_calculate.cpp) checks the staged camera
 and calls `Lights.Update()` before checking the early sun transform. In this frame
@@ -159,26 +159,38 @@ the remaining ranges before waiting for the dynamic objects.
 
 ```mermaid
 flowchart TD
-    A["CRender::Calculate()"] -.-> M["CRender::calculate_main()<br/>r_dsgraph_capture_dynamic()<br/>r_dsgraph_capture_hud()<br/>GMBase · CPU · NORMAL"]
-    A --> R["CRender::Render()<br/>Early visibility: join static<br/>Target->phase_scene_prepare() · 11<br/>DEFER_SKY_MVECTORS"]
-    A -.-> S["CRender::calculate_sun_cascades()<br/>Gather Cascade<br/>r_dsgraph_capture_dynamic()<br/>CPU · SMAP"]
-    R --> B["DEFER_PART0_SPLIT<br/>Target->phase_scene_begin() · 11<br/>MainDetailPass::start()<br/>MainScenePass::start()"]
-    B -.-> D["Details: record<br/>MainDetailPass::record()<br/>CDetailManager::PrepareFrame() · CPU"]
-    D --> G["DEFER_DETAILS<br/>Details->Render()<br/>4 · NORMAL"]
-    B -.-> T["Scene: record static<br/>MainScenePass::record_range()<br/>5, 6, 9 · NORMAL"]
-    B --> J["Main visibility: join task<br/>CRender::wait_main_calculation()"]
+    A["Calculate visibility<br/>(CRender::Calculate())"] -.-> M["Gather objects and HUD<br/>(CRender::calculate_main())"]
+    A --> R["Prepare the G-buffer<br/>(CRenderTarget::phase_scene_prepare())"]
+    A -.-> S["Gather dynamic sun shadow casters<br/>(CRender::calculate_sun_cascades())"]
+    R --> B["Start the grass pass<br/>(MainDetailPass::start())"]
+    B -.-> D["Prepare grass for all views<br/>(CDetailManager::PrepareFrame())"]
+    D --> G["Record main view grass<br/>(CDetailManager::Render())"]
+    B --> K["Start the other workers<br/>(MainScenePass::start())"]
+    K -.-> T["Record later static draws<br/>(MainScenePass::record_range())"]
+    K --> J["Wait for main visibility<br/>(CRender::wait_main_calculation())"]
     M -.-> J
-    J --> X["MainScenePass::render()<br/>finish_static() starts with<br/>draw_static_prefix() · 11 · NORMAL"]
-    X --> P["Scene: join static<br/>Scene: submit static<br/>5 through 9 to 11 · NORMAL"]
+    J --> X["Draw the leading meshes<br/>(MainScenePass::draw_static_prefix())"]
+    X --> P["Submit static draws in order<br/>(MainScenePass::finish_static())"]
     T -.-> P
-    P --> Y["GMBase.r_dsgraph_render_dynamic(0, ...)<br/>11 · NORMAL"]
-    Y --> H["Details: join task<br/>MainDetailPass::finish_recording()"]
+    P --> Y["Draw dynamic objects<br/>(CDSGraphManager::r_dsgraph_render_dynamic())"]
+    Y --> H["Wait for grass recording to finish<br/>(MainDetailPass::finish_recording())"]
     G -.-> H
-    S --> O["Sun: record cascades<br/>CRender::render_sun_cascades()"]
-    O -.-> C["Render Cascade<br/>CRender::render_sun_cascade()<br/>0, 1, 2 · SMAP"]
-    C -->|Grass cascade| L["Sun grass: wait for detail frame<br/>finish_sun_shadow_map()<br/>Same cascade context · SMAP"]
-    D -.->|m_detail_frame_ready| L
+    S --> O["Start recording the sun cascades<br/>(CRender::render_sun_cascades())"]
+    O -.-> C["Record opaque shadows<br/>(CRender::render_sun_cascade())"]
+    C -->|Cascades with grass| L["Record grass shadows<br/>(finish_sun_shadow_map())"]
+    D -.->|Grass ready| L
 ```
+
+| Optick event | Work in this frame | DX11 context | Graph phase |
+|---|---|---|---|
+| `calculate_main` | Gather dynamic objects and the HUD | CPU only | `PHASE_NORMAL` |
+| `Gather Cascade` | Add dynamic casters to each sun graph | CPU only | `PHASE_SMAP` |
+| `DEFER_PART0_SPLIT` | Bind the G-buffer and start the grass and static passes | 11 | `PHASE_NORMAL` |
+| `Scene: record static` | Record the remaining static ranges | 5, 6, 9 | `PHASE_NORMAL` |
+| `DEFER_DETAILS` | Record grass for the main view | 4 | `PHASE_NORMAL` |
+| `Render Cascade` | Record each cascade's opaque casters and any grass | 0, 1, 2 | `PHASE_SMAP` |
+| `Scene: submit static` | Execute the static lists and draw the gaps | 11 | `PHASE_NORMAL` |
+| `r_dsgraph_render_dynamic` | Draw the main view's dynamic objects | 11 | `PHASE_NORMAL` |
 
 * [MainScenePass::finish_static()](../src/Layers/xrRenderPC_R4/r4_scene.h) draws the
   prefix on 11, joins **both** sets of static workers and submits 5 through 9 in queue
@@ -194,10 +206,11 @@ flowchart TD
 ### Playback and lighting
 
 After `finish_recording()`, the render thread copies depth for the scope
-(`DEFER_SCOPE_ZB_COPY`) and issues light queries on 11 before playing back the
-grass list. `CRenderTarget::phase_scene_begin()` restores the
-G-buffer state for the HUD and LODs. If `GMBase.bus_mask_runs()` is true, the renderer draws the
-shader bus masks just after `phase_scene_end()`. The sun jobs can run until `DEFER_SUN`.
+(`DEFER_SCOPE_ZB_COPY`) and issues light queries on 11 (`DEFER_TEST_LIGHT_VIS`).
+Only then does `DEFER_PART1_SPLIT` submit the grass list from 4 to 11.
+`CRenderTarget::phase_scene_begin()` restores the G-buffer state for the HUD and
+LODs in `PHASE_NORMAL`. If `GMBase.bus_mask_runs()` is true, the renderer draws
+the shader bus masks just after `phase_scene_end()`.
 
 Task35 had no rain pass. On wet frames `Calculate()` also schedules
 [calculate_rain() and render_rain()](../src/Layers/xrRenderPC_R4/r4_R_rain.cpp)
@@ -207,21 +220,29 @@ surfaces on 11.
 
 ```mermaid
 flowchart TD
-    Q["DEFER_TEST_LIGHT_VIS · 11<br/>Target->phase_occq()<br/>GMBase.r_dsgraph_capture_lights()"]
-    Q --> D["DEFER_PART1_SPLIT · NORMAL<br/>MainDetailPass::submit() · 4 to 11<br/>GMBase.r_dsgraph_render_hud()<br/>GMBase.r_dsgraph_render_lods()"]
-    D --> W["Target->phase_scene_end() · 11<br/>DEFER_WALLMARKS<br/>Target->phase_wallmarks()"]
+    Q["Test which local lights are visible<br/>(CDSGraphManager::r_dsgraph_capture_lights())"]
+    Q --> D["Play back the grass draws<br/>(MainDetailPass::submit())"]
+    D --> H["Draw the HUD<br/>(CDSGraphManager::r_dsgraph_render_hud())"]
+    H --> L["Draw distant geometry<br/>(CDSGraphManager::r_dsgraph_render_lods())"]
+    L --> W["Draw wallmarks<br/>(CWallmarksEngine::Render())"]
     W -->|Dry| S
-    W -->|Rain pending| R["DEFER_RAIN<br/>CRender::sync_rain()<br/>3 to 11, then Target->draw_rain()"]
-    R --> S["DEFER_SUN<br/>CRender::sync_sun_cascades()<br/>CRender::flush_sun_cascades()<br/>CRender::accumulate_cascade()<br/>0 to 11, then 1 to 11, then 2 to 11"]
-    S --> E["DEFER_SELF_ILLUM · 11 · NORMAL<br/>Target->phase_accumulator()<br/>GMBase.r_dsgraph_render_emissive()"]
-    E --> N["CRender::render_lights() · starts on 11<br/>DEFER_LIGHT_NO_OCCQ · LP_normal<br/>then DEFER_LIGHT_OCCQ · LP_pending"]
-    N --> F["DEFER_LIGHT_COMBINE · 11<br/>CRenderTarget::phase_combine()<br/>CRender::render_forward() · NORMAL<br/>Postprocessing"]
+    W -->|Rain pending| R["Draw wet surfaces<br/>(CRender::sync_rain())"]
+    R --> S["Wait for the sun shadow maps<br/>(CRender::sync_sun_cascades())"]
+    S --> C["Apply sunlight from near to far<br/>(CRender::accumulate_cascade())"]
+    C --> E["Draw emissive geometry<br/>(CDSGraphManager::r_dsgraph_render_emissive())"]
+    E --> N["Draw local lighting<br/>(CRender::render_lights())"]
+    N --> F["Combine and postprocess<br/>(CRenderTarget::phase_combine())"]
 ```
 
+At `DEFER_SUN`, the render thread waits for the sun workers.
 [CRender::accumulate_cascade()](../src/Layers/xrRender/R_sun.cpp) appends the lighting
 draws to each cascade's own list before submitting it. The near, middle and far lists
-execute in that order. `CRenderTarget::accum_direct_blend()` follows on 11.
-After emissive geometry, `render_lights()` processes the two [local light packages](#local-lights).
+execute on 11 in that order, from contexts 0, 1 and 2. `CRenderTarget::accum_direct_blend()`
+follows on 11.
+
+The render thread draws emissive geometry on 11 in `PHASE_NORMAL` (`DEFER_SELF_ILLUM`).
+It calls `render_lights()` for the two [local light packages](#local-lights), then
+starts `DEFER_LIGHT_COMBINE`.
 [CRenderTarget::phase_combine()](../src/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp)
 calls `CRender::render_forward()` for the remaining `PHASE_NORMAL` geometry. After the
 render callbacks finish, `CRenderDevice::End()` closes the frame.
@@ -421,23 +442,30 @@ can dispatch a batch through `flush()`. In Optick, `Local spots: record` overlap
 
 ```mermaid
 flowchart TD
-    A["GENERATE_SHMAPS<br/>Target->phase_smap_spot_clear() · 11<br/>LocalShadowAtlas::begin()"]
-    A -.-> W["Local shadows: record<br/>LocalShadowAtlas::record()<br/>0, 1, 2 · SMAP"]
-    A --> Q["LocalShadowQueries::begin()<br/>Spatial queries · CPU"]
-    Q -.-> V["Local queries: batch<br/>LocalShadowQueries::query_range()<br/>CPU"]
-    Q --> I["LocalShadowQueries::take()<br/>calculate_light() · CPU · SMAP"]
+    A["Start the shadow atlas<br/>(LocalShadowAtlas::begin())"]
+    A -.-> W["Record static shadows<br/>(LocalShadowAtlas::record())"]
+    A --> Q["Batch spatial queries<br/>(LocalShadowQueries::begin())"]
+    Q -.-> V["Find potential casters<br/>(LocalShadowQueries::query_range())"]
+    Q --> I["Collect query results<br/>(LocalShadowQueries::take())"]
     V -.->|Batched lights| I
-    I --> D["RENDER_SHADOWS<br/>Target->phase_smap_spot()<br/>Remaining casters · 3 · SMAP"]
-    D -.->|Ready batches| B["Local spots: record<br/>Target->draw_spot()<br/>Optional draw_spot_volume()<br/>5, 6, 7 · lighting"]
-    D --> F["LocalShadowAtlas::finish()<br/>Local shadows: join<br/>Local shadows: submit<br/>0, 1, 2 then 3 to 11"]
+    I --> D["Record remaining shadows<br/>(CRender::render_lights())"]
+    D -.->|Ready batches| B["Record spotlight draws<br/>(LocalSpotAccumulation::flush())"]
+    D --> F["Submit the shadow maps<br/>(LocalShadowAtlas::finish())"]
     W -.-> F
-    F --> J["ACCUM_SPOT<br/>LocalSpotAccumulation::join()"]
+    F --> J["Wait for spotlight batches<br/>(LocalSpotAccumulation::join())"]
     B -.-> J
-    J --> P["Local spots: submit<br/>LocalSpotAccumulation::submit_at()<br/>5, 6, 7 to 11"]
+    J --> P["Play back spotlight batches in order<br/>(LocalSpotAccumulation::submit_at())"]
 ```
 
-The context numbers above reflect three shadow workers. With fewer workers,
-`capture_context()` gives the render thread the next free shadow context.
+In `GENERATE_SHMAPS`, the render thread clears the atlas on 11. The spatial queries
+run on the CPU. Three workers record static casters on 0, 1 and 2 while the render
+thread records the remaining casters on 3. All four use `PHASE_SMAP`. With fewer
+workers, `capture_context()` gives the render thread the next free shadow context.
+
+The spotlight workers use 5, 6 and 7 for `draw_spot()` and any `draw_spot_volume()`
+calls. The render thread submits the shadow lists on 11 before it submits the
+spotlight lists on the same context.
+
 For several atlases, `plan_package()` can start static recording before the first
 clear. Task22 shows these jobs as `Local shadows: retained batch`. Each atlas still
 finishes playback before the next clear. Unshadowed lights follow on 11.
