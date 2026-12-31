@@ -24,7 +24,7 @@
 extern ENGINE_API bool g_dedicated_server;
 
 const int max_objects_size = 2 * 1024;
-const int max_objects_size_in_save = 8 * 1024;
+const int max_objects_size_in_save = 12 * 1024; // the free room it takes to add another object: one NPC's memory alone can be close to 10 KB
 
 extern bool g_b_ClearGameCaptions;
 
