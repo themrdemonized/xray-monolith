@@ -894,6 +894,21 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted_fix(int phase) //  Redotix99:
 }
 #endif
 
+void CDSGraphManager::r_dsgraph_render_forward_hud()
+{
+    // Draw device screens before the glass so motion blur processes them with the HUD mesh.
+    if (g_hud)
+    {
+        PROF_EVENT("render_hud", PROF_CAT(Rendering));
+        if (g_hud->RenderActiveItemUIQuery())
+            r_dsgraph_render_hud_ui();
+        if (g_hud->RenderCamAttachedUIQuery())
+            r_dsgraph_render_cam_ui();
+    }
+
+    r_dsgraph_render_sorted_hud();
+}
+
 void CDSGraphManager::r_dsgraph_render_sorted_hud()
 {
     CBackend& commands = render_backend();

@@ -215,14 +215,6 @@ void CRender::Render()
 
     if (Details)
         Details->details_clear();
-
-    if (g_hud)
-    {
-        if (g_hud->RenderActiveItemUIQuery())
-            GMBase.r_dsgraph_render_hud_ui();
-        if (g_hud->RenderCamAttachedUIQuery())
-            GMBase.r_dsgraph_render_cam_ui();
-    }
 }
 #include "../xrRender/CHudInitializer.h"
 
@@ -316,7 +308,7 @@ void CRender::render_forward()
         if (GMBase.bus_mask_runs())
             GMBase.r_dsgraph_render_bus_forward();
         g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
-        GMBase.r_dsgraph_render_sorted_hud();
+        GMBase.r_dsgraph_render_forward_hud();
     }
 }
 

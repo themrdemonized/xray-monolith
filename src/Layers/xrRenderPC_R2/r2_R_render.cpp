@@ -164,14 +164,6 @@ void CRender::Render()
 
     // Postprocess
     Target->phase_combine();
-
-    if (g_hud)
-    {
-        if (g_hud->RenderActiveItemUIQuery())
-            GMBase.r_dsgraph_render_hud_ui();
-        if (g_hud->RenderCamAttachedUIQuery())
-            GMBase.r_dsgraph_render_cam_ui();
-    }
 }
 
 void CRender::RenderUI3DDirect()
@@ -234,8 +226,9 @@ void CRender::render_forward()
         GMBase.r_dsgraph_render_static(1); // normal level, secondary priority
         CParticlesAsync::Wait();
         GMBase.r_dsgraph_render_dynamic(1);
-        GMBase.fade_render();                          // faded-portals
-        GMBase.r_dsgraph_render_sorted();              // strict-sorted geoms
+        GMBase.fade_render();                  // faded-portals
+        GMBase.r_dsgraph_render_sorted(false); // strict-sorted geoms
+        GMBase.r_dsgraph_render_forward_hud();
         g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
     }
 }
