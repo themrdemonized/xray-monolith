@@ -222,9 +222,11 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
     }
 }
 
-// binds a resource through a view made for it, for buffers the default view cannot describe
+// Reuse a view created for this resource, e.g. a buffer or a streamed sky cube.
 void CTexture::view_set(ID3DBaseTexture* surf, ID3DShaderResourceView* view)
 {
+    if (pSurface == surf && m_pSRView == view)
+        return;
     surface_set(nullptr);
     if (!surf || !view)
         return;
@@ -267,6 +269,26 @@ void CTexture::PostLoad()
         bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
+void CTexture::QueueLoad()
+{
+    // Load takes bLoading on the worker. Cover the gap before that worker starts.
+    if (flags.bLoaded || flags.bLoading || m_loadQueued.exchange(true))
+        return;
+
+    ref_count.fetch_add(1, std::memory_order_relaxed);
+    const DWORD this_thread_id = GetCurrentThreadId();
+    textures_load_tasks.run([this, this_thread_id]()
+                            {
+                                if (this_thread_id != GetCurrentThreadId())
+                                {
+                                    PROF_THREAD("X-Ray PPL Thread")
+                                }
+                                ref_texture pin(this, false);
+                                Load();
+                                m_loadQueued = false;
+                            });
+}
+
 void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
 {
     if (!flags.bLoaded)
@@ -275,27 +297,7 @@ void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
         // D3DX11CreateTextureFromMemory, which races the resource thread if run inline
         // here (this can run on the render thread mid-gameplay just as easily as on a
         // loading-screen thread during level load - neither is safe in the MT build).
-        // Queue the (re)load the same way _CreateTexture() does for new textures instead;
-        // bLoading guards against re-queuing every call while that's in flight.
-        if (!flags.bLoading)
-        {
-#ifdef DEBUG
-            Msg("* [TexReload] queued: %s", cName.c_str());
-#endif // DEBUG
-            CTexture* self = this;
-            self->ref_count.fetch_add(1, std::memory_order_relaxed);
-            const DWORD this_thread_id = GetCurrentThreadId();
-            textures_load_tasks.run([self, this_thread_id]()
-                                    {
-                                        if (this_thread_id != GetCurrentThreadId())
-                                        {
-                                            PROF_THREAD("X-Ray PPL Thread")
-                                        }
-                                        // Frees the texture when every other holder let go during the load
-                                        ref_texture pin(self, false);
-                                        pin->Load();
-                                    });
-        }
+        QueueLoad();
         // Bind nothing (or whatever is already there, e.g. mid-flight from an
         // in-flight Load()) for this call. apply_normal() waits out any in-flight
         // load, so this never touches D3D resources that are being created
@@ -857,7 +859,6 @@ void CTexture::Load()
     {
         // Normal texture
         u32 mem = 0;
-        //pSurface = ::RImplementation.texture_load	(*cName,mem);
         pSurface = ::RImplementation.texture_load(*cName, mem, true);
 #ifdef USE_DX11
         regularDDS.store(pSurface != nullptr, std::memory_order_release);

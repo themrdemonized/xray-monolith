@@ -1,6 +1,6 @@
 # DX11 texture memory during level changes
 
-If S.T.A.L.K.E.R. Anomaly freezes on the loading screen after several map changes on Steam Deck, Linux or a low-memory Windows PC, compare the same route from one save with each option separately. Both options are experimental and off by default.
+If S.T.A.L.K.E.R. Anomaly freezes on the loading screen after several map changes on Steam Deck, Linux or a low-memory Windows PC, compare the same route from one save with and without the experimental texture budget. The budget is off by default.
 
 ## Texture memory
 
@@ -14,6 +14,8 @@ Add `-r4_texture_budget` to the engine command line. Look for `[TextureBudget]` 
 
 ## Weather
 
-Add `-r4_stream_sky` to load full-size sky cubes as the weather mixer needs them. Reflections, clouds and paused previews keep their usual path. Check the sky during a weather change and after a level reload. Loading a new cube may cause a hitch.
+R4 loads full-size sky cubes on demand. While the weather blends from A to B, a worker prepares C, including its GPU texture and shader resource view. If C is late, the renderer holds B until C is ready. During a forced weather change or a paused editor preview, the previous sky stays visible until the requested textures are ready. At startup the renderer can use the small reflection cubes while the full-size sky loads.
 
-Remove either launch option and restart to disable it. Neither option changes system memory limits or requires a texture pack.
+The weather mixer and editor share up to four recently displayed, inactive cubes. There is no byte limit, so memory use depends on the texture pack. The active pair, pending requests and one predicted cube are separate. With `-r4_texture_budget`, R4 checks memory pressure every 60 frames and releases the inactive cubes under pressure.
+
+With `r__clear_resources_on_unload on`, R4 finishes queued texture loads when leaving a level, then releases the cached, active, requested and predicted skies and clears the sky and reflection bindings.

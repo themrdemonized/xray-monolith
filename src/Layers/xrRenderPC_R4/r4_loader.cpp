@@ -6,8 +6,10 @@
 #include "../../xrEngine/xrLevel.h"
 #include "../../xrEngine/x_ray.h"
 #include "../../xrEngine/IGame_Persistent.h"
+#include "../../xrEngine/Environment.h"
 #include "../../xrCore/stream_reader.h"
 
+#include "../xrRender/dxEnvironmentRender.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 
 #include "../xrRenderDX10/dx10BufferUtils.h"
@@ -19,6 +21,8 @@
 #pragma warning(disable : 4995)
 #include <malloc.h>
 #pragma warning(pop)
+
+extern xr_task_group textures_load_tasks;
 
 void CRender::level_Load(IReader* fs)
 {
@@ -204,6 +208,13 @@ void CRender::level_Unload()
         Visuals.clear_and_free();
         if (clearResources)
         {
+            // Drain queued uploads before taking the unload snapshot. A late
+            // worker must not restore a surface after we release its owner.
+            textures_load_tasks.wait();
+            auto& env = g_pGamePersistent->Environment();
+            static_cast<dxEnvironmentRender&>(*env.m_pRender).ReleaseSkies(env);
+            Target->t_envmap_0->surface_set(nullptr);
+            Target->t_envmap_1->surface_set(nullptr);
             dxRenderDeviceRender::Instance().Resources->UnloadAllTexturesOnLevelUnload();
             dxRenderDeviceRender::Instance().ResourcesDestroyNecessaryTextures();
             dxRenderDeviceRender::Instance().Resources->Evict();

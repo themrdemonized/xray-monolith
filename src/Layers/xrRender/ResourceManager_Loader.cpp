@@ -169,7 +169,14 @@ void CResourceManager::StoreNecessaryTextures()
         xrCriticalSectionGuard guard(creationGuard);
         texture_names.reserve(m_textures.size());
         for (auto& pair : m_textures)
+        {
+#ifdef USE_DX11
+            // Only the weather mixer should retain streamed skies across levels.
+            if (CTexture::IsStreamedSky(pair.first))
+                continue;
+#endif
             texture_names.push_back(pair.first);
+        }
     }
 
     for (LPCSTR texture_name : texture_names)

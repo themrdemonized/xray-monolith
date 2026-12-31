@@ -738,7 +738,7 @@ void CResourceManager::DeleteGeom(const SGeometry* Geom)
 xr_task_group textures_load_tasks;
 
 #ifdef USE_DX11
-ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name)
+ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name, bool wait)
 {
     ref_texture texture = _CreateTexture(name);
     if (!texture)
@@ -747,10 +747,15 @@ ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name)
         xrCriticalSectionGuard guard(creationGuard);
         texture->bNoEvict = true;
     }
-    // A cached texture may have been unloaded. Load claims it atomically,
-    // and surface_get waits if the queued worker won the claim.
+    // A cached texture may have been unloaded. Sky consumers poll for readiness
+    // before touching the surface, while color maps still need it this frame.
     if (Device.b_is_Ready && !texture->flags.bLoaded && !texture->flags.bLoading)
     {
+        if (!wait)
+        {
+            texture->QueueLoad();
+            return texture;
+        }
         xr_task_group batch;
         batch.run([texture]()
                   {
@@ -801,21 +806,7 @@ CTexture* CResourceManager::_RegisterTexture(LPCSTR _Name)
         // The caller's reference, taken before the load task can let go of its own
         T->ref_count.fetch_add(1, std::memory_order_relaxed);
         if (Device.b_is_Ready)
-        {
-            // Pin keeps T alive while the task runs
-            T->ref_count.fetch_add(1, std::memory_order_relaxed);
-            const DWORD this_thread_id = GetCurrentThreadId();
-            textures_load_tasks.run([T, this_thread_id]()
-                                    {
-                                        if (this_thread_id != GetCurrentThreadId())
-                                        {
-                                            PROF_THREAD("X-Ray PPL Thread")
-                                        }
-                                        // Frees the texture when every other holder let go during the load
-                                        ref_texture pin(T, false);
-                                        pin->Load();
-                                    });
-        }
+            T->QueueLoad();
         return T;
     }
 }

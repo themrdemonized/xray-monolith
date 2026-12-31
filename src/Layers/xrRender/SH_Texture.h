@@ -35,6 +35,10 @@ public:
     void __stdcall apply_normal(CBackend& cmd_list, u32 stage);
 #ifdef USE_DX11
     void set_slice(int slice);
+    static bool IsStreamedSky(LPCSTR name)
+    {
+        return name && !strncmp(name, "sky\\", 4) && !strchr(name, '#');
+    }
     bool can_bind_async() const
     {
         return m_async_bind_ready.load(std::memory_order_acquire);
@@ -79,6 +83,7 @@ public:
     virtual ~CTexture();
 
 #if defined(USE_DX10) || defined(USE_DX11)
+    void QueueLoad();
     ID3DShaderResourceView* get_SRView()
     {
 #ifdef USE_DX11
@@ -90,6 +95,9 @@ public:
 #endif //	USE_DX10
 
 private:
+#if defined(USE_DX10) || defined(USE_DX11)
+    xr_atomic_bool m_loadQueued{false};
+#endif
     IC void wait_for_loading() const
     {
         while (flags.bLoading)

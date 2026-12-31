@@ -83,11 +83,22 @@ public:
     virtual void Destroy();
     virtual void Clear();
     virtual void lerp(IEnvDescriptorRender* inA, IEnvDescriptorRender* inB);
-    //private:
-public:
+    void SetSkyTextures(const ref_texture& a, const ref_texture& b);
+
     STextureList sky_r_textures;
     STextureList sky_r_textures_env;
     STextureList clouds_r_textures;
+
+#ifdef USE_DX11
+    void RequestSkies(const dxEnvDescriptorRender& a, const dxEnvDescriptorRender& b);
+    void UpdateSkies(CEnvironment& env);
+    bool ReflectionsReady() const;
+
+private:
+    ref_texture requestedSkies[2];
+    ref_texture nextSky;
+    xr_vector<ref_texture> recentSkies;
+#endif
 };
 
 class dxEnvironmentRender : public IEnvironmentRender
@@ -104,6 +115,9 @@ public:
     virtual void OnDeviceCreate();
     virtual void OnDeviceDestroy();
     virtual particles_systems::library_interface const& particles_systems_library();
+#ifdef USE_DX11
+    void ReleaseSkies(CEnvironment& env);
+#endif
 
 private:
     CBlender_skybox m_b_skybox;

@@ -139,7 +139,7 @@ public:
 
     // Low level resource creation
 #ifdef USE_DX11
-    ref_texture AcquireTextureForSurface(LPCSTR name);
+    ref_texture AcquireTextureForSurface(LPCSTR name, bool wait = true);
 #endif
     ref_texture _CreateTexture(LPCSTR Name);
     void _PrefetchTexture(LPCSTR Name);

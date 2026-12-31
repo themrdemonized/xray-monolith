@@ -461,6 +461,10 @@ _DDS:
 
             //	Inited to default by provided default constructor
 #ifdef USE_DX11
+            // Build streamed cubes and their views on the worker. Staging
+            // would defer allocation and CopyResource to the first surface_get.
+            if (CTexture::IsStreamedSky(fRName))
+                bStaging = false;
             D3DX11_IMAGE_LOAD_INFO LoadInfo;
 #else
             D3DX10_IMAGE_LOAD_INFO LoadInfo;
