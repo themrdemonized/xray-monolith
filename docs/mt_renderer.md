@@ -4,21 +4,23 @@
 
 ## Intro
 
-The MT renderer can build the main view, the sun cascades and the rain shadow map at the same
-time. On DX11 it can also split the draws for one view between several threads.
+The MT renderer can prepare the main view, the sun cascades and the rain shadow map
+at the same time. On DX11 several threads can also record draws for a single view.
 
-Take a tree visible to the player and to two sun cascades. When the renderer kept one
-current phase and one global backend, the three draws had to take turns setting the shader
-and transforms. In the MT renderer each view has a scene graph (`CDSGraphManager`) with
-its own phase and draw queues. Each draw gets the phase and a backend (`CBackend& cmd_list`)
-to set the transforms, bind the textures and draw the tree. All three views can use the
-same visual.
+For example, lets take a single visual, a tree. It can appear in the player's view and in two sun shadow maps. All three draws share the tree model, but they need different transforms. A worker recording a shadow must be able to set the sun's projection without changing the player's view.
 
-There are two separate settings.
+Each view has its own scene graph (`CDSGraphManager`) with draw queues and a phase.
+The phase tells the renderer which shader to pick for the tree (`PHASE_NORMAL` for the
+main view, `PHASE_SMAP` for the shadows). Each thread recording draws uses a separate
+backend (`CBackend& cmd_list`) to set transforms and bind textures. When adding a draw,
+use the phase and backend the caller passes in.
 
-* `r2_mt_calculate` lets workers find what's visible and fill the graphs on R2, R3 and R4. Its a pure CPU work independent of `r2_mt_render`
-* `r2_mt_render` lets R4 record draws on DX11 deferred contexts. The render thread executes
-  the resulting command lists on the immediate context, in the order the frame needs them.
+Two settings control how the renderer divides the work.
+
+* `r2_mt_calculate` lets CPU workers find what's visible and fill the graphs on R2, R3
+  and R4. This works independently of `r2_mt_render`.
+* `r2_mt_render` lets R4 record draws on DX11 deferred contexts. The render thread
+  executes the command lists on the immediate context in draw order.
 
 See [Console commands](#console-commands) for the individual passes.
 
@@ -40,13 +42,13 @@ immediate backend, even when you call it on a worker.
 | lock the shared vertex or index stream, update a video texture or upload a texture on first use | the render thread. See [Shared resources](#shared-resources) |
 | record a batch of draws on a worker | a [deferred context](#recording-a-command-list) the worker has to itself, with a place in the frame to execute the list |
 
-`RCache` is a macro instead of global objects, it expands to [GetRCache()](../src/Layers/xrRender/R_Backend.cpp), which returns
-`RImplementation.get_imm_command_list()`. Engine code can get it through `::Render->get_imm_command_list()`.
+The `RCache` macro expands to [GetRCache()](../src/Layers/xrRender/R_Backend.cpp), which
+returns `RImplementation.get_imm_command_list()`. Engine code can get the same backend
+through `::Render->get_imm_command_list()`.
 
-`HW.get_context(cmd_list.context_id)` gives the context for the draw.
-`HW.get_context(CHW::IMM_CTX_ID)` is the equivalent of old `HW.pContext`.
-Using `CHW::IMM_CTX_ID` there would send the command straight to the immediate context while
-the render thread may be using it.
+For a direct D3D call, use `HW.get_context(cmd_list.context_id)` to get the context for
+the draw. `HW.get_context(CHW::IMM_CTX_ID)` always selects the immediate context.
+Calling it on a worker can interfere with the render thread.
 
 **The thread alone doesn't tell you which context to use.** For example, with
 `r2_mt_render 1` and `r2_mt_render_details 0` the render thread records the grass on the
@@ -106,65 +108,136 @@ from `xrRenderDX10`.
 
 ## One R4 frame
 
-The [level](../src/xrEngine/IGame_Level.cpp) calls
-[CRender::Calculate](../src/Layers/xrRender/R_calculate.cpp) before
-[CRender::Render](../src/Layers/xrRenderPC_R4/r4_R_render.cpp). `Calculate()` reads
-`r2_mt_calculate` and `r2_mt_render`, checks whether the scene will draw and updates the
-camera sector and lights. Texture eviction and the tree wind update run before any shadow
-worker can read those resources.
+The flowcharts follow frame 19453 in `MT_RenderTestWithSunTask35.opt` with early
+visibility, early static recording and early sun gathering enabled. Look for the
+same event names on the CPU tracks in Optick. Solid arrows show the order of work
+within a task. Dotted arrows show a task launch or a result another task needs.
+Independent branches can overlap.
 
-An arrow below means the next pass needs the result of the previous one. For example, a sun
-cascade can record buildings and trees while the main view prepares the grass. Only a
-cascade that draws grass has to wait for the grass data.
+The numbers are [DX11 context ids](#dx11-context-ids). Contexts 0–10 record commands.
+The render thread executes the lists on the immediate context (11). The assignment
+of static ranges and local lights to contexts can change from frame to frame.
+
+`CPU` means the step builds data without issuing draws. `NORMAL` and `SMAP` stand
+for the scene graph phases `PHASE_NORMAL` and `PHASE_SMAP`. A target pass such as
+`CRenderTarget::phase_occq()` sets up the pipeline and doesn't change the graph phase.
+`Target` and `Details` refer to `CRenderTarget` and `CDetailManager`.
+
+### From the camera update to Calculate
+
+[CRenderDevice::on_idle()](../src/xrEngine/device.cpp) calls `FrameMove()`.
+Inside it, [CActor::UpdateCL()](../src/xrGame/Actor.cpp) calls `cam_Update()` and
+starts early visibility. The actor can continue updating while the workers gather
+the main view, pack grass and gather static sun casters. `GMBase` is the main
+`CDSGraphManager`. Each sun cascade uses a separate `CDSGraphManager`.
 
 ```mermaid
 flowchart TD
-    A[Calculate and snapshot frame inputs] --> V[Traverse main view portals]
-    V --> VS[Gather static geometry]
-    V --> VD[Gather dynamic objects]
-    VS --> M[Gather HUD]
-    VD --> M
-    A --> S[Gather sun cascades and record opaque shadows]
-    A --> R[Gather and record rain shadows]
-    M --> G[Record and draw main scene]
-    M --> D[Prepare detail frame]
-    D --> DS[Record main grass]
-    D --> SG[Finish sun shadows with grass]
-    S --> SG
-    G --> Q[Issue local light visibility queries]
-    DS --> Q
-    Q --> H[Draw grass then HUD and finish G-buffer]
-    H --> RW[Apply rain]
-    R --> RW
-    RW --> SU[Accumulate sun cascades in order]
-    SG --> SU
-    SU --> L[Emissive and local lighting]
-    L --> P[Combine and postprocess]
+    F["Render: Frame Move<br/>CActor::UpdateCL()<br/>cam_Update()"] --> E["Early visibility: launch<br/>CRender::StartEarlyVisibility()<br/>Device.StageCameraFrame() · CPU"]
+    E -.-> V["Early visibility: static<br/>GMBase.traverse()<br/>r_dsgraph_capture_static()<br/>CPU · NORMAL"]
+    E -.-> G["Early visibility: grass<br/>Details->PrepareEarlyVisibility()<br/>CPU"]
+    E --> S["Early sun: launch<br/>CRender::start_early_sun()<br/>CPU · SMAP"]
+    V --> P["Scene: plan early static<br/>MainScenePass::record_early() · CPU"]
+    P -.-> W["Scene: record static<br/>MainScenePass::record_range()<br/>7, 8 · NORMAL"]
+    S -.-> C["Early sun: gather cascade<br/>traverse()<br/>r_dsgraph_capture_static()<br/>CPU · SMAP"]
+    S --> M["Finish FrameMove()<br/>Device.CommitCameraFrame()<br/>Device.Begin()"]
+    M --> A["IGame_Level::OnRender: Calculate<br/>CRender::Calculate()"]
 ```
 
-`calculate_main()` fills `GMBase`. The main view, sun and rain each have a task group. The
-render thread waits for the main view in `wait_main_calculation()` and starts the G-buffer.
-The sun and rain jobs can keep running until `sync_rain()` and `sync_sun_cascades()` need
-their results.
+[CRender::Calculate()](../src/Layers/xrRender/R_calculate.cpp) checks the staged camera
+and calls `Lights.Update()` before checking the early sun transform. In this frame
+`Early visibility accepted` and `Early sun accepted` both read 1.
+The [level](../src/xrEngine/IGame_Level.cpp) calls `CRender::Render()` as soon as
+`Calculate()` returns. The workers can still be busy.
 
-The first scene pass draws the world and finishes recording the grass. The renderer issues
-the light visibility queries, draws the grass and runs the second scene pass for the HUD,
-LODs and [shader bus](shader_bus.md) masks. It applies rain, accumulates the sun cascades
-in order and frees the shadow graphs for local lights. Emissive geometry and local lights
-come before combine and postprocessing.
+### Recording the scene and sun shadows
 
-The diagram shows the regular path with early visibility off and leaves out optional
-passes. When adding a copy for a scope, an SSFX effect or a shader bus stage that reads
-a render target, check where the renderer **executes** the last draw that writes to it.
+The main view and the cascades each gather their own dynamic objects. The main view
+waits for portal traversal. Each cascade waits for its own static queue. The render
+thread waits for the static **plan** at `Early visibility: join static` so it can start
+the remaining ranges before waiting for the dynamic objects.
+
+```mermaid
+flowchart TD
+    A["CRender::Calculate()"] -.-> M["CRender::calculate_main()<br/>r_dsgraph_capture_dynamic()<br/>r_dsgraph_capture_hud()<br/>GMBase · CPU · NORMAL"]
+    A --> R["CRender::Render()<br/>Early visibility: join static<br/>Target->phase_scene_prepare() · 11<br/>DEFER_SKY_MVECTORS"]
+    A -.-> S["CRender::calculate_sun_cascades()<br/>Gather Cascade<br/>r_dsgraph_capture_dynamic()<br/>CPU · SMAP"]
+    R --> B["DEFER_PART0_SPLIT<br/>Target->phase_scene_begin() · 11<br/>MainDetailPass::start()<br/>MainScenePass::start()"]
+    B -.-> D["Details: record<br/>MainDetailPass::record()<br/>CDetailManager::PrepareFrame() · CPU"]
+    D --> G["DEFER_DETAILS<br/>Details->Render()<br/>4 · NORMAL"]
+    B -.-> T["Scene: record static<br/>MainScenePass::record_range()<br/>5, 6, 9 · NORMAL"]
+    B --> J["Main visibility: join task<br/>CRender::wait_main_calculation()"]
+    M -.-> J
+    J --> X["MainScenePass::render()<br/>finish_static() starts with<br/>draw_static_prefix() · 11 · NORMAL"]
+    X --> P["Scene: join static<br/>Scene: submit static<br/>5 through 9 to 11 · NORMAL"]
+    T -.-> P
+    P --> Y["GMBase.r_dsgraph_render_dynamic(0, ...)<br/>11 · NORMAL"]
+    Y --> H["Details: join task<br/>MainDetailPass::finish_recording()"]
+    G -.-> H
+    S --> O["Sun: record cascades<br/>CRender::render_sun_cascades()"]
+    O -.-> C["Render Cascade<br/>CRender::render_sun_cascade()<br/>0, 1, 2 · SMAP"]
+    C -->|Grass cascade| L["Sun grass: wait for detail frame<br/>finish_sun_shadow_map()<br/>Same cascade context · SMAP"]
+    D -.->|m_detail_frame_ready| L
+```
+
+* [MainScenePass::finish_static()](../src/Layers/xrRenderPC_R4/r4_scene.h) draws the
+  prefix on 11, joins **both** sets of static workers and submits 5 through 9 in queue
+  order. The early lists on 7 and 8 play back between the later lists.
+* `Scene dynamic deferred` was 0 throughout Task35. In Task32 it was 1.
+  On that path `MainScenePass::record_dynamic()` records on 10 in `PHASE_NORMAL`
+  before `finish_static()`. `Scene: submit dynamic` follows static playback on 11.
+* [MainDetailPass::record()](../src/Layers/xrRenderPC_R4/r4_R_render.cpp) signals
+  `m_detail_frame_ready` as soon as the instances are ready. Only a cascade drawing
+  grass waits for this signal, after recording its opaque casters. It can record grass
+  while the main view is still recording its own grass on 4.
+
+### Playback and lighting
+
+After `finish_recording()`, the render thread copies depth for the scope
+(`DEFER_SCOPE_ZB_COPY`) and issues light queries on 11 before playing back the
+grass list. `CRenderTarget::phase_scene_begin()` restores the
+G-buffer state for the HUD and LODs. If `GMBase.bus_mask_runs()` is true, the renderer draws the
+shader bus masks just after `phase_scene_end()`. The sun jobs can run until `DEFER_SUN`.
+
+Task35 had no rain pass. On wet frames `Calculate()` also schedules
+[calculate_rain() and render_rain()](../src/Layers/xrRenderPC_R4/r4_R_rain.cpp)
+on the auxiliary graph. The rain shadow uses context 3 and `PHASE_SMAP`.
+`CRender::sync_rain()` calls `flush_rain()` to submit the shadow and draw wet
+surfaces on 11.
+
+```mermaid
+flowchart TD
+    Q["DEFER_TEST_LIGHT_VIS · 11<br/>Target->phase_occq()<br/>GMBase.r_dsgraph_capture_lights()"]
+    Q --> D["DEFER_PART1_SPLIT · NORMAL<br/>MainDetailPass::submit() · 4 to 11<br/>GMBase.r_dsgraph_render_hud()<br/>GMBase.r_dsgraph_render_lods()"]
+    D --> W["Target->phase_scene_end() · 11<br/>DEFER_WALLMARKS<br/>Target->phase_wallmarks()"]
+    W -->|Dry| S
+    W -->|Rain pending| R["DEFER_RAIN<br/>CRender::sync_rain()<br/>3 to 11, then Target->draw_rain()"]
+    R --> S["DEFER_SUN<br/>CRender::sync_sun_cascades()<br/>CRender::flush_sun_cascades()<br/>CRender::accumulate_cascade()<br/>0 to 11, then 1 to 11, then 2 to 11"]
+    S --> E["DEFER_SELF_ILLUM · 11 · NORMAL<br/>Target->phase_accumulator()<br/>GMBase.r_dsgraph_render_emissive()"]
+    E --> N["CRender::render_lights() · starts on 11<br/>DEFER_LIGHT_NO_OCCQ · LP_normal<br/>then DEFER_LIGHT_OCCQ · LP_pending"]
+    N --> F["DEFER_LIGHT_COMBINE · 11<br/>CRenderTarget::phase_combine()<br/>CRender::render_forward() · NORMAL<br/>Postprocessing"]
+```
+
+[CRender::accumulate_cascade()](../src/Layers/xrRender/R_sun.cpp) appends the lighting
+draws to each cascade's own list before submitting it. The near, middle and far lists
+execute in that order. `CRenderTarget::accum_direct_blend()` follows on 11.
+After emissive geometry, `render_lights()` processes the two [local light packages](#local-lights).
+[CRenderTarget::phase_combine()](../src/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp)
+calls `CRender::render_forward()` for the remaining `PHASE_NORMAL` geometry. After the
+render callbacks finish, `CRenderDevice::End()` closes the frame.
+
+When adding a copy for a scope, an SSFX effect or a [shader bus](shader_bus.md) stage,
+check where the renderer **executes** the last draw that writes to the target.
 Finishing the recording alone leaves the texture untouched.
 
 ### Main scene
 
-With `r2_mt_calculate` on, the main view traverses the
-portals once. The main visibility task gathers static geometry while another task gathers
-dynamic objects. Both read the same sector frustums. Only the static path updates the
-set of seen visuals, LODs and water. Only the dynamic path binds objects and calls
-renderables. On the regular path both finish before the HUD adds its draws to the graph.
+The main view traverses the portals once. With `r2_mt_calculate` on and both static
+and dynamic drawing enabled, the main visibility task gathers static geometry while
+another task gathers dynamic objects. Both read the same sector frustums. Only the
+static path updates the set of seen visuals, LODs and water. Only the dynamic path
+binds objects and calls renderables. On the regular path both finish before the HUD
+adds its draws to the graph.
 
 The renderer gathers the two queues in sequence when `r__portal_traverse_stats` is on,
 since both paths update the same counters. In Optick, check `Main visibility split` and
@@ -179,8 +252,9 @@ and HUD. If the weapon supports a second viewport or one is still active, the ac
 waits for the weapon update and starts this work only if the viewport is off.
 With `r2_mt` on, the grass worker can use the same HOM to
 pack instances. The dynamic worker starts in `Calculate()` and waits only for traversal.
-It gathers the HUD after the dynamic objects. Static recording can start while this
-worker finishes. The order of the draws stays the same.
+It gathers the HUD after the dynamic objects. On this path the render thread can
+start the G-buffer and dispatch static draws while the dynamic worker finishes.
+It calls `wait_main_calculation()` just before `scene.render(split)`.
 
 [The device](../src/xrEngine/device.cpp) stages a world camera frame when early
 visibility starts. Visibility, grass and early static draws share the same view,
@@ -192,61 +266,66 @@ HUD and attached camera projections, wind and grass benders still update after
 `FrameMove`.
 
 The regular path handles other cameras, the second viewport, precaching and portal
-diagnostics. If the final camera or resolution changed, the renderer joins both early
+diagnostics. If the final camera or resolution changed, the renderer joins the early
 tasks, discards their results and gathers again. In Optick look for
 `Early visibility: launch` between `Actor: camera update` and `Actor: legs update`.
 When the actor waits for the weapon, look for the launch after the legs update
 and before `Actor: player HUD update`. Check `Early visibility accepted` in `Calculate()`.
 Compare `Early visibility: join static` and `Main visibility: join task` together.
 
-The early worker sorts the first opaque static queue when static recording is enabled.
-Otherwise [MainScenePass](../src/Layers/xrRenderPC_R4/r4_scene.h) sorts it before
-splitting. It looks through the whole queue for continuous runs of at least 256 packets
-a worker can draw. An unsupported mesh or a texture that needs the render thread
-breaks a run. Each selected run gets one context. If there are more runs than contexts,
-the longest runs win. Spare contexts split the largest shares
-until the renderer reaches the worker limit or another split would leave fewer than
-256 packets in a list.
+#### Splitting the static queue
 
-The device reserves five contexts so you can change `r2_mt_render_static_workers` from
-2 to 5 between frames. With adaptive splitting off, the renderer divides the queue into
-equal parts first and takes the longest eligible run in each part. In both modes the
-render thread draws the gaps and executes the lists in queue order, then draws any
-additional static passes.
+With `r2_mt_render` and `r2_mt_render_static` on, [MainScenePass](../src/Layers/xrRenderPC_R4/r4_scene.h)
+can split the first opaque static queue once it has at least 256 packets. This pass
+has one draw packet per static visual. The early visibility worker sorts the queue
+when it gathers the static geometry. Otherwise `MainScenePass` sorts it before splitting.
 
-If the queue starts with a gap, the render thread draws the leading static meshes
-on the immediate context before waiting for the workers. This can hide some of
-the wait even when a short run falls below 256 packets. An unsupported visual
-ends the prefix. The render thread resumes at the first undrawn packet after the
-join, then executes the lists in order.
+1. `select_runs()` scans the sorted queue for consecutive packets a worker can record.
+   An unsupported mesh or a texture that needs the render thread ends a run. Only
+   runs of at least 256 packets qualify.
+2. The renderer gives each selected run one context. If there are more runs than
+   contexts, it keeps the longest runs, preferring the earlier run on a tie.
+3. `balance()` assigns spare contexts to the runs with the most packets per list.
+   It keeps at least 256 packets in every list.
 
-With `r2_mt_render_static_early` on, the early visibility worker splits the sorted
-queue and starts recording eligible ranges on their usual contexts. This can overlap
-the remaining object updates. The render thread starts the other ranges in
-`DEFER_PART0_SPLIT` and joins both groups before playback.
+The device reserves five static contexts. `r2_mt_render_static_workers` sets the limit
+from 2 to 5. The renderer also caps it at one fewer than the logical processors
+available to the process, with a minimum of one.
 
-A range can start early when every draw uses a regular or progressive mesh, the
-default field of view, ready DDS textures and shader constants available when
-early visibility starts. Trees wait for the current benders and wind. Frames that
+#### Early static recording
+
+With `r2_mt_render_static_early` on, the early visibility worker can start recording
+while the game finishes updating objects. Every draw in an early list needs a regular
+or progressive mesh, the default field of view, ready DDS textures and shader constants
+available at the start of early visibility. Trees wait for the current benders and wind.
+
+A single tree in the middle of a list can delay the whole list. To let the surrounding
+meshes start early, `plan_early()` tries moving the boundaries between lists within
+each selected run. It keeps a change only if more packets can start early with the
+same worker count and the same gaps on the render thread. Each list still needs at
+least 256 packets. The largest list can grow by up to 25% over the initial split.
+
+The render thread starts the remaining ranges in `DEFER_PART0_SPLIT`. Frames that
 may evict textures use the regular recording path. If the final view or shader
-inputs change, the renderer discards the recorded lists before gathering again.
-
-Adaptive splitting also looks for continuous runs of at least 256 packets that
-can start early. It tries moving the list boundaries around each run and splits
-the remaining work again. It keeps a change only when more packets can start
-early with the same worker count and the same gaps on the render thread.
-The largest list can grow by up to 25% over the original split. With adaptive
-splitting off, only whole ranges from the fixed split can start early.
+inputs change, the renderer discards the early lists before gathering again.
 
 In Optick, compare `Scene early static packets` with `Scene static on workers`.
 Check where `Scene: record static` starts relative to the end of `Render: Frame Move`.
 An early dispatch can still start after the update if visibility takes longer.
+
+#### Drawing in queue order
 
 When workers have static draws to record, the render thread can record the dynamic queue on
 `SceneDynamic` at the same time. Software skinning, a progressive mesh that changes shared
 LOD state or a texture that needs the render thread can keep the queue on the immediate
 context. If `bus_mask_runs()` is true, keep the packets and their transforms around for the
 mask pass.
+
+The render thread draws any leading static meshes on the immediate context before
+waiting for workers. It stops at the first worker range or an unsupported visual.
+After the workers finish, `finish_static()` resumes at the first undrawn packet.
+It executes the lists in queue order and draws the gaps between them on the immediate
+context. Additional static passes follow, then the dynamic draws.
 
 ### Grass
 
@@ -286,14 +365,20 @@ using the graphs. A texture that needs the render thread or a caster in a forwar
 sorted pass can leave the graphs for the render thread to draw after the workers finish.
 
 With `r2_mt_render_sun_early` on, the actor update can start gathering static shadow
-casters alongside the main view. Each cascade that needs a fresh map traverses the
-outdoor sector with its own light frustum. After the update, the renderer checks the
-camera, sun and cascade settings. If they still match, each cascade waits for its own
-static graph and adds the dynamic casters. Early gathering reserves only the CPU graphs.
-`OnFrameBegin()` resets every backend to the immediate context, so the sun task assigns
-the deferred contexts after gathering, including for cached maps that still need to
-accumulate lighting. A mismatch or a possible texture eviction
-leaves gathering to the regular path. Grass still uses the main view's prepared instances.
+casters alongside the main view. [CLight_DB::sun_transform](../src/Layers/xrRender/Light_DB.cpp)
+uses the staged camera position and the current sun direction from the environment.
+Each cascade that needs a fresh map traverses the outdoor sector with its own light
+frustum.
+
+After `Lights.Update()`, `early_sun_matches()` checks the camera, sun transform, outdoor
+sector and cascade settings. If they still match, each cascade waits for its own
+static graph and adds the dynamic casters. A mismatch or a possible texture eviction
+leaves gathering to the regular path.
+
+Early gathering reserves only the CPU graphs. `OnFrameBegin()` resets every backend
+to the immediate context, so the sun task assigns the deferred contexts after
+gathering, including for cached maps that still need to accumulate lighting.
+Grass uses the main view's prepared instances.
 
 The main view and several cascades can draw the same script attachment at once. Even
 reading its lighting can update shared state. On DX11, `PHASE_SMAP` skips
@@ -327,6 +412,35 @@ database in batches on the CPU. Wait for a light's results before using its list
 objects. The render thread traverses sectors and calls dynamic objects in atlas order.
 The GPU occlusion queries that test light visibility use the
 [immediate context](../src/Layers/xrRender/QueryHelper.h).
+
+In Task35, `DEFER_LIGHT_NO_OCCQ` contained one atlas and `DEFER_LIGHT_OCCQ` had
+none. This is the `SHADOWED_LIGHTS` part of [CRender::render_lights()](../src/Layers/xrRender/lights_render.cpp)
+for that atlas. As each light becomes ready, `LocalSpotAccumulation::consider()`
+can dispatch a batch through `flush()`. In Optick, `Local spots: record` overlaps
+`GENERATE_SHMAPS`. The lights read the atlas during playback in `ACCUM_SPOT`.
+
+```mermaid
+flowchart TD
+    A["GENERATE_SHMAPS<br/>Target->phase_smap_spot_clear() · 11<br/>LocalShadowAtlas::begin()"]
+    A -.-> W["Local shadows: record<br/>LocalShadowAtlas::record()<br/>0, 1, 2 · SMAP"]
+    A --> Q["LocalShadowQueries::begin()<br/>Spatial queries · CPU"]
+    Q -.-> V["Local queries: batch<br/>LocalShadowQueries::query_range()<br/>CPU"]
+    Q --> I["LocalShadowQueries::take()<br/>calculate_light() · CPU · SMAP"]
+    V -.->|Batched lights| I
+    I --> D["RENDER_SHADOWS<br/>Target->phase_smap_spot()<br/>Remaining casters · 3 · SMAP"]
+    D -.->|Ready batches| B["Local spots: record<br/>Target->draw_spot()<br/>Optional draw_spot_volume()<br/>5, 6, 7 · lighting"]
+    D --> F["LocalShadowAtlas::finish()<br/>Local shadows: join<br/>Local shadows: submit<br/>0, 1, 2 then 3 to 11"]
+    W -.-> F
+    F --> J["ACCUM_SPOT<br/>LocalSpotAccumulation::join()"]
+    B -.-> J
+    J --> P["Local spots: submit<br/>LocalSpotAccumulation::submit_at()<br/>5, 6, 7 to 11"]
+```
+
+The context numbers above reflect three shadow workers. With fewer workers,
+`capture_context()` gives the render thread the next free shadow context.
+For several atlases, `plan_package()` can start static recording before the first
+clear. Task22 shows these jobs as `Local shadows: retained batch`. Each atlas still
+finishes playback before the next clear. Unshadowed lights follow on 11.
 
 #### Shadow atlases
 
@@ -483,21 +597,21 @@ invalidates any sun cache updates whose draws never ran and clears the main grap
 ## Drawing a visual
 
 For a dynamic object, set the world transform, object lighting and material on the backend
-that draws the visual. Here's the part of the draw after the pass has bound its shader and
-textures and picked the LOD.
+that draws the visual. On R4, pass the same phase to `apply_object()` and `Render()` so
+shadow draws skip the object's lighting update. Here's the draw once the caller has
+supplied `cmd_list` and `phase`, bound the shader and textures and picked the LOD.
 
 ```cpp
-CBackend& cmd_list = graph.render_backend();
 cmd_list.set_xform_world(world);
-RImplementation.apply_object(cmd_list, object);
+RImplementation.apply_object(cmd_list, object, phase);
 cmd_list.apply_lmaterial();
-#ifdef USE_DX11
 cmd_list.LOD.set_LOD(lod);
-#endif
-visual->Render(cmd_list, lod, graph.get_phase());
+visual->Render(cmd_list, lod, phase);
 ```
 
-See [`render_queue_range`](../src/Layers/xrRender/r__dsgraph_render.cpp#L147) for the full
+In shared code, [`apply_graph_object`](../src/Layers/xrRender/r__dsgraph_render.cpp#L105)
+handles the renderer-specific call and applies the material.
+See [`render_queue_range`](../src/Layers/xrRender/r__dsgraph_render.cpp#L163) for the full
 loop, including custom FOV and shader bus masks, and
 [`Fvisual::Render`](../src/Layers/xrRender/FVisual.cpp#L212) for the draw itself.
 
@@ -532,6 +646,7 @@ pass. [MainScenePass::finish_static](../src/Layers/xrRenderPC_R4/r4_scene.h) sho
 the render thread executes recorded draws between immediate ones.
 
 ### Function lookup
+
 These are the calls common to many passes.
 
 | I want to... | Use |
@@ -539,7 +654,7 @@ These are the calls common to many passes.
 | get the phase | `graph.get_phase()`, `DM->get_phase()` or the caller's `phase` |
 | pick a shader | `rimp_select_sh_static(visual, distSq, phase)` or `rimp_select_sh_dynamic(visual, distSq, phase)` |
 | draw a [visual](../src/Layers/xrRender/FBasicVisual.h) | `visual->Render(cmd_list, lod, phase)` |
-| set object lighting and material | `apply_object(cmd_list, object)` and `cmd_list.apply_lmaterial()` |
+| set object lighting and material | `apply_object(cmd_list, object, phase)` on R4 or `apply_object(cmd_list, object)` on R1–R3, then `cmd_list.apply_lmaterial()` |
 | bind a constant or texture | `setup(CBackend& cmd_list, R_constant* C)` in the binder, `texture->bind(cmd_list, stage)` for a texture |
 | set the viewport depth range | `rmNear(cmd_list)`, `rmFar(cmd_list)` or `rmNormal(cmd_list)` |
 | set a target or get its size | `u_setrt(cmd_list, ...)`, `get_width(cmd_list)`, `get_height(cmd_list)` |
@@ -573,7 +688,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r2_mt_render_static_early` | 1 | starts recording eligible static ranges as soon as early visibility finishes sorting. Requires `r2_mt_visibility_early` and `r2_mt_render_static` with `r2_mt_render` on |
 | `r2_mt_render_static_workers` | 5 | caps the main scene's static workers at 2 to 5 when `r2_mt_render` and `r2_mt_render_static` are on. The effective cap is also limited to one fewer than the process's available logical processors, with a minimum of one worker. Small queues or gaps can reduce the actual count |
 | `r2_mt_render_sun_early` | 1 | starts gathering static sun shadow casters during early visibility on R4. Requires `r2_mt_calculate`, `r2_mt_visibility_early` and `r2_mt_render` |
-| `r2_mt_render_sun_task` | 1 | starts recording sun shadows as soon as gathering finishes. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
+| `r2_mt_render_sun_task` | 1 | lets the sun task record shadows after gathering when render target arrays are available. At 0 the cascades can still record in parallel in `sync_sun_cascades()` |
 | `r2_mt_render_details` | 1 | lets a worker record the main view's grass. At 0 the render thread records the detail list |
 | `r2_mt_render_lights` | 1 | lets workers record static local shadows. At 0 the render thread records the shadow casters on an atlas context |
 | `r2_mt_render_light_uncached` | 1 | lets workers gather and record static casters while a light's cache warms up. Requires `r2_mt_calculate`, `r2_mt_render` and `r2_mt_render_lights`. At 0 only cached static shadows can go to workers |
@@ -585,8 +700,7 @@ The `r2_mt_render_*` settings only take effect with `r2_mt_render 1`.
 [HOM](../src/Layers/xrRender/HOM.cpp) has its own setting, `r2_mt`.
 
 With `r2_mt_render_lights 1`, eligible packages use [retained lists](#keeping-a-command-list)
-across atlases automatically. The switches `ps_r2_mt_render_light_pipeline` and
-`ps_r2_mt_render_light_retained` are internal. Their console and menu entries are commented out.
+across atlases automatically.
 
 ---
 
@@ -621,7 +735,7 @@ deferred lists submitted.
 | a frozen NPC or misplaced attachments | the renderable lock, bone updates and how long the visual stays alive. Try a change of animation, death and looting |
 | light leaks, missing volumetrics or MSAA edge artifacts | atlas clears, stencil resets, point light faces and animated textures. Try enough lights for several atlases and a mix of immediate and recorded draws |
 
-### Reading a local light capture
+### Reading an Optick capture
 
 Look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. The latter covers the whole
 `LP_pending` pass, including its shadow maps and lights. Check `light pass shadow atlases`,
@@ -631,9 +745,10 @@ Look at both `DEFER_LIGHT_NO_OCCQ` and `DEFER_LIGHT_OCCQ`. The latter covers the
 |---|---|
 | how much time the render thread spends preparing shadows | `Local shadows: plan package` runs before the first `GENERATE_SHMAPS`. Include it when comparing the cost of all the atlases |
 | how many static contexts the main scene uses | compare `Scene static worker limit` with `Scene static workers`. Check `Scene static packets` per context and the cost of `Scene: join static` and `Scene: submit static` |
-| why static packets stay on the render thread | `Scene static ineligible` counts packets that require it. `Scene static eligible on main` counts the rest of the gaps. Compare `Scene static range start` and `Scene static packets` for each context with `Scene static adaptive` on and off |
-| whether the prefix hides a wait | check `Scene static prefix packets` and compare the combined time in `Scene: draw static prefix`, `Scene: join static` and `Scene: submit static`. The prefix used to be part of submission |
+| why static packets stay on the render thread | `Scene static ineligible` counts packets that require the render thread. `Scene static eligible on main` counts packets in runs that were too short or didn't get a context. Use `Scene static range start` and `Scene static packets` to locate the gaps |
+| whether the prefix hides a wait | check `Scene static prefix packets` and compare the combined time in `Scene: draw static prefix`, `Scene: join static` and `Scene: submit static` |
 | whether the actor camera survives the update | check `Camera staged` and `Camera reused` in `Camera: commit frame`, then `Early visibility accepted` in `Calculate()`. A shader input change can still discard a reused view |
+| whether the sun uses the early static queues | look for `Early sun: launch` and `Early sun accepted`. Check `Early sun: join cascade` for time spent waiting on each static queue |
 | how much the early split helps | compare `Scene early baseline packets` with `Scene early static packets`. Check the largest list in `Scene static baseline peak` and `Scene static planned peak` |
 | why static packets wait for the regular pass | in `Scene: plan early static`, compare `Scene early eligible`, `Scene early longest run` and `Scene early usable packets`. The last count includes only runs of 256 or more. Mesh, FOV, constant and texture blockers can overlap on the same packet |
 | which resources hold up early recording | `Scene early blocked constant` and `Scene early blocked texture` list each name once per queue. Append any following `Scene early name continued` tags for names longer than 31 bytes |
