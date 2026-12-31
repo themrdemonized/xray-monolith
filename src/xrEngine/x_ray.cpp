@@ -697,6 +697,9 @@ void Startup()
         unregister_reshade();
 
     // Destroy APP
+    // Release particles first, they unregister from the spatial database when destroyed
+    if (g_pGamePersistent)
+        g_pGamePersistent->destroy_particles(true);
     xr_delete(g_SpatialSpacePhysic);
     xr_delete(g_SpatialSpace);
     xr_delete(g_SpatialSpaceLights);
