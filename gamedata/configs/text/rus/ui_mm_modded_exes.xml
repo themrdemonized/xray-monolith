@@ -1657,12 +1657,6 @@
 	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows_desc">
 		<text>Рисует проверенную двустороннюю листву деревьев один раз без отсечения задних граней в картах теней (солнце, дождь и локальные источники), вдвое сокращая число треугольников для совместимых моделей. Применяется сразу, без перезагрузки уровня.</text>
 	</string>
-	<string id="ui_mm_modded_exes_optimizations_r4_fast_detail_shadows">
-		<text>Быстрые тени травы в DX11 (r4_fast_detail_shadows)</text>
-	</string>
-	<string id="ui_mm_modded_exes_optimizations_r4_fast_detail_shadows_desc">
-		<text>Использует облегчённый пиксельный шейдер проверки прозрачности без карт рельефа, записи G-buffer и трафарета при рендере теней травы. Применяется сразу.</text>
-	</string>
 	<string id="ui_mm_modded_exes_optimizations_r4_skip_unused_upscale_pos">
 		<text>Пропускать неиспользуемый апскейл позиций в DX11 (r4_skip_unused_upscale_pos)</text>
 	</string>

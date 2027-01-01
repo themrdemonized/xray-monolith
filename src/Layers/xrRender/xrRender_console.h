@@ -247,7 +247,6 @@ extern ECORE_API float ps_r2_tnmp_onoff;    // r2-only
 extern ECORE_API float ps_r4_full_detail_distance_scale; // r4-only
 extern ECORE_API float ps_r4_tree_lod_distance_scale;
 extern ECORE_API int ps_r4_compact_leaf_shadows;
-extern ECORE_API int ps_r4_fast_detail_shadows;
 extern ECORE_API int ps_r4_skip_unused_upscale_pos;
 extern ECORE_API int ps_r4_optimize_sss_ext;
 extern ECORE_API int ps_r4_optimize_combine;

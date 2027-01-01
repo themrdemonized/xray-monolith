@@ -1,9 +1,6 @@
 #include "stdafx.h"
 #include "../xrRender/DetailManager.h"
 #include "../xrRender/r__dsgraph_manager.h"
-#include "../xrRender/ResourceManager.h"
-#include "../xrRender/dxRenderDeviceRender.h"
-#include "../xrRender/xrRender_console.h"
 
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
@@ -123,61 +120,6 @@ void CDetailManager::hw_Load_Shaders()
             R_CHK(HW.pDevice->CreateShaderResourceView(buffer, &srvDesc, &srv));
             if (srv)
                 detailSRV_map[context_id].insert({size, srv});
-        }
-    }
-
-    detail_shadow_elem[0] = nullptr;
-    detail_shadow_elem[1] = nullptr;
-    if (!objects.empty() && objects.front()->shader)
-    {
-        ref_ps shadow_ps = DEV->_CreatePS("bus_mask_cutout");
-        // A missing file compiles stub_default, which does not clip; keep the full shader then.
-        if (shadow_ps && shadow_ps->ps && shadow_ps->bus_base && shadow_ps->bus_base_t == 0 && shadow_ps->bus_base_s == 0)
-        {
-            for (u32 lod = 0; lod < 2; ++lod)
-            {
-                const ref_selement& src = objects.front()->shader->E[lod];
-                if (!src || src->passes.empty() || !src->passes[0])
-                    continue;
-                const SPass& p0 = *src->passes[0];
-                if (!p0.vs || !p0.vs->bus_uv_first || !p0.ps || !p0.ps->bus_base || p0.ps->bus_base_s != 0 ||
-                    !p0.state || !p0.state->bus_zwrite || p0.state->bus_alpha_blend || p0.state->bus_additive || !p0.T)
-                    continue;
-
-                STextureList shadow_textures;
-                bool found_base = false;
-                for (const auto& entry : *p0.T)
-                {
-                    if (entry.first >= CTexture::rstVertex)
-                        shadow_textures.push_back(entry);
-                    else if (entry.first == p0.ps->bus_base_t && entry.second)
-                    {
-                        shadow_textures.push_back({0, entry.second});
-                        found_base = true;
-                    }
-                }
-                if (!found_base)
-                    continue;
-
-                auto code = p0.state->state_code;
-                code.set_RS(D3DRS_STENCILENABLE, FALSE);
-                code.set_RS(D3DRS_ALPHABLENDENABLE, FALSE);
-                code.set_RS(D3DRS_CULLMODE, D3DCULL_NONE);
-                code.set_RS(D3DRS_COLORWRITEENABLE, 0);
-                code.set_RS(D3DRS_COLORWRITEENABLE1, 0);
-                code.set_RS(D3DRS_COLORWRITEENABLE2, 0);
-                code.set_RS(D3DRS_COLORWRITEENABLE3, 0);
-
-                SPass proto = p0;
-                proto.ps = shadow_ps;
-                proto.state = DEV->_CreateState(code);
-                proto.T = DEV->_CreateTextureList(shadow_textures);
-
-                ShaderElement elem;
-                elem.flags = src->flags;
-                elem.passes.push_back(DEV->_CreatePass(proto));
-                detail_shadow_elem[lod] = DEV->_CreateElement(elem);
-            }
         }
     }
 
@@ -559,10 +501,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     {
         PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
         CDetail& Object = *objects[0];
-        const ref_selement& elem = (pass.shadow && ps_r4_fast_detail_shadows && detail_shadow_elem[lod_id])
-                                       ? detail_shadow_elem[lod_id]
-                                       : Object.shader->E[lod_id];
-        cmd_list.set_Element(elem._get(), 0);
+        cmd_list.set_Element(Object.shader->E[lod_id], 0);
     }
 
     //Bind CBuffers

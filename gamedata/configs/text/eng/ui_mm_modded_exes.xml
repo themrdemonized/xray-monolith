@@ -1661,12 +1661,6 @@
 	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows_desc">
 		<text>Draws verified two-sided tree foliage once without backface culling in shadow maps (sun, rain and local lights), halving shadow triangles for compatible meshes. Takes effect immediately without reloading the level.</text>
 	</string>
-	<string id="ui_mm_modded_exes_optimizations_r4_fast_detail_shadows">
-		<text>Fast grass shadows in DX11 (r4_fast_detail_shadows)</text>
-	</string>
-	<string id="ui_mm_modded_exes_optimizations_r4_fast_detail_shadows_desc">
-		<text>Uses a lightweight depth-only alpha-test pixel shader without bump maps, G-buffer packing or stencil writes when rendering grass shadows. Takes effect immediately.</text>
-	</string>
 	<string id="ui_mm_modded_exes_optimizations_r4_skip_unused_upscale_pos">
 		<text>Skip unused position upscaling in DX11 (r4_skip_unused_upscale_pos)</text>
 	</string>

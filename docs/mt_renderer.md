@@ -900,13 +900,9 @@ or meshes keep their original geometry automatically.
 
 #### DX11 GPU pass optimizations
 
-All five DX11 GPU pass controls default to 1 and can be toggled live without
+All four DX11 GPU pass controls default to 1 and can be toggled live without
 reloading the level:
 
-- `r4_fast_detail_shadows`: Binds a lightweight depth-only alpha-test pass
-  (`bus_mask_cutout` PS, no bump maps, stencil disabled, color writes disabled)
-  when drawing grass details into sun and local shadow maps, instead of the full
-  4-target G-buffer grass pixel shader.
 - `r4_skip_unused_upscale_pos`: Skips full-resolution position/heat upscaling
   (`SSFX_POS_UPSCALE`), `SSFX_FULLRES_STENCIL` and redundant `DEFER_SCOPE_ZB_COPY`
   when 3DSS scopes, nightvision, heatvision and fake 2D scopes are inactive.

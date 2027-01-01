@@ -345,7 +345,6 @@ float ps_r2_tnmp_onoff = .0f;     // r2-only
 float ps_r4_full_detail_distance_scale = 0.5f; // r4-only
 float ps_r4_tree_lod_distance_scale = 0.6f;
 int ps_r4_compact_leaf_shadows = 1;
-int ps_r4_fast_detail_shadows = 1;
 int ps_r4_skip_unused_upscale_pos = 1;
 int ps_r4_optimize_sss_ext = 1;
 int ps_r4_optimize_combine = 1;
@@ -1945,7 +1944,6 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r4_tree_lod_distance_scale", &ps_r4_tree_lod_distance_scale, 0.f, 1.f);
 #if RENDER == R_R4
     CMD4(CCC_Integer, "r4_compact_leaf_shadows", &ps_r4_compact_leaf_shadows, 0, 1);
-    CMD4(CCC_Integer, "r4_fast_detail_shadows", &ps_r4_fast_detail_shadows, 0, 1);
     CMD4(CCC_Integer, "r4_skip_unused_upscale_pos", &ps_r4_skip_unused_upscale_pos, 0, 1);
     CMD4(CCC_Integer, "r4_optimize_sss_ext", &ps_r4_optimize_sss_ext, 0, 1);
     CMD4(CCC_Integer, "r4_optimize_combine", &ps_r4_optimize_combine, 0, 1);
