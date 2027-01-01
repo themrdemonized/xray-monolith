@@ -117,13 +117,15 @@ void CSoundRender_Emitter::switch_to_3D()
     b2D = FALSE;
 }
 
+// The position in the sound in ms, all rounds of a looped one together. Not the time since its start:
+// fTimeStarted moves when the speed changes
 u32 CSoundRender_Emitter::play_time()
 {
     if (m_current_state == stPlaying ||
         m_current_state == stPlayingLooped ||
         m_current_state == stSimulating ||
         m_current_state == stSimulatingLooped)
-        return iFloor((SoundRender->fTimer_Value - fTimeStarted) * 1000.0f);
+        return iFloor((SoundRender->fTimer_Value - fTimeStarted) * fPositionSpeed * 1000.0f);
     else
         return 0;
 }
