@@ -35,6 +35,7 @@ public:
     static constexpr u32 max_pool_pages = 65535; // u16 page numbers
     static constexpr u32 args_stride = 5 * sizeof(u32);
     static constexpr u32 tile_size = 16;    // grass_gpu.h GG_TILE
+    static constexpr float widen = 4.f;     // grass_gpu.h GG_WIDEN
     static constexpr u32 depth_element = 4; // details_gpu.s l_special: the shadow maps
 
     static constexpr u32 cover_mips = 13, cover_rays = 4096; // grass_gpu.h GG_COVER_MIPS, GG_COVER_RAYS

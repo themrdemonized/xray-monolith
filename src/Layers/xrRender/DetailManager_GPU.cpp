@@ -154,7 +154,8 @@ namespace
     }
 
     // The chance of each model of a slot to be the one of a cell, as grass_gpu_gen.cs picks it: one threshold for all, one of the models above it
-    // evenly. The mean of 2 x 2 points (Gauss), within 2% of the integral over the slot
+    // evenly. The mean of 2 x 2 points (Gauss): exact on average, short by up to 15%
+    // over a 64 m block of a real level with r__grass_gpu_fill 1
     void slot_chances(const DetailSlot& S, const float (&gain)[dm_obj_in_slot], float (&chance)[dm_obj_in_slot])
     {
         constexpr float points[]{0.2113249f, 0.7886751f};
@@ -1101,6 +1102,7 @@ void DetailGPU::Calc()
         const CDetail& object = *m_dm.objects[t];
         reach = std::max(reach, blade_radius(object) * object.m_fMaxScale * 0.9f * ps_current_detail_height);
     }
+    reach *= std::clamp(R / std::max(m_near, 1.f), 1.f, widen); // the farthest are the widest
     for (int i = 0; i < view.p_count; ++i)
         view.planes[i].d -= reach;
 
@@ -1261,7 +1263,7 @@ void DetailGPU::Calc()
         }
     }
 
-    // Room for the chance: 5 standard deviations of a count of random blades, the 2% of slot_chances, some for the lists of a few
+    // Room for the chance: 5 standard deviations of a count of random blades, the 15% of slot_chances, some for the lists of a few
     u32 base{};
     for (u32 l = 0; l < m_lists; ++l)
     {
@@ -1271,7 +1273,7 @@ void DetailGPU::Calc()
             m_type_base[l] = m_type_base[l - types];
             continue;
         }
-        m_type_count[l] = blades[l] > 0.f ? u32(blades[l] * 1.02f + 5.f * _sqrt(blades[l])) + 16 : 0;
+        m_type_count[l] = blades[l] > 0.f ? u32(blades[l] * 1.15f + 5.f * _sqrt(blades[l])) + 16 : 0;
         m_type_base[l] = base;
         base += m_type_count[l];
     }
