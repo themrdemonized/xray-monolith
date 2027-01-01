@@ -229,7 +229,7 @@ void CBackend::unbind_texture(CTexture* t)
 #ifdef USE_DX11
 void CBackend::clear_cs_resources()
 {
-    for (u32 i = 0; i < mtMaxComputeShaderTextures; ++i)
+    for (u32 i = 0; i < dx10ShaderResourceStateCache::mtMaxComputeShaderResources; ++i)
     {
         textures_cs[i] = nullptr;
         SRVSManager.SetCSResource(i, nullptr);
