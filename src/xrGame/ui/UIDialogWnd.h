@@ -28,10 +28,7 @@ public:
     {
         return m_pParentHolder;
     };
-    void SetHolder(CDialogHolder* h)
-    {
-        m_pParentHolder = h;
-    };
+    void SetHolder(CDialogHolder* holder);
     void AllowMovement(bool b)
     {
         m_bAllowMovement = b;
