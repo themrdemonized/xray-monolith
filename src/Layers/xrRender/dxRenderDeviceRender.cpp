@@ -640,19 +640,22 @@ void dxRenderDeviceRender::End()
 {
     VERIFY(HW.pDevice);
 
-    if (HW.Caps.SceneMode)
-        overdrawEnd();
+    {
+        PROF_EVENT("Render: EndFrameState", PROF_CAT(Rendering));
+        if (HW.Caps.SceneMode)
+            overdrawEnd();
 
-    // Draw calls and polys this frame
-    PROF_TAG("draws", RCache.stat.calls);
-    PROF_TAG("polys", RCache.stat.polys);
+        // Draw calls and polys this frame
+        PROF_TAG("draws", RCache.stat.calls);
+        PROF_TAG("polys", RCache.stat.polys);
 #if RENDER != R_R1
-    if (RImplementation.DSGraphPool.initialized())
-        RImplementation.DSGraphPool.on_frame_end();
-    else
+        if (RImplementation.DSGraphPool.initialized())
+            RImplementation.DSGraphPool.on_frame_end();
+        else
 #endif
-        RCache.OnFrameEnd();
-    Memory.dbg_check();
+            RCache.OnFrameEnd();
+        Memory.dbg_check();
+    }
 
     Device.m_SecondViewport.isFrameHidden = Device.m_SecondViewport.IsSVPFrame() || Device.m_SecondViewport.isCamReady;
     {
@@ -674,7 +677,10 @@ void dxRenderDeviceRender::End()
     }
 
     if (ps_r__gpu_timeline)
+    {
+        PROF_EVENT("gpu_timeline::frame_end", PROF_CAT(Debug));
         gpu_timeline::frame_end();
+    }
 #endif
 
     CRenderDevice::FrameRecord* const record = Device.frame_record_on ? &Device.frame_record : nullptr;
@@ -686,7 +692,11 @@ void dxRenderDeviceRender::End()
     if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady)
     {
         Device.SetStreamlineMarker(sl::PCLMarker::ePresentStart);
-        const HRESULT hr = HW.m_pSwapChain->Present(present_interval, present_flags);
+        HRESULT hr = S_OK;
+        {
+            PROF_EVENT("SwapChain::Present", PROF_CAT(Wait));
+            hr = HW.m_pSwapChain->Present(present_interval, present_flags);
+        }
         Device.SetStreamlineMarker(sl::PCLMarker::ePresentEnd);
         // Occluded windows or failed Presents show nothing
         if (record)
@@ -699,20 +709,29 @@ void dxRenderDeviceRender::End()
     if (record)
         record->present[1] = CPU::QPC();
 #else  //!USE_DX10 || USE_DX11
-    const HRESULT sceneResult = HW.pDevice->EndScene();
-    if (SUCCEEDED(sceneResult))
-        g_dx9_scene_active = false;
-    CHK_DX(sceneResult);
+    {
+        PROF_EVENT("Device::EndScene", PROF_CAT(Rendering));
+        const HRESULT sceneResult = HW.pDevice->EndScene();
+        if (SUCCEEDED(sceneResult))
+            g_dx9_scene_active = false;
+        CHK_DX(sceneResult);
+    }
 
     if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady)
     {
         Device.SetStreamlineMarker(sl::PCLMarker::ePresentStart);
-        HW.pDevice->Present(NULL, NULL, NULL, NULL);
+        {
+            PROF_EVENT("Device::Present", PROF_CAT(Wait));
+            HW.pDevice->Present(NULL, NULL, NULL, NULL);
+        }
         Device.SetStreamlineMarker(sl::PCLMarker::ePresentEnd);
     }
 #endif //-USE_DX10
 #if defined(USE_DX11)
-    bus_readback_poll();
+    {
+        PROF_EVENT("ShaderBus::ReadbackPoll", PROF_CAT(Rendering));
+        bus_readback_poll();
+    }
 #endif
     //HRESULT _hr		= HW.pDevice->Present( NULL, NULL, NULL, NULL );
     //if				(D3DERR_DEVICELOST==_hr)	return;			// we will handle this later
