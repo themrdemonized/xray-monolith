@@ -116,7 +116,9 @@ public:
     void apply_play_speed(float fTime)
     {
         const float speed = get_play_speed() * psSpeedOfSound;
-        if (speed != fPositionSpeed)
+        // rewind() takes the start from the running timer, which is later than fTime until the next update (longer while
+        // paused). Nothing has been played then, and the start stays: moving it would multiply that gap by the speeds
+        if (speed != fPositionSpeed && fTime > fTimeStarted)
             fTimeStarted = fTime - (fTime - fTimeStarted) * fPositionSpeed / speed;
         fPositionSpeed = speed;
 

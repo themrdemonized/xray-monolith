@@ -125,7 +125,8 @@ u32 CSoundRender_Emitter::play_time()
         m_current_state == stPlayingLooped ||
         m_current_state == stSimulating ||
         m_current_state == stSimulatingLooped)
-        return iFloor(get_time_since_start(SoundRender->fTimer_Value) * fPositionSpeed * 1000.0f);
+        // not below 0: after rewind() the start is later than fTimer_Value until the next update
+        return iFloor(_max(get_time_since_start(SoundRender->fTimer_Value), 0.f) * fPositionSpeed * 1000.0f);
     else
         return 0;
 }
