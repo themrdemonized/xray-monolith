@@ -1,6 +1,6 @@
 #pragma once
 
-#include "r4_hom_raster.h"
+#include "../xrRender/HOM_MOC.h"
 
 extern int ps_r__hom_auto;
 
@@ -20,11 +20,24 @@ public:
     void finish_load();
     void unload();
     void filter(CDSGraphManager& graph);
-    void draw_overlay(bool authored) const;
+    void draw_overlay(const CHOM& authored) const;
 
 private:
-    using Wall = AutoHOMRaster::Wall;
-    using Candidate = AutoHOMRaster::Candidate;
+    struct Wall
+    {
+        Fvector points[3];
+        Fvector normal;
+        float area;
+        u32 neighbor;
+        u32 diagonal;
+        bool selected;
+    };
+    struct Candidate
+    {
+        u32 id;
+        float distance_sq;
+        float priority;
+    };
 
     struct Range
     {
@@ -35,6 +48,6 @@ private:
     xr_unordered_flat_map<dxRender_Visual*, Range> ranges;
     xr_vector<Wall> walls;
     xr_vector<Candidate> candidates;
-    AutoHOMRaster raster;
+    HOMBuffer buffer;
     bool active = false;
 };

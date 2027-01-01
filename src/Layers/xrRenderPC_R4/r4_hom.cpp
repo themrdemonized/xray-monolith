@@ -46,8 +46,6 @@ void AutoHOM::add(const Geometry& geometry, dxRender_Visual* visual, IReader& ch
         return;
 
     const u32 start = u32(walls.size());
-    // Pair triangles only across the exact reversed index edge. This removes
-    // cracks along a wall's diagonal without ever bridging a window or doorway.
     xr_unordered_flat_map<u32, u32> edges;
     for (u32 i = first; i < first + indices; i += 3)
     {
@@ -63,30 +61,19 @@ void AutoHOM::add(const Geometry& geometry, dxRender_Visual* visual, IReader& ch
         if (!(area >= 0.25f && _abs(normal.y) <= 0.2f * area))
             continue;
 
-        bool paired = false;
-        for (u32 edge = 0; edge < 3; ++edge)
+        // A shared diagonal needs the exact reversed index edge in this mesh.
+        const u32 index = u32(walls.size());
+        const u32 edge = HOMBuffer::diagonal(a, b, c);
+        walls.push_back({{a, b, c}, normal, area, u32(-1), edge, false});
+        const u32 from = id[edge], to = id[(edge + 1) % 3];
+        const auto match = edges.find((to << 16) | from);
+        if (match == edges.end())
+            edges[(from << 16) | to] = index;
+        else
         {
-            const u32 key = (u32(id[(edge + 1) % 3]) << 16) | id[edge];
-            const auto match = edges.find(key);
-            if (match == edges.end())
-                continue;
-            auto& wall = walls[match->second / 3];
-            if (wall.count != 3)
-                continue;
-            const u32 j = match->second % 3;
-            // The common diagonal is 0--2. Keep the original winding of both faces.
-            const Fvector p = wall.points[j];
-            const Fvector q = wall.points[(j + 1) % 3];
-            const Fvector r = wall.points[(j + 2) % 3];
-            wall = {{p, positions[base + id[(edge + 2) % 3]], q, r}, {area, wall.area[0]}, 4};
-            paired = true;
-            break;
-        }
-        if (!paired)
-        {
-            for (u32 edge = 0; edge < 3; ++edge)
-                edges[(u32(id[edge]) << 16) | id[(edge + 1) % 3]] = u32(walls.size()) * 3 + edge;
-            walls.push_back({{a, b, c, {}}, {area, 0.f}, 3});
+            walls[index].neighbor = match->second;
+            walls[match->second].neighbor = index;
+            edges.erase(match);
         }
     }
     if (walls.size() > start)
@@ -95,13 +82,14 @@ void AutoHOM::add(const Geometry& geometry, dxRender_Visual* visual, IReader& ch
 
 void AutoHOM::finish_load()
 {
-    Msg("* Automatic HOM: %u wall polygons from %u static visuals", u32(walls.size()), u32(ranges.size()));
+    Msg("* Automatic HOM: %u wall triangles from %u static visuals", u32(walls.size()), u32(ranges.size()));
 }
 
 void AutoHOM::unload()
 {
     active = false;
     ranges.clear();
+    buffer.release();
     walls.clear_and_free();
     candidates.clear_and_free();
 }
@@ -117,14 +105,10 @@ void AutoHOM::filter(CDSGraphManager& graph)
     const float min_area = ps_r__hom_auto_min_area;
     const u32 budget = u32(ps_r__hom_auto_max_triangles);
     candidates.clear_not_free();
-    u32 triangles = 0;
+    const float limit_sq = _sqr(distance);
+    const auto& eye = graph.i_vBase;
     {
         PROF_EVENT("HOM: select walls", PROF_CAT(Visibility));
-        const auto add_candidate = [&](const Candidate& candidate)
-        {
-            candidates.push_back(candidate);
-            triangles += candidate.count - 2;
-        };
         for (const auto& packet : queue)
         {
             auto* visual = packet.item.pVisual;
@@ -138,32 +122,56 @@ void AutoHOM::filter(CDSGraphManager& graph)
                 continue;
             const Range& range = it->second;
             for (u32 j = range.first; j < range.first + range.count; ++j)
-                AutoHOMRaster::project(walls[j], graph.i_mXFORM, graph.i_vBase, _sqr(distance), min_area, add_candidate);
+            {
+                const auto& wall = walls[j];
+                if (wall.area < min_area)
+                    continue;
+                const auto* v = wall.points;
+                Fvector to_eye;
+                const float facing = wall.normal.dotproduct(to_eye.sub(eye, v[0]));
+                if (facing <= 0.f)
+                    continue;
+                const float d0 = to_eye.square_magnitude();
+                const float d1 = eye.distance_to_sqr(v[1]);
+                const float d2 = eye.distance_to_sqr(v[2]);
+                if (std::min(d0, std::min(d1, d2)) > limit_sq)
+                    continue;
+                Fbox bounds;
+                bounds.set(v[0], v[0]);
+                bounds.modify(v[1]);
+                bounds.modify(v[2]);
+                u32 mask = graph.i_frustum.getMask();
+                if (graph.i_frustum.testAABB(bounds.data(), mask) == fcvNone)
+                    continue;
+                const float depth_sq = (d0 + d1 + d2) / 3.f;
+                // Favor large, close, front-facing walls if the budget is tight.
+                candidates.push_back({j, depth_sq, facing / (depth_sq * depth_sq)});
+            }
         }
-        if (triangles > budget)
-        {
-            // Only rank as far as the budget can reach, counting both sides of each diagonal.
-            const auto end = candidates.begin() + std::min(budget, u32(candidates.size()));
-            std::partial_sort(candidates.begin(), end, candidates.end(),
-                              [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
-        }
+        if (candidates.size() > budget)
+            std::nth_element(candidates.begin(), candidates.begin() + budget, candidates.end(),
+                             [](const Candidate& a, const Candidate& b) { return a.priority > b.priority; });
     }
 
-    u32 rasterized = 0;
-    if (triangles)
+    const u32 count = std::min(budget, u32(candidates.size()));
+    u32 submitted = 0;
+    if (count && buffer.begin(graph.i_mXFORM))
     {
         PROF_EVENT("HOM: rasterize walls", PROF_CAT(Visibility));
-        raster.clear();
-        for (const auto& candidate : candidates)
+        std::sort(candidates.begin(), candidates.begin() + count, [](const Candidate& a, const Candidate& b)
+                  { return a.distance_sq < b.distance_sq; });
+        for (u32 i = 0; i < count; ++i)
+            walls[candidates[i].id].selected = true;
+        for (u32 i = 0; i < count; ++i)
         {
-            if (rasterized == budget)
-                break;
-            const u32 cost = candidate.count - 2;
-            if (cost > budget - rasterized)
-                continue;
-            rasterized += cost;
-            active |= raster.rasterize(candidate);
+            const auto& wall = walls[candidates[i].id];
+            const u32 shared = wall.neighbor != u32(-1) && walls[wall.neighbor].selected ? 1u << wall.diagonal : 0;
+            buffer.add(wall.points[0], wall.points[1], wall.points[2], shared);
         }
+        for (u32 i = 0; i < count; ++i)
+            walls[candidates[i].id].selected = false;
+        submitted = buffer.render(MaskedOcclusionCulling::BACKFACE_CCW);
+        active = submitted != 0;
     }
 
     const u32 before = u32(queue.size());
@@ -181,24 +189,17 @@ void AutoHOM::filter(CDSGraphManager& graph)
                 box.grow(2.f); // Allow for wind and benders.
             else if (visual->Type != MT_NORMAL)
                 return false;
-            return raster.hidden(box, graph.i_mXFORM);
+            return buffer.hidden(box);
         });
         queue.erase(end, queue.end());
     }
-    PROF_TAG("HOM generated candidates", triangles);
-    PROF_TAG("HOM generated triangles rasterized", rasterized);
+    PROF_TAG("HOM generated candidates", u32(candidates.size()));
+    PROF_TAG("HOM generated triangles rasterized", submitted);
     PROF_TAG("HOM static packets avoided", before - u32(queue.size()));
-#if XRCORE_PROFILER == PROFILER_OPTICK
-    u32 covered = 0;
-    if (active)
-        for (const auto& row : raster.depth)
-            for (float z : row)
-                covered += z < FLT_MAX;
-    PROF_TAG("HOM generated coverage percent", 100.f * float(covered) / (occ_dim_0 * occ_dim_0));
-#endif
+    PROF_TAG("HOM generated coverage percent", active ? buffer.coverage() : 0.f);
 }
 
-void AutoHOM::draw_overlay(bool authored) const
+void AutoHOM::draw_overlay(const CHOM& authored) const
 {
     if (!ImGui::GetCurrentContext())
         return;
@@ -209,19 +210,35 @@ void AutoHOM::draw_overlay(bool authored) const
     list->AddRectFilled({left, top}, {left + width, top + height}, IM_COL32(0, 0, 0, 225));
     list->AddText({left, top - 18}, IM_COL32_WHITE, "HOM  authored");
     list->AddText({left + 110, top - 18}, IM_COL32(60, 220, 255, 255), "automatic");
-    const occD* map = Raster.get_depth_level(0);
-    for (int y = 0; y < occ_dim_0; ++y)
-        for (int x = 0; x < occ_dim_0; ++x)
+    static xr_vector<float> original, generated;
+    u32 aw = 0, ah = 0, gw = 0, gh = 0;
+    if (authored.enabled())
+        authored.depth_buffer().depth_image(original, aw, ah);
+    if (active)
+        buffer.depth_image(generated, gw, gh);
+
+    // Sample the nearest reciprocal depth at a fixed display resolution.
+    // Avoid exceeding the ImGui vertex budget at high MOC resolutions.
+    constexpr u32 cols = 128, rows = 72;
+    for (u32 y = 0; y < rows; ++y)
+        for (u32 x = 0; x < cols; ++x)
         {
-            const float z = Raster.ds32_2_f(map[y * occ_dim_0 + x]);
-            const float original = authored && z < 1.f ? -Device.mProject._43 / (Device.mProject._33 - z) : FLT_MAX;
-            const float generated = active ? raster.depth[y][x] : FLT_MAX;
-            const float nearest = std::min(original, generated);
-            if (nearest == FLT_MAX)
+            const auto sample = [=](const xr_vector<float>& pixels, u32 w, u32 h)
+            {
+                if (!w)
+                    return 0.f;
+                const u32 sx = (2 * x + 1) * w / (2 * cols);
+                const u32 sy = (2 * y + 1) * h / (2 * rows);
+                return pixels[sy * w + sx];
+            };
+            const float a = sample(original, aw, ah);
+            const float g = sample(generated, gw, gh);
+            const float nearest = std::max(a, g);
+            if (nearest <= 0.f)
                 continue;
-            const int value = int(55.f + 200.f / (1.f + nearest * 0.05f));
-            const ImU32 color = generated < original ? IM_COL32(0, value * 4 / 5, value, 255) : IM_COL32(value, value, value, 255);
-            const float x0 = left + x * width / occ_dim_0, y0 = top + y * height / occ_dim_0;
-            list->AddRectFilled({x0, y0}, {x0 + width / occ_dim_0, y0 + height / occ_dim_0}, color);
+            const int value = int(55.f + 200.f / (1.f + 0.05f / nearest));
+            const ImU32 color = g > a ? IM_COL32(0, value * 4 / 5, value, 255) : IM_COL32(value, value, value, 255);
+            const float x0 = left + x * width / cols, y0 = top + y * height / rows;
+            list->AddRectFilled({x0, y0}, {x0 + width / cols, y0 + height / rows}, color);
         }
 }

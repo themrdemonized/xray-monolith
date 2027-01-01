@@ -292,6 +292,27 @@ When the actor waits for the weapon, look for the launch after the legs update
 and before `Actor: player HUD update`. Check `Early visibility accepted` in `Calculate()`.
 Compare `Early visibility: join static` and `Main visibility: join task` together.
 
+#### Occlusion maps
+
+All four renderers use [Intel Masked Occlusion Culling](../src/3rd%20party/MaskedOcclusionCulling/README.md)
+for the authored triangles in `level.hom`. [CHOM::RenderView()](../src/Layers/xrRender/HOM.cpp)
+takes the eye and transform from the same camera snapshot. It queries the
+level's occlusion tree, checks face orientation for one-sided triangles and
+submits the triangles front to back. Grass, portals and scene geometry can
+read the resulting depth buffer concurrently.
+
+The [shared buffer](../src/Layers/xrRender/HOM_MOC.h) projects the eight corners
+of a bounding box in two groups of four using SSE2. It expands the screen
+rectangle by one sample on each side and tests its nearest depth with a
+10 cm bias towards the camera. Boxes that cross the near plane stay visible.
+Portals use the clipped polygon to get a tighter rectangle. The rasterizer
+selects SSE2, SSE4.1 or AVX2 at runtime.
+
+The default depth buffer is 512 × 288. To compare resolutions at the same
+camera position, change `r__hom_moc_resolution` and check `CHOM::Render`,
+`HOM authored coverage percent` and the scene draw counts. A larger buffer
+can preserve smaller openings and costs more to clear and rasterize.
+
 #### Automatic wall occlusion
 
 On R4, set `r__hom_auto 1` before loading the level. The [level loader](../src/Layers/xrRenderPC_R4/r4_loader.cpp)
@@ -303,21 +324,25 @@ the temporary geometry.
 
 At the end of `GMBase.r_dsgraph_capture_static()`, `AutoHOM::filter()` uses walls
 that made it into the first opaque queue this frame. This keeps walls dropped by
-portal traversal, LOD or the authored HOM from hiding other geometry. The
-[rasterizer](../src/Layers/xrRenderPC_R4/r4_hom_raster.h) writes a separate 64 × 64
-depth map. Each triangle must pass the area and distance tests independently.
-Two neighbors can cover cells across their shared edge when their projected
-outline is convex. For a concave outline, the rasterizer tests each triangle
-separately so the inward corner stays open. A wall must cover a whole cell to
-write it. A mesh stays in the queue if any cell under its projected box is
-open or the box crosses the near plane.
+portal traversal, LOD or the authored HOM from hiding other geometry. The static
+worker owns a second MOC buffer so it can rasterize walls while other workers
+read the authored map. Each triangle must pass the area, distance, facing and
+frustum tests. When the triangle budget is full, large nearby walls facing the
+camera take priority.
+
+Both maps inset exposed edges by at least half a sample to keep narrow
+openings visible. At level load, each triangle can pair with a neighbor if
+the shared edge is the longest edge of both triangles. That diagonal stays
+closed when both faces are submitted on opposite sides of it. The automatic
+pass tests ordinary static meshes and expands tree bounds by two metres for
+wind and benders.
 
 This happens before sorting and recording on both the early and regular paths.
 It saves static draws and sorting work. The initial gathering cost stays in
 `r_dsgraph_capture_static`. Grass, dynamic objects, lights and shadow passes keep
 their existing visibility tests. The automatic pass works without `level.hom`.
 
-In a profiled build, `rs_hom_depth_draw on` shows the nearest depth in each cell.
+In a profiled R4 build, `rs_hom_depth_draw on` samples both maps at 128 × 72.
 Gray comes from the authored HOM, cyan from automatic walls. Brighter cells
 are closer. Turn it off before profiling. Compare `HOM: automatic walls`,
 `HOM static packets avoided` and `Scene static total` with the same camera.
@@ -740,6 +765,7 @@ update the [English](../gamedata/configs/text/eng/ui_mm_modded_exes.xml) and
 | `r2_mt_light_queries` | 1 | splits local shadow spatial queries into batches when `r2_mt_calculate` and dynamic drawing are on |
 | `r2_mt_light_query_overlap` | 1 | starts gathering the first lights while workers query the rest. At 0 all queries finish before gathering starts |
 | `r2_mt_light_query_workers` | 2 | sets the maximum number of query workers (1 to 4). The render thread takes a range too. Each range needs at least three eligible lights |
+| `r__hom_moc_resolution` | 512 | width of both occlusion maps, rounded to the nearest multiple of 128 (128 to 1024). Height is 9/16 of the width |
 | `r__hom_auto` | 0 | enables automatic wall occlusion on R4. Enable before level load to build the wall list |
 | `r__hom_auto_distance` | 40 | requires at least one vertex of each triangle within this distance in metres (1 to 100) |
 | `r__hom_auto_min_area` | 1 | minimum area in square metres for each wall triangle (0.25 to 64) |

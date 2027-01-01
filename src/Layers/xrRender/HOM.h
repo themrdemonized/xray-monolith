@@ -4,8 +4,7 @@
 #pragma once
 
 #include "../../xrEngine/IGame_Persistent.h"
-
-class occTri;
+#include "HOM_MOC.h"
 
 class CHOM
 #ifdef DEBUG
@@ -15,10 +14,26 @@ class CHOM
 private:
     xrXRC xrc;
     CDB::MODEL* m_pModel;
-    occTri* m_pTris;
+    struct Triangle
+    {
+        Fplane plane;
+        Fvector center;
+        u32 neighbor;
+        u8 diagonal;
+        bool two_sided;
+        bool reversed;
+        bool selected;
+        bool front;
+    };
+    struct Candidate
+    {
+        u32 id;
+        float distance_sq;
+    };
+    xr_vector<Triangle> triangles;
+    xr_vector<Candidate> candidates;
+    HOMBuffer buffer;
     BOOL bEnabled;
-    Fmatrix m_xform;
-    Fmatrix m_xform_01;
 #ifdef DEBUG
     u32 tris_in_frame_visible;
     u32 tris_in_frame;
@@ -28,7 +43,7 @@ private:
     xrCriticalSection m_mt_render_guard;
 
     Fvector m_eye;
-    void Render_DB(CFrustum& base, Fmatrix& transform);
+    void Render_DB(CFrustum& base);
 
 public:
     void Load();
@@ -36,8 +51,7 @@ public:
     void Render(CFrustum& base, Fmatrix& transform);
     void RenderView(const Fvector& eye, const Fmatrix& transform);
     void InvalidateView();
-    void Render_ZB();
-    //	void					Debug		();
+    const HOMBuffer& depth_buffer() const { return buffer; }
 
     void occlude(Fbox2& space)
     {

@@ -565,7 +565,7 @@ void CRender::Render()
 #if XRCORE_PROFILER == PROFILER_OPTICK
     // Device Begin resets these counters each frame, independently of rs_stats.
     if (ps_r2_ls_flags_ext.is(R_FLAGEXT_HOM_DEPTH_DRAW))
-        auto_hom.draw_overlay(HOM.enabled());
+        auto_hom.draw_overlay(HOM);
     PROF_TAG("lights visible", stats.l_visible);
     PROF_TAG("lights shadowed", stats.ls_shadowed_rendered);
     PROF_TAG("occlusion queries", stats.o_queries);

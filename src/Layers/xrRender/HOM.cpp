@@ -4,14 +4,11 @@
 
 #include "stdafx.h"
 #include "HOM.h"
-#include "occRasterizer.h"
 #include "../../xrEngine/GameFont.h"
 
 #include "../../xrCore/profiler.h"
 
 #include "dxRenderDeviceRender.h"
-
-float psOSSR = .001f;
 
 void __stdcall CHOM::MT_RENDER()
 {
@@ -50,10 +47,6 @@ void CHOM::InvalidateView()
 {
     xrCriticalSectionGuard guard(m_mt_render_guard);
     MT_frame_rendered.store(Device.dwFrame - 1, std::memory_order_release);
-    // A rejected eye may have scheduled occluders to skip future frames.
-    if (m_pModel)
-        for (int i = 0; i < m_pModel->get_tris_count(); ++i)
-            m_pTris[i].skip = 0;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -64,7 +57,6 @@ CHOM::CHOM()
 {
     bEnabled = FALSE;
     m_pModel = 0;
-    m_pTris = 0;
     MT_frame_rendered.store(0, std::memory_order_relaxed);
 #ifdef DEBUG
     Device.seqRender.Add(this, REG_PRIORITY_LOW - 1000);
@@ -86,16 +78,6 @@ struct HOM_poly
 };
 #pragma pack(pop)
 
-IC float Area(Fvector& v0, Fvector& v1, Fvector& v2)
-{
-    float e1 = v0.distance_to(v1);
-    float e2 = v0.distance_to(v2);
-    float e3 = v1.distance_to(v2);
-
-    float p = (e1 + e2 + e3) / 2.f;
-    return _sqrt(p * (p - e1) * (p - e2) * (p - e3));
-}
-
 void CHOM::Load()
 {
     // Find and open file
@@ -109,7 +91,18 @@ void CHOM::Load()
     Msg("* Loading HOM: %s", fName);
 
     IReader* fs = FS.r_open(fName);
+    if (!fs)
+        return;
     IReader* S = fs->open_chunk(1);
+
+    if (!S || S->length() % sizeof(HOM_poly))
+    {
+        if (S)
+            S->close();
+        FS.r_close(fs);
+        Msg("! Invalid HOM chunk in '%s'", fName);
+        return;
+    }
 
     // Load tris and merge them
     CDB::Collector CL;
@@ -120,43 +113,50 @@ void CHOM::Load()
         CL.add_face_packed_D(P.v1, P.v2, P.v3, P.flags, 0.01f);
     }
 
-    // Determine adjacency
+    S->close();
+    FS.r_close(fs);
+    if (CL.getTS() < 2 || CL.getVS() < 4)
+    {
+        Msg("! Too few faces or vertices for the HOM tree in '%s'", fName);
+        return;
+    }
+
+    // Keep the level compiler's face orientation and two-sided flags.
     xr_vector<u32> adjacency;
     CL.calc_adjacency(adjacency);
-
-    // Create RASTER-triangles
-    m_pTris = xr_alloc<occTri>(u32(CL.getTS()));
-    for (u32 it = 0; it < CL.getTS(); it++)
+    triangles.resize(CL.getTS());
+    for (u32 i = 0; i < CL.getTS(); ++i)
     {
-        CDB::TRI& clT = CL.getT()[it];
-        occTri& rT = m_pTris[it];
-
-        Fvector& v0 = CL.getV()[clT.verts[0]];
-        Fvector& v1 = CL.getV()[clT.verts[1]];
-        Fvector& v2 = CL.getV()[clT.verts[2]];
-
-        rT.adjacent[0] = (0xffffffff == adjacency[3 * it + 0]) ? ((occTri*)(-1)) : (m_pTris + adjacency[3 * it + 0]);
-        rT.adjacent[1] = (0xffffffff == adjacency[3 * it + 1]) ? ((occTri*)(-1)) : (m_pTris + adjacency[3 * it + 1]);
-        rT.adjacent[2] = (0xffffffff == adjacency[3 * it + 2]) ? ((occTri*)(-1)) : (m_pTris + adjacency[3 * it + 2]);
-        rT.flags = clT.dummy;
-        rT.area = Area(v0, v1, v2);
-
-        if (rT.area < EPS_L)
-        {
-            Msg("! Invalid HOM triangle (%f,%f,%f)-(%f,%f,%f)-(%f,%f,%f)", VPUSH(v0), VPUSH(v1), VPUSH(v2));
-        }
-
-        rT.plane.build(v0, v1, v2);
-        rT.skip = 0;
-        rT.center.add(v0, v1).add(v2).div(3.f);
+        const auto& face = CL.getT()[i];
+        const auto& a = CL.getV()[face.verts[0]];
+        const auto& b = CL.getV()[face.verts[1]];
+        const auto& c = CL.getV()[face.verts[2]];
+        auto& triangle = triangles[i];
+        triangle.plane.build(a, b, c);
+        triangle.center.add(a, b).add(c).div(3.f);
+        triangle.diagonal = u8(HOMBuffer::diagonal(a, b, c));
+        triangle.neighbor = u32(-1);
+        triangle.selected = false;
+        triangle.two_sided = face.dummy != 0;
+    }
+    for (u32 i = 0; i < CL.getTS(); ++i)
+    {
+        auto& triangle = triangles[i];
+        const u32 edge = triangle.diagonal;
+        const u32 other = adjacency[3 * i + edge];
+        if (other == u32(-1) || other == i)
+            continue;
+        const u32 opposite = triangles[other].diagonal;
+        if (adjacency[3 * other + opposite] != i)
+            continue;
+        triangle.neighbor = other;
+        triangle.reversed = CL.getT()[i].verts[edge] == CL.getT()[other].verts[(opposite + 1) % 3];
     }
 
     // Create AABB-tree
     m_pModel = xr_new<CDB::MODEL>();
     m_pModel->build(CL.getV(), int(CL.getVS()), CL.getT(), int(CL.getTS()));
     bEnabled = TRUE;
-    S->close();
-    FS.r_close(fs);
 
     if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))
     {
@@ -168,7 +168,9 @@ void CHOM::Load()
 void CHOM::Unload()
 {
     xr_delete(m_pModel);
-    xr_free(m_pTris);
+    buffer.release();
+    triangles.clear_and_free();
+    candidates.clear_and_free();
     bEnabled = FALSE;
 
     auto I = std::find(Device.seqParallelRender.begin(), Device.seqParallelRender.end(), xr_make_delegate(this, &CHOM::MT_RENDER));
@@ -176,129 +178,54 @@ void CHOM::Unload()
         Device.seqParallelRender.erase(I);
 }
 
-class pred_fb
+void CHOM::Render_DB(CFrustum& base)
 {
-public:
-    occTri* m_pTris;
-    Fvector camera;
-
-public:
-    pred_fb(occTri* _t) : m_pTris(_t)
-    {
-    }
-
-    pred_fb(occTri* _t, Fvector& _c) : m_pTris(_t), camera(_c)
-    {
-    }
-
-    ICF bool operator()(const CDB::RESULT& _1, const CDB::RESULT& _2) const
-    {
-        occTri& t0 = m_pTris[_1.id];
-        occTri& t1 = m_pTris[_2.id];
-        return camera.distance_to_sqr(t0.center) < camera.distance_to_sqr(t1.center);
-    }
-
-    ICF bool operator()(const CDB::RESULT& _1) const
-    {
-        occTri& T = m_pTris[_1.id];
-        return T.skip > Device.dwFrame;
-    }
-};
-
-void CHOM::Render_DB(CFrustum& base, Fmatrix& transform)
-{
-    //Update projection matrices on every frame to ensure valid HOM culling
-    float view_dim = occ_dim_0;
-    Fmatrix m_viewport = {
-        view_dim / 2.f, 0.0f, 0.0f, 0.0f,
-        0.0f, -view_dim / 2.f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        view_dim / 2.f + 0 + 0, view_dim / 2.f + 0 + 0, 0.0f, 1.0f};
-    Fmatrix m_viewport_01 = {
-        1.f / 2.f, 0.0f, 0.0f, 0.0f,
-        0.0f, -1.f / 2.f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        1.f / 2.f + 0 + 0, 1.f / 2.f + 0 + 0, 0.0f, 1.0f};
-    m_xform.mul(m_viewport, transform);
-    m_xform_01.mul(m_viewport_01, transform);
-
-    // Query DB
     xrc.frustum_options(0);
     xrc.frustum_query(m_pModel, base);
     PROF_TAG("HOM authored candidates", u32(xrc.r_count()));
-    if (0 == xrc.r_count())
-        return;
 
-    // Prepare
-    CDB::RESULT* it = xrc.r_begin();
-    CDB::RESULT* end = xrc.r_end();
-
-    Fvector COP = m_eye;
-    end = std::remove_if(it, end, pred_fb(m_pTris));
-    std::sort(it, end, pred_fb(m_pTris, COP));
-
-    // Build frustum with near plane only
-    CFrustum clip;
-    clip.CreateFromMatrix(transform, FRUSTUM_P_NEAR);
-    sPoly src, dst;
-    u32 _frame = Device.dwFrame;
-#ifdef DEBUG
-    tris_in_frame = xrc.r_count();
-    tris_in_frame_visible = 0;
-#endif
-
-    u32 rasterized = 0;
-    // Perform selection, sorting, culling
-    for (; it != end; it++)
+    candidates.clear_not_free();
+    for (u32 i = 0; i < xrc.r_count(); ++i)
     {
-        // Control skipping
-        occTri& T = m_pTris[it->id];
-        static thread_local CRandom skip_rng;
-        u32 next = _frame + skip_rng.randI(3, 10);
-
-        // Test for good occluder - should be improved :)
-        if (!(T.flags || (T.plane.classify(COP) > 0)))
+        const u32 id = xrc.r_begin()[i].id;
+        auto& tri = triangles[id];
+        tri.front = tri.plane.classify(m_eye) > 0.f;
+        if (tri.two_sided || tri.front)
         {
-            T.skip = next;
-            continue;
-        }
-
-        // Access to triangle vertices
-        CDB::TRI& t = m_pModel->get_tris()[it->id];
-        Fvector* v = m_pModel->get_verts();
-        src.clear();
-        dst.clear();
-        src.push_back(v[t.verts[0]]);
-        src.push_back(v[t.verts[1]]);
-        src.push_back(v[t.verts[2]]);
-        sPoly* P = clip.ClipPoly(src, dst);
-        if (0 == P)
-        {
-            T.skip = next;
-            continue;
-        }
-
-        // XForm and Rasterize
-#ifdef DEBUG
-        tris_in_frame_visible++;
-#endif
-        ++rasterized;
-        u32 pixels = 0;
-        int limit = int(P->size()) - 1;
-        for (int v = 1; v < limit; v++)
-        {
-            m_xform.transform(T.raster[0], (*P)[0]);
-            m_xform.transform(T.raster[1], (*P)[v + 0]);
-            m_xform.transform(T.raster[2], (*P)[v + 1]);
-            pixels += Raster.rasterize(&T);
-        }
-        if (0 == pixels)
-        {
-            T.skip = next;
-            continue;
+            tri.selected = true;
+            candidates.push_back({id, m_eye.distance_to_sqr(tri.center)});
         }
     }
-    PROF_TAG("HOM authored triangles rasterized", rasterized);
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b)
+              { return a.distance_sq < b.distance_sq; });
+
+    // The plane test above already handled backfaces. MOC clips the whole
+    // batch against the near and side planes of the published view.
+    const auto* faces = m_pModel->get_tris();
+    const auto* vertices = m_pModel->get_verts();
+    for (const auto& candidate : candidates)
+    {
+        const auto& face = faces[candidate.id];
+        const auto& tri = triangles[candidate.id];
+        u32 shared = 0;
+        if (tri.neighbor != u32(-1))
+        {
+            // Two-sided faces can fold back over the same side of an edge.
+            // Join them only if they cover opposite sides in this view.
+            const auto& other = triangles[tri.neighbor];
+            if (other.selected && (tri.front == other.front) == tri.reversed)
+                shared = 1u << tri.diagonal;
+        }
+        buffer.add(vertices[face.verts[0]], vertices[face.verts[1]], vertices[face.verts[2]], shared);
+    }
+    for (const auto& candidate : candidates)
+        triangles[candidate.id].selected = false;
+    const u32 submitted = buffer.render(MaskedOcclusionCulling::BACKFACE_NONE);
+#ifdef DEBUG
+    tris_in_frame = xrc.r_count();
+    tris_in_frame_visible = submitted;
+#endif
+    PROF_TAG("HOM authored triangles rasterized", submitted);
 }
 
 void CHOM::Render(CFrustum& base, Fmatrix& transform)
@@ -306,77 +233,11 @@ void CHOM::Render(CFrustum& base, Fmatrix& transform)
     if (!bEnabled)
         return;
     PROF_EVENT("CHOM::Render", PROF_CAT(Visibility));
-
     Device.Statistic->RenderCALC_HOM.Begin();
-    Raster.clear();
-    Render_DB(base, transform);
-    Raster.propagade();
-#if XRCORE_PROFILER == PROFILER_OPTICK
-    const auto* depth = Raster.get_depth_level(0);
-    const u32 covered = u32(std::count_if(depth, depth + occ_dim_0 * occ_dim_0,
-                                          [](occD z) { return z < occD(occQ_s32); }));
-    PROF_TAG("HOM authored coverage percent", 100.f * float(covered) / (occ_dim_0 * occ_dim_0));
-#endif
+    if (buffer.begin(transform))
+        Render_DB(base);
+    PROF_TAG("HOM authored coverage percent", buffer.coverage());
     Device.Statistic->RenderCALC_HOM.End();
-}
-
-ICF BOOL xform_b0(Fvector2& min, Fvector2& max, float& minz, Fmatrix& X, float _x, float _y, float _z)
-{
-    float z = _x * X._13 + _y * X._23 + _z * X._33 + X._43;
-    if (z < EPS)
-        return TRUE;
-    float iw = 1.f / (_x * X._14 + _y * X._24 + _z * X._34 + X._44);
-    min.x = max.x = (_x * X._11 + _y * X._21 + _z * X._31 + X._41) * iw;
-    min.y = max.y = (_x * X._12 + _y * X._22 + _z * X._32 + X._42) * iw;
-    minz = 0.f + z * iw;
-    return FALSE;
-}
-
-ICF BOOL xform_b1(Fvector2& min, Fvector2& max, float& minz, Fmatrix& X, float _x, float _y, float _z)
-{
-    float t;
-    float z = _x * X._13 + _y * X._23 + _z * X._33 + X._43;
-    if (z < EPS)
-        return TRUE;
-    float iw = 1.f / (_x * X._14 + _y * X._24 + _z * X._34 + X._44);
-    t = (_x * X._11 + _y * X._21 + _z * X._31 + X._41) * iw;
-    if (t < min.x)
-        min.x = t;
-    else if (t > max.x)
-        max.x = t;
-    t = (_x * X._12 + _y * X._22 + _z * X._32 + X._42) * iw;
-    if (t < min.y)
-        min.y = t;
-    else if (t > max.y)
-        max.y = t;
-    t = 0.f + z * iw;
-    if (t < minz)
-        minz = t;
-    return FALSE;
-}
-
-IC BOOL _visible(Fbox& B, Fmatrix& m_xform_01)
-{
-    // Find min/max points of xformed-box
-    Fvector2 min, max;
-    float z;
-    if (xform_b0(min, max, z, m_xform_01, B.min.x, B.min.y, B.min.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.min.x, B.min.y, B.max.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.max.x, B.min.y, B.max.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.max.x, B.min.y, B.min.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.min.x, B.max.y, B.min.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.min.x, B.max.y, B.max.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.max.x, B.max.y, B.max.z))
-        return TRUE;
-    if (xform_b1(min, max, z, m_xform_01, B.max.x, B.max.y, B.min.z))
-        return TRUE;
-    return Raster.test(min.x, min.y, max.x, max.y, z);
 }
 
 BOOL CHOM::visible(Fbox3& B)
@@ -385,14 +246,14 @@ BOOL CHOM::visible(Fbox3& B)
         return TRUE;
     if (B.contains(m_eye))
         return TRUE;
-    return _visible(B, m_xform_01);
+    return !buffer.hidden(B);
 }
 
 BOOL CHOM::visible(Fbox2& B, float depth)
 {
     if (!bEnabled)
         return TRUE;
-    return Raster.test(B.min.x, B.min.y, B.max.x, B.max.y, depth);
+    return !buffer.hidden_screen(B, depth);
 }
 
 BOOL CHOM::visible(Fsphere& S)
@@ -404,32 +265,21 @@ BOOL CHOM::visible(Fsphere& S)
 
 BOOL CHOM::visible(vis_data& vis)
 {
-    if (Device.dwFrame < vis.hom_frame)
-        return TRUE; // not at this time :)
-    if (!bEnabled)
-        return TRUE; // return - everything visible
-
-    // Now, the test time comes
-    // 0. The object was hidden, and we must prove that each frame	- test		| frame-old, tested-new, hom_res = false;
-    // 1. The object was visible, but we must to re-check it		- test		| frame-new, tested-???, hom_res = true;
-    // 2. New object slides into view								- delay test| frame-old, tested-old, hom_res = ???;
-    u32 frame_current = Device.dwFrame;
-    // u32	frame_prev		= frame_current-1;
+    // Recheck hidden objects every frame. Stagger visible objects across frames.
+    const u32 frame_current = Device.dwFrame;
+    if (!bEnabled || frame_current < vis.hom_frame)
+        return TRUE;
 
 #ifdef DEBUG
     Device.Statistic->RenderCALC_HOM.Begin();
 #endif
-    BOOL result = _visible(vis.box, m_xform_01);
+    BOOL result = !buffer.hidden(vis.box);
     u32 delay = 1;
     if (result)
     {
         // Static HOM tests can overlap dynamic light tracking, which uses ::Random.
         static thread_local CRandom recheck;
         delay = recheck.randI(10, 25);
-    }
-    else
-    {
-        // hidden	- shedule to next frame
     }
     vis.hom_frame = frame_current + delay;
     vis.hom_tested = frame_current;
@@ -445,16 +295,7 @@ BOOL CHOM::visible(sPoly& P)
     if (!bEnabled)
         return TRUE;
 
-    // Find min/max points of xformed-box
-    Fvector2 min, max;
-    float z;
-
-    if (xform_b0(min, max, z, m_xform_01, P.front().x, P.front().y, P.front().z))
-        return TRUE;
-    for (u32 it = 1; it < P.size(); it++)
-        if (xform_b1(min, max, z, m_xform_01, P[it].x, P[it].y, P[it].z))
-            return TRUE;
-    return Raster.test(min.x, min.y, max.x, max.y, z);
+    return !buffer.hidden_polygon(P);
 }
 
 void CHOM::Disable()
@@ -470,7 +311,44 @@ void CHOM::Enable()
 #ifdef DEBUG
 void CHOM::OnRender()
 {
-    Raster.on_dbg_render();
+    static u32 width = 0, height = 0;
+    if (!bEnabled || !ps_r2_ls_flags_ext.is(R_FLAGEXT_HOM_DEPTH_DRAW))
+        width = 0;
+    else
+    {
+        // Freeze the debug view when leaving the debug camera. Sample a
+        // fixed grid so raising the MOC resolution does not add debug draws.
+        static xr_vector<float> depth;
+        static Fmatrix inverse_view;
+        static float scale_x, scale_y;
+        constexpr u32 cols = 64, rows = 36;
+        if (bDebug || !width)
+        {
+            buffer.depth_image(depth, width, height);
+            inverse_view.invert(Device.mView);
+            scale_x = 1.f / (Device.mProject._11 * cols);
+            scale_y = 1.f / (Device.mProject._22 * rows);
+        }
+        Device.SetNearer(TRUE);
+        RCache.set_Shader(dxRenderDeviceRender::Instance().m_SelectionShader);
+        for (u32 y = 0; y < rows && width; ++y)
+            for (u32 x = 0; x < cols; ++x)
+            {
+                const u32 sx = (2 * x + 1) * width / (2 * cols);
+                const u32 sy = (2 * y + 1) * height / (2 * rows);
+                const float reciprocal = depth[sy * width + sx];
+                if (reciprocal <= 0.f)
+                    continue;
+                const float z = 1.f / reciprocal;
+                Fvector radius = {scale_x * z, scale_y * z, 0.01f};
+                Fvector center = {(2.f * x + 1.f - cols) * radius.x, (rows - 1.f - 2.f * y) * radius.y, z};
+                Fmatrix box = inverse_view;
+                inverse_view.transform_tiny(box.c, center);
+                const u32 red = u32(255.f * z / (z + 2.f));
+                RCache.dbg_DrawOBB(box, radius, D3DCOLOR_XRGB(red, 255 - red, 0));
+            }
+        Device.SetNearer(FALSE);
+    }
 
     if (psDeviceFlags.is(rsOcclusionDraw))
     {
@@ -529,7 +407,7 @@ void CHOM::stats()
     {
         CGameFont& F = *Device.Statistic->Font();
         F.OutNext(" **** HOM-occ ****");
-        F.OutNext("  visible:  %2d", tris_in_frame_visible);
+        F.OutNext("  submitted: %2d", tris_in_frame_visible);
         F.OutNext("  frustum:  %2d", tris_in_frame);
         F.OutNext("    total:  %2d", m_pModel->get_tris_count());
     }

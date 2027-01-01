@@ -273,7 +273,7 @@
     <ClInclude Include="..\xrRender\HOM.h">
       <Filter>Visibility\HOM Occlusion</Filter>
     </ClInclude>
-    <ClInclude Include="..\xrRender\occRasterizer.h">
+    <ClInclude Include="..\xrRender\HOM_MOC.h">
       <Filter>Visibility\HOM Occlusion</Filter>
     </ClInclude>
     <ClInclude Include="..\xrRender\light.h">
@@ -760,12 +760,6 @@
       <Filter>Visibility\Sector/Portal</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\HOM.cpp">
-      <Filter>Visibility\HOM Occlusion</Filter>
-    </ClCompile>
-    <ClCompile Include="..\xrRender\occRasterizer.cpp">
-      <Filter>Visibility\HOM Occlusion</Filter>
-    </ClCompile>
-    <ClCompile Include="..\xrRender\occRasterizer_core.cpp">
       <Filter>Visibility\HOM Occlusion</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\light.cpp">

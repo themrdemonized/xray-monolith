@@ -569,6 +569,7 @@ int ps_r__tex_evict_interval = 600;
 Flags32 ps_common_flags = {0}; // r1-only
 u32 ps_steep_parallax = 0;
 int ps_r__detail_hom_groups = 1;
+int ps_r__hom_moc_resolution = 512;
 #if RENDER == R_R4
 int ps_r__hom_auto = 0;
 float ps_r__hom_auto_distance = 40.f;
@@ -1755,6 +1756,7 @@ void xrRender_initconsole()
     //.	CMD4(CCC_Float,		"r__geometry_lod_pow",	&ps_r__LOD_Power,			0,		2		);
 
     //.	CMD4(CCC_Float,		"r__detail_density",	&ps_r__Detail_density,		.05f,	0.99f	);
+    CMD4(CCC_Integer, "r__hom_moc_resolution", &ps_r__hom_moc_resolution, 128, 1024);
     CMD4(CCC_Integer, "r__detail_hom_groups", &ps_r__detail_hom_groups, 0, 1);
     CMD4(CCC_Float, "r__detail_density", &ps_current_detail_density /*&ps_r__Detail_density*/, 0.04f /*.2f*/, 1.f);
     //AVO: extended from 0.2 to 0.04 and replaced variable
