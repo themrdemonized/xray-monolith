@@ -1038,6 +1038,8 @@ void CActor::g_Physics(Fvector& _accel, float jump, float dt)
 	{
 		// Render-frame update owns guided movement; scheduler frequency must
 		// not make vaulting visibly step or advance the trajectory twice.
+		// An anomaly's pulls would pile up meanwhile and shove the body when the move ends.
+		character_physics_support()->movement()->DropControlVel();
 		return;
 	}
 	if (!performing) m_parkour.UpdateStance();

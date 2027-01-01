@@ -250,6 +250,12 @@ public:
 	void Calculate(Fvector& vAccel, const Fvector& camDir, float ang_speed, float jump, float dt, bool bLight);
 	void Calculate(const xr_vector<DetailPathManager::STravelPathPoint>& path, float speed, u32& travel_point, float& precesition);
 	void AddControlVel(const Fvector& vel);
+	// Forgets the pushes that wait for the next Calculate.
+	void DropControlVel()
+	{
+		vExternalImpulse.set(0.f, 0.f, 0.f);
+		bExernalImpulse = false;
+	}
 	void SetVelocityLimit(float val);
 	float VelocityLimit();
 	void PathNearestPoint(const xr_vector<DetailPathManager::STravelPathPoint>& path, const Fvector& new_position, int& index, bool& type);
