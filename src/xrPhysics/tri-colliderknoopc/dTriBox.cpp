@@ -2,6 +2,8 @@
 #include "dTriColliderCommon.h"
 #include "dTriBox.h"
 #include "dcTriListCollider.h"
+#include "../phworld.h"
+#include "../../xrcdb/xr_area.h"
 
 
 int dcTriListCollider::dSortedTriBox(
@@ -244,6 +246,44 @@ IC bool normalize_if_possible(dReal* v)
 	v[1] *= l;
 	v[2] *= l;
 	return true;
+}
+
+// A box crossing a tessellated road can catch an edge almost horizontally.
+// Require a matching, similarly sloped face across the edge. For a vertex,
+// follow the adjoining triangles all the way around it, rejecting open rims.
+static bool internal_ground_feature(const Triangle& tri, int code, const dxGeomUserData& data)
+{
+	const bool edge = code >= 10;
+	const int corner = edge ? (code - 10) / 3 : (code - 1) % 3;
+	const u32 a = tri.T->verts[corner];
+	const u32 start = tri.T->verts[(corner + 1) % 3];
+	u32 b = start;
+	CDB::TRI* faces = inl_ph_world().ObjectSpace().GetStaticTris();
+	const Fvector* vertices = inl_ph_world().ObjectSpace().GetStaticVerts();
+	for (size_t step = 0; step < data.cashed_tries.size(); ++step)
+	{
+		CDB::TRI* adjacent = nullptr;
+		u32 next = 0;
+		for (int index : data.cashed_tries)
+		{
+			CDB::TRI& face = faces[index];
+			for (int i = 0; i < 3; ++i)
+			{
+				if (face.verts[i] != b || face.verts[(i + 1) % 3] != a) continue;
+				if (adjacent) return false; // non-manifold
+				adjacent = &face;
+				next = face.verts[(i + 2) % 3];
+			}
+		}
+		if (!adjacent) return false;
+		if (adjacent == tri.T) return !edge && step >= 2 && next == start;
+		Triangle neighbor;
+		InitTriangle(adjacent, neighbor, vertices);
+		if (neighbor.norm[1] <= data.ground_face || dDOT(tri.norm, neighbor.norm) < 0.95f) return false;
+		if (edge) return true;
+		b = next;
+	}
+	return false;
 }
 
 int dcTriListCollider::dTriBox(
@@ -743,7 +783,17 @@ depth##ox=sidePr-dFabs(dist##ox);\
 		*/
 	}
 
-	if (dDOT(norm, triAx) > 0.f) return 0;
+	const dReal alignment = dDOT(norm, triAx);
+	if (alignment > 0.f) return 0;
+	if (code != 0 && alignment > -0.95f)
+	{
+		const auto* data = dGeomGetUserData(o1);
+		if (data && data->ground_face > 0.f && triAx[1] > data->ground_face && internal_ground_feature(*T, code, *data))
+		{
+			// Retain the contact point, shallow overlap and friction. Only the false blocking axis changes.
+			for (int axis = 0; axis < 3; ++axis) norm[axis] = -triAx[axis];
+		}
+	}
 
 
 	//if(0!=code){

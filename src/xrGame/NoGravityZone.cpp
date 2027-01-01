@@ -7,6 +7,7 @@
 #include "CharacterPhysicsSupport.h"
 //extern CPHWorld	*ph_world;
 #include "../xrphysics/IPHWorld.h"
+#include "VehicleAnomaly.h"
 
 void CNoGravityZone::enter_Zone(SZoneObjectInfo& io)
 {
@@ -31,6 +32,9 @@ void CNoGravityZone::switchGravity(SZoneObjectInfo& io, bool val)
 	if (io.object->getDestroy()) return;
 	CPhysicsShellHolder* sh = smart_cast<CPhysicsShellHolder*>(io.object);
 	if (!sh)return;
+	// anomaly momentum on this car is the vehicle anomaly events' (VehicleAnomaly.h); leaving always gives gravity back,
+	// it may have been taken before they were on
+	if (!val && vehicle_anomaly::owns(sh)) return;
 	CPhysicsShell* shell = sh->PPhysicsShell();
 	if (shell && shell->isActive())
 	{

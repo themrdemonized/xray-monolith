@@ -544,7 +544,7 @@ public:
 	void create_minmax_SM(CBackend& cmd_list, u32 sub_phase);
 
 	void phase_rain(CBackend& cmd_list);
-	void draw_rain(CBackend& cmd_list, light& RainSetup);
+	void draw_rain(CBackend& cmd_list, light& RainSetup, const CDSGraphManager::SRainCabins& cabins);
 
 	void mark_msaa_edges();
 

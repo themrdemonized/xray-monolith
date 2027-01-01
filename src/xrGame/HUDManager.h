@@ -17,6 +17,7 @@ struct SPickParam
 	Fmatrix barrel_matrix;
 	float power;
 	u32 pass;
+	CObject* mounted_on = nullptr; // World-space weapon. Ignore its carrier when tracing the sight.
 
 	SPickParam(int cull) :
 		defs(collide::ray_defs(Fvector(), Fvector(), 0.f, cull, collide::rqtBoth)),
@@ -39,6 +40,7 @@ struct SPickParam
 		barrel_blocked = false;
 		barrel_dist = 0.f;
 		barrel_matrix.identity();
+		mounted_on = nullptr;
 	}
 
 	void CameraPick()

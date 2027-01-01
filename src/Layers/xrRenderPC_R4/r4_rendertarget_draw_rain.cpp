@@ -1,6 +1,17 @@
 #include "stdafx.h"
 
-void CRenderTarget::draw_rain(CBackend& cmd_list, light& RainSetup)
+// Dry cabins: the boxes of the rain-sheltering vehicles nearest the camera, gathered while the rain map was
+// captured (CDSGraphManager::rain_cabin_add), for a rain_patch_normal_* shader's cabin test. A shader without
+// these constants ignores them, and with no such vehicle the count is 0.
+static void set_rain_cabins(CBackend& cmd_list, const CDSGraphManager::SRainCabins& cabins)
+{
+	static const LPCSTR names[4] = { "vho_cabin0", "vho_cabin1", "vho_cabin2", "vho_cabin3" };
+	// y: a key the shader checks, so an exe that never sets this (whose constant buffer memory is not cleared) leaves it off
+	cmd_list.set_c("vho_cabin_n", float(cabins.count), 7919.f, 0.f, 0.f);
+	for (u32 i = 0; i < cabins.count; ++i) cmd_list.set_c(names[i], cabins.box[i]);
+}
+
+void CRenderTarget::draw_rain(CBackend& cmd_list, light& RainSetup, const CDSGraphManager::SRainCabins& cabins)
 {
 	float fRainFactor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
 
@@ -255,7 +266,7 @@ void CRenderTarget::draw_rain(CBackend& cmd_list, light& RainSetup)
 		cmd_list.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
 		cmd_list.set_c("m_shadow", m_shadow);
 		cmd_list.set_c("m_sunmask", m_clouds_shadow);
-		cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0);
+		cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0); set_rain_cabins(cmd_list, cabins);
 		cmd_list.set_c("RainFallof", ps_r3_dyn_wet_surf_near, ps_r3_dyn_wet_surf_far, 0, 0);
 		if (!RImplementation.o.dx10_msaa)
 		{
@@ -277,7 +288,7 @@ void CRenderTarget::draw_rain(CBackend& cmd_list, light& RainSetup)
 				cmd_list.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
 				cmd_list.set_c("m_shadow", m_shadow);
 				cmd_list.set_c("m_sunmask", m_clouds_shadow);
-				cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0);
+				cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0); set_rain_cabins(cmd_list, cabins);
 				cmd_list.set_CullMode(CULL_NONE);
 				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
 				cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -292,7 +303,7 @@ void CRenderTarget::draw_rain(CBackend& cmd_list, light& RainSetup)
 					cmd_list.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
 					cmd_list.set_c("m_shadow", m_shadow);
 					cmd_list.set_c("m_sunmask", m_clouds_shadow);
-					cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0);
+					cmd_list.set_c("RainDensity", fRainFactor, 0, 0, 0); set_rain_cabins(cmd_list, cabins);
 					cmd_list.StateManager.SetSampleMask(u32(1) << i);
 					cmd_list.set_CullMode(CULL_NONE);
 					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);

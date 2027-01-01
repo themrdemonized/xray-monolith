@@ -2,12 +2,14 @@
 #include "player_hud_legs.h"
 #include "player_hud.h"
 #include "actor.h"
+#include "Car.h"
 #include "inventory_item.h"
 #include "Inventory.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 #include "../xrEngine/FDemoRecord.h"
 #include "../xrEngine/CameraBase.h"
+#include "../xrEngine/bone.h"
 #include "ai_space.h"
 #include "script_engine.h"
 
@@ -16,6 +18,13 @@ float legs_fwd_offset = -0.5f;
 BOOL legs_attach_to_camera = TRUE;
 extern int showActorBody;
 extern xr_unordered_set<CDemoRecord*> pDemoRecords;
+bool DriverUsesZoneCarsHands(const CCar* car);
+
+static bool seated_cockpit(CActor* actor)
+{
+    CCar* car = actor ? smart_cast<CCar*>(actor->Holder()) : nullptr;
+    return car && car->DriverPoseActive() && car->HUDView() && pDemoRecords.empty();
+}
 
 void player_legs_controller::destroy()
 {
@@ -154,6 +163,36 @@ bool player_legs_controller::ensure_model(const shared_str& sect, const shared_s
     return true;
 }
 
+static void mask_cockpit_torso(IKinematics& model, bool maskArms)
+{
+    const u16 spine = model.LL_BoneID("bip01_spine");
+    if (spine == BI_NONE)
+    {
+        const u16 neck = model.LL_BoneID("bip01_neck");
+        if (neck != BI_NONE) model.LL_SetBoneVisible(neck, false, true);
+        return;
+    }
+
+    const u16 leftShoulder = model.LL_BoneID("bip01_l_clavicle");
+    const u16 rightShoulder = model.LL_BoneID("bip01_r_clavicle");
+    const u16 leftArm = model.LL_BoneID("bip01_l_upperarm");
+    const u16 rightArm = model.LL_BoneID("bip01_r_upperarm");
+    const Fvector waist = model.LL_GetTransform(spine).c;
+    // Keep the body sleeves only when the cockpit is drawing the native hands.
+    const auto mask = [&](auto&& visit, CBoneData& data) -> void
+    {
+        const u16 id = data.GetSelfID();
+        if (!maskArms && (id == leftShoulder || id == rightShoulder || id == leftArm || id == rightArm)) return;
+        model.LL_SetBoneVisible(id, false, false);
+        CBoneInstance& bone = model.LL_GetBoneInstance(id);
+        bone.mTransform.c = waist;
+        bone.mRenderTransform.mul_43(bone.mTransform, data.m2b_transform);
+        for (CBoneData* child : data.children)
+            visit(visit, *child);
+    };
+    mask(mask, model.LL_GetData(spine));
+}
+
 // TODO : clean up later
 float legs_spine_offset_y = 0.1f;
 void player_legs_controller::copy_bones_from_actor(CActor* actor)
@@ -170,8 +209,25 @@ void player_legs_controller::copy_bones_from_actor(CActor* actor)
     // Full body for shadows
     m_shadow_model->CopyBonesFrom(actor_K);
 
-    // Legs only for the main pass
+    const bool cockpit = seated_cockpit(actor);
+    CCar* car = cockpit ? smart_cast<CCar*>(actor->Holder()) : nullptr;
+    const bool zoneCarsHands = cockpit && DriverUsesZoneCarsHands(car);
+    if (cockpit && !zoneCarsHands)
+    {
+        for (LPCSTR name : { "bip01_l_clavicle", "bip01_r_clavicle", "bip01_l_upperarm", "bip01_r_upperarm" })
+        {
+            const u16 id = m_model->LL_BoneID(name);
+            if (id != BI_NONE && !m_model->LL_GetBoneVisible(id))
+                m_model->LL_SetBoneVisible(id, true, true);
+        }
+    }
+
     m_model->CopyBonesFrom(actor_K);
+    if (cockpit)
+    {
+        mask_cockpit_torso(*m_model, zoneCarsHands);
+        return;
+    }
 
     if (auto BoneID = m_model->LL_BoneID("bip01_spine"); BoneID != BI_NONE)
     {
@@ -194,9 +250,20 @@ void player_legs_controller::copy_bones_from_actor(CActor* actor)
 
 void player_legs_controller::update(CActor* actor, bool isShadowPass)
 {
+    if (!actor) return;
     actor->XFORMShadow.set(actor->XFORM());
 
-    if (!g_legs_enabled || showActorBody != 0 || !actor)
+    if (seated_cockpit(actor))
+    {
+        if (ensure_model(actor->cNameSect(), actor->cNameVisual()))
+        {
+            copy_bones_from_actor(actor);
+            m_legs_transform.set(actor->XFORM());
+        }
+        return;
+    }
+
+    if (!g_legs_enabled || showActorBody != 0)
     {
         destroy();
         return;
@@ -206,6 +273,13 @@ void player_legs_controller::update(CActor* actor, bool isShadowPass)
     {
         destroy();
         return;
+    }
+
+    // The cockpit masks torso bones on its private clone. Renew it when returning to the walking body.
+    if (m_model)
+    {
+        const u16 spine = m_model->LL_BoneID("bip01_spine");
+        if (spine != BI_NONE && !m_model->LL_GetBoneVisible(spine)) destroy();
     }
 
     shared_str sect;
@@ -249,7 +323,7 @@ void player_legs_controller::render(IDSGraphManager* DM, bool isShadowPass)
         return;
 
     u32 move_state = actor->MovingState();
-    if (move_state & mcClimb)
+    if ((move_state & mcClimb) && !seated_cockpit(actor))
         return;
 
     IRenderVisual* visual = model->dcast_RenderVisual();

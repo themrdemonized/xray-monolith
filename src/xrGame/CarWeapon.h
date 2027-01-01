@@ -15,6 +15,7 @@ protected:
 	virtual void FireEnd();
 	virtual void UpdateFire();
 	virtual void OnShot();
+	void UpdateFireTransform();
 	void UpdateBarrelDir();
 	virtual const Fvector& get_CurrentFirePoint();
 	virtual const Fmatrix& get_ParticlesXFORM();
@@ -22,6 +23,7 @@ protected:
 	CPhysicsShellHolder* m_object;
 	bool m_bActive;
 	bool m_bAutoFire;
+	bool m_fullTraverse = false;
 	float m_weapon_h;
 	virtual bool IsHudModeNow() { return false; };
 
@@ -42,12 +44,15 @@ public:
 	static void _BCL BoneCallbackY(CBoneInstance* B);
 	void Load(LPCSTR section);
 	void UpdateCL();
+	void AimFromCamera(const Fvector& eye, const Fvector& direction);
 	void Action(u16 id, u32 flags);
 	void SetParam(int id, Fvector2 val);
 	void SetParam(int id, Fvector val);
 	bool AllowFire();
 	float FireDirDiff();
 	IC bool IsActive() { return m_bActive; }
+	const Fmatrix& FireTransform() const { return m_fire_bone_xform; }
+	void SetFullTraverse(bool enable) { m_fullTraverse = enable; }
 	float _height() const { return m_weapon_h; };
 	const Fvector& ViewCameraPos();
 	const Fvector& ViewCameraDir();

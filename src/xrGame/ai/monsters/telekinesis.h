@@ -11,6 +11,7 @@ protected:
 	TELE_OBJECTS objects;
 	xr_vector<CObject*> m_nearest;
 	bool active;
+	bool anomaly_source;
 
 public:
 	CTelekinesis();
@@ -27,6 +28,9 @@ public:
 	void deactivate();
 
     void remove_object_callbacks();
+	// an anomaly's telekinesis (gravitational zones): its lifting skips cars whose anomaly momentum the vehicle
+	// anomaly events own (VehicleAnomaly.h); a creature's follows the cars' creature shares (CarPush.h)
+	void set_anomaly_source(bool v) { anomaly_source = v; }
 
 	//clear objects (does not call release, but call switch to TS_None)
 	void clear_deactivate();

@@ -195,6 +195,7 @@ void CRender::calculate_rain()
 	dsgraph.shadow_textures_ready = o.mt_render;
 	dsgraph.traverse(pOutdoorSector, rainwet_cull_frustum, rainwet_cull_COP, rainwet_cull_xform);
 	dsgraph.r_dsgraph_capture_static();
+	dsgraph.r_dsgraph_capture_rain_occluders(); // vehicles, so their interiors stay dry
 
 	// Finalize & Cleanup
 	RainLight.X.D[0].combine = rainwet_cull_xform;
@@ -256,6 +257,7 @@ void CRender::flush_rain()
 		cmd_list.Invalidate();
 	}
 
+	const CDSGraphManager::SRainCabins cabins = DSGraphPool.get_context(m_rain_context).rain_cabins;
 	DSGraphPool.release_context(m_rain_context);
 	m_rain_context = CDSGraphManagerPool::ContextInvalid;
 
@@ -269,7 +271,7 @@ void CRender::flush_rain()
 	// The read view is shared across contexts. Select it only for accumulation.
 	Target->rt_smap_depth->set_slice_read(0);
 	Target->phase_rain(cmd_list);
-	Target->draw_rain(cmd_list, RainLight);
+	Target->draw_rain(cmd_list, RainLight, cabins);
 
 	RainLight.frame_render = Device.dwFrame;
 	m_rain_pending = false;

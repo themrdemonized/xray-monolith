@@ -34,6 +34,8 @@ public:
 	IRenderable();
 	virtual ~IRenderable();
 	IRender_ObjectSpecific* renderable_ROS();
+	// Skip the dynamic rain pass when no live object provides shelter.
+	static xr_atomic_s32 rain_occluders; // the game changes it while the renderer reads it
 	BENCH_SEC_SCRAMBLEVTBL2
 	virtual void renderable_Render(IDSGraphManager* DM) = 0;
 	void renderable_Render_safed(IDSGraphManager* DM);
@@ -48,6 +50,7 @@ public:
 	virtual float GetHotness() { return 0.0; }			//--DSR-- HeatVision
 	virtual float GetTransparency() { return 0.0; }		//--DSR-- HeatVision
 	virtual float GetGlowing() { return 0.0; }			//--DSR-- SilencerOverheat
+	virtual bool renderable_RainOccluder(float& lift) const { return false; }
 
 	virtual IRenderable* dcast_Renderable() override { return this; }
 };

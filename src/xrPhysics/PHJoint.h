@@ -147,6 +147,8 @@ public:
 	virtual void GetAxisDirDynamic(int num, Fvector& axis);
 	virtual void GetAnchorDynamic(Fvector& anchor);
 	virtual bool IsWheelJoint();
+	bool GetSuspensionTravel(float& travel, float& speed) const override;
+	void SetSuspensionForce(float force) override;
 	virtual bool IsHingeJoint();
 	virtual void GetAxisSDfactors(float& spring_factor, float& damping_factor, int axis_num);
 	virtual void GetJointSDfactors(float& spring_factor, float& damping_factor);

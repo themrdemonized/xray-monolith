@@ -308,6 +308,8 @@ public:
 	virtual bool IsHingeJoint() =0;
 	virtual void SetForce(const float force, const int axis_num = -1) =0;
 	virtual void SetVelocity(const float velocity = 0.f, const int axis_num = -1) =0;
+	virtual bool GetSuspensionTravel(float& travel, float& speed) const = 0;
+	virtual void SetSuspensionForce(float force) = 0;
 	//	DECLARE_SCRIPT_REGISTER_FUNCTION
 };
 

@@ -72,6 +72,55 @@ ICF bool R4FullDetailRejectStatic(const CDSGraphManager& graph, dxRender_Visual*
 #endif
 }
 
+#if defined(USE_DX10) || defined(USE_DX11)
+// Rain occlusion map, sheltering objects (vehicles): parts without an opaque shadow element (glass) would leave
+// what is under them (dashboards, door cards) uncovered. They wait for the end of the capture and borrow the shadow
+// element of an opaque part with the same vertex layout and skinning, so any model works as it is.
+// An occluder's part goes to the opaque queue only: the rain pass never draws (or clears) the sorted and distort lists.
+void CDSGraphManager::r_dsgraph_insert_rain_occluder(dxRender_Visual* pVisual, Fmatrix* xform, float distSQ, float SSA)
+{
+	IRender_Mesh* mesh = fast_dynamic_cast<IRender_Mesh*>(pVisual);
+	SDeclaration* dcl = mesh && mesh->rm_geom ? mesh->rm_geom->dcl._get() : nullptr;
+	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ, i_phase);
+	const bool opaque = sh && i_mask[sh->flags.iPriority / 2] && !sh->flags.bStrictB2F;
+	if (!opaque && !dcl) return;
+
+	// The rain test lifts every surface by its depth bias (-0.0001 of the 3000 m rain map range, 0.3 m in
+	// draw_rain), so whatever is less than that under a cover reads as uncovered. A sheltering object is drawn
+	// rain_lift higher, which leaves 0.3 m less that: what lies further than this under its roof and glass stays
+	// dry, and its own outside, this much under the copy, still gets wet. Leave room for the map's coarse texels on
+	// sloped panels (0.27 left 3 cm, and the whole outside of a car read as covered).
+	// The queue keeps a pointer to the matrix, so the raised one is a copy: the object itself must not move.
+	Fmatrix* lifted = rain_lifted;
+	if (xform != rain_source)
+	{
+		owned_transforms.push_back(*xform);
+		lifted = &owned_transforms.back();
+		lifted->c.y += rain_lift;
+	}
+
+	const SRainPart part = {pVisual, dcl, opaque ? sh : nullptr, lifted, SSA};
+	if (!opaque)
+	{
+		rain_glass.push_back(part);
+		return;
+	}
+	if (dcl && std::none_of(rain_covers.begin(), rain_covers.end(), [&part](const SRainPart& it)
+		{ return it.dcl == part.dcl && it.visual->skinning == part.visual->skinning; }))
+		rain_covers.push_back(part);
+	r_dsgraph_queue_rain_part(part);
+}
+
+void CDSGraphManager::r_dsgraph_queue_rain_part(const SRainPart& part)
+{
+	const u32 priority = part.sh->flags.iPriority / 2;
+	for (u32 iPass = 0; iPass < part.sh->passes.size(); ++iPass)
+		if (part.sh->passes[iPass] != nullptr)
+			AddToRenderQueue(RGraph.mapDynamicPasses[priority][iPass],
+				{0, part.ssa, nullptr, part.visual, part.xform, part.sh, false, 0.f, 0}, *part.sh->passes[iPass]);
+}
+#endif
+
 void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix* xform)
 {
 	Fvector Center;
@@ -126,6 +175,13 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
         }
     }
     
+#if defined(USE_DX10) || defined(USE_DX11)
+	if (rain_source)
+	{
+		r_dsgraph_insert_rain_occluder(pVisual, xform, distSQ, SSA);
+		return;
+	}
+#endif
 
 	// HOM occlusion culling for dynamic objects
     if (ps_r__common_flags.test(RFLAG_HOM_DYNAMIC))

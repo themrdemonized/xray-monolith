@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../level.h"
+#include "../../../CarPush.h"
 
 #define GOOD_DISTANCE_FOR_TELE	15.f
 #define MAX_TIME_CHECK_FAILURE	6000
@@ -217,6 +218,7 @@ void CStateBurerAttackTele<Object>::FindFreeObjects(xr_vector<CObject*>& tpObjec
 			(obj == object) ||
 			object->CTelekinesis::is_active_object(obj) ||
 			!obj->m_pPhysicsShell->get_ApplyByGravity() ||
+			vehicle_blocks_push(obj, nullptr) || // CTelekinesis::activate refuses it
 			(itm && itm->IsQuestItem()))
 			continue;
 
@@ -470,9 +472,11 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 		                                                              10000,
 		                                                              rotate);
 
-		tele_obj->set_sound(object->sound_tele_hold, object->sound_tele_throw);
-
-		object->StartTeleObjectParticle(obj);
+		if (tele_obj) // activate refuses some objects (cars with the handling overhaul)
+		{
+			tele_obj->set_sound(object->sound_tele_hold, object->sound_tele_throw);
+			object->StartTeleObjectParticle(obj);
+		}
 
 		// удалить из списка
 		tele_objects[i] = tele_objects[tele_objects.size() - 1];

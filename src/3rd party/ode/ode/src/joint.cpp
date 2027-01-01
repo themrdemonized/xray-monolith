@@ -1514,6 +1514,7 @@ static void hinge2Init (dxJointHinge2 *j)
 
   j->susp_erp = j->world->global_erp;
   j->susp_cfm = j->world->global_cfm;
+  j->susp_force = 0;
 
   j->flags |= dJOINT_TWOBODIES;
 }
@@ -1602,6 +1603,7 @@ static void hinge2GetInfo2 (dxJointHinge2 *joint, dxJoint::Info2 *info)
 
   // set parameter for the suspension
   info->cfm[0] = joint->susp_cfm;
+  info->c[0] += joint->susp_cfm * joint->susp_force;
 }
 
 
@@ -1703,6 +1705,13 @@ extern "C" void dJointSetHinge2Param (dxJointHinge2 *joint,
     else if (parameter == dParamSuspensionCFM) joint->susp_cfm = value;
     else joint->limot1.set (parameter,value);
   }
+}
+
+
+extern "C" void dJointSetHinge2SuspensionForce (dxJointHinge2 *joint, dReal force)
+{
+  dUASSERT(joint && joint->vtable == &__dhinge2_vtable,"joint is not a hinge2");
+  joint->susp_force = force;
 }
 
 
