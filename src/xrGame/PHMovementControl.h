@@ -111,6 +111,7 @@ private:
 
 	float m_fGroundDelayFactor;
 	BOOL bIsAffectedByGravity;
+	bool m_gravity_suspended = false;
 	//------------------------------
 	CObject* pObject;
 	EEnvironment eOldEnvironment;
@@ -249,6 +250,12 @@ public:
 	void Calculate(Fvector& vAccel, const Fvector& camDir, float ang_speed, float jump, float dt, bool bLight);
 	void Calculate(const xr_vector<DetailPathManager::STravelPathPoint>& path, float speed, u32& travel_point, float& precesition);
 	void AddControlVel(const Fvector& vel);
+	// Forgets the pushes that wait for the next Calculate.
+	void DropControlVel()
+	{
+		vExternalImpulse.set(0.f, 0.f, 0.f);
+		bExernalImpulse = false;
+	}
 	void SetVelocityLimit(float val);
 	float VelocityLimit();
 	void PathNearestPoint(const xr_vector<DetailPathManager::STravelPathPoint>& path, const Fvector& new_position, int& index, bool& type);
@@ -259,6 +266,13 @@ public:
 	void CorrectPathDir(const Fvector& real_path_dir, const xr_vector<DetailPathManager::STravelPathPoint>& path, int index, Fvector& corrected_path_dir);
 
 	void SetApplyGravity(BOOL flag);
+	// Off for the body only, until ResumeGravity gives back what the surroundings (a no-gravity zone) last set.
+	void SuspendGravity();
+	void ResumeGravity()
+	{
+		m_gravity_suspended = false;
+		SetApplyGravity(bIsAffectedByGravity);
+	}
 	void GetDeathPosition(Fvector& pos);
 	void SetEnvironment(int enviroment, int old_enviroment);
 	void SetFrictionFactor(float f);

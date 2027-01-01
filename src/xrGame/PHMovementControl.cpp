@@ -1498,8 +1498,15 @@ u16 CPHMovementControl::injurious_material_idx()
 void CPHMovementControl::SetApplyGravity(BOOL flag)
 {
 	bIsAffectedByGravity = flag;
-	if (m_character && m_character->b_exist)
+	if (!m_gravity_suspended && m_character && m_character->b_exist)
 		m_character->SetApplyGravity(flag);
+}
+
+void CPHMovementControl::SuspendGravity()
+{
+	m_gravity_suspended = true;
+	if (m_character && m_character->b_exist)
+		m_character->SetApplyGravity(FALSE);
 }
 
 void CPHMovementControl::GetDeathPosition(Fvector& pos)

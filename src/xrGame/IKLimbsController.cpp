@@ -403,6 +403,9 @@ void _stdcall CIKLimbsController::IKVisualCallback(IKinematics* K)
                                 }
                             }
 
+                            // Tactical Traversal: while a climb poses the body, the feet are on the wall or
+                            // the edge, not the ground; ground IK would shift the whole model off its path.
+                            if (g_actor && O == static_cast<CGameObject*>(g_actor) && g_actor->Parkour().PosesBody()) return;
                             ik->Calculate();
                         }
 					    
