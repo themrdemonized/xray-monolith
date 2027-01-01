@@ -1201,6 +1201,13 @@ void CBulletManager::CommitEvents() // @ the start of frame
     if (m_Events.size() > 1000)
         Msg("! too many bullets during single frame: %d", m_Events.size());
 
+    xr_vector<u32> vetoed_bullets;
+/*
+    Bullets can be removed during EVENT_HIT.
+    Removed bullets are added to vetoed_bullets and are no longer processed by EVENT_HIT.
+    vetoed_bullets will be removed after processing m_Events finishes.
+*/
+
     for (u32 _it = 0; _it < m_Events.size(); _it++)
     {
         _event& E = m_Events[_it];
@@ -1210,6 +1217,9 @@ void CBulletManager::CommitEvents() // @ the start of frame
         switch (E.Type)
         {
         case EVENT_HIT: {
+            if (std::find(vetoed_bullets.begin(), vetoed_bullets.end(), bullet->bulletId) != vetoed_bullets.end())
+                break;
+
             // demonized: bullet on impact callback
             {
                 xrCriticalSectionGuard guard(&m_Lock);
@@ -1234,6 +1244,7 @@ void CBulletManager::CommitEvents() // @ the start of frame
 
                     if (funct(table) == false)
                     {
+                        vetoed_bullets.push_back(bullet->bulletId);
                         break;
                     }
                 }
@@ -1249,35 +1260,27 @@ void CBulletManager::CommitEvents() // @ the start of frame
         case EVENT_REMOVE: {
             // demonized: bullet on remove callback
             xrCriticalSectionGuard guard(&m_Lock);
-            ::luabind::functor<void> funct;
-            if (ai().script_engine().functor("_G.CBulletOnRemove", funct))
-            {
-                ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
-                populateBulletTable(
-                    table,
-                    !fis_zero(end_point.x) && !fis_zero(end_point.y) && !fis_zero(end_point.z) ? end_point : bullet->bullet_pos,
-                    bullet->dir,
-                    bullet->speed,
-                    bullet->fly_dist,
-                    bullet->catridgeSection,
-                    bullet->bulletId,
-                    bullet->weapon_id,
-                    bullet->parent_id,
-                    65535,
-                    NULL,
-                    bullet->life_time,
-                    -1);
-                funct(table);
-            }
-
-            if (E.bullet.flags.allow_sendhit && GameID() != eGameIDSingle)
-                Game().m_WeaponUsageStatistic->OnBullet_Remove(&E.bullet);
+            OnBulletRemove(E.bullet, end_point);
             m_Bullets[E.tgt_material] = m_Bullets.back();
             m_Bullets.pop_back();
         }
         break;
         }
     }
+
+    /* Remove vetoed_bullets. */
+    for (u32 bullet_id : vetoed_bullets)
+    {
+        xrCriticalSectionGuard guard(&m_Lock);
+        auto bullet_it = std::find_if(m_Bullets.begin(), m_Bullets.end(), [bullet_id](const SBullet& bullet) { return bullet.bulletId == bullet_id; });
+        if (bullet_it == m_Bullets.end())
+            continue;
+
+        OnBulletRemove(*bullet_it, bullet_it->bullet_pos);
+        *bullet_it = m_Bullets.back();
+        m_Bullets.pop_back();
+    }
+
     m_Events.clear_and_reserve();
 
     if (g_mt_config.test(mtBullets))
@@ -1288,6 +1291,33 @@ void CBulletManager::CommitEvents() // @ the start of frame
     {
         UpdateWorkload();
     }
+}
+
+void CBulletManager::OnBulletRemove(SBullet& bullet, const Fvector& end_point)
+{
+    ::luabind::functor<void> funct;
+    if (ai().script_engine().functor("_G.CBulletOnRemove", funct))
+    {
+        ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+        populateBulletTable(
+            table,
+            !fis_zero(end_point.x) && !fis_zero(end_point.y) && !fis_zero(end_point.z) ? end_point : bullet.bullet_pos,
+            bullet.dir,
+            bullet.speed,
+            bullet.fly_dist,
+            bullet.catridgeSection,
+            bullet.bulletId,
+            bullet.weapon_id,
+            bullet.parent_id,
+            65535,
+            NULL,
+            bullet.life_time,
+            -1);
+        funct(table);
+    }
+
+    if (bullet.flags.allow_sendhit && GameID() != eGameIDSingle)
+        Game().m_WeaponUsageStatistic->OnBullet_Remove(&bullet);
 }
 
 void CBulletManager::RegisterEvent(EventType Type, BOOL _dynamic, SBullet* bullet, const Fvector& end_point,
