@@ -335,7 +335,7 @@ void CBulletManager::UpdateWorkload()
     BulletVec::reverse_iterator e = m_Bullets.rend();
     for (u16 j = u16(e - i); i != e; ++i, --j)
     {
-        if (process_bullet(rq_storage, *i, u32(time_delta * g_bullet_time_factor)))
+        if (process_bullet(rq_storage, *i, float(time_delta) * g_bullet_time_factor))
             continue;
 
         VERIFY(j > 0);
@@ -950,9 +950,9 @@ static bool try_update_bullet(SBullet& bullet, Fvector const& gravity, float con
     return (true);
 }
 
-bool CBulletManager::process_bullet(collide::rq_results& storage, SBullet& bullet, u32 const delta_time)
+bool CBulletManager::process_bullet(collide::rq_results& storage, SBullet& bullet, float const delta_time)
 {
-    float const time_delta = float(delta_time) / 1000.f;
+    float const time_delta = delta_time / 1000.f;
     Fvector const gravity = Fvector().set(0.f, -m_fGravityConst, 0.f);
 
     float const air_resistance = (GameID() == eGameIDSingle) ? m_fAirResistanceK : bullet.air_resistance;
