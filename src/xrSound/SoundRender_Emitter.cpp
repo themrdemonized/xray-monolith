@@ -44,6 +44,7 @@ CSoundRender_Emitter::CSoundRender_Emitter(void)
     fTimeStarted = 0.0f;
     fTimeToStop = 0.0f;
     fTimeToPropagade = 0.0f;
+    fPositionSpeed = 1.f;
     marker = 0xabababab;
     starting_delay = 0.f;
     priority_scale = 1.f;

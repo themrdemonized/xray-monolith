@@ -68,6 +68,8 @@ public:
     float fTimeStarted; // time of "Start"
     float fTimeToStop;  // time to "Stop"
     float fTimeToPropagade;
+    // the speed, time factor included, that the position in the sound is counted with: (now - fTimeStarted) * fPositionSpeed
+    float fPositionSpeed;
 
     u32 marker;
     void i_stop();
@@ -101,10 +103,24 @@ public:
         return speed;
     }
 
+    // Counts the position with the speed that the sound has now, from a new frequency or a new time factor.
+    // The start is moved, so that the position stays the same, and the end time follows
+    void apply_play_speed(float fTime)
+    {
+        const float speed = get_play_speed() * psSpeedOfSound;
+        if (speed != fPositionSpeed)
+            fTimeStarted = fTime - (fTime - fTimeStarted) * fPositionSpeed / speed;
+        fPositionSpeed = speed;
+
+        // A looped sound has no end: keep the 0xffffffff that the FSM set. A deadline that comes out as exactly 0 would
+        // look like "not started" to set_frequency(), and the next change of speed would not move fTimeStarted
+        if (m_current_state != stPlayingLooped && m_current_state != stSimulatingLooped)
+            fTimeToStop = fTime + ((get_length_sec() - (fTime - fTimeStarted) * speed) / speed);
+    }
+
     virtual void set_frequency(float scale)
     {
         VERIFY(_valid(scale));
-        const float old_speed = get_play_speed();
         p_source.freq = scale;
 
         // demonized: if the sound is short, apply pitch variation, so that stuff like music and most of speech won't be randomized
@@ -112,17 +128,7 @@ public:
             p_source.freq *= (1.f + p_source.pitch_variation);
 
         if (fTimeToStop != 0.f)
-        {
-            // The position in the sound is (now - fTimeStarted) * speed: move the start, so that a new speed doesn't change it
-            const float speed = get_play_speed();
-            if (speed != old_speed)
-                fTimeStarted = SoundRender->fTimer_Value - (SoundRender->fTimer_Value - fTimeStarted) * old_speed / speed;
-
-            // A looped sound has no end: keep the 0xffffffff that the FSM set. A deadline that comes out as exactly 0 would
-            // look like "not started" to the check above, and the next change of speed would not move fTimeStarted
-            if (m_current_state != stPlayingLooped && m_current_state != stSimulatingLooped)
-                fTimeToStop = SoundRender->fTimer_Value + ((get_length_sec() - (SoundRender->fTimer_Value - fTimeStarted) * speed) / (speed * psSpeedOfSound));
-        }
+            apply_play_speed(SoundRender->fTimer_Value);
     }
 
     virtual void set_range(float min, float max)
