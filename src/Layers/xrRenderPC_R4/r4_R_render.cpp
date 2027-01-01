@@ -172,15 +172,16 @@ namespace
             }
             else if (commands)
                 record(renderer);
+            else if (immediate_pending)
+            {
+                Device.Statistic->RenderDUMP_DT_Count = 0;
+                immediate_pending = renderer.Details->PrepareFrame();
+            }
         }
 
         void draw_immediate(CRender& renderer, CBackend& immediate)
         {
             // The second scene pass has restored the G-buffer and anisotropy.
-            Device.Statistic->RenderDUMP_DT_Count = 0;
-            if (!renderer.Details->PrepareFrame())
-                return;
-
             PIX_EVENT_CTX(immediate, DEFER_DETAILS);
             renderer.rmNormal(immediate);
             immediate.set_xform_world_prev(Fidentity);
@@ -374,6 +375,8 @@ void CRender::Render()
     {
         PIX_EVENT_C(DEFER_PART1_SPLIT, dx10_marker_gbuffer);
         // level
+        if (Details)
+            Details->CullGPU(cmd_list);
         details.submit(*this, cmd_list);
         Target->phase_scene_begin();
         if (details.immediate_pending)
@@ -484,7 +487,8 @@ void CRender::Render()
     }
 
     // Directional light - fucking sun
-    if (m_sun_pending) //bSUN && Device.dwFrame & 1 --Delayed sun update. Worth to check it in future
+    const bool sun = m_sun_pending;
+    if (sun) //bSUN && Device.dwFrame & 1 --Delayed sun update. Worth to check it in future
     {
         PIX_EVENT_C(DEFER_SUN, dx10_marker_lights);
         RImplementation.stats.l_visible++;
@@ -492,6 +496,8 @@ void CRender::Render()
         Target->increment_light_marker(cmd_list);
         Target->accum_direct_blend(cmd_list);
     }
+    if (Details)
+        Details->SunCascadesGPU(sun);
 
     {
         PIX_EVENT_C(DEFER_SELF_ILLUM, dx10_marker_lights);

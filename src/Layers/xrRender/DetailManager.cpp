@@ -6,6 +6,9 @@
 #pragma hdrstop
 
 #include "DetailManager.h"
+#ifdef USE_DX11
+#include "DetailManager_GPU.h"
+#endif
 #include "cl_intersect.h"
 
 #include "../../xrCore/profiler.h"
@@ -291,6 +294,10 @@ void CDetailManager::Unload()
     if (I != Device.seqParallelRender.end())
         Device.seqParallelRender.erase(I);
 
+#ifdef USE_DX11
+    xr_delete(m_gpu);
+    m_gpu_active = false;
+#endif
     hw_Unload();
 
     for (DetailIt it = objects.begin(); it != objects.end(); it++)
@@ -663,6 +670,8 @@ void CDetailManager::InvalidateVisibility()
     if (m_frame_calc != Device.dwFrame)
         return;
     m_frame_calc = Device.dwFrame - 1;
+    if (m_gpu_active)
+        return; // keeps no visibility between frames
     // Reclassify even slots that normally reuse their distance, scale and HOM test.
     for (u32 i = 0; i < dm_cache_size; ++i)
     {
@@ -743,6 +752,9 @@ void CDetailManager::PrepareVisibility(bool early)
         int s_z = iFloor(EYE.z / dm_slot_size + .5f);
 
         RDEVICE.Statistic->RenderDUMP_DT_Cache.Begin();
+#ifdef USE_DX11
+        if (!m_gpu_active)
+#endif
         {
             PROF_EVENT("Grass slot cache", PROF_CAT(Visibility));
             cache_Update(s_x, s_z, EYE);
@@ -757,8 +769,15 @@ void CDetailManager::PrepareVisibility(bool early)
 #endif
             RImplementation.HOM.MT_RENDER();
 #endif
-        UpdateVisibleM();
-        FinalizeVisibleDetails();
+#ifdef USE_DX11
+        if (m_gpu_active)
+            m_gpu->Calc();
+        else
+#endif
+        {
+            UpdateVisibleM();
+            FinalizeVisibleDetails();
+        }
         m_frame_calc = current_frame;
     }
 }

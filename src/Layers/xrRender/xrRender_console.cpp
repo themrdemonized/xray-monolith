@@ -591,6 +591,8 @@ float dm_current_fade = 47.5;     //float(2*dm_current_size)-.5f;
 #endif
 float ps_current_detail_density = 0.6f;
 float ps_current_detail_height = 1.0f;
+int ps_r__grass_gpu = 0;
+float ps_r__grass_gpu_fill = 0.f;
 bool details_reload_pending = false;
 xr_token ext_quality_token[] = {
     {"qt_off", 0},
@@ -664,7 +666,8 @@ class CCC_detail_radius : public CCC_Integer
 public:
     void apply()
     {
-        dm_current_size = iFloor((float)ps_r__detail_radius / 4) * 2;
+        // The CPU grass up to 350 m: its cache grows as the square of it. The GPU grass uses the whole radius
+        dm_current_size = iFloor((float)_min(ps_r__detail_radius, 350) / 4) * 2;
         dm_current_cache1_line = dm_current_size * 2 / 4; // assuming cache1_count = 4
         dm_current_cache_line = dm_current_size + 1 + dm_current_size;
         dm_current_cache_size = dm_current_cache_line * dm_current_cache_line;
@@ -2292,7 +2295,13 @@ void xrRender_initconsole()
     CMD3(CCC_Mask, "r__fast_details_update", &ps_r2_ls_flags_ext, R2FLAGEXT_FAST_DETAILS_UPDATE);
 
 #ifdef DETAIL_RADIUS
-    CMD4(CCC_detail_radius, "r__detail_radius", &ps_r__detail_radius, 10, 350);
+    CMD4(CCC_detail_radius, "r__detail_radius", &ps_r__detail_radius, 10, 1000);
+#ifdef USE_DX11
+    // GPU grass (DetailManager_GPU.h): r__detail_density near, falling with the distance as far as the pool holds to r__detail_radius
+    CMD4(CCC_Integer, "r__grass_gpu", &ps_r__grass_gpu, 0, 1);
+    // the sparse slots of level.details filled: density d (1 + 4 fill) up to 1, 0 = as the level made them (regenerates the grass)
+    CMD4(CCC_Float, "r__grass_gpu_fill", &ps_r__grass_gpu_fill, 0.f, 1.f);
+#endif
     CMD3(CCC_Mask, "r__clear_models_on_unload", &psDeviceFlags2, rsClearModels); //Alundaio
     CMD3(CCC_Mask, "r__clear_resources_on_unload", &psDeviceFlags2, rsClearAllResources);
     CMD4(CCC_Integer, "r__tex_evict_enabled", &ps_r__tex_evict_enabled, 0, 1);
