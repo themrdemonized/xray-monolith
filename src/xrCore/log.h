@@ -1,6 +1,6 @@
 #pragma once
 #include "DateTime.hpp"
-#include <atomic>
+
 #define VPUSH(a)	((a).x), ((a).y), ((a).z)
 
 void 	XRCORE_API		Msg	(const char* format, ...);
@@ -72,7 +72,7 @@ private:
 	xrCriticalSection logFlushGuard;
 	bool bFastDebugLog;
 
-	std::atomic_bool bFlushRequested;
+	xr_atomic_bool bFlushRequested;
 	bool bImmediateMode;
 
 	//LogCallback onLogMsg;

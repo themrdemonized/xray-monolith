@@ -84,8 +84,9 @@ template <>
 inline CResourceManager::map_CS& CResourceManager::GetShaderMap() { return m_cs; }
 
 template <typename T>
-inline T* CResourceManager::CreateShader(const char* name)
+inline resptr_core<T, resptr_base<T>> CResourceManager::CreateShader(const char* name)
 {
+	using ref_sh = resptr_core<T, resptr_base<T>>;
 	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
 	xrCriticalSectionGuard compile_guard(compileGuard);
 	ShaderTypeTraits<T>::MapType& sh_map = GetShaderMap<ShaderTypeTraits<T>::MapType>();
@@ -93,16 +94,18 @@ inline T* CResourceManager::CreateShader(const char* name)
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		ShaderTypeTraits<T>::MapType::iterator I = sh_map.find(N);
-		if (I != sh_map.end())
-			return I->second;
+		if (I != sh_map.end() && I->second->try_acquire())
+			return ref_sh(I->second, false);
 	}
 	// registered once compiled; compileGuard keeps another creator of this name out meanwhile
 	auto register_sh = [this, &sh_map](T* sh)
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		sh->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+		// a dying namesake keeps its entry until its delete runs
+		sh_map.erase(*sh->cName);
 		sh_map.insert(mk_pair(*sh->cName, sh));
-		return sh;
+		return ref_sh(sh);
 	};
 	{
 		T* sh = xr_new<T>();
@@ -164,7 +167,8 @@ inline void CResourceManager::DestroyShader(const T* sh)
 
 	if (I != sh_map.end())
 	{
-		sh_map.erase(I);
+		if (I->second == sh)
+			sh_map.erase(I);
 		return;
 	}
 	Msg("! ERROR: Failed to find compiled geometry shader '%s'", *sh->cName);

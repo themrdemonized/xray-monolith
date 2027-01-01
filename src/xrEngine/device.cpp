@@ -468,28 +468,14 @@ void CRenderDevice::on_idle()
 		mView.build_camera_dir(vCameraPosition, vCameraDirection, vCameraTop);
 	}
 
-	// Matrices
 	START_PROFILE("Matrices", PROF_CAT(Camera));
-	mFullTransform.mul(mProject, mView);
-	mFullTransformHud.mul(mProjectHud, mView);
-	mFullTransformCam.mul(mProjectCam, mView);
-	mFullTransformCamAttached.mul(mProjectCamAttached, mView);
 	mFullTransform3DIcons.mul(mProject3DIcons, mView);
-	m_pRender->SetCacheXform(mView, mProject);
-
 	mViewHud_prev = mViewHud;
 	mProjectHud_prev = mProjectHud;
-	mFullTransformHud_prev = mFullTransformHud;
+	mFullTransformHud_prev.mul(mProjectHud, mView);
 	mViewCam_prev = mViewCam;
 	mProjectCam_prev = mProjectCam;
-	mFullTransformCam_prev = mFullTransformCam;
-
-	// Previous frame data -- 
-	mView_prev = mView_saved;
-	mProject_prev = mProject_saved;
-	mFullTransform_prev = mFullTransform_saved; // Unused?
-
-	m_pRender->SetCacheXform_prev(mView_prev, mProject_prev);
+	mFullTransformCam_prev.mul(mProjectCam, mView);
 
 	mProjectHud.build_projection(deg2rad(psHUD_FOV * 83.f), fASPECT, R_VIEWPORT_NEAR, g_pGamePersistent->Environment().CurrentEnv->far_plane);
 	mProjectCam.build_projection(deg2rad(psCamAttachedFOV * psCAM_ATTACHED_FOV), fASPECT, R_VIEWPORT_NEAR, g_pGamePersistent->Environment().CurrentEnv->far_plane);
@@ -513,103 +499,127 @@ void CRenderDevice::on_idle()
 		GData.prev_dir[pBend].set(GData.dir[pBend].x, GData.dir[pBend].y, GData.dir[pBend].z, GData.str[pBend]);
 	}
 
+#ifndef DEDICATED_SERVER
+	// Snapshot both sets of constants before GameThread can move or remove benders.
+	if (::Render)
+		::Render->CaptureGrassBenders();
+#endif
+
 	// Save wind animation position
 	wind_anim_prev = wind_anim_saved;
 	wind_anim_saved = g_pGamePersistent->Environment().wind_anim;
 
-	//RCache.set_xform_view ( mView );
-	//RCache.set_xform_project ( mProject );
-	D3DXMatrixInverse((D3DXMATRIX*)&mInvFullTransform, 0, (D3DXMATRIX*)&mFullTransform);
-
-	vCameraPosition_saved = vCameraPosition;
-	mFullTransform_saved = mFullTransform;
-	mView_saved = mView;
-	mProject_saved = mProject;
+	// Only the final view advances world history, including on precache frames.
+	CommitCameraFrame();
 
 	STOP_PROFILE;
 
     // TODO: Try to move this upper
     secondary_tasks.run(&XRay::Engine::PreRenderPostTransformsThread);
 	if (mt_calc_bones)
-		secondary_tasks.run(&XRay::Engine::CalculateBonesThread);
+		calculate_bones_tasks.run(&XRay::Engine::CalculateBonesThread);
 	else
 		XRay::Engine::CalculateBonesThread();
 
-	Device.isRendering = true;
-	Device.LuaGCDone = false;
-	Device.LuaGCCount = 0;
+	Device.isRendering.store(true, std::memory_order_relaxed);
+    Device.LuaGCFrameStart.store(0, std::memory_order_relaxed);
+    Device.LuaGCDone = false;
+    Device.LuaGCCount = 0;
 
 #if defined(STATIC_RENDERER_R4)
     if (PCL_currentFrame)
         slReflexSleep(*PCL_currentFrame);
 #endif
 
-	secondary_tasks.run(&XRay::Engine::GameThread);
-	
-	if (record)
-		frame_record.cap[0] = CPU::QPC();
+    secondary_tasks.run(&XRay::Engine::GameThread);
+
+    if (record)
+        frame_record.cap[0] = CPU::QPC();
 #ifdef ECO_RENDER // ECO_RENDER START
-	if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
-	{
-		PROF_EVENT("Eco Render", PROF_CAT(Wait));
+    if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
+    {
+        PROF_EVENT("Eco Render", PROF_CAT(Wait));
 
-		if (refresh_rate == 0)
-			refresh_rate = GetMonitorRefresh();
+        if (refresh_rate == 0)
+            refresh_rate = GetMonitorRefresh();
 
-		float rr;
+        float rr;
 
-		if (ps_framelimiter)
-			rr = 1.f / ps_framelimiter;
-		else
-			rr = refresh_rate;
+        if (ps_framelimiter)
+            rr = 1.f / ps_framelimiter;
+        else
+            rr = refresh_rate;
 
-		time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
-		while (time_span.count() < rr)
-		{
-			tcurrentf = std::chrono::high_resolution_clock::now();
-			time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
-		}
-		tlastf = std::chrono::high_resolution_clock::now();
-	}
+        time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+        while (time_span.count() < rr)
+        {
+            tcurrentf = std::chrono::high_resolution_clock::now();
+            time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+        }
+        tlastf = std::chrono::high_resolution_clock::now();
+    }
 #endif // ECO_RENDER END
-	if (record)
-		frame_record.cap[1] = CPU::QPC();
+    if (record)
+        frame_record.cap[1] = CPU::QPC();
 
+    bool frame_skipped = false;
 #ifndef DEDICATED_SERVER
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitStart);
 
-	Statistic->RenderTOTAL_Real.FrameStart();
-	Statistic->RenderTOTAL_Real.Begin();
+    Statistic->RenderTOTAL_Real.FrameStart();
+    Statistic->RenderTOTAL_Real.Begin();
 
-	if (b_is_Active && Begin())
-	{
-		START_PROFILE("Process seqRender", PROF_CAT(Rendering));
-		seqRender.Process(rp_Render);
-		STOP_PROFILE;
+    if (b_is_Active && Begin())
+    {
+        START_PROFILE("Process seqRender", PROF_CAT(Rendering));
+        seqRender.Process(rp_Render);
+        STOP_PROFILE;
 
-		if (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size())
-		{
-			PROF_EVENT("Draw statistics", PROF_CAT(Debug));
-			RENDER_SCOPE(stats);
-			Statistic->Show();
-		}
+        if (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size())
+        {
+            PROF_EVENT("Draw statistics", PROF_CAT(Debug));
+            RENDER_SCOPE(stats);
+            Statistic->Show();
+        }
 
-		End();
-	}
-	Statistic->RenderTOTAL_Real.End();
-	Statistic->RenderTOTAL_Real.FrameEnd();
-	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
+        End();
+    }
+    else
+        frame_skipped = true;
+    Statistic->RenderTOTAL_Real.End();
+    Statistic->RenderTOTAL_Real.FrameEnd();
+    Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
 
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitEnd);
 #endif
-	Device.isRendering = false;
+    const u64 renderEnd = CPU::QPC();
+    const u64 gcFrameStart = Device.LuaGCFrameStart.load(std::memory_order_relaxed);
+    if (gcFrameStart && renderEnd > gcFrameStart)
+    {
+        const u64 renderDuration = renderEnd - gcFrameStart;
+        const u64 previousRenderDuration = Device.LuaGCRenderDuration.load(std::memory_order_relaxed);
+        const u64 averageRenderDuration = previousRenderDuration
+            ? (previousRenderDuration * 3 + renderDuration) / 4
+            : renderDuration;
+        Device.LuaGCRenderDuration.store(averageRenderDuration, std::memory_order_relaxed);
+    }
+	Device.isRendering.store(false, std::memory_order_relaxed);
 
+	calculate_bones_tasks.wait();
 	if (record)
 		frame_record.join[0] = CPU::QPC();
 	{
 		PROF_EVENT("secondary_tasks.wait", PROF_CAT(Wait));
 		secondary_tasks.wait();
 	}
+	// The game thread writes text during the frame, so the skipped text is cleared after it ends
+	if (frame_skipped)
+		g_pGamePersistent->OnFrameSkipped();
+#ifndef DEDICATED_SERVER
+	// Begin can fail, or the menu can replace the level's render callback.
+	if (::Render)
+		::Render->CancelEarlyVisibility();
+#endif
 	if (record)
 	{
 		frame_record.join[1] = CPU::QPC();
@@ -739,12 +749,109 @@ void CRenderDevice::Run()
 
 	seqAppEnd.Process(rp_AppEnd);
 
+	calculate_bones_tasks.wait();
 	secondary_tasks.wait();
 	ParticleWorkerCallback.clear();
+
+	// the precache light must go before the spatial light database is deleted
+	if (precache_light)
+	{
+		precache_light->set_active(false);
+		precache_light._set(NULL);
+	}
 }
 
 u32 app_inactive_time = 0;
 u32 app_inactive_time_start = 0;
+
+void CRenderDevice::CaptureCameraFrame(CameraFrame& camera) const
+{
+	camera.frame = dwFrame;
+	camera.width = Real_Width;
+	camera.height = Real_Height;
+	camera.fov = fFOV;
+	camera.aspect = fASPECT;
+	camera.viewport_near = ViewportNear;
+	camera.far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
+	camera.eye = vCameraPosition;
+	camera.direction = vCameraDirection;
+	camera.top = vCameraTop;
+	camera.right = vCameraRight;
+	camera.view = mView;
+	camera.project = mProject;
+	camera.inv_view = mInvView;
+	camera.transform.mul(camera.project, camera.view);
+	if (!D3DXMatrixInverse((D3DXMATRIX*)&camera.inv_transform, nullptr, (const D3DXMATRIX*)&camera.transform))
+		camera.inv_transform = mInvFullTransform;
+	camera.prev_view = mView_saved;
+	camera.prev_project = mProject_saved;
+	camera.prev_transform = mFullTransform_saved;
+}
+
+bool CRenderDevice::CameraInputsMatch(const CameraFrame& camera) const
+{
+	return camera.frame == dwFrame && camera.width == Real_Width && camera.height == Real_Height &&
+		camera.fov == fFOV && camera.aspect == fASPECT && camera.viewport_near == ViewportNear &&
+		camera.far_plane == g_pGamePersistent->Environment().CurrentEnv->far_plane &&
+		!memcmp(&camera.eye, &vCameraPosition, sizeof(Fvector)) &&
+		!memcmp(&camera.direction, &vCameraDirection, sizeof(Fvector)) &&
+		!memcmp(&camera.top, &vCameraTop, sizeof(Fvector)) &&
+		!memcmp(&camera.right, &vCameraRight, sizeof(Fvector)) &&
+		!memcmp(&camera.view, &mView, sizeof(Fmatrix)) &&
+		!memcmp(&camera.project, &mProject, sizeof(Fmatrix)) &&
+		!memcmp(&camera.inv_view, &mInvView, sizeof(Fmatrix));
+}
+
+const CRenderDevice::CameraFrame& CRenderDevice::StageCameraFrame()
+{
+	PROF_EVENT("Camera: stage frame", PROF_CAT(Camera));
+	if (!cameraStaged)
+	{
+		// CurrentCameraFrame must still describe the last committed view until
+		// the end of the update, even on consecutive staged frames.
+		if (reuseStagedCamera)
+		{
+			lateCamera = stagedCamera;
+			reuseStagedCamera = false;
+		}
+		CaptureCameraFrame(stagedCamera);
+		cameraStaged = true;
+	}
+	return stagedCamera;
+}
+
+bool CRenderDevice::IsCameraFrameCurrent(const CameraFrame& camera) const
+{
+	// A callback can still change the view between publication and Calculate.
+	return &camera == &CurrentCameraFrame() && CameraInputsMatch(camera) &&
+		!memcmp(&camera.transform, &mFullTransform, sizeof(Fmatrix)) &&
+		!memcmp(&camera.prev_view, &mView_prev, sizeof(Fmatrix)) &&
+		!memcmp(&camera.prev_project, &mProject_prev, sizeof(Fmatrix));
+}
+
+void CRenderDevice::CommitCameraFrame()
+{
+	PROF_EVENT("Camera: commit frame", PROF_CAT(Camera));
+	reuseStagedCamera = cameraStaged && CameraInputsMatch(stagedCamera);
+	PROF_TAG("Camera staged", u32(cameraStaged));
+	PROF_TAG("Camera reused", u32(reuseStagedCamera));
+	if (!reuseStagedCamera)
+		CaptureCameraFrame(lateCamera);
+	const auto& camera = CurrentCameraFrame();
+
+	mFullTransform = camera.transform;
+	mInvFullTransform = camera.inv_transform;
+	mView_prev = camera.prev_view;
+	mProject_prev = camera.prev_project;
+	mFullTransform_prev = camera.prev_transform;
+	m_pRender->SetCacheXform(mView, mProject);
+	m_pRender->SetCacheXform_prev(mView_prev, mProject_prev);
+
+	vCameraPosition_saved = camera.eye;
+	mFullTransform_saved = camera.transform;
+	mView_saved = camera.view;
+	mProject_saved = camera.project;
+}
 
 void CRenderDevice::FrameMove()
 {
@@ -753,6 +860,7 @@ void CRenderDevice::FrameMove()
 	if (InterlockedExchange(&g_monitor_list_dirty, 0))
 		refresh_vid_monitor_list();
 
+	cameraStaged = false;
 	dwFrame++;
 	Core.dwFrame = dwFrame;
 	renderdoc_poll_captures();

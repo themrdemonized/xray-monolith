@@ -89,16 +89,17 @@ namespace std
 	};
 }
 
-// All str_value will persist in str_container, make counter non atomic, change if there will be erase functionality
-struct XRCORE_API str_value: public intrusive_base_impl<DeletionPolicy::Deferred, CounterPolicy::NonAtomic, false>
+class str_container;
+
+struct XRCORE_API str_value : public intrusive_base_impl<DeletionPolicy::Deferred, CounterPolicy::Atomic, false>
 {
+	u32 length;
 	char* value;
 	size_t hash;
-	u32 length;
+	str_container* const owner;
 
-	str_value() : value(nullptr), hash(0), length(0) {}
-	str_value(char* s) : value(s), hash(xr_hash<std::string_view>()(s)), length(xr_strlen(s)) {};
-	str_value(char* s, size_t hash, u32 length) : value(s), hash(hash), length(length)  {};
+	str_value(str_container* owner, char* s, size_t hash, u32 length)
+		: length(length), value(s), hash(hash), owner(owner) {}
 
 	bool operator<(const str_value& other) const
 	{
@@ -110,11 +111,8 @@ struct XRCORE_API str_value: public intrusive_base_impl<DeletionPolicy::Deferred
 		return hash == other.hash && value == other.value;
 	}
 
-	// do nothing, keep string in memory
-	void on_deferred_release()
-	{
-		//
-	}
+	u32 intrusive_ref_add();
+	void on_deferred_release();
 };
 
 struct XRCORE_API str_value_hash
@@ -127,7 +125,7 @@ struct XRCORE_API str_value_hash
 
 class IWriter;
 
-class XRCORE_API str_container : public intrusive_base_impl<DeletionPolicy::Immediate, CounterPolicy::NonAtomic, false>
+class XRCORE_API str_container : public intrusive_base_impl<DeletionPolicy::Immediate, CounterPolicy::Atomic, false>
 {
 private:
 	struct pool_block {
@@ -154,8 +152,9 @@ public:
 	~str_container();
 
 	intrusive_ptr<str_value> dock(str_c value);
+	// Frees the lock when the calling thread ran out of memory inside dock and will not return there
+	void unlock_failed_dock();
 	void erase(str_c value);
-	void clean();
 	void dump();
 	void dump(IWriter* W);
 	void dump_console();
@@ -163,34 +162,40 @@ public:
 	u32 stat_economy(u32& count, u32& unique);
 };
 
+// Each referenced value keeps its pool alive once, regardless of how many shared_str copies exist.
+IC u32 str_value::intrusive_ref_add()
+{
+	const u32 refs = intrusive_base_impl::intrusive_ref_add();
+	if (refs == 1)
+		owner->intrusive_ref_add();
+	return refs;
+}
+
+IC void str_value::on_deferred_release()
+{
+	// The last release after shutdown can destroy the pool, including this value.
+	owner->intrusive_release(owner);
+}
+
 XRCORE_API extern intrusive_ptr<str_container> g_pStringContainer;
 
 class shared_str
 {
 private:
 	intrusive_ptr<str_value> p_ = nullptr;
-	intrusive_ptr<str_container> container_ptr = nullptr;
 
 public:
 	void _set(str_c rhs)
 	{
-		auto gc = g_pStringContainer;
-		if (gc)
-		{
-			p_ = gc->dock(rhs);
-			container_ptr = gc;
-		}
+		if (g_pStringContainer)
+			p_ = g_pStringContainer->dock(rhs);
 		else
-		{
 			p_ = nullptr;
-			container_ptr = nullptr;
-		}
 	}
 
 	void _set(shared_str const& rhs)
 	{
 		p_ = rhs.p_;
-		container_ptr = rhs.container_ptr;
 	}
 
 	const str_value* _get() const { return p_.get(); }
@@ -235,8 +240,7 @@ public:
 
 	void swap(shared_str& rhs)
 	{
-		std::swap(p_, rhs.p_);
-		std::swap(container_ptr, rhs.container_ptr);
+		p_.swap(rhs.p_);
 	}
 
 	bool equal(const shared_str& rhs) const { return (p_ == rhs.p_); }

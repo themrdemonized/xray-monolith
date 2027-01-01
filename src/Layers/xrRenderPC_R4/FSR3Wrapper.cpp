@@ -80,7 +80,7 @@ void FSR3Wrapper::DispatchUpscale()
    
     FfxFsr3DispatchUpscaleDescription dispatchParameters = {};
 
-    dispatchParameters.commandList = HW.pContext;
+    dispatchParameters.commandList = HW.get_context(CHW::IMM_CTX_ID);
     dispatchParameters.color = ffxGetResource(RImplementation.Target->rt_Generic_0->pSurface, L"FSR3_Input_OutputColor");
     dispatchParameters.depth = ffxGetResource(RImplementation.Target->rt_tempzb->pSurface, L"FSR3_InputDepth");
     dispatchParameters.motionVectors = ffxGetResource(RImplementation.Target->rt_ssfx_motion_vectors->pSurface, L"FSR3_InputMotionVectors");

@@ -71,7 +71,7 @@ namespace xrProfiler
 	{
 		if (thread_record().named)
 			return;
-		static std::atomic<unsigned> count = 0;
+		static xr_atomic_u32 count = 0;
 		char name[32];
 		snprintf(name, sizeof(name), "PPL Worker %u", ++count);
 		RegisterThread(name);

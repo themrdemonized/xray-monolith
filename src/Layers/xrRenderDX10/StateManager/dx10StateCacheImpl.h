@@ -46,6 +46,15 @@ dx10StateCache<IDeviceState, StateDecs>
 
 	u32 crc = dx10StateUtils::GetHash(desc);
 
+#ifdef USE_DX11
+	// A miss on another recording thread can grow the shared state vector.
+	{
+		xrSRWLockGuard read(m_state_lock, true);
+		if (auto* cached = FindState(desc, crc))
+			return cached;
+	}
+	xrSRWLockGuard write(m_state_lock);
+#endif
 	pResult = FindState(desc, crc);
 
 	if (!pResult)

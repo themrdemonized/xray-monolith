@@ -203,7 +203,7 @@ void CWeapon::UpdateXForm()
 	}
 
 	const CInventoryOwner* parent = smart_cast<const CInventoryOwner*>(E);
-	if (parent && parent->use_simplified_visual())
+	if (!parent || parent->use_simplified_visual())
 		return;
 
 	if (parent->attached(this))
@@ -1137,7 +1137,18 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 	
 	iAmmoElapsed = E->a_elapsed;
 	m_flagsAddOnState = E->m_addon_flags.get();
-	
+
+	// The configs can have fewer scopes than when the game was saved. The upgrades, which can add some, are installed by now.
+	if (m_cur_scope >= m_scopes.size())
+	{
+		if (m_eScopeStatus == ALife::eAddonAttachable && (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope) != 0)
+		{
+			Msg("! [%s]: its attached scope (%d) isn't among its %d scopes any more, removing it", cName().c_str(), m_cur_scope, (int)m_scopes.size());
+			m_flagsAddOnState &= ~CSE_ALifeItemWeapon::eWeaponAddonScope;
+		}
+		m_cur_scope = 0;
+	}
+
 	if (m_modular_attachments && m_cur_scope == 0 && (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope) != 0 && m_scopes.size() > 1)
 	{
 		m_cur_scope = ::Random.randI(1, m_scopes.size());

@@ -156,7 +156,8 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		                                         neg_tri.side0,
 		                                         neg_tri.side1, p);
 		bool b_neg_dist = neg_tri.dist < 0.f;
-		if (b_neg_dist || (!neg_tri_contains_point && !no_last_pos))
+		// outside the triangle it is pushed back to the last position; without one the contact starts over
+		if (neg_tri_contains_point ? b_neg_dist : !no_last_pos)
 		{
 			dReal sidePr = primitive.Proj(o1, neg_tri.norm);
 			neg_tri.depth = sidePr - neg_tri.dist;
@@ -166,6 +167,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		else
 		{
 			*pushing_neg = false;
+			neg_tri_contains_point = true; // without a last position only a triangle that contains the point is taken below
 		}
 
 #ifdef DEBUG
@@ -224,8 +226,9 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			if(debug_output().ph_dbg_draw_mask().test(phDBgDrawNegativeTries))
 				debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,0,255));
 #endif
-			float last_pos_dist = dDOT(last_pos, tri.norm) - tri.pos;
-			if ((!(last_pos_dist < 0.f)) || b_pushing)
+			// without a last position (-infinity) the dot product is NaN or -infinity, depending on the signs of the normal
+			const dReal last_pos_dist = no_last_pos ? 0.f : dDOT(last_pos, tri.norm) - tri.pos;
+			if (no_last_pos || last_pos_dist >= 0.f || b_pushing)
 				if (__aabb_tri(Point(p), Point((float*)&AABB), vertices))
 				{
 #ifdef DEBUG
@@ -356,7 +359,8 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		if (neg_depth < dInfinity)
 		{
 			bool include = true;
-			if (no_last_pos)
+			// a push that has started goes on: a triangle below only decides how a first contact starts
+			if (no_last_pos && !b_pushing)
 				for (i = pos_tries.begin(); pos_tries.end() != i; ++i)
 				{
 					VERIFY(neg_tri.T);

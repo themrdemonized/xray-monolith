@@ -4,17 +4,24 @@
 
 #ifdef	DEBUG
 
-#define PIX_EVENT(Name)	dxPixEventWrapper	pixEvent##Name(L#Name)
+#define PIX_EVENT(Name)	dxPixEventWrapper	pixEvent##Name(RCache, L#Name)
+#define PIX_EVENT_CTX(C, Name) dxPixEventWrapper pixEvent##Name(C, L#Name)
+
+class CBackend;
 
 class dxPixEventWrapper
 {
 public:
-	dxPixEventWrapper(LPCWSTR wszName) { D3DPERF_BeginEvent( D3DCOLOR_RGBA(127,0,0,255), wszName );}
-	~dxPixEventWrapper() {D3DPERF_EndEvent();}
+	dxPixEventWrapper(CBackend& cmd_list, LPCWSTR wszName);
+	~dxPixEventWrapper();
+
+private:
+	CBackend& cmd_list;
 };
 #else	//	DEBUG
 
 #define PIX_EVENT(Name)	{;}
+#define PIX_EVENT_CTX(C, Name) {;}
 
 #endif	//	DEBUG
 

@@ -14,23 +14,23 @@ void CRenderTarget::phase_ssao()
 	u32 Offset = 0;
 
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.pDevice->ClearRenderTargetView(rt_ssao_temp->pRT, ColorRGBA);
+	RCache.ClearRT(rt_ssao_temp->pRT, ColorRGBA);
 
 	// low/hi RTs
 	if (!RImplementation.o.dx10_msaa)
 	{
-		u_setrt(rt_ssao_temp, 0, 0, 0/*HW.pBaseZB*/);
+		u_setrt(RCache, rt_ssao_temp, 0, 0, 0/*HW.pBaseZB*/);
 	}
 	else
 	{
-		u_setrt(rt_ssao_temp, 0, 0, 0/*RImplementation.Target->rt_MSAADepth->pZRT*/);
+		u_setrt(RCache, rt_ssao_temp, 0, 0, 0/*RImplementation.Target->rt_MSAADepth->pZRT*/);
 	}
 
 	RCache.set_Stencil(FALSE);
 
 	/*RCache.set_Stencil					(TRUE,D3DCMP_LESSEQUAL,0x01,0xff,0x00);	// stencil should be >= 1
 	if (RImplementation.o.nvstencil)	{
-		u_stencil_optimize				(CRenderTarget::SO_Combine);
+		u_stencil_optimize				(RCache, CRenderTarget::SO_Combine);
 		RCache.set_ColorWriteEnable		();
 	}*/
 
@@ -53,7 +53,7 @@ void CRenderTarget::phase_ssao()
 	set_viewport(HW.pDevice, _w, _h);
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(-1, 1, 0, 1, 0, 0, scale_Y);
 	pv++;
 	pv->set(-1, -1, 0, 0, 0, 0, 0);
@@ -62,7 +62,7 @@ void CRenderTarget::phase_ssao()
 	pv++;
 	pv->set(1, -1, 1, 0, 0, scale_X, 0);
 	pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw
 	RCache.set_Element(s_ssao->E[0]);
@@ -118,9 +118,9 @@ void CRenderTarget::phase_downsamp()
 	//Fvector2	p0,p1;
 	u32 Offset = 0;
 
-	u_setrt(rt_half_depth, 0, 0, 0/*HW.pBaseZB*/);
+	u_setrt(RCache, rt_half_depth, 0, 0, 0/*HW.pBaseZB*/);
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.pContext->ClearRenderTargetView(rt_half_depth->pRT, ColorRGBA);
+	RCache.ClearRT(rt_half_depth->pRT, ColorRGBA);
 	u32 w = Device.dwWidth;
 	u32 h = Device.dwHeight;
 
@@ -139,7 +139,7 @@ void CRenderTarget::phase_downsamp()
 		float scale_Y = float(h) / float(TEX_jitter);
 
 		// Fill vertex buffer
-		FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+		FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 		pv->set(-1, 1, 0, 1, 0, 0, scale_Y);
 		pv++;
 		pv->set(-1, -1, 0, 0, 0, 0, 0);
@@ -148,7 +148,7 @@ void CRenderTarget::phase_downsamp()
 		pv++;
 		pv->set(1, -1, 1, 0, 0, scale_X, 0);
 		pv++;
-		RCache.Vertex.Unlock(4, g_combine->vb_stride);
+		dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw
 		RCache.set_Element(s_ssao->E[1]);

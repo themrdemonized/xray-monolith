@@ -12,11 +12,11 @@ void dxApplicationRender::Copy(IApplicationRender& _in)
 
 void dxApplicationRender::LoadBegin()
 {
-	ll_hGeom.create(FVF::F_TL, RCache.Vertex.Buffer(), RCache.QuadIB);
+	ll_hGeom.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(), dxRenderDeviceRender::Instance().QuadIB);
 	sh_progress.create("hud\\default", "ui\\ui_actor_loadgame_screen");
 	hLevelLogo_Add.create("hud\\default", "ui\\ui_actor_widescreen_sidepanels.dds");
 
-	ll_hGeom2.create(FVF::F_TL, RCache.Vertex.Buffer(),NULL);
+	ll_hGeom2.create(FVF::F_TL, dxRenderDeviceRender::Instance().Vertex.Buffer(),NULL);
 
 	//Discord
 	discord_gameinfo.loadscreen = true;
@@ -65,14 +65,14 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 {
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this???
-	RImplementation.rmNormal();
+	RImplementation.rmNormal(RCache);
 	RCache.set_RT(HW.pBaseRT);
 	RCache.set_ZB(HW.pBaseZB);
 #endif	//	USE_DX10
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+	RCache.ClearRT(RCache.get_RT(), ColorRGBA);
 #else	//	USE_DX10
 	CHK_DX(HW.pDevice->Clear(0,0,D3DCLEAR_TARGET,D3DCOLOR_ARGB(0,0,0,0),1,0));
 #endif	//	USE_DX10
@@ -88,8 +88,8 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 #if defined(USE_DX10) || defined(USE_DX11)
 	//	TODO: DX10: remove this
 	//	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 1.0f, 0.0f};
-	//	HW.pContext->ClearRenderTargetView( RCache.get_RT(), ColorRGBA);
-	//	HW.pContext->ClearDepthStencilView( RCache.get_ZB(), D3D_CLEAR_DEPTH|D3D_CLEAR_STENCIL, 1.0f, 0);
+	//	RCache.ClearRT( RCache.get_RT(), ColorRGBA);
+	//	RCache.ClearZB( RCache.get_ZB(), 1.0f, 0);
 #endif	//	USE_DX10
 
 	float _w = (float)Device.dwWidth;
@@ -147,7 +147,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	u32 C = 0xffffffff;
 	FVF::TL* pv = NULL;
 	u32 v_cnt = 40;
-	pv = (FVF::TL*)RCache.Vertex.Lock(2 * (v_cnt + 1), ll_hGeom2.stride(), Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(2 * (v_cnt + 1), ll_hGeom2.stride(), Offset);
 	FVF::TL* _pv = pv;
 	float pos_delta = back_coords.width() / v_cnt;
 	float tc_delta = back_tex_coords.width() / v_cnt;
@@ -164,7 +164,7 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 		pv++;
 	}
 	VERIFY(u32(pv-_pv)==2*(v_cnt+1));
-	RCache.Vertex.Unlock(2 * (v_cnt + 1), ll_hGeom2.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(2 * (v_cnt + 1), ll_hGeom2.stride());
 
 	RCache.set_Shader(sh_progress);
 	RCache.set_Geometry(ll_hGeom2);
@@ -238,9 +238,10 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	owner.pFontSystem->SetAligment(CGameFont::alCenter);
 	back_size.set(_w / 2, 622.0f * k.y);
 	owner.pFontSystem->OutSet(back_size.x, back_size.y);
-	owner.pFontSystem->OutNext(owner.ls_header);
+	// OutNext takes a printf format: pass text as "%s", a tip with '%' crashed vsprintf_s
+	owner.pFontSystem->OutNext("%s", owner.ls_header);
 	owner.pFontSystem->OutNext("");
-	owner.pFontSystem->OutNext(owner.ls_tip_number);
+	owner.pFontSystem->OutNext("%s", owner.ls_tip_number);
 
 	float fTargetWidth = 600.0f * k.x * (b_ws ? 0.8f : 1.0f);
 	draw_multiline_text(owner.pFontSystem, fTargetWidth, owner.ls_tip);
@@ -286,7 +287,7 @@ void dxApplicationRender::draw_face(ref_shader& sh, Frect& coords, Frect& tex_co
 	tex_coords.rb.x /= tsz.x;
 	tex_coords.rb.y /= tsz.y;
 
-	pv = (FVF::TL*)RCache.Vertex.Lock(4, ll_hGeom.stride(), Offset);
+	pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, ll_hGeom.stride(), Offset);
 	pv->set(coords.lt.x, coords.rb.y, C, tex_coords.lt.x, tex_coords.rb.y);
 	pv++;
 	pv->set(coords.lt.x, coords.lt.y, C, tex_coords.lt.x, tex_coords.lt.y);
@@ -295,7 +296,7 @@ void dxApplicationRender::draw_face(ref_shader& sh, Frect& coords, Frect& tex_co
 	pv++;
 	pv->set(coords.rb.x, coords.lt.y, C, tex_coords.rb.x, tex_coords.lt.y);
 	pv++;
-	RCache.Vertex.Unlock(4, ll_hGeom.stride());
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, ll_hGeom.stride());
 
 	RCache.set_Shader(sh);
 	RCache.set_Geometry(ll_hGeom);
@@ -383,26 +384,32 @@ void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText)
 	float curr_len = 0.0f;
 	string512 buff;
 	buff[0] = 0;
+	// lines go out as OutNext("%s", buff): the tip is text, not a format
 	while (*ch)
 	{
 		parse_word(ch, F, curr_word_len, next_word);
-		if (curr_len + curr_word_len > fTargetWidth)
+		if (curr_len > 0.0f && curr_len + curr_word_len > fTargetWidth)
 		{
-			F->OutNext(buff);
+			// the line is full: print it, the word starts the next one
+			F->OutNext("%s", buff);
+			curr_len = 0.0f;
+			buff[0] = 0;
+			continue;
+		}
+		// a word longer than the line buffer is split across lines
+		const size_t used = xr_strlen(buff);
+		const size_t word = size_t(next_word - ch);
+		const size_t count = _min(word, sizeof(buff) - 1 - used);
+		strncpy_s(buff + used, sizeof(buff) - used, ch, count);
+		ch += count;
+		curr_len += curr_word_len;
+		if (count < word)
+		{
+			F->OutNext("%s", buff);
 			curr_len = 0.0f;
 			buff[0] = 0;
 		}
-		else
-		{
-			curr_len += curr_word_len;
-			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			ch = next_word;
-		}
-		if (0 == *next_word) //end of text
-		{
-			strncpy_s(buff + xr_strlen(buff), sizeof(buff) - xr_strlen(buff), ch, next_word - ch);
-			F->OutNext(buff);
-			break;
-		}
 	}
+	if (buff[0])
+		F->OutNext("%s", buff);
 }

@@ -90,6 +90,8 @@ public:
 		return iMagazineSize2;
 	}
 
+	virtual bool IsGrenadeMode() const { return m_bGrenadeMode; }
+
 	IC bool GetGrenadeLauncherMode() const
 	{
 		return m_bGrenadeMode;

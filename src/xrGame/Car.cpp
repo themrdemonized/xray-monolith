@@ -639,7 +639,7 @@ void CCar::renderable_Render(IDSGraphManager* DM)
 
 	CActor* driver = OwnerActor();
 	if (driver && driver->IsMyCamera() && HUDView() && DriverPoseActive() &&
-		pDemoRecords.empty() && ::Render->active_phase() == 0)
+		pDemoRecords.empty() && DM->get_phase() == IRender_interface::PHASE_NORMAL)
 	{
 		IRenderable* const owner = DM->get_Object();
 		DM->set_Object(driver);

@@ -31,9 +31,13 @@ extern bool g_b_ClearGameCaptions;
 void CLevel::remove_objects()
 {
 	PROF_EVENT("remove_objects", PROF_CAT(Scene));
+	// No render workers are running during level teardown. Drain while owners live.
+	script_attachment::DestroyPending();
 	if (!IsGameTypeSingle()) Msg("CLevel::remove_objects - Start");
 	BOOL b_stored = psDeviceFlags.test(rsDisableObjectsAsCrows);
 
+	// SLS_Clear sends children before parents and the actor last. Keep that order for Lua net_destroy.
+	Objects.SetDestroyInEventOrder(OnServer());
 	int loop = 5;
 	while (loop)
 	{
@@ -73,7 +77,9 @@ void CLevel::remove_objects()
 		}
 	}
 
+	Objects.SetDestroyInEventOrder(false);
 	delete_data(m_script_attachments);
+	script_attachment::DestroyPending();
 	BulletManager().Clear();
 	ph_commander().clear();
 	ph_commander_scripts().clear();

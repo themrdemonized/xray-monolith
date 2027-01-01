@@ -87,7 +87,7 @@ void CTexture::PostLoad()
 	else bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
-void CTexture::apply_load(u32 dwStage)
+void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
 {
     if (!flags.bLoaded) Load();
     else PostLoad();
@@ -95,16 +95,16 @@ void CTexture::apply_load(u32 dwStage)
     {
         // This should not happen - if bind is still apply_load, fall back to apply_normal
         // which will just apply the (potentially unloaded) surface
-        apply_normal(dwStage);
+        apply_normal(cmd_list, dwStage);
     }
     else
     {
-        bind(dwStage);
+        bind(cmd_list, dwStage);
     }
 };
 
 
-void CTexture::apply_theora(u32 dwStage)
+void CTexture::apply_theora(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -133,7 +133,7 @@ void CTexture::apply_theora(u32 dwStage)
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_avi(u32 dwStage)
+void CTexture::apply_avi(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -159,7 +159,7 @@ void CTexture::apply_avi(u32 dwStage)
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_seq(u32 dwStage)
+void CTexture::apply_seq(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -182,7 +182,7 @@ void CTexture::apply_seq(u32 dwStage)
 	CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_gif(u32 dwStage)
+void CTexture::apply_gif(CBackend&, u32 dwStage)
 {
     while (flags.bLoading)
     {
@@ -198,7 +198,7 @@ void CTexture::apply_gif(u32 dwStage)
     CHK_DX(HW.pDevice->SetTexture(dwStage, pSurface));
 }
 
-void CTexture::apply_normal(u32 dwStage)
+void CTexture::apply_normal(CBackend&, u32 dwStage)
 {
 	while (flags.bLoading)
 	{
@@ -219,14 +219,20 @@ void CTexture::Preload()
 void CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
-	if (flags.bLoaded || flags.bLoading) return;
-	flags.bLoading = true;
-	flags.bLoaded = false;
+	if (flags.bLoaded) return;
+	bool idle = false;
+	if (!flags.bLoading.compare_exchange_strong(idle, true)) return;
+	// Another thread may have finished between the two checks
+	if (flags.bLoaded)
+	{
+		flags.bLoading = false;
+		return;
+	}
 	desc_cache = 0;
 	if (pSurface)
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -234,15 +240,15 @@ void CTexture::Load()
 	flags.MemoryUsage = 0;
 	if (0==_stricmp(*cName,"$null"))
 	{
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 	if (0!=strstr(*cName,"$user$"))	
 	{
 		flags.bUser	= true;
-		flags.bLoading = false;
 		flags.bLoaded = true;
+		flags.bLoading = false;
 		return;
 	}
 
@@ -409,20 +415,22 @@ void CTexture::Load()
 		//#endif
 	}
 	PostLoad();
-	flags.bLoading = false;
 	flags.bLoaded = true;
+	flags.bLoading = false;
 }
 
 void CTexture::Unload()
 {
-	while (flags.bLoading)
-	{
+	// Takes the load claim so no Load() marks a surface loaded while it is released here
+	for (bool idle = false; !flags.bLoading.compare_exchange_weak(idle, true); idle = false)
 		SwitchToThread();
-	}
 
 	// Already unloaded or never loaded: nothing to do.
 	if (!flags.bLoaded)
+	{
+		flags.bLoading = false;
 		return;
+	}
 
 #ifdef DEBUG
 	string_path				msg_buff;
@@ -431,7 +439,7 @@ void CTexture::Unload()
 
 	//.	if (flags.bLoaded)		Msg		("* Unloaded: %s",cName.c_str());
 
-	flags.bLoaded = FALSE;
+	flags.bLoaded = false;
 	if (!seqDATA.empty())
 	{
 		for (u32 I = 0; I < seqDATA.size(); I++)
@@ -459,6 +467,7 @@ void CTexture::Unload()
 	xr_delete(pTheora);
 
 	bind = xr_make_delegate(this, &CTexture::apply_load);
+	flags.bLoading = false;
 }
 
 void CTexture::desc_update()

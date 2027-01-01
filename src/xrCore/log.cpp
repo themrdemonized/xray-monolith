@@ -165,10 +165,20 @@ void xrLogger::PauseLogging()
 
 void xrLogger::UnpauseLogging()
 {
-    if (bImmediateMode)
-        InternalPrintAllRecords();
-    else
-	    SetEvent(hLogThread);
+	// Immediate mode runs in the crash filter, so a drain held elsewhere hands off to the log thread
+	if (bImmediateMode && logFlushGuard.TryEnter())
+	{
+		__try
+		{
+			InternalPrintAllRecords();
+		}
+		__finally
+		{
+			logFlushGuard.Leave();
+		}
+	}
+	else
+		SetEvent(hLogThread);
 }
 
 void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
@@ -197,13 +207,26 @@ void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
 		msgToLog = c + "[" + timeInHMSMMM() + "] " + t;
 	}
 
-	xrCriticalSectionGuard guard(&logDataGuard);
-	if (bIsAlive)
+	// Lock regions that call out use __finally because xrCore builds without C++ unwinding,
+	// so a guard would stay owned after an exception caught higher up
+	bool queued = false;
+	logDataGuard.Enter();
+	__try
 	{
-		logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
-		UnpauseLogging();
+		if (bIsAlive)
+		{
+			logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
+			queued = true;
+		}
 	}
-	
+	__finally
+	{
+		logDataGuard.Leave();
+	}
+
+	// Immediate mode drains here under logFlushGuard, which must not nest inside logDataGuard
+	if (queued)
+		UnpauseLogging();
 }
 
 void xrLogger::OpenLogFile()
@@ -244,12 +267,19 @@ void xrLogger::InitLog()
 
 void xrLogger::InternalFlushLog()
 {
-	xrCriticalSectionGuard g(logFlushGuard);
-	PROF_EVENT("Log Flush", PROF_CAT(IO))
-	if (logFile != nullptr)
+	logFlushGuard.Enter();
+	__try
 	{
-		IWriter* mutableWritter = (IWriter*)logFile;
-		mutableWritter->flush();
+		PROF_EVENT("Log Flush", PROF_CAT(IO))
+		if (logFile != nullptr)
+		{
+			IWriter* mutableWritter = (IWriter*)logFile;
+			mutableWritter->flush();
+		}
+	}
+	__finally
+	{
+		logFlushGuard.Leave();
 	}
 }
 
@@ -277,14 +307,28 @@ void xrLogger::AddLogCallback(LogCallback logCb)
 	if (logCb == nullptr)
 		return;
 
-	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
-	theLogger->logCallbackList.push_back(logCb);
+	theLogger->logCallbackGuard.Enter();
+	__try
+	{
+		theLogger->logCallbackList.push_back(logCb);
+	}
+	__finally
+	{
+		theLogger->logCallbackGuard.Leave();
+	}
 }
 
 void xrLogger::RemoveLogCallback(LogCallback logCb)
 {
-	xrCriticalSectionGuard guard(&theLogger->logCallbackGuard);
-	theLogger->logCallbackList.remove(logCb);
+	theLogger->logCallbackGuard.Enter();
+	__try
+	{
+		theLogger->logCallbackList.remove(logCb);
+	}
+	__finally
+	{
+		theLogger->logCallbackGuard.Leave();
+	}
 }
 
 void xrLogger::InternalCloseLog()
@@ -292,14 +336,23 @@ void xrLogger::InternalCloseLog()
 	SimpleMessage("[xrLogger] InternalCloseLog called, terminating thread");
 	bIsAlive = false;
 
-	InternalPrintAllRecords();
-	InternalFlushLog();
+	// Hold the drain lock so the log thread cannot write while the file closes
+	logFlushGuard.Enter();
+	__try
+	{
+		InternalPrintAllRecords();
+		InternalFlushLog();
 
-	IWriter* tempCopy = (IWriter*)logFile;
-	logFile = nullptr;
+		IWriter* tempCopy = (IWriter*)logFile;
+		logFile = nullptr;
 
-	if (tempCopy != nullptr)
-		FS.w_close(tempCopy);
+		if (tempCopy != nullptr)
+			FS.w_close(tempCopy);
+	}
+	__finally
+	{
+		logFlushGuard.Leave();
+	}
 
 	UnpauseLogging();
 }
@@ -340,7 +393,7 @@ void xrLogger::InternalOpenLogFile()
 	{
 		FS.update_path(logFileName, "$logs$", logFileName);
 	}
-	logFile = FS.w_open(logFileName);
+	logFile = FS.w_open_optional(logFileName, true);
 	CHECK_OR_EXIT(logFile, "Can't create log file");
 }
 
@@ -399,24 +452,50 @@ void xrLogger::InternalPrintRecord()
 			tempLogData.push(finalLine);
 		}
 
-		xrCriticalSectionGuard guard(&logCallbackGuard);
-		for (const LogCallback& FnCallback : logCallbackList)
+		bool reportWriteFailure = false;
+		logCallbackGuard.Enter();
+		__try
 		{
-			FnCallback(finalLine);
+			// the console still shows this when the disk is full
+			static bool writeFailed = false;
+			if (!writeFailed && !logCallbackList.empty() && logFile != nullptr)
+				reportWriteFailure = writeFailed = !((IWriter*)logFile)->valid();
+
+			for (const LogCallback& FnCallback : logCallbackList)
+			{
+				FnCallback(finalLine);
+			}
 		}
+		__finally
+		{
+			logCallbackGuard.Leave();
+		}
+
+		// added outside the guard since immediate mode takes it again while printing
+		if (reportWriteFailure)
+			SimpleMessage("!Can't write all of the log file. Disk maybe full.");
 	}
 }
 
 void xrLogger::InternalPrintAllRecords()
 {
-	while (true)
+	// One drain at a time, a second one would pop the record the first just checked
+	logFlushGuard.Enter();
+	__try
 	{
+		while (true)
 		{
-			xrCriticalSectionGuard g(&logDataGuard);
-			if (logData->empty())
-				break;
+			{
+				xrCriticalSectionGuard g(&logDataGuard);
+				if (logData->empty())
+					break;
+			}
+			InternalPrintRecord();
 		}
-		InternalPrintRecord();
+	}
+	__finally
+	{
+		logFlushGuard.Leave();
 	}
 }
 
@@ -433,17 +512,15 @@ void xrLogger::LogThreadEntry()
 
 	while (true)
 	{
+		// The event stays open for the process, late FlushLog and CloseLog calls still signal it
 		if (!bIsAlive)
-		{
-			CloseHandle(hLogThread);
 			return;
-		}
 		
 		WaitForSingleObject(hLogThread, INFINITE);
 		{
 			PROF_EVENT("Log Frame", PROF_CAT(IO));
-			InternalPrintAllRecords();
 			PauseLogging();
+			InternalPrintAllRecords();
 			FlushLogIfRequestedLambda();
 		}
 	}

@@ -2,6 +2,8 @@
 #define r_backend_xformH
 #pragma once
 
+class CBackend;
+
 class ECORE_API R_xforms
 {
 public:
@@ -38,7 +40,7 @@ public:
 private:
 	bool m_bInvWValid;
 public:
-	R_xforms();
+	explicit R_xforms(CBackend& cmd_list_in);
 	void unmap();
 	void set_W(const Fmatrix& m);
 	void set_V(const Fmatrix& m);
@@ -67,5 +69,6 @@ public:
 
 private:
 	void apply_invw();
+	CBackend& cmd_list;
 };
 #endif

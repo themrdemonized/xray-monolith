@@ -2,6 +2,8 @@
 #define dx10r_constants_cacheH
 #pragma once
 
+class CBackend;
+
 class ECORE_API R_constants
 {
 	enum BufferType
@@ -17,6 +19,8 @@ class ECORE_API R_constants
 public:
 	//	ALIGN(16)	R_constant_array	a_pixel;
 	//	ALIGN(16)	R_constant_array	a_vertex;
+
+	explicit R_constants(CBackend& cmd_list_in);
 
 	void flush_cache();
 public:
@@ -193,8 +197,14 @@ private:
 	{
 		dx10ConstantBuffer& Buffer = GetCBuffer(C, BType);
 		*ppData = Buffer.AccessDirect(L, DataSize);
+		if (!*ppData)
+			log_refused(C, L, DataSize, BType);
 	}
 
+	void log_refused(R_constant* C, R_constant_load& L, u32 DataSize, BufferType BType);
+
 	dx10ConstantBuffer& GetCBuffer(R_constant* C, BufferType BType);
+
+	CBackend& cmd_list;
 };
 #endif	//	dx10r_constants_cacheH

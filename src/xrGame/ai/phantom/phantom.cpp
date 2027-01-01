@@ -87,7 +87,8 @@ BOOL CPhantom::net_Spawn(CSE_Abstract* DC)
 	SetfHealth(0.001f);
 
 	// orientate to enemy
-	XFORM().k.sub(m_enemy->Position(), Position()).normalize();
+	if (m_enemy)
+		XFORM().k.sub(m_enemy->Position(), Position()).normalize();
 	XFORM().j.set(0, 1, 0);
 	XFORM().i.crossproduct(XFORM().j, XFORM().k);
 	XFORM().k.getHP(vHP.x, vHP.y);
@@ -120,6 +121,15 @@ void CPhantom::net_Destroy()
 	SStateData& sdata = m_state_data[stFly];
 	sdata.sound.stop();
 	Particles::Details::Destroy(m_fly_particles);
+}
+
+void CPhantom::net_Relcase(CObject* O)
+{
+	inherited::net_Relcase(O);
+
+	// the next update takes the actor instead
+	if (m_enemy == O)
+		m_enemy = nullptr;
 }
 
 //---------------------------------------------------------------------
@@ -158,6 +168,8 @@ void CPhantom::SwitchToState_internal(EState new_state)
 			{
 				SStateData& sdata = m_state_data[m_CurState];
 				PlayParticles(sdata.particles.c_str(),FALSE, xform);
+				if (!m_enemy)
+					break;
 				Fvector vE, vP;
 				m_enemy->Center(vE);
 				Center(vP);
@@ -234,7 +246,7 @@ void CPhantom::OnIdleState()
 void CPhantom::OnFlyState()
 {
 	UpdateFlyMedia();
-	if (g_Alive())
+	if (m_enemy && g_Alive())
 	{
 		Fvector vE, vP;
 		m_enemy->Center(vE);
@@ -260,6 +272,8 @@ void CPhantom::UpdateFlyMedia()
 {
 	if (!m_enemy)
 		m_enemy = Level().CurrentEntity();
+	if (!m_enemy)
+		return;
 
 	UpdatePosition(m_enemy->Position());
 	Fmatrix xform = XFORM_center();

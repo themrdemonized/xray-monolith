@@ -486,6 +486,15 @@ void CWeaponSSRS::state_Fire(float dt)
 		}
 
 		CInventoryOwner* io = smart_cast<CInventoryOwner*>(H_Parent());
+		CEntity* E = smart_cast<CEntity*>(H_Parent());
+		if (!io || !E)
+		{
+			// a stash, for example, can't fire
+			Msg("! [%s]: in the firing state, but its parent [%s] can't fire, stopping", cName().c_str(), H_Parent()->cName().c_str());
+			StopShooting();
+			return;
+		}
+
 		if (NULL == io->inventory().ActiveItem())
 		{
 			Log("current_state", GetState());
@@ -499,7 +508,6 @@ void CWeaponSSRS::state_Fire(float dt)
 		Fvector p1, d;
 		p1.set(get_LastFP());
 		d.set(get_LastFD());
-		CEntity* E = smart_cast<CEntity*>(H_Parent());
 
 		if (!E->g_stateFire())
 			StopShooting();
@@ -527,13 +535,13 @@ void CWeaponSSRS::state_Fire(float dt)
 			// demonized: Add support for arbitrary shot burst at rpm_mode_2
 			if (GetCurrentFireMode() >= 2 || cycleDownCheck())
 			{
-				fShotTimeCounter = fModeShotTime;
+				fShotTimeCounter += fModeShotTime;
 			}
 			// NPCs fire at ai_rpm and leave the weapon's own rpm alone
 			else if (fAiOneShotTime > 0.f && smart_cast<CAI_Stalker*>(H_Parent()))
-				fShotTimeCounter = 60.f / fAiOneShotTime;
+				fShotTimeCounter += 60.f / fAiOneShotTime;
 			else
-				fShotTimeCounter = fOneShotTime;
+				fShotTimeCounter += fOneShotTime;
 			//Alundaio: END
 
 			if (E)

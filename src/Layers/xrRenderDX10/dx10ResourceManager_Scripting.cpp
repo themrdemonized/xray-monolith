@@ -525,7 +525,7 @@ BOOL CResourceManager::_lua_HasShader(LPCSTR s_shader)
 #endif
 }
 
-Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
+ref_shader CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 {
 	xrCriticalSectionGuard guard(compileGuard);
 	CBlender_Compile C;
@@ -630,7 +630,7 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 	return _CreateShader(&S);
 }
 
-ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
+ref_selement CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 {
 	ShaderElement E;
 	SH = &E;
@@ -647,6 +647,5 @@ ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 	adopt_compiler ac = adopt_compiler(this, bFirstPass);
 	element(ac, t_0, t_1, t_d);
 	r_End();
-	ShaderElement* _r = dxRenderDeviceRender::Instance().Resources->_CreateElement(E);
-	return _r;
+	return dxRenderDeviceRender::Instance().Resources->_CreateElement(E);
 }

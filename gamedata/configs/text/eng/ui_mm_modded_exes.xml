@@ -7,6 +7,9 @@
 	<string id="ui_mm_menu_modded_exes">
 		<text>Modded Exes</text>
 	</string>
+	<string id="st_save_failed">
+		<text>Save failed</text>
+	</string>
 
 	<string id="ui_mm_video_basic_monitor">
 		<text>Monitor</text>
@@ -17,6 +20,13 @@
 	</string>
 	<string id="ui_mm_video_weather_persistent_weather_desc">
 		<text>Saves current weather conditions so they will be exactly recreated on load</text>
+	</string>
+
+	<string id="ui_mm_video_hud_cursor_size">
+		<text>Cursor Size</text>
+	</string>
+	<string id="ui_mm_video_hud_cursor_size_desc">
+		<text>Set the scale of the mouse cursor in menus.</text>
 	</string>
 
 	<string id="ui_mm_lst_ON">
@@ -1305,6 +1315,126 @@
 	
 	<string id="ui_mm_modded_exes_optimizations_r2_mt">
 		<text>Multithreaded visibility tests and grass rendering (r2_mt)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate">
+		<text>Parallel scene and shadow calculation (r2_mt_calculate)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_calculate_desc">
+		<text>Calculates visible scene geometry, sun cascades and rain shadow geometry on worker threads. Controls CPU scene calculation independently of r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early">
+		<text>Early visibility calculation (r2_mt_visibility_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_visibility_early_desc">
+		<text>Requires r2_mt_calculate. Starts checking static geometry while game objects update in first person. Grass visibility can also start early with r2_mt enabled. Disable to wait until the game finishes updating.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries">
+		<text>Parallel local shadow queries (r2_mt_light_queries)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_queries_desc">
+		<text>Requires r2_mt_calculate. Searches for dynamic shadow casters in parallel when at least six local shadow maps qualify in an atlas. Works independently of r2_mt_render.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap">
+		<text>Overlap local shadow queries with rendering (r2_mt_light_query_overlap)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_overlap_desc">
+		<text>Requires r2_mt_light_queries. Starts gathering and drawing dynamic shadow casters for the first lights while workers query the remaining lights. Disable to finish all queries in the batch before gathering dynamic geometry.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers">
+		<text>Local shadow query workers (r2_mt_light_query_workers)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_light_query_workers_desc">
+		<text>Maximum number of worker tasks for r2_mt_light_queries, from 1 to 4. Smaller batches use fewer tasks. Default is 2.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render">
+		<text>Multithreaded rendering (DX11) (r2_mt_render)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_desc">
+		<text>Global switch for worker threads to record rendering commands.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static">
+		<text>Parallel static geometry rendering (DX11) (r2_mt_render_static)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_desc">
+		<text>Requires r2_mt_render. Splits eligible static geometry between worker threads. Preserves draw order and uses serial rendering when needed.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early">
+		<text>Early static geometry recording (DX11) (r2_mt_render_static_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_early_desc">
+		<text>Requires r2_mt_render, r2_mt_render_static and r2_mt_visibility_early. Starts recording draw calls for eligible static geometry as soon as visibility is ready. This can overlap object updates in first person. Disable to keep early visibility and record all geometry after the updates.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers">
+		<text>Static geometry workers (DX11) (r2_mt_render_static_workers)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_static_workers_desc">
+		<text>Requires r2_mt_render and r2_mt_render_static. Limits the main scene to 2–5 deferred contexts for static geometry, further capped at one fewer than the process's available logical processors (minimum one). The default is 3. Small queues may use fewer contexts.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_early">
+		<text>Early static geometry gathering for sun shadows (DX11) (r2_mt_render_sun_early)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_early_desc">
+		<text>Requires r2_mt_render, r2_mt_calculate and r2_mt_visibility_early. Gathers static shadow casters for each sun cascade during the actor update. Dynamic objects are gathered after the update.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task">
+		<text>Parallel sun shadow rendering (DX11) (r2_mt_render_sun_task)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_sun_task_desc">
+		<text>Requires r2_mt_render. Records sun cascade shadow rendering on a worker thread.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details">
+		<text>Parallel grass and detail rendering (DX11) (r2_mt_render_details)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_details_desc">
+		<text>Requires r2_mt_render. Records main-view grass and detail geometry on a worker thread when supported.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups">
+		<text>Group grass visibility checks (r__detail_hom_groups)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__detail_hom_groups_desc">
+		<text>Test up to 16 grass slots together. If an obstacle hides the entire group, the engine skips the individual checks. Partly visible groups still use individual checks.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights">
+		<text>Parallel local-light shadow rendering (DX11) (r2_mt_render_lights)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_lights_desc">
+		<text>Requires r2_mt_render. Records eligible static shadow geometry for local lights on worker threads.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_uncached">
+		<text>Parallel uncached local shadows (DX11) (r2_mt_render_light_uncached)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_uncached_desc">
+		<text>Requires r2_mt_calculate, r2_mt_render and r2_mt_render_lights. Workers gather and record static casters for local lights that are moving or still building their cache. Disable to process only cached shadows on workers.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline">
+		<text>Pipeline local shadow atlases (DX11) (r2_mt_render_light_pipeline)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_pipeline_desc">
+		<text>Requires r2_mt_render and r2_mt_render_lights. Workers record commands for the next shadow atlas while the render thread accumulates lighting from the current atlas.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_retained">
+		<text>Retain local shadow command lists (DX11) (r2_mt_render_light_retained)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_retained_desc">
+		<text>Requires r2_mt_render_light_pipeline. Workers record cached geometry and eligible grass across multiple shadow atlases. Turn this off to record one atlas ahead.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass">
+		<text>Parallel grass shadows from local lights (DX11) (r2_mt_render_light_grass)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_light_grass_desc">
+		<text>Requires r2_mt_render, r2_mt_render_lights and r2_lights_details. Workers record grass shadows alongside cached static geometry for outdoor lights. The render thread handles grass when visibility depends on portals.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots">
+		<text>Parallel local light accumulation (DX11) (r2_mt_render_spots)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_desc">
+		<text>Requires r2_mt_render. Workers record lighting commands for groups of shadowed spotlights and point light faces while shadow maps are being built. Works independently of r2_mt_render_lights. Small groups stay on the render thread.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric">
+		<text>Parallel volumetric light accumulation (DX11) (r2_mt_render_spots_volumetric)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r2_mt_render_spots_volumetric_desc">
+		<text>Requires r2_mt_render_spots. Workers record volumetric lighting together with each eligible shadowed spotlight or point light face. Turn this off to keep lights with volumetric effects on the render thread.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_mt_bullets">
 		<text>Multithreaded bullets calculations (mt_bullets)</text>

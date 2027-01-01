@@ -250,8 +250,7 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
     if (!lua_busy_hands_debug)
         return;
 
-    ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "[BusyHandsDebug] Runtime Error");
-    auto stack = get_lua_stack(ai().script_engine().lua());
+    auto stack = get_lua_stack(L);
 
     xr_string lua_error_line = "";
     for (auto const& s : stack)
@@ -263,6 +262,10 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
         }
     }
 
+    // Not script_log, which is silent without -dbg: the window sends players to this line
+    Msg("! [BusyHandsDebug] Runtime Error: %s", lua_error_line.c_str());
+    ai().script_engine().print_stack();
+
     ::luabind::functor<void> funct;
     if (ai().script_engine().functor("_G.COnLuaBindFatalError", funct))
         funct(lua_error_line.c_str());
@@ -270,7 +273,9 @@ void CScriptEngine::lua_error_not_crash(lua_State* L)
 
 void printLuaStack()
 {
-	ai().script_engine().print_stack();
+	// Skips the Lua stack when no script engine exists, ai() would build one inside the crash filter
+	if (g_ai_space && g_ai_space->get_script_engine())
+		g_ai_space->get_script_engine()->print_stack();
 }
 
 int CScriptEngine::lua_pcall_failed(lua_State* L)
@@ -394,7 +399,7 @@ void CScriptEngine::init()
 	CScriptStorage::reinit();
 
 #ifdef USE_LUA_STUDIO
-    if (m_lua_studio_world || Core.ParamsData.test(ECoreParams::lua_studio) {
+    if (m_lua_studio_world || Core.ParamsData.test(ECoreParams::lua_studio)) {
         if (!lua_studio_connected)
             try_connect_to_debugger		();
         else {

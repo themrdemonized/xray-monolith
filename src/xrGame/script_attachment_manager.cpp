@@ -13,6 +13,50 @@
 #include "debug_renderer.h"
 #include "../Layers/xrRender/LightTrack.h"
 
+namespace
+{
+	xr_vector<script_attachment*> pending_attachment_deletions;
+}
+
+void script_attachment::DestroyDeferred(script_attachment*& attachment)
+{
+	if (!attachment)
+		return;
+
+	xrCriticalSectionGuard guard(&Device.seqParallelBeforRenderCS);
+	if (std::find(pending_attachment_deletions.begin(), pending_attachment_deletions.end(), attachment) == pending_attachment_deletions.end())
+	{
+		if (pending_attachment_deletions.empty())
+			Device.seqParallelBeforRender.push_back(xr_delegate<void()>(&script_attachment::DestroyPending));
+		pending_attachment_deletions.push_back(attachment);
+	}
+	attachment = nullptr;
+}
+
+void script_attachment::DestroyPending()
+{
+	xr_vector<script_attachment*> pending;
+	// Destructors can release Lua values that retire more attachments.
+	for (;;)
+	{
+		{
+			xrCriticalSectionGuard guard(&Device.seqParallelBeforRenderCS);
+			// Teardown can drain this queue before on_idle reaches its delegate.
+			// Clear in place because another pre-render callback may be executing.
+			const xr_delegate<void()> callback(&script_attachment::DestroyPending);
+			for (auto& entry : Device.seqParallelBeforRender)
+				if (entry == callback)
+					entry.clear();
+			pending.swap(pending_attachment_deletions);
+		}
+		if (pending.empty())
+			break;
+		for (auto* attachment : pending)
+			xr_delete(attachment);
+		pending.clear();
+	}
+}
+
 static void update_visbox_attachment(IKinematics* k)
 {
 	script_attachment* att = static_cast<script_attachment*>(k->GetUpdateCallbackParam());
@@ -527,7 +571,11 @@ void script_attachment::UpdateInstanceAttachments()
 	for (auto& pair : *owner->GetAttachments())
 	{
 		script_attachment* att = pair.second;
-        if (att->GetType() == typ) att->UpdateXFORM(Visual()->dcast_PKinematics(), &XFORM());
+		if (att->GetType() == typ)
+		{
+			att->Update();
+			att->UpdateXFORM(Visual()->dcast_PKinematics(), &XFORM());
+		}
 	}
 }
 
@@ -1316,7 +1364,7 @@ void script_attachment::RemoveChild(LPCSTR name, bool destroy)
 	attachment->OnParentDestroyPhysicsShell();
 
 	if (destroy)
-		xr_delete(attachment);
+		DestroyDeferred(attachment);
 
 	m_children.erase(pair);
 	RefreshVisBoxChain(attachment_type);
@@ -1415,6 +1463,117 @@ u32 script_attachment::PlayMotion(LPCSTR name, bool mixin, float speed)
 	Kinematics()->CalculateBones(true);
 
 	return length;
+}
+
+::luabind::object script_attachment::PlayMotion_Add(LPCSTR name, bool bMixIn, float speed)
+{
+    IKinematicsAnimated *k = Visual()->dcast_PKinematicsAnimated();
+
+    if (!k)
+        return ::luabind::newtable(ai().script_engine().lua());
+
+    MotionID M2 = k->ID_Cycle_Safe(name);
+    if (!M2.valid())
+        return ::luabind::newtable(ai().script_engine().lua());
+
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+
+    u16 pc = k->partitions().count();
+    for (u16 pid = 0; pid < pc; ++pid)
+    {
+        CBlend *B = k->PlayCycle(pid, M2, bMixIn, 0, 0, 2, speed);
+        table[pid] = B ? B->Add_ID : 0;
+    }
+
+    k->UpdateTracks();
+    Kinematics()->CalculateBones_Invalidate();
+    Kinematics()->CalculateBones(true);
+
+    return table;
+}
+
+::luabind::object script_attachment::List_Motions()
+{
+    IKinematicsAnimated *k = Visual()->dcast_PKinematicsAnimated();
+    
+    if (!k)
+        return ::luabind::newtable(ai().script_engine().lua());;
+    xr_vector<shared_str> ret = k->ListCycles();
+    ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
+    xr_vector<shared_str>::iterator I = ret.begin();
+    xr_vector<shared_str>::iterator E = ret.end();
+    int i = 0;
+    for (; I != E; I++)
+    {
+        LPCSTR ret = (*I).c_str();
+        table[i] = ret;
+        i++;
+    }
+
+    return table;
+}
+
+void script_attachment::ClearSpecificAddBlends(::luabind::object table)
+{
+    if (table && table.type() == LUA_TTABLE)
+    {
+        IKinematicsAnimated *k = Visual()->dcast_PKinematicsAnimated();
+
+        if (!k)
+            return;
+        u16 pc = k->partitions().count();
+        for (u16 pid = 0; pid < pc; ++pid)
+        {
+            u16 Add_ID = ::luabind::object_cast<u16>(table[pid]);
+            if (Add_ID)
+                k->CloseAddCycles(pid, Add_ID);
+        }
+    }
+}
+
+void script_attachment::ClearAddBlends()
+{
+    IKinematicsAnimated *k = Visual()->dcast_PKinematicsAnimated();
+
+    if (!k)
+        return;
+    u16 pc = k->partitions().count();
+    for (u16 pid = 0; pid < pc; ++pid)
+    {
+        k->CloseAddCycles(pid, 0);
+    }
+}
+
+u16 script_attachment::GetMotionFlag(LPCSTR anm_name_b)
+{
+    IKinematicsAnimated *k = Visual()->dcast_PKinematicsAnimated();
+
+    if (!k)
+        return 65535;
+    MotionID M2 = k->ID_Cycle_Safe(anm_name_b);
+    if (!M2.valid())
+        return 65535;
+
+    CMotionDef *m_def = k->LL_GetMotionDef(M2);
+    return m_def->flags;
+}
+
+bool script_attachment::SetMotionFlag(LPCSTR anm_name_b, u16 fl, bool Override)
+{
+    IKinematicsAnimated *k = Visual()->dcast_PKinematicsAnimated();
+
+    if (!k)
+        return false;
+    MotionID M2 = k->ID_Cycle_Safe(anm_name_b);
+    if (!M2.valid())
+        return false;
+
+    CMotionDef *m_def = k->LL_GetMotionDef(M2);
+    if (Override)
+        m_def->flags = fl;
+    else
+        m_def->flags |= fl;
+    return true;
 }
 
 u32 script_attachment::motion_length(const MotionID& M, const CMotionDef*& md, float speed)
@@ -1892,7 +2051,7 @@ void script_attachment::SetName(LPCSTR name)
 		if (pair != Level().GetAttachments()->end())
 		{
 			// Attachment with name exists, replace it
-			xr_delete(pair->second);
+			DestroyDeferred(pair->second);
 			pair->second = this;
 		}
 		else
@@ -1910,7 +2069,7 @@ void script_attachment::SetName(LPCSTR name)
 		if (pair != m_parent_object->GetAttachments()->end())
 		{
 			// Attachment with name exists, replace it
-			xr_delete(pair->second);
+			DestroyDeferred(pair->second);
 			pair->second = this;
 		}
 		else
@@ -1929,7 +2088,7 @@ void script_attachment::SetName(LPCSTR name)
 		if (pair != m_parent_attachment->m_children.end())
 		{
 			// Attachment with name exists, replace it
-			xr_delete(pair->second);
+			DestroyDeferred(pair->second);
 			pair->second = this;
 		}
 		else

@@ -139,6 +139,7 @@ public:
 	virtual void Activate(bool bActive);
 	virtual bool IsActive();
 	virtual bool CanSkipSceneRendering();
+	virtual bool SaveScreenshotPending();
 
 	virtual bool IgnorePause() { return true; }
 

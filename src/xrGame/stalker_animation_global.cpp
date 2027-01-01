@@ -58,9 +58,12 @@ MotionID CStalkerAnimationManager::global_critical_hit()
 		)
 	);
 
-	u32 animation_slot = weapon->animation_slot();
+	// the weapon may be gone since the wound started: play the animation for a pistol then
+	u32 animation_slot = weapon ? weapon->animation_slot() : 1;
 	VERIFY(animation_slot >= 1);
 	VERIFY(animation_slot <= 3);
+	if ((animation_slot < 1) || (animation_slot > 3))
+		animation_slot = 1;
 
 	return (
 		global().select(

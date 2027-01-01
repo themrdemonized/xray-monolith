@@ -2,6 +2,7 @@
 #define IRENDERABLE_H_INCLUDED
 
 #include "render.h"
+#include "../xrCore/xrSyncronize.h"
 
 namespace ShaderBus
 {
@@ -14,6 +15,8 @@ class ENGINE_API IRenderable:
 	public ISpatialOwner
 {
 public:
+	xrCriticalSection renderable_lock;
+
 	struct
 	{
 		Fmatrix xform;
@@ -35,6 +38,7 @@ public:
 	static xr_atomic_s32 rain_occluders; // the game changes it while the renderer reads it
 	BENCH_SEC_SCRAMBLEVTBL2
 	virtual void renderable_Render(IDSGraphManager* DM) = 0;
+	void renderable_Render_safed(IDSGraphManager* DM);
 	virtual void renderable_RenderUI() {}
 	virtual BOOL renderable_ShadowGenerate() { return FALSE; };
 	virtual BOOL renderable_ShadowReceive() { return FALSE; };

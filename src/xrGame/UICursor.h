@@ -10,6 +10,7 @@ class CUICursor : public pureRender,
 	Fvector2 vPos;
 	Fvector2 vPrevPos;
 	bool m_b_use_win_cursor;
+	bool m_tex_sized;
 	CUIStatic* m_static;
 	void InitInternal();
 public:

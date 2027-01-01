@@ -143,7 +143,11 @@ void CAI_Space::load(LPCSTR level_name)
 	m_doors_manager = xr_new<::doors::manager>(ai().level_graph().header().box());
 
 #ifdef DEBUG
-	Msg						("* Loading ai space is successfully completed (%.3fs, %7.3f Mb)",timer.GetElapsed_sec(),float(Memory.mem_usage() - mem_usage)/1048576.0);
+	size_t						mem_usage_end = Memory.mem_usage();
+	if (mem_usage && mem_usage_end)
+		Msg					("* Loading ai space is successfully completed (%.3fs, %7.3f Mb)",timer.GetElapsed_sec(),float(mem_usage_end - mem_usage)/1048576.0);
+	else
+		Msg					("* Loading ai space is successfully completed (%.3fs)",timer.GetElapsed_sec());
 #endif
 }
 

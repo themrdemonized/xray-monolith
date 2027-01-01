@@ -203,6 +203,8 @@ public:
 		return m_bHasDifferentFireModes;
 	};
 
+	virtual bool IsGrenadeMode() const { return false; }
+
 	virtual int GetCurrentFireMode()
 	{
 		//AVO: fixed crash due to original GSC assumption that CWeaponMagazined will always have firemodes specified in configs.
@@ -242,6 +244,9 @@ public:
 		m_iCurFireMode = mode;
 		SetQueueSize(GetCurrentFireMode());
 	};
+
+	// a saved index can be too high for the fire modes the configs give the weapon now
+	void ValidateFireMode();
 
 	virtual void save(NET_Packet& output_packet);
 	virtual void load(IReader& input_packet);

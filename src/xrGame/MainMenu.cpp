@@ -324,6 +324,11 @@ bool CMainMenu::CanSkipSceneRendering()
 	return IsActive() && !m_Flags.test(flGameSaveScreenshot);
 }
 
+bool CMainMenu::SaveScreenshotPending()
+{
+	return !!m_Flags.test(flGameSaveScreenshot);
+}
+
 //IInputReceiver
 extern int mouse_button_2_key[];
 
@@ -435,20 +440,10 @@ void CMainMenu::OnRender()
 	if (m_Flags.test(flGameSaveScreenshot))
 		return;
 
-	// The world render between the two keeps its own top level scope
-	{
-		RENDER_SCOPE(ui_main_menu);
-		if (g_pGameLevel)
-			Render->Calculate();
-
-		if (use_reshade)
-			render_reshade_effects();
-	}
-
 	const bool render_pp_ui = OnRenderPPUI_query();
 	if (render_pp_ui)
-    CUI3dStatic::PrepareAtlas();
-	Render->Render();
+		CUI3dStatic::PrepareAtlas();
+	Render->RenderMenu();
 
 	if (!render_pp_ui)
 	{
@@ -523,7 +518,8 @@ void CMainMenu::OnFrame()
 
 
 	//screenshot stuff
-	if (m_Flags.test(flGameSaveScreenshot) && Device.dwFrame > m_screenshotFrame)
+	// After a scope frame the back buffer holds the scope picture
+	if (m_Flags.test(flGameSaveScreenshot) && Device.dwFrame > m_screenshotFrame && !Device.m_SecondViewport.isFrameHidden)
 	{
 		m_Flags.set(flGameSaveScreenshot,FALSE);
 		::Render->Screenshot(IRender_interface::SM_FOR_GAMESAVE, m_screenshot_name);
@@ -582,7 +578,8 @@ void CMainMenu::Screenshot(IRender_interface::ScreenshotMode mode, LPCSTR name)
 			Device.seqFrame.Add(g_pGameLevel);
 			Device.seqRender.Add(g_pGameLevel);
 		};
-		m_screenshotFrame = Device.dwFrame + 1;
+		// Scope frames are not presented, so the back buffer keeps the older picture for one more frame
+		m_screenshotFrame = Device.dwFrame + (Device.m_SecondViewport.IsSVPActive() ? 2 : 1);
 		m_Flags.set(flRestoreConsole, Console->bVisible);
 		Console->Hide();
 	}

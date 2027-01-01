@@ -29,17 +29,17 @@ void CRenderTarget::phase_ssfx_dlss_sharp()
 	float w = float(Device.dwWidth);
 	float h = float(Device.dwHeight);
 
-	u_setrt(rt_sceneFinal, 0, 0, NULL);
+	u_setrt(RCache, rt_sceneFinal, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
-	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
 	pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
 	pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
 	pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_dlss->E[1]);
@@ -49,7 +49,7 @@ void CRenderTarget::phase_ssfx_dlss_sharp()
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
     // Final output `rt_sceneAA`
-    HW.pContext->CopyResource(RImplementation.Target->rt_sceneAA->pSurface, RImplementation.Target->rt_sceneFinal->pSurface);
+    HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_sceneAA->pSurface, RImplementation.Target->rt_sceneFinal->pSurface);
 
 }
 
@@ -63,13 +63,13 @@ void CRenderTarget::phase_ssfx_special_pos()
     float w = float(Device.dwWidth);
     float h = float(Device.dwHeight);
 
-    u_setrt(rt_ssfx_pos_special, 0, 0, 0);
+    u_setrt(RCache, rt_ssfx_pos_special, 0, 0, 0);
 
     RCache.set_CullMode(CULL_NONE);
     RCache.set_Stencil(FALSE);
 
     // Fill vertex buffer
-    FVF::TL *pv = (FVF::TL *)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+    FVF::TL *pv = (FVF::TL *)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
     pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f);
     pv++;
     pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f);
@@ -78,7 +78,7 @@ void CRenderTarget::phase_ssfx_special_pos()
     pv++;
     pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f);
     pv++;
-    RCache.Vertex.Unlock(4, g_combine->vb_stride);
+    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
     // Draw
     RCache.set_Element(s_ssfx_special_pos->E[0]);
@@ -99,19 +99,19 @@ void CRenderTarget::phase_ssfx_build_terrain()
     p0.set(0.0f, 0.0f);
     p1.set(1.0f, 1.0f);
 
-    set_viewport_size(HW.pContext, 2048, 2048);
+    set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), 2048, 2048);
 
     // Motion Blur
-    u_setrt(rt_ssfx_terrain_height, nullptr, nullptr, nullptr);
+    u_setrt(RCache, rt_ssfx_terrain_height, nullptr, nullptr, nullptr);
     RCache.set_CullMode(CULL_NONE);
     RCache.set_Stencil(FALSE);
 
-    FVF::TL *pv = (FVF::TL *)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+    FVF::TL *pv = (FVF::TL *)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
     pv->set(0, h, EPS_S, 1.0f, C, 0.0f, 1.0f); pv++;
     pv->set(0, 0, EPS_S, 1.0f, C, 0.0f, 0.0f); pv++;
     pv->set(w, h, EPS_S, 1.0f, C, 1.0f, 1.0f); pv++;
     pv->set(w, 0, EPS_S, 1.0f, C, 1.0f, 0.0f); pv++;
-    RCache.Vertex.Unlock(4, g_combine->vb_stride);
+    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
     // Draw COLOR
     RCache.set_Element(s_ssfx_terrain->E[0]);
@@ -120,9 +120,9 @@ void CRenderTarget::phase_ssfx_build_terrain()
     RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
     // Generate mip-maps
-    HW.pContext->GenerateMips(rt_ssfx_terrain_height->pTexture->get_SRView());
+    HW.get_context(CHW::IMM_CTX_ID)->GenerateMips(rt_ssfx_terrain_height->pTexture->get_SRView());
 
-    set_viewport_size(HW.pContext, w, h);
+    set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 }
 
 
@@ -144,7 +144,7 @@ void CRenderTarget::phase_ssfx_rain_ripples()
     p0.set(0.0f, 0.0f);
     p1.set(1.0f, 1.0f);
 
-    set_viewport_size(HW.pContext, 512, 512);
+    set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), 512, 512);
 
     FVF::TL *pv;
     ref_rt *rt_Ripples[2] = {&rt_ssfx_rain_ripples, &rt_ssfx_rain_ripples_prev};
@@ -152,17 +152,17 @@ void CRenderTarget::phase_ssfx_rain_ripples()
     // Render 2 times to speed up simulation. I can't cheat more in the shader
     for (int b = 0; b < 2; b++)
     {
-        u_setrt(*rt_Ripples[b], 0, 0, NULL);
+        u_setrt(RCache, *rt_Ripples[b], 0, 0, NULL);
         RCache.set_CullMode(CULL_NONE);
         RCache.set_Stencil(FALSE);
 
         // Fill vertex buffer
-        pv = (FVF::TL *)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+        pv = (FVF::TL *)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
         pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
         pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
         pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
         pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-        RCache.Vertex.Unlock(4, g_combine->vb_stride);
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
         // Draw COLOR
         RCache.set_Element(s_ssfx_rain->E[2 + b]);
@@ -171,24 +171,24 @@ void CRenderTarget::phase_ssfx_rain_ripples()
     }
 
     // Build normal
-    u_setrt(rt_ssfx_rain_ripples, 0, 0, NULL);
+    u_setrt(RCache, rt_ssfx_rain_ripples, 0, 0, NULL);
     RCache.set_CullMode(CULL_NONE);
     RCache.set_Stencil(FALSE);
 
     // Fill vertex buffer
-    pv = (FVF::TL *)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+    pv = (FVF::TL *)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
     pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
     pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
     pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
     pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
-    RCache.Vertex.Unlock(4, g_combine->vb_stride);
+    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
     // Draw COLOR
     RCache.set_Element(s_ssfx_rain->E[4]);
     RCache.set_Geometry(g_combine);
     RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-    HW.pContext->GenerateMips(rt_ssfx_rain_ripples->pTexture->get_SRView());
+    HW.get_context(CHW::IMM_CTX_ID)->GenerateMips(rt_ssfx_rain_ripples->pTexture->get_SRView());
 
-    set_viewport_size(HW.pContext, w, h);
+    set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 }

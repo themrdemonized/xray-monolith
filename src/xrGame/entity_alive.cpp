@@ -332,7 +332,7 @@ void CEntityAlive::Die(CObject* who)
 	{
 		NET_Packet P;
 		u_EventGen(P, GE_ASSIGN_KILLER, ID());
-		P.w_u16(u16(who->ID()));
+		P.w_u16(who ? who->ID() : u16(-1)); // the killer can be gone already
 		u_EventSend(P);
 	}
 
@@ -438,6 +438,8 @@ void CEntityAlive::PlaceBloodWallmark(const Fvector& dir, const Fvector& start_p
 
 		if (pMaterial->Flags.is(SGameMtl::flBloodmark))
 			::Render->add_SkeletonWallmark(&result.O->renderable.xform, pK, pwallmarks_vector, end_point, dir, wallmark_size);
+
+		return;
 	}
 
 	//если кровь долетела до статического объекта

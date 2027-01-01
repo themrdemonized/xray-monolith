@@ -13,8 +13,14 @@ public:
 
 	bool Similar(dx10ConstantBuffer& _in);
 	ID3DBuffer* GetBuffer() { return m_pBuffer; }
+	LPCSTR GetBufferName() const { return m_strBufferName.c_str(); }
 
-	void Flush();
+#ifdef USE_DX11
+	// Context registry the buffer belongs to.
+	u32 m_context_id{u32(-1)};
+#endif
+
+	void Flush(u32 context_id);
 
 	//	Set copy data into constant buffer
 	//	Plain buffer member
@@ -41,6 +47,7 @@ private:
 	u32 m_uiMembersCRC;
 	xr_vector<D3D_SHADER_TYPE_DESC> m_MembersList;
 	xr_vector<shared_str> m_MembersNames;
+	xr_vector<u32> m_MembersOffsets;
 
 	ID3DBuffer* m_pBuffer;
 	u32 m_uiBufferSize; //	Cache buffer size for debug validation

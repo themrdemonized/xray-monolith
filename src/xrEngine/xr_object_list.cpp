@@ -275,19 +275,27 @@ void CObjectList::Update(bool bForce)
         ProcessDestroyQueue();
 }
 
-void CObjectList::ProcessDestroyQueue()
+void CObjectList::SetDestroyInEventOrder(bool enabled)
 {
-    ProcessDestroyQueueImpl(destroy_queue);
+    // Keep the processing order of objects already pending when teardown starts.
+    if (m_destroy_in_event_order != enabled)
+        std::reverse(destroy_queue.begin(), destroy_queue.end());
+    m_destroy_in_event_order = enabled;
 }
 
-void CObjectList::ProcessDestroyQueueImpl(Objects& queue)
+void CObjectList::ProcessDestroyQueue()
+{
+    ProcessDestroyQueueImpl(destroy_queue, m_destroy_in_event_order);
+}
+
+void CObjectList::ProcessDestroyQueueImpl(Objects& queue, bool in_event_order)
 {
     if (!queue.empty())
     {
         PROF_EVENT("CObjectList::Update/destroy_queue", PROF_CAT(GameLogic));
-        for (int it = queue.size() - 1; it >= 0; it--)
+        for (size_t i = 0, count = queue.size(); i < count; ++i)
         {
-            auto obj = queue[it];
+            auto obj = queue[in_event_order ? i : count - 1 - i];
             for (const auto oit : objects_active)
                 oit->net_Relcase(obj);
 
@@ -624,10 +632,13 @@ void CObjectList::register_object_to_destroy(CObject* object_to_destroy)
 	VERIFY(!registered_object_to_destroy(object_to_destroy));
 #endif
 
-    if (object_to_destroy->getForceDestroy())
-        force_destroy_queue.push_back(object_to_destroy);
-    else
-	    destroy_queue.push_back(object_to_destroy);
+    if (!m_destroy_in_event_order)
+    {
+        if (object_to_destroy->getForceDestroy())
+            force_destroy_queue.push_back(object_to_destroy);
+        else
+            destroy_queue.push_back(object_to_destroy);
+    }
 
 	Objects::iterator it = objects_active.begin();
 	Objects::iterator it_e = objects_active.end();
@@ -654,6 +665,11 @@ void CObjectList::register_object_to_destroy(CObject* object_to_destroy)
 			O->setDestroy(TRUE);
 		}
 	}
+
+    // During teardown, keep forced objects in the same event stream and queue any
+    // still-attached children before their parent for forward traversal.
+    if (m_destroy_in_event_order)
+        destroy_queue.push_back(object_to_destroy);
 }
 
 #ifdef DEBUG

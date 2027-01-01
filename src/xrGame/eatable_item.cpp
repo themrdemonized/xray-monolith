@@ -93,6 +93,8 @@ bool CEatableItem::Useful() const
 {
 	if (!inherited::Useful()) return false;
 
+	if (object().object_removed()) return false;
+
 	//проверить не все ли еще съедено
 	if (m_iRemainingUses == 0 && CanDelete()) return false;
 
@@ -122,6 +124,9 @@ void CEatableItem::OnH_B_Independent(bool just_before_destroy)
 
 bool CEatableItem::UseBy(CEntityAlive* entity_alive)
 {
+	// used up or being destroyed: it only waits to leave the inventory
+	if (object().object_removed() || (Empty() && CanDelete())) return false;
+
 	SMedicineInfluenceValues V;
 	V.Load(m_physic_item->cNameSect());
 
