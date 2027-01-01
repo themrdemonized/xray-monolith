@@ -913,7 +913,7 @@ static bool try_update_bullet(SBullet& bullet, Fvector const& gravity, float con
     bullet.life_time = time;
 
     // demonized: bullet on update callback
-    ::luabind::functor<void> funct;
+    ::luabind::functor<bool> funct;
     if (ai().script_engine().functor("_G.CBulletOnUpdate", funct))
     {
         ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -931,7 +931,11 @@ static bool try_update_bullet(SBullet& bullet, Fvector const& gravity, float con
             NULL,
             bullet.life_time,
             -1);
-        funct(table);
+
+        if (funct(table) == false)
+        {
+            return false;
+        }
 
         /*
         ::luabind::object output = funct(table);
@@ -1209,7 +1213,7 @@ void CBulletManager::CommitEvents() // @ the start of frame
             // demonized: bullet on impact callback
             {
                 xrCriticalSectionGuard guard(&m_Lock);
-                ::luabind::functor<void> funct;
+                ::luabind::functor<bool> funct;
                 if (ai().script_engine().functor("_G.CBulletOnImpact", funct))
                 {
                     ::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -1227,7 +1231,11 @@ void CBulletManager::CommitEvents() // @ the start of frame
                         mt ? mt->m_Name.c_str() : NULL,
                         bullet->life_time,
                         E.R.element);
-                    funct(table);
+
+                    if (funct(table) == false)
+                    {
+                        break;
+                    }
                 }
             }
 
