@@ -571,9 +571,9 @@ u32 ps_steep_parallax = 0;
 int ps_r__detail_hom_groups = 1;
 int ps_r__hom_moc_resolution = 512;
 #if RENDER == R_R4
-int ps_r__hom_auto = 0;
+int ps_r__hom_auto = 1;
 float ps_r__hom_auto_distance = 40.f;
-float ps_r__hom_auto_min_area = 1.f;
+float ps_r__hom_auto_min_area = 0.5f;
 int ps_r__hom_auto_max_triangles = 512;
 #endif
 int ps_r__detail_radius = 50;
