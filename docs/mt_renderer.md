@@ -898,6 +898,29 @@ identical position and packed `TEXCOORD0` UV/wind data. Matching ranges share
 a compact index buffer reusing the original vertex buffer. Incompatible shaders
 or meshes keep their original geometry automatically.
 
+#### DX11 GPU pass optimizations
+
+All five DX11 GPU pass controls default to 1 and can be toggled live without
+reloading the level:
+
+- `r4_fast_detail_shadows`: Binds a lightweight depth-only alpha-test pass
+  (`bus_mask_cutout` PS, no bump maps, stencil disabled, color writes disabled)
+  when drawing grass details into sun and local shadow maps, instead of the full
+  4-target G-buffer grass pixel shader.
+- `r4_skip_unused_upscale_pos`: Skips full-resolution position/heat upscaling
+  (`SSFX_POS_UPSCALE`), `SSFX_FULLRES_STENCIL` and redundant `DEFER_SCOPE_ZB_COPY`
+  when 3DSS scopes, nightvision, heatvision and fake 2D scopes are inactive.
+- `r4_optimize_sss_ext`: Skips empty light groups in extended screen-space
+  shadows (`phase_ssfx_sss_ext`), avoiding fullscreen passes and copies when
+  zero (or at most four) local SSS lights are active.
+- `r4_optimize_combine`: Skips reflected 4-instruction passthrough `pp_lut` and
+  `pp_bloom` copies, unused quarter/eighth-resolution blur mips, empty water
+  SSR clears/copies, redundant `rt_ssfx_temp` clears and unchanged `copy_glass`
+  updates during `phase_combine`.
+- `r4_gbuffer_aref_sort`: Sorts opaque G-buffer passes before alpha-tested
+  foliage in `PHASE_NORMAL` (`DEFER_PART0_SPLIT`) so opaque geometry primes
+  Early-Z/Hi-Z and defragments early-static worker runs.
+
 #### Tree instancing estimates
 
 During a ProfiledDX11 capture, [TreeInstanceProfile](../src/Layers/xrRenderPC_R4/r4_tree_profile.h)

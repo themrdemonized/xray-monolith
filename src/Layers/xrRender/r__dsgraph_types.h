@@ -232,7 +232,7 @@ namespace R_dsgraph
         bool compact_leaf_shadow;
 
         RenderPacket(const DSGraphItem<u32, false>& _item, const SPass& pass,
-                     bool compact = false, bool shadow_aref = false)
+                     bool compact = false, bool defer_aref = false)
             : item(_item), compact_leaf_shadow(compact)
 #else
         RenderPacket(const DSGraphItem<u32, false>& _item, const SPass& pass) : item(_item)
@@ -270,9 +270,9 @@ namespace R_dsgraph
             u64 keyLow = 0;
 
 #if RENDER == R_R4
-            // In shadow maps, draw opaque casters before alpha-tested passes so
-            // Early-Z / Hi-Z can reject occluded foliage deterministically.
-            keyHigh |= (u64(shadow_aref) << 63) | (((u64)pState >> 4 & 0x7FFF) << 48);
+            // Draw opaque casters before alpha-tested passes so Early-Z / Hi-Z
+            // can reject occluded foliage deterministically.
+            keyHigh |= (u64(defer_aref) << 63) | (((u64)pState >> 4 & 0x7FFF) << 48);
 #else
             keyHigh |= ((u64)pState >> 4 & 0xFFFF) << 48;
 #endif

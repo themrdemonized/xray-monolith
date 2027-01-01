@@ -120,22 +120,39 @@ void CRenderTarget::phase_combine()
         // Disable when rendering SecondViewport
         if (!Device.m_SecondViewport.IsSVPFrame())
         {
+            const bool run_ao = RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0;
+            const bool run_il = RImplementation.o.ssfx_il && ps_ssfx_il.y > 0;
+            static ID3DRenderTargetView* cleared_ssfx_temp = nullptr;
+            static ID3DRenderTargetView* cleared_ssfx_temp2 = nullptr;
+
             // Clear RT
+            if (!ps_r4_optimize_combine || (!run_ao && cleared_ssfx_temp != rt_ssfx_temp->pRT) ||
+                (!run_il && cleared_ssfx_temp2 != rt_ssfx_temp2->pRT))
             {
                 PIX_EVENT(combine_clear_ssfx);
                 FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
-                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
+                if (!ps_r4_optimize_combine || (!run_ao && cleared_ssfx_temp != rt_ssfx_temp->pRT))
+                {
+                    HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
+                    cleared_ssfx_temp = rt_ssfx_temp->pRT;
+                }
+                if (!ps_r4_optimize_combine || (!run_il && cleared_ssfx_temp2 != rt_ssfx_temp2->pRT))
+                {
+                    HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
+                    cleared_ssfx_temp2 = rt_ssfx_temp2->pRT;
+                }
             }
 
-            if (RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0)
+            if (run_ao)
             {
+                cleared_ssfx_temp = nullptr;
                 ssfx_PrevPos_Requiered = true;
                 phase_ssfx_ao(); // [SSFX] - New AO Phase
             }
 
-            if (RImplementation.o.ssfx_il && ps_ssfx_il.y > 0)
+            if (run_il)
             {
+                cleared_ssfx_temp2 = nullptr;
                 PIX_EVENT(phase_ssfx_il);
                 ssfx_PrevPos_Requiered = true;
                 phase_ssfx_il(); // [SSFX] - New IL Phase
@@ -368,37 +385,35 @@ void CRenderTarget::phase_combine()
     // [SSFX] - Water SSR rendering
     if (RImplementation.o.ssfx_water && !Device.m_SecondViewport.IsSVPFrame())
     {
-        PIX_EVENT(phase_ssfx_water);
-        FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-        RCache.ClearRT(rt_ssfx_temp->pRT, ColorRGBA);
-        RCache.ClearRT(rt_ssfx_temp2->pRT, ColorRGBA);
-
-        if (!RImplementation.o.dx10_msaa)
-            u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
-        else
-            u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
-
-        float w = float(Device.dwWidth);
-        float h = float(Device.dwHeight);
-
-        // Render Scale
-        set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / ps_ssfx_water.x, h / ps_ssfx_water.x);
-
-        // Render Water SSR
-        RCache.set_xform_world(Fidentity);
-        RImplementation.GMBase.r_dsgraph_render_water_ssr();
-
-        // Restore Viewport
-        set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
-
-        // Save Frame
-        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_water->pSurface, rt_ssfx_temp->pSurface);
-
-        phase_ssfx_rain_ripples();
-
-        if (!RImplementation.o.ssfx_ice) // Disable waves phase
+        const bool has_water = !RImplementation.GMBase.RGraph.mapWater.empty();
+        if (!ps_r4_optimize_combine || has_water)
         {
-            if (RImplementation.GMBase.RGraph.mapWater.size() > 0)
+            PIX_EVENT(phase_ssfx_water);
+            FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+            RCache.ClearRT(rt_ssfx_temp->pRT, ColorRGBA);
+            RCache.ClearRT(rt_ssfx_temp2->pRT, ColorRGBA);
+
+            u_setrt(RCache, rt_ssfx_temp, 0, 0, 0);
+
+            float w = float(Device.dwWidth);
+            float h = float(Device.dwHeight);
+
+            // Render Scale
+            set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / ps_ssfx_water.x, h / ps_ssfx_water.x);
+
+            // Render Water SSR
+            RCache.set_xform_world(Fidentity);
+            RImplementation.GMBase.r_dsgraph_render_water_ssr();
+
+            // Restore Viewport
+            set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
+
+            // Save Frame
+            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_water->pSurface, rt_ssfx_temp->pSurface);
+
+            phase_ssfx_rain_ripples();
+
+            if (!RImplementation.o.ssfx_ice && has_water) // Disable waves phase
             {
                 // Water SSR Blur
                 {
@@ -413,27 +428,36 @@ void CRenderTarget::phase_combine()
                 }
             }
         }
+        else
+        {
+            phase_ssfx_rain_ripples();
+        }
     }
 
+    const u32 draws_before_water_rain = RCache.stat.calls;
     if (!RImplementation.o.dx10_msaa)
         u_setrt(RCache, rt_Generic_0, 0, rt_ssfx_motion_vectors, HW.pBaseZB);
     else
         u_setrt(RCache, rt_Generic_0_r, 0, rt_ssfx_motion_vectors, rt_MSAADepth->pZRT);
 
     // Final water rendering ( All the code above can be omitted if the Water module isn't installed )
+    if (!ps_r4_optimize_combine || !RImplementation.GMBase.RGraph.mapWater.empty())
     {
         PIX_EVENT(render_water);
         RCache.set_xform_world(Fidentity);
         RImplementation.GMBase.r_dsgraph_render_water();
     }
 
+    u32 rain_pass_draws = 0;
     {
         if (RImplementation.o.ssfx_rain)
         {
+            const u32 before_ssfx_rain = RCache.stat.calls;
             {
                 PIX_EVENT(phase_ssfx_rain);
                 phase_ssfx_rain(); // Render a small color buffer to do the refraction and more
             }
+            rain_pass_draws = RCache.stat.calls - before_ssfx_rain;
 
             if (!RImplementation.o.dx10_msaa)
                 u_setrt(RCache, rt_Generic_0, 0, rt_ssfx_motion_vectors, HW.pBaseZB);
@@ -449,7 +473,8 @@ void CRenderTarget::phase_combine()
         HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prevPos->pTexture->surface_get(), rt_Position->pTexture->surface_get());*/
 
     // Update rt_Generic_temp ( rain and water )
-    if (RImplementation.o.ssfx_glass)
+    if (RImplementation.o.ssfx_glass &&
+        (!ps_r4_optimize_combine || (RCache.stat.calls - draws_before_water_rain) > rain_pass_draws))
     {
         PIX_EVENT(copy_glass);
         if (!RImplementation.o.dx10_msaa)
@@ -679,10 +704,13 @@ void CRenderTarget::phase_combine()
         else
         {
             // Update rt_tempzb
-            ID3D11Resource* zbuffer_res;
-            HW.pBaseZB->GetResource(&zbuffer_res);
-            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
-            _RELEASE(zbuffer_res);
+            {
+                PIX_EVENT(SSFX_TEMPZB_COPY);
+                ID3D11Resource* zbuffer_res;
+                HW.pBaseZB->GetResource(&zbuffer_res);
+                HW.get_context(CHW::IMM_CTX_ID)->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+                _RELEASE(zbuffer_res);
+            }
 
             //phase_ssfx_upscale_prepare();
 
@@ -690,56 +718,80 @@ void CRenderTarget::phase_combine()
             {
             case Device.Upscalers::FSR:
                 phase_ssfx_fsr();
-                phase_ssfx_dlss_sharp();
+                {
+                    PIX_EVENT(SSFX_DLSS_SHARP);
+                    phase_ssfx_dlss_sharp();
+                }
                 break;
             case Device.Upscalers::DLSS:
                 phase_ssfx_dlss();
-                phase_ssfx_dlss_sharp();
+                {
+                    PIX_EVENT(SSFX_DLSS_SHARP);
+                    phase_ssfx_dlss_sharp();
+                }
                 break;
             }
         }
 
         // :: SceneAA is the output --->
 
+        const bool need_3dss = scope_3D_fake_enabled && !RImplementation.GMBase.RGraph.mapScopeHUDFix.empty();
+        const bool need_upscaled_pos = !ps_r4_skip_unused_upscale_pos || need_3dss ||
+                                       ps_r2_nightvision > 0 || ps_r2_heatvision > 0 || scope_fake_enabled;
+        const bool need_fullres_zb = need_upscaled_pos || !RImplementation.GMBase.RGraph.afterUpscaling.empty();
+
+        if (need_fullres_zb)
         {
             // Full res HUD stencil & Depth without jitter ( Useful for multiple effects )
             PIX_EVENT(SSFX_FULLRES_STENCIL);
-            FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_taa_data->pRT, ColorRGBA); // Repurpose the 16b TAA data buffer
+            if (need_upscaled_pos)
+            {
+                FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_taa_data->pRT, ColorRGBA); // Repurpose the 16b TAA data buffer
+            }
 
             HW.get_context(CHW::IMM_CTX_ID)->ClearDepthStencilView(rt_tempzb->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0);
-            u_setrt(RCache, rt_ssfx_taa_data, NULL, NULL, NULL, rt_tempzb->pZRT);
+            u_setrt(RCache, need_upscaled_pos ? rt_ssfx_taa_data : ref_rt(), NULL, NULL, NULL, rt_tempzb->pZRT);
             RImplementation.GMBase.r_dsgraph_render_hudfull();
 
-            if (scope_3D_fake_enabled)
+            if (need_3dss)
                 RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // 3DSS Scope
         }
 
         // Upscale position buffer & heat buffer ( Compatibility for 3DSS, NV and HV )
+        static ID3DRenderTargetView* warm_upscaled_pv = nullptr;
+        if (need_upscaled_pos)
         {
             PIX_EVENT(SSFX_POS_UPSCALE);
+            if (warm_upscaled_pv != rt_upscaled_pos_pv->pRT)
+            {
+                const FLOAT zero[4] = {0.f, 0.f, 0.f, 0.f};
+                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_upscaled_pos_pv->pRT, zero);
+                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_upscaled_data_pv->pRT, zero);
+                warm_upscaled_pv = rt_upscaled_pos_pv->pRT;
+            }
             phase_ssfx_upscale_pos();
         }
-
-        if (scope_3D_fake_enabled)
+        else
         {
-            // Fix gap
-            if (!RImplementation.GMBase.RGraph.mapScopeHUDFix.empty())
-            {
-                PIX_EVENT(SCOPE_RENDERING_3DSS);
-                // Scope mask
-                FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_3dssmask->pRT, ColorRGBA);
+            warm_upscaled_pv = nullptr;
+        }
 
-                u_setrt(RCache, rt_ssfx_3dssmask, 0, 0, rt_tempzb->pZRT);
-                RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // Mask
+        if (need_3dss)
+        {
+            PIX_EVENT(SCOPE_RENDERING_3DSS);
+            // Scope mask
+            FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_3dssmask->pRT, ColorRGBA);
 
-                // Dilated mask
-                u_setrt(RCache, rt_sceneAA, 0, 0, 0);
-                RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(1); // Border fix
+            u_setrt(RCache, rt_ssfx_3dssmask, 0, 0, rt_tempzb->pZRT);
+            RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(0); // Mask
 
-                phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
-            }
+            // Dilated mask
+            u_setrt(RCache, rt_sceneAA, 0, 0, 0);
+            RImplementation.GMBase.r_dsgraph_render_ScopeSorted_fix(1); // Border fix
+
+            phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
         }
 
         // Always clear
@@ -760,13 +812,25 @@ void CRenderTarget::phase_combine()
             RImplementation.GMBase.r_dsgraph_render_afterupscaling();
         }
 
+        const auto is_passthrough = [](const ref_shader& sh)
+        {
+            return sh && sh->E[0] && !sh->E[0]->passes.empty() && sh->E[0]->passes[0] &&
+                   sh->E[0]->passes[0]->ps && sh->E[0]->passes[0]->ps->passthrough_copy;
+        };
+
         if (!Device.m_SecondViewport.IsSVPFrame())
         {
             Device.dwWidth = Device.Real_Width;
             Device.dwHeight = Device.Real_Height;
             set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), Device.Real_Width, Device.Real_Height);
 
-            phase_blur();
+            const bool only_half_blur = ps_r4_optimize_combine &&
+                                        (RImplementation.o.ssfx_bloom || is_passthrough(s_pp_bloom)) &&
+                                        ps_r2_nightvision <= 0 && ps_r2_heatvision <= 0 && !scope_fake_enabled;
+            {
+                PIX_EVENT(phase_blur);
+                phase_blur(only_half_blur);
+            }
 
             if (RImplementation.o.ssfx_bloom)
             {
@@ -783,16 +847,24 @@ void CRenderTarget::phase_combine()
             Device.dwHeight = Device.Target_Height;
             set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), Device.dwWidth, Device.dwHeight);
 
-            if (!RImplementation.o.ssfx_bloom) // Vanilla Bloom after resolution restore
+            if (!RImplementation.o.ssfx_bloom && (!ps_r4_optimize_combine || !is_passthrough(s_pp_bloom)))
+            {
+                PIX_EVENT(phase_pp_bloom);
                 phase_pp_bloom();
+            }
         }
 
         if (ps_r2_ls_flags.test(R2FLAG_DOF))
         {
+            PIX_EVENT(phase_dof);
             phase_dof();
         }
 
-        phase_lut();
+        if (!ps_r4_optimize_combine || !is_passthrough(s_lut))
+        {
+            PIX_EVENT(phase_lut);
+            phase_lut();
+        }
 
         if (ps_r2_mask_control.x > 0)
         {

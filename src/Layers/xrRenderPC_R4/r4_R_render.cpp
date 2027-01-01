@@ -353,7 +353,8 @@ void CRender::Render()
     }
 
     //  Redotix99: for 3D Shader Based Scopes
-    if (scope_3D_fake_enabled)
+    if (scope_3D_fake_enabled &&
+        (!ps_r4_skip_unused_upscale_pos || (!RImplementation.o.ssfx_core && !GMBase.RGraph.mapScopeHUDFix.empty())))
     {
         PIX_EVENT(DEFER_SCOPE_ZB_COPY);
         ID3D11Resource* zbuffer_res;

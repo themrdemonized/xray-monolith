@@ -47,6 +47,7 @@ struct ECORE_API SPS : public xr_resource_named
     // the shader samples s_base with smp_base, so the object mask can sample base alpha as the pass does
     bool bus_base = false;
     bool leaf_shadow_inputs = false;
+    bool passthrough_copy = false;
     // the slots of s_base and smp_base
     u8 bus_base_t = 0;
     u8 bus_base_s = 0;

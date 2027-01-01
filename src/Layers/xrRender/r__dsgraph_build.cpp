@@ -523,8 +523,9 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
     const bool compact = compact_leaf_shadows && pass.leaf_shadow_state && !item.pMatrix && !item.pObject &&
                          !item.fov && item.pVisual->Type == MT_TREE_ST &&
                          static_cast<const FTreeVisual_ST*>(item.pVisual)->leaf_shadow_start != u32(-1);
-    const bool shadow_aref = i_phase == IRender_interface::PHASE_SMAP && pass.bus_aref;
-    queue.emplace_back(item, pass, compact, shadow_aref);
+    const bool defer_aref = pass.bus_aref && (i_phase == IRender_interface::PHASE_SMAP ||
+                                              (ps_r4_gbuffer_aref_sort && i_phase == IRender_interface::PHASE_NORMAL));
+    queue.emplace_back(item, pass, compact, defer_aref);
 #else
     queue.emplace_back(item, pass);
 #endif

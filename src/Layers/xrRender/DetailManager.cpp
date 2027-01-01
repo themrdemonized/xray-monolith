@@ -313,6 +313,8 @@ void CDetailManager::Unload()
     for (auto& models : m_detail_frame.models)
         models.clear();
     m_detail_frame.outdoor_visible = false;
+    detail_shadow_elem[0] = nullptr;
+    detail_shadow_elem[1] = nullptr;
     for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
     {
         for (auto& entry : detailSRV_map[context_id])

@@ -336,7 +336,7 @@ public:
     void u_DBT_disable();
     void phase_sunshafts();
 
-    void phase_blur();
+    void phase_blur(bool only_half_res = false);
     void phase_pp_bloom();
     void phase_dof();
     void phase_gasmask_drops();

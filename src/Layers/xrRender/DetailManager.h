@@ -389,6 +389,7 @@ private:
     u32 render_pass(CBackend& cmd_list, const DetailPass& pass) const;
     u32 hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
                        const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, const DetailPass& pass) const;
+    ref_selement detail_shadow_elem[2];
     xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map[RenderContext::ContextCount];
     xr_map<u32, ID3D11Buffer*> detailBuffer_map[RenderContext::ContextCount];
 #else

@@ -1227,6 +1227,16 @@ static bool leaf_shadow_inputs(ID3DShaderReflection* reflection, bool vertex)
     return vertex ? position : uv;
 }
 
+static bool passthrough_copy_ps(ID3DShaderReflection* reflection)
+{
+    D3D11_SHADER_DESC desc;
+    if (FAILED(reflection->GetDesc(&desc)))
+        return false;
+    return desc.ConstantBuffers == 0 && desc.BoundResources == 2 && desc.InstructionCount == 4 &&
+           desc.TextureNormalInstructions == 1 && desc.FloatInstructionCount == 0 &&
+           desc.IntInstructionCount == 0 && desc.UintInstructionCount == 0;
+}
+
 static HRESULT create_shader(
     LPCSTR const pTarget,
     DWORD const* buffer,
@@ -1259,6 +1269,10 @@ static HRESULT create_shader(
             sps_result->constants.parse(pReflection, RC_dest_pixel);
             sps_result->leaf_shadow_inputs = leaf_shadow_shader(sps_result->cName.c_str(), "shadow_direct_base_aref") &&
                                              leaf_shadow_inputs(pReflection, false);
+            const char* ps_name = sps_result->cName.c_str();
+            sps_result->passthrough_copy = (leaf_shadow_shader(ps_name, "pp_lut") ||
+                                            leaf_shadow_shader(ps_name, "pp_bloom")) &&
+                                           passthrough_copy_ps(pReflection);
             // a freshly parsed table is in string order while get() searches by pointer, so scan it
             const R_constant* b = nullptr;
             const R_constant* s = nullptr;

@@ -67,6 +67,11 @@ PAGE = filter_false(page {
 		step = 0.05,
 	}),
 	get_item_if_exists(list_bool { id = "r4_compact_leaf_shadows", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_fast_detail_shadows", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_skip_unused_upscale_pos", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_optimize_sss_ext", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_optimize_combine", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_gbuffer_aref_sort", def = "1" }),
 
 	line{},
 

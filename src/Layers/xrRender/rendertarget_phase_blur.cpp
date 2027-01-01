@@ -7,7 +7,7 @@ IC bool SortLights(light* i, light* j)
     return i->distance < j->distance;
 }
 
-void CRenderTarget::phase_blur()
+void CRenderTarget::phase_blur(bool only_half_res)
 {
     //Get common data
     u32 Offset = 0;
@@ -87,6 +87,8 @@ void CRenderTarget::phase_blur()
     RCache.set_c("blur_params", 0.0, 1.0, w, h);
     RCache.set_Geometry(g_combine);
     RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+    if (only_half_res)
+        return;
     ///////////////////////////////////////////////////////////////////////////////////
     ////Horizontal blur / Half res
     ///////////////////////////////////////////////////////////////////////////////////
@@ -745,59 +747,12 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
         }
     };
 
-    void* LightData;
+    Fvector4 local_lights[8];
+    for (u8 slot = 0; slot < 8; slot++)
+        local_lights[slot].set(0, 0, 0, 0);
 
-    //Constants
-    u32 Offset = 0;
-    u32 C = color_rgba(255, 255, 255, 255);
-
-    float d_Z = EPS_S;
-    float d_W = 1.0f;
-    float w = Device.dwWidth;
-    float h = Device.dwHeight;
-
-    Fvector2 p0, p1;
-    p0.set(0.0f, 0.0f);
-    p1.set(1.0f, 1.0f);
-
-    u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
-
-    RCache.set_CullMode(CULL_NONE);
-    RCache.set_Stencil(FALSE);
-
-    // Fill vertex buffer
-    FVF::TL* pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
-    pv->set(0, h, d_Z, d_W, C, p0.x, p1.y);
-    pv++;
-    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y);
-    pv++;
-    pv->set(w, h, d_Z, d_W, C, p1.x, p1.y);
-    pv++;
-    pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y);
-    pv++;
-    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
-
-    // Draw COLOR
-    RCache.set_Element(s_ssfx_sss_ext->E[0]);
-
-    RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
-    RCache.set_c("ssfx_sss", ps_ssfx_sss);
-    RCache.set_c("id_offset", 0);
-
-    Fvector4* Lights_Array;
-    {
-        RCache.get_ConstantDirect(strLights, 4 * sizeof(Fvector4) * 2, 0, 0, &LightData);
-        Lights_Array = (Fvector4*)LightData;
-    }
-
-    VERIFY(Lights_Array);
-
-    if (Lights_Array)
     {
         float FadeOut = 1.0f + ps_ssfx_sss.w;
-
-        for (u8 slot = 0; slot < 8; slot++)
-            Lights_Array[slot].set(0, 0, 0, 0);
 
         static xr_vector<light*> LightsSort;
         LightsSort.clear();
@@ -1028,48 +983,131 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                     float Atte = 1.0f - (clampr((Dist - LightSlot[slot]->range * (FadeOut * 0.95f)) / -(LightSlot[slot]->range / FadeOut), 0.f, 1.f));
 
                     // ( Reminder ) The value is inverted ( 1.0 = Fadeout ~ 0.0 = Full Visible )
-                    Lights_Array[slot].set(L_pos.x, L_pos.y, L_pos.z, std::max(MaxAtte, Atte));
+                    local_lights[slot].set(L_pos.x, L_pos.y, L_pos.z, std::max(MaxAtte, Atte));
                 }
             }
         }
     }
 
-    RCache.set_Geometry(g_combine);
-    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+    bool active_0_3 = false, active_4_7 = false;
+    for (u8 slot = 0; slot < 4; ++slot)
+        active_0_3 |= LightSlot[slot] != nullptr;
+    for (u8 slot = 4; slot < 8; ++slot)
+        active_4_7 |= LightSlot[slot] != nullptr;
 
-    HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext->pSurface, rt_ssfx_sss_tmp->pSurface);
+#if RENDER == R_R4
+    static ID3DRenderTargetView* cleared_tmp = nullptr;
+    static ID3DRenderTargetView* cleared_ext = nullptr;
+    static ID3DRenderTargetView* cleared_ext2 = nullptr;
+    if (ps_r4_optimize_sss_ext)
+    {
+        const FLOAT white[4] = {1.f, 1.f, 1.f, 1.f};
+        if (!active_0_3 && cleared_ext != rt_ssfx_sss_ext->pRT)
+        {
+            RCache.ClearRT(rt_ssfx_sss_ext->pRT, white);
+            cleared_ext = rt_ssfx_sss_ext->pRT;
+        }
+        if (!active_4_7 && cleared_ext2 != rt_ssfx_sss_ext2->pRT)
+        {
+            RCache.ClearRT(rt_ssfx_sss_ext2->pRT, white);
+            cleared_ext2 = rt_ssfx_sss_ext2->pRT;
+        }
+        if (!active_0_3 && !active_4_7)
+        {
+            if (cleared_tmp != rt_ssfx_sss_tmp->pRT)
+            {
+                RCache.ClearRT(rt_ssfx_sss_tmp->pRT, white);
+                cleared_tmp = rt_ssfx_sss_tmp->pRT;
+            }
+            return;
+        }
+    }
+    const bool run_0_3 = !ps_r4_optimize_sss_ext || active_0_3;
+    const bool run_4_7 = !ps_r4_optimize_sss_ext || active_4_7;
+    cleared_tmp = nullptr;
+    if (run_0_3)
+        cleared_ext = nullptr;
+    if (run_4_7)
+        cleared_ext2 = nullptr;
+#else
+    constexpr bool run_0_3 = true;
+    constexpr bool run_4_7 = true;
+#endif
+
+    void* LightData = nullptr;
+    u32 Offset = 0;
+    u32 C = color_rgba(255, 255, 255, 255);
+    float d_Z = EPS_S;
+    float d_W = 1.0f;
+    float w = float(Device.dwWidth);
+    float h = float(Device.dwHeight);
+    Fvector2 p0 = {0.0f, 0.0f}, p1 = {1.0f, 1.0f};
+    FVF::TL* pv = nullptr;
+
+    if (run_0_3)
+    {
+        u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
+        RCache.set_CullMode(CULL_NONE);
+        RCache.set_Stencil(FALSE);
+
+        pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
+        pv->set(0, h, d_Z, d_W, C, p0.x, p1.y);
+        pv++;
+        pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y);
+        pv++;
+        pv->set(w, h, d_Z, d_W, C, p1.x, p1.y);
+        pv++;
+        pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y);
+        pv++;
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
+
+        RCache.set_Element(s_ssfx_sss_ext->E[0]);
+        RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
+        RCache.set_c("ssfx_sss", ps_ssfx_sss);
+        RCache.set_c("id_offset", 0);
+        LightData = nullptr;
+        RCache.get_ConstantDirect(strLights, sizeof(local_lights), 0, 0, &LightData);
+        if (LightData)
+            CopyMemory(LightData, local_lights, sizeof(local_lights));
+
+        RCache.set_Geometry(g_combine);
+        RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext->pSurface, rt_ssfx_sss_tmp->pSurface);
+    }
 
     // SSS Ext 2 -------------------------------------------------------
+    if (run_4_7)
+    {
+        u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
+        RCache.set_CullMode(CULL_NONE);
+        RCache.set_Stencil(FALSE);
 
-    u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
+        pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
+        pv->set(0, h, d_Z, d_W, C, p0.x, p1.y);
+        pv++;
+        pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y);
+        pv++;
+        pv->set(w, h, d_Z, d_W, C, p1.x, p1.y);
+        pv++;
+        pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y);
+        pv++;
+        dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
-    RCache.set_CullMode(CULL_NONE);
-    RCache.set_Stencil(FALSE);
+        RCache.set_Element(s_ssfx_sss_ext->E[1]);
+        RCache.set_c("m_current", Matrix_current);
+        RCache.set_c("m_previous", Matrix_previous);
+        RCache.set_c("id_offset", 1);
+        LightData = nullptr;
+        RCache.get_ConstantDirect(strLights, sizeof(local_lights), 0, 0, &LightData);
+        if (LightData)
+            CopyMemory(LightData, local_lights, sizeof(local_lights));
 
-    // Fill vertex buffer
-    pv = (FVF::TL*)dxRenderDeviceRender::Instance().Vertex.Lock(4, g_combine->vb_stride, Offset);
-    pv->set(0, h, d_Z, d_W, C, p0.x, p1.y);
-    pv++;
-    pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y);
-    pv++;
-    pv->set(w, h, d_Z, d_W, C, p1.x, p1.y);
-    pv++;
-    pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y);
-    pv++;
-    dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
+        RCache.set_Geometry(g_combine);
+        RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-    // Draw COLOR
-    RCache.set_Element(s_ssfx_sss_ext->E[1]);
-
-    RCache.set_c("m_current", Matrix_current);
-    RCache.set_c("m_previous", Matrix_previous);
-    RCache.set_c("id_offset", 1);
-    RCache.get_ConstantDirect(strLights, 4 * sizeof(Fvector4) * 2, 0, 0, &LightData);
-
-    RCache.set_Geometry(g_combine);
-    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
-
-    HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext2->pSurface, rt_ssfx_sss_tmp->pSurface);
+        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext2->pSurface, rt_ssfx_sss_tmp->pSurface);
+    }
 
     // Combine ---------------------------------------------------------
 

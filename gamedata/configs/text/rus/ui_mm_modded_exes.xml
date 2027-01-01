@@ -1657,6 +1657,36 @@
 	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows_desc">
 		<text>Рисует проверенную двустороннюю листву деревьев один раз без отсечения задних граней в картах теней (солнце, дождь и локальные источники), вдвое сокращая число треугольников для совместимых моделей. Применяется сразу, без перезагрузки уровня.</text>
 	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_fast_detail_shadows">
+		<text>Быстрые тени травы в DX11 (r4_fast_detail_shadows)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_fast_detail_shadows_desc">
+		<text>Использует облегчённый пиксельный шейдер проверки прозрачности без карт рельефа, записи G-buffer и трафарета при рендере теней травы. Применяется сразу.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_skip_unused_upscale_pos">
+		<text>Пропускать неиспользуемый апскейл позиций в DX11 (r4_skip_unused_upscale_pos)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_skip_unused_upscale_pos_desc">
+		<text>Пропускает масштабирование буферов позиций и тепла до полного разрешения и лишнее копирование глубины, когда 3DSS-прицелы, ПНВ, тепловизор и 2D-прицелы неактивны.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_sss_ext">
+		<text>Пропускать пустые локальные тени SSS в DX11 (r4_optimize_sss_ext)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_sss_ext_desc">
+		<text>Пропускает полноэкранные проходы и копирования расширенных экранных теней для пустых групп локальных источников света.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_combine">
+		<text>Оптимизация проходов combine в DX11 (r4_optimize_combine)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_combine_desc">
+		<text>Пропускает пустые проходы LUT/bloom, неиспользуемые уровни размытия, лишние очистки и копирования SSR воды без видимой воды, а также повторные копии буфера преломления.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_gbuffer_aref_sort">
+		<text>Сортировка G-buffer перед листвой в DX11 (r4_gbuffer_aref_sort)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_gbuffer_aref_sort_desc">
+		<text>Рисует непрозрачную геометрию перед листвой с альфа-тестом в основном проходе G-buffer для раннего отсечения по глубине и укрупнения пакетов фоновых потоков.</text>
+	</string>
 	<string id="ui_mm_modded_exes_optimizations_r__hom_moc_resolution">
 		<text>Ширина буфера видимости (r__hom_moc_resolution)</text>
 	</string>
