@@ -18,12 +18,11 @@ inline u32 calc_cursor(const float& fTimeStarted, float& fTime, const float& fLe
     if (fTime < fTimeStarted)
         fTime = fTimeStarted; // Андрюха посоветовал, ассерт что ниже вылетел из за паузы как то хитро
     R_ASSERT((fTime - fTimeStarted) >= 0.0f);
-    // wrap in seconds of the sound: with a time factor, a loop can take less real time than the step of the timer's float
+    // wrap in seconds of the sound, in one step: with a large time factor a loop can be shorter than the step of a float,
+    // and taking the length off once per loop would then never end
     float fPosition = (fTime - fTimeStarted) * fSpeed;
-    while (fPosition > fLength) //looped
-    {
-        fPosition -= fLength;
-    }
+    if (fPosition > fLength) //looped
+        fPosition = fmodf(fPosition, fLength);
     u32 curr_sample_num = iFloor(fPosition * wfx.nSamplesPerSec);
     return curr_sample_num * (wfx.wBitsPerSample / 8) * wfx.nChannels;
 }
