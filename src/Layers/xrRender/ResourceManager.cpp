@@ -150,6 +150,27 @@ void CResourceManager::_ParseList(sh_list& dest, LPCSTR names)
     }
 }
 
+// Shadow passes change a binding on a shared list. Only the list's key changes,
+// since passes identify the list by address. Release the old texture outside the lock.
+void CResourceManager::_SetTexture(STextureList& list, u32 stage, LPCSTR name)
+{
+    for (auto& binding : list)
+    {
+        if (binding.first != stage)
+            continue;
+        ref_texture texture;
+        texture.create(name);
+        xrCriticalSectionGuard guard(creationGuard);
+        if (binding.second == texture)
+            continue;
+        auto change = [&] { binding.second.swap(texture); };
+        if (list.dwFlags & xr_resource_flagged::RF_REGISTERED)
+            lst_textures.update(&list, change);
+        else
+            change();
+    }
+}
+
 ref_selement CResourceManager::_CreateElement(ShaderElement& S)
 {
     if (S.passes.empty())
@@ -157,16 +178,14 @@ ref_selement CResourceManager::_CreateElement(ShaderElement& S)
 
     xrCriticalSectionGuard guard(creationGuard);
 
-    // Search equal in shaders array
-    for (u32 it = 0; it < v_elements.size(); it++)
-        if (S.equal(*(v_elements[it])) && v_elements[it]->try_acquire())
-            return ref_selement(v_elements[it], false);
+    if (auto* element = v_elements.acquire(S))
+        return ref_selement(element, false);
 
     // Create _new_ entry
     ShaderElement* N = xr_new<ShaderElement>(S);
     //N->_copy(S);
     N->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-    v_elements.push_back(N);
+    v_elements.add(N);
     return ref_selement(N);
 }
 
@@ -175,7 +194,7 @@ void CResourceManager::_DeleteElement(const ShaderElement* S)
     xrCriticalSectionGuard guard(creationGuard);
     if (0 == (S->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
-    if (reclaim(v_elements, S))
+    if (v_elements.remove(S))
         return;
     Msg("! ERROR: Failed to find compiled 'shader-element'");
 }
@@ -387,7 +406,7 @@ void CResourceManager::Delete(const Shader* S)
 
     xrCriticalSectionGuard guard(creationGuard);
 
-    if (reclaim(v_shaders, S))
+    if (v_shaders.remove(S))
         return;
 
     Msg("! ERROR: Failed to find complete shader");
@@ -608,18 +627,14 @@ ref_shader CResourceManager::_CreateShader(Shader* InShader)
 {
     xrCriticalSectionGuard guard(creationGuard);
 
-    // Search equal in shaders array
-    for (Shader* it : v_shaders)
-    {
-        if (InShader->equal(it) && it->try_acquire())
-            return ref_shader(it, false);
-    }
+    if (auto* shader = v_shaders.acquire(*InShader))
+        return ref_shader(shader, false);
 
     // Create _new_ entry
     Shader* N = xr_new<Shader>(*InShader);
     //N->_copy(*InShader);
     N->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-    v_shaders.push_back(N);
+    v_shaders.add(N);
 
     return ref_shader(N);
 }

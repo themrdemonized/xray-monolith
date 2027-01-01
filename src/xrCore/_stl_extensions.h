@@ -548,6 +548,10 @@ using xr_unordered_flat_set = std::unordered_set<T, Hasher, Traits, allocator>;
 
 #endif //USE_ROBINHOOD
 
+template <typename K, class V, class Hasher = xr_hash<K>, class Traits = std::equal_to<K>,
+          typename allocator = xalloc<std::pair<const K, V>>>
+using xr_unordered_multimap = std::unordered_multimap<K, V, Hasher, Traits, allocator>;
+
 template <typename T, typename allocator = xalloc<T>>
 class xr_list : public std::list<T, allocator>
 {

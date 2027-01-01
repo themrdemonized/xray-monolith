@@ -219,7 +219,7 @@ extern XRCORE_API BOOL g_bEnableStatGather;
 class XRCORE_API CStatTimer
 {
 public:
-    CTimer T;
+    u64 start;
     u64 accum;
     float result;
     u32 count;
@@ -234,14 +234,16 @@ public:
         if (!g_bEnableStatGather)
             return;
         count++;
-        T.Start();
+        start = CPU::QPC();
     }
 
     ICF void End()
     {
         if (!g_bEnableStatGather)
             return;
-        accum += T.GetElapsed_ticks();
+        const u64 elapsed = CPU::QPC() - start;
+        if (elapsed > CPU::qpc_overhead)
+            accum += elapsed - CPU::qpc_overhead;
     }
 
     ICF u64 GetElapsed_ticks() const
@@ -255,14 +257,7 @@ public:
     }
     IC float GetElapsed_sec() const
     {
-#ifndef _EDITOR
-        FPU::m64r();
-#endif
-        float _result = float(double(GetElapsed_ticks()) / double(CPU::qpc_freq));
-#ifndef _EDITOR
-        FPU::m24r();
-#endif
-        return _result;
+        return float(double(accum) / double(CPU::qpc_freq));
     }
 };
 

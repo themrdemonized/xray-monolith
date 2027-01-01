@@ -962,9 +962,7 @@ CRenderTarget::CRenderTarget()
         {
             const auto& pass = s_accum_volume->E[0]->passes[0];
             if (pass && pass->T)
-                for (auto& texture : *pass->T)
-                    if (texture.first == 0)
-                        texture.second.create(RImplementation.o.HW_smap ? r2_RT_smap_depth : r2_RT_smap_surf);
+                pass->T->set_texture(0, RImplementation.o.HW_smap ? r2_RT_smap_depth : r2_RT_smap_surf);
         }
         accum_volumetric_geom_create();
         g_accum_volumetric.create(D3DFVF_XYZ, g_accum_volumetric_vb, g_accum_volumetric_ib);

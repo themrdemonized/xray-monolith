@@ -64,6 +64,7 @@ void CRender::level_Load(IReader* fs)
     IReader* chunk;
 
     LevelGeometry buffers;
+    xr_task_group geometryTasks;
     auto* geometry = ps_r__hom_auto && !g_dedicated_server ? &buffers : nullptr;
 
     // Shaders
@@ -76,6 +77,28 @@ void CRender::level_Load(IReader* fs)
         Shaders.resize(count);
         if (geometry)
             geometry->walls.resize(count);
+
+        // The size of walls is fixed before the workers start. Only shader creation
+        // writes its flags. Each stream has its own declarations and GPU buffers.
+        if (!g_dedicated_server)
+        {
+            geometryTasks.run([this, &buffers]
+            {
+                CStreamReader* geom = FS.rs_open("$level$", "level.geom");
+                R_ASSERT2(geom, "level.geom");
+                LoadBuffers(geom, FALSE, &buffers);
+                LoadSWIs(geom);
+                FS.r_close(geom);
+            });
+            geometryTasks.run([this]
+            {
+                CStreamReader* geom = FS.rs_open("$level$", "level.geomx");
+                R_ASSERT2(geom, "level.geomx");
+                LoadBuffers(geom, TRUE);
+                FS.r_close(geom);
+            });
+        }
+
         for (u32 i = 0; i < count; i++) // skip first shader as "reserved" one
         {
             string512 n_sh, n_tlist;
@@ -107,21 +130,7 @@ void CRender::level_Load(IReader* fs)
         // VB,IB,SWI
         //		g_pGamePersistent->LoadTitle("st_loading_geometry");
         g_pGamePersistent->LoadTitle();
-        {
-            CStreamReader* geom = FS.rs_open("$level$", "level.geom");
-            R_ASSERT2(geom, "level.geom");
-            LoadBuffers(geom, FALSE, &buffers);
-            LoadSWIs(geom);
-            FS.r_close(geom);
-        }
-
-        //...and alternate/fast geometry
-        {
-            CStreamReader* geom = FS.rs_open("$level$", "level.geomx");
-            R_ASSERT2(geom, "level.geomX");
-            LoadBuffers(geom, TRUE);
-            FS.r_close(geom);
-        }
+        geometryTasks.wait();
 
         // Visuals
         //		g_pGamePersistent->LoadTitle("st_loading_spatial_db");

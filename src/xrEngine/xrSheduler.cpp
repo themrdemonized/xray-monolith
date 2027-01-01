@@ -91,7 +91,6 @@ void CSheduler::internal_Register(ISheduled* O, BOOL RT)
         TNext.dwTimeForExecute = Device.dwTimeGlobal;
         TNext.dwTimeOfLastExecute = Device.dwTimeGlobal;
         TNext.Object = O;
-        TNext.scheduled_name = O->shedule_Name();
         O->shedule.b_RT = TRUE;
 
         ItemsRT.push_back(std::move(TNext));
@@ -103,7 +102,6 @@ void CSheduler::internal_Register(ISheduled* O, BOOL RT)
         TNext.dwTimeForExecute = Device.dwTimeGlobal;
         TNext.dwTimeOfLastExecute = Device.dwTimeGlobal;
         TNext.Object = O;
-        TNext.scheduled_name = O->shedule_Name();
         O->shedule.b_RT = FALSE;
 
         // Insert into priority Queue
@@ -417,7 +415,6 @@ void CSheduler::ProcessStep()
             TNext.dwTimeForExecute = dwTime + dwUpdate;
             TNext.dwTimeOfLastExecute = dwTime;
             TNext.Object = T.Object;
-            TNext.scheduled_name = T.Object->shedule_Name();
             ItemsProcessed.push_back(std::move(TNext));
 
             m_current_step_obj = NULL;
@@ -498,7 +495,8 @@ void CSheduler::UpdateInit()
     PROF_EVENT(PROF_CAT(GameLogic));
     R_ASSERT(Device.Statistic);
     // Initialize
-    Device.Statistic->Sheduler.Begin();
+    if (g_bEnableStatGather)
+        Device.Statistic->schedulerFrame.start = CPU::QPC();
     internal_Registration();
 }
 
@@ -528,6 +526,8 @@ void CSheduler::UpdateRT()
         T.dwTimeOfLastExecute = dwTime;
     }
     m_processing_nowRT = false;
+    if (g_bEnableStatGather)
+        Device.Statistic->schedulerFrame.rtEnd = CPU::QPC();
 }
 
 void CSheduler::UpdateDeferred()
@@ -536,6 +536,8 @@ void CSheduler::UpdateDeferred()
 
     PROF_TAG("Scheduler budget ms", Device.dwPrecacheFrame ? 0.f : psShedulerCurrent);
     cycles_start = CPU::QPC();
+    if (g_bEnableStatGather)
+        Device.Statistic->schedulerFrame.deferredStart = cycles_start;
     // Keep the adaptive target's fractional milliseconds when converting to ticks.
     cycles_limit = cycles_start + u64(double(CPU::qpc_freq) * psShedulerCurrent / 1000.0 + 0.5);
 
@@ -551,11 +553,14 @@ void CSheduler::UpdateFinalize()
 
     clamp(psShedulerTarget, 3.f, 66.f);
     psShedulerCurrent = 0.9f * psShedulerCurrent + 0.1f * psShedulerTarget;
-    Device.Statistic->fShedulerLoad = psShedulerCurrent;
 
     // Finalize
     internal_Registration();
-    Device.Statistic->Sheduler.End();
+    if (g_bEnableStatGather)
+    {
+        Device.Statistic->schedulerFrame.end = CPU::QPC();
+        Device.Statistic->schedulerFrame.load = psShedulerCurrent;
+    }
 }
 
 void CSheduler::Update()

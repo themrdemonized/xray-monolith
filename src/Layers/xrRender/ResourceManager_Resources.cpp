@@ -88,9 +88,8 @@ void CResourceManager::_DeleteState(const SState* state)
 ref_pass CResourceManager::_CreatePass(const SPass& proto)
 {
     xrCriticalSectionGuard guard(creationGuard);
-    for (u32 it = 0; it < v_passes.size(); it++)
-        if (v_passes[it]->equal(proto) && v_passes[it]->try_acquire())
-            return ref_pass(v_passes[it], false);
+    if (auto* pass = v_passes.acquire(proto))
+        return ref_pass(pass, false);
 
     SPass* P = xr_new<SPass>();
     P->dwFlags |= xr_resource_flagged::RF_REGISTERED;
@@ -104,7 +103,7 @@ ref_pass CResourceManager::_CreatePass(const SPass& proto)
 #endif
     P->C = proto.C;
 
-    v_passes.push_back(P);
+    v_passes.add(P);
     return ref_pass(P);
 }
 
@@ -113,7 +112,7 @@ void CResourceManager::_DeletePass(const SPass* P)
     if (0 == (P->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
     xrCriticalSectionGuard guard(creationGuard);
-    if (reclaim(v_passes, P))
+    if (v_passes.remove(P))
         return;
     Msg("! ERROR: Failed to find compiled pass");
 }
@@ -685,16 +684,12 @@ ref_texture_list CResourceManager::_CreateTextureList(STextureList& L)
 {
     xrCriticalSectionGuard guard(creationGuard);
     std::sort(L.begin(), L.end(), cmp_tl);
-    for (u32 it = 0; it < lst_textures.size(); it++)
-    {
-        STextureList* base = lst_textures[it];
-        if (L.equal(*base) && base->try_acquire())
-            return ref_texture_list(base, false);
-    }
+    if (auto* list = lst_textures.acquire(L))
+        return ref_texture_list(list, false);
     STextureList* lst = xr_new<STextureList>(L);
     //lst->_copy(L);
     lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-    lst_textures.push_back(lst);
+    lst_textures.add(lst);
     return ref_texture_list(lst);
 }
 
@@ -703,7 +698,7 @@ void CResourceManager::_DeleteTextureList(const STextureList* L)
     if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
     xrCriticalSectionGuard guard(creationGuard);
-    if (reclaim(lst_textures, L))
+    if (lst_textures.remove(L))
         return;
     Msg("! ERROR: Failed to find compiled list of textures");
 }

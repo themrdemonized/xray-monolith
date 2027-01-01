@@ -29,6 +29,8 @@ struct ECORE_API STextureList : public xr_resource_flagged,
 {
     typedef xr_vector<std::pair<u32, ref_texture>> inherited_vec;
     ~STextureList();
+    size_t content_hash() const;
+    void set_texture(u32 stage, LPCSTR name);
 
     IC BOOL equal(const STextureList& base) const
     {
@@ -137,6 +139,7 @@ struct ECORE_API SPass : public xr_resource_flagged
 #endif
 
     ~SPass();
+    size_t content_hash() const;
 
     BOOL equal(const SPass& other);
 };
@@ -168,6 +171,7 @@ public:
 
     ShaderElement();
     ~ShaderElement();
+    size_t content_hash() const;
 
     //ShaderElement& operator=(const ShaderElement& Other) = delete;
 
@@ -188,6 +192,7 @@ public:
     //Shader& operator=(const Shader& Other) = delete;
 
     ~Shader();
+    size_t content_hash() const;
     BOOL equal(Shader& S);
     BOOL equal(Shader* S);
 

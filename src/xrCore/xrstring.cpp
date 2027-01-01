@@ -13,6 +13,8 @@ str_container::str_container()
 }
 str_container::str_container(str_container_constructor_key) : buffer(buffer_size)
 {
+    for (auto& head : buffer)
+        head.store(nullptr, std::memory_order_relaxed);
     auto p = xr_malloc(block_size);
     if (!p)
         Debug.fatal(DEBUG_INFO, "str_container, failed to allocate block size %zu", block_size);
@@ -25,11 +27,15 @@ str_container* str_container::create()
     return xr_new<str_container>(str_container_constructor_key{});
 }
 
-char* str_container::alloc_in_pool(str_c s, u32 len)
+str_container::entry* str_container::alloc_in_pool(str_c s, u32 len, size_t hash, entry* next)
 {
-    if (storage.back().used + len > storage.back().capacity)
+    // Entries and their text remain at the same address until the whole pool is released.
+    const size_t bytes = (sizeof(entry) + len + 1 + alignof(entry) - 1) & ~(alignof(entry) - 1);
+    if (bytes > UINT32_MAX)
+        Debug.fatal(DEBUG_INFO, "str_container, string too large");
+    if (bytes > storage.back().capacity - storage.back().used)
     {
-        u32 size = _max(block_size, len);
+        const u32 size = _max(block_size, u32(bytes));
         auto p = xr_malloc(size);
         if (!p)
             Debug.fatal(DEBUG_INFO, "str_container, failed to allocate block size %zu", size);
@@ -37,16 +43,11 @@ char* str_container::alloc_in_pool(str_c s, u32 len)
     }
 
     pool_block& b = storage.back();
-    char* dest = b.base + b.used;
-
-    // Copy the raw characters
-    std::memcpy(dest, s, len);
-    b.used += len;
-
-    // Round up to 4-byte boundary, more performant but takes more memory, around 300KB more for 200k strings
-    b.used = (b.used + 3) & ~3;
-
-    return dest;
+    char* place = b.base + b.used;
+    b.used += u32(bytes);
+    char* text = place + sizeof(entry);
+    std::memcpy(text, s, len + 1);
+    return ::new (place) entry{{this, text, hash, len}, next};
 }
 
 // Set while this thread allocates with the exclusive lock held
@@ -57,37 +58,38 @@ intrusive_ptr<str_value> str_container::dock(str_c value)
     if (!value)
         return nullptr;
 
-    size_t hash = xr_hash<std::string_view>()(value);
-    u32 len = xr_strlen(value);
-    u32 slot = u32(hash % buffer_size);
+    const u32 len = xr_strlen(value);
+    const size_t hash = xr_hash<std::string_view>()(std::string_view(value, len));
+    const u32 slot = u32(hash % buffer_size);
 
-    // Most of the time, the string already exists. Use shared lock
+    auto& head = buffer[slot];
+    auto find = [&](entry* node) -> str_value*
     {
-        xrSRWLockGuard guard(&rwlock, true);
-        for (auto& item : buffer[slot])
+        for (; node; node = node->next)
         {
+            auto& item = node->item;
             if (hash == item.hash && len == item.length && std::memcmp(value, item.value, len) == 0)
                 return &item;
         }
-    }
+        return nullptr;
+    };
 
-    // String not found, upgrade to exclusive lock
-    {
-        xrSRWLockGuard guard(&rwlock, false);
+    // Only the head changes. Acquire pairs with publication of the fully initialized chain.
+    entry* seen = head.load(std::memory_order_acquire);
+    if (auto* item = find(seen))
+        return item;
 
-        // Double-check: Did another thread create this while we were swapping locks?
-        for (auto& item : buffer[slot])
-        {
-            if (hash == item.hash && len == item.length && std::memcmp(value, item.value, len) == 0)
-                return &item;
-        }
+    xrSRWLockGuard guard(&rwlock, false);
+    entry* current = head.load(std::memory_order_relaxed);
+    if (current != seen)
+        if (auto* item = find(current))
+            return item;
 
-        dock_allocates = true;
-        char* pooled_ptr = alloc_in_pool(value, len + 1);
-        buffer[slot].emplace_front(this, pooled_ptr, hash, len);
-        dock_allocates = false;
-        return &buffer[slot].front();
-    }
+    dock_allocates = true;
+    entry* node = alloc_in_pool(value, len, hash, current);
+    dock_allocates = false;
+    head.store(node, std::memory_order_release);
+    return &node->item;
 }
 
 void str_container::unlock_failed_dock()
@@ -98,27 +100,9 @@ void str_container::unlock_failed_dock()
     rwlock.ReleaseExclusive();
 }
 
-// do nothing for now, persist strings
-void str_container::erase(str_c value)
+void str_container::erase(str_c)
 {
-    /*if (!value) return;
-
-    size_t hash = xr_hash<std::string_view>()(value);
-    u32 len = xr_strlen(value);
-    u32 slot = u32(hash % buffer_size);
-
-    xrSRWLockGuard guard(&rwlock, false);
-    auto before = buffer[slot].before_begin();
-    for (auto it = buffer[slot].begin(); it != buffer[slot].end(); )
-    {
-        if (hash == it->hash && len == it->length && std::memcmp(value, it->value, len) == 0)
-            it = buffer[slot].erase_after(before);
-        else
-        {
-            before = it;
-            it++;
-        }
-    }*/
+    // Readers can traverse any published chain without taking the writer lock.
 }
 
 void str_container::verify()
@@ -136,8 +120,11 @@ void str_container::dump()
     xrSRWLockGuard guard(&rwlock, true);
     for (const auto& list : buffer)
     {
-        for (const auto& s : list)
+        for (auto* node = list.load(std::memory_order_relaxed); node; node = node->next)
+        {
+            const auto& s = node->item;
             fprintf(F, "ref[%d]-len[%d] : %s\n", s.intrusive_ref_count(), xr_strlen(s.value), s.value);
+        }
     }
     fclose(F);
 }
@@ -147,8 +134,9 @@ void str_container::dump(IWriter* W)
     xrSRWLockGuard guard(&rwlock, true);
     for (const auto& list : buffer)
     {
-        for (const auto& s : list)
+        for (auto* node = list.load(std::memory_order_relaxed); node; node = node->next)
         {
+            const auto& s = node->item;
             string4096 temp;
             xr_sprintf(temp, sizeof(temp), "ref[%d]-len[%d] : %s\n", s.intrusive_ref_count(), xr_strlen(s.value), s.value);
             W->w_string(temp);
@@ -167,8 +155,9 @@ void str_container::dump_console()
     for (const auto& list : buffer)
     {
         u32 count = 0;
-        for (const auto& s : list)
+        for (auto* node = list.load(std::memory_order_relaxed); node; node = node->next)
         {
+            const auto& s = node->item;
             const u32 refs = s.intrusive_ref_count();
             Msg("ref[%u]-len[%u] : %s\n", refs, s.length, s.value);
             references += refs;
@@ -201,7 +190,7 @@ u32 str_container::stat_economy(u32& count, u32& unique)
     __try
     {
         size = sizeof(*this);
-        size += buffer_size * sizeof(xr_forward_list<str_value>);
+        size += buffer_size * sizeof(std::atomic<entry*>);
         for (const auto& block : storage)
         {
             size += block.capacity;
@@ -210,11 +199,11 @@ u32 str_container::stat_economy(u32& count, u32& unique)
         for (const auto& list : buffer)
         {
             u32 c = 0;
-            for (const auto& s : list)
+            for (auto* node = list.load(std::memory_order_relaxed); node; node = node->next)
             {
+                const auto& s = node->item;
                 c++;
                 references += s.intrusive_ref_count();
-                size += sizeof(str_value) + sizeof(void*);
             }
             if (c > max_collisions)
                 max_collisions = c;
@@ -239,8 +228,16 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 
 str_container::~str_container()
 {
-    for (auto& list : buffer)
-        list.clear();
+    for (auto& head : buffer)
+    {
+        auto* node = head.load(std::memory_order_relaxed);
+        while (node)
+        {
+            auto* next = node->next;
+            node->~entry();
+            node = next;
+        }
+    }
 
     for (auto& block : storage)
     {

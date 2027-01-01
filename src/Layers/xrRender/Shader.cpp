@@ -81,6 +81,59 @@ void resptrcode_geom::create(D3DVERTEXELEMENT9* decl, ID3DVertexBuffer* vb, ID3D
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
+namespace
+{
+    void combine(size_t& h, size_t value)
+    {
+        h ^= value + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    }
+
+    template <class T>
+    void combine(size_t& h, const T* value)
+    {
+        combine(h, reinterpret_cast<size_t>(value));
+    }
+}
+
+size_t STextureList::content_hash() const
+{
+    size_t h = size();
+    for (const auto& binding : *this)
+    {
+        combine(h, binding.first);
+        combine(h, binding.second._get());
+    }
+    return h;
+}
+
+void STextureList::set_texture(u32 stage, LPCSTR name)
+{
+    DEV->_SetTexture(*this, stage, name);
+}
+
+size_t SPass::content_hash() const
+{
+    size_t h = 0;
+    combine(h, state._get());
+    combine(h, ps._get());
+    combine(h, vs._get());
+#if defined(USE_DX10) || defined(USE_DX11)
+    combine(h, gs._get());
+#ifdef USE_DX11
+    combine(h, hs._get());
+    combine(h, ds._get());
+    combine(h, cs._get());
+#endif
+#endif
+    combine(h, constants._get());
+    combine(h, T._get());
+    combine(h, C._get());
+#ifdef _EDITOR
+    combine(h, M._get());
+#endif
+    return h;
+}
+
 BOOL SPass::equal(const SPass& other)
 {
     if (state != other.state)
@@ -137,6 +190,16 @@ ShaderElement::ShaderElement()
                            //	3 = eReticleLense
 }
 
+size_t ShaderElement::content_hash() const
+{
+    // Match equal() exactly. Other flags and padding aren't part of the key.
+    size_t h = flags.iPriority | (flags.bStrictB2F << 2) | (flags.bEmissive << 3) |
+        (flags.bDistort << 4) | (flags.bWmark << 5) | (flags.bLandscape << 6) | (flags.iScopeLense << 7);
+    for (u32 p = 0; p < passes.size(); ++p)
+        combine(h, passes[p]._get());
+    return h;
+}
+
 BOOL ShaderElement::equal(ShaderElement& S)
 {
     if (flags.iPriority != S.flags.iPriority)
@@ -173,13 +236,23 @@ BOOL ShaderElement::equal(ShaderElement* S)
 }
 
 //
+// Shader equality historically considers the first five elements, by value.
+static constexpr u32 comparedElements = 5;
+
+size_t Shader::content_hash() const
+{
+    size_t h = 0;
+    for (u32 i = 0; i < comparedElements; ++i)
+        combine(h, E[i] ? E[i]->content_hash() : size_t(0));
+    return h;
+}
+
 BOOL Shader::equal(Shader& S)
 {
-    return E[0]->equal(&*S.E[0]) &&
-           E[1]->equal(&*S.E[1]) &&
-           E[2]->equal(&*S.E[2]) &&
-           E[3]->equal(&*S.E[3]) &&
-           E[4]->equal(&*S.E[4]);
+    for (u32 i = 0; i < comparedElements; ++i)
+        if (E[i] != S.E[i] && (!E[i] || !S.E[i] || !E[i]->equal(*S.E[i])))
+            return FALSE;
+    return TRUE;
 }
 
 BOOL Shader::equal(Shader* S)

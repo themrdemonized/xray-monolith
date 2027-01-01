@@ -31,7 +31,13 @@ public:
     float fMem_calls;
     u32 dwMem_calls;
     u32 dwSND_Played, dwSND_Allocated; // Play/Alloc
-    float fShedulerLoad;
+    // The scheduler can finish on the game worker after Show().
+    struct SchedulerFrame
+    {
+        u64 start, rtEnd, deferredStart, end;
+        float load;
+    } schedulerFrame{};
+    void FinishSchedulerFrame();
 
     CStatTimer EngineTOTAL;   //
     CStatTimer Sheduler;      //
@@ -119,6 +125,10 @@ public:
     }
 
 private:
+    float schedulerRT = 0.f;
+    float schedulerGap = 0.f;
+    float schedulerDeferred = 0.f;
+    float fShedulerLoad = 0.f;
     FactoryPtr<IStatsRender> m_pRender;
 };
 
