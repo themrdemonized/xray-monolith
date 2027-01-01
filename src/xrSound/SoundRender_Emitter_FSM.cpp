@@ -13,14 +13,18 @@ CTimer Timer;
 
 XRSOUND_API extern float psSoundCull;
 
-inline u32 calc_cursor(const float& fTimeStarted, float& fTime, const float& fLength, const float& fSpeed, const WAVEFORMATEX& wfx)
+inline u32 calc_cursor(const double& fTimeStarted, float& fTime, const float& fLength, const float& fSpeed, const WAVEFORMATEX& wfx)
 {
-    if (fTime < fTimeStarted)
-        fTime = fTimeStarted; // Андрюха посоветовал, ассерт что ниже вылетел из за паузы как то хитро
-    R_ASSERT((fTime - fTimeStarted) >= 0.0f);
+    float fElapsed = float(fTime - fTimeStarted);
+    if (fElapsed < 0.0f)
+    {
+        fTime = float(fTimeStarted); // Андрюха посоветовал, ассерт что ниже вылетел из за паузы как то хитро
+        fElapsed = 0.0f;
+    }
+    R_ASSERT(fElapsed >= 0.0f);
     // wrap in seconds of the sound, in one step: with a large time factor a loop can be shorter than the step of a float,
     // and taking the length off once per loop would then never end
-    float fPosition = (fTime - fTimeStarted) * fSpeed;
+    float fPosition = fElapsed * fSpeed;
     if (fPosition > fLength) //looped
         fPosition = fmodf(fPosition, fLength);
     u32 curr_sample_num = iFloor(fPosition * wfx.nSamplesPerSec);

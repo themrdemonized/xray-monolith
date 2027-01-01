@@ -65,8 +65,10 @@ public:
     bool bIntro;
     BOOL bStopping;
     BOOL bRewind;
-    float fTimeStarted; // time of "Start"
-    float fTimeToStop;  // time to "Stop"
+    // time of "Start". A double: a new speed moves it, and a float would round it to the step of the timer
+    // (milliseconds after hours of play), which the position then has times the speed
+    double fTimeStarted;
+    float fTimeToStop; // time to "Stop"
     float fTimeToPropagade;
     // the speed, time factor included, that the position in the sound is counted with: (now - fTimeStarted) * fPositionSpeed
     float fPositionSpeed;
@@ -103,6 +105,12 @@ public:
         return speed;
     }
 
+    // the time since the "Start". The difference is narrowed to a float, never fTimeStarted itself
+    float get_time_since_start(float fTime) const
+    {
+        return float(fTime - fTimeStarted);
+    }
+
     // Counts the position with the speed that the sound has now, from a new frequency or a new time factor.
     // The start is moved, so that the position stays the same, and the end time follows
     void apply_play_speed(float fTime)
@@ -115,7 +123,7 @@ public:
         // A looped sound has no end: keep the 0xffffffff that the FSM set. A deadline that comes out as exactly 0 would
         // look like "not started" to set_frequency(), and the next change of speed would not move fTimeStarted
         if (m_current_state != stPlayingLooped && m_current_state != stSimulatingLooped)
-            fTimeToStop = fTime + ((get_length_sec() - (fTime - fTimeStarted) * speed) / speed);
+            fTimeToStop = fTime + ((get_length_sec() - get_time_since_start(fTime) * speed) / speed);
     }
 
     virtual void set_frequency(float scale)
