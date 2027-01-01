@@ -566,6 +566,8 @@
     <ClInclude Include="r4.h" />
     <ClInclude Include="r4_light_shadows.h" />
     <ClInclude Include="r4_scene.h" />
+    <ClInclude Include="r4_tree_profile.h" />
+    <ClInclude Include="r4_leaf_shadows.h" />
     <ClInclude Include="r4_hom.h" />
     <ClInclude Include="TextureBudget.h" />
     <ClInclude Include="r4_rendertarget.h" />

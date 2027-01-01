@@ -63,6 +63,15 @@ void CRender::update_visibility_thresholds()
     // Transfer to global space to avoid deep pointer access
     float fov_factor = _sqr(90.f / Device.fFOV);
     g_fSCREEN = float(Device.Real_Width * Device.Real_Height) * fov_factor * (EPS_S + ps_r__LOD);
+    GMBase.tree_lod_distance = 0.f;
+    const float scale = early.active ? early.tree_lod_scale : ps_r4_tree_lod_distance_scale;
+    if (scale > 0.f)
+    {
+        const auto& camera = early.active ? *early.camera : Device.CurrentCameraFrame();
+        // Keep close trees and extend the mesh range when zooming in.
+        if (camera.far_plane > 0.f && camera.fov > 0.f)
+            GMBase.tree_lod_distance = std::max(50.f, camera.far_plane * scale) * std::max(1.f, 60.f / camera.fov);
+    }
     set_visibility_thresholds();
 }
 
@@ -98,6 +107,7 @@ void CRender::StartEarlyVisibility()
     early.camera = &Device.StageCameraFrame();
     early.frame = early.camera->frame;
     early.lod = ps_r__LOD;
+    early.tree_lod_scale = ps_r4_tree_lod_distance_scale;
     early.active = true;
     early.sorted = false;
     early.grass = Details && ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC) &&
@@ -156,7 +166,7 @@ void CRender::StartEarlyVisibility()
 bool CRender::early_view_matches() const
 {
     if (m_bFirstFrameAfterReset || !can_start_early() || early.lod != ps_r__LOD ||
-        !Device.IsCameraFrameCurrent(*early.camera))
+        early.tree_lod_scale != ps_r4_tree_lod_distance_scale || !Device.IsCameraFrameCurrent(*early.camera))
         return false;
 
     if (!early.record)

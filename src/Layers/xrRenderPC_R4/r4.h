@@ -177,6 +177,7 @@ public:
     xr_vector<VertexDeclarator> nDC, xDC;
     xr_vector<ID3DVertexBuffer*> nVB, xVB;
     xr_vector<ID3DIndexBuffer*> nIB, xIB;
+    ID3DIndexBuffer* leaf_shadow_ib = nullptr;
     xr_vector<dxRender_Visual*> Visuals;
     CPSLibrary PSLibrary;
 
@@ -268,7 +269,7 @@ public:
         Fvector4 prev_wind;
         xr_vector<StaticRange> safe_runs; // Scratch owned by the early static worker.
         xr_concurrency_event prepared;
-        float lod;
+        float lod, tree_lod_scale;
         CSector* sector = nullptr;
         xr_task_group statics, details;
         xr_concurrency_event traversed;
@@ -333,8 +334,9 @@ public:
 private:
     // Loading / Unloading
     void clear_level_graphs();
-    void LoadBuffers(CStreamReader* fs, BOOL _alternative, AutoHOM::Geometry* geometry = nullptr);
-    void LoadVisuals(IReader* fs, const AutoHOM::Geometry* geometry);
+    struct LevelGeometry;
+    void LoadBuffers(CStreamReader* fs, BOOL _alternative, LevelGeometry* geometry = nullptr);
+    void LoadVisuals(IReader* fs, const LevelGeometry& geometry);
     void LoadLights(IReader* fs);
     void LoadPortals(IReader* fs);
     void LoadSectors(IReader* fs);

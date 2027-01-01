@@ -1191,6 +1191,42 @@ static HRESULT create_shader(
     return _hr;
 }
 
+// Leaf shadow indices merge vertices with identical position and packed UV/wind
+// data. Reject shader replacements that can see the winding, face ID or basis.
+// Shader cache names may include a numeric skinning or MSAA suffix.
+static bool leaf_shadow_shader(const char* name, const char* base)
+{
+    const size_t length = strlen(base);
+    if (!name || strncmp(name, base, length))
+        return false;
+    const char* suffix = name + length;
+    return !suffix[0] || (suffix[0] == '_' && suffix[1] >= '0' && suffix[1] <= '7' && !suffix[2]);
+}
+
+static bool leaf_shadow_inputs(ID3DShaderReflection* reflection, bool vertex)
+{
+    D3D11_SHADER_DESC desc;
+    if (FAILED(reflection->GetDesc(&desc)))
+        return false;
+
+    bool position = false, uv = false;
+    for (u32 i = 0; i < desc.InputParameters; ++i)
+    {
+        D3D11_SIGNATURE_PARAMETER_DESC input;
+        if (FAILED(reflection->GetInputParameterDesc(i, &input)))
+            return false;
+        if (!input.ReadWriteMask)
+            continue;
+        if (vertex && input.SemanticIndex == 0 && !stricmp(input.SemanticName, "POSITION"))
+            position = true;
+        else if (!stricmp(input.SemanticName, "TEXCOORD") && (!vertex || input.SemanticIndex == 0))
+            uv = true;
+        else if (vertex || input.SystemValueType != D3D_NAME_POSITION)
+            return false;
+    }
+    return vertex ? position : uv;
+}
+
 static HRESULT create_shader(
     LPCSTR const pTarget,
     DWORD const* buffer,
@@ -1221,6 +1257,8 @@ static HRESULT create_shader(
         {
             //	Let constant table parse it's data
             sps_result->constants.parse(pReflection, RC_dest_pixel);
+            sps_result->leaf_shadow_inputs = leaf_shadow_shader(sps_result->cName.c_str(), "shadow_direct_base_aref") &&
+                                             leaf_shadow_inputs(pReflection, false);
             // a freshly parsed table is in string order while get() searches by pointer, so scan it
             const R_constant* b = nullptr;
             const R_constant* s = nullptr;
@@ -1277,6 +1315,10 @@ static HRESULT create_shader(
 
             //	Let constant table parse it's data
             svs_result->constants.parse(pReflection, RC_dest_vertex);
+            const char* vs_name = svs_result->cName.c_str();
+            svs_result->leaf_shadow_inputs = (leaf_shadow_shader(vs_name, "shadow_direct_tree_aref") ||
+                                              leaf_shadow_shader(vs_name, "shadow_direct_tree_s_aref")) &&
+                                             leaf_shadow_inputs(pReflection, true);
             D3D11_SIGNATURE_PARAMETER_DESC d;
             svs_result->bus_uv_first = SUCCEEDED(pReflection->GetOutputParameterDesc(0, &d)) &&
                                        0 == xr_strcmp(d.SemanticName, "TEXCOORD") && d.SemanticIndex == 0 && d.Register == 0 &&

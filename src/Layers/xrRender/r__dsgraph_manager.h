@@ -80,8 +80,10 @@ public:
     u32 hom_visuals_rejected = 0;
     // Portal and SSA tests use the viewer even when the graph origin is a light.
     const CRenderDevice::CameraFrame* staged_view = nullptr;
+    float tree_lod_distance = 0.f; // Main view only, published with its SSA thresholds.
     // Sun and rain opt in before capture. The first unsafe packet keeps this graph on the render thread.
     bool shadow_textures_ready = false;
+    bool compact_leaf_shadows = false;
 #endif
     // the leaves of hidden tagged objects this frame, drawn into the mask after the sorted draw
     R_dsgraph::mapDSGraphItems<float, false> bus_hidden;
@@ -142,6 +144,7 @@ public:
     void add_leaf_Static(dxRender_Visual* pVisual);
     void add_leafs_Static(xr_vector<dxRender_Visual*>& children);
     void add_leafs_Static(xr_vector<IRenderVisual*>& children);
+    void add_static_lod(dxRender_Visual* visual);
     void r_dsgraph_insert_static(dxRender_Visual* pVisual);
 
     virtual void add_Dynamic(IRenderVisual* piVisual, Fmatrix* xform);

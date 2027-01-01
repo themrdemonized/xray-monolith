@@ -343,6 +343,8 @@ float ps_r2_tnmp_gamma = .25f;    // r2-only
 float ps_r2_tnmp_onoff = .0f;     // r2-only
 
 float ps_r4_full_detail_distance_scale = 0.5f; // r4-only
+float ps_r4_tree_lod_distance_scale = 0.6f;
+int ps_r4_compact_leaf_shadows = 1;
 
 // HDR10 parameters
 float ps_r4_hdr10_whitepoint_nits = 400.0f; // r4-only, default = 400 nits
@@ -1935,6 +1937,10 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r2_tnmp_onoff", &ps_r2_tnmp_onoff, 0.0f, 1.0f);
 
     CMD4(CCC_Float, "r4_full_detail_distance_scale", &ps_r4_full_detail_distance_scale, 0.1f, 1.0f);
+    CMD4(CCC_Float, "r4_tree_lod_distance_scale", &ps_r4_tree_lod_distance_scale, 0.f, 1.f);
+#if RENDER == R_R4
+    CMD4(CCC_Integer, "r4_compact_leaf_shadows", &ps_r4_compact_leaf_shadows, 0, 1);
+#endif
 
     CMD4(CCC_Float, "r4_hdr10_whitepoint_nits", &ps_r4_hdr10_whitepoint_nits, 10.0f, 10000.0f);
     CMD4(CCC_Float, "r4_hdr10_ui_nits", &ps_r4_hdr10_ui_nits, 10.0f, 10000.0f);

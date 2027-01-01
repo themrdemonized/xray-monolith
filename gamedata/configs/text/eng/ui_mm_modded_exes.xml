@@ -1622,6 +1622,12 @@
 	<string id="ui_mm_modded_exes_debug_debug_visual_rs_render_portals">
 		<text>Visualize sector portals (rs_render_portals)</text>
 	</string>
+	<string id="ui_mm_modded_exes_debug_debug_visual_rs_hom_depth_draw">
+		<text>Show occlusion depth (rs_hom_depth_draw)</text>
+	</string>
+	<string id="ui_mm_modded_exes_debug_debug_visual_rs_hom_depth_draw_desc">
+		<text>Displays the occlusion depth buffer. In DX11, grey shows the level's occlusion geometry and cyan shows automatically selected walls.</text>
+	</string>
 	<string id="ui_mm_modded_exes_debug_debug_visual_r__portal_traverse_stats">
 		<text>Show portal traversal statistics (r__portal_traverse_stats)</text>
 	</string>
@@ -1642,6 +1648,48 @@
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r4_full_detail_distance_scale_desc">
 		<text>Fraction of the current view distance used for full-detail object rendering, with a minimum distance of 100 metres. Set to 1 to remove this additional distance limit.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_tree_lod_distance_scale">
+		<text>DX11 tree LOD distance (r4_tree_lod_distance_scale)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_tree_lod_distance_scale_desc">
+		<text>Switches distant trees to billboards where the level provides them. The default of 0.6 uses 60% of the view distance, with a minimum of 50 metres. Zooming extends the range. Set to 0 to use only the size of each tree on screen. Shadow maps are unaffected.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows">
+		<text>Compact leaf shadows in DX11 (r4_compact_leaf_shadows)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows_desc">
+		<text>Draws verified two-sided tree foliage once without backface culling in shadow maps (sun, rain and local lights), halving shadow triangles for compatible meshes. Takes effect immediately without reloading the level.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_moc_resolution">
+		<text>Occlusion buffer width (r__hom_moc_resolution)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_moc_resolution_desc">
+		<text>Width of the software occlusion buffer in pixels. Higher values allow more precise visibility tests and increase CPU load. The buffer uses a 16:9 aspect ratio.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto">
+		<text>Automatic wall occlusion in DX11 (r__hom_auto)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_desc">
+		<text>Uses nearby opaque walls to skip drawing hidden objects and trees in the main view. If the level loaded with this option disabled, reload the level after enabling it.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_distance">
+		<text>Wall search distance (r__hom_auto_distance)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_distance_desc">
+		<text>Maximum distance in metres from the camera to the nearest vertex of a wall triangle used for automatic occlusion. Larger distances can increase CPU load.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_min_area">
+		<text>Minimum wall triangle area (r__hom_auto_min_area)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_min_area_desc">
+		<text>Minimum area in square metres for a wall triangle to take part in automatic occlusion. Lower values include smaller wall sections.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_max_triangles">
+		<text>Wall triangle limit (r__hom_auto_max_triangles)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_max_triangles_desc">
+		<text>Maximum number of wall triangles used per frame for automatic occlusion. The engine favours large, nearby surfaces facing the camera. Higher limits can increase CPU load.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r__tex_evict_interval">
 		<text>Texture eviction interval (frames) (r__tex_evict_interval)</text>

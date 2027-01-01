@@ -410,7 +410,12 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
                                 shadow_commands.set_xform_view(L->X.S.view);
                                 shadow_commands.set_xform_project(L->X.S.project);
                                 if (!static_recorded)
+                                {
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+                                    TreeInstanceProfile::local(dsgraph.RGraph.mapStaticPasses, false);
+#endif
                                     dsgraph.r_dsgraph_render_static(0, false);
+                                }
                                 dsgraph.r_dsgraph_render_dynamic(0, true);
 
                                 if (bGrassShadows)

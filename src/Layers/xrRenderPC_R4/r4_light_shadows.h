@@ -1,5 +1,7 @@
 #pragma once
 
+#include "r4_tree_profile.h"
+
 extern int ps_r2_mt_render_lights;
 extern int ps_r2_mt_render_light_uncached;
 extern int ps_r2_mt_render_light_pipeline;
@@ -172,6 +174,9 @@ class LocalShadowAtlas
             // Each cache belongs to one light. Only its worker may sort and draw it.
             {
                 PROF_EVENT("r_dsgraph_render_static", PROF_CAT(Rendering));
+#if XRCORE_PROFILER == PROFILER_OPTICK
+                TreeInstanceProfile::local(L->GMLight.RGraph.mapStaticPasses, true);
+#endif
                 graph.r_dsgraph_render_graph(L->GMLight.RGraph.mapStaticPasses, 0, false);
             }
             if (job.grass)

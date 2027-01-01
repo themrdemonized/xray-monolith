@@ -61,6 +61,10 @@ void CDSGraphManager::configure(u32 options, u32 doptions, const bool* mask, u32
     i_phase = phase;
     std::fill(i_mask, i_mask + fl_max, false);
     std::copy(mask, mask + ConfigMaskCount, i_mask);
+#if RENDER == R_R4
+    compact_leaf_shadows = (phase == IRender_interface::PHASE_SMAP) && ps_r4_compact_leaf_shadows &&
+                           RImplementation.leaf_shadow_ib;
+#endif
 }
 
 CDSGraphManagerPool::CDSGraphManagerPool(

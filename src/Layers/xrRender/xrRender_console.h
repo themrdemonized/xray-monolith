@@ -245,6 +245,8 @@ extern ECORE_API float ps_r2_tnmp_gamma;    // r2-only
 extern ECORE_API float ps_r2_tnmp_onoff;    // r2-only
 
 extern ECORE_API float ps_r4_full_detail_distance_scale; // r4-only
+extern ECORE_API float ps_r4_tree_lod_distance_scale;
+extern ECORE_API int ps_r4_compact_leaf_shadows;
 
 /* --- HDR10 parameters --- */
 extern ECORE_API float ps_r4_hdr10_whitepoint_nits; // r4-only

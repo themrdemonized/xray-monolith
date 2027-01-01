@@ -4,6 +4,13 @@
 #include "FBasicVisual.h"
 
 #include "R_sun_support.h"
+#if RENDER == R_R4
+#include "../xrRenderPC_R4/r4_tree_profile.h"
+#include "../xrRenderDX10/dx10GpuTimeline.h"
+
+static constexpr LPCWSTR sun_map_names[] = {L"SE_SUN_SMAP_NEAR", L"SE_SUN_SMAP_MIDDLE", L"SE_SUN_SMAP_FAR"};
+static constexpr LPCWSTR sun_light_names[] = {L"SE_SUN_LIGHT_NEAR", L"SE_SUN_LIGHT_MIDDLE", L"SE_SUN_LIGHT_FAR"};
+#endif
 
 static_assert(SE_SUN_NEAR == 0);
 static_assert(SE_SUN_MIDDLE == 1);
@@ -287,6 +294,9 @@ void CRender::calculate_sun_cascades()
         dsgraph.r_dsgraph_capture(false, true);
     };
 
+    for (u32 i = 0; i < m_sun_cascades.size(); ++i)
+        m_sun_cascades[i].update_shadow = (update_mask & (1u << i)) != 0;
+
     const u32 gather_count = gather_sun_graphs(update_mask, o.mt_calculate, false, gather_cascade);
     PROF_TAG("Sun cascades gathered", gather_count);
 
@@ -345,7 +355,7 @@ namespace
         bool draw_grass = false;
         for (u32 i = 0; i < renderer.m_sun_cascades.size(); ++i)
         {
-            if (!needs_sun_shadow_update(renderer, i))
+            if (!renderer.m_sun_cascades[i].update_shadow)
                 continue;
 
             const auto& dsgraph = renderer.DSGraphPool.get_context(renderer.m_sun_contexts[i]);
@@ -671,7 +681,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
     if (o.ssfx_core)
     {
-        const bool update_shadow = needs_sun_shadow_update(*this, cascade_ind);
+        const bool update_shadow = m_sun_cascades[cascade_ind].update_shadow;
         if (update_shadow)
         {
             m_sun_frame[cascade_ind] = Device.dwFrame + u32(ps_ssfx_sun_delay[cascade_ind]);
@@ -695,6 +705,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
             // Clear every refreshed map, even if this cascade has no casters.
             CBackend& commands = dsgraph.render_backend();
 #if RENDER == R_R4
+            dxPixEventWrapper map_scope(commands, sun_map_names[cascade_ind]);
             begin_smap_pass(cascade_ind, false);
 #else
             Target->phase_smap_direct(commands, fuckingsun, cascade_ind);
@@ -711,6 +722,9 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 commands.set_xform_world(Fidentity);
                 commands.set_xform_view(Fidentity);
                 commands.set_xform_project(fuckingsun->X.D[cascade_ind].combine);
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+                TreeInstanceProfile::sun(dsgraph.RGraph.mapStaticPasses, cascade_ind);
+#endif
                 dsgraph.r_dsgraph_render_graph(0);
 
 #if RENDER == R_R4
@@ -751,6 +765,18 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 #endif
 
 #if RENDER == R_R4
+    // The worker has finished the map. Append the boundary timestamps before
+    // recording lighting, keeping both passes in the same DX11 command list.
+    u32 lighting = gpu_timeline::no_scope;
+    if (ps_r__gpu_timeline)
+    {
+        if (o.mt_render && m_sun_cascades[cascade_ind].update_shadow)
+        {
+            const u32 map = gpu_timeline::scope_begin(sun_map_names[cascade_ind]);
+            gpu_timeline::scope_end(map, &cmd_list);
+        }
+        lighting = gpu_timeline::scope_begin(sun_light_names[cascade_ind], o.mt_render ? &cmd_list : nullptr);
+    }
     Target->rt_smap_depth->set_slice_read(cascade_ind);
 #endif
 
@@ -794,6 +820,8 @@ void CRender::accumulate_cascade(u32 cascade_ind)
 #if RENDER == R_R4
     if (o.mt_render)
         cmd_list.submit();
+    if (lighting != gpu_timeline::no_scope)
+        gpu_timeline::scope_end(lighting);
 
     DSGraphPool.release_context(context_id);
     context_id = CDSGraphManagerPool::ContextInvalid;

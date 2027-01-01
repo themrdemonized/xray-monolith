@@ -36,6 +36,10 @@ class FTreeVisual_ST : public FTreeVisual
     typedef FTreeVisual inherited;
 
 public:
+#if RENDER == R_R4
+    u32 leaf_shadow_start = u32(-1);
+    void RenderLeafShadow(CBackend& commands, float lod);
+#endif
     FTreeVisual_ST(void);
     virtual ~FTreeVisual_ST(void);
 

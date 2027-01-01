@@ -25,6 +25,10 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
     PROF_EVENT("LODS: Render", PROF_CAT(Rendering));
     PIX_EVENT_CTX(cmd_list, dsgraph_render_lods);
 
+#if RENDER == R_R4
+    PROF_TAG("Scene LOD billboards", u32(RGraph.mapLOD.size()));
+    PROF_TAG("Tree LOD distance", tree_lod_distance);
+#endif
     if (RGraph.mapLOD.empty())
         return;
 
@@ -40,21 +44,30 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
     // *** Fill VB and generate groups
     u32 shid = _setup_zb ? SE_R1_LMODELS : SE_R1_NORMAL_LQ;
     FLOD* firstV = (FLOD*)RGraph.mapLOD[0].pVisual;
-    ref_selement cur_S = firstV->shader->E[shid];
     float ssaRange = r_ssaLOD_A - r_ssaLOD_B;
     if (ssaRange < EPS_S)
         ssaRange = EPS_S;
 
     const u32 uiVertexPerImposter = 4;
-    const u32 uiImpostersFit = dxRenderDeviceRender::Instance().Vertex.GetSize() / (firstV->geom->vb_stride * uiVertexPerImposter);
+    // QuadIB uses 16-bit indices. The legacy backend allocates 4096 quads.
+#if defined(USE_DX10) || defined(USE_DX11)
+    constexpr u32 maxQuads = 16384;
+#else
+    constexpr u32 maxQuads = 4096;
+#endif
+    const u32 quadBytes = firstV->geom->vb_stride * uiVertexPerImposter;
+    const u32 uiImpostersFit = _min(maxQuads, u32(dxRenderDeviceRender::Instance().Vertex.GetSize() / quadBytes));
+    R_ASSERT(uiImpostersFit);
 
     //Msg						("dbg_lods: shid[%d],firstV[%X]",shid,u32((void*)firstV));
     //Msg						("dbg_lods: shader[%X]",u32((void*)firstV->shader._get()));
     //Msg						("dbg_lods: shader_E[%X]",u32((void*)cur_S._get()));
 
-    for (u32 i = 0; i < RGraph.mapLOD.size(); i++)
+    for (u32 i = 0; i < RGraph.mapLOD.size();)
     {
         const u32 iBatchSize = _min((u32)RGraph.mapLOD.size() - i, uiImpostersFit);
+        const u32 first = i;
+        ref_selement cur_S = RGraph.mapLOD[first].pVisual->shader->E[shid];
         int cur_count = 0;
         u32 vOffset;
         FLOD::_hw* V = (FLOD::_hw*)dxRenderDeviceRender::Instance().Vertex.Lock(iBatchSize * uiVertexPerImposter, firstV->geom->vb_stride,
@@ -135,7 +148,7 @@ void CDSGraphManager::r_dsgraph_render_lods(bool _setup_zb, bool _clear)
         cmd_list.set_xform_world(Fidentity);
         for (u32 uiPass = 0; uiPass < SHADER_PASSES_MAX; ++uiPass)
         {
-            int current = 0;
+            u32 current = first;
             u32 vCurOffset = vOffset;
 
             for (int& p_count : lstLODgroups)

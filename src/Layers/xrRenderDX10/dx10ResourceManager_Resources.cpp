@@ -149,6 +149,17 @@ ref_pass CResourceManager::_CreatePass(const SPass& proto)
     P->hs = proto.hs;
     P->ds = proto.ds;
     P->cs = proto.cs;
+#if RENDER == R_R4
+    if (P->vs && P->vs->leaf_shadow_inputs && P->ps && P->ps->leaf_shadow_inputs &&
+        P->gs && !P->gs->gs && P->hs && !P->hs->sh && P->ds && !P->ds->sh &&
+        P->state && P->state->bus_zwrite && P->state->state_code.get_RS(D3DRS_COLORWRITEENABLE, 0xf) == 0)
+    {
+        // Intern this variant once. Normal packet state binding restores culling on the next material.
+        auto code = P->state->state_code;
+        code.set_RS(D3DRS_CULLMODE, D3DCULL_NONE);
+        P->leaf_shadow_state = _CreateState(code);
+    }
+#endif
 #endif
     P->constants = proto.constants;
     P->T = proto.T;

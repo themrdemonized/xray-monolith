@@ -16,6 +16,8 @@
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
 
 #include "../xrRender/FHierrarhyVisual.h"
+#include "../xrRender/FTreeVisual.h"
+#include "r4_leaf_shadows.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4995)
@@ -23,6 +25,33 @@
 #pragma warning(pop)
 
 extern xr_task_group textures_load_tasks;
+
+// Both features use the same CPU copy of the main index buffers. Release the
+// staging data before loading details, even when automatic HOM is disabled.
+struct CRender::LevelGeometry : AutoHOM::Geometry
+{
+    xr_vector<xr_vector<LeafShadows::Vertex>> leaf_vertices;
+
+    void capture_leaf_vertices(u32 id, const VertexDeclarator& decl, const BYTE* data, u32 count, u32 stride)
+    {
+        // Only accept the standard packed tree layout. Normal, tangent and
+        // binormal can differ on the reverse side of a card.
+        if (stride != 32 || decl.size() != 6 || decl[0].Stream || decl[0].Offset || decl[0].UsageIndex ||
+            decl[0].Usage != D3DDECLUSAGE_POSITION || decl[0].Type != D3DDECLTYPE_FLOAT3 ||
+            decl[4].Stream || decl[4].Offset != 24 || decl[4].UsageIndex ||
+            decl[4].Usage != D3DDECLUSAGE_TEXCOORD || decl[4].Type != D3DDECLTYPE_SHORT4)
+            return;
+
+        auto& dst = leaf_vertices[id];
+        dst.resize(count);
+        for (auto& vertex : dst)
+        {
+            memcpy(vertex.data(), data, 12);
+            memcpy(vertex.data() + 3, data + 24, 8);
+            data += stride;
+        }
+    }
+};
 
 void CRender::level_Load(IReader* fs)
 {
@@ -34,7 +63,7 @@ void CRender::level_Load(IReader* fs)
     dxRenderDeviceRender::Instance().Resources->DeferredLoad(TRUE);
     IReader* chunk;
 
-    AutoHOM::Geometry buffers;
+    LevelGeometry buffers;
     auto* geometry = ps_r__hom_auto && !g_dedicated_server ? &buffers : nullptr;
 
     // Shaders
@@ -81,7 +110,7 @@ void CRender::level_Load(IReader* fs)
         {
             CStreamReader* geom = FS.rs_open("$level$", "level.geom");
             R_ASSERT2(geom, "level.geom");
-            LoadBuffers(geom, FALSE, geometry);
+            LoadBuffers(geom, FALSE, &buffers);
             LoadSWIs(geom);
             FS.r_close(geom);
         }
@@ -98,12 +127,10 @@ void CRender::level_Load(IReader* fs)
         //		g_pGamePersistent->LoadTitle("st_loading_spatial_db");
         g_pGamePersistent->LoadTitle();
         chunk = fs->open_chunk(fsL_VISUALS);
-        LoadVisuals(chunk, geometry);
+        LoadVisuals(chunk, buffers);
+        buffers = {};
         if (geometry)
-        {
-            buffers = {};
             auto_hom.finish_load();
-        }
         chunk->close();
 
         // Details
@@ -195,6 +222,7 @@ void CRender::level_Unload()
     SWIs.clear();
 
     //*** VB/IB
+    _RELEASE(leaf_shadow_ib);
     for (I = 0; I < nVB.size(); I++)
         _RELEASE(nVB[I]);
     for (I = 0; I < xVB.size(); I++)
@@ -244,7 +272,7 @@ void CRender::level_Unload()
     b_loaded = FALSE;
 }
 
-void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, AutoHOM::Geometry* geometry)
+void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, LevelGeometry* geometry)
 {
     R_ASSERT2(base_fs, "Could not load geometry. File not found.");
     dxRenderDeviceRender::Instance().Resources->Evict();
@@ -263,7 +291,11 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, AutoHOM::Ge
         _DC.resize(count);
         _VB.resize(count);
         if (geometry)
-            geometry->vertices.resize(count);
+        {
+            geometry->leaf_vertices.resize(count);
+            if (!geometry->walls.empty())
+                geometry->vertices.resize(count);
+        }
         u32 bufferSize = (MAXD3DDECLLENGTH + 1) * sizeof(D3DVERTEXELEMENT9);
         D3DVERTEXELEMENT9* dcl = (D3DVERTEXELEMENT9*)_alloca(bufferSize);
         for (u32 i = 0; i < count; i++)
@@ -293,7 +325,9 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, AutoHOM::Ge
             //	Check if buffer is less then 2048 kb
             BYTE* pData = xr_alloc<BYTE>(vCount * vSize);
             fs->r(pData, vCount * vSize);
-            if (geometry && dcl[0].Stream == 0 && dcl[0].Usage == D3DDECLUSAGE_POSITION &&
+            if (geometry)
+                geometry->capture_leaf_vertices(i, _DC[i], pData, vCount, vSize);
+            if (geometry && !geometry->walls.empty() && dcl[0].Stream == 0 && dcl[0].Usage == D3DDECLUSAGE_POSITION &&
                 dcl[0].Type == D3DDECLTYPE_FLOAT3 && dcl[0].Offset + sizeof(Fvector) <= vSize)
             {
                 auto& positions = geometry->vertices[i];
@@ -347,8 +381,13 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, AutoHOM::Ge
     }
 }
 
-void CRender::LoadVisuals(IReader* fs, const AutoHOM::Geometry* geometry)
+void CRender::LoadVisuals(IReader* fs, const LevelGeometry& geometry)
 {
+    // One result per shared geometry range, including failed matches.
+    using Range = std::array<u32, 6>;
+    xr_map<Range, u32> ranges;
+    xr_vector<u16> shadow_indices;
+    u32 placements = 0;
     IReader* chunk = 0;
     u32 index = 0;
     dxRender_Visual* V = 0;
@@ -360,12 +399,44 @@ void CRender::LoadVisuals(IReader* fs, const AutoHOM::Geometry* geometry)
         V = Models->Instance_Create(H.type);
         V->Load(0, chunk, 0);
         Visuals.push_back(V);
-        if (geometry && H.type == MT_NORMAL && H.shader_id < geometry->walls.size() &&
-            geometry->walls[H.shader_id] && !chunk->find_chunk(OGF_TEXTURE))
-            auto_hom.add(*geometry, V, *chunk);
+        if (H.type == MT_NORMAL && H.shader_id < geometry.walls.size() &&
+            geometry.walls[H.shader_id] && !chunk->find_chunk(OGF_TEXTURE))
+            auto_hom.add(geometry, V, *chunk);
+
+        if (H.type == MT_TREE_ST && V->shader && V->shader->E[SE_R2_SHADOW] &&
+            V->shader->E[SE_R2_SHADOW]->passes.size() == 1 &&
+            V->shader->E[SE_R2_SHADOW]->passes[0] && V->shader->E[SE_R2_SHADOW]->passes[0]->leaf_shadow_state &&
+            chunk->find_chunk(OGF_GCONTAINER) >= sizeof(Range))
+        {
+            Range range;
+            chunk->r(range.data(), sizeof(range));
+            const auto [vb, base, verts, ib, first, count] = range;
+            const auto [it, inserted] = ranges.emplace(range, u32(-1));
+            if (inserted && vb < geometry.leaf_vertices.size() && ib < geometry.indices.size())
+            {
+                const auto& vertices = geometry.leaf_vertices[vb];
+                const auto& indices = geometry.indices[ib];
+                const u32 offset = u32(shadow_indices.size());
+                if (base < vertices.size() && verts <= vertices.size() - base &&
+                    first < indices.size() && count <= indices.size() - first &&
+                    LeafShadows::compact(vertices.data() + base, verts, indices.data() + first, count, shadow_indices))
+                    it->second = offset;
+            }
+            static_cast<FTreeVisual_ST*>(V)->leaf_shadow_start = it->second;
+            placements += it->second != u32(-1);
+        }
 
         chunk->close();
         index++;
+    }
+
+    if (!shadow_indices.empty())
+    {
+        const u32 bytes = u32(shadow_indices.size() * sizeof(u16));
+        if (SUCCEEDED(dx10BufferUtils::CreateIndexBuffer(&leaf_shadow_ib, shadow_indices.data(), bytes)))
+            Msg("* Compact leaf shadows: %u placements, %u KB", placements, bytes / 1024);
+        else
+            Msg("! Could not create compact leaf shadow buffer, using original geometry");
     }
 }
 

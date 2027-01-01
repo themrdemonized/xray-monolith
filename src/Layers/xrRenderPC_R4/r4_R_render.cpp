@@ -11,6 +11,7 @@
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
 #include "r4_scene.h"
+#include "r4_tree_profile.h"
 
 namespace
 {
@@ -329,6 +330,9 @@ void CRender::Render()
         const bool split = scene.start(early.active && early.sorted);
         if (early.active)
             wait_main_calculation();
+#if XRCORE_PROFILER == PROFILER_OPTICK
+        TreeInstanceProfile::scene(GMBase.RGraph.mapStaticPasses);
+#endif
         scene.render(split);
 
         if (RImplementation.o.ssfx_ice)
@@ -489,6 +493,7 @@ void CRender::Render()
         PIX_EVENT_C(DEFER_SUN, dx10_marker_lights);
         RImplementation.stats.l_visible++;
         sync_sun_cascades();
+        PIX_EVENT(SE_SUN_BLEND);
         Target->increment_light_marker(cmd_list);
         Target->accum_direct_blend(cmd_list);
     }

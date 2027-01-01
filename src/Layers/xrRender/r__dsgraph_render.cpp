@@ -8,6 +8,7 @@
 #include "../../xrEngine/CustomHUD.h"
 
 #include "FBasicVisual.h"
+#include "FTreeVisual.h"
 #include "CHudInitializer.h"
 
 #include "fhierrarhyvisual.h"
@@ -213,7 +214,9 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 #endif
 
         const auto& currentKey = packet.sortKey;
-        if (i == 0 || currentKey.high != high)
+        // The sort key contains only part of each pointer. In particular a
+        // two-sided leaf state must never leak to a colliding material.
+        if (i == 0 || currentKey.high != high || packet.pState != pState)
         {
             high = currentKey.high;
 
@@ -290,6 +293,14 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 #if defined(USE_DX10) || defined(USE_DX11)
         if constexpr (BusMask)
             bus_mask_apply(render_backend, value);
+#endif
+#if RENDER == R_R4
+        if (packet.compact_leaf_shadow)
+        {
+            VERIFY(static_geometry && phase == IRender_interface::PHASE_SMAP && !BusMask);
+            static_cast<FTreeVisual_ST*>(item.pVisual)->RenderLeafShadow(render_backend, LOD);
+            continue;
+        }
 #endif
         item.pVisual->Render(render_backend, LOD, phase);
     }

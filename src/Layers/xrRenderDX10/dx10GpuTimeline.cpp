@@ -2206,7 +2206,7 @@ namespace gpu_timeline
         HW.get_context(CHW::IMM_CTX_ID)->Flush();
     }
 
-    u32 scope_begin(LPCWSTR name)
+    u32 scope_begin(LPCWSTR name, CBackend* pending)
     {
         if (!render_thread())
         {
@@ -2235,9 +2235,17 @@ namespace gpu_timeline
 
         s.scopes.push_back({name, stack.empty() ? no_scope : stack.back(), u32(stack.size()), 0, 0, RCache.stat.calls, RCache.stat.polys,
                             RCache.stat.verts, no_scope});
-        HW.get_context(CHW::IMM_CTX_ID)->End(s.stamps[2 * index]);
+        // The immediate counters include this list only after submit(). Count the
+        // draws recorded so far at a boundary between passes in the same list.
+        if (pending)
+        {
+            s.scopes.back().draws += pending->stat.calls;
+            s.scopes.back().polys += pending->stat.polys;
+            s.scopes.back().verts += pending->stat.verts;
+        }
+        HW.get_context(pending ? pending->context_id : CHW::IMM_CTX_ID)->End(s.stamps[2 * index]);
         // Scopes one level below the top never overlap, so one statistics query runs at a time
-        if (stack.size() == 1)
+        if (!pending && stack.size() == 1)
         {
             D3D11_QUERY_DESC desc = {D3D11_QUERY_PIPELINE_STATISTICS, 0};
             ID3D11Query* q = nullptr;
@@ -2255,7 +2263,7 @@ namespace gpu_timeline
         return index;
     }
 
-    void scope_end(u32 scope)
+    void scope_end(u32 scope, CBackend* pending)
     {
         if (!cur || scope >= cur->scopes.size())
             return;
@@ -2263,10 +2271,16 @@ namespace gpu_timeline
         r.cpu_end = CPU::QPC();
         if (r.pipe != no_scope)
             HW.get_context(CHW::IMM_CTX_ID)->End(cur->pipes[r.pipe]);
-        HW.get_context(CHW::IMM_CTX_ID)->End(cur->stamps[2 * scope + 1]);
+        HW.get_context(pending ? pending->context_id : CHW::IMM_CTX_ID)->End(cur->stamps[2 * scope + 1]);
         r.draws = RCache.stat.calls - r.draws;
         r.polys = RCache.stat.polys - r.polys;
         r.verts = RCache.stat.verts - r.verts;
+        if (pending)
+        {
+            r.draws += pending->stat.calls;
+            r.polys += pending->stat.polys;
+            r.verts += pending->stat.verts;
+        }
         while (!stack.empty())
         {
             const u32 top = stack.back();

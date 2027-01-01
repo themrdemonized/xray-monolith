@@ -31,6 +31,7 @@ namespace sun
         float size;
         float bias;
         bool reset_chain;
+        bool update_shadow = true;
         bool draw_grass = false;
         float grass_shadow_fade = 0.f;
 
