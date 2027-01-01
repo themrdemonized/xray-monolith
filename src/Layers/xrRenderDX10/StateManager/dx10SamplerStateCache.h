@@ -34,6 +34,10 @@ public:
 #endif
     void SetMaxAnisotropy(u32 uiMaxAniso);
     void SetMipLODBias(float uiMipLODBias);
+    float GetMipLODBias() const
+    {
+        return m_uiMipLODBias;
+    }
 
 private:
     typedef ID3DSamplerState IDeviceState;

@@ -100,6 +100,7 @@ public:
     IDXGISwapChain1* m_pSwapChain;
     ID3D11RenderTargetView* pBaseRT; //	combine with DX9 pBaseRT via typedef
     ID3D11DepthStencilView* pBaseZB;
+    ID3D11ShaderResourceView* pBaseZB_SRV; // its depth
     ID3D11DeviceContext* d3d_contexts_pool[D3DContextCount]{};
 
     CHWCaps Caps;

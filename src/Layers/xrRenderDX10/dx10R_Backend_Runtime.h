@@ -328,6 +328,22 @@ IC void CBackend::ComputeIndirect(ID3D11Buffer* args, UINT offset)
     constants.flush();
     HW.get_context(context_id)->DispatchIndirect(args, offset);
 }
+
+IC void CBackend::RenderIndirect(ID3D11Buffer* args, UINT offset)
+{
+    if (!ApplyVertexLayout())
+        return;
+
+    stat.calls++;
+
+    ApplyPrimitieTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    SRVSManager.Apply(context_id);
+    ApplyRTandZB();
+    StateManager.Apply();
+    //	State manager may alter constants
+    constants.flush();
+    HW.get_context(context_id)->DrawIndexedInstancedIndirect(args, offset);
+}
 #endif
 
 #ifdef USE_DX11

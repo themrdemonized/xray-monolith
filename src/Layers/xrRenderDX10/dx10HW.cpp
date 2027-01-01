@@ -742,6 +742,9 @@ void CHW::DestroyDevice()
 {
     _SHOW_REF("refCount:pBaseZB", pBaseZB);
     _RELEASE(pBaseZB);
+#ifdef USE_DX11
+    _RELEASE(pBaseZB_SRV);
+#endif
 
     _SHOW_REF("refCount:pBaseRT", pBaseRT);
     _RELEASE(pBaseRT);
@@ -883,6 +886,9 @@ void CHW::Reset(HWND hwnd)
     _SHOW_REF("refCount:pBaseRT", pBaseRT);
 
     _RELEASE(pBaseZB);
+#ifdef USE_DX11
+    _RELEASE(pBaseZB_SRV);
+#endif
     _RELEASE(pBaseRT);
 
 #if defined(USE_DX11)
@@ -1126,6 +1132,7 @@ void CHW::OnAppActivate()
         {
             _SHOW_REF("refCount:pBaseZB", pBaseZB);
             _RELEASE(pBaseZB);
+            _RELEASE(pBaseZB_SRV);
 
             _SHOW_REF("refCount:pBaseRT", pBaseRT);
             _RELEASE(pBaseRT);
@@ -1174,6 +1181,7 @@ void CHW::OnAppDeactivate()
         {
             _SHOW_REF("refCount:pBaseZB", pBaseZB);
             _RELEASE(pBaseZB);
+            _RELEASE(pBaseZB_SRV);
 
             _SHOW_REF("refCount:pBaseRT", pBaseRT);
             _RELEASE(pBaseRT);
@@ -1522,11 +1530,18 @@ void CHW::UpdateViews()
 #endif
     descDepth.MipLevels = 1;
     descDepth.ArraySize = 1;
+#if defined(USE_DX11)
+    descDepth.Format = DXGI_FORMAT_R24G8_TYPELESS; // also read by shaders (pBaseZB_SRV)
+#else
     descDepth.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+#endif
     descDepth.SampleDesc.Count = 1;
     descDepth.SampleDesc.Quality = 0;
     descDepth.Usage = D3D_USAGE_DEFAULT;
     descDepth.BindFlags = D3D_BIND_DEPTH_STENCIL;
+#if defined(USE_DX11)
+    descDepth.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
+#endif
     descDepth.CPUAccessFlags = 0;
     descDepth.MiscFlags = 0;
 
@@ -1538,7 +1553,15 @@ void CHW::UpdateViews()
     R_CHK(R);
 
     //	Create Depth/stencil view
+#if defined(USE_DX11)
+    const CD3D11_DEPTH_STENCIL_VIEW_DESC descDSV(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D24_UNORM_S8_UINT);
+    R = pDevice->CreateDepthStencilView(pDepthStencil, &descDSV, &pBaseZB);
+    R_CHK(R);
+    const CD3D11_SHADER_RESOURCE_VIEW_DESC descSRV(D3D11_SRV_DIMENSION_TEXTURE2D, DXGI_FORMAT_R24_UNORM_X8_TYPELESS, 0, 1);
+    R = pDevice->CreateShaderResourceView(pDepthStencil, &descSRV, &pBaseZB_SRV);
+#else
     R = pDevice->CreateDepthStencilView(pDepthStencil, NULL, &pBaseZB);
+#endif
     R_CHK(R);
 
     pDepthStencil->Release();
