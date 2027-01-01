@@ -751,8 +751,10 @@ bool CScriptStorage::load_buffer(lua_State* L, LPCSTR caBuffer, size_t tSize, LP
             dynamic_allocation = true;
         };
 
-        xr_strcpy(script, total_size, insert);
-        CopyMemory(script + str_len, caBuffer, u32(tSize));
+        // no xr_strcpy: the buffer has no room for its terminating zero when the script file is empty
+        CopyMemory(script, insert, str_len);
+        if (tSize)
+            CopyMemory(script + str_len, caBuffer, tSize);
 
         l_iErrorCode = luaL_loadbuffer(L, script, tSize + str_len, caScriptName);
 

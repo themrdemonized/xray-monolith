@@ -435,6 +435,11 @@ IReader* IReader::open_chunk_iterator(u32& ID, IReader* _prev)
         return NULL;
     ID = r_u32();
     u32 _size = r_u32();
+    if (_size > u32(elapsed()))
+    {
+        Msg("! [open_chunk_iterator] chunk %u has a size of %u bytes, but only %d are left", ID & ~CFS_CompressMark, _size, elapsed());
+        _size = elapsed();
+    }
     if (ID & CFS_CompressMark)
     {
         // compressed

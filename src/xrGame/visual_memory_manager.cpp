@@ -819,6 +819,8 @@ void CVisualMemoryManager::update(float time_delta)
         else
             SetActorVisibility(m_object->ID(), 0.f);
     }
+    else if (m_object && g_actor) // it may have been an enemy until now
+        SetActorVisibility(m_object->ID(), 0.f);
 
     STOP_PROFILE
 }

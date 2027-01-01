@@ -340,7 +340,7 @@ _keyboard* dik_to_ptr(int _dik, bool bSafe)
 int keyname_to_dik(LPCSTR _name)
 {
     _keyboard* _kb = keyname_to_ptr(_name);
-    return _kb->dik;
+    return _kb ? _kb->dik : 0; // no key has the code 0
 }
 
 _keyboard* keyname_to_ptr(LPCSTR _name)
@@ -653,6 +653,8 @@ public:
         _GetItem(args, cnt - 1, key, ' ');
 
         int dik = keyname_to_dik(key);
+        if (!dik)
+            return;
         bindConsoleCmds.bind(dik, console_command);
     }
 
@@ -673,6 +675,8 @@ public:
     virtual void Execute(LPCSTR args)
     {
         int _dik = keyname_to_dik(args);
+        if (!_dik)
+            return;
         bindConsoleCmds.unbind(_dik);
     }
 };
