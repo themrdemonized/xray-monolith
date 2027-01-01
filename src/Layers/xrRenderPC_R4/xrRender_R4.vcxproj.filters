@@ -219,6 +219,12 @@
     <ClInclude Include="r4_scene.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="r4_hom.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="r4_hom_raster.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="r4.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -841,6 +847,9 @@
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="r4_loader.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="r4_hom.cpp">
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="r4_R_rain.cpp">

@@ -569,6 +569,12 @@ int ps_r__tex_evict_interval = 600;
 Flags32 ps_common_flags = {0}; // r1-only
 u32 ps_steep_parallax = 0;
 int ps_r__detail_hom_groups = 1;
+#if RENDER == R_R4
+int ps_r__hom_auto = 0;
+float ps_r__hom_auto_distance = 40.f;
+float ps_r__hom_auto_min_area = 1.f;
+int ps_r__hom_auto_max_triangles = 512;
+#endif
 int ps_r__detail_radius = 50;
 #ifdef DETAIL_RADIUS // управление радиусом отрисовки травы
 u32 dm_size = 24;
@@ -1776,6 +1782,12 @@ void xrRender_initconsole()
 
     CMD3(CCC_Mask, "r__no_ram_textures", &ps_r__common_flags, RFLAG_NO_RAM_TEXTURES);
     CMD3(CCC_Mask, "r__hom_dynamic", &ps_r__common_flags, RFLAG_HOM_DYNAMIC);
+#if RENDER == R_R4
+    CMD4(CCC_Integer, "r__hom_auto", &ps_r__hom_auto, 0, 1);
+    CMD4(CCC_Float, "r__hom_auto_distance", &ps_r__hom_auto_distance, 1.f, 100.f);
+    CMD4(CCC_Float, "r__hom_auto_min_area", &ps_r__hom_auto_min_area, 0.25f, 64.f);
+    CMD4(CCC_Integer, "r__hom_auto_max_triangles", &ps_r__hom_auto_max_triangles, 1, 4096);
+#endif
     CMD2(CCC_tf_Aniso, "r__tf_aniso", &ps_r__tf_Anisotropic); //	{1..16}
     CMD2(CCC_tf_MipBias, "r__tf_mipbias", &ps_r__tf_Mipbias); // {-3 +3}
 
@@ -2195,11 +2207,13 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r2_dhemi_light_scale", &ps_r2_dhemi_light_scale, 0, 100.f);
     CMD4(CCC_Float, "r2_dhemi_light_flow", &ps_r2_dhemi_light_flow, 0, 1.f);
     CMD4(CCC_Float, "r2_dhemi_smooth", &ps_r2_lt_smooth, 0.f, 10.f);
-    CMD3(CCC_Mask, "rs_hom_depth_draw", &ps_r2_ls_flags_ext, R_FLAGEXT_HOM_DEPTH_DRAW);
     CMD3(CCC_Mask, "r2_shadow_cascede_zcul", &ps_r2_ls_flags_ext, R2FLAGEXT_SUN_ZCULLING);
 
 #endif // DEBUG
 
+#if !defined(MASTER_GOLD) || (RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK)
+    CMD3(CCC_Mask, "rs_hom_depth_draw", &ps_r2_ls_flags_ext, R_FLAGEXT_HOM_DEPTH_DRAW);
+#endif
     CMD3(CCC_Mask, "r2_shadow_cascede_old", &ps_r2_ls_flags_ext, R2FLAGEXT_SUN_OLD);
 
     CMD4(CCC_Float, "r2_ls_depth_scale", &ps_r2_ls_depth_scale, 0.5, 1.5);

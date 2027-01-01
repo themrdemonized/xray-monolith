@@ -1134,6 +1134,9 @@ void CDSGraphManager::r_dsgraph_render_distort()
 void CDSGraphManager::r_dsgraph_capture_static()
 {
     PROF_EVENT("r_dsgraph_capture_static", PROF_CAT(Visibility))
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+    hom_hierarchy_rejected = hom_visuals_rejected = 0;
+#endif
     const bool dbg_enabled = PortalTraverseDbg_Enabled();
     PortalTraverseDebugStats* dbg = dbg_enabled ? &PortalTraverseDbg_Get() : nullptr;
     const bool opt_bucket = PortalTraverseDbg_IsOptions(i_options);
@@ -1206,6 +1209,14 @@ void CDSGraphManager::r_dsgraph_capture_static()
             }
         }
     }
+#if RENDER == R_R4
+    if (this == &RImplementation.GMBase && i_phase == IRender_interface::PHASE_NORMAL)
+    {
+        PROF_TAG("HOM static hierarchy rejected", hom_hierarchy_rejected);
+        PROF_TAG("HOM static visuals rejected", hom_visuals_rejected);
+        RImplementation.auto_hom.filter(*this);
+    }
+#endif
 }
 
 void CDSGraphManager::r_dsgraph_capture_lights()
@@ -1227,6 +1238,7 @@ void CDSGraphManager::r_dsgraph_capture_lights()
               });
 #endif
 
+    u32 hom_rejected = 0;
     for (const ISpatialShared& spatial : lstLights)
     {
         if (0 == spatial)
@@ -1239,7 +1251,10 @@ void CDSGraphManager::r_dsgraph_capture_lights()
             continue;
 
         if (!RImplementation.HOM.visible(spatial->spatial.sphere))
+        {
+            ++hom_rejected;
             continue;
+        }
 
         if ((spatial->spatial.type & STYPE_LIGHTSOURCE))
         {
@@ -1257,6 +1272,7 @@ void CDSGraphManager::r_dsgraph_capture_lights()
             }
         }
     }
+    PROF_TAG("HOM lights rejected", hom_rejected);
 }
 
 // true for a renderable holding a bit on the mask layer or an item with one, particles draw no layer
@@ -1271,6 +1287,7 @@ static bool bus_layer_holder(ISpatial* spatial)
 void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O, xr_vector<ISpatialShared>* candidates)
 {
     PROF_EVENT("r_dsgraph_capture_dynamic", PROF_CAT(Visibility))
+    u32 hom_rejected = 0;
     const bool dbg_enabled = PortalTraverseDbg_Enabled();
     PortalTraverseDebugStats* dbg = dbg_enabled ? &PortalTraverseDbg_Get() : nullptr;
     const bool opt_bucket = PortalTraverseDbg_IsOptions(i_options);
@@ -1354,7 +1371,10 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O, xr_vector<ISpatialSh
 
                 // an object holding a layer bit, or holding an item with one, stays in the frame when occlusion hides it
                 if (i_mask[CDSGraphManager::fl_normal] && !RImplementation.HOM.visible(spatial->spatial.sphere) && !(CDSGraphManager::bus_layer_bits && bus_layer_holder(spatial.get())))
+                {
+                    ++hom_rejected;
                     continue;
+                }
 
 #if RENDER == R_R1
                 if ((spatial->spatial.type & STYPE_GLOW))
@@ -1455,6 +1475,10 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O, xr_vector<ISpatialSh
                 r_dsgraph_add_bus_hidden();
 #endif
         }
+    }
+    if (i_mask[CDSGraphManager::fl_normal])
+    {
+        PROF_TAG("HOM dynamic objects rejected", hom_rejected);
     }
 }
 

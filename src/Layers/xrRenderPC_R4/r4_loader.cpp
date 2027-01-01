@@ -34,6 +34,9 @@ void CRender::level_Load(IReader* fs)
     dxRenderDeviceRender::Instance().Resources->DeferredLoad(TRUE);
     IReader* chunk;
 
+    AutoHOM::Geometry buffers;
+    auto* geometry = ps_r__hom_auto && !g_dedicated_server ? &buffers : nullptr;
+
     // Shaders
     //	g_pGamePersistent->LoadTitle		("st_loading_shaders");
     g_pGamePersistent->LoadTitle();
@@ -42,6 +45,8 @@ void CRender::level_Load(IReader* fs)
         R_ASSERT2(chunk, "Level doesn't builded correctly.");
         u32 count = chunk->r_u32();
         Shaders.resize(count);
+        if (geometry)
+            geometry->walls.resize(count);
         for (u32 i = 0; i < count; i++) // skip first shader as "reserved" one
         {
             string512 n_sh, n_tlist;
@@ -54,6 +59,12 @@ void CRender::level_Load(IReader* fs)
             *delim = 0;
             xr_strcpy(n_tlist, delim + 1);
             Shaders[i] = dxRenderDeviceRender::Instance().Resources->Create(n_sh, n_tlist);
+            // Only static level meshes can qualify. AutoHOM::add also checks
+            // both compiled quality variants for opacity and depth writes.
+            if (geometry && !xr_strcmp(n_sh, "default"))
+                geometry->walls[i] = !strncmp(n_tlist, "crete\\", 6) || !strncmp(n_tlist, "ston\\", 5) ||
+                                     !strncmp(n_tlist, "sign\\", 5) || !strncmp(n_tlist, "door\\", 5) ||
+                                     !strncmp(n_tlist, "mtl\\", 4) || !strncmp(n_tlist, "wood\\", 5);
         }
         chunk->close();
     }
@@ -70,7 +81,7 @@ void CRender::level_Load(IReader* fs)
         {
             CStreamReader* geom = FS.rs_open("$level$", "level.geom");
             R_ASSERT2(geom, "level.geom");
-            LoadBuffers(geom, FALSE);
+            LoadBuffers(geom, FALSE, geometry);
             LoadSWIs(geom);
             FS.r_close(geom);
         }
@@ -87,7 +98,12 @@ void CRender::level_Load(IReader* fs)
         //		g_pGamePersistent->LoadTitle("st_loading_spatial_db");
         g_pGamePersistent->LoadTitle();
         chunk = fs->open_chunk(fsL_VISUALS);
-        LoadVisuals(chunk);
+        LoadVisuals(chunk, geometry);
+        if (geometry)
+        {
+            buffers = {};
+            auto_hom.finish_load();
+        }
         chunk->close();
 
         // Details
@@ -140,6 +156,7 @@ void CRender::level_Unload()
     u32 I;
 
     // HOM
+    auto_hom.unload();
     HOM.Unload();
 
     //*** Details
@@ -227,7 +244,7 @@ void CRender::level_Unload()
     b_loaded = FALSE;
 }
 
-void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
+void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, AutoHOM::Geometry* geometry)
 {
     R_ASSERT2(base_fs, "Could not load geometry. File not found.");
     dxRenderDeviceRender::Instance().Resources->Evict();
@@ -245,6 +262,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         u32 count = fs->r_u32();
         _DC.resize(count);
         _VB.resize(count);
+        if (geometry)
+            geometry->vertices.resize(count);
         u32 bufferSize = (MAXD3DDECLLENGTH + 1) * sizeof(D3DVERTEXELEMENT9);
         D3DVERTEXELEMENT9* dcl = (D3DVERTEXELEMENT9*)_alloca(bufferSize);
         for (u32 i = 0; i < count; i++)
@@ -274,6 +293,14 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             //	Check if buffer is less then 2048 kb
             BYTE* pData = xr_alloc<BYTE>(vCount * vSize);
             fs->r(pData, vCount * vSize);
+            if (geometry && dcl[0].Stream == 0 && dcl[0].Usage == D3DDECLUSAGE_POSITION &&
+                dcl[0].Type == D3DDECLTYPE_FLOAT3 && dcl[0].Offset + sizeof(Fvector) <= vSize)
+            {
+                auto& positions = geometry->vertices[i];
+                positions.resize(vCount);
+                for (u32 j = 0; j < vCount; ++j)
+                    memcpy(&positions[j], pData + j * vSize + dcl[0].Offset, sizeof(Fvector));
+            }
             dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize);
             xr_free(pData);
 
@@ -287,6 +314,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         CStreamReader* fs = base_fs->open_chunk(fsL_IB);
         u32 count = fs->r_u32();
         _IB.resize(count);
+        if (geometry)
+            geometry->indices.resize(count);
         for (u32 i = 0; i < count; i++)
         {
             u32 iCount = fs->r_u32();
@@ -304,6 +333,11 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             //	Check if buffer is less then 2048 kb
             BYTE* pData = xr_alloc<BYTE>(iCount * 2);
             fs->r(pData, iCount * 2);
+            if (geometry)
+            {
+                const auto* indices = reinterpret_cast<const u16*>(pData);
+                geometry->indices[i].assign(indices, indices + iCount);
+            }
             dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2);
             xr_free(pData);
 
@@ -313,7 +347,7 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
     }
 }
 
-void CRender::LoadVisuals(IReader* fs)
+void CRender::LoadVisuals(IReader* fs, const AutoHOM::Geometry* geometry)
 {
     IReader* chunk = 0;
     u32 index = 0;
@@ -326,6 +360,9 @@ void CRender::LoadVisuals(IReader* fs)
         V = Models->Instance_Create(H.type);
         V->Load(0, chunk, 0);
         Visuals.push_back(V);
+        if (geometry && H.type == MT_NORMAL && H.shader_id < geometry->walls.size() &&
+            geometry->walls[H.shader_id] && !chunk->find_chunk(OGF_TEXTURE))
+            auto_hom.add(*geometry, V, *chunk);
 
         chunk->close();
         index++;

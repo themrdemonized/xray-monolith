@@ -696,6 +696,19 @@ void CDSGraphManager::add_leafs_Dynamic(xr_vector<IRenderVisual*>& children, Fma
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+static bool StaticHOMVisible(CDSGraphManager& graph, dxRender_Visual* visual)
+{
+    if (RImplementation.HOM.visible(visual->vis))
+        return true;
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+    if (visual->Type == MT_HIERRARHY || visual->Type == MT_LOD)
+        ++graph.hom_hierarchy_rejected;
+    else
+        ++graph.hom_visuals_rejected;
+#endif
+    return false;
+}
+
 void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32 planes)
 {
     dxRender_Visual* pVisual = (dxRender_Visual*)piVisual;
@@ -719,7 +732,7 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
 #if RENDER != R_R1
     if (i_mask[CDSGraphManager::fl_normal]) //phase normal
 #endif
-        if (!RImplementation.HOM.visible(vis))
+        if (!StaticHOMVisible(*this, pVisual))
             return;
 
     // If we get here visual is visible or partially visible
@@ -837,7 +850,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 #if RENDER != R_R1
     if (i_mask[CDSGraphManager::fl_normal]) //phase normal
 #endif
-        if (!RImplementation.HOM.visible(vis))
+        if (!StaticHOMVisible(*this, pVisual))
             return;
 
     // If we get here visual is visible in at least one frustum
@@ -896,7 +909,7 @@ void CDSGraphManager::add_leaf_Static(dxRender_Visual* pVisual)
 #if RENDER != R_R1
     if (i_mask[CDSGraphManager::fl_normal]) //phase normal
 #endif
-        if (!RImplementation.HOM.visible(pVisual->vis))
+        if (!StaticHOMVisible(*this, pVisual))
             return;
 
     // Visual is 100% visible - simply add it

@@ -45,6 +45,7 @@ public:
 
     void Disable();
     void Enable();
+    bool enabled() const { return bEnabled != FALSE; }
 
     void __stdcall MT_RENDER();
 

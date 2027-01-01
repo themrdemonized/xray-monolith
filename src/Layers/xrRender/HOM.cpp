@@ -225,6 +225,7 @@ void CHOM::Render_DB(CFrustum& base, Fmatrix& transform)
     // Query DB
     xrc.frustum_options(0);
     xrc.frustum_query(m_pModel, base);
+    PROF_TAG("HOM authored candidates", u32(xrc.r_count()));
     if (0 == xrc.r_count())
         return;
 
@@ -246,7 +247,8 @@ void CHOM::Render_DB(CFrustum& base, Fmatrix& transform)
     tris_in_frame_visible = 0;
 #endif
 
-    // Perfrom selection, sorting, culling
+    u32 rasterized = 0;
+    // Perform selection, sorting, culling
     for (; it != end; it++)
     {
         // Control skipping
@@ -280,6 +282,7 @@ void CHOM::Render_DB(CFrustum& base, Fmatrix& transform)
 #ifdef DEBUG
         tris_in_frame_visible++;
 #endif
+        ++rasterized;
         u32 pixels = 0;
         int limit = int(P->size()) - 1;
         for (int v = 1; v < limit; v++)
@@ -295,6 +298,7 @@ void CHOM::Render_DB(CFrustum& base, Fmatrix& transform)
             continue;
         }
     }
+    PROF_TAG("HOM authored triangles rasterized", rasterized);
 }
 
 void CHOM::Render(CFrustum& base, Fmatrix& transform)
@@ -307,6 +311,12 @@ void CHOM::Render(CFrustum& base, Fmatrix& transform)
     Raster.clear();
     Render_DB(base, transform);
     Raster.propagade();
+#if XRCORE_PROFILER == PROFILER_OPTICK
+    const auto* depth = Raster.get_depth_level(0);
+    const u32 covered = u32(std::count_if(depth, depth + occ_dim_0 * occ_dim_0,
+                                          [](occD z) { return z < occD(occQ_s32); }));
+    PROF_TAG("HOM authored coverage percent", 100.f * float(covered) / (occ_dim_0 * occ_dim_0));
+#endif
     Device.Statistic->RenderCALC_HOM.End();
 }
 

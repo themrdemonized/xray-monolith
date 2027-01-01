@@ -75,6 +75,9 @@ public:
     // inserts go to the hidden mask list alone, for an object the game does not draw
     bool bus_mask_only = false;
 #ifdef USE_DX11
+    // Owned by static capture. Dynamic capture can overlap it on this graph.
+    u32 hom_hierarchy_rejected = 0;
+    u32 hom_visuals_rejected = 0;
     // Portal and SSA tests use the viewer even when the graph origin is a light.
     const CRenderDevice::CameraFrame* staged_view = nullptr;
     // Sun and rain opt in before capture. The first unsafe packet keeps this graph on the render thread.

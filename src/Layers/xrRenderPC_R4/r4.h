@@ -10,6 +10,7 @@
 #include "r4_rendertarget.h"
 
 #include "../xrRender/hom.h"
+#include "r4_hom.h"
 #include "../xrRender/detailmanager.h"
 #include "../xrRender/modelpool.h"
 #include "../xrRender/wallmarksengine.h"
@@ -166,6 +167,7 @@ public:
     xrXRC Sectors_xrc;
     CDB::MODEL* rmPortals;
     CHOM HOM;
+    AutoHOM auto_hom;
     R_occlusion HWOCC;
 
     // Global vertex-buffer container
@@ -331,8 +333,8 @@ public:
 private:
     // Loading / Unloading
     void clear_level_graphs();
-    void LoadBuffers(CStreamReader* fs, BOOL _alternative);
-    void LoadVisuals(IReader* fs);
+    void LoadBuffers(CStreamReader* fs, BOOL _alternative, AutoHOM::Geometry* geometry = nullptr);
+    void LoadVisuals(IReader* fs, const AutoHOM::Geometry* geometry);
     void LoadLights(IReader* fs);
     void LoadPortals(IReader* fs);
     void LoadSectors(IReader* fs);
