@@ -248,6 +248,7 @@ void CStateBurerAttackTele<Object>::FindObjects()
     FindFreeObjects(m_nearest, pos);
 
     // оставить уникальные объекты
+    std::sort(tele_objects.begin(), tele_objects.end());
     tele_objects.erase(
         std::unique(
             tele_objects.begin(),
@@ -453,9 +454,10 @@ void CStateBurerAttackTele<Object>::SelectObjects()
               best_object_predicate2(object->Position(), object->EnemyMan.get_enemy()->Position()));
 
     // выбрать объект
-    for (u32 i = 0; i < tele_objects.size(); ++i)
+    u32 used = 0;
+    while (used < tele_objects.size())
     {
-        CPhysicsShellHolder* obj = tele_objects[i];
+        CPhysicsShellHolder* obj = tele_objects[used++];
 
         // применить телекинез на объект
 
@@ -478,15 +480,14 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 
         object->StartTeleObjectParticle(obj);
 
-        // удалить из списка
-        tele_objects[i] = tele_objects[tele_objects.size() - 1];
-        tele_objects.pop_back();
-
         if (object->CTelekinesis::get_objects_count() >= object->m_tele_max_handled_objects)
         {
             break;
         }
     }
+
+    // удалить из списка
+    tele_objects.erase(tele_objects.begin(), tele_objects.begin() + used);
 }
 
 template <typename Object>
