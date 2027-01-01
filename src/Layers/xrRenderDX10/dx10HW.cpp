@@ -1128,11 +1128,11 @@ void CHW::OnAppActivate()
         m_pSwapChain->SetFullscreenState(TRUE, m_pOutput);
 
 #ifdef USE_DX11
+        _RELEASE(pBaseZB_SRV);
         if (!Core.ParamsData.test(ECoreParams::dxgi_old))
         {
             _SHOW_REF("refCount:pBaseZB", pBaseZB);
             _RELEASE(pBaseZB);
-            _RELEASE(pBaseZB_SRV);
 
             _SHOW_REF("refCount:pBaseRT", pBaseRT);
             _RELEASE(pBaseRT);
@@ -1177,11 +1177,11 @@ void CHW::OnAppDeactivate()
         m_pSwapChain->SetFullscreenState(FALSE, NULL);
 
 #ifdef USE_DX11
+        _RELEASE(pBaseZB_SRV);
         if (!Core.ParamsData.test(ECoreParams::dxgi_old))
         {
             _SHOW_REF("refCount:pBaseZB", pBaseZB);
             _RELEASE(pBaseZB);
-            _RELEASE(pBaseZB_SRV);
 
             _SHOW_REF("refCount:pBaseRT", pBaseRT);
             _RELEASE(pBaseRT);
