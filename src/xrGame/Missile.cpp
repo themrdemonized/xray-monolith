@@ -652,7 +652,7 @@ bool CMissile::Action(u16 cmd, u32 flags)
                 m_throw = true;
             }
         }
-        else if (GetState() == eReady || GetState() == eThrowStart || GetState() == eIdle)
+        else if (GetState() == eReady || GetState() == eThrowStart || GetState() == eIdle || GetState() == eBore)
         {
             m_throw = true;
             if (GetState() == eReady)
