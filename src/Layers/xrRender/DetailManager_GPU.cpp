@@ -715,10 +715,8 @@ void DetailGPU::BlockRange(const float R, int& x0, int& x1, int& z0, int& z1) co
 // The curve of grass_gpu_cull.cs
 float DetailGPU::Threshold(const float dist, const float d0) const
 {
-    const float fade = std::min((m_radius - dist) * m_fade_inv, 1.f);
-    if (fade <= 0.f)
-        return 0.f;
-    return m_near_fraction * fade * (dist <= d0 ? 1.f : _sqr(d0 / dist));
+    const float fade = std::clamp((m_radius - dist) * m_fade_inv, 0.f, 1.f);
+    return m_near_fraction * std::min(fade * _sqr(d0 / std::max(dist, EPS_L)), 1.f);
 }
 
 // The pages of all the clusters with grass in the radius (as they are generated: gen_ahead closer) against the pool: the farthest near
