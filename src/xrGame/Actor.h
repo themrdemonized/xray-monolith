@@ -462,6 +462,10 @@ protected:
     Fvector vPrevCamDir;
     float fCurAVelocity;
     CEffectorBobbing* pCamBobbing;
+    void OnCamBobbingReleased()
+    {
+        pCamBobbing = NULL;
+    }
 
     //менеджер эффекторов, есть у каждого актрера
     CActorCameraManager* m_pActorEffector;
