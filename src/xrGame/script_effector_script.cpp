@@ -68,6 +68,6 @@ void CScriptEffector::script_register(lua_State* L)
          class_<CScriptEffector, CScriptEffectorWrapper>("effector")
              .def(constructor<int, float>())
              .def("start", &add_effector, adopt<1>())
-             .def("finish", &remove_effector, adopt<1>())
+             .def("finish", &remove_effector)
              .def("process", &CScriptEffector::process, &CScriptEffectorWrapper::process_static)];
 }
