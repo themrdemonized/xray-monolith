@@ -1,0 +1,31 @@
+local particlesCache = {}
+local particlesCacheIter = 1
+
+AddUniqueCall(function()
+  if not particlesCache[particlesCacheIter] then
+    particlesCacheIter = #particlesCache
+    return
+  end
+  if not particlesCache[particlesCacheIter]:playing() then
+    -- printf_me("removing particles %s, current amount of particless %s", particlesCache[particlesCacheIter].my_particles_object_path, #particlesCache - 1)
+    table.remove(particlesCache, particlesCacheIter)
+  end
+  particlesCacheIter = particlesCacheIter - 1
+end)
+
+class "my_particles_object" (particles_object)
+function my_particles_object:__init(path)
+  super(path)
+  
+  -- printf_me("override particles_object")
+  self.my_particles_object_path = path
+
+  table.insert(particlesCache, self)
+  -- printf_me("put particles_object in cache %s", path)
+end
+
+function my_particles_object:__finalize()
+  -- printf_me("particles by name %s is not playing, destroying", self.my_particles_object_path)
+end
+
+_G.particles_object = my_particles_object
