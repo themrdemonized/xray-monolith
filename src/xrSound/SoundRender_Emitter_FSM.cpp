@@ -13,16 +13,21 @@ CTimer Timer;
 
 XRSOUND_API extern float psSoundCull;
 
-inline u32 calc_cursor(const float& fTimeStarted, float& fTime, const float& fTimeTotal, const WAVEFORMATEX& wfx)
+inline u32 calc_cursor(const double& fTimeStarted, float& fTime, const float& fLength, const float& fSpeed, const WAVEFORMATEX& wfx)
 {
-    if (fTime < fTimeStarted)
-        fTime = fTimeStarted; // Андрюха посоветовал, ассерт что ниже вылетел из за паузы как то хитро
-    R_ASSERT((fTime - fTimeStarted) >= 0.0f);
-    while ((fTime - fTimeStarted) > fTimeTotal) //looped
+    float fElapsed = float(fTime - fTimeStarted);
+    if (fElapsed < 0.0f)
     {
-        fTime -= fTimeTotal;
+        fTime = float(fTimeStarted); // Андрюха посоветовал, ассерт что ниже вылетел из за паузы как то хитро
+        fElapsed = 0.0f;
     }
-    u32 curr_sample_num = iFloor((fTime - fTimeStarted) * wfx.nSamplesPerSec);
+    R_ASSERT(fElapsed >= 0.0f);
+    // wrap in seconds of the sound, in one step: with a large time factor a loop can be shorter than the step of a float,
+    // and taking the length off once per loop would then never end
+    float fPosition = fElapsed * fSpeed;
+    if (fPosition > fLength) //looped
+        fPosition = fmodf(fPosition, fLength);
+    u32 curr_sample_num = iFloor(fPosition * wfx.nSamplesPerSec);
     return curr_sample_num * (wfx.wBitsPerSample / 8) * wfx.nChannels;
 }
 
@@ -121,6 +126,10 @@ void CSoundRender_Emitter::update(float dt)
         need_preplay_update = false;
     }
 
+    // The time factor can change without a call of set_frequency(). A paused sound doesn't play in this frame
+    if (m_current_state != stStopped && fTimeToStop != 0.f && get_play_speed() * psSpeedOfSound != fPositionSpeed)
+        apply_play_speed(iPaused ? fTime - fDeltaTime : fTime);
+
     switch (m_current_state)
     {
     case stStopped:
@@ -138,7 +147,8 @@ void CSoundRender_Emitter::update(float dt)
         if (iPaused)
             break;
         fTimeStarted = fTime;
-        fTimeToStop = fTime + (get_length_sec() / psSpeedOfSound);
+        fPositionSpeed = get_play_speed() * psSpeedOfSound;
+        fTimeToStop = fTime + (get_length_sec() / fPositionSpeed);
         fTimeToPropagade = fTime;
         fade_volume = 1.f;
         occluder_volume = SoundRender->get_occlusion(p_source.position, .2f, occluder);
@@ -165,6 +175,7 @@ void CSoundRender_Emitter::update(float dt)
         if (iPaused)
             break;
         fTimeStarted = fTime;
+        fPositionSpeed = get_play_speed() * psSpeedOfSound;
         fTimeToStop = 0xffffffff;
         fTimeToPropagade = fTime;
         fade_volume = 1.f;
@@ -231,6 +242,7 @@ void CSoundRender_Emitter::update(float dt)
             u32 ptr = calc_cursor(fTimeStarted,
                                   fTime,
                                   get_length_sec(),
+                                  fPositionSpeed,
                                   source()->m_wformat);
             set_cursor(ptr);
 
@@ -287,6 +299,7 @@ void CSoundRender_Emitter::update(float dt)
             u32 ptr = calc_cursor(fTimeStarted,
                                   fTime,
                                   get_length_sec(),
+                                  fPositionSpeed,
                                   source()->m_wformat);
             set_cursor(ptr);
 

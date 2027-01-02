@@ -675,8 +675,11 @@ bool CUIXmlInit::InitProgressBar(CUIXml& xml_doc, LPCSTR path,
 
         strconcat(sizeof(buf), buf, path, ":middle_color");
 
-        color = GetColor(xml_doc, buf, index, 0xff);
-        pWnd->m_middleColor.set(color);
+        if (xml_doc.NavigateToNode(buf, index))
+        {
+            color = GetColor(xml_doc, buf, index, 0xff);
+            pWnd->SetMiddleColor(color);
+        }
 
         strconcat(sizeof(buf), buf, path, ":max_color");
 

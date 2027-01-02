@@ -1528,11 +1528,9 @@ bool CActor::attach_Vehicle(CHolderCustom* object, bool bForce)
             m_holder = object;
             m_holderID = smart_cast<CObject*>(object)->ID();
 
+            // clears pCamBobbing; an effector that is still queued stays, and so does the pointer to it
             if (pCamBobbing)
-            {
                 Cameras().RemoveCamEffector(eCEBobbing);
-                pCamBobbing = NULL;
-            }
 
             if (actor_camera_shell)
                 destroy_physics_shell(actor_camera_shell);
@@ -1715,10 +1713,7 @@ bool CActor::use_HolderEx(CHolderCustom* object, bool bForce)
                 m_holderID = oHolder->ID();
 
                 if (pCamBobbing)
-                {
                     Cameras().RemoveCamEffector(eCEBobbing);
-                    pCamBobbing = NULL;
-                }
 
                 if (actor_camera_shell)
                     destroy_physics_shell(actor_camera_shell);
@@ -1966,6 +1961,8 @@ void CActor::shedule_Update(u32 DT)
     if (!pCamBobbing)
     {
         pCamBobbing = xr_new<CEffectorBobbing>();
+        // scripts can remove any effector by its id
+        pCamBobbing->m_on_b_remove_callback = SBaseEffector::CB_ON_B_REMOVE(this, &CActor::OnCamBobbingReleased);
         Cameras().AddCamEffector(pCamBobbing);
     }
     pCamBobbing->SetState(mstate_real, conditions().IsLimping(), IsZoomAimingMode());

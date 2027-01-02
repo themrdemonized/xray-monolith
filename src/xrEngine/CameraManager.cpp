@@ -175,7 +175,10 @@ CCameraManager::~CCameraManager()
     for (EffectorCamIt it = m_EffectorsCam.begin(); it != m_EffectorsCam.end(); it++)
         xr_delete(*it);
     for (EffectorPPIt it = m_EffectorsPP.begin(); it != m_EffectorsPP.end(); it++)
-        xr_delete(*it);
+    {
+        if ((*it)->FreeOnRemove() || !(*it)->GiveBack())
+            xr_delete(*it);
+    }
 }
 
 CEffectorCam* CCameraManager::GetCamEffector(ECamEffectorType type)
@@ -320,6 +323,8 @@ void CCameraManager::RemovePPEffector(EEffectorPPType type)
             {
                 OnEffectorReleased(*it);
             }
+            else
+                (*it)->GiveBack();
             m_EffectorsPP.erase(it);
             return;
         }
