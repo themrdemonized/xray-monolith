@@ -71,28 +71,34 @@ namespace luabind { namespace detail
             return *this;
         }
 
-		void add_overload(const overload_rep& o)
+		// returns the overload's index in overloads()
+		size_t add_overload(const overload_rep& o)
 		{
             auto copy = o;
-            add_overload(std::move(copy));
+            return add_overload(std::move(copy));
 		}
 
-        void add_overload(overload_rep&& o)
+        size_t add_overload(overload_rep&& o)
         {
             auto i = std::find(m_overloads.begin(), m_overloads.end(), o);
             if (i == m_overloads.end())
             {
                 // if this overload does not exist, we can just add it to the end of the overloads list
                 m_overloads.push_back(std::move(o));
+                return m_overloads.size() - 1;
             }
             else
             {
                 // if this specific overload already exists, replace it
                 *i = std::move(o);
+                return size_t(i - m_overloads.begin());
             }
         }
 
 		const vector_class<overload_rep>& overloads() const throw() { return m_overloads; }
+
+		// an overload, to attach documentation to it after registration (class_::doc())
+		overload_rep& overload(size_t i) { return m_overloads[i]; }
 
 		// this is a pointer to the string kept in class_rep::m_methods, and those strings are deleted
 		// at the end of the lua session.

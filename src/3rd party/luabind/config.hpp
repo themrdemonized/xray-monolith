@@ -48,6 +48,38 @@
 // exceptions will still be catched when there's
 // no error checking.
 
+// LUABIND_NO_SIGNATURES
+// define this to stop recording the C++ signature and the
+// documentation (.doc(), .args()) of every exported function,
+// constructor and property (the engine's lua_help console
+// command prints them). Recorded at registration: per function
+// or constructor overload a signature function pointer and
+// doc and parameter names pointers, per property its type
+// function pointer and a doc pointer, per class, enum value
+// and namespace with a doc its doc pointer. Nothing is
+// recorded or looked at per call. The code size is the
+// signature and type name functions, instantiated per export
+// (release DX11 AVX exe: +1.7%, 585 KB). It is independent of
+// error checking, except that error checking needs the
+// signatures for its messages: with error checking on they
+// are always recorded. LUABIND_SIGNATURES is defined when
+// they are recorded.
+// It changes the layout of luabind's structures: define it
+// here, or for every project that includes luabind (luabind
+// itself too), never for some of them. A mismatch fails to
+// link (detect_mismatch "luabind_signatures").
+#if !defined(LUABIND_NO_SIGNATURES) || !defined(LUABIND_NO_ERROR_CHECKING)
+#	define LUABIND_SIGNATURES
+#endif
+
+#ifdef _MSC_VER
+#	ifdef LUABIND_SIGNATURES
+#		pragma detect_mismatch("luabind_signatures", "1")
+#	else
+#		pragma detect_mismatch("luabind_signatures", "0")
+#	endif
+#endif
+
 // LUABIND_NOT_THREADSAFE
 // this define will make luabind non-thread safe. That is,
 // it will rely on a static variable. You can still have

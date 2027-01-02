@@ -209,7 +209,10 @@ namespace luabind { namespace detail
             callback(): func(),
 #ifndef LUABIND_NO_ERROR_CHECKING
                   match(nullptr),
+#endif
+#ifdef LUABIND_SIGNATURES
                   sig(nullptr),
+                  doc(nullptr),
 #endif
                   pointer_offset(0)
             {
@@ -221,13 +224,19 @@ namespace luabind { namespace detail
                   func(std::move(that.func)),
 #ifndef LUABIND_NO_ERROR_CHECKING
                   match(that.match),
+#endif
+#ifdef LUABIND_SIGNATURES
                   sig(that.sig),
+                  doc(that.doc),
 #endif
                   pointer_offset(that.pointer_offset)
             {
 #ifndef LUABIND_NO_ERROR_CHECKING
                 that.match = nullptr;
+#endif
+#ifdef LUABIND_SIGNATURES
                 that.sig = nullptr;
+                that.doc = nullptr;
 #endif
                 that.pointer_offset = 0;
             }
@@ -240,8 +249,12 @@ namespace luabind { namespace detail
 #ifndef LUABIND_NO_ERROR_CHECKING
                 match = that.match;
                 that.match = nullptr;
+#endif
+#ifdef LUABIND_SIGNATURES
                 sig = that.sig;
                 that.sig = nullptr;
+                doc = that.doc;
+                that.doc = nullptr;
 #endif
                 pointer_offset = that.pointer_offset;
                 that.pointer_offset = 0;
@@ -253,9 +266,14 @@ namespace luabind { namespace detail
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 			int (*match)(lua_State*, int);
+#endif
 
+#ifdef LUABIND_SIGNATURES
+			// a setter: its signature (error checking's messages); a getter: the property's type (lua_help)
 			typedef void(*get_sig_ptr)(lua_State*, string_class&);
 			get_sig_ptr sig;
+			// a getter: the property's documentation (class_::doc()), or null
+			const char* doc;
 #endif
 			ptrdiff_t pointer_offset;
 		};
@@ -443,6 +461,20 @@ namespace luabind { namespace detail
 		public:
 			inline const STATIC_CONSTANTS &static_constants() const {return m_static_constants;}
 			inline const construct_rep &constructors() const {return m_constructor;}
+
+#ifdef LUABIND_SIGNATURES
+			// documentation given at registration (class_::doc(), value(...).doc()), for lua_help
+			const char* doc() const { return m_doc; }
+			typedef map_class<const char*, const char*, ltstr> CONSTANT_DOCS;
+			const CONSTANT_DOCS& static_constant_docs() const { return m_static_constant_docs; }
+
+		private:
+			const char* m_doc = nullptr;
+#pragma warning(push)
+#pragma warning(disable:4251)
+			CONSTANT_DOCS m_static_constant_docs;
+#pragma warning(pop)
+#endif
 	};
 
 	bool is_class_rep(lua_State* L, int index);

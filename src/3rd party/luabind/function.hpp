@@ -28,6 +28,7 @@
 #include <luabind/detail/signature_match.hpp>
 #include <luabind/detail/call_function.hpp>
 #include <luabind/detail/get_overload_signature.hpp>
+#include <luabind/detail/get_signature.hpp>
 #include <luabind/detail/overload_rep_base.hpp>
 
 #include <luabind/scope.hpp>
@@ -268,8 +269,10 @@ namespace luabind
 				o.set_match_fun(&detail::free_functions::match_function_callback_s<F, Policies...>::apply);
 				o.set_fun(&detail::free_functions::function_callback_s<F, Policies...>::apply);
 
-#ifndef LUABIND_NO_ERROR_CHECKING
-				o.set_sig_fun(&detail::get_free_function_signature<F>::apply);
+#ifdef LUABIND_SIGNATURES
+				o.set_sig_fun(&detail::get_function_signature<F, void, detail::use_cpp_result, Policies...>::apply);
+				o.set_doc(m_doc);
+				o.set_arg_names(m_args);
 #endif
 
 				lua_pushstring(L, m_name);
@@ -321,6 +324,14 @@ namespace luabind
 
 				rep->add_overload(o);
 			}
+
+#ifdef LUABIND_SIGNATURES
+			void set_doc(const char* text) override { m_doc = text; }
+			void set_args(const char* names) override { m_args = names; }
+
+			const char* m_doc = nullptr;
+			const char* m_args = nullptr;
+#endif
 
 			char const* m_name;
 			F fun;
