@@ -31,7 +31,6 @@ class IPhysicsElement;
 
 class CPHMovementControl : public IPHMovementControl
 {
-    collide::rq_results storage;
     static const int path_few_point = 10;
 
 public:

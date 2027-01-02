@@ -196,30 +196,21 @@ void CLevel::ClientSend()
 
     NET_Packet P;
     u32 start = 0;
-    //----------- for E3 -----------------------------
-    //	if ()
+    // A local server sends this entity in the M_UPDATE batch below.
+    if (!OnServer())
     {
-        //		if (!(Game().local_player) || Game().local_player->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) return;
-        if (CurrentControlEntity())
+        CObject* pObj = CurrentControlEntity();
+        if (pObj && !pObj->getDestroy() && pObj->net_Relevant())
         {
-            CObject* pObj = CurrentControlEntity();
-            if (!pObj->getDestroy() && pObj->net_Relevant())
-            {
-                P.w_begin(M_CL_UPDATE);
-
-                P.w_u16(u16(pObj->ID()));
-                P.w_u32(0); //reserved place for client's ping
-
-                pObj->net_Export(P);
-
-                if (P.B.count > 9)
-                {
-                    if (!OnServer())
-                        Send(P, net_flags(FALSE));
-                }
-            }
+            P.w_begin(M_CL_UPDATE);
+            P.w_u16(u16(pObj->ID()));
+            P.w_u32(0); // reserved for client ping
+            pObj->net_Export(P);
+            if (P.B.count > 9)
+                Send(P, net_flags(FALSE));
         }
-    };
+    }
+
     if (m_file_transfer)
     {
         m_file_transfer->update_transfer();

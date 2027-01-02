@@ -225,17 +225,28 @@ BOOL CObjectSpace::_RayPick(const Fvector& start, const Fvector& dir, float rang
 BOOL CObjectSpace::RayQuery(collide::rq_results& dest, const collide::ray_defs& R, collide::rq_callback* CB,
                             LPVOID user_data, collide::test_callback* tb, CObject* ignore_object)
 {
-    BOOL _res = _RayQuery2(dest, R, CB, user_data, tb, ignore_object);
-    CObjectSpaceThreadData::r_spatial.clear_not_free();
-    return (_res);
+    return _RayQuery2(&dest, R, CB, user_data, tb, ignore_object);
 }
 
-BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_defs& R, collide::rq_callback* CB,
+BOOL CObjectSpace::RayQuery(const collide::ray_defs& R, collide::rq_callback* CB, LPVOID user_data,
+                            collide::test_callback* tb, CObject* ignore_object)
+{
+    return _RayQuery2(nullptr, R, CB, user_data, tb, ignore_object);
+}
+
+BOOL CObjectSpace::_RayQuery2(collide::rq_results* dest, const collide::ray_defs& R, collide::rq_callback* CB,
                               LPVOID user_data, collide::test_callback* tb, CObject* ignore_object)
 {
-    // initialize query
-    r_dest.r_clear();
-    CObjectSpaceThreadData::r_temp.r_clear();
+    if (dest)
+        dest->r_clear();
+
+    // Callbacks can issue another query. Take the scratch buffers out of TLS until dispatch finishes.
+    collide::rq_results hits;
+    xr_vector<ISpatialShared> candidates;
+    hits.r_results().swap(CObjectSpaceThreadData::r_temp.r_results());
+    candidates.swap(CObjectSpaceThreadData::r_spatial);
+    hits.r_clear();
+    candidates.clear_not_free();
 
     rq_target s_mask = rqtStatic;
     rq_target d_mask = rq_target(((R.tgt & rqtObject) ? rqtObject : rqtNone) |
@@ -253,20 +264,20 @@ BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_de
             CDB::RESULT* _I = CObjectSpaceThreadData::xrc.r_begin();
             CDB::RESULT* _E = CObjectSpaceThreadData::xrc.r_end();
             for (; _I != _E; _I++)
-                CObjectSpaceThreadData::r_temp.append_result(rq_result().set(0, _I->range, _I->id));
+                hits.append_result(rq_result().set(0, _I->range, _I->id));
         }
     }
     // Test dynamic
     if (R.tgt & d_mask)
     {
         // Traverse object database
-        g_SpatialSpace->q_ray(CObjectSpaceThreadData::r_spatial, 0, d_flags, R.start, R.dir, R.range);
-        for (u32 o_it = 0; o_it < CObjectSpaceThreadData::r_spatial.size(); o_it++)
+        g_SpatialSpace->q_ray(candidates, 0, d_flags, R.start, R.dir, R.range);
+        for (u32 o_it = 0; o_it < candidates.size(); o_it++)
         {
-            CObject* cobject = CObjectSpaceThreadData::r_spatial[o_it]->dcast_CObject();
+            CObject* cobject = candidates[o_it]->dcast_CObject();
             if (cobject && (cobject == ignore_object))
                 continue;
-            ICollidable* collidable = CObjectSpaceThreadData::r_spatial[o_it]->dcast_Collidable();
+            ICollidable* collidable = candidates[o_it]->dcast_Collidable();
             if (!collidable || !collidable->collidable.model)
                 continue;
             ICollisionForm* cform = collidable->collidable.model;
@@ -275,25 +286,27 @@ BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_de
             {
                 if (tb && !tb(R, cobject, user_data))
                     continue;
-                cform->_RayQuery(R, CObjectSpaceThreadData::r_temp);
+                cform->_RayQuery(R, hits);
             }
         }
     }
-    if (CObjectSpaceThreadData::r_temp.r_count())
+    int delivered = 0;
+    if (hits.r_count())
     {
-        CObjectSpaceThreadData::r_temp.r_sort();
-        collide::rq_result* _I = CObjectSpaceThreadData::r_temp.r_begin();
-        collide::rq_result* _E = CObjectSpaceThreadData::r_temp.r_end();
-        for (; _I != _E; _I++)
+        hits.r_sort();
+        for (auto& hit : hits.r_results())
         {
-            r_dest.append_result(*_I);
-            if (!(CB ? CB(*_I, user_data) : TRUE))
-                return r_dest.r_count();
-            if (R.flags & (CDB::OPT_ONLYNEAREST | CDB::OPT_ONLYFIRST))
-                return r_dest.r_count();
+            if (dest)
+                dest->append_result(hit);
+            ++delivered;
+            if ((CB && !CB(hit, user_data)) || (R.flags & (CDB::OPT_ONLYNEAREST | CDB::OPT_ONLYFIRST)))
+                break;
         }
     }
-    return r_dest.r_count();
+    candidates.clear_not_free();
+    candidates.swap(CObjectSpaceThreadData::r_spatial);
+    hits.r_results().swap(CObjectSpaceThreadData::r_temp.r_results());
+    return delivered;
 }
 
 BOOL CObjectSpace::_RayQuery3(collide::rq_results& r_dest, const collide::ray_defs& R, collide::rq_callback* CB,

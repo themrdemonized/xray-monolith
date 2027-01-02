@@ -177,6 +177,7 @@ void CGamePersistent::OnAppEnd()
     xr_delete(m_pUI_core);
     xr_delete(m_pWallmarksManager);
 
+    CUITextureMaster::FreeCachedShaders();
     inherited::OnAppEnd();
 
     clean_game_globals();
@@ -195,6 +196,8 @@ void CGamePersistent::Disconnect()
     Particles::Details::Destroy(ambient_particles);
 
     inherited::Disconnect();
+    // Keep atlas shaders warm during gameplay, release level-specific references on disconnect.
+    CUITextureMaster::FreeCachedShaders();
     // stop all played emitters
     ::Sound->stop_emitters();
     m_game_params.m_e_game_type = eGameIDNoGame;
@@ -692,8 +695,6 @@ void CGamePersistent::OnFrame()
     {
         xr_delete(g_tutorial);
     }
-    if (0 == Device.dwFrame % 200)
-        CUITextureMaster::FreeCachedShaders();
 
 #ifdef DEBUG
     ++m_frame_counter;

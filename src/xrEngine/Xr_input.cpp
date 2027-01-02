@@ -192,6 +192,24 @@ void CInput::SetKBDAcquire(BOOL bAcquire)
 //-----------------------------------------------------------------------
 BOOL b_altF4 = FALSE;
 
+namespace
+{
+    // Capturing another receiver can poll recursively while we are delivering this batch.
+    struct InputBatch
+    {
+        std::vector<DIDEVICEOBJECTDATA>& spare;
+        std::vector<DIDEVICEOBJECTDATA> events;
+
+        InputBatch(std::vector<DIDEVICEOBJECTDATA>& storage, DWORD count) : spare(storage)
+        {
+            events.swap(spare);
+            events.resize(count);
+        }
+
+        ~InputBatch() { events.swap(spare); }
+    };
+}
+
 void CInput::KeyUpdate()
 {
     if (b_altF4)
@@ -199,26 +217,29 @@ void CInput::KeyUpdate()
 
     HRESULT hr;
     DWORD dwElements = KEYBOARDBUFFERSIZE;
-    auto od = std::make_unique<DIDEVICEOBJECTDATA[]>(KEYBOARDBUFFERSIZE);
+    InputBatch batch(keyboardEvents, dwElements);
+    auto* od = batch.events.data();
     DWORD key = 0;
 
     VERIFY(pKeyboard);
 
-    hr = pKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), &od[0], &dwElements, 0);
+    hr = pKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), od, &dwElements, 0);
     if ((hr == DIERR_INPUTLOST) || (hr == DIERR_NOTACQUIRED))
     {
         hr = pKeyboard->Acquire();
         if (hr != S_OK)
             return;
 
-        hr = pKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), &od[0], &dwElements, 0);
-        if (hr != S_OK)
-            return;
+        dwElements = static_cast<DWORD>(batch.events.size());
+        hr = pKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), od, &dwElements, 0);
     }
+    if (FAILED(hr))
+        return;
 
     bool b_dik_pause_was_pressed = false;
     for (u32 idx = 0; idx < dwElements; idx++)
     {
+        od[idx].uAppData = 0; // reset our ignored-event marker on buffer reuse
         if (od[idx].dwOfs == DIK_PAUSE)
         {
             if (od[idx].dwData & 0x80)
@@ -474,20 +495,22 @@ void CInput::MouseUpdate()
 {
     HRESULT hr;
     DWORD dwElements = MOUSEBUFFERSIZE;
-    auto od = std::make_unique<DIDEVICEOBJECTDATA[]>(MOUSEBUFFERSIZE);
+    InputBatch batch(mouseEvents, dwElements);
+    auto* od = batch.events.data();
 
     VERIFY(pMouse);
 
-    hr = pMouse->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), &od[0], &dwElements, 0);
+    hr = pMouse->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), od, &dwElements, 0);
     if ((hr == DIERR_INPUTLOST) || (hr == DIERR_NOTACQUIRED))
     {
         hr = pMouse->Acquire();
         if (hr != S_OK)
             return;
-        hr = pMouse->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), &od[0], &dwElements, 0);
-        if (hr != S_OK)
-            return;
-    };
+        dwElements = static_cast<DWORD>(batch.events.size());
+        hr = pMouse->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), od, &dwElements, 0);
+    }
+    if (FAILED(hr))
+        return;
 
 #ifndef _EDITOR
     if (Device.dwPrecacheFrame)

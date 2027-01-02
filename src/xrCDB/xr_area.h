@@ -42,7 +42,7 @@ private:
                   xr_vector<CObject*>& ignore_objects);
     BOOL _RayQuery(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
                    collide::test_callback* tb, CObject* ignore_object);
-    BOOL _RayQuery2(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
+    BOOL _RayQuery2(collide::rq_results* dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
                     collide::test_callback* tb, CObject* ignore_object);
     BOOL _RayQuery3(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
                     collide::test_callback* tb, CObject* ignore_object);
@@ -67,6 +67,9 @@ public:
 
     // General collision query
     BOOL RayQuery(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
+                  collide::test_callback* tb, CObject* ignore_object);
+    // Callback-only form. Returns the number of hits delivered, including the hit that stopped the query.
+    BOOL RayQuery(const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
                   collide::test_callback* tb, CObject* ignore_object);
     BOOL RayQuery(collide::rq_results& dest, ICollisionForm* target, const collide::ray_defs& rq);
 

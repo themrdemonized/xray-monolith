@@ -879,12 +879,10 @@ BOOL CWeaponKnife::RayQueryCallback(collide::rq_result& result, LPVOID this_ptr)
 CObject* CWeaponKnife::TryPick(Fvector const& start_pos, Fvector const& dir, float const dist)
 {
     collide::ray_defs tmp_rdefs(start_pos, dir, dist, CDB::OPT_FULL_TEST, collide::rqtObject);
-    m_ray_query_results.r_clear();
     m_last_picked_obj = NULL;
     VERIFY(H_Parent());
     m_except_id = H_Parent()->ID();
     Level().ObjectSpace.RayQuery(
-        m_ray_query_results,
         tmp_rdefs,
         &CWeaponKnife::RayQueryCallback,
         static_cast<LPVOID>(this),

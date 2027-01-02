@@ -109,8 +109,7 @@ static void createPrefetchThreadSignal()
 
 struct spawn_and_prefetch_events
 {
-    NET_Queue_Event* spawn_events = nullptr;
-    spawn_events_data_map* spawn_events_data = nullptr;
+    prefetch_event_queue* spawn_events = nullptr;
     prefetch_event_queue* prefetch_events = nullptr;
     models_set* prefetched_models = nullptr;
     bool* closeSignal = nullptr;
@@ -152,10 +151,32 @@ struct ProcessNetPacket : public intrusive_base_nonatomic
     NET_Packet P;
 };
 
-struct ProcessGameEventsData : ProcessNetPacket
+// A nested dispatch must have its own packet while a callback is reading the outer one.
+class EventPacket
 {
-    prefetch_event E;
-    NET_Packet PRespond;
+    std::unique_ptr<NET_Packet>& spare;
+    std::unique_ptr<NET_Packet> packet;
+
+public:
+    explicit EventPacket(std::unique_ptr<NET_Packet>& storage) : spare(storage), packet(std::move(storage)) {}
+    ~EventPacket()
+    {
+        if (packet)
+            spare = std::move(packet);
+    }
+
+    NET_Packet& load(const u8* bytes, u32 size)
+    {
+        R_ASSERT(size <= NET_PacketSizeLimit);
+        if (!packet)
+            packet = std::make_unique<NET_Packet>();
+        if (size)
+            CopyMemory(packet->B.data, bytes, size);
+        packet->B.count = size;
+        packet->r_pos = 0;
+        packet->timeReceive = 0;
+        return *packet;
+    }
 };
 
 namespace crash_saving
@@ -282,11 +303,10 @@ CLevel::CLevel() : IPureClient(Device.GetTimerGlobal())
     g_player_hud->load_default();
 
 #ifdef SPAWN_ANTIFREEZE
-    spawn_events = xr_new<NET_Queue_Event>();
-    spawn_events_data = xr_new<spawn_events_data_map>();
+    spawn_events = xr_new<prefetch_event_queue>();
     prefetch_events = xr_new<prefetch_event_queue>();
     prefetched_models = xr_new<models_set>();
-    auto events = new spawn_and_prefetch_events({spawn_events, spawn_events_data, prefetch_events, prefetched_models, &closeSignal, &prefetch_lock});
+    auto events = new spawn_and_prefetch_events({spawn_events, prefetch_events, prefetched_models, &closeSignal, &prefetch_lock});
     createPrefetchThreadSignal();
     if (!prefetch_thread_done)
         prefetch_thread_done = CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -357,7 +377,6 @@ CLevel::~CLevel()
     if (prefetch_thread_done && WaitForSingleObject(prefetch_thread_done, 60000) != WAIT_OBJECT_0)
         Msg("! the model prefetch thread did not stop within a minute");
     xr_delete(spawn_events);
-    xr_delete(spawn_events_data);
     xr_delete(prefetch_events);
     xr_delete(prefetched_models);
 #endif
@@ -512,84 +531,18 @@ void CLevel::cl_Process_Event(u16 dest, u16 type, NET_Packet& P)
 
 //AVO: used by SPAWN_ANTIFREEZE (by alpet, edited by demonized)
 #ifdef SPAWN_ANTIFREEZE
-bool CLevel::PostponedSpawnFind(u16 id, const NET_Event& E) const
-{
-    auto data = make_intrusive<ProcessNetPacket>();
-    NET_Packet& P = data->P;
-    E.implication(P);
-    return PostponedSpawnFind(id, P);
-}
-
-bool CLevel::PostponedSpawnFind(u16 id, NET_Packet& P) const
-{
-    u16 parent_id;
-    shared_str section;
-    return id == GetSpawnInfo(P, parent_id, section);
-}
-
 bool CLevel::PostponedSpawn(u16 id)
 {
-    PROF_EVENT("ProcessGameEvents PostponedSpawn", PROF_CAT(GameLogic));
-
     xrSRWLockGuard g(prefetch_lock, true);
-    auto queue = prefetch_events;
-    auto it = std::find_if(queue->begin(), queue->end(), [id, this](prefetch_event& E)
-    {
-        return PostponedSpawnFind(id, E.p);
-    });
-
-    auto& queue2 = spawn_events->queue;
-    auto it2 = std::find_if(queue2.begin(), queue2.end(), [id, this](const NET_Event& E)
-    {
-        return PostponedSpawnFind(id, E);
-    });
-    return it != queue->end() || it2 != queue2.end();
-}
-
-int CLevel::GetSpawnEventPriority(const NET_Event& e) const
-{
-    if (e.ID == M_EVENT)
-        return 0;
-
-    if (e.ID == M_SPAWN)
-    {
-        auto data = make_intrusive<ProcessNetPacket>();
-        NET_Packet& P = data->P;
-        e.implication(P);
-
-        u16 parent_id = 0;
-        shared_str section;
-        GetSpawnInfo(P, parent_id, section);
-        if (parent_id < 0xFFFF)
-            return 1;
-
-        return 2;
-    }
-
-    return 0;
-}
-
-bool CLevel::SpawnEventCompare(const NET_Event& a, const NET_Event& b) const
-{
-    return GetSpawnEventPriority(a) > GetSpawnEventPriority(b);
-}
-
-// demonized: If called manually, be aware of ProcessPrefetchEvents thread, which may modify spawn_events queue at the same time, maybe fix later
-void CLevel::SortSpawnEventsQueue()
-{
-    xrSRWLockGuard g(prefetch_lock);
-    auto& queue = spawn_events->queue;
-    std::stable_sort(queue.begin(), queue.end(), [this](const NET_Event& a, const NET_Event& b)
-    {
-        return SpawnEventCompare(a, b);
-    });
+    const auto matches = [id](const prefetch_event& e) { return e.id == id; };
+    return std::any_of(prefetch_events->begin(), prefetch_events->end(), matches) ||
+        std::any_of(spawn_events->begin(), spawn_events->end(), matches);
 }
 
 void CLevel::ProcessPrefetchEvents(void* args)
 {
     auto events = reinterpret_cast<spawn_and_prefetch_events*>(args);
     auto spawn_events = events->spawn_events;
-    auto spawn_events_data = events->spawn_events_data;
     auto prefetch_events = events->prefetch_events;
     auto prefetched_models = events->prefetched_models;
     auto closeSignal = events->closeSignal;
@@ -662,123 +615,96 @@ void CLevel::ProcessPrefetchEvents(void* args)
 
         {
             xrSRWLockGuard g(prefetch_lock);
-            for (auto& E : saved_prefetch_events)
-            {
-                spawn_events->insert(E.p);           // reinsert the event to spawn_events queue for further processing
-                spawn_events_data->emplace(E.id, E); // store the prefetch event data for later use in ProcessSpawnEvents
-            }
+            spawn_events->insert(spawn_events->end(), std::make_move_iterator(saved_prefetch_events.begin()),
+                std::make_move_iterator(saved_prefetch_events.end()));
 
             if (spawn_antifreeze_debug)
-                Msg("[ProcessPrefetchEvents] finished, spawn_events queue size %d", spawn_events->queue.size());
+                Msg("[ProcessPrefetchEvents] finished, spawn_events queue size %d", spawn_events->size());
         }
     }
 }
 
-// demonized: If called manually, be aware of ProcessPrefetchEvents thread, which may modify spawn_events queue at the same time, maybe fix later
 void CLevel::ProcessSpawnEvents()
 {
     PROF_EVENT("ProcessSpawnEvents", PROF_CAT(GameLogic));
-
-    xr_vector<NET_Event> events_to_process;
-    spawn_events_data_map spawn_events_data_copy;
+    prefetch_event_queue ready;
     {
         xrSRWLockGuard g(prefetch_lock);
-        if (!spawn_events->queue.empty())
-        {
-            events_to_process.swap(spawn_events->queue);
-        }
-        if (!spawn_events_data->empty())
-        {
-            spawn_events_data_copy.swap(*spawn_events_data);
-        }
+        if (spawn_events->empty())
+            return;
+        ready.swap(*spawn_events);
     }
 
-    for (const auto& E : events_to_process)
+    // Only postponed M_SPAWN packets reach this queue. Preserve arrival order within each group.
+    EventPacket scratch(spare_event_packet);
+    for (bool roots : {true, false})
     {
-        auto data = make_intrusive<ProcessNetPacket>();
-        u16 ID, dest, type;
-        NET_Packet& P = data->P;
-        ID = E.ID;
-        dest = E.destination;
-        type = E.type;
-        E.implication(P);
-
-        u16 parent_id;
-        shared_str section;
-        u16 obj_id = GetSpawnInfo(P, parent_id, section);
-
-        // Parent left the level while this spawn waited, so the item would drop where the parent stood
-        if (parent_id != 0xffff)
+        for (auto& E : ready)
         {
-            CObject* parent = Objects.net_Find(parent_id);
-            if (!parent || parent->getDestroy())
+            if ((E.parent_id == 0xffff) != roots)
                 continue;
-        }
 
-        // The same object can be queued twice when it went online, offline and online again while
-        // its first spawn still waited. A second copy fails in net_Spawn and its clean-up then
-        // frees the first copy's data (heap corruption). Wait for a pending destroy, else skip.
-        if (obj_id != 0xffff)
-        {
-            if (CObject* present = Objects.net_Find(obj_id))
+            const u16 parent_id = E.parent_id;
+            const u16 obj_id = E.id;
+            const shared_str& section = E.section;
+            if (parent_id != 0xffff)
             {
-                if (present->getDestroy())
-                {
-                    xrSRWLockGuard g(prefetch_lock);
-                    spawn_events->queue.push_back(E);
-                    auto waiting = spawn_events_data_copy.find(obj_id);
-                    if (waiting != spawn_events_data_copy.end() && spawn_events_data->find(obj_id) == spawn_events_data->end())
-                        spawn_events_data->insert(*waiting);
-                }
-                else
-                    Msg("* spawn of [%s][%d] skipped: the object is already on the level", section.c_str(), obj_id);
-                continue;
+                CObject* parent = Objects.net_Find(parent_id);
+                if (!parent || parent->getDestroy())
+                    continue;
             }
-        }
 
-        if (spawn_antifreeze_debug)
-            Msg("[ProcessSpawnEvents] spawning section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
+            // The same object can be queued twice when it went online, offline and online again while
+            // its first spawn still waited. A second copy fails in net_Spawn and its clean-up then
+            // frees the first copy's data (heap corruption). Wait for a pending destroy, else skip.
+            if (obj_id != 0xffff)
+            {
+                if (CObject* present = Objects.net_Find(obj_id))
+                {
+                    if (present->getDestroy())
+                    {
+                        xrSRWLockGuard g(prefetch_lock);
+                        spawn_events->push_back(std::move(E));
+                    }
+                    else
+                        Msg("* spawn of [%s][%d] skipped: the object is already on the level", section.c_str(), obj_id);
+                    continue;
+                }
+            }
 
-        // If the object was in alife, but now its absent, skip it
-        auto spawn_data_it = spawn_events_data_copy.find(obj_id);
+            if (spawn_antifreeze_debug)
+                Msg("[ProcessSpawnEvents] spawning section %s, obj_id %d, parent_id %d", section.c_str(), obj_id, parent_id);
 
-        // demonized: If item is II_BOLT class - go through anyway
-        if (pSettings->line_exist(section.c_str(), "class") && strstr(pSettings->r_string(section.c_str(), "class"), "II_BOLT") != nullptr)
-        {
-            // demonized: this is a sin, but its an easy way
-            goto spawn;
-        }
-
-        if (spawn_data_it != spawn_events_data_copy.end())
-        {
-            if (spawn_data_it->second.hasAlifeObject)
+            // If the object was in alife, but now its absent, skip it
+            const bool bolt = pSettings->line_exist(section.c_str(), "class") &&
+                strstr(pSettings->r_string(section.c_str(), "class"), "II_BOLT") != nullptr;
+            if (!bolt && E.hasAlifeObject)
             {
                 auto obj = ai().alife().objects().object(obj_id);
                 if (!obj || !obj->m_bOnline)
                 {
                     if (spawn_antifreeze_debug)
-                        Msg("![ProcessSpawnEvents] object absent or offline, do not spawn, section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
+                        Msg("![ProcessSpawnEvents] object absent or offline, do not spawn, section %s, obj_id %d", section.c_str(), obj_id);
                     continue;
                 }
             }
-        }
 
-        // If there is a parent of this object, check if its still in alife
-        if (parent_id != 0xffff)
-        {
-            auto parent_obj = ai().alife().objects().object(parent_id);
-            if (!parent_obj || !parent_obj->m_bOnline)
+            if (!bolt && parent_id != 0xffff)
             {
-                if (spawn_antifreeze_debug)
-                    Msg("![ProcessSpawnEvents] parent object is not in alife, do not spawn, section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
-                continue;
+                auto parent_obj = ai().alife().objects().object(parent_id);
+                if (!parent_obj || !parent_obj->m_bOnline)
+                {
+                    if (spawn_antifreeze_debug)
+                        Msg("![ProcessSpawnEvents] parent object is not in alife, do not spawn, section %s, obj_id %d, parent_id %d", section.c_str(), obj_id, parent_id);
+                    continue;
+                }
             }
-        }
 
-    spawn:
-        u16 dummy16;
-        P.r_begin(dummy16);
-        cl_Process_Spawn(P);
+            NET_Packet& P = scratch.load(E.packet.data(), E.packet.size());
+            u16 dummy16;
+            P.r_begin(dummy16);
+            cl_Process_Spawn(P);
+        }
     }
 }
 #endif
@@ -787,228 +713,207 @@ void CLevel::ProcessGameEvents()
 {
     PROF_EVENT("ProcessGameEvents", PROF_CAT(GameLogic));
 
-    xr_vector<NET_Event> events_to_process;
+    NET_Queue_Event batch;
     xr_vector<prefetch_event> events_to_prefetch;
     {
         xrSRWLockGuard g(prefetch_lock);
         if (!game_events->queue.empty())
         {
-            events_to_process.swap(game_events->queue);
+            game_events->swap(batch);
+            game_events->swap(spare_events);
         }
     }
 
-    // Game events
+    EventPacket scratch(spare_event_packet);
+    for (const NET_Event& event : batch.queue)
     {
-        for (auto it = events_to_process.begin(); it != events_to_process.end();)
-        {
-            PROF_EVENT("ProcessGameEvents game_events queue", PROF_CAT(GameLogic));
-            u16 ID = it->ID;
-            u16 dest = it->destination;
-            u16 type = it->type;
+        PROF_EVENT("ProcessGameEvents game_events queue", PROF_CAT(GameLogic));
+        const u16 ID = event.ID;
+        const u16 dest = event.destination;
+        const u16 type = event.type;
+        NET_Packet& P = scratch.load(event.size ? batch.bytes.data() + event.offset : nullptr, event.size);
 
-            auto data = make_intrusive<ProcessGameEventsData>();
-            auto& P = data->P;
-            it->implication(P);
-
-//AVO: spawn antifreeze implementation, originally by alpet, reritten by demonized
 #ifdef SPAWN_ANTIFREEZE
-            if (spawn_antifreeze && g_bootComplete)
+        if (spawn_antifreeze && g_bootComplete)
+        {
+            if (M_SPAWN == ID)
             {
-                // Postpone M_EVENT for postponed spawns
-                //if (M_EVENT == ID && PostponedSpawn(dest))
-                //{
-                //	game_events->insert(P);
-                //	Msg("[ProcessGameEvents] postponed M_EVENT, object in prefetch queue: obj_id %d", dest);
-                //	it = game_events->queue.erase(it); // remove current event
-                //	continue;
-                //}
+                PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
 
-                // add to prefetch_events queue for postponed spawn
-                if (M_SPAWN == ID)
+                u16 parent_id;
+                shared_str section;
+                u16 obj_id = GetSpawnInfo(P, parent_id, section);
+
+                static auto isValidToPrefetch = [](u16 parent_id, shared_str& section, u16 obj_id, NET_Packet& P)
                 {
-                    PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
-
-                    u16 parent_id;
-                    shared_str section;
-                    u16 obj_id = GetSpawnInfo(P, parent_id, section);
-
-                    static auto isValidToPrefetch = [](u16 parent_id, shared_str& section, u16 obj_id, NET_Packet& P)
+                    if (pSettings->line_exist("spawn_antifreeze_ignore", section))
                     {
-                        if (pSettings->line_exist("spawn_antifreeze_ignore", section))
-                        {
-                            return false;
-                        }
-
-                        bool valid = true;
-
-                        if (pSettings->line_exist(section.c_str(), "class"))
-                        {
-                            auto c = pSettings->r_string(section.c_str(), "class");
-
-                            // Do not prefetch fake missiles of a weapon
-                            valid &= strstr(c, "G_RPG7") == nullptr;
-                            valid &= strstr(c, "G_FAKE") == nullptr;
-
-                            // Do not prefetch helicopters
-                            valid &= strstr(c, "C_HLCP") == nullptr;
-                        }
-
-                        return valid;
-                    };
-
-                    if (isValidToPrefetch(parent_id, section, obj_id, P))
-                    {
-                        models_set models;
-
-                        static auto safe_insert = [](models_set& models, LPCSTR model)
-                        {
-                            if (model)
-                            {
-                                string_path modelWithoutExtension;
-                                xr_strcpy(modelWithoutExtension, model);
-                                xr_strlwr(modelWithoutExtension);
-                                if (strext(modelWithoutExtension))
-                                    *strext(modelWithoutExtension) = 0;
-
-                                if (xr_strcmp(modelWithoutExtension, "") != 0 && xr_strcmp(modelWithoutExtension, ".ogf") != 0)
-                                    models.insert(modelWithoutExtension);
-                            }
-                        };
-
-                        // Insert visual from ltx
-                        if (pSettings->line_exist(section, "visual"))
-                        {
-                            safe_insert(models, pSettings->r_string(section, "visual"));
-                        }
-
-                        // Corpse visual
-                        /*if (pSettings->line_exist(section, "corpse_visual"))
-                        {
-                            safe_insert(models, pSettings->r_string(section, "corpse_visual"));
-                        }*/
-
-                        // Bloodsucker visual
-                        /*if (pSettings->line_exist(section, "Predator_Visual"))
-                        {
-                            safe_insert(models, pSettings->r_string(section, "Predator_Visual"));
-                        }*/
-
-                        auto obj = ai().alife().objects().object(obj_id);
-
-                        // Actual visual from alife object
-                        if (obj && obj->visual())
-                        {
-                            safe_insert(models, obj->visual()->get_visual());
-                        }
-
-                        if (!models.empty())
-                        {
-                            auto& E = data->E;
-                            E.p = P;
-                            E.models = models;
-                            E.id = obj_id;
-                            E.hasAlifeObject = obj != nullptr;
-
-                            events_to_prefetch.push_back(E);
-
-                            if (spawn_antifreeze_debug)
-                                Msg("[ProcessGameEvents] added M_SPAWN to prefetch_events: section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
-                            it++; // Move to next event
-                            continue;
-                        }
+                        return false;
                     }
 
-                    // A child spawned before its postponed parent would drop to the ground where the parent stands
-                    if (parent_id != 0xffff && !Objects.net_Find(parent_id))
-                    {
-                        auto& E = data->E;
-                        E.p = P;
-                        E.id = obj_id;
-                        E.hasAlifeObject = ai().alife().objects().object(obj_id, true) != nullptr;
+                    bool valid = true;
 
-                        events_to_prefetch.push_back(E);
-                        it++; // Move to next event
+                    if (pSettings->line_exist(section.c_str(), "class"))
+                    {
+                        auto c = pSettings->r_string(section.c_str(), "class");
+
+                        // Do not prefetch fake missiles of a weapon
+                        valid &= strstr(c, "G_RPG7") == nullptr;
+                        valid &= strstr(c, "G_FAKE") == nullptr;
+
+                        // Do not prefetch helicopters
+                        valid &= strstr(c, "C_HLCP") == nullptr;
+                    }
+
+                    return valid;
+                };
+
+                if (isValidToPrefetch(parent_id, section, obj_id, P))
+                {
+                    models_set models;
+
+                    static auto safe_insert = [](models_set& models, LPCSTR model)
+                    {
+                        if (model)
+                        {
+                            string_path modelWithoutExtension;
+                            xr_strcpy(modelWithoutExtension, model);
+                            xr_strlwr(modelWithoutExtension);
+                            if (strext(modelWithoutExtension))
+                                *strext(modelWithoutExtension) = 0;
+
+                            if (xr_strcmp(modelWithoutExtension, "") != 0 && xr_strcmp(modelWithoutExtension, ".ogf") != 0)
+                                models.insert(modelWithoutExtension);
+                        }
+                    };
+
+                    // Insert visual from ltx
+                    if (pSettings->line_exist(section, "visual"))
+                    {
+                        safe_insert(models, pSettings->r_string(section, "visual"));
+                    }
+
+                    // Corpse visual
+                    /*if (pSettings->line_exist(section, "corpse_visual"))
+                    {
+                        safe_insert(models, pSettings->r_string(section, "corpse_visual"));
+                    }*/
+
+                    // Bloodsucker visual
+                    /*if (pSettings->line_exist(section, "Predator_Visual"))
+                    {
+                        safe_insert(models, pSettings->r_string(section, "Predator_Visual"));
+                    }*/
+
+                    auto obj = ai().alife().objects().object(obj_id);
+
+                    // Actual visual from alife object
+                    if (obj && obj->visual())
+                    {
+                        safe_insert(models, obj->visual()->get_visual());
+                    }
+
+                    if (!models.empty())
+                    {
+                        events_to_prefetch.emplace_back(P, std::move(models), section, obj_id, parent_id, obj != nullptr);
+
+                        if (spawn_antifreeze_debug)
+                            Msg("[ProcessGameEvents] added M_SPAWN to prefetch_events: section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
                         continue;
                     }
                 }
-            }
-#endif
-            //-AVO
-            it++; // Move to next event
-            switch (ID)
-            {
-            case M_SPAWN: {
-                PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
 
-#ifdef SPAWN_ANTIFREEZE
-                if (spawn_antifreeze_debug)
+                // A child spawned before its postponed parent would drop to the ground where the parent stands
+                if (parent_id != 0xffff && !Objects.net_Find(parent_id))
                 {
-                    u16 parent_id;
-                    shared_str section;
-                    u16 obj_id = GetSpawnInfo(P, parent_id, section);
-                    Msg("[ProcessGameEvents] M_SPAWN: section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
+                    const bool known = ai().alife().objects().object(obj_id, true) != nullptr;
+                    events_to_prefetch.emplace_back(P, models_set{}, section, obj_id, parent_id, known);
+                    continue;
                 }
-#endif
-
-                u16 dummy16;
-                P.r_begin(dummy16);
-                cl_Process_Spawn(P);
-                break;
-            }
-            case M_EVENT: {
-                PROF_EVENT("ProcessGameEvents M_EVENT", PROF_CAT(GameLogic));
-                cl_Process_Event(dest, type, P);
-                break;
-            }
-            case M_MOVE_PLAYERS: {
-                PROF_EVENT("ProcessGameEvents M_MOVE_PLAYERS", PROF_CAT(GameLogic));
-                u8 Count = P.r_u8();
-                for (u8 i = 0; i < Count; i++)
-                {
-                    u16 ID = P.r_u16();
-                    Fvector NewPos, NewDir;
-                    P.r_vec3(NewPos);
-                    P.r_vec3(NewDir);
-                    CActor* OActor = smart_cast<CActor*>(Objects.net_Find(ID));
-                    if (0 == OActor)
-                        break;
-                    OActor->MoveActor(NewPos, NewDir);
-                }
-                auto& PRespond = data->PRespond;
-                PRespond.w_begin(M_MOVE_PLAYERS_RESPOND);
-                Send(PRespond, net_flags(TRUE, TRUE));
-                break;
-            }
-            case M_STATISTIC_UPDATE: {
-                PROF_EVENT("ProcessGameEvents M_STATISTIC_UPDATE", PROF_CAT(GameLogic));
-                if (GameID() != eGameIDSingle)
-                    Game().m_WeaponUsageStatistic->OnUpdateRequest(&P);
-                break;
-            }
-            case M_FILE_TRANSFER: {
-                PROF_EVENT("ProcessGameEvents M_FILE_TRANSFER", PROF_CAT(GameLogic));
-                if (m_file_transfer) // in case of net_Stop
-                    m_file_transfer->on_message(&P);
-                break;
-            }
-            case M_GAMEMESSAGE: {
-                PROF_EVENT("ProcessGameEvents M_GAMEMESSAGE", PROF_CAT(GameLogic));
-                Game().OnGameMessage(P);
-                break;
-            }
-            default: {
-                VERIFY(0);
-                break;
-            }
             }
         }
+#endif
+        //-AVO
+        switch (ID)
+        {
+        case M_SPAWN: {
+            PROF_EVENT("ProcessGameEvents M_SPAWN", PROF_CAT(GameLogic));
+
+#ifdef SPAWN_ANTIFREEZE
+            if (spawn_antifreeze_debug)
+            {
+                u16 parent_id;
+                shared_str section;
+                u16 obj_id = GetSpawnInfo(P, parent_id, section);
+                Msg("[ProcessGameEvents] M_SPAWN: section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
+            }
+#endif
+
+            u16 dummy16;
+            P.r_begin(dummy16);
+            cl_Process_Spawn(P);
+            break;
+        }
+        case M_EVENT: {
+            PROF_EVENT("ProcessGameEvents M_EVENT", PROF_CAT(GameLogic));
+            cl_Process_Event(dest, type, P);
+            break;
+        }
+        case M_MOVE_PLAYERS: {
+            PROF_EVENT("ProcessGameEvents M_MOVE_PLAYERS", PROF_CAT(GameLogic));
+            u8 Count = P.r_u8();
+            for (u8 i = 0; i < Count; i++)
+            {
+                u16 ID = P.r_u16();
+                Fvector NewPos, NewDir;
+                P.r_vec3(NewPos);
+                P.r_vec3(NewDir);
+                CActor* OActor = smart_cast<CActor*>(Objects.net_Find(ID));
+                if (0 == OActor)
+                    break;
+                OActor->MoveActor(NewPos, NewDir);
+            }
+            P.w_begin(M_MOVE_PLAYERS_RESPOND);
+            Send(P, net_flags(TRUE, TRUE));
+            break;
+        }
+        case M_STATISTIC_UPDATE: {
+            PROF_EVENT("ProcessGameEvents M_STATISTIC_UPDATE", PROF_CAT(GameLogic));
+            if (GameID() != eGameIDSingle)
+                Game().m_WeaponUsageStatistic->OnUpdateRequest(&P);
+            break;
+        }
+        case M_FILE_TRANSFER: {
+            PROF_EVENT("ProcessGameEvents M_FILE_TRANSFER", PROF_CAT(GameLogic));
+            if (m_file_transfer) // in case of net_Stop
+                m_file_transfer->on_message(&P);
+            break;
+        }
+        case M_GAMEMESSAGE: {
+            PROF_EVENT("ProcessGameEvents M_GAMEMESSAGE", PROF_CAT(GameLogic));
+            Game().OnGameMessage(P);
+            break;
+        }
+        default: {
+            VERIFY(0);
+            break;
+        }
+        }
+    }
+
+    if (!batch.queue.empty())
+    {
+        batch.clear();
+        xrSRWLockGuard g(prefetch_lock);
+        batch.swap(spare_events);
     }
 
 #ifdef SPAWN_ANTIFREEZE
     if (!events_to_prefetch.empty())
     {
         xrSRWLockGuard g(prefetch_lock);
-        prefetch_events->insert(prefetch_events->end(), events_to_prefetch.begin(), events_to_prefetch.end());
+        prefetch_events->insert(prefetch_events->end(), std::make_move_iterator(events_to_prefetch.begin()),
+            std::make_move_iterator(events_to_prefetch.end()));
         unpausePrefetchThreadSignal();
     }
 #endif
@@ -1116,18 +1021,7 @@ void CLevel::OnFrame()
 
     ProcessGameEvents();
 #ifdef SPAWN_ANTIFREEZE
-    {
-        bool queueEmpty = false;
-        {
-            xrSRWLockGuard g(prefetch_lock);
-            queueEmpty = spawn_events->queue.empty();
-        }
-        if (!queueEmpty)
-        {
-            SortSpawnEventsQueue();
-            ProcessSpawnEvents();
-        }
-    }
+    ProcessSpawnEvents();
 #endif
 
     if (m_bNeed_CrPr)

@@ -55,13 +55,20 @@ namespace file_transfer
 using models_set = xr_unordered_set<xr_string>;
 struct prefetch_event
 {
-    NET_Packet p;
+    prefetch_event(const NET_Packet& source, models_set&& visuals, const shared_str& name, u16 object, u16 parent, bool known)
+        : models(std::move(visuals)), section(name), id(object), parent_id(parent), hasAlifeObject(known)
+    {
+        packet.assign(source.B.data, source.B.data + source.B.count);
+    }
+
+    xr_vector<u8> packet;
     models_set models;
+    shared_str section;
     u16 id;
+    u16 parent_id;
     bool hasAlifeObject;
 };
 using prefetch_event_queue = xr_vector<prefetch_event>;
-using spawn_events_data_map = xr_unordered_flat_map<u16, prefetch_event>;
 
 class CLevel : public IGame_Level,
                public IPureClient
@@ -183,6 +190,8 @@ public:
     bool m_bGameConfigStarted = false;
     bool game_configured = false;
     NET_Queue_Event* game_events = nullptr;
+    NET_Queue_Event spare_events;
+    std::unique_ptr<NET_Packet> spare_event_packet;
     xr_deque<CSE_Abstract*> game_spawn_queue;
     xrServer* Server = nullptr;
     GlobalFeelTouch m_feel_deny;
@@ -287,22 +296,16 @@ public:
 //AVO: used by SPAWN_ANTIFREEZE (by alpet)
 #ifdef SPAWN_ANTIFREEZE
 public:
-    NET_Queue_Event* spawn_events = nullptr;
-    spawn_events_data_map* spawn_events_data = nullptr;
+    prefetch_event_queue* spawn_events = nullptr;
     prefetch_event_queue* prefetch_events = nullptr;
     models_set* prefetched_models = nullptr;
     xrSRWLock prefetch_lock;
     bool PostponedSpawn(u16 id);
     void ProcessSpawnEvents();
     static void ProcessPrefetchEvents(void* args);
-    void SortSpawnEventsQueue();
 
 private:
     bool closeSignal = false;
-    int GetSpawnEventPriority(const NET_Event& e) const;
-    bool PostponedSpawnFind(u16 id, const NET_Event& E) const;
-    bool PostponedSpawnFind(u16 id, NET_Packet& P) const;
-    bool SpawnEventCompare(const NET_Event& a, const NET_Event& b) const;
 #endif
 
 public:

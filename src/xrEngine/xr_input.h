@@ -63,6 +63,8 @@ private:
 
     // xr_stack<IInputReceiver*> cbStack;
     xr_vector<IInputReceiver*> cbStack;
+    std::vector<DIDEVICEOBJECTDATA> keyboardEvents;
+    std::vector<DIDEVICEOBJECTDATA> mouseEvents;
 
     void MouseUpdate();
     void KeyUpdate();

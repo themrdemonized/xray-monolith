@@ -955,7 +955,6 @@ public:
     virtual void On_B_NotCurrentEntity();
 
 private:
-    collide::rq_results RQR;
     BOOL CanPickItem(const CFrustum& frustum, const Fvector& from, CObject* item);
     xr_vector<ISpatialShared> ISpatialResult;
 

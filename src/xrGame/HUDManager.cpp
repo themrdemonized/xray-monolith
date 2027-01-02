@@ -419,10 +419,7 @@ bool CHUDManager::DoPick(SPickParam& pp)
     pp.power = 1.0f;
     pp.pass = 0;
 
-    collide::rq_results rqr;
-    rqr.r_clear();
     return Level().ObjectSpace.RayQuery(
-        rqr,
         pp.defs,
         pick_trace_callback,
         &pp,

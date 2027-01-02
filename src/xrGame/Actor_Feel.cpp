@@ -114,8 +114,7 @@ BOOL CActor::CanPickItem(const CFrustum& frustum, const Fvector& from, CObject* 
             dir.div(range);
             collide::ray_defs RD(from, dir, range, CDB::OPT_CULL, collide::rqtBoth);
             VERIFY(!fis_zero(RD.dir.square_magnitude()));
-            RQR.r_clear();
-            Level().ObjectSpace.RayQuery(RQR, RD, info_trace_callback, &bOverlaped, NULL, item);
+            Level().ObjectSpace.RayQuery(RD, info_trace_callback, &bOverlaped, NULL, item);
         }
     }
     return !bOverlaped;

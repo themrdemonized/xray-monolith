@@ -85,12 +85,11 @@ void CUITextureMaster::InitTexture(const shared_str& texture_name, const shared_
     xr_map<shared_str, TEX_INFO>::iterator it = m_textures.find(texture_name);
     if (it != m_textures.end())
     {
-        sh_pair p = {it->second.file, shader_name};
-        xr_map<sh_pair, ui_shader>::iterator sh_it = m_shaders.find(p);
-        if (sh_it == m_shaders.end())
-            m_shaders[p]->create(shader_name.c_str(), it->second.file.c_str());
+        auto [shader, inserted] = m_shaders.try_emplace(sh_pair{it->second.file, shader_name});
+        if (inserted)
+            shader->second->create(shader_name.c_str(), it->second.file.c_str());
 
-        out_shader = m_shaders[p];
+        out_shader = shader->second;
         out_rect = (*it).second.rect;
     }
     else
@@ -102,12 +101,11 @@ void CUITextureMaster::InitTexture(const shared_str& texture_name, CUIStaticItem
     xr_map<shared_str, TEX_INFO>::iterator it = m_textures.find(texture_name);
     if (it != m_textures.end())
     {
-        sh_pair p = {it->second.file, shader_name};
-        xr_map<sh_pair, ui_shader>::iterator sh_it = m_shaders.find(p);
-        if (sh_it == m_shaders.end())
-            m_shaders[p]->create(shader_name.c_str(), it->second.file.c_str());
+        auto [shader, inserted] = m_shaders.try_emplace(sh_pair{it->second.file, shader_name});
+        if (inserted)
+            shader->second->create(shader_name.c_str(), it->second.file.c_str());
 
-        tc->SetShader(m_shaders[p]);
+        tc->SetShader(shader->second);
         tc->SetTextureRect((*it).second.rect);
         tc->SetSize(Fvector2().set(it->second.rect.width(), it->second.rect.height()));
     }

@@ -68,16 +68,14 @@ void CUIGameCustom::OnFrame()
         xrCriticalSectionGuard lock(m_customs_lock);
         for (auto item : CustomStatics)
             item->Update();
-        auto comparer = [](const StaticDrawableWrapper* s1, const StaticDrawableWrapper* s2)
+        CustomStatics.erase(std::remove_if(CustomStatics.begin(), CustomStatics.end(), [](StaticDrawableWrapper* item)
         {
-            return s1->IsActual() > s2->IsActual();
-        };
-        std::sort(CustomStatics.begin(), CustomStatics.end(), comparer);
-        while (!CustomStatics.empty() && !CustomStatics.back()->IsActual())
-        {
-            delete_data(CustomStatics.back());
-            CustomStatics.pop_back();
-        }
+            if (item->IsActual())
+                return false;
+            delete_data(item);
+            return true;
+        }), CustomStatics.end());
+
         if (g_b_ClearGameCaptions)
         {
             delete_data(CustomStatics);
