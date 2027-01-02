@@ -1202,11 +1202,11 @@ void CBulletManager::CommitEvents() // @ the start of frame
         Msg("! too many bullets during single frame: %d", m_Events.size());
 
     xr_vector<u32> vetoed_bullets;
-/*
-    Bullets can be removed during EVENT_HIT.
-    Removed bullets are added to vetoed_bullets and are no longer processed by EVENT_HIT.
-    vetoed_bullets will be removed after processing m_Events finishes.
-*/
+    /*
+        Bullets can be removed during EVENT_HIT.
+        Removed bullets are added to vetoed_bullets and are no longer processed by EVENT_HIT.
+        vetoed_bullets will be removed after processing m_Events finishes.
+    */
 
     for (u32 _it = 0; _it < m_Events.size(); _it++)
     {
@@ -1269,16 +1269,21 @@ void CBulletManager::CommitEvents() // @ the start of frame
     }
 
     /* Remove vetoed_bullets. */
-    for (u32 bullet_id : vetoed_bullets)
     {
         xrCriticalSectionGuard guard(&m_Lock);
-        auto bullet_it = std::find_if(m_Bullets.begin(), m_Bullets.end(), [bullet_id](const SBullet& bullet) { return bullet.bulletId == bullet_id; });
-        if (bullet_it == m_Bullets.end())
-            continue;
+        for (u32 bullet_id : vetoed_bullets)
+        {
+            auto bullet_it = std::find_if(m_Bullets.begin(), m_Bullets.end(), [bullet_id](const SBullet& bullet)
+            {
+                return bullet.bulletId == bullet_id;
+            });
+            if (bullet_it == m_Bullets.end())
+                continue;
 
-        OnBulletRemove(*bullet_it, bullet_it->bullet_pos);
-        *bullet_it = m_Bullets.back();
-        m_Bullets.pop_back();
+            SBullet b = *bullet_it;
+            m_Bullets.erase_fast(bullet_it);
+            OnBulletRemove(b, b.bullet_pos);
+        }
     }
 
     m_Events.clear_and_reserve();
