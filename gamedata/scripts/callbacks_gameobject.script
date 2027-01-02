@@ -118,6 +118,8 @@ AddScriptCallback("bullet_on_remove")
 -- life_time = time of bullet fly
 -- element - bone_id if the target hit is object, triangle number if its static geometry. -1 if nothing was hit
 
+local bullet_flags = {}
+
 -- Called when bullet is shot from the weapon
 _G.CBulletOnInit = function(bullet)
 	SendScriptCallback("bullet_on_init", bullet)
@@ -125,12 +127,16 @@ end
 
 -- Called when bullet is flying
 _G.CBulletOnUpdate = function(bullet)
-	SendScriptCallback("bullet_on_update", bullet)
+	bullet_flags.ret_value = true
+	SendScriptCallback("bullet_on_update", bullet, bullet_flags)
+	return bullet_flags.ret_value
 end
 
 -- Called when bullet hits something (terrain, object, npcs)
 _G.CBulletOnImpact = function(bullet)
-	SendScriptCallback("bullet_on_impact", bullet)
+	bullet_flags.ret_value = true
+	SendScriptCallback("bullet_on_impact", bullet, bullet_flags)
+	return bullet_flags.ret_value
 end
 
 -- Called when bullet is destroyed and removed from the world
