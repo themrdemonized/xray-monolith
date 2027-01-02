@@ -3,7 +3,13 @@
   <!-- Compile the dispatcher for the baseline ISA even in Release-AVX.
        Intel chooses the appropriate backend at runtime. -->
   <ItemGroup>
-    <ClCompile Include="..\..\3rd party\MaskedOcclusionCulling\MaskedOcclusionCulling.cpp;..\..\3rd party\MaskedOcclusionCulling\MaskedOcclusionCullingAVX512.cpp">
+    <ClCompile Include="..\..\3rd party\MaskedOcclusionCulling\MaskedOcclusionCulling.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <FloatingPointModel>Precise</FloatingPointModel>
+    </ClCompile>
+    <ClCompile Include="..\..\3rd party\MaskedOcclusionCulling\MaskedOcclusionCullingAVX512.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
       <WholeProgramOptimization>false</WholeProgramOptimization>
