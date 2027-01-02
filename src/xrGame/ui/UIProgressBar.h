@@ -36,6 +36,7 @@ protected:
 public:
     bool m_bUseColor;
     bool m_bUseGradient;
+    bool m_bUseMiddleColor;
     Fcolor m_minColor;
     Fcolor m_middleColor;
     Fcolor m_maxColor;
@@ -116,6 +117,7 @@ public:
     virtual void SetMiddleColor(u32 color)
     {
         m_middleColor.set(color);
+        m_bUseMiddleColor = true;
     }
     virtual void SetMaxColor(u32 color)
     {
