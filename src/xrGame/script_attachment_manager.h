@@ -185,8 +185,8 @@ public:
 	virtual void renderable_Render(IDSGraphManager* DM);
 	void Render(IKinematics* model, const Fmatrix& parent_transform, IDSGraphManager* DM);
 	void RenderAt(IDSGraphManager* DM, const Fmatrix& transform);
-	void RenderUI(bool defer_r1 = true);
-	virtual void renderable_RenderUI() override { RenderUI(); }
+	void RenderUI(bool defer_r1 = false);
+	virtual void renderable_RenderUI() override { RenderUI(true); }
     bool HasUI() { return m_script_ui; }
 	void RenderInstanceAttachments(IDSGraphManager* DM, const Fmatrix& transform);
 	void UpdateInstanceAttachments();
