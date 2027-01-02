@@ -902,9 +902,9 @@ function add_weapon(wpn)
 	if not weapons[wpn:id()] then
 		weapons[wpn:id()] = {
 			overheat_threshold = 100,
-			decrease_quant_overheat = 0.008,
-			decrease_quant_normal = 0.004,
-			increase_quant = 0.25,
+			decrease_quant_overheat = 0.006,
+			decrease_quant_normal = 0.003,
+			increase_quant = 1.7,
 			max_overheat = 150,
 			ammo_count = wpn:cast_Weapon():GetAmmoElapsed(),
 			overheat = 0,
@@ -946,7 +946,7 @@ function update_overheat()
 			local fired = state == 5 and ammo_count < v.ammo_count
 			v.ammo_count = ammo_count
 			if fired then
-				local increase_quant = v.increase_quant * device().time_delta
+				local increase_quant = v.increase_quant
 				v.overheat = math.min(v.overheat + increase_quant, v.max_overheat)
 			else
 				local decrease_quant = (v.overheat < v.overheat_threshold and v.decrease_quant_normal or v.decrease_quant_overheat) * device().time_delta
