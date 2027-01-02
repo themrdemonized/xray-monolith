@@ -12,10 +12,10 @@ public:
     struct XRCORE_API Item
     {
         shared_str first;
-        mutable shared_str second;
+        shared_str second;
 
         //demonized: add DLTX info
-        mutable shared_str filename;
+        shared_str filename;
 
         // depth determines load order of DLTX overrides, lower depth is more important
         // depth order: DLTX mod_file -> its includes -> Base file -> its includes
@@ -77,6 +77,11 @@ public:
     typedef Root::iterator RootIt;
     typedef Root::const_iterator RootCIt;
 
+    // Parsed data is shared between CInifile instances and the DLTX cache (copy-on-write).
+    // Shared data is immutable, it is never modified in place. Whoever wants to change it calls writable_data() first,
+    // which makes a private copy only if the data is still shared
+    typedef xr_shared_ptr<const Root> SharedRoot;
+
 #ifndef _EDITOR
     typedef xr_delegate<bool(LPCSTR)> allow_include_func_t;
 #endif
@@ -90,7 +95,12 @@ public:
 
 private:
     string_path m_file_name;
-    Root DATA;
+    SharedRoot m_data;
+
+    // Read access to the data, never copies
+    const Root& data() const;
+    // Write access to the data, detaches (copies) the data first if it is shared with the cache or another CInifile
+    Root& writable_data();
     void Load(IReader* F, LPCSTR path
 #ifndef _EDITOR
               ,
@@ -134,7 +144,7 @@ public:
     bool DLTX_isOverride(LPCSTR sec, LPCSTR line);
 
 private:
-    static xr_unordered_flat_map<xr_string, Root> CachedData;
+    static xr_unordered_flat_map<xr_string, SharedRoot> CachedData;
     static xrCriticalSection CacheCS;
 
 public:
@@ -157,7 +167,7 @@ public:
                 total_bytes += file_pair.first.capacity();
 
                 // Inner map overhead
-                for (const auto& sect_pair : file_pair.second)
+                for (const auto& sect_pair : *file_pair.second)
                 {
                     section_count++;
                     // Each section name
@@ -287,8 +297,8 @@ public:
         return m_file_name;
     };
 
-    Sect& r_section(LPCSTR S) const;
-    Sect& r_section(const shared_str& S) const;
+    Sect const& r_section(LPCSTR S) const;
+    Sect const& r_section(const shared_str& S) const;
     BOOL line_exist(LPCSTR S, LPCSTR L) const;
     BOOL line_exist(const shared_str& S, const shared_str& L) const;
     u32 line_count(LPCSTR S) const;
@@ -296,13 +306,15 @@ public:
     u32 section_count() const;
     BOOL section_exist(LPCSTR S) const;
     BOOL section_exist(const shared_str& S) const;
-    Root& sections()
-    {
-        return DATA;
-    }
+    // Read only access, shares the data with the cache without copying
     Root const& sections() const
     {
-        return DATA;
+        return data();
+    }
+    // Explicit request to modify the sections, copies the data if it is shared with the cache
+    Root& sections_writable()
+    {
+        return writable_data();
     }
 
     CLASS_ID r_clsid(LPCSTR S, LPCSTR L) const;

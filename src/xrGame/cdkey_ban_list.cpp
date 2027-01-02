@@ -18,8 +18,8 @@ void cdkey_ban_list::load()
     string_path banlist_file;
     FS.update_path(banlist_file, "$app_data_root$", "banned_list.ltx");
     CInifile bl_ini(banlist_file);
-    CInifile::Root& banlist = bl_ini.sections();
-    for (CInifile::Root::iterator i = banlist.begin(),
+    const CInifile::Root& banlist = bl_ini.sections();
+    for (CInifile::Root::const_iterator i = banlist.begin(),
                                   ie = banlist.end();
          i != ie; ++i)
     {

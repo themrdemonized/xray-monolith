@@ -451,7 +451,7 @@ void CMapListHelper::Load()
     FS.update_path(cfgFileName, "$game_config$", "mp\\map_list.ltx");
     CInifile maplistCfg(cfgFileName);
     //read weathers set
-    CInifile::Sect weatherCfg = maplistCfg.r_section("weather");
+    const CInifile::Sect& weatherCfg = maplistCfg.r_section("weather");
     m_weathers.reserve(weatherCfg.Data.size());
     for (const CInifile::Item& weatherDesc : weatherCfg.Data)
     {

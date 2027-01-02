@@ -56,7 +56,7 @@ void CPartition::load(IKinematics* V, LPCSTR model_name)
         if (!ini.section_exist(buff))
             continue; // Older models can have fewer partitions.
 
-        CInifile::Sect S = ini.r_section(buff);
+        const CInifile::Sect& S = ini.r_section(buff);
         CInifile::SectCIt it = S.Data.begin();
         CInifile::SectCIt it_e = S.Data.end();
 

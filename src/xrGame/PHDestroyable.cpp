@@ -170,7 +170,7 @@ void CPHDestroyable::Load(CInifile* ini, LPCSTR section)
     }
     else
     {
-        CInifile::Sect& data = ini->r_section(section);
+        const CInifile::Sect& data = ini->r_section(section);
         if (data.Data.size() > 0)
             m_flags.set(fl_destroyable, TRUE);
         for (CInifile::SectCIt I = data.Data.begin(); I != data.Data.end(); I++)

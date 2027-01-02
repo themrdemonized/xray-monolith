@@ -982,8 +982,8 @@ void IPureServer::BannedList_Load()
 
     CInifile ini(temp);
 
-    CInifile::RootIt it = ini.sections().begin();
-    CInifile::RootIt it_e = ini.sections().end();
+    CInifile::RootCIt it = ini.sections().begin();
+    CInifile::RootCIt it_e = ini.sections().end();
 
     for (; it != it_e; ++it)
     {
