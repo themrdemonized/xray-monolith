@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "xrCDB.h"
+#include "packed_tree.h"
 
 using namespace CDB;
 using namespace Opcode;
@@ -279,29 +280,6 @@ public:
         R.verts[2] = v2;
         R.dummy = T.dummy;
     }
-
-    void _stab(const AABBNoLeafNode* node)
-    {
-        // Actual box-box test
-        if (!_box((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents))
-            return;
-
-        // 1st chield
-        if (node->HasLeaf())
-            _prim(node->GetPrimitive());
-        else
-            _stab(node->GetPos());
-
-        // Early exit for "only first"
-        if (bFirst && dest->r_count())
-            return;
-
-        // 2nd chield
-        if (node->HasLeaf2())
-            _prim(node->GetPrimitive2());
-        else
-            _stab(node->GetNeg());
-    }
 };
 
 void COLLIDER::box_query(const MODEL* m_def, const Fvector& b_center, const Fvector& b_dim)
@@ -311,14 +289,17 @@ void COLLIDER::box_query(const MODEL* m_def, const Fvector& b_center, const Fvec
         return;
     const_cast<MODEL*>(m_def)->syncronize();
 
-    // Get nodes
-    const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-    const AABBNoLeafNode* N = T->GetNodes();
     r_clear();
 
     cform_box_collider BC(!!(box_mode & OPT_FULL_TEST), !!(box_mode & OPT_ONLYFIRST));
     BC._init(this, m_def->verts, m_def->tris, b_center, b_dim);
-    BC._stab(N);
+    if (m_def->tree)
+        m_def->tree->query(0, [&](const Fvector& c, const Fvector& e, u32&) { return BC._box(c, e); },
+            [&](u32 id)
+            {
+                BC._prim(id);
+                return BC.bFirst && r_count();
+            });
 }
 
 struct obb_collider
@@ -350,29 +331,6 @@ struct obb_collider
         R.verts[2] = mLeafVerts[2];
         R.dummy = T.dummy;
     }
-
-    void _stab(const AABBNoLeafNode* node)
-    {
-        // Actual OBB-AABB test
-        if (!obb.intersectAABB((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents))
-            return;
-
-        // 1st child
-        if (node->HasLeaf())
-            _prim(node->GetPrimitive());
-        else
-            _stab(node->GetPos());
-
-        // Early exit for "only first"
-        if (bFirst && dest->r_count())
-            return;
-
-        // 2nd child
-        if (node->HasLeaf2())
-            _prim(node->GetPrimitive2());
-        else
-            _stab(node->GetNeg());
-    }
 };
 
 void COLLIDER::obb_query(const MODEL* m_def, const Fobb& obb)
@@ -383,11 +341,14 @@ void COLLIDER::obb_query(const MODEL* m_def, const Fobb& obb)
 
     const_cast<MODEL*>(m_def)->syncronize();
 
-    // Get nodes
-    const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-    const AABBNoLeafNode* N = T->GetNodes();
     r_clear();
 
     obb_collider OC{this, m_def->tris, m_def->verts, obb, !!(box_mode & OPT_FULL_TEST), !!(box_mode & OPT_ONLYFIRST)};
-    OC._stab(N);
+    if (m_def->tree)
+        m_def->tree->query(0, [&](const Fvector& c, const Fvector& e, u32&) { return OC.obb.intersectAABB(c, e); },
+            [&](u32 id)
+            {
+                OC._prim(id);
+                return OC.bFirst && r_count();
+            });
 }

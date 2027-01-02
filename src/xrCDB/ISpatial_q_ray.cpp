@@ -3,6 +3,8 @@
 
 #include "sse_intersect.h"
 
+#include "spatial_octants.h"
+
 extern Fvector c_spatial_offset[8];
 
 class _MM_ALIGN16 spatial_ray_walker
@@ -76,6 +78,11 @@ public:
                 return;
         }
 
+        visit(R, N, n_C, n_R);
+    }
+
+    void visit(xr_vector<ISpatialShared>& R, ISpatial_NODE* N, Fvector& n_C, float n_R)
+    {
         // test items
         for (const ISpatialShared& S : N->items)
         {
@@ -109,15 +116,25 @@ public:
             }
         }
 
-        // recurse
-        float c_R = n_R / 2;
-        for (u32 octant = 0; octant < 8; octant++)
+        unsigned left = N->child_mask;
+        if (!left)
+            return;
+        const float c_R = n_R * 0.5f;
+        float distances[8];
+        if (bSSE)
+            left &= spatial_octants::ray_children<Fvector>(n_C, c_R, ray.pos, ray.inv_dir, distances);
+        while (left)
         {
-            if (0 == N->children[octant])
+            const unsigned octant = spatial_octants::pop(left);
+            // Earlier hits may have shortened the ray since the child tests.
+            if (bSSE && distances[octant] > range)
                 continue;
             Fvector c_C;
             c_C.mad(n_C, c_spatial_offset[octant], c_R);
-            walk(R, N->children[octant], c_C, c_R);
+            if (bSSE)
+                visit(R, N->children[octant], c_C, c_R);
+            else
+                walk(R, N->children[octant], c_C, c_R);
             if (bFirst && !R.empty())
                 return;
         }

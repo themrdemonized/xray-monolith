@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "xrCDB.h"
+#include "packed_tree.h"
 #include "frustum.h"
 
 using namespace CDB;
@@ -78,30 +79,6 @@ public:
             R.dummy = tris[InPrim].dummy;
         }
     }
-
-    void Stab(const AABBNoLeafNode* node, u32 mask)
-    {
-        // Actual frustum/aabb test
-        EFC_Visible result = Box((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, mask);
-        if (fcvNone == result)
-            return;
-
-        // 1st chield
-        if (node->HasLeaf())
-            Prim(node->GetPrimitive());
-        else
-            Stab(node->GetPos(), mask);
-
-        // Early exit for "only first"
-        if (bFirst && dest->r_count())
-            return;
-
-        // 2nd chield
-        if (node->HasLeaf2())
-            Prim(node->GetPrimitive2());
-        else
-            Stab(node->GetNeg(), mask);
-    }
 };
 
 void COLLIDER::frustum_query(const MODEL* m_def, const CFrustum& F)
@@ -111,12 +88,16 @@ void COLLIDER::frustum_query(const MODEL* m_def, const CFrustum& F)
         return;
     const_cast<MODEL*>(m_def)->syncronize();
 
-    // Get nodes
-    const AABBNoLeafNode* pNodes = ((AABBNoLeafTree*)m_def->tree->GetTree())->GetNodes();
-    const DWORD mask = F.getMask();
     r_clear();
 
     cform_frustum_collider BC(!!(frustum_mode & OPT_FULL_TEST), !!(frustum_mode & OPT_ONLYFIRST));
     BC._init(this, m_def->verts, m_def->tris, &F);
-    BC.Stab(pNodes, mask);
+    if (m_def->tree)
+        m_def->tree->query(F.getMask(),
+            [&](const Fvector& c, const Fvector& e, u32& mask) { return BC.Box(c, e, mask) != fcvNone; },
+            [&](u32 id)
+            {
+                BC.Prim(id);
+                return BC.bFirst && r_count();
+            });
 }

@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "ISpatial.h"
 
+#include "spatial_octants.h"
+
 extern Fvector c_spatial_offset[8];
 
 class _MM_ALIGN16 spatial_box_walker
@@ -33,6 +35,11 @@ public:
         if (!BB.intersect(box))
             return;
 
+        visit(R, N, n_C, n_R);
+    }
+
+    void visit(xr_vector<ISpatialShared>& R, ISpatial_NODE* N, Fvector& n_C, float n_R)
+    {
         // test items
         for (const ISpatialShared& S : N->items)
         {
@@ -53,15 +60,19 @@ public:
                 return;
         }
 
-        // recurse
-        float c_R = n_R / 2;
-        for (u32 octant = 0; octant < 8; octant++)
+        unsigned left = N->child_mask;
+        if (!left)
+            return;
+        const float c_R = n_R * 0.5f;
+        left &= spatial_octants::box_axis(n_C.x, c_R, box.min.x, box.max.x, 0xaa);
+        left &= spatial_octants::box_axis(n_C.y, c_R, box.min.y, box.max.y, 0xcc);
+        left &= spatial_octants::box_axis(n_C.z, c_R, box.min.z, box.max.z, 0xf0);
+        while (left)
         {
-            if (0 == N->children[octant])
-                continue;
+            const unsigned octant = spatial_octants::pop(left);
             Fvector c_C;
             c_C.mad(n_C, c_spatial_offset[octant], c_R);
-            walk(R, N->children[octant], c_C, c_R);
+            visit(R, N->children[octant], c_C, c_R);
             if (bFirst && !R.empty())
                 return;
         }

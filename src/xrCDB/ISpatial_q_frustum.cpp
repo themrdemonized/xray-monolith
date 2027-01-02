@@ -2,13 +2,16 @@
 #include "ISpatial.h"
 #include "frustum.h"
 
+#include "spatial_octants.h"
+
 extern Fvector c_spatial_offset[8];
 
 class _MM_ALIGN16 spatial_frustum_walker
 {
 public:
     u32 mask;
-    CFrustum* F;
+    const CFrustum* F;
+    spatial_octants::Planes groups[(FRUSTUM_MAXPLANES + 3) / 4];
     ISpatial_DB* space;
     Fbox BB;
 
@@ -16,7 +19,9 @@ public:
     spatial_frustum_walker(ISpatial_DB* _space, u32 _mask, const CFrustum* _F)
     {
         mask = _mask;
-        F = (CFrustum*)_F;
+        F = _F;
+        for (int i = 0; i < F->p_count; i += 4)
+            groups[i / 4].load(F->planes + i, F->p_count - i);
         space = _space;
     }
 
@@ -29,6 +34,19 @@ public:
         if (fcvNone == F->testAABB(BB.data(), fmask))
             return;
 
+        visit(R, N, n_C, n_R, fmask);
+    }
+
+    bool outside(const Fsphere& sphere, u32 planes) const
+    {
+        for (unsigned i = 0; planes; ++i, planes >>= 4)
+            if ((planes & 15) && (groups[i].outside(sphere.P, sphere.R) & planes))
+                return true;
+        return false;
+    }
+
+    void visit(xr_vector<ISpatialShared>& R, ISpatial_NODE* N, Fvector& n_C, float n_R, u32 fmask)
+    {
         // test items
         for (const ISpatialShared& S : N->items)
         {
@@ -37,26 +55,33 @@ public:
             if (0 == (S->spatial.type & mask))
                 continue;
 
-            Fvector& sC = S->spatial.sphere.P;
-            float sR = S->spatial.sphere.R;
-            u32 tmask = fmask;
-
-            if (fcvNone == F->testSphere(sC, sR, tmask))
+            if (outside(S->spatial.sphere, fmask))
                 continue;
 
             R.push_back(S);
         }
 
-        // recurse
-        float c_R = n_R / 2;
-        for (u32 octant = 0; octant < 8; octant++)
+        unsigned left = N->child_mask;
+        if (!left)
+            return;
+        const float c_R = n_R * 0.5f;
+        unsigned masks[8];
+        if (fmask)
         {
-            if (0 == N->children[octant])
-                continue;
-
+            std::fill_n(masks, 8, fmask);
+            for (unsigned shift = 0; left && (fmask >> shift); shift += 4)
+            {
+                const unsigned active = (fmask >> shift) & 15;
+                if (active)
+                    left = groups[shift / 4].children(n_C, c_R, left, shift, active, masks);
+            }
+        }
+        while (left)
+        {
+            const unsigned octant = spatial_octants::pop(left);
             Fvector c_C;
             c_C.mad(n_C, c_spatial_offset[octant], c_R);
-            walk(R, N->children[octant], c_C, c_R, fmask);
+            visit(R, N->children[octant], c_C, c_R, fmask ? masks[octant] : 0);
         }
     }
 };

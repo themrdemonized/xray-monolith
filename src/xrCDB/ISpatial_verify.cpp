@@ -26,6 +26,7 @@ public:
         float c_R = n_R / 2;
         for (u32 octant = 0; octant < 8; octant++)
         {
+            VERIFY(!!(N->child_mask & (1u << octant)) == !!N->children[octant]);
             if (0 == N->children[octant])
                 continue;
             Fvector c_C;

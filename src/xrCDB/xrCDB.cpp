@@ -5,6 +5,7 @@
 #pragma hdrstop
 
 #include "xrCDB.h"
+#include "packed_tree.h"
 #include "profiler.h"
 
 #ifdef USE_ARENA_ALLOCATOR
@@ -123,8 +124,8 @@ void MODEL::build_tree()
     OPCC.Quantized = false;
     // if (Memory.debug_mode) OPCC.KeepOriginal = true;
 
-    tree = CNEW(OPCODE_Model)();
-    if (!tree->Build(OPCC))
+    OPCODE_Model source;
+    if (!source.Build(OPCC))
     {
         // Do not free verts/tris here. build_arrays already handed them out and
         // callers may hold pointers into them. status stays S_BUILD, so the query
@@ -136,6 +137,9 @@ void MODEL::build_tree()
     // Free temporary tris
     CFREE(temp_tris);
 
+    // Publish only the packed representation. OPCODE's temporary hierarchy dies here.
+    const auto* nodes = static_cast<const AABBNoLeafTree*>(source.GetTree());
+    tree = CNEW(PackedTree)(*nodes, tris, tris_count);
     status = S_READY;
 }
 
@@ -148,7 +152,7 @@ u32 MODEL::memory()
     }
     u32 V = verts_count * sizeof(Fvector);
     u32 T = tris_count * sizeof(TRI);
-    return tree->GetUsedBytes() + V + T + sizeof(*this) + sizeof(*tree);
+    return u32((tree ? tree->memory() : 0) + V + T + sizeof(*this));
 }
 
 // This is the constructor of a class that has been exported.

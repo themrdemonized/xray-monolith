@@ -1,249 +1,170 @@
 #include "stdafx.h"
 #pragma hdrstop
-#pragma warning(push)
-#pragma warning(disable : 4995)
-#include <xmmintrin.h>
-#pragma warning(pop)
 
 #include "xrCDB.h"
+#include "packed_tree.h"
 #include "sse_intersect.h"
+#include "spatial_octants.h"
 
 using namespace CDB;
-using namespace Opcode;
 
-class _MM_ALIGN16 cform_ray_collider
+namespace
 {
-public:
-    COLLIDER* dest;
-    TRI* tris;
-    Fvector* verts;
-
-    ray_t ray;
-    float rRange;
-    float rRange2;
-
-    bool bSSE = false;
-    bool bCull = false;
-    bool bFirst = false;
-    bool bNearest = false;
-
-    cform_ray_collider(bool SSE, bool Cull, bool First, bool Nearest)
-        : bSSE(SSE), bCull(Cull), bFirst(First), bNearest(Nearest)
+    // One lane per triangle. Duplicate the low lanes so unused lanes never divide by zero.
+    struct Pair3
     {
-    }
+        __m128 x, y, z;
 
-    IC void _init(COLLIDER* CL, Fvector* V, TRI* T, const Fvector& C, const Fvector& D, float R)
-    {
-        dest = CL;
-        tris = T;
-        verts = V;
-        ray.pos.set(C);
-        ray.inv_dir.set(1.f, 1.f, 1.f).div(D);
-        ray.fwd_dir.set(D);
-        rRange = R;
-        rRange2 = R * R;
-        if (!bSSE)
+        static Pair3 broadcast(const Fvector& v)
         {
-            // for FPU - zero out inf
-            if (_abs(D.x) > flt_eps)
-            {
-            }
-            else
-                ray.inv_dir.x = 0;
-            if (_abs(D.y) > flt_eps)
-            {
-            }
-            else
-                ray.inv_dir.y = 0;
-            if (_abs(D.z) > flt_eps)
-            {
-            }
-            else
-                ray.inv_dir.z = 0;
+            return {_mm_set1_ps(v.x), _mm_set1_ps(v.y), _mm_set1_ps(v.z)};
         }
-    }
 
-    // fpu
-    ICF BOOL _box_fpu(const Fvector& bCenter, const Fvector& bExtents, Fvector& coord)
-    {
-        Fbox BB;
-        BB.min.sub(bCenter, bExtents);
-        BB.max.add(bCenter, bExtents);
-        return isect_fpu(BB.min, BB.max, ray, coord);
-    }
-
-    // sse
-    ICF BOOL _box_sse(const Fvector& bCenter, const Fvector& bExtents, float& dist)
-    {
-        aabb_t box;
-        /*
-            box.min.sub (bCenter,bExtents);	box.min.pad = 0;
-            box.max.add	(bCenter,bExtents); box.max.pad = 0;
-        */
-        __m128 CN = _mm_unpacklo_ps(_mm_load_ss((float*)&bCenter.x), _mm_load_ss((float*)&bCenter.y));
-        CN = _mm_movelh_ps(CN, _mm_load_ss((float*)&bCenter.z));
-        __m128 EX = _mm_unpacklo_ps(_mm_load_ss((float*)&bExtents.x), _mm_load_ss((float*)&bExtents.y));
-        EX = _mm_movelh_ps(EX, _mm_load_ss((float*)&bExtents.z));
-
-        _mm_store_ps((float*)&box.min, _mm_sub_ps(CN, EX));
-        _mm_store_ps((float*)&box.max, _mm_add_ps(CN, EX));
-
-        return isect_sse(box, ray, dist);
-    }
-
-    IC bool _tri(u32* p, float& u, float& v, float& range)
-    {
-        Fvector edge1, edge2, tvec, pvec, qvec;
-        float det, inv_det;
-
-        // find vectors for two edges sharing vert0
-        Fvector& p0 = verts[p[0]];
-        Fvector& p1 = verts[p[1]];
-        Fvector& p2 = verts[p[2]];
-        edge1.sub(p1, p0);
-        edge2.sub(p2, p0);
-        // begin calculating determinant - also used to calculate U parameter
-        // if determinant is near zero, ray lies in plane of triangle
-        pvec.crossproduct(ray.fwd_dir, edge2);
-        det = edge1.dotproduct(pvec);
-        if (bCull)
+        static Pair3 load(const Fvector& a, const Fvector& b)
         {
-            if (det < EPS)
-                return false;
-            tvec.sub(ray.pos, p0);     // calculate distance from vert0 to ray origin
-            u = tvec.dotproduct(pvec); // calculate U parameter and test bounds
-            if (u < 0.f || u > det)
-                return false;
-            qvec.crossproduct(tvec, edge1);   // prepare to test V parameter
-            v = ray.fwd_dir.dotproduct(qvec); // calculate V parameter and test bounds
-            if (v < 0.f || u + v > det)
-                return false;
-            range = edge2.dotproduct(qvec); // calculate t, scale parameters, ray intersects triangle
-            inv_det = 1.0f / det;
-            range *= inv_det;
-            u *= inv_det;
-            v *= inv_det;
+            return {_mm_setr_ps(a.x, b.x, a.x, b.x), _mm_setr_ps(a.y, b.y, a.y, b.y), _mm_setr_ps(a.z, b.z, a.z, b.z)};
         }
-        else
+
+        Pair3 operator-(const Pair3& v) const
         {
-            if (det > -EPS && det < EPS)
-                return false;
-            inv_det = 1.0f / det;
-            tvec.sub(ray.pos, p0);               // calculate distance from vert0 to ray origin
-            u = tvec.dotproduct(pvec) * inv_det; // calculate U parameter and test bounds
-            if (u < 0.0f || u > 1.0f)
-                return false;
-            qvec.crossproduct(tvec, edge1);             // prepare to test V parameter
-            v = ray.fwd_dir.dotproduct(qvec) * inv_det; // calculate V parameter and test bounds
-            if (v < 0.0f || u + v > 1.0f)
-                return false;
-            range = edge2.dotproduct(qvec) * inv_det; // calculate t, ray intersects triangle
+            return {_mm_sub_ps(x, v.x), _mm_sub_ps(y, v.y), _mm_sub_ps(z, v.z)};
         }
-        return true;
+
+        Pair3 cross(const Pair3& v) const
+        {
+            return {_mm_sub_ps(_mm_mul_ps(y, v.z), _mm_mul_ps(z, v.y)),
+                _mm_sub_ps(_mm_mul_ps(z, v.x), _mm_mul_ps(x, v.z)),
+                _mm_sub_ps(_mm_mul_ps(x, v.y), _mm_mul_ps(y, v.x))};
+        }
+
+        __m128 dot(const Pair3& v) const
+        {
+            return _mm_add_ps(_mm_add_ps(_mm_mul_ps(x, v.x), _mm_mul_ps(y, v.y)), _mm_mul_ps(z, v.z));
+        }
+    };
+
+    struct Intersection
+    {
+        float range[4], u[4], v[4];
+    };
+
+    template <bool Cull>
+    unsigned intersect(const PackedTree::Triangle* t, unsigned count, const Fvector* verts,
+        const Pair3& origin, const Pair3& direction, Intersection& result)
+    {
+        const auto corner = [&](unsigned i)
+        {
+            return Pair3::load(verts[t[0].verts[i]], verts[t[count - 1].verts[i]]);
+        };
+        const Pair3 p = corner(0);
+        const Pair3 edge1 = corner(1) - p;
+        const Pair3 edge2 = corner(2) - p;
+        const Pair3 cross = direction.cross(edge2);
+        const __m128 det = edge1.dot(cross);
+        const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);
+        __m128 reject = _mm_cmplt_ps(det, _mm_set1_ps(EPS));
+        if (!Cull)
+            reject = _mm_and_ps(reject, _mm_cmpgt_ps(det, _mm_set1_ps(-EPS)));
+
+        const __m128 divisor = _mm_or_ps(_mm_and_ps(reject, one), _mm_andnot_ps(reject, det));
+        const __m128 inv = _mm_div_ps(one, divisor);
+        const Pair3 offset = origin - p;
+        const Pair3 q = offset.cross(edge1);
+        __m128 u = offset.dot(cross);
+        __m128 v = direction.dot(q);
+        if (!Cull)
+        {
+            u = _mm_mul_ps(u, inv);
+            v = _mm_mul_ps(v, inv);
+        }
+
+        const __m128 limit = Cull ? det : one;
+        reject = _mm_or_ps(reject, _mm_or_ps(_mm_cmplt_ps(u, zero), _mm_cmpgt_ps(u, limit)));
+        reject = _mm_or_ps(reject, _mm_or_ps(_mm_cmplt_ps(v, zero), _mm_cmpgt_ps(_mm_add_ps(u, v), limit)));
+        const unsigned mask = ~_mm_movemask_ps(reject) & ((1u << count) - 1);
+        if (mask)
+        {
+            _mm_storeu_ps(result.range, _mm_mul_ps(edge2.dot(q), inv));
+            _mm_storeu_ps(result.u, Cull ? _mm_mul_ps(u, inv) : u);
+            _mm_storeu_ps(result.v, Cull ? _mm_mul_ps(v, inv) : v);
+        }
+        return mask;
     }
 
-    void _prim(DWORD prim)
+    spatial_octants::Interval slab(const float* axis, __m128 origin, __m128 inverse)
     {
-        float u, v, r;
-        if (!_tri(tris[prim].verts, u, v, r))
-            return;
-        if (r <= 0 || r > rRange)
-            return;
+        const __m128 packed = _mm_load_ps(axis);
+        const __m128 extents = _mm_xor_ps(_mm_movehl_ps(packed, packed), _mm_setr_ps(-0.f, -0.f, 0.f, 0.f));
+        const __m128 sides = _mm_add_ps(_mm_movelh_ps(packed, packed), extents);
+        return spatial_octants::slabs(sides, origin, inverse);
+    }
 
-        if (bNearest)
+    template <bool Cull>
+    void trace(COLLIDER& dest, const PackedTree& tree, const Fvector* verts, const TRI* tris,
+        const ray_t& ray, float range, u32 mode)
+    {
+        const bool first = (mode & OPT_ONLYFIRST) != 0;
+        const bool nearest = (mode & OPT_ONLYNEAREST) != 0;
+        const Pair3 origin = Pair3::broadcast(ray.pos);
+        const Pair3 direction = Pair3::broadcast(ray.fwd_dir);
+        const Pair3 inverse = Pair3::broadcast(ray.inv_dir);
+        const auto children = [&](const PackedTree::Fork& fork, float, float* next)
         {
-            if (dest->r_count())
+            const auto x = slab(fork.axis[0], origin.x, inverse.x);
+            const auto y = slab(fork.axis[1], origin.y, inverse.y);
+            const auto z = slab(fork.axis[2], origin.z, inverse.z);
+            const __m128 enter = _mm_max_ps(_mm_max_ps(x.enter, y.enter), z.enter);
+            const __m128 leave = _mm_min_ps(_mm_min_ps(x.leave, y.leave), z.leave);
+            const unsigned inRange = _mm_movemask_ps(_mm_cmple_ps(enter, _mm_set1_ps(range)));
+            next[0] = _mm_cvtss_f32(enter);
+            next[1] = _mm_cvtss_f32(_mm_shuffle_ps(enter, enter, 0x55));
+            return spatial_octants::hits(enter, leave) & inRange & 3;
+        };
+
+        // Defer material and vertex copies until the final nearest hit is known.
+        const PackedTree::Triangle* best = nullptr;
+        float bestU = 0, bestV = 0;
+        const auto emit = [&](const PackedTree::Triangle& t, float distance, float u, float v)
+        {
+            RESULT& result = dest.r_add();
+            result.id = t.id;
+            result.range = distance;
+            result.u = u;
+            result.v = v;
+            for (unsigned i = 0; i < 3; ++i)
+                result.verts[i] = verts[t.verts[i]];
+            result.dummy = tris[t.id].dummy;
+        };
+        const auto leaf = [&](const PackedTree::Triangle* t, unsigned count)
+        {
+            Intersection result;
+            unsigned hits = intersect<Cull>(t, count, verts, origin, direction, result);
+            while (hits)
             {
-                RESULT& R = *dest->r_begin();
-                if (r < R.range)
+                const unsigned i = spatial_octants::pop(hits);
+                const float distance = result.range[i];
+                if (distance <= 0 || distance > range || (best && distance >= range))
+                    continue;
+                if (nearest)
                 {
-                    R.id = prim;
-                    R.range = r;
-                    R.u = u;
-                    R.v = v;
-                    R.verts[0] = verts[tris[prim].verts[0]];
-                    R.verts[1] = verts[tris[prim].verts[1]];
-                    R.verts[2] = verts[tris[prim].verts[2]];
-                    R.dummy = tris[prim].dummy;
-                    rRange = r;
-                    rRange2 = r * r;
+                    best = t + i;
+                    range = distance;
+                    bestU = result.u[i];
+                    bestV = result.v[i];
                 }
+                else
+                    emit(t[i], distance, result.u[i], result.v[i]);
+                if (first)
+                    return true;
             }
-            else
-            {
-                RESULT& R = dest->r_add();
-                R.id = prim;
-                R.range = r;
-                R.u = u;
-                R.v = v;
-                R.verts[0] = verts[tris[prim].verts[0]];
-                R.verts[1] = verts[tris[prim].verts[1]];
-                R.verts[2] = verts[tris[prim].verts[2]];
-                R.dummy = tris[prim].dummy;
-                rRange = r;
-                rRange2 = r * r;
-            }
-        }
-        else
-        {
-            RESULT& R = dest->r_add();
-            R.id = prim;
-            R.range = r;
-            R.u = u;
-            R.v = v;
-            R.verts[0] = verts[tris[prim].verts[0]];
-            R.verts[1] = verts[tris[prim].verts[1]];
-            R.verts[2] = verts[tris[prim].verts[2]];
-            R.dummy = tris[prim].dummy;
-        }
+            return false;
+        };
+
+        tree.walk(0.f, children, leaf, [&](float entry) { return entry > range; });
+        if (best)
+            emit(*best, range, bestU, bestV);
     }
-
-    void _stab(const AABBNoLeafNode* node)
-    {
-        // Intersection filter stoping
-        //if (!continue_work)
-        //	return;
-
-        // Actual ray/aabb test
-        if (bSSE)
-        {
-            // Should help
-            _mm_prefetch((char*)node->GetNeg(), _MM_HINT_NTA);
-
-            // use SSE
-            float d;
-            if (!_box_sse((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, d))
-                return;
-            if (d > rRange)
-                return;
-        }
-        else
-        {
-            // use FPU
-            Fvector P;
-            if (!_box_fpu((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, P))
-                return;
-            if (P.distance_to_sqr(ray.pos) > rRange2)
-                return;
-        }
-
-        // 1st chield
-        if (node->HasLeaf())
-            _prim(node->GetPrimitive());
-        else
-            _stab(node->GetPos());
-
-        // Early exit for "only first"
-        if (bFirst && dest->r_count())
-            return;
-
-        // 2nd chield
-        if (node->HasLeaf2())
-            _prim(node->GetPrimitive2());
-        else
-            _stab(node->GetNeg());
-    }
-};
+}
 
 void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range)
 {
@@ -258,19 +179,19 @@ void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvect
     }
 
     const_cast<MODEL*>(m_def)->syncronize();
-
-    // Get nodes
-    const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-    const AABBNoLeafNode* N = T->GetNodes();
     r_clear();
-
-    // SSE
-    // Binary dispatcher
-    const bool OptCull = ray_mode & OPT_CULL;
-    const bool OptFirst = ray_mode & OPT_ONLYFIRST;
-    const bool OptNearest = ray_mode & OPT_ONLYNEAREST;
-
-    cform_ray_collider RC(CPU::ID.feature && _CPU_FEATURE_SSE, !!(ray_mode & OPT_CULL), !!(ray_mode & OPT_ONLYFIRST), !!(ray_mode & OPT_ONLYNEAREST));
-    RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
-    RC._stab(N);
+    if (!m_def->tree)
+        return;
+    const auto& tree = *m_def->tree;
+    ray_t ray;
+    ray.pos.set(r_start);
+    ray.inv_dir.set(1.f, 1.f, 1.f).div(r_dir);
+    ray.fwd_dir.set(r_dir);
+    float entry;
+    if (!_box_sse(ray, tree.center, tree.extent, entry) || entry > r_range)
+        return;
+    if (ray_mode & OPT_CULL)
+        trace<true>(*this, tree, m_def->verts, m_def->tris, ray, r_range, ray_mode);
+    else
+        trace<false>(*this, tree, m_def->verts, m_def->tris, ray, r_range, ray_mode);
 }

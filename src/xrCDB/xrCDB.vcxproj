@@ -543,6 +543,8 @@
     <ClInclude Include="OPC_TriTriOverlap.h" />
     <ClInclude Include="OPC_Types.h" />
     <ClInclude Include="OPC_VolumeCollider.h" />
+    <ClInclude Include="packed_tree.h" />
+    <ClInclude Include="spatial_octants.h" />
     <ClInclude Include="sse_intersect.h" />
     <ClInclude Include="StdAfx.h" />
     <ClInclude Include="xrCDB.h" />

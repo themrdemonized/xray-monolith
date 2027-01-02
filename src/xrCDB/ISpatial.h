@@ -224,13 +224,10 @@ public:
 class ISpatial_NODE
 {
 public:
-    using ptrt = ptrdiff_t;
-
-public:
-    // parent node for "empty-members" optimization
     ISpatial_NODE* parent;
     // children nodes
     ISpatial_NODE* children[8];
+    u32 child_mask;
     // own items
     xr_vector<ISpatialShared> items;
 
@@ -241,10 +238,7 @@ public:
 
     BOOL _empty()
     {
-        return items.empty() && (0 == (ptrt(children[0]) | ptrt(children[1]) |
-                                       ptrt(children[2]) | ptrt(children[3]) |
-                                       ptrt(children[4]) | ptrt(children[5]) |
-                                       ptrt(children[6]) | ptrt(children[7])));
+        return items.empty() && !child_mask;
     }
 };
 

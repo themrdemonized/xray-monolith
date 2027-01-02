@@ -260,6 +260,12 @@
     <ClInclude Include="ISpatial.h">
       <Filter>engine</Filter>
     </ClInclude>
+    <ClInclude Include="packed_tree.h">
+      <Filter>engine</Filter>
+    </ClInclude>
+    <ClInclude Include="spatial_octants.h">
+      <Filter>engine</Filter>
+    </ClInclude>
     <ClInclude Include="sse_intersect.h">
       <Filter>engine</Filter>
     </ClInclude>

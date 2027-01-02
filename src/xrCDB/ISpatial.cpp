@@ -216,6 +216,7 @@ void ISpatial::spatial_updatesector()
 void ISpatial_NODE::_init(ISpatial_NODE* _parent)
 {
     parent = _parent;
+    child_mask = 0;
     children[0] = children[1] = children[2] = children[3] =
         children[4] = children[5] = children[6] = children[7] = NULL;
     items.clear();
@@ -337,6 +338,7 @@ void ISpatial_DB::_insert(ISpatial_NODE* N, Fvector& n_C, float n_R)
             chield = _node_create();
             VERIFY(chield);
             chield->_init(N);
+            N->child_mask |= 1u << octant;
             VERIFY(chield);
         }
         VERIFY(chield);
@@ -403,6 +405,7 @@ void ISpatial_DB::_remove(ISpatial_NODE* N, ISpatial_NODE* N_sub)
     VERIFY(octant < 8);
     VERIFY(N_sub->_empty());
     _node_destroy(N->children[octant]);
+    N->child_mask &= ~(1u << octant);
 
     // Recurse
     if (N->_empty())

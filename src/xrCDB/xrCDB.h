@@ -63,6 +63,7 @@ namespace CDB
     typedef void __stdcall build_callback(Fvector* V, int Vcnt, TRI* T, int Tcnt, void* params);
 
     // Model definition
+    class PackedTree;
     class XRCDB_API MODEL
     {
         friend class COLLIDER;
@@ -76,7 +77,7 @@ namespace CDB
         };
 
     private:
-        Opcode::OPCODE_Model* tree;
+        PackedTree* tree;
         xr_atomic_u32 status; // 0=ready, 1=init, 2=building
 
         // tris
