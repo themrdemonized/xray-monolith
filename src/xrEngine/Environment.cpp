@@ -379,7 +379,7 @@ bool CEnvironment::SetWeatherFX(shared_str name)
             current_length = Current[1]->exec_time - Current[0]->exec_time;
             current_weight = (fGameTime - Current[0]->exec_time) / current_length;
         }
-        clamp(current_weight, 0.f, 1.f);
+        clamp(current_weight, 0.f, 0.999f);
 
         std::sort(CurrentWeather->begin(), CurrentWeather->end(), sort_env_etl_pred);
         CEnvDescriptor* C0 = CurrentWeather->at(0);
@@ -387,8 +387,7 @@ bool CEnvironment::SetWeatherFX(shared_str name)
         CEnvDescriptor* CE = CurrentWeather->at(CurrentWeather->size() - 2);
         CEnvDescriptor* CT = CurrentWeather->at(CurrentWeather->size() - 1);
         C0->copy(*Current[0]);
-        C0->exec_time = NormalizeTime(
-            fGameTime - ((rewind_tm / (Current[1]->exec_time - fGameTime)) * current_length - rewind_tm));
+        C0->exec_time = NormalizeTime(fGameTime - rewind_tm * current_weight / (1.f - current_weight));
         C1->copy(*Current[1]);
         C1->exec_time = NormalizeTime(start_tm);
         for (EnvIt t_it = CurrentWeather->begin() + 2; t_it != CurrentWeather->end() - 1; t_it++)
@@ -422,11 +421,22 @@ bool CEnvironment::SetWeatherFX(shared_str name)
 
 bool CEnvironment::StartWeatherFXFromTime(shared_str name, float time)
 {
+    EnvVec* PrevWeather = CurrentWeather;
     if (!SetWeatherFX(name))
         return false;
 
     for (EnvIt it = CurrentWeather->begin(); it != CurrentWeather->end(); it++)
         (*it)->exec_time = NormalizeTime((*it)->exec_time - wfx_time + time);
+
+    std::sort(CurrentWeather->begin(), CurrentWeather->end(), sort_env_etl_pred);
+    CEnvDescriptor* CE = CurrentWeather->at(CurrentWeather->size() - 2);
+    CEnvDescriptor* CT = CurrentWeather->at(CurrentWeather->size() - 1);
+    SelectEnv(PrevWeather, WFX_end_desc[0], CE->exec_time);
+    SelectEnv(PrevWeather, WFX_end_desc[1], WFX_end_desc[0]->exec_time + 0.5f);
+    CT->copy(*WFX_end_desc[0]);
+
+    std::sort(CurrentWeather->begin(), CurrentWeather->end(), sort_env_pred);
+    SelectEnvs(CurrentWeather, Current[0], Current[1], fGameTime);
 
     wfx_time = time;
     return true;

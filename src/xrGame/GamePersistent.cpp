@@ -904,6 +904,9 @@ void CGamePersistent::OnEvent(EVENT E, u64 P1, u64 P2)
         game_sv_Single* game = smart_cast<game_sv_Single*>(Level().Server->game);
         R_ASSERT(game);
         game->restart_simulator(saved_name);
+        // Before actor spawns, or clock jump ends a restarted effect
+        Environment().SetGameTime(Level().GetEnvironmentGameDayTimeSec(), Level().game->GetEnvironmentGameTimeFactor());
+        Environment().SetWeather(Environment().CurrentCycleName, true);
         ShaderBus::level_loaded();
         xr_free(saved_name);
         return;

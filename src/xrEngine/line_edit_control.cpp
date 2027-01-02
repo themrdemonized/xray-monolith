@@ -618,10 +618,10 @@ namespace text_editor
             m_inserted[m_buffer_size - 1 - m_p1] = 0;
             new_size = xr_strlen(m_inserted);
         }
-        strncpy_s(buf + m_p1, m_buffer_size, m_inserted, _min(new_size, m_buffer_size - m_p1)); // part 2
+        strncpy_s(buf + m_p1, m_buffer_size + 1 - m_p1, m_inserted, _min(new_size, m_buffer_size - m_p1)); // part 2
 
         u8 ds = (m_insert_mode && m_p2 < old_edit_size) ? 1 : 0;
-        strncpy_s(buf + m_p1 + new_size, m_buffer_size, m_edit_str + m_p2 + ds,
+        strncpy_s(buf + m_p1 + new_size, m_buffer_size + 1 - m_p1 - new_size, m_edit_str + m_p2 + ds,
                   _min(old_edit_size - m_p2 - ds, m_buffer_size - m_p1 - new_size)); // part 3
         buf[m_buffer_size] = 0;
 
@@ -696,20 +696,23 @@ namespace text_editor
     {
         clamp_cur_pos();
         int edit_len = (int)xr_strlen(m_edit_str);
+        // move_pos_right_word can go one past the end of the text
+        clamp(m_p1, 0, edit_len);
+        clamp(m_p2, 0, edit_len);
         if (edit_len > 0)
         {
             if (back)
             {
                 u8 dp = ((m_p1 == m_p2) && m_p1 > 0) ? 1 : 0;
                 strncpy_s(m_undo_buf, m_buffer_size, m_edit_str + m_p1 - dp, m_p2 - m_p1 + dp);
-                strncpy_s(m_edit_str + m_p1 - dp, m_buffer_size, m_edit_str + m_p2, edit_len - m_p2);
+                strncpy_s(m_edit_str + m_p1 - dp, m_buffer_size - m_p1 + dp, m_edit_str + m_p2, edit_len - m_p2);
                 m_cur_pos = m_p1 - dp;
             }
             else
             {
                 u8 dn = ((m_p1 == m_p2) && m_p2 < edit_len) ? 1 : 0;
                 strncpy_s(m_undo_buf, m_buffer_size, m_edit_str + m_p1, m_p2 - m_p1 + dn);
-                strncpy_s(m_edit_str + m_p1, m_buffer_size, m_edit_str + m_p2 + dn, edit_len - m_p2 - dn);
+                strncpy_s(m_edit_str + m_p1, m_buffer_size - m_p1, m_edit_str + m_p2 + dn, edit_len - m_p2 - dn);
                 m_cur_pos = m_p1;
             }
             clamp_cur_pos();
@@ -766,6 +769,11 @@ namespace text_editor
         while (i >= 0 && m_edit_str[i] == ' ')
         {
             --i;
+        }
+        if (i < 0) // nothing but spaces on the left
+        {
+            m_cur_pos = 0;
+            return;
         }
         if (!terminate_char(m_edit_str[i]))
         {
@@ -848,7 +856,7 @@ namespace text_editor
             {
                 ++b;
             }
-            strncpy_s(new_str + i, str_size + 1, str + a, b - a);
+            strncpy_s(new_str + i, str_size + 1 - i, str + a, b - a);
             i += (b - a);
             if (i < str_size)
             {

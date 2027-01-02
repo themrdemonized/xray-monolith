@@ -246,7 +246,7 @@ static CEnvDescriptor* UpcomingWeather(CEnvironment& env)
             return env.WFX_end_desc[1];
     }
 
-    // The editor and StartWeatherFXFromTime can shift times across midnight
+    // The editor can shift times across midnight
     // without re-sorting the descriptors.
     CEnvDescriptor* next = nullptr;
     float nearest = DAY_LENGTH + 1.f;
