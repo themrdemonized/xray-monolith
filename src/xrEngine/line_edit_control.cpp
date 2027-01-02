@@ -770,6 +770,11 @@ namespace text_editor
         {
             --i;
         }
+        if (i < 0) // nothing but spaces on the left
+        {
+            m_cur_pos = 0;
+            return;
+        }
         if (!terminate_char(m_edit_str[i]))
         {
             while (i >= 0 && !terminate_char(m_edit_str[i], true))
