@@ -120,39 +120,24 @@ void CRenderTarget::phase_combine()
         // Disable when rendering SecondViewport
         if (!Device.m_SecondViewport.IsSVPFrame())
         {
-            const bool run_ao = RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0;
-            const bool run_il = RImplementation.o.ssfx_il && ps_ssfx_il.y > 0;
-            static ID3DRenderTargetView* cleared_ssfx_temp = nullptr;
-            static ID3DRenderTargetView* cleared_ssfx_temp2 = nullptr;
-
-            // Clear RT
-            if (!ps_r4_optimize_combine || (!run_ao && cleared_ssfx_temp != rt_ssfx_temp->pRT) ||
-                (!run_il && cleared_ssfx_temp2 != rt_ssfx_temp2->pRT))
+            // Always clear both scratch RTs: phase_ssfx_sss and phase_ssfx_ssr write full-res data into them,
+            // while phase_ssfx_ao and phase_ssfx_il render into sub-viewports (w / ScaleFactor, h / ScaleFactor)
+            // and sample across the sub-viewport boundary (and wrap negative UVs via smp_linear).
             {
                 PIX_EVENT(combine_clear_ssfx);
                 FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-                if (!ps_r4_optimize_combine || (!run_ao && cleared_ssfx_temp != rt_ssfx_temp->pRT))
-                {
-                    HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
-                    cleared_ssfx_temp = rt_ssfx_temp->pRT;
-                }
-                if (!ps_r4_optimize_combine || (!run_il && cleared_ssfx_temp2 != rt_ssfx_temp2->pRT))
-                {
-                    HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
-                    cleared_ssfx_temp2 = rt_ssfx_temp2->pRT;
-                }
+                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
+                HW.get_context(CHW::IMM_CTX_ID)->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
             }
 
-            if (run_ao)
+            if (RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0)
             {
-                cleared_ssfx_temp = nullptr;
                 ssfx_PrevPos_Requiered = true;
                 phase_ssfx_ao(); // [SSFX] - New AO Phase
             }
 
-            if (run_il)
+            if (RImplementation.o.ssfx_il && ps_ssfx_il.y > 0)
             {
-                cleared_ssfx_temp2 = nullptr;
                 PIX_EVENT(phase_ssfx_il);
                 ssfx_PrevPos_Requiered = true;
                 phase_ssfx_il(); // [SSFX] - New IL Phase
@@ -375,7 +360,8 @@ void CRenderTarget::phase_combine()
             HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pSurface, rt_Generic_0_r->pSurface);
     }
 
-    if (RImplementation.o.ssfx_ssr && !Device.m_SecondViewport.IsSVPFrame())
+    const bool ssr_ran = RImplementation.o.ssfx_ssr && !Device.m_SecondViewport.IsSVPFrame();
+    if (ssr_ran)
     {
         PIX_EVENT(phase_ssfx_ssr);
         ssfx_PrevPos_Requiered = true;
@@ -385,9 +371,11 @@ void CRenderTarget::phase_combine()
     // [SSFX] - Water SSR rendering
     if (RImplementation.o.ssfx_water && !Device.m_SecondViewport.IsSVPFrame())
     {
+        static ID3DRenderTargetView* cleared_water_ssr = nullptr;
         const bool has_water = !RImplementation.GMBase.RGraph.mapWater.empty();
         if (!ps_r4_optimize_combine || has_water)
         {
+            cleared_water_ssr = nullptr;
             PIX_EVENT(phase_ssfx_water);
             FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
             RCache.ClearRT(rt_ssfx_temp->pRT, ColorRGBA);
@@ -430,6 +418,12 @@ void CRenderTarget::phase_combine()
         }
         else
         {
+            if (cleared_water_ssr != rt_ssfx_water->pRT)
+            {
+                FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                RCache.ClearRT(rt_ssfx_water->pRT, ColorRGBA);
+                cleared_water_ssr = rt_ssfx_water->pRT;
+            }
             phase_ssfx_rain_ripples();
         }
     }
@@ -472,9 +466,12 @@ void CRenderTarget::phase_combine()
     /*if (ssfx_PrevPos_Requiered)
         HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prevPos->pTexture->surface_get(), rt_Position->pTexture->surface_get());*/
 
-    // Update rt_Generic_temp ( rain and water )
-    if (RImplementation.o.ssfx_glass &&
-        (!ps_r4_optimize_combine || (RCache.stat.calls - draws_before_water_rain) > rain_pass_draws))
+    // Update rt_Generic_temp ( SSR, rain and water ) for sorted forward shaders (glass / transparent HUD)
+    const auto& rgraph = RImplementation.GMBase.RGraph;
+    const bool has_sorted_forward = !rgraph.mapStaticSorted.Sorted.empty() || !rgraph.mapDynamicSorted.Sorted.empty() ||
+                                    !rgraph.mapCustomFOVSorted.Sorted.empty() || !rgraph.mapHUDSorted.Sorted.empty();
+    const bool generic_0_dirty = ssr_ran || (RCache.stat.calls - draws_before_water_rain) > rain_pass_draws;
+    if (RImplementation.o.ssfx_glass && (!ps_r4_optimize_combine || (has_sorted_forward && generic_0_dirty)))
     {
         PIX_EVENT(copy_glass);
         if (!RImplementation.o.dx10_msaa)

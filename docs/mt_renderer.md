@@ -911,8 +911,7 @@ reloading the level:
   zero (or at most four) local SSS lights are active.
 - `r4_optimize_combine`: Skips reflected 4-instruction passthrough `pp_lut` and
   `pp_bloom` copies, unused quarter/eighth-resolution blur mips, empty water
-  SSR clears/copies, redundant `rt_ssfx_temp` clears and unchanged `copy_glass`
-  updates during `phase_combine`.
+  SSR clears/copies and unused `copy_glass` updates during `phase_combine`.
 - `r4_gbuffer_aref_sort`: Sorts opaque G-buffer passes before alpha-tested
   foliage in `PHASE_NORMAL` (`DEFER_PART0_SPLIT`) so opaque geometry primes
   Early-Z/Hi-Z and defragments early-static worker runs.

@@ -1677,7 +1677,7 @@
 		<text>Optimize combine post-passes in DX11 (r4_optimize_combine)</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r4_optimize_combine_desc">
-		<text>Skips no-op passthrough LUT/bloom copies, unused low-resolution blur passes, empty water SSR clears/copies, redundant temporary clears and unchanged refraction copies.</text>
+		<text>Skips no-op passthrough LUT/bloom copies, unused low-resolution blur passes, empty water SSR clears/copies and unused refraction copies.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r4_gbuffer_aref_sort">
 		<text>Sort opaque G-buffer before foliage in DX11 (r4_gbuffer_aref_sort)</text>
