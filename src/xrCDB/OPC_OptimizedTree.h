@@ -153,6 +153,7 @@ IMPLEMENT_COLLISION_TREE(AABBCollisionTree, AABBCollisionNode)
 
 class OPCODE_API AABBNoLeafTree : public AABBOptimizedTree
 {
+	friend struct LevelTreeBuilder;
 IMPLEMENT_COLLISION_TREE(AABBNoLeafTree, AABBNoLeafNode)
 };
 

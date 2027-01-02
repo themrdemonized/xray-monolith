@@ -30,6 +30,7 @@ namespace Opcode
 {
 	class OPCODE_Model;
 	class AABBNoLeafNode;
+	struct LevelTreeBuilder;
 };
 
 #pragma pack(push,8)
@@ -63,6 +64,7 @@ namespace CDB
 	class XRCDB_API MODEL
 	{
 		friend class COLLIDER;
+		friend struct Opcode::LevelTreeBuilder;
 
 		enum
 		{
