@@ -840,7 +840,8 @@ namespace text_editor
         {
             return;
         }
-        PSTR new_str = (PSTR)_alloca((str_size + 1) * sizeof(char));
+        xr_vector<char> buffer(str_size + 1); // on the heap: a console command can have any length
+        PSTR new_str = buffer.data();
         new_str[0] = 0;
 
         u32 a = 0, b = 0, i = 0;
