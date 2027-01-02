@@ -1095,6 +1095,8 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
         dxRenderDeviceRender::Instance().Vertex.Unlock(4, g_combine->vb_stride);
 
         RCache.set_Element(s_ssfx_sss_ext->E[1]);
+        RCache.set_c("m_prev_to_curr", Matrix_Prev_to_Cur);
+        RCache.set_c("ssfx_sss", ps_ssfx_sss);
         RCache.set_c("m_current", Matrix_current);
         RCache.set_c("m_previous", Matrix_previous);
         RCache.set_c("id_offset", 1);

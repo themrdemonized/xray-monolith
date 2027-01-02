@@ -352,9 +352,10 @@ void CRender::Render()
         Target->disable_aniso();
     }
 
-    //  Redotix99: for 3D Shader Based Scopes
-    if (scope_3D_fake_enabled &&
-        (!ps_r4_skip_unused_upscale_pos || (!RImplementation.o.ssfx_core && !GMBase.RGraph.mapScopeHUDFix.empty())))
+    //  Redotix99: for 3D Shader Based Scopes (models_scope_zwrite reads rt_tempzb in r_dsgraph_render_hud)
+    const bool has_scope_zb_consumer = !GMBase.RGraph.mapScopeHUD.empty() || !GMBase.RGraph.mapScopeCamAttached.empty() ||
+                                       (!RImplementation.o.ssfx_core && !GMBase.RGraph.mapScopeHUDFix.empty());
+    if (scope_3D_fake_enabled && (!ps_r4_skip_unused_upscale_pos || has_scope_zb_consumer))
     {
         PIX_EVENT(DEFER_SCOPE_ZB_COPY);
         ID3D11Resource* zbuffer_res;

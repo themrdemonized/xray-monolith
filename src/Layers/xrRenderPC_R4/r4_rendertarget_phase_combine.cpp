@@ -3,6 +3,7 @@
 #include "../../xrEngine/environment.h"
 
 #include "../xrRender/dxEnvironmentRender.h"
+extern Fvector4 ps_dev_param_8;
 void bus_readback_capture(u32 source, ID3D11Resource* res);
 
 #include "NGXWrapper.h"
@@ -732,9 +733,10 @@ void CRenderTarget::phase_combine()
 
         // :: SceneAA is the output --->
 
+        const bool nvg_active = ps_r2_nightvision > 0 || ps_dev_param_8.x >= 1.0f;
         const bool need_3dss = scope_3D_fake_enabled && !RImplementation.GMBase.RGraph.mapScopeHUDFix.empty();
         const bool need_upscaled_pos = !ps_r4_skip_unused_upscale_pos || need_3dss ||
-                                       ps_r2_nightvision > 0 || ps_r2_heatvision > 0 || scope_fake_enabled;
+                                       nvg_active || ps_r2_heatvision > 0 || scope_fake_enabled;
         const bool need_fullres_zb = need_upscaled_pos || !RImplementation.GMBase.RGraph.afterUpscaling.empty();
 
         if (need_fullres_zb)
@@ -823,7 +825,7 @@ void CRenderTarget::phase_combine()
 
             const bool only_half_blur = ps_r4_optimize_combine &&
                                         (RImplementation.o.ssfx_bloom || is_passthrough(s_pp_bloom)) &&
-                                        ps_r2_nightvision <= 0 && ps_r2_heatvision <= 0 && !scope_fake_enabled;
+                                        !nvg_active && ps_r2_heatvision <= 0 && !scope_fake_enabled;
             {
                 PIX_EVENT(phase_blur);
                 phase_blur(only_half_blur);
