@@ -63,8 +63,8 @@ void CSoundRender_Emitter::rewind()
     bStopping = FALSE;
 
     float fTime = SoundRender->Timer.GetElapsed_sec();
-    float fDiff = fTime - fTimeStarted;
-    fTimeStarted += fDiff;
+    const float fDiff = get_time_since_start(fTime);
+    fTimeStarted = fTime;
     fTimeToStop += fDiff;
     fTimeToPropagade = fTime;
 
