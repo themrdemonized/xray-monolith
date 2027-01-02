@@ -41,7 +41,8 @@ void CRenderDevice::Destroy(void)
     Log("Destroying Direct3D...");
 
     ShowCursor(TRUE);
-    ClipCursor(NULL);
+    if (cursor_is_ours()) // else another program may have confined it
+        ClipCursor(NULL);
     m_pRender->ValidateHW();
 
     _Destroy(FALSE);
@@ -94,6 +95,11 @@ void CRenderDevice::Reset(bool precache)
 
     use_reshade = false;
 
+    // A minimized window has no client area to take the resolution from. The user has minimized it, or
+    // exclusive fullscreen did when it lost the focus.
+    if (unattended_background() && IsIconic(m_hWnd))
+        ShowWindow(m_hWnd, SW_SHOWNOACTIVATE);
+
     m_imgui.OnDeviceResetBegin();
 
     u32 dwWidth_before = dwWidth;
@@ -130,7 +136,8 @@ void CRenderDevice::Reset(bool precache)
         GetMonitorResolution(w, h);
         GetMonitorPosition(monX, monY);
         SetWindowLongPtr(Device.m_hWnd, GWL_STYLE, WS_VISIBLE | WS_POPUP);
-        SetWindowPos(Device.m_hWnd, HWND_TOP, monX, monY, w, h, SWP_FRAMECHANGED);
+        SetWindowPos(Device.m_hWnd, HWND_TOP, monX, monY, w, h,
+                     SWP_FRAMECHANGED | (unattended_background() ? SWP_NOACTIVATE : 0));
     }
 
 #ifndef DEDICATED_SERVER
@@ -140,7 +147,11 @@ void CRenderDevice::Reset(bool precache)
     clientWidth = winRect.right;
     clientHeight = winRect.bottom;
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (cursor_is_ours())
+        ClipCursor(&winRect);
+    // here too, because another screen mode change can come before the next frame
+    if (xrDebug::unattended())
+        update_unattended_focus();
 #endif
 
     m_imgui.OnDeviceResetEnd();
@@ -226,7 +237,8 @@ bool CRenderDevice::ChangeOutputMonitor(HMONITOR hTargetMon)
     clientWidth = winRect.right;
     clientHeight = winRect.bottom;
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-    ClipCursor(&winRect);
+    if (cursor_is_ours())
+        ClipCursor(&winRect);
 #endif
 
     m_imgui.OnDeviceResetEnd();

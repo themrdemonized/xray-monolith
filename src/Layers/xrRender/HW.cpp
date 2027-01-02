@@ -385,6 +385,8 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
             "Please try to restart the game.\n"
             "Can not find matching format for back buffer.");
         xrLogger::FlushLog();
+        if (xrDebug::unattended())
+            xrDebug::unattended_exit(xrDebug::UNATTENDED_EXIT_FATAL_ERROR);
         MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
                    MB_OK | MB_ICONERROR);
         TerminateProcess(GetCurrentProcess(), 0);
@@ -460,6 +462,8 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
             "CreateDevice returned 0x%08x(D3DERR_DEVICELOST)",
             R);
         xrLogger::FlushLog();
+        if (xrDebug::unattended())
+            xrDebug::unattended_exit(xrDebug::UNATTENDED_EXIT_FATAL_ERROR);
         MessageBox(NULL, "Failed to initialize graphics hardware.\nPlease try to restart the game.", "Error!",
                    MB_OK | MB_ICONERROR);
         TerminateProcess(GetCurrentProcess(), 0);
@@ -681,7 +685,8 @@ void CHW::updateWindowProps(HWND m_hWnd)
                          monY + m_rcWindowBounds.top,
                          (m_rcWindowBounds.right - m_rcWindowBounds.left),
                          (m_rcWindowBounds.bottom - m_rcWindowBounds.top),
-                         SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME);
+                         SWP_SHOWWINDOW | SWP_NOCOPYBITS | SWP_DRAWFRAME |
+                             (Device.unattended_background() ? SWP_NOACTIVATE : 0));
         }
     }
     else
@@ -691,14 +696,15 @@ void CHW::updateWindowProps(HWND m_hWnd)
     }
 
 #ifndef _EDITOR
-    if (!g_dedicated_server)
+    if (!g_dedicated_server && !Device.unattended_background())
     {
         ShowCursor(FALSE);
         SetForegroundWindow(m_hWnd);
         RECT winRect;
         GetClientRect(m_hWnd, &winRect);
         MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-        ClipCursor(&winRect);
+        if (Device.cursor_is_ours())
+            ClipCursor(&winRect);
     }
 #endif
 }
