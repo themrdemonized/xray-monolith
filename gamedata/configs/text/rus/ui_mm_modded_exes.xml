@@ -1618,6 +1618,12 @@
 	<string id="ui_mm_modded_exes_debug_debug_visual_rs_render_portals">
 		<text>Показывать порталы секторов (rs_render_portals)</text>
 	</string>
+	<string id="ui_mm_modded_exes_debug_debug_visual_rs_hom_depth_draw">
+		<text>Показывать буфер глубины HOM (rs_hom_depth_draw)</text>
+	</string>
+	<string id="ui_mm_modded_exes_debug_debug_visual_rs_hom_depth_draw_desc">
+		<text>Показывает буфер глубины для проверки видимости. В DX11 серым обозначена геометрия HOM, заданная автором уровня, а голубым — автоматически выбранные стены.</text>
+	</string>
 	<string id="ui_mm_modded_exes_debug_debug_visual_r__portal_traverse_stats">
 		<text>Показывать статистику обхода порталов (r__portal_traverse_stats)</text>
 	</string>
@@ -1638,6 +1644,72 @@
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r4_full_detail_distance_scale_desc">
 		<text>Доля текущей дальности видимости для отрисовки объектов с полной детализацией, но не менее 100 метров. Значение 1 отключает это дополнительное ограничение дальности.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_tree_lod_distance_scale">
+		<text>Дальность детализации деревьев в DX11 (r4_tree_lod_distance_scale)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_tree_lod_distance_scale_desc">
+		<text>На этой дистанции объёмные модели деревьев заменяются плоскими изображениями, если они есть на уровне. По умолчанию используется 60% дальности видимости, но не менее 50 метров. При приближении дальность увеличивается. Значение 0 оставляет только проверку размера дерева на экране. На карты теней не влияет.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows">
+		<text>Компактные тени листвы в DX11 (r4_compact_leaf_shadows)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_compact_leaf_shadows_desc">
+		<text>Рисует проверенную двустороннюю листву деревьев один раз без отсечения задних граней в картах теней (солнце, дождь и локальные источники), вдвое сокращая число треугольников для совместимых моделей. Применяется сразу, без перезагрузки уровня.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_skip_unused_upscale_pos">
+		<text>Пропускать неиспользуемый апскейл позиций в DX11 (r4_skip_unused_upscale_pos)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_skip_unused_upscale_pos_desc">
+		<text>Пропускает масштабирование буферов позиций и тепла до полного разрешения и лишнее копирование глубины, когда 3DSS-прицелы, ПНВ, тепловизор и 2D-прицелы неактивны.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_sss_ext">
+		<text>Пропускать пустые локальные тени SSS в DX11 (r4_optimize_sss_ext)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_sss_ext_desc">
+		<text>Пропускает полноэкранные проходы и копирования расширенных экранных теней для пустых групп локальных источников света.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_combine">
+		<text>Оптимизация проходов combine в DX11 (r4_optimize_combine)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_optimize_combine_desc">
+		<text>Пропускает пустые проходы LUT/bloom, неиспользуемые уровни размытия, лишние очистки и копирования SSR воды без видимой воды, а также повторные копии буфера преломления.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_gbuffer_aref_sort">
+		<text>Сортировка G-buffer перед листвой в DX11 (r4_gbuffer_aref_sort)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r4_gbuffer_aref_sort_desc">
+		<text>Рисует непрозрачную геометрию перед листвой с альфа-тестом в основном проходе G-buffer для раннего отсечения по глубине и укрупнения пакетов фоновых потоков.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_moc_resolution">
+		<text>Ширина буфера видимости (r__hom_moc_resolution)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_moc_resolution_desc">
+		<text>Ширина буфера для проверки видимости в пикселях. Чем выше значение, тем точнее проверка и тем больше нагрузка на процессор. Соотношение сторон буфера 16:9.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto">
+		<text>Автоматическая проверка видимости за стенами в DX11 (r__hom_auto)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_desc">
+		<text>Движок использует ближайшие непрозрачные стены, чтобы пропускать отрисовку скрытых за ними объектов и деревьев. Если при загрузке уровня опция была выключена, после включения загрузите уровень заново.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_distance">
+		<text>Дальность поиска стен (r__hom_auto_distance)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_distance_desc">
+		<text>Максимальное расстояние в метрах от камеры до ближайшей вершины треугольника стены для автоматической проверки видимости. Увеличение дальности может повысить нагрузку на процессор.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_min_area">
+		<text>Минимальная площадь треугольника стены (r__hom_auto_min_area)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_min_area_desc">
+		<text>Минимальная площадь треугольника стены в квадратных метрах для автоматической проверки видимости. При меньших значениях учитываются более мелкие участки стен.</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_max_triangles">
+		<text>Лимит треугольников стен (r__hom_auto_max_triangles)</text>
+	</string>
+	<string id="ui_mm_modded_exes_optimizations_r__hom_auto_max_triangles_desc">
+		<text>Максимальное число треугольников стен для автоматической проверки видимости за кадр. Движок отдаёт приоритет крупным близким поверхностям, обращённым к камере. Повышение лимита может увеличить нагрузку на процессор.</text>
 	</string>
 	<string id="ui_mm_modded_exes_optimizations_r__tex_evict_interval">
 		<text>Интервал выгрузки текстур (кадры) (r__tex_evict_interval)</text>

@@ -267,9 +267,21 @@ bool CDetailManager::CanBindTexturesAsync() const
     if (m_gpu_active)
         return m_gpu->CanBindTexturesAsync();
 
-    // Both detail variants bind the first model's shader.
-    const auto& elements = objects.front()->shader->E;
-    return can_bind_async(elements[0]) && can_bind_async(elements[1]);
+    // Each model binds its own shader.
+    for (u32 lod = 0; lod < 2; ++lod)
+    {
+        const ShaderElement* checked = nullptr;
+        for (const CDetail* object : objects)
+        {
+            const auto& element = object->shader->E[lod];
+            if (checked && element._get() == checked)
+                continue;
+            if (!can_bind_async(element))
+                return false;
+            checked = element._get();
+        }
+    }
+    return true;
 }
 
 bool CDetailManager::PrepareFrame()
@@ -556,24 +568,26 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     const auto& items = pass.local ? pass.local->instances : frame.instances;
 
     PIX_EVENT_CTX(cmd_list, HW_RENDER_DUMP);
-    //Render state, shaders & so on [only 1st pass]
+    const auto bind_element = [&](ShaderElement* element)
     {
-        PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
-        CDetail& Object = *objects[0];
-        cmd_list.set_Element(Object.shader->E[lod_id], 0);
-    }
+        //Render state, shaders & so on [only 1st pass]
+        {
+            PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
+            cmd_list.set_Element(element, 0);
+        }
 
-    //Bind CBuffers
-    {
-        PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
-        set_frame_constants(cmd_list);
+        //Bind CBuffers
+        {
+            PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
+            set_frame_constants(cmd_list);
 
-        cmd_list.set_c(strConsts, consts);
-        cmd_list.set_c(strWave, wave);
-        cmd_list.set_c(strDir2D, wind);
-        cmd_list.set_c(strWavePrev, prev_wave);
-        cmd_list.set_c(strDir2DPrev, prev_wind);
-    }
+            cmd_list.set_c(strConsts, consts);
+            cmd_list.set_c(strWave, wave);
+            cmd_list.set_c(strDir2D, wind);
+            cmd_list.set_c(strWavePrev, prev_wave);
+            cmd_list.set_c(strDir2DPrev, prev_wind);
+        }
+    };
 
     const auto& buffers = detailBuffer_map[cmd_list.context_id];
     u32 largestBufferSize = buffers.rbegin()->first;
@@ -582,6 +596,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         largestBufferSize = it->first;
 
     u32 submitted = 0;
+    ShaderElement* current_element = nullptr;
     for (const ModelRange& model : models)
     {
         CDetail& Object = *objects[model.model];
@@ -589,6 +604,14 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         PROF_TAG("Grass model index", model.model);
         PROF_TAG("Grass candidates", model.count);
         PROF_TAG("Grass slot lists", model.slots);
+
+        // Models can use different textures
+        ShaderElement* element = Object.shader->E[lod_id]._get();
+        if (element != current_element)
+        {
+            current_element = element;
+            bind_element(element);
+        }
 
         const u32 candidates = _min(model.count, largestBufferSize);
         const auto buffer = buffers.lower_bound(candidates);

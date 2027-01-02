@@ -85,12 +85,12 @@ namespace Feel
             xrSRWLockGuard guard(&lock_visible, true);
             auto it = std::find_if(feel_visible.begin(), feel_visible.end(),
                                    [_O](const feel_visible_Item& item)
-                                   {
-                                       if (g_ai_enhanced_vision)
-                                           return _O == item.O;
-                                       else
-                                           return _O == item.O && positive(item.fuzzy);
-                                   });
+            {
+                if (g_ai_enhanced_vision)
+                    return _O == item.O;
+                else
+                    return _O == item.O && positive(item.fuzzy);
+            });
 
             if (it != feel_visible.end())
             {

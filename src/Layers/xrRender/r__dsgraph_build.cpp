@@ -520,8 +520,15 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
             }
         }
     }
-#endif
+    const bool compact = compact_leaf_shadows && pass.leaf_shadow_state && !item.pMatrix && !item.pObject &&
+                         !item.fov && item.pVisual->Type == MT_TREE_ST &&
+                         static_cast<const FTreeVisual_ST*>(item.pVisual)->leaf_shadow_start != u32(-1);
+    const bool defer_aref = pass.bus_aref && (i_phase == IRender_interface::PHASE_SMAP ||
+                                              (ps_r4_gbuffer_aref_sort && i_phase == IRender_interface::PHASE_NORMAL));
+    queue.emplace_back(item, pass, compact, defer_aref);
+#else
     queue.emplace_back(item, pass);
+#endif
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -709,6 +716,60 @@ static bool StaticHOMVisible(CDSGraphManager& graph, dxRender_Visual* visual)
     return false;
 }
 
+#if RENDER == R_R4
+static bool can_use_tree_billboard(const FLOD& lod)
+{
+    if (lod.flags.test(IRenderVisualFlags::eIgnoreOptimization) || lod.children.empty() ||
+        !lod.shader || !lod.shader->E[SE_R1_LMODELS] || lod.shader->E[SE_R1_LMODELS]->passes.empty())
+        return false;
+
+    for (auto* child : lod.children)
+    {
+        const auto* mesh = static_cast<const dxRender_Visual*>(child);
+        if (!mesh || (mesh->Type != MT_TREE_ST && mesh->Type != MT_TREE_PM) ||
+            mesh->flags.test(IRenderVisualFlags::eIgnoreOptimization))
+            return false;
+    }
+    return true;
+}
+#endif
+
+void CDSGraphManager::add_static_lod(dxRender_Visual* visual)
+{
+    auto* lod = static_cast<FLOD*>(visual);
+    float distance_sq;
+    float ssa = StaticSSA(*this, distance_sq, lod) * lod->lod_factor;
+    // Discard only on projected size. A distance override must never remove both representations.
+    if (ssa < r_ssaLOD_A && ssa < r_ssaDISCARD)
+        return;
+
+#if RENDER == R_R4
+    if (tree_lod_distance > 0.f && i_mask[fl_normal] && !i_mask[fl_shmap] && ssa >= r_ssaLOD_B &&
+        distance_sq >= _sqr(tree_lod_distance * 0.9f + lod->vis.sphere.R) && can_use_tree_billboard(*lod))
+    {
+        const float nearest = _sqrt(distance_sq) - lod->vis.sphere.R;
+        if (nearest >= tree_lod_distance)
+            ssa = 0.f;
+        else if (r_ssaLOD_A > r_ssaLOD_B)
+        {
+            // Reuse the authored fade in the last tenth of the range. Equal A/B is a hard switch.
+            const float remaining = (tree_lod_distance - nearest) / (0.1f * tree_lod_distance);
+            ssa = std::min(ssa, r_ssaLOD_B + (r_ssaLOD_A - r_ssaLOD_B) * remaining);
+        }
+    }
+#endif
+
+    if (ssa < r_ssaLOD_A)
+        RGraph.mapLOD.emplace_back(distance_sq, ssa, nullptr, visual, nullptr, nullptr, false);
+
+#if RENDER != R_R1
+    if (ssa > r_ssaLOD_B || i_mask[fl_shmap])
+#else
+    if (ssa > r_ssaLOD_B)
+#endif
+        add_leafs_Static(lod->children);
+}
+
 void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32 planes)
 {
     dxRender_Visual* pVisual = (dxRender_Visual*)piVisual;
@@ -751,30 +812,9 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
     }
     break;
 
-    case MT_LOD: {
-        FLOD* pV = (FLOD*)pVisual;
-        float D;
-        float ssa = StaticSSA(*this, D, pV) * pV->lod_factor;
-
-        if (ssa < r_ssaLOD_A)
-        {
-            if (ssa < r_ssaDISCARD)
-                return;
-
-            RGraph.mapLOD.emplace_back(D, ssa, nullptr, pVisual, nullptr, nullptr, false);
-        }
-
-#if RENDER != R_R1
-        if (ssa > r_ssaLOD_B || i_mask[CDSGraphManager::fl_shmap]) //phase shmap
-#else
-        if (ssa > r_ssaLOD_B)
-#endif
-        {
-            // Add all children, perform tests
-            add_leafs_Static(pV->children);
-        }
-    }
-    break;
+    case MT_LOD:
+        add_static_lod(pVisual);
+        break;
 
     case MT_TREE_ST:
     case MT_TREE_PM:
@@ -868,29 +908,9 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
     }
     break;
 
-    case MT_LOD: {
-        FLOD* pV = (FLOD*)pVisual;
-        float D;
-        float ssa = StaticSSA(*this, D, pV) * pV->lod_factor;
-
-        if (ssa < r_ssaLOD_A)
-        {
-            if (ssa < r_ssaDISCARD)
-                return;
-
-            RGraph.mapLOD.emplace_back(D, ssa, nullptr, pVisual, nullptr, nullptr, false);
-        }
-
-#if RENDER != R_R1
-        if (ssa > r_ssaLOD_B || i_mask[CDSGraphManager::fl_shmap]) //phase shmap
-#else
-        if (ssa > r_ssaLOD_B)
-#endif
-        {
-            add_leafs_Static(pV->children);
-        }
-    }
-    break;
+    case MT_LOD:
+        add_static_lod(pVisual);
+        break;
 
     case MT_TREE_ST:
     case MT_TREE_PM:
@@ -921,30 +941,9 @@ void CDSGraphManager::add_leaf_Static(dxRender_Visual* pVisual)
     }
     break;
 
-    case MT_LOD: {
-        FLOD* pV = (FLOD*)pVisual;
-        float D;
-        float ssa = StaticSSA(*this, D, pV) * pV->lod_factor;
-
-        if (ssa < r_ssaLOD_A)
-        {
-            if (ssa < r_ssaDISCARD)
-                break;
-
-            RGraph.mapLOD.emplace_back(D, ssa, nullptr, pVisual, nullptr, nullptr, false);
-        }
-
-#if RENDER != R_R1
-        if (ssa > r_ssaLOD_B || i_mask[CDSGraphManager::fl_shmap]) //phase shmap
-#else
-        if (ssa > r_ssaLOD_B)
-#endif
-        {
-            // Add all children, doesn't perform any tests
-            add_leafs_Static(pV->children);
-        }
-    }
-    break;
+    case MT_LOD:
+        add_static_lod(pVisual);
+        break;
 
     case MT_TREE_PM:
     case MT_TREE_ST:

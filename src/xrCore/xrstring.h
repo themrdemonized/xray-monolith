@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////////
 using str_c = const char*;
 
+#include <atomic>
 #include <string>
 #include <vector>
 #include "_thread_types.h"
@@ -140,10 +141,15 @@ private:
         }
     };
     xr_vector<pool_block> storage;
-    char* alloc_in_pool(str_c value, u32 len);
+    struct entry
+    {
+        str_value item;
+        entry* next;
+    };
+    entry* alloc_in_pool(str_c value, u32 len, size_t hash, entry* next);
     static constexpr const u32 block_size = 4 * 1024 * 1024; // 4MB
     static constexpr const u32 buffer_size = 1 << 19;        // 524288 slots
-    xr_vector<xr_forward_list<str_value>> buffer;
+    xr_vector<std::atomic<entry*>> buffer;
     xrSRWLock rwlock;
 
     // Force create only on heap

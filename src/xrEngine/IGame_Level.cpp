@@ -132,9 +132,9 @@ bool IGame_Level::Load(u32 dwNum)
     // g_pGamePersistent->LoadTitle ("st_loading_cform");
     g_pGamePersistent->LoadTitle();
     ObjectSpace.Load([](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params)
-                     {
-                         g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);
-                     });
+    {
+        g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);
+    });
     //Sound->set_geometry_occ ( &Static );
     Sound->set_geometry_occ(ObjectSpace.GetStaticModel());
     Sound->set_handler(_sound_event);

@@ -133,9 +133,8 @@ static void bus_count_pass_textures(const SPass* P, bool live)
 ref_pass CResourceManager::_CreatePass(const SPass& proto)
 {
     xrCriticalSectionGuard guard(creationGuard);
-    for (u32 it = 0; it < v_passes.size(); it++)
-        if (v_passes[it]->equal(proto) && v_passes[it]->try_acquire())
-            return ref_pass(v_passes[it], false);
+    if (auto* pass = v_passes.acquire(proto))
+        return ref_pass(pass, false);
 
     SPass* P = xr_new<SPass>();
     P->dwFlags |= xr_resource_flagged::RF_REGISTERED;
@@ -149,6 +148,17 @@ ref_pass CResourceManager::_CreatePass(const SPass& proto)
     P->hs = proto.hs;
     P->ds = proto.ds;
     P->cs = proto.cs;
+#if RENDER == R_R4
+    if (P->vs && P->vs->leaf_shadow_inputs && P->ps && P->ps->leaf_shadow_inputs &&
+        P->gs && !P->gs->gs && P->hs && !P->hs->sh && P->ds && !P->ds->sh &&
+        P->state && P->state->bus_zwrite && P->state->state_code.get_RS(D3DRS_COLORWRITEENABLE, 0xf) == 0)
+    {
+        // Intern this variant once. Normal packet state binding restores culling on the next material.
+        auto code = P->state->state_code;
+        code.set_RS(D3DRS_CULLMODE, D3DCULL_NONE);
+        P->leaf_shadow_state = _CreateState(code);
+    }
+#endif
 #endif
     P->constants = proto.constants;
     P->T = proto.T;
@@ -158,7 +168,7 @@ ref_pass CResourceManager::_CreatePass(const SPass& proto)
     P->C = proto.C;
     bus_count_pass_textures(P, true);
 
-    v_passes.push_back(P);
+    v_passes.add(P);
     return ref_pass(P);
 }
 
@@ -167,7 +177,7 @@ void CResourceManager::_DeletePass(const SPass* P)
     if (0 == (P->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
     xrCriticalSectionGuard guard(creationGuard);
-    if (reclaim(v_passes, P))
+    if (v_passes.remove(P))
     {
         bus_count_pass_textures(P, false);
         return;
@@ -758,9 +768,9 @@ ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name, bool wait)
         }
         xr_task_group batch;
         batch.run([texture]()
-                  {
-                      texture->Load();
-                  });
+        {
+            texture->Load();
+        });
         batch.wait();
     }
     return texture;
@@ -952,17 +962,13 @@ ref_texture_list CResourceManager::_CreateTextureList(STextureList& L)
 {
     xrCriticalSectionGuard guard(creationGuard);
     std::sort(L.begin(), L.end(), cmp_tl);
-    for (u32 it = 0; it < lst_textures.size(); it++)
-    {
-        STextureList* base = lst_textures[it];
-        if (L.equal(*base) && base->try_acquire())
-            return ref_texture_list(base, false);
-    }
+    if (auto* list = lst_textures.acquire(L))
+        return ref_texture_list(list, false);
     STextureList* lst = xr_new<STextureList>(L);
     //lst->_copy(L);
     lst->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 
-    lst_textures.push_back(lst);
+    lst_textures.add(lst);
     return ref_texture_list(lst);
 }
 
@@ -971,7 +977,7 @@ void CResourceManager::_DeleteTextureList(const STextureList* L)
     if (0 == (L->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
     xrCriticalSectionGuard guard(creationGuard);
-    if (reclaim(lst_textures, L))
+    if (lst_textures.remove(L))
         return;
     Msg("! ERROR: Failed to find compiled list of textures");
 }

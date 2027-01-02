@@ -44,6 +44,7 @@ CSoundRender_Emitter::CSoundRender_Emitter(void)
     fTimeStarted = 0.0f;
     fTimeToStop = 0.0f;
     fTimeToPropagade = 0.0f;
+    fPositionSpeed = 1.f;
     marker = 0xabababab;
     starting_delay = 0.f;
     priority_scale = 1.f;
@@ -116,13 +117,16 @@ void CSoundRender_Emitter::switch_to_3D()
     b2D = FALSE;
 }
 
+// The position in the sound in ms, all rounds of a looped one together. Not the time since its start:
+// fTimeStarted moves when the speed changes
 u32 CSoundRender_Emitter::play_time()
 {
     if (m_current_state == stPlaying ||
         m_current_state == stPlayingLooped ||
         m_current_state == stSimulating ||
         m_current_state == stSimulatingLooped)
-        return iFloor((SoundRender->fTimer_Value - fTimeStarted) * 1000.0f);
+        // not below 0: after rewind() the start is later than fTimer_Value until the next update
+        return iFloor(_max(get_time_since_start(SoundRender->fTimer_Value), 0.f) * fPositionSpeed * 1000.0f);
     else
         return 0;
 }

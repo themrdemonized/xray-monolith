@@ -279,9 +279,25 @@ void FTreeVisual_ST::Render(CBackend& cmd_list, float LOD, u32 phase)
     cmd_list.stat.geometry(phase == IRender_interface::PHASE_SMAP).s_flora.add(vCount);
 }
 
+#if RENDER == R_R4
+void FTreeVisual_ST::RenderLeafShadow(CBackend& commands, float lod)
+{
+    VERIFY(leaf_shadow_start != u32(-1) && RImplementation.leaf_shadow_ib);
+    inherited::Render(commands, lod, IRender_interface::PHASE_SMAP);
+    commands.set_Format(&*rm_geom->dcl);
+    commands.set_Vertices(rm_geom->vb, rm_geom->vb_stride);
+    commands.set_Indices(RImplementation.leaf_shadow_ib);
+    commands.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, leaf_shadow_start, dwPrimitives / 2);
+    commands.stat.geometry(true).s_flora.add(vCount);
+}
+#endif
+
 void FTreeVisual_ST::Copy(dxRender_Visual* pSrc)
 {
     inherited::Copy(pSrc);
+#if RENDER == R_R4
+    leaf_shadow_start = static_cast<const FTreeVisual_ST*>(pSrc)->leaf_shadow_start;
+#endif
 }
 
 //-----------------------------------------------------------------------------------

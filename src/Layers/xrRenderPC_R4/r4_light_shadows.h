@@ -1,5 +1,7 @@
 #pragma once
 
+#include "r4_tree_profile.h"
+
 extern int ps_r2_mt_render_lights;
 extern int ps_r2_mt_render_light_uncached;
 extern int ps_r2_mt_render_light_pipeline;
@@ -172,6 +174,9 @@ class LocalShadowAtlas
             // Each cache belongs to one light. Only its worker may sort and draw it.
             {
                 PROF_EVENT("r_dsgraph_render_static", PROF_CAT(Rendering));
+#if XRCORE_PROFILER == PROFILER_OPTICK
+                TreeInstanceProfile::local(L->GMLight.RGraph.mapStaticPasses, true);
+#endif
                 graph.r_dsgraph_render_graph(L->GMLight.RGraph.mapStaticPasses, 0, false);
             }
             if (job.grass)
@@ -199,9 +204,9 @@ class LocalShadowAtlas
             ++plan.count;
             if (!parallel || std::any_of(std::begin(L->decor_object), std::end(L->decor_object),
                                          [](CObject* object)
-                                         {
-                                             return object != nullptr;
-                                         }))
+            {
+                return object != nullptr;
+            }))
                 continue;
             if (L->m_moving_frames < cache_warmup_frames)
             {
@@ -235,33 +240,33 @@ class LocalShadowAtlas
     {
         acquire(index);
         renderer.light_render_tasks[index].run([this, index, first, caller = GetCurrentThreadId()]
-                                               {
-                                                   if (caller != GetCurrentThreadId())
-                                                   {
-                                                       PROF_THREAD("X-Ray PPL Thread")
-                                                   }
-                                                   auto& graph = renderer.DSGraphPool.get_context(id(index));
-                                                   if (!retained)
-                                                   {
-                                                       record(graph, single, first.batch);
-                                                       return;
-                                                   }
+        {
+            if (caller != GetCurrentThreadId())
+            {
+                PROF_THREAD("X-Ray PPL Thread")
+            }
+            auto& graph = renderer.DSGraphPool.get_context(id(index));
+            if (!retained)
+            {
+                record(graph, single, first.batch);
+                return;
+            }
 
-                                                   const u32 context = graph.cmd_list.context_id;
-                                                   record_retained(graph, first);
-                                                   {
-                                                       PROF_EVENT("Local shadows: wait for package", PROF_CAT(Rendering));
-                                                       package_ready.wait();
-                                                   }
-                                                   for (;;)
-                                                   {
-                                                       const u32 i = next_job.fetch_add(1, std::memory_order_relaxed);
-                                                       if (i >= queued_jobs.size())
-                                                           break;
-                                                       graph.cmd_list.context_id = context; // finish() invalidates the backend.
-                                                       record_retained(graph, queued_jobs[i]);
-                                                   }
-                                               });
+            const u32 context = graph.cmd_list.context_id;
+            record_retained(graph, first);
+            {
+                PROF_EVENT("Local shadows: wait for package", PROF_CAT(Rendering));
+                package_ready.wait();
+            }
+            for (;;)
+            {
+                const u32 i = next_job.fetch_add(1, std::memory_order_relaxed);
+                if (i >= queued_jobs.size())
+                    break;
+                graph.cmd_list.context_id = context; // finish() invalidates the backend.
+                record_retained(graph, queued_jobs[i]);
+            }
+        });
     }
 
     void prepare(const xr_vector<light*>& source, u32 cache_warmup_frames)
@@ -506,25 +511,25 @@ class LocalSpotAccumulation
         // this span, and each light's translucent flag is final.
         light* const* span = lights.data() + first;
         renderer.scene_static_tasks[index].run([this, index, batch, span, caller = GetCurrentThreadId()]
-                                               {
-                                                   if (caller != GetCurrentThreadId())
-                                                   {
-                                                       PROF_THREAD("X-Ray PPL Thread")
-                                                   }
-                                                   PROF_EVENT("Local spots: record", PROF_CAT(Rendering));
-                                                   PROF_TAG("Local spot batch size", batch.count);
-                                                   auto& commands = renderer.scene_static_cmd_lists[index];
-                                                   for (u32 i = 0; i < batch.count; ++i)
-                                                   {
-                                                       // A volume switches both the target and the viewport.
-                                                       if (!i || volumes[batch.first + i - 1].draw)
-                                                           renderer.Target->phase_accumulator(commands);
-                                                       renderer.Target->draw_spot(commands, span[i], batch.marker + 2 * i);
-                                                       const auto& volume = volumes[batch.first + i];
-                                                       if (volume.draw)
-                                                           renderer.Target->draw_spot_volume(commands, span[i], volume.intensity);
-                                                   }
-                                               });
+        {
+            if (caller != GetCurrentThreadId())
+            {
+                PROF_THREAD("X-Ray PPL Thread")
+            }
+            PROF_EVENT("Local spots: record", PROF_CAT(Rendering));
+            PROF_TAG("Local spot batch size", batch.count);
+            auto& commands = renderer.scene_static_cmd_lists[index];
+            for (u32 i = 0; i < batch.count; ++i)
+            {
+                // A volume switches both the target and the viewport.
+                if (!i || volumes[batch.first + i - 1].draw)
+                    renderer.Target->phase_accumulator(commands);
+                renderer.Target->draw_spot(commands, span[i], batch.marker + 2 * i);
+                const auto& volume = volumes[batch.first + i];
+                if (volume.draw)
+                    renderer.Target->draw_spot_volume(commands, span[i], volume.intensity);
+            }
+        });
     }
 
 public:

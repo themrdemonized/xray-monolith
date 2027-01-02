@@ -260,9 +260,9 @@ void CDetailManager::cache_DecompressNearest(const Fvector& view, bool rebuild_a
 
     // Erase from the back so all remaining indices and queue order stay valid.
     std::sort(nearest, nearest + count, [](const Candidate& a, const Candidate& b)
-              {
-                  return a.index > b.index;
-              });
+    {
+        return a.index > b.index;
+    });
     for (u32 i = 0; i < count; ++i)
         cache_task.erase(nearest[i].index);
 

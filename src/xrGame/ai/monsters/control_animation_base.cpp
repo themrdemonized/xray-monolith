@@ -607,9 +607,9 @@ void CControlAnimationBase::UpdateAnimCount()
         while (true)
         {
             auto it = std::find_if(m_tReplacedAnims.begin(), m_tReplacedAnims.end(), [idx](const SReplacedAnim& ranim)
-                                   {
-                                       return ranim.cur_anim == idx || ranim.new_anim == idx;
-                                   });
+            {
+                return ranim.cur_anim == idx || ranim.new_anim == idx;
+            });
             if (it == m_tReplacedAnims.end())
                 break;
             m_tReplacedAnims.erase_fast(it);

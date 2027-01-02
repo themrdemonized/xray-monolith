@@ -49,6 +49,43 @@ CDialogHolder::CDialogHolder()
 
 CDialogHolder::~CDialogHolder()
 {
+    ClearDialogHolders();
+}
+
+void CDialogHolder::ClearDialogHolders()
+{
+    while (!m_heldDialogs.empty())
+        m_heldDialogs.back()->SetHolder(nullptr);
+}
+
+void CDialogHolder::UnregisterDialog(CUIDialogWnd* dialog)
+{
+    while (std::find(m_input_receivers.begin(), m_input_receivers.end(), recvItem(dialog)) != m_input_receivers.end())
+        SetMainInputReceiver(dialog, true);
+
+    const auto matches = [dialog](const dlgItem& item)
+    {
+        return item.wnd == dialog;
+    };
+    const auto unregister = [&](xr_vector<dlgItem>& dialogs)
+    {
+        if (m_b_in_update || m_b_in_render)
+        {
+            for (auto& item : dialogs)
+            {
+                if (matches(item))
+                {
+                    item.enabled = false;
+                    item.wnd = nullptr;
+                }
+            }
+        }
+        else
+            dialogs.erase(std::remove_if(dialogs.begin(), dialogs.end(), matches), dialogs.end());
+    };
+
+    unregister(m_dialogsToRender);
+    unregister(m_dialogsToRender_new);
 }
 
 #include "player_hud.h"
@@ -298,10 +335,10 @@ void CDialogHolder::OnFrame()
 
 void CDialogHolder::CleanInternals()
 {
-    while (!m_input_receivers.empty())
-        m_input_receivers.pop_back();
-
+    ClearDialogHolders();
+    m_input_receivers.clear();
     m_dialogsToRender.clear();
+    m_dialogsToRender_new.clear();
     GetUICursor().Hide();
 }
 

@@ -197,7 +197,9 @@ void CHOM::Render_DB(CFrustum& base)
         }
     }
     std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b)
-              { return a.distance_sq < b.distance_sq; });
+    {
+        return a.distance_sq < b.distance_sq;
+    });
 
     // The plane test above already handled backfaces. MOC clips the whole
     // batch against the near and side planes of the published view.

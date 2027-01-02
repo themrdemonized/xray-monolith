@@ -247,9 +247,9 @@ void CUIWpnParams::SetInfo(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn)
 
         xr_vector<shared_str> good_ammo;
         std::copy_if(ammo_types.begin(), ammo_types.end(), std::back_inserter(good_ammo), [](const shared_str& ammo_type)
-                     {
-                         return ammo_type != NULL && !strstr(ammo_type.c_str(), "_bad") && !strstr(ammo_type.c_str(), "_verybad");
-                     });
+        {
+            return ammo_type != NULL && !strstr(ammo_type.c_str(), "_bad") && !strstr(ammo_type.c_str(), "_verybad");
+        });
 
         // Выводим иконки патронов --#SM+#--
         for (u8 i = 0; i < m_vecStAmmoTypes.size(); i++)

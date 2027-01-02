@@ -9,7 +9,18 @@ namespace
         const ShaderInclude* parent;
     };
 
-    void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, const ShaderInclude* parent, u32& crc);
+    struct Source
+    {
+        xr_vector<char> bytes;
+        xr_vector<xr_string> includes;
+        bool found = false;
+    };
+
+    // Node-based maps keep references valid as recursive includes add more entries.
+    using Sources = xr_map<xr_string, Source>;
+    xr_map<xr_string, Sources> folders;
+    xrCriticalSection sourceLock;
+    unsigned cacheDepth = 0;
 
     IReader* openShaderInclude(LPCSTR shaderPath, LPCSTR includeName)
     {
@@ -39,26 +50,7 @@ namespace
         return true;
     }
 
-    void addIncludedShaderCrc32(LPCSTR shaderPath, LPCSTR includeName, const ShaderInclude* parent, u32& crc)
-    {
-        // Guarded headers may include each other
-        for (const ShaderInclude* open = parent; open; open = open->parent)
-            if (0 == xr_strcmp(open->name, includeName))
-                return;
-
-        IReader* includeReader = openShaderInclude(shaderPath, includeName);
-        if (!includeReader)
-        {
-            Msg("! Shader source CRC: can't find include '%s', skipping it for cache validation", includeName);
-            return;
-        }
-
-        const ShaderInclude include = {includeName, parent};
-        addShaderSourceCrc32(includeReader->pointer(), includeReader->length(), shaderPath, &include, crc);
-        FS.r_close(includeReader);
-    }
-
-    void parseShaderIncludes(const char* sourceData, u32 sourceSize, LPCSTR shaderPath, const ShaderInclude* parent, u32& crc)
+    void parseShaderIncludes(const char* sourceData, u32 sourceSize, xr_vector<xr_string>& names)
     {
         const char* cursor = sourceData;
         const char* const sourceEnd = sourceData + sourceSize;
@@ -83,20 +75,80 @@ namespace
 
             string_path includeName;
             if (getIncludeName(line, includeName))
-                addIncludedShaderCrc32(shaderPath, includeName, parent, crc);
+                names.emplace_back(includeName);
         }
     }
 
-    void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, const ShaderInclude* parent, u32& crc)
+    void addIncludes(Sources& sources, LPCSTR path, const xr_vector<xr_string>& names, const ShaderInclude* parent, u32& crc)
     {
-        crc = crc32(sourceData, sourceSize, crc);
-        parseShaderIncludes(static_cast<const char*>(sourceData), sourceSize, shaderPath, parent, crc);
+        for (const auto& name : names)
+        {
+            // Skip cycles only. Repeated includes still contribute in the original order.
+            const ShaderInclude* open = parent;
+            while (open && xr_strcmp(open->name, name.c_str()))
+                open = open->parent;
+            if (open)
+                continue;
+
+            auto [it, inserted] = sources.try_emplace(name);
+            Source& source = it->second;
+            if (inserted)
+            {
+                if (IReader* reader = openShaderInclude(path, name.c_str()))
+                {
+                    if (reader->length())
+                    {
+                        const char* data = reinterpret_cast<const char*>(reader->pointer());
+                        source.bytes.assign(data, data + reader->length());
+                        parseShaderIncludes(data, reader->length(), source.includes);
+                    }
+                    source.found = true;
+                    FS.r_close(reader);
+                }
+            }
+            if (!source.found)
+            {
+                Msg("! Shader source CRC: can't find include '%s', skipping it for cache validation", name.c_str());
+                continue;
+            }
+
+            if (!source.bytes.empty())
+                crc = crc32(source.bytes.data(), source.bytes.size(), crc);
+            const ShaderInclude include = {name.c_str(), parent};
+            addIncludes(sources, path, source.includes, &include, crc);
+        }
     }
 } // namespace
 
+void beginShaderSourceCache()
+{
+    xrCriticalSectionGuard guard(sourceLock);
+    ++cacheDepth;
+}
+
+void endShaderSourceCache()
+{
+    xrCriticalSectionGuard guard(sourceLock);
+    VERIFY(cacheDepth);
+    if (--cacheDepth == 0)
+        folders.clear();
+}
+
 u32 getShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath)
 {
-    u32 crc = 0;
-    addShaderSourceCrc32(sourceData, sourceSize, shaderPath, nullptr, crc);
+    u32 crc = crc32(sourceData, sourceSize, 0);
+    xr_vector<xr_string> names;
+    parseShaderIncludes(static_cast<const char*>(sourceData), sourceSize, names);
+    if (names.empty())
+        return crc;
+
+    xrCriticalSectionGuard guard(sourceLock);
+    if (cacheDepth)
+        addIncludes(folders[shaderPath ? shaderPath : ""], shaderPath, names, nullptr, crc);
+    else
+    {
+        Sources local;
+        addIncludes(local, shaderPath, names, nullptr, crc);
+    }
     return crc;
 }

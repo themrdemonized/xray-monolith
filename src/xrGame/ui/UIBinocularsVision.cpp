@@ -367,14 +367,14 @@ void CUIBinocularsVision::Update()
             m_active_objects.begin(),
             m_active_objects.end(),
             [this](CUIBinocularsVisionObject* _it)
-            {
-                if (!_it)
-                    return true;
-                bool res = _it->m_flags.test(flVisObjNotValid);
-                if (res)
-                    DetachChild(_it);
-                return res;
-            }),
+    {
+        if (!_it)
+            return true;
+        bool res = _it->m_flags.test(flVisObjNotValid);
+        if (res)
+            DetachChild(_it);
+        return res;
+    }),
         m_active_objects.end());
 
     // This override updates targets directly, bypassing CUIWindow::Update's deletion queue cleanup.

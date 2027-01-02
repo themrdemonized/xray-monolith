@@ -780,7 +780,7 @@ void CEnvironment::load_weathers()
         CInifile* config = CInifile::Create(file_name);
 
         typedef CInifile::Root sections_type;
-        sections_type& sections = config->sections();
+        const sections_type& sections = config->sections();
 
         env.reserve(sections.size());
 
@@ -837,7 +837,7 @@ void CEnvironment::load_weather_effects()
         CInifile* config = CInifile::Create(file_name);
 
         typedef CInifile::Root sections_type;
-        sections_type& sections = config->sections();
+        const sections_type& sections = config->sections();
 
         env.reserve(sections.size() + 2);
         env.push_back(create_descriptor("00:00:00", false));

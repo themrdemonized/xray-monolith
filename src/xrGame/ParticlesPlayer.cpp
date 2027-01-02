@@ -89,7 +89,7 @@ void CParticlesPlayer::LoadParticles(IKinematics* K)
     if (ini && ini->section_exist("particle_bones"))
     {
         bone_mask = 0;
-        CInifile::Sect& data = ini->r_section("particle_bones");
+        const CInifile::Sect& data = ini->r_section("particle_bones");
         for (CInifile::SectCIt I = data.Data.begin(); I != data.Data.end(); I++)
         {
             const CInifile::Item& item = *I;
@@ -310,9 +310,9 @@ void CParticlesPlayer::UpdateParticles()
         }
 
         const auto RI = std::remove_if(b_info.particles.begin(), b_info.particles.end(), [](const SParticlesInfo& pi)
-                                       {
-                                           return pi.ps == nullptr;
-                                       });
+        {
+            return pi.ps == nullptr;
+        });
         b_info.particles.erase(RI, b_info.particles.end());
     }
 }

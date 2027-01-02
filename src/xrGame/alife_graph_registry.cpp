@@ -67,14 +67,14 @@ void CALifeGraphRegistry::setup_current_level()
     static DWORD this_thread_id = 0;
     this_thread_id = GetCurrentThreadId();
     level_load.run([=]()
-                   {
-                       if (this_thread_id != GetCurrentThreadId())
-                       {
-                           PROF_THREAD("X-Ray PPL Thread")
-                       }
-                       PROF_EVENT("CALifeGraphRegistry level_load", PROF_CAT(Scene));
-                       Level().Load(levelid);
-                   });
+    {
+        if (this_thread_id != GetCurrentThreadId())
+        {
+            PROF_THREAD("X-Ray PPL Thread")
+        }
+        PROF_EVENT("CALifeGraphRegistry level_load", PROF_CAT(Scene));
+        Level().Load(levelid);
+    });
 
     m_level = xr_new<CALifeLevelRegistry>(level_id);
     level().set_process_time(m_process_time);

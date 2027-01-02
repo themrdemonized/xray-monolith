@@ -619,6 +619,9 @@ void CRenderDevice::on_idle()
         frame_record.frame = dwFrame;
     }
 
+    if (g_bEnableStatGather)
+        Statistic->FinishSchedulerFrame();
+
     if (psLua_ParallelGC_debug && psLua_ParallelGC && Device.LuaGCDebug)
     {
         Device.LuaGCDebug();

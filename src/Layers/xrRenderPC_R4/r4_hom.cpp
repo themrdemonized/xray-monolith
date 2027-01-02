@@ -150,7 +150,10 @@ void AutoHOM::filter(CDSGraphManager& graph)
         }
         if (candidates.size() > budget)
             std::nth_element(candidates.begin(), candidates.begin() + budget, candidates.end(),
-                             [](const Candidate& a, const Candidate& b) { return a.priority > b.priority; });
+                             [](const Candidate& a, const Candidate& b)
+            {
+                return a.priority > b.priority;
+            });
     }
 
     const u32 count = std::min(budget, u32(candidates.size()));
@@ -159,7 +162,9 @@ void AutoHOM::filter(CDSGraphManager& graph)
     {
         PROF_EVENT("HOM: rasterize walls", PROF_CAT(Visibility));
         std::sort(candidates.begin(), candidates.begin() + count, [](const Candidate& a, const Candidate& b)
-                  { return a.distance_sq < b.distance_sq; });
+        {
+            return a.distance_sq < b.distance_sq;
+        });
         for (u32 i = 0; i < count; ++i)
             walls[candidates[i].id].selected = true;
         for (u32 i = 0; i < count; ++i)

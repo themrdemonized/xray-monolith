@@ -87,22 +87,22 @@ void CCoverManager::compute_static_cover()
     const u32 LevelVertexCount = ai().level_graph().header().vertex_count();
 
     xr_parallel_for(0u, LevelVertexCount, [&](u32 range)
-                    {
-                        const CLevelGraph::CVertex& vertex = *Graph.vertex(range);
-                        if (vertex.high_cover(0) + vertex.high_cover(1) + vertex.high_cover(2) + vertex.high_cover(3))
-                        {
-                            m_temp[range] = edge_vertex(range);
-                            return;
-                        }
+    {
+        const CLevelGraph::CVertex& vertex = *Graph.vertex(range);
+        if (vertex.high_cover(0) + vertex.high_cover(1) + vertex.high_cover(2) + vertex.high_cover(3))
+        {
+            m_temp[range] = edge_vertex(range);
+            return;
+        }
 
-                        if (vertex.low_cover(0) + vertex.low_cover(1) + vertex.low_cover(2) + vertex.low_cover(3))
-                        {
-                            m_temp[range] = edge_vertex(range);
-                            return;
-                        }
+        if (vertex.low_cover(0) + vertex.low_cover(1) + vertex.low_cover(2) + vertex.low_cover(3))
+        {
+            m_temp[range] = edge_vertex(range);
+            return;
+        }
 
-                        m_temp[range] = false;
-                    });
+        m_temp[range] = false;
+    });
 
     for (u32 i = 0; i < LevelVertexCount; ++i)
         if (m_temp[i] && critical_cover(i))

@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <sys\stat.h>
 #include <filesystem>
+#include <thread>
 #pragma warning(default : 4995)
 
 #include "FS_internal.h"
@@ -259,6 +260,12 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
     // Keep file and parent-folder registration atomic. Do not call exist()
     // here: it would acquire this nonrecursive SRW lock again.
     xrSRWLockGuard guard(m_files_lock);
+    RegisterLocked(desc);
+}
+
+void CLocatorAPI::RegisterLocked(file desc)
+{
+    LPCSTR temp_file_name = desc.name;
     {
         files_it I = m_files.find(desc);
         if (I != m_files.end())
@@ -286,7 +293,7 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
     xr_strcpy(temp, sizeof(temp), temp_file_name);
     string_path path;
     string_path folder;
-    u32 vfs_id = vfs;
+    u32 vfs_id = desc.vfs;
     const bool init = !m_Flags.is(flReady);
     while (temp[0] && temp[1])
     {
@@ -473,9 +480,9 @@ void CLocatorAPI::archive::open()
     hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READONLY, 0, 0, 0);
     R_ASSERT(hSrcMap != NULL);
     mapping = xr_make_shared_with_deleter(hSrcMap, [](void* handle)
-                                          {
-                                              CloseHandle(handle);
-                                          });
+    {
+        CloseHandle(handle);
+    });
     size = GetFileSize(hSrcFile, 0);
     R_ASSERT(size > 0);
 }
@@ -577,37 +584,6 @@ bool CLocatorAPI::load_all_unloaded_archives()
     return res;
 }
 
-void CLocatorAPI::ProcessOne(LPCSTR path, const _finddata_t& entry)
-{
-    string_path N;
-    xr_strcpy(N, sizeof(N), path);
-    xr_strcat(N, entry.name);
-    xr_strlwr(N);
-
-    if (entry.attrib & _A_HIDDEN)
-        return;
-
-    if (entry.attrib & _A_SUBDIR)
-    {
-        if (bNoRecurse)
-            return;
-        if (0 == xr_strcmp(entry.name, "."))
-            return;
-        if (0 == xr_strcmp(entry.name, ".."))
-            return;
-        xr_strcat(N, "\\");
-        Register(N, 0xffffffff, 0, 0, entry.size, entry.size, (u32)entry.time_write);
-        Recurse(N);
-    }
-    else
-    {
-        if (strext(N) && (0 == strncmp(strext(N), ".db", 3) || 0 == strncmp(strext(N), ".xdb", 4)))
-            ProcessArchive(N);
-        else
-            Register(N, 0xffffffff, 0, 0, entry.size, entry.size, (u32)entry.time_write);
-    }
-}
-
 IC bool pred_str_ff(const _finddata_t& x, const _finddata_t& y)
 {
     return xr_strcmp(x.name, y.name) < 0;
@@ -661,70 +637,199 @@ static __time64_t filetime_to_time_t(const FILETIME& ft)
     return _mktime64(&t);
 }
 
+namespace
+{
+    // Only read directories on workers. The caller still applies the sorted depth-first
+    // order, including archive overrides, regardless of which listing finishes first.
+    struct DirectoryScan
+    {
+        struct Folder
+        {
+            DirectoryScan* scan;
+            xr_string path;
+            std::vector<_finddata_t> files;
+            std::vector<Folder> children;
+            PTP_WORK work = nullptr;
+            bool found = false;
+            bool ignored = false;
+
+            Folder(DirectoryScan* scan, LPCSTR path) : scan(scan), path(path)
+            {
+            }
+        };
+
+        const bool recursive;
+        const bool check;
+        PTP_POOL pool = nullptr;
+        TP_CALLBACK_ENVIRON environment;
+
+        DirectoryScan(bool recursive, bool check) : recursive(recursive), check(check)
+        {
+        }
+
+        ~DirectoryScan()
+        {
+            if (pool)
+            {
+                DestroyThreadpoolEnvironment(&environment);
+                CloseThreadpool(pool);
+            }
+        }
+
+        static void CALLBACK readAhead(PTP_CALLBACK_INSTANCE, void* context, PTP_WORK)
+        {
+            auto& folder = *static_cast<Folder*>(context);
+            folder.scan->read(folder);
+        }
+
+        void read(Folder& folder)
+        {
+            string_path pattern;
+            strconcat(sizeof(pattern), pattern, folder.path.c_str(), "*.*");
+            WIN32_FIND_DATAA fd;
+            HANDLE handle = FindFirstFileExA(pattern, FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+            if (handle == INVALID_HANDLE_VALUE)
+                return;
+            folder.found = true;
+            do
+            {
+                if (!_stricmp(fd.cFileName, ".xrignore"))
+                {
+                    folder.ignored = true;
+                    break;
+                }
+                const bool dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                if ((fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) || ignore_name(fd.cFileName) ||
+                    (dir && (!recursive || !strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))))
+                    continue;
+                if (check)
+                {
+                    string1024 full;
+                    strconcat(sizeof(full), full, folder.path.c_str(), fd.cFileName);
+                    if (ignore_path(full))
+                        continue;
+                }
+                auto& entry = folder.files.emplace_back();
+                entry.attrib = fd.dwFileAttributes;
+                entry.size = fd.nFileSizeLow;
+                entry.time_write = filetime_to_time_t(fd.ftLastWriteTime);
+                xr_strcpy(entry.name, sizeof(entry.name), fd.cFileName);
+            } while (FindNextFileA(handle, &fd));
+            FindClose(handle);
+            if (folder.ignored)
+                return;
+
+            std::sort(folder.files.begin(), folder.files.end(), pred_str_ff);
+            for (const auto& entry : folder.files)
+            {
+                if (!(entry.attrib & _A_SUBDIR))
+                    continue;
+                string_path child;
+                strconcat(sizeof(child), child, folder.path.c_str(), entry.name, "\\");
+                folder.children.emplace_back(this, xr_strlwr(child));
+            }
+
+            // Only the root creates the pool, before it submits the first work.
+            if (!pool && !folder.children.empty() && !folder.work)
+            {
+                pool = CreateThreadpool(nullptr);
+                if (pool)
+                {
+                    SetThreadpoolThreadMaximum(pool, std::clamp(std::thread::hardware_concurrency(), 2u, 8u));
+                    InitializeThreadpoolEnvironment(&environment);
+                    SetThreadpoolCallbackPool(&environment, pool);
+                }
+            }
+            // No vector growth after publishing child addresses. Workers never wait for children.
+            if (pool)
+                for (auto& child : folder.children)
+                {
+                    child.work = CreateThreadpoolWork(readAhead, &child, &environment);
+                    if (child.work)
+                        SubmitThreadpoolWork(child.work);
+                }
+        }
+    };
+}
+
 bool CLocatorAPI::Recurse(const char* path)
 {
-    const size_t archives = m_archives.size();
-    string_path scanPath;
-    xr_strcpy(scanPath, sizeof(scanPath), path);
-    xr_strcat(scanPath, "*.*");
-    // FindExInfoBasic (no short names) + large fetch list faster than _findfirst, mostly through a virtual file system
-    _finddata_t findData;
-    WIN32_FIND_DATAA fd;
-    HANDLE handle = FindFirstFileExA(scanPath, FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
-    if (handle == INVALID_HANDLE_VALUE)
-        return false;
-    rec_files.reserve(256);
-    size_t oldSize = rec_files.size();
-    bool xrignore = false;
-    BOOL more = TRUE;
-    while (more)
+    DirectoryScan scan(!bNoRecurse, m_Flags.test(flNeedCheck) != 0);
+    DirectoryScan::Folder root(&scan, path);
+    struct LooseFile
     {
-        // a folder with .xrignore is skipped whole
-        if (0 == _stricmp(fd.cFileName, ".xrignore"))
+        xr_string name;
+        u32 size, time;
+    };
+    std::vector<LooseFile> batch;
+    batch.reserve(256);
+    auto flush = [&]
+    {
+        if (batch.empty())
+            return;
+        check_pathes();
+        xrSRWLockGuard guard(m_files_lock);
+        for (const auto& f : batch)
+            RegisterLocked({f.name.c_str(), 0xffffffff, 0, 0, f.size, f.size, f.time & ~3u});
+        batch.clear();
+    };
+    auto add = [&](LPCSTR name, u32 size, u32 time)
+    {
+        batch.push_back({name, size, time});
+        if (batch.size() == 256)
+            flush();
+    };
+
+    auto visit = [&](auto& self, DirectoryScan::Folder& folder) -> void
+    {
+        const size_t archives = m_archives.size();
+        if (folder.work)
         {
-            xrignore = true;
-            break;
-        }
-        findData.attrib = (fd.dwFileAttributes == FILE_ATTRIBUTE_NORMAL) ? 0 : fd.dwFileAttributes;
-        findData.size = fd.nFileSizeLow;
-        findData.time_write = filetime_to_time_t(fd.ftLastWriteTime);
-        xr_strcpy(findData.name, sizeof(findData.name), fd.cFileName);
-        string1024 fullPath;
-        bool ignore = false;
-        if (m_Flags.test(flNeedCheck))
-        {
-            xr_strcpy(fullPath, sizeof(fullPath), path);
-            xr_strcat(fullPath, findData.name);
-            ignore = ignore_name(findData.name) || ignore_path(fullPath);
+            WaitForThreadpoolWorkCallbacks(folder.work, FALSE);
+            CloseThreadpoolWork(folder.work);
         }
         else
+            scan.read(folder); // root or work allocation failed
+        if (!folder.found || folder.ignored)
+            return;
+
+        auto child = folder.children.begin();
+        for (const auto& entry : folder.files)
         {
-            ignore = ignore_name(findData.name);
+            if (entry.attrib & _A_SUBDIR)
+            {
+                add(child->path.c_str(), entry.size, u32(entry.time_write));
+                self(self, *child);
+                ++child;
+                continue;
+            }
+
+            string_path name;
+            strconcat(sizeof(name), name, folder.path.c_str(), entry.name);
+            xr_strlwr(name);
+            LPCSTR ext = strext(name);
+            if (ext && (!strncmp(ext, ".db", 3) || !strncmp(ext, ".xdb", 4)))
+            {
+                flush();
+                ProcessArchive(name);
+            }
+            else
+                add(name, entry.size, u32(entry.time_write));
         }
-        if (!ignore)
-            rec_files.push_back(findData);
-        more = FindNextFileA(handle, &fd);
-    }
-    FindClose(handle);
-    if (xrignore)
-    {
-        rec_files.erase(rec_files.begin() + oldSize, rec_files.end());
-        return true;
-    }
-    size_t newSize = rec_files.size();
-    if (newSize > oldSize)
-    {
-        std::sort(rec_files.begin() + oldSize, rec_files.end(), pred_str_ff);
-        for (size_t i = oldSize; i < newSize; i++)
-            ProcessOne(path, rec_files[i]);
-        rec_files.erase(rec_files.begin() + oldSize, rec_files.end());
-    }
-    // insert self
-    if (path && path[0] != 0)
-        Register(path, 0xffffffff, 0, 0, 0, 0, 0);
-    if (!bNoRecurse && !m_Flags.is(flReady))
-        m_init_scanned[path] = archives;
-    return true;
+        if (!folder.path.empty())
+        {
+            string_path name;
+            xr_strcpy(name, folder.path.c_str());
+            add(xr_strlwr(name), 0, 0);
+        }
+        if (scan.recursive && !m_Flags.is(flReady))
+            m_init_scanned[folder.path] = archives;
+        std::vector<_finddata_t>().swap(folder.files);
+        std::vector<DirectoryScan::Folder>().swap(folder.children);
+    };
+    visit(visit, root);
+    flush();
+    return root.found;
 }
 
 // true if an archive with index >= first_archive registered a file or folder under path (loose files then need a rescan to win again)
@@ -974,7 +1079,6 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
         }
     }
 
-    rec_files.clear();
     //-----------------------------------------------------------
 
     if (!Core.ParamsData.test(ECoreParams::nolog))

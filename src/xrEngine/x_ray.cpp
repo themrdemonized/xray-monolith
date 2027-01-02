@@ -6,6 +6,7 @@
 // AlexMX - Alexander Maksimchuk
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
+#include "../xrCore/ShaderSourceCRC.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -557,8 +558,8 @@ void updateDiscordPresence()
 
     discordPresence.SetState(state_buffer);
     discord_core->ActivityManager().UpdateActivity(discordPresence, [](discord::Result result)
-                                                   {
-                                                   });
+    {
+    });
 }
 
 void Init_Discord()
@@ -581,16 +582,16 @@ void Init_Discord()
     discordPresence.GetTimestamps().SetStart(StartTime);
     discordPresence.GetAssets().SetLargeImage("gamelogo");
     discord_core->ActivityManager().UpdateActivity(discordPresence, [](discord::Result result)
-                                                   {
-                                                   });
+    {
+    });
 }
 
 void clearDiscordPresence()
 {
     if (discord_core)
         discord_core->ActivityManager().ClearActivity([](discord::Result result)
-                                                      {
-                                                      });
+        {
+        });
 }
 
 void Startup()
@@ -659,6 +660,7 @@ void Startup()
     }
 
     // Initialize APP
+    beginShaderSourceCache();
     Device.Create();
 
     LALib.OnCreate();
@@ -686,6 +688,7 @@ void Startup()
     Msg("* [x-ray]: Starting Main Loop");
     //Memory.mem_usage();
 
+    endShaderSourceCache();
     Device.Run();
     stop_mem_stats_async();
 
@@ -1559,6 +1562,7 @@ void CApplication::LoadBegin()
     ll_dwReference++;
     if (1 == ll_dwReference)
     {
+        beginShaderSourceCache();
         g_appLoaded = FALSE;
 
         //AVO:
@@ -1582,6 +1586,7 @@ void CApplication::LoadEnd()
     ll_dwReference--;
     if (0 == ll_dwReference)
     {
+        endShaderSourceCache();
         Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
         if (Core.isDebug())
         {

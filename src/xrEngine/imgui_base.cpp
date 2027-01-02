@@ -26,13 +26,13 @@ namespace xr_imgui
     {
         ImGui::SetAllocatorFunctions(
             [](size_t size, void* /*user_data*/)
-            {
-                return xr_malloc(size);
-            },
+        {
+            return xr_malloc(size);
+        },
             [](void* ptr, void* /*user_data*/)
-            {
-                xr_free(ptr);
-            });
+        {
+            xr_free(ptr);
+        });
 
         m_context = ImGui::CreateContext();
         ImPlot::CreateContext();

@@ -102,6 +102,28 @@ void _draw_cam_pos(CGameFont* pFont)
     pFont->OnRender();
 }
 
+// Publish after joining the game worker. Keep the smoothed total, but show
+// all three phases from one completed frame so they add up.
+void CStats::FinishSchedulerFrame()
+{
+    const auto& frame = schedulerFrame;
+    Sheduler.FrameStart();
+    schedulerRT = schedulerGap = schedulerDeferred = 0.f;
+    if (frame.start && frame.start <= frame.rtEnd && frame.rtEnd <= frame.deferredStart && frame.deferredStart <= frame.end)
+    {
+        const double ms = 1000.0 / double(CPU::qpc_freq);
+        schedulerRT = float((frame.rtEnd - frame.start) * ms);
+        schedulerGap = float((frame.deferredStart - frame.rtEnd) * ms);
+        schedulerDeferred = float((frame.end - frame.deferredStart) * ms);
+        fShedulerLoad = frame.load;
+        const u64 elapsed = frame.end - frame.start;
+        Sheduler.accum = elapsed > CPU::qpc_overhead ? elapsed - CPU::qpc_overhead : 0;
+        Sheduler.count = 1;
+    }
+    Sheduler.FrameEnd();
+    schedulerFrame = {};
+}
+
 void CStats::Show()
 {
     // Console and device rendering can both call Show on the same frame.
@@ -120,7 +142,6 @@ void CStats::Show()
     // Stop timers
     {
         EngineTOTAL.FrameEnd();
-        Sheduler.FrameEnd();
         UpdateClient.FrameEnd();
         Physics.FrameEnd();
         ph_collision.FrameEnd();
@@ -260,7 +281,8 @@ void CStats::Show()
         F.OutNext("Memory:      %2.2fa", fMem_calls);
         F.OutNext("uClients:    %2.2fms, %2.1f%%", UpdateClient.result, percent(UpdateClient.result, EngineTOTAL.result));
         F.OutNext("  Objects:   crow[%u] active[%u] total[%u]", UpdateClient_crows, UpdateClient_active, UpdateClient_total);
-        F.OutNext("uSheduler:   %2.2fms, %2.1f%%", Sheduler.result, percent(Sheduler.result, EngineTOTAL.result));
+        F.OutNext("uSheduler:   %2.2fms, last %2.2fms", Sheduler.result, schedulerRT + schedulerGap + schedulerDeferred);
+        F.OutNext("  RT: %.2fms  Gap: %.2fms  Deferred: %.2fms", schedulerRT, schedulerGap, schedulerDeferred);
         F.OutNext("uSheduler_L: %2.2fms", fShedulerLoad);
         F.OutNext("uParticles:  Qstart[%d] Qactive[%d] Qdestroy[%d]", Particles_starting, Particles_active,
                   Particles_destroy);
@@ -416,7 +438,6 @@ void CStats::Show()
 
     {
         EngineTOTAL.FrameStart();
-        Sheduler.FrameStart();
         UpdateClient.FrameStart();
         Physics.FrameStart();
         ph_collision.FrameStart();

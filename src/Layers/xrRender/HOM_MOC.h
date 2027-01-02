@@ -36,7 +36,10 @@ public:
     HOMBuffer() = default;
     HOMBuffer(const HOMBuffer&) = delete;
     HOMBuffer& operator=(const HOMBuffer&) = delete;
-    ~HOMBuffer() { release(); }
+    ~HOMBuffer()
+    {
+        release();
+    }
 
     void release()
     {

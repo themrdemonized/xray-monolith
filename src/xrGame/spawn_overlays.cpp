@@ -437,9 +437,9 @@ namespace
         static const LPCSTR values[] = {"true", "false", "yes", "no", "on", "off", "1", "0"};
         const LPCSTR value = ini.r_string(section, key);
         if (std::none_of(std::begin(values), std::end(values), [&](const LPCSTR known)
-                         {
-                             return !_stricmp(value, known);
-                         }))
+        {
+            return !_stricmp(value, known);
+        }))
         {
             log_skip(line_source(ini, section, key), section, key, "must be true, false, yes, no, on, off, 1 or 0; ignored");
             return false;
@@ -1753,9 +1753,9 @@ const xr_vector<shared_str>& spawn_overlays::level_names()
         }
     }
     std::sort(names.begin(), names.end(), [](const shared_str& a, const shared_str& b)
-              {
-                  return xr_strcmp(a, b) < 0;
-              });
+    {
+        return xr_strcmp(a, b) < 0;
+    });
     Msg("* [spawn_overlays] level list: %d levels (%d cut)", names.size(), cut);
     return names;
 }

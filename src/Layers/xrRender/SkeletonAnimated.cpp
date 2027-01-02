@@ -227,13 +227,13 @@ void CKinematicsAnimated::BuildCycleIndex()
             index->push_back({it.first, MotionID(u16(k), it.second)});
 
     std::stable_sort(index->begin(), index->end(), [](const SCycleIndexEntry& a, const SCycleIndexEntry& b)
-                     {
-                         return xr_strcmp(a.name, b.name) < 0;
-                     });
+    {
+        return xr_strcmp(a.name, b.name) < 0;
+    });
     index->erase(std::unique(index->begin(), index->end(), [](const SCycleIndexEntry& a, const SCycleIndexEntry& b)
-                             {
-                                 return xr_strcmp(a.name, b.name) == 0;
-                             }),
+    {
+        return xr_strcmp(a.name, b.name) == 0;
+    }),
                  index->end());
     index->shrink_to_fit();
 
@@ -244,9 +244,9 @@ MotionID CKinematicsAnimated::FindCycle(LPCSTR N) const
 {
     const xr_vector<SCycleIndexEntry>& index = *m_cycle_index;
     auto I = std::lower_bound(index.begin(), index.end(), N, [](const SCycleIndexEntry& e, LPCSTR name)
-                              {
-                                  return xr_strcmp(e.name.c_str(), name) < 0;
-                              });
+    {
+        return xr_strcmp(e.name.c_str(), name) < 0;
+    });
     if (I != index.end() && xr_strcmp(I->name.c_str(), N) == 0)
         return I->motion_ID;
     return MotionID();

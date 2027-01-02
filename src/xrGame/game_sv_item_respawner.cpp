@@ -291,9 +291,9 @@ void item_respawn_manager::check_to_delete(u16 item_id)
 {
     respawn_iter temp_iter = std::find_if(m_respawns.begin(), m_respawns.end(),
                                           [item_id](const spawn_item& left)
-                                          {
-                                              return search_by_id_predicate{}(left, item_id);
-                                          });
+    {
+        return search_by_id_predicate{}(left, item_id);
+    });
 
     if (temp_iter != m_respawns.end())
     {

@@ -228,7 +228,15 @@ namespace R_dsgraph
         R_constant_table* pCS;
         STextureList* pTextures;
 
+#if RENDER == R_R4
+        bool compact_leaf_shadow;
+
+        RenderPacket(const DSGraphItem<u32, false>& _item, const SPass& pass,
+                     bool compact = false, bool defer_aref = false)
+            : item(_item), compact_leaf_shadow(compact)
+#else
         RenderPacket(const DSGraphItem<u32, false>& _item, const SPass& pass) : item(_item)
+#endif
         {
             // Extract resource pointers from shader pass (previously used as map keys)
 #if defined(USE_DX10) || defined(USE_DX11)
@@ -246,7 +254,11 @@ namespace R_dsgraph
 #endif
 
             pCS = pass.constants._get();
+#if RENDER == R_R4
+            pState = compact_leaf_shadow ? pass.leaf_shadow_state->state : pass.state->state;
+#else
             pState = pass.state->state;
+#endif
             pTextures = pass.T._get();
 
             // Build sort key
@@ -257,7 +269,13 @@ namespace R_dsgraph
             u64 keyHigh = 0;
             u64 keyLow = 0;
 
+#if RENDER == R_R4
+            // Draw opaque casters before alpha-tested passes so Early-Z / Hi-Z
+            // can reject occluded foliage deterministically.
+            keyHigh |= (u64(defer_aref) << 63) | (((u64)pState >> 4 & 0x7FFF) << 48);
+#else
             keyHigh |= ((u64)pState >> 4 & 0xFFFF) << 48;
+#endif
 
 #if defined(USE_DX10) || defined(USE_DX11)
             keyHigh |= ((u64)pGS >> 4 & 0xFFFF) << 32;

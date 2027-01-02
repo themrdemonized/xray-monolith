@@ -850,6 +850,104 @@ A shorter accumulation pass can come with a longer shadow pass. Compare `SHADOWE
 CPU frame times including the slow frames, GPU time and draw counts. Adding worker times
 to render thread time counts the time they ran together twice.
 
+#### Sun GPU timings
+
+On the DX11 GPU track, expand `DEFER_SUN`. Each refreshed cascade has a
+`SE_SUN_SMAP_NEAR`, `SE_SUN_SMAP_MIDDLE` or `SE_SUN_SMAP_FAR` event. Each
+lighting pass has a corresponding `SE_SUN_LIGHT_*` event, including any
+min/max work. A cached cascade has only the lighting event. `SE_SUN_BLEND`
+covers the final blend.
+
+With deferred rendering the render thread inserts timestamps between the
+shadow and lighting commands before submitting the list. The GPU executes
+both passes in the original order. Use the GPU track for their durations
+and the worker tracks for recording time.
+
+#### Tree visibility
+
+On DX11, `r4_tree_lod_distance_scale` sets an additional distance limit for
+main-view trees with an authored billboard. Set it to 0 to use only the
+projected-size thresholds. The default of 0.6 uses 60% of the camera far
+plane with a minimum of 50 metres. The distance is
+measured to the near side of the tree's bounding sphere. Below 60 degrees
+of FOV, zoom extends that range by a factor of 60 divided by the FOV.
+
+The usual projected-size test can switch to billboards sooner. When
+`r2_ssa_lod_a` is greater than `r2_ssa_lod_b`, the distance limit fades in
+billboards over the last tenth of the range. Equal values switch at the
+limit. Shadow maps keep their own mesh selection.
+
+Compare `Tree LOD distance` and `Scene LOD billboards` in `LODS: Render` with
+the scene's `Tree static triangles`. The billboard count includes all queued
+LOD visuals. Several can share one `FLORA_LODS` draw in `rs_stats`.
+
+#### Compact leaf shadows
+
+On DX11, `r4_compact_leaf_shadows` defaults to 1. When enabled, shadow maps
+(sun cascades, rain and local lights) draw verified two-sided tree foliage once
+with backface culling disabled instead of submitting both opposite-winding
+sides. Shadow queues also sort opaque casters before alpha-tested passes so
+Early-Z and Hi-Z can reject occluded foliage deterministically.
+
+During level load, `r4_loader.cpp` checks fixed tree meshes (`MT_TREE_ST`)
+using a compatible alpha-tested shadow pass (`shadow_direct_tree_aref` or
+`shadow_direct_tree_s_aref` with `shadow_direct_base_aref`, depth-only color
+mask, no GS/HS/DS, and reflected inputs limited to position and `TEXCOORD0`).
+Each triangle must pair with an opposite-winding face whose vertices have
+identical position and packed `TEXCOORD0` UV/wind data. Matching ranges share
+a compact index buffer reusing the original vertex buffer. Incompatible shaders
+or meshes keep their original geometry automatically.
+
+#### DX11 GPU pass optimizations
+
+All four DX11 GPU pass controls default to 1 and can be toggled live without
+reloading the level:
+
+- `r4_skip_unused_upscale_pos`: Skips full-resolution position/heat upscaling
+  (`SSFX_POS_UPSCALE`), `SSFX_FULLRES_STENCIL` and redundant `DEFER_SCOPE_ZB_COPY`
+  when 3DSS scopes, nightvision, heatvision and fake 2D scopes are inactive.
+- `r4_optimize_sss_ext`: Skips empty light groups in extended screen-space
+  shadows (`phase_ssfx_sss_ext`), avoiding fullscreen passes and copies when
+  zero (or at most four) local SSS lights are active.
+- `r4_optimize_combine`: Skips reflected 4-instruction passthrough `pp_lut` and
+  `pp_bloom` copies, unused quarter/eighth-resolution blur mips, empty water
+  SSR clears/copies, redundant `rt_ssfx_temp` clears and unchanged `copy_glass`
+  updates during `phase_combine`.
+- `r4_gbuffer_aref_sort`: Sorts opaque G-buffer passes before alpha-tested
+  foliage in `PHASE_NORMAL` (`DEFER_PART0_SPLIT`) so opaque geometry primes
+  Early-Z/Hi-Z and defragments early-static worker runs.
+
+#### Tree instancing estimates
+
+During a ProfiledDX11 capture, [TreeInstanceProfile](../src/Layers/xrRenderPC_R4/r4_tree_profile.h)
+counts tree and bush draws in the priority 0 static queues. Look for
+`Tree instancing: scene`, `Tree instancing: sun`, `Tree instancing: local` and
+`Tree instancing: rain`. Each event measures the cost of counting the packets.
+The renderer still draws them individually.
+
+The scene estimate covers the entire queue across all workers. Each shader pass,
+sun cascade and local light face gets its own groups. `Tree sun cascade` identifies
+the cascade. Cached cascades that skip drawing have no event. `Tree local worker`
+shows which local shadow draws went through the atlas workers.
+
+`Tree static triangles` counts fixed tree triangles across priority 0 passes.
+For shadows, `Tree shadow aref triangles` counts the supported subset whose
+vertex shader name contains `_aref`. This measures submitted geometry before
+backface culling and alpha testing. When `r4_compact_leaf_shadows` is enabled,
+`Tree compact shadow draws` and `Tree shadow triangles saved` report the shadow
+draws using the compact index buffer and the triangles omitted.
+
+A group needs at least two fixed meshes with the same geometry range, shaders,
+state, constants table and textures. The estimate assumes an instanced shader
+can supply each placement's transform and lighting. Progressive meshes,
+unsupported packets and singletons keep their individual draws.
+
+Compare `Tree packets` with `Tree projected draws` for a minimum group size of
+two. For example, a group of six saves five draws at thresholds two and four,
+and none at eight. Compare `Tree draws saved min 2`, `Tree draws saved min 4`
+and `Tree draws saved min 8` separately. Sum each threshold across views to
+estimate the savings for a frame.
+
 ---
 
 ## OpenXRay and Monolith

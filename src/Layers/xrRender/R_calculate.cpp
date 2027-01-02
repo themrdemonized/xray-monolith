@@ -63,6 +63,15 @@ void CRender::update_visibility_thresholds()
     // Transfer to global space to avoid deep pointer access
     float fov_factor = _sqr(90.f / Device.fFOV);
     g_fSCREEN = float(Device.Real_Width * Device.Real_Height) * fov_factor * (EPS_S + ps_r__LOD);
+    GMBase.tree_lod_distance = 0.f;
+    const float scale = early.active ? early.tree_lod_scale : ps_r4_tree_lod_distance_scale;
+    if (scale > 0.f)
+    {
+        const auto& camera = early.active ? *early.camera : Device.CurrentCameraFrame();
+        // Keep close trees and extend the mesh range when zooming in.
+        if (camera.far_plane > 0.f && camera.fov > 0.f)
+            GMBase.tree_lod_distance = std::max(50.f, camera.far_plane * scale) * std::max(1.f, 60.f / camera.fov);
+    }
     set_visibility_thresholds();
 }
 
@@ -98,6 +107,7 @@ void CRender::StartEarlyVisibility()
     early.camera = &Device.StageCameraFrame();
     early.frame = early.camera->frame;
     early.lod = ps_r__LOD;
+    early.tree_lod_scale = ps_r4_tree_lod_distance_scale;
     early.active = true;
     early.sorted = false;
     early.grass = Details && ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC) &&
@@ -117,37 +127,37 @@ void CRender::StartEarlyVisibility()
     GMBase.set_phase(PHASE_NORMAL);
     early.traversed.reset();
     early.statics.run([this, sort = ps_r2_mt_render && ps_r2_mt_render_static]
-                      {
-                          {
-                              PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
-                              const auto& camera = *early.camera;
-                              HOM.RenderView(camera.eye, camera.transform);
-                              // The traversal APIs take mutable references. Keep the shared snapshot read-only.
-                              Fmatrix transform = camera.transform;
-                              Fvector origin = camera.eye;
-                              CFrustum view;
-                              view.CreateFromMatrix(transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-                              GMBase.staged_view = &camera;
-                              GMBase.traverse(early.sector, view, origin, transform);
-                              early.traversed.set();
-                              GMBase.r_dsgraph_capture_static();
-                              GMBase.staged_view = nullptr;
-                              auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
-                              if (sort && queue.size() >= MinStaticPackets)
-                              {
-                                  CDSGraphManager::sort_render_queue(queue);
-                                  early.sorted = true;
-                              }
-                          }
-                          if (early.record)
-                              record_early_static();
-                      });
+    {
+        {
+            PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
+            const auto& camera = *early.camera;
+            HOM.RenderView(camera.eye, camera.transform);
+            // The traversal APIs take mutable references. Keep the shared snapshot read-only.
+            Fmatrix transform = camera.transform;
+            Fvector origin = camera.eye;
+            CFrustum view;
+            view.CreateFromMatrix(transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+            GMBase.staged_view = &camera;
+            GMBase.traverse(early.sector, view, origin, transform);
+            early.traversed.set();
+            GMBase.r_dsgraph_capture_static();
+            GMBase.staged_view = nullptr;
+            auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
+            if (sort && queue.size() >= MinStaticPackets)
+            {
+                CDSGraphManager::sort_render_queue(queue);
+                early.sorted = true;
+            }
+        }
+        if (early.record)
+            record_early_static();
+    });
     if (early.grass)
         early.details.run([this]
-                          {
-                              PROF_EVENT("Early visibility: grass", PROF_CAT(Visibility));
-                              Details->PrepareEarlyVisibility();
-                          });
+        {
+            PROF_EVENT("Early visibility: grass", PROF_CAT(Visibility));
+            Details->PrepareEarlyVisibility();
+        });
 
     if (ps_r2_mt_render_sun_early && ps_r2_mt_render && early_textures_safe())
         start_early_sun();
@@ -156,7 +166,7 @@ void CRender::StartEarlyVisibility()
 bool CRender::early_view_matches() const
 {
     if (m_bFirstFrameAfterReset || !can_start_early() || early.lod != ps_r__LOD ||
-        !Device.IsCameraFrameCurrent(*early.camera))
+        early.tree_lod_scale != ps_r4_tree_lod_distance_scale || !Device.IsCameraFrameCurrent(*early.camera))
         return false;
 
     if (!early.record)
@@ -433,13 +443,13 @@ void CRender::Calculate()
         static DWORD this_thread_id = 0;
         this_thread_id = GetCurrentThreadId();
         main_calculate_task.run([this]
-                                {
-                                    if (this_thread_id != GetCurrentThreadId())
-                                    {
-                                        PROF_THREAD("X-Ray PPL Thread")
-                                    }
-                                    calculate_main();
-                                });
+        {
+            if (this_thread_id != GetCurrentThreadId())
+            {
+                PROF_THREAD("X-Ray PPL Thread")
+            }
+            calculate_main();
+        });
     }
     else
         calculate_main();
@@ -455,16 +465,16 @@ void CRender::Calculate()
         if (calculate_async || record_async)
         {
             task.run([calculate, record, calculate_async, record_async, caller = GetCurrentThreadId()]
-                     {
-                         if (caller != GetCurrentThreadId())
-                         {
-                             PROF_THREAD("X-Ray PPL Thread")
-                         }
-                         if (calculate_async)
-                             calculate();
-                         if (record_async)
-                             record();
-                     });
+            {
+                if (caller != GetCurrentThreadId())
+                {
+                    PROF_THREAD("X-Ray PPL Thread")
+                }
+                if (calculate_async)
+                    calculate();
+                if (record_async)
+                    record();
+            });
         }
     };
 
@@ -492,13 +502,12 @@ void CRender::Calculate()
         const bool record_async = false;
 #endif
         schedule_shadow(sun_calculate_task, record_async, [this]
-                        {
-                            calculate_sun_cascades();
-                        },
-                        [this]
-                        {
-                            render_sun_cascades();
-                        });
+        {
+            calculate_sun_cascades();
+        }, [this]
+        {
+            render_sun_cascades();
+        });
     }
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -532,10 +541,9 @@ void CRender::Calculate()
             };
 #endif
             schedule_shadow(rain_calculate_task, record_async, [this]
-                            {
-                                calculate_rain();
-                            },
-                            record_rain);
+            {
+                calculate_rain();
+            }, record_rain);
         }
     }
 #endif

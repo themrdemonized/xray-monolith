@@ -62,9 +62,9 @@ void Vision::o_delete(CObject* O)
     xrSRWLockGuard guard(&lock_visible, false);
     auto it = std::find_if(feel_visible.begin(), feel_visible.end(),
                            [O](const feel_visible_Item& item)
-                           {
-                               return item.O == O;
-                           });
+    {
+        return item.O == O;
+    });
 
     if (it != feel_visible.end())
     {
@@ -98,9 +98,9 @@ void Vision::feel_vision_relcase(CObject* object)
         xrSRWLockGuard guard(&lock_visible, false);
         feel_visible.erase(
             std::remove_if(feel_visible.begin(), feel_visible.end(), [object](const feel_visible_Item& item)
-                           {
-                               return item.O == object;
-                           }),
+        {
+            return item.O == object;
+        }),
             feel_visible.end());
     }
 }

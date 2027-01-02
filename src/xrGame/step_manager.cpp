@@ -49,6 +49,9 @@ void CStepManager::reload(LPCSTR section)
     }
     VERIFY((m_legs_count >= MIN_LEGS_COUNT) && (m_legs_count <= MAX_LEGS_COUNT));
 
+    // motion ids are only valid for one visual
+    m_steps_map.clear();
+
     SStepParam param;
     param.step[0].time = 0.1f; // avoid warning
 
@@ -292,7 +295,7 @@ Fvector CStepManager::get_foot_position(ELegType leg_type)
     return global_transform.c;
 }
 
-void CStepManager::load_foot_bones(CInifile::Sect& data)
+void CStepManager::load_foot_bones(const CInifile::Sect& data)
 {
     for (CInifile::SectCIt I = data.Data.begin(); I != data.Data.end(); ++I)
     {

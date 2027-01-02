@@ -274,7 +274,7 @@ public:
     void phase_occq();
 
     //////lvutner
-    void phase_blur();
+    void phase_blur(bool only_half_res = false);
     void phase_dof();
     void phase_pp_bloom();
     void phase_gasmask_drops();

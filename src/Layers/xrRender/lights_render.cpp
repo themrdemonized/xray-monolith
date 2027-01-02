@@ -92,9 +92,9 @@ namespace
                 light* L = *it;
                 if (!L->SpatialComponent->spatial.sector ||
                     std::any_of(std::begin(L->decor_object), std::end(L->decor_object), [](CObject* obj)
-                                {
-                                    return obj != nullptr;
-                                }))
+                {
+                    return obj != nullptr;
+                }))
                     continue;
 
                 if (count == queries.size())
@@ -126,10 +126,10 @@ namespace
                 const u32 first = count * range / ranges;
                 const u32 end = count * (range + 1) / ranges;
                 tasks.run([this, first, end]()
-                          {
-                              PROF_EVENT("Local queries: batch", PROF_CAT(Visibility));
-                              query_range(first, end);
-                          });
+                {
+                    PROF_EVENT("Local queries: batch", PROF_CAT(Visibility));
+                    query_range(first, end);
+                });
             }
 
             // With overlap enabled the first lights query inline as part of normal
@@ -207,35 +207,35 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 #endif
             xr_vector<light*>& source = LP.v_shadowed;
             source.erase(std::remove_if(source.begin(), source.end(), [](light* L)
-                                        {
-                                            if (L->m_parent)
-                                            {
-                                                if (ps_r2_shadow_omnipart_vischeck)
-                                                {
-                                                    L->vis_update();
-                                                }
-                                                else if (L->m_parent->omnipart[0] == L)
-                                                {
-                                                    L->m_parent->vis_update();
-                                                    for (int f = 0; f < 6; f++)
-                                                    {
-                                                        L->m_parent->omnipart[f]->vis.pending = L->m_parent->vis.pending;
-                                                        L->m_parent->omnipart[f]->vis.visible = L->m_parent->vis.visible;
-                                                    }
-                                                }
-                                            }
-                                            else
-                                                L->vis_update();
-                                            if (!L->vis.visible)
-                                            {
-                                                RImplementation.stats.ls_shadowed_invisible_skipped++;
-                                                return true;
-                                            }
+            {
+                if (L->m_parent)
+                {
+                    if (ps_r2_shadow_omnipart_vischeck)
+                    {
+                        L->vis_update();
+                    }
+                    else if (L->m_parent->omnipart[0] == L)
+                    {
+                        L->m_parent->vis_update();
+                        for (int f = 0; f < 6; f++)
+                        {
+                            L->m_parent->omnipart[f]->vis.pending = L->m_parent->vis.pending;
+                            L->m_parent->omnipart[f]->vis.visible = L->m_parent->vis.visible;
+                        }
+                    }
+                }
+                else
+                    L->vis_update();
+                if (!L->vis.visible)
+                {
+                    RImplementation.stats.ls_shadowed_invisible_skipped++;
+                    return true;
+                }
 
-                                            L->optimize_smap_size();
+                L->optimize_smap_size();
 
-                                            return false;
-                                        }),
+                return false;
+            }),
                          source.end());
             stats.ls_shadowed_after_vis += (u32)source.size();
             stats.ls_shadowed_peak_after_vis = _max(stats.ls_shadowed_peak_after_vis, (u32)source.size());
@@ -254,22 +254,22 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
             {
                 LP_smap_pool.initialize(o.smapsize);
                 std::sort(source.begin(), source.end(), [](light* _1, light* _2)
-                          {
-                              return _1->X.S.size > _2->X.S.size;
-                          });
+                {
+                    return _1->X.S.size > _2->X.S.size;
+                });
                 source.erase(std::remove_if(source.begin(), source.end(), [smap_ID](light* L)
-                                            {
-                                                SMAP_Rect R;
-                                                if (RImplementation.LP_smap_pool.push(R, L->X.S.size))
-                                                {
-                                                    L->X.S.posX = R.min.x;
-                                                    L->X.S.posY = R.min.y;
-                                                    L->vis.smap_ID = smap_ID;
-                                                    refactored.push_back(L);
-                                                    return true;
-                                                }
-                                                return false;
-                                            }),
+                {
+                    SMAP_Rect R;
+                    if (RImplementation.LP_smap_pool.push(R, L->X.S.size))
+                    {
+                        L->X.S.posX = R.min.x;
+                        L->X.S.posY = R.min.y;
+                        L->vis.smap_ID = smap_ID;
+                        refactored.push_back(L);
+                        return true;
+                    }
+                    return false;
+                }),
                              source.end());
             }
 
@@ -410,7 +410,12 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
                                 shadow_commands.set_xform_view(L->X.S.view);
                                 shadow_commands.set_xform_project(L->X.S.project);
                                 if (!static_recorded)
+                                {
+#if RENDER == R_R4 && XRCORE_PROFILER == PROFILER_OPTICK
+                                    TreeInstanceProfile::local(dsgraph.RGraph.mapStaticPasses, false);
+#endif
                                     dsgraph.r_dsgraph_render_static(0, false);
+                                }
                                 dsgraph.r_dsgraph_render_dynamic(0, true);
 
                                 if (bGrassShadows)

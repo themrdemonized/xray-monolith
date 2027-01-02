@@ -6,6 +6,7 @@
 #define ResourceManagerH
 #pragma once
 
+#include <unordered_map>
 #include "shader.h"
 #include "tss_def.h"
 #include "TextureDescrManager.h"
@@ -84,15 +85,74 @@ private:
     xr_vector<SInputSignature*> v_input_signature;
 #endif //	USE_DX10
 
+    // Non-owning, protected by creationGuard. A dying resource and its replacement
+    // may share a key until the destructor removes the old pointer.
+    template <class T>
+    class ResourceIndex
+    {
+        xr_unordered_multimap<size_t, T*> entries;
+
+        auto locate(const T* value)
+        {
+            auto [it, end] = entries.equal_range(value->content_hash());
+            for (; it != end; ++it)
+                if (it->second == value)
+                    return it;
+            return entries.end();
+        }
+
+    public:
+        template <class Prototype>
+        T* acquire(Prototype& prototype) const
+        {
+            auto [it, end] = entries.equal_range(prototype.content_hash());
+            for (; it != end; ++it)
+                if (it->second->equal(prototype) && it->second->try_acquire())
+                    return it->second;
+            return nullptr;
+        }
+
+        void add(T* value)
+        {
+            entries.emplace(value->content_hash(), value);
+        }
+
+        bool remove(const T* value)
+        {
+            auto it = locate(value);
+            if (it == entries.end())
+                return false;
+            entries.erase(it);
+            return true;
+        }
+
+        // Reuse the node when a shadow cascade switches textures during rendering.
+        template <class Change>
+        void update(T* value, Change change)
+        {
+            auto it = locate(value);
+            R_ASSERT(it != entries.end());
+            auto node = entries.extract(it);
+            change();
+            node.key() = value->content_hash();
+            entries.insert(std::move(node));
+        }
+
+        u32 size() const
+        {
+            return u32(entries.size());
+        }
+    };
+
     // lists
-    xr_vector<STextureList*> lst_textures;
+    ResourceIndex<STextureList> lst_textures;
     xr_vector<SMatrixList*> lst_matrices;
     xr_vector<SConstantList*> lst_constants;
 
     // main shader-array
-    xr_vector<SPass*> v_passes;
-    xr_vector<ShaderElement*> v_elements;
-    xr_vector<Shader*> v_shaders;
+    ResourceIndex<SPass> v_passes;
+    ResourceIndex<ShaderElement> v_elements;
+    ResourceIndex<Shader> v_shaders;
 
     xr_vector<ref_texture> m_necessary;
     // Keeps prefetched textures cached until the manager goes
@@ -217,6 +277,7 @@ public:
 
     ref_texture_list _CreateTextureList(STextureList& L);
     void _DeleteTextureList(const STextureList* L);
+    void _SetTexture(STextureList& list, u32 stage, LPCSTR name);
 
     SMatrixList* _CreateMatrixList(SMatrixList& L);
     void _DeleteMatrixList(const SMatrixList* L);

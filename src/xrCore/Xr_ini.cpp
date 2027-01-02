@@ -110,9 +110,17 @@ BOOL CInifile::Sect::line_exist(LPCSTR L, LPCSTR* val)
     return FALSE;
 }
 
+// Cleanup
+// Swap with empty maps: rehash(0) allocates the smallest table for each of them, also for a map that was
+// never used, and the file keeps it for as long as it is open.
+static constexpr auto release = [](auto&... maps)
+{
+    (std::decay_t<decltype(maps)>().swap(maps), ...);
+};
+
 // Initialize the static cache member
 BOOL dltx_use_cache = TRUE;
-xr_unordered_flat_map<xr_string, CInifile::Root> CInifile::CachedData;
+xr_unordered_flat_map<xr_string, CInifile::SharedRoot> CInifile::CachedData;
 xrCriticalSection CInifile::CacheCS;
 void CInifile::InvalidateCache(LPCSTR path)
 {
@@ -126,26 +134,49 @@ void CInifile::InvalidateCache(LPCSTR path)
     else
     {
         xrCriticalSectionGuard g(CacheCS);
-        for (auto& p : CachedData)
-        {
-            p.second.clear();
-        }
-        CachedData.clear();
-        CachedData.rehash(0);
+        // Cached data is immutable and may be shared with live CInifile instances, just drop the cache's reference
+        release(CachedData);
     }
 };
 
+const CInifile::Root& CInifile::data() const
+{
+    static const Root EmptyRoot;
+    return m_data ? *m_data : EmptyRoot;
+}
+
+CInifile::Root& CInifile::writable_data()
+{
+    if (!m_data)
+    {
+        auto NewData = xr_make_shared<Root>();
+        Root& Result = *NewData;
+        m_data = std::move(NewData);
+        return Result;
+    }
+
+    // Copy on write: the data is shared with the cache or other CInifile, it must stay untouched.
+    // The cache always holds its own reference, so use_count() == 1 means that this instance is the only owner.
+    // A stale count > 1 can only cause an unneeded copy, never a modification of shared data
+    if (m_data.use_count() > 1)
+        m_data = xr_make_shared<Root>(*m_data);
+
+    // Safe: the data is exclusively owned by this instance at this point
+    return const_cast<Root&>(*m_data);
+}
+
 void CInifile::InsertIntoDATA(xr_unordered_flat_map<shared_str, Items>& FinalData)
 {
-    DATA.reserve(FinalData.size());
+    Root& Data = writable_data();
+    Data.reserve(FinalData.size());
     for (auto& SectPair : FinalData)
     {
-        DATA.push_back({SectPair.first, SectPair.second});
+        Data.push_back({SectPair.first, SectPair.second});
     }
-    std::sort(DATA.begin(), DATA.end(), [](const Sect& a, const Sect& b)
-              {
-                  return xr_strcmp(a.Name, b.Name) < 0;
-              });
+    std::sort(Data.begin(), Data.end(), [](const Sect& a, const Sect& b)
+    {
+        return xr_strcmp(a.Name, b.Name) < 0;
+    });
 }
 
 CInifile::CInifile(IReader* F, LPCSTR path
@@ -207,7 +238,8 @@ CInifile::CInifile(LPCSTR szFileName,
             {
                 if (print_dltx_warnings)
                     Msg("[DLTX] [%s] Found data in cache", m_file_name);
-                DATA = CachedDataIt->second;
+                // No copy, share the immutable cached data. A copy is made only when this instance is modified
+                m_data = CachedDataIt->second;
                 return;
             }
         }
@@ -219,7 +251,7 @@ CInifile::CInifile(LPCSTR szFileName,
         if (R)
         {
             if (sect_count)
-                DATA.reserve(sect_count);
+                writable_data().reserve(sect_count);
             Load(R, path
 #ifndef _EDITOR
                  ,
@@ -323,9 +355,9 @@ static void MergeParentSet(RStringVec* ParentsBase, RStringVec* ParentsOverride,
         // Use single-pass remove_if instead of reverse iteration with erase
         auto new_end = std::remove_if(ParentsBase->begin(), ParentsBase->end(),
                                       [&StaleParentString](const shared_str& item)
-                                      {
-                                          return xr_strcmp(item, StaleParentString.c_str()) == 0;
-                                      });
+        {
+            return xr_strcmp(item, StaleParentString.c_str()) == 0;
+        });
         ParentsBase->erase(new_end, ParentsBase->end());
 
         // Insert new parent if not a remover or if including removers
@@ -426,19 +458,19 @@ void CInifile::SortAndFilterSection(Sect& Data)
 
     // 1. Sort by Key, then by Depth (Ascending), then by insertionOrder (Descending).
     std::sort(Data.Data.begin(), Data.Data.end(), [](const Item& a, const Item& b)
-              {
-                  // Compare keys alpphabetically
-                  int res = xr_strcmp(a.first, b.first);
-                  if (res != 0)
-                      return res < 0;
+    {
+        // Compare keys alpphabetically
+        int res = xr_strcmp(a.first, b.first);
+        if (res != 0)
+            return res < 0;
 
-                  // Compare depths, lower depth wins
-                  if (a.depth != b.depth)
-                      return a.depth < b.depth;
+        // Compare depths, lower depth wins
+        if (a.depth != b.depth)
+            return a.depth < b.depth;
 
-                  // Compare insertionIndex, higher wins
-                  return a.insertionIndex > b.insertionIndex;
-              });
+        // Compare insertionIndex, higher wins
+        return a.insertionIndex > b.insertionIndex;
+    });
 
     // 2. Linear pass to keep the first (lowest depth) of each key group, but the item inserted last at that depth wins
     auto write_it = Data.Data.begin();
@@ -1181,14 +1213,14 @@ CInifile::Items CInifile::EvaluateSection(
         if (!overrideData.empty())
         {
             std::sort(overrideData.begin(), overrideData.end(), [](const Item& a, const Item& b)
-                      {
-                          int res = xr_strcmp((*a.first) + 1, (*b.first) + 1);
-                          if (res != 0)
-                              return res < 0;
+            {
+                int res = xr_strcmp((*a.first) + 1, (*b.first) + 1);
+                if (res != 0)
+                    return res < 0;
 
-                          // Preserve original file and line order
-                          return a.insertionIndex < b.insertionIndex;
-                      });
+                // Preserve original file and line order
+                return a.insertionIndex < b.insertionIndex;
+            });
 
             Items result;
             result.reserve(CurrentResult.size() + overrideData.size());
@@ -1268,10 +1300,10 @@ CInifile::Items CInifile::EvaluateSection(
                             else if (op == ModifyListType::Remove)
                             {
                                 sect_it_items_vec.erase(std::remove_if(sect_it_items_vec.begin(), sect_it_items_vec.end(), [&I_items_vec](std::string_view existing_item)
-                                                                       {
-                                                                           // Check if the existing item is in our "to remove" list
-                                                                           return std::find(I_items_vec.begin(), I_items_vec.end(), existing_item) != I_items_vec.end();
-                                                                       }),
+                                {
+                                    // Check if the existing item is in our "to remove" list
+                                    return std::find(I_items_vec.begin(), I_items_vec.end(), existing_item) != I_items_vec.end();
+                                }),
                                                         sect_it_items_vec.end());
                             }
 
@@ -1395,7 +1427,8 @@ void CInifile::Load(IReader* F, LPCSTR path
         xr_string FileName(m_file_name);
         toLowerCase(FileName);
         xrCriticalSectionGuard g(CacheCS);
-        CachedData.emplace(std::move(FileName), DATA);
+        // Share the freshly built data with the cache, any later write to this instance will detach from it
+        CachedData.emplace(std::move(FileName), m_data);
     }
 
     // Handle override warnings
@@ -1417,13 +1450,6 @@ void CInifile::Load(IReader* F, LPCSTR path
         }
     }
 
-    // Cleanup
-    // Swap with empty maps: rehash(0) allocates the smallest table for each of them, also for a map that was
-    // never used, and the file keeps it for as long as it is open.
-    const auto release = [](auto&... maps)
-    {
-        (std::decay_t<decltype(maps)>().swap(maps), ...);
-    };
     release(OverrideToFilename, SectionToFilename, SectionsToDelete, BaseParentDataMap,
             BaseData, OverrideParentDataMap, OverrideData, OverrideModifyListData);
 }
@@ -1434,7 +1460,7 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
     Msg("%s", m_file_name);
     if (!sec)
     {
-        for (const auto& d : DATA)
+        for (const auto& d : data())
         {
             Msg("[%s]", d.Name.c_str());
             for (const auto& s : d.Data)
@@ -1451,7 +1477,7 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
         return;
     }
 
-    Sect& I = r_section(sec);
+    const Sect& I = r_section(sec);
 
     if (!line)
     {
@@ -1502,7 +1528,7 @@ LPCSTR CInifile::DLTX_getFilenameOfLine(LPCSTR sec, LPCSTR line)
         return nullptr;
     }
 
-    Sect& I = r_section(sec);
+    const Sect& I = r_section(sec);
     auto A = std::lower_bound(I.Data.begin(), I.Data.end(), line, item_comparator());
     if (A != I.Data.end() && xr_strcmp(*A->first, line) == 0)
     {
@@ -1524,7 +1550,8 @@ bool CInifile::DLTX_isOverride(LPCSTR sec, LPCSTR line)
 void CInifile::save_as(IWriter& writer, bool bcheck) const
 {
     string4096 temp, val;
-    for (RootCIt r_it = DATA.begin(); r_it != DATA.end(); ++r_it)
+    const Root& Data = data();
+    for (RootCIt r_it = Data.begin(); r_it != Data.end(); ++r_it)
     {
         xr_sprintf(temp, sizeof(temp), "[%s]", (*r_it).Name.c_str());
         writer.w_string(temp);
@@ -1585,8 +1612,9 @@ bool CInifile::save_as(LPCSTR new_fname)
 
 BOOL CInifile::section_exist(LPCSTR S) const
 {
-    RootCIt I = std::lower_bound(DATA.begin(), DATA.end(), S, sect_pred);
-    return (I != DATA.end() && xr_strcmp(*(*I).Name, S) == 0);
+    const Root& Data = data();
+    RootCIt I = std::lower_bound(Data.begin(), Data.end(), S, sect_pred);
+    return (I != Data.end() && xr_strcmp(*(*I).Name, S) == 0);
 }
 
 BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
@@ -1594,14 +1622,14 @@ BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
     if (!section_exist(S))
         return FALSE;
 
-    Sect& I = r_section(S);
+    const Sect& I = r_section(S);
     auto A = std::lower_bound(I.Data.begin(), I.Data.end(), L, item_comparator());
     return A != I.Data.end() && xr_strcmp(*A->first, L) == 0;
 }
 
 u32 CInifile::line_count(LPCSTR Sname) const
 {
-    Sect& S = r_section(Sname);
+    const Sect& S = r_section(Sname);
     auto I = S.Data.begin();
     u32 C = 0;
     for (; I != S.Data.end(); I++)
@@ -1612,11 +1640,11 @@ u32 CInifile::line_count(LPCSTR Sname) const
 
 u32 CInifile::section_count() const
 {
-    return DATA.size();
+    return data().size();
 }
 
 //--------------------------------------------------------------------------------------
-CInifile::Sect& CInifile::r_section(const shared_str& S) const
+const CInifile::Sect& CInifile::r_section(const shared_str& S) const
 {
     return r_section(*S);
 }
@@ -1636,7 +1664,7 @@ BOOL CInifile::section_exist(const shared_str& S) const
 //--------------------------------------------------------------------------------------
 // Read functions
 //--------------------------------------------------------------------------------------
-CInifile::Sect& CInifile::r_section(LPCSTR S) const
+const CInifile::Sect& CInifile::r_section(LPCSTR S) const
 {
     R_ASSERT2(S && strlen(S),
               "Empty section (null\\'') passed into CInifile::r_section(). See info above ^, check your configs and 'call stack'."); //--#SM+#--
@@ -1644,13 +1672,13 @@ CInifile::Sect& CInifile::r_section(LPCSTR S) const
     char section[256];
     xr_strcpy(section, sizeof(section), S);
     strlwr(section);
-    RootCIt I = std::lower_bound(DATA.begin(), DATA.end(), section, sect_pred);
-    if (!(I != DATA.end() && xr_strcmp(*(*I).Name, section) == 0))
+    const Root& Data = data();
+    RootCIt I = std::lower_bound(Data.begin(), Data.end(), section, sect_pred);
+    if (!(I != Data.end() && xr_strcmp(*(*I).Name, section) == 0))
     {
         Debug.fatal(DEBUG_INFO, "Can't open section '%s'. Please attach [*.ini_log] file to your bug report", S);
     }
-    const CInifile::Sect& res = *I;
-    return const_cast<CInifile::Sect&>(res);
+    return *I;
 }
 
 LPCSTR CInifile::r_string(LPCSTR S, LPCSTR L) const
@@ -1848,7 +1876,7 @@ int CInifile::r_token(LPCSTR S, LPCSTR L, const xr_token* token_list) const
 
 BOOL CInifile::r_line(LPCSTR S, int L, const char** N, const char** V) const
 {
-    Sect& SS = r_section(S);
+    const Sect& SS = r_section(S);
     if (L >= (int)SS.Data.size() || L < 0)
         return FALSE;
     for (SectCIt I = SS.Data.begin(); I != SS.Data.end(); I++)
@@ -1878,11 +1906,14 @@ void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
     _parse(sect, S);
     _strlwr(sect);
 
-    if (!section_exist(sect))
+    // Copy on write: this is the point where a shared (cached) data gets detached
+    Root& Data = writable_data();
+
+    RootIt SectIt = std::lower_bound(Data.begin(), Data.end(), sect, sect_pred);
+    if (SectIt == Data.end() || xr_strcmp(*SectIt->Name, sect) != 0)
     {
         // create _new_ section
-        RootIt I = std::lower_bound(DATA.begin(), DATA.end(), sect, sect_pred);
-        DATA.insert(I, Sect{sect});
+        SectIt = Data.insert(SectIt, Sect{sect});
     }
 
     // parse line/value
@@ -1893,7 +1924,7 @@ void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 
     // duplicate & insert
     Item I;
-    Sect& data = r_section(sect);
+    Sect& data = *SectIt;
     I.first = (line[0] ? line : 0);
     I.second = (value[0] ? value : 0);
 
@@ -2061,7 +2092,15 @@ void CInifile::remove_line(LPCSTR S, LPCSTR L)
 
     if (line_exist(S, L))
     {
-        Sect& data = r_section(S);
+        // Copy on write: detach from the shared data before the modification
+        Root& Data = writable_data();
+        char section[256];
+        xr_strcpy(section, sizeof(section), S);
+        strlwr(section);
+        RootIt SectIt = std::lower_bound(Data.begin(), Data.end(), section, sect_pred);
+        if (SectIt == Data.end() || xr_strcmp(*SectIt->Name, section) != 0)
+            return;
+        Sect& data = *SectIt;
         auto A = std::lower_bound(data.Data.begin(), data.Data.end(), L, item_comparator());
         if (A != data.Data.end() && xr_strcmp(*A->first, L) == 0)
             data.Data.erase(A);
@@ -2080,10 +2119,16 @@ bool CInifile::remove_section(LPCSTR S)
     _parse(sect, S);
     _strlwr(sect);
 
-    RootIt I = std::lower_bound(DATA.begin(), DATA.end(), sect, sect_pred);
-    if (I == DATA.end() || xr_strcmp(*(*I).Name, sect) != 0)
+    // Look up in the shared data first, nothing is copied if there is nothing to remove
+    if (!section_exist(sect))
         return false;
 
-    DATA.erase(I);
+    // Copy on write: detach from the shared data before the modification
+    Root& Data = writable_data();
+    RootIt I = std::lower_bound(Data.begin(), Data.end(), sect, sect_pred);
+    if (I == Data.end() || xr_strcmp(*(*I).Name, sect) != 0)
+        return false;
+
+    Data.erase(I);
     return true;
 }

@@ -94,7 +94,7 @@ namespace mp_anticheat
         return true;
     }
 
-    LPCSTR configs_verifyer::get_section_diff(CInifile::Sect* sect_ptr, CInifile& active_params, string256& dst_diff)
+    LPCSTR configs_verifyer::get_section_diff(const CInifile::Sect* sect_ptr, CInifile& active_params, string256& dst_diff)
     {
         LPCSTR diff_str = NULL;
         bool tmp_active_param = false;
@@ -169,11 +169,11 @@ namespace mp_anticheat
                                       string256& dst_diff)
     {
         LPCSTR diff_str = NULL;
-        for (CInifile::RootIt sit = received.sections().begin(),
-                              siet = received.sections().end();
+        for (CInifile::RootCIt sit = received.sections().begin(),
+                               siet = received.sections().end();
              sit != siet; ++sit)
         {
-            CInifile::Sect& tmp_sect = *sit;
+            const CInifile::Sect& tmp_sect = *sit;
             if (tmp_sect.Name == cd_info_secion)
                 continue;
             if (tmp_sect.Name == active_params_section)

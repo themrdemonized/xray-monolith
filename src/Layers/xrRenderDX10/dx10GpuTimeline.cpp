@@ -748,9 +748,9 @@ namespace gpu_timeline
             }
 
             std::sort(top.begin(), top.end(), [&](u32 a, u32 b)
-                      {
-                          return ev[a].start < ev[b].start;
-                      });
+            {
+                return ev[a].start < ev[b].start;
+            });
             double covered = 0.0, reach = 0.0;
             for (u32 i : top)
                 add_cover(covered, reach, ev[i].start, ev[i].end, 0.0, span);
@@ -1036,47 +1036,46 @@ namespace gpu_timeline
                 return;
 
             s.frame = measure([](const perf_frame& p)
-                              {
-                                  return p.interval;
-                              });
+            {
+                return p.interval;
+            });
             s.cpu = measure([](const perf_frame& p)
-                            {
-                                return _max(0.f, p.interval - p.cap - p.present - p.wait - p.join - p.hub);
-                            });
+            {
+                return _max(0.f, p.interval - p.cap - p.present - p.wait - p.join - p.hub);
+            });
             s.gpu = measure([](const perf_frame& p)
-                            {
-                                return p.gpu;
-                            },
-                            true);
+            {
+                return p.gpu;
+            }, true);
             s.cap = measure([](const perf_frame& p)
-                            {
-                                return p.cap;
-                            });
+            {
+                return p.cap;
+            });
             s.present = measure([](const perf_frame& p)
-                                {
-                                    return p.present;
-                                });
+            {
+                return p.present;
+            });
             s.join = measure([](const perf_frame& p)
-                             {
-                                 return p.join;
-                             });
+            {
+                return p.join;
+            });
             s.hub = measure([](const perf_frame& p)
-                            {
-                                return p.hub;
-                            });
+            {
+                return p.hub;
+            });
             s.wait = measure([](const perf_frame& p)
-                             {
-                                 return p.wait;
-                             });
+            {
+                return p.wait;
+            });
             s.vsync_wait = measure([](const perf_frame& p)
-                                   {
-                                       return p.present + p.wait;
-                                   });
+            {
+                return p.present + p.wait;
+            });
             for (u32 t = 0; t < task_count; ++t)
                 s.task[t] = measure([t](const perf_frame& p)
-                                    {
-                                        return p.task[t];
-                                    });
+                {
+                    return p.task[t];
+                });
 
             double variance = 0.0;
             u32 skipped = 0;
@@ -1148,9 +1147,9 @@ namespace gpu_timeline
                 order.push_back(id);
             }
             std::sort(order.begin(), order.end(), [&](u32 a, u32 b)
-                      {
-                          return median[a] > median[b];
-                      });
+            {
+                return median[a] > median[b];
+            });
 
             Msg("* [gpu_timeline] %u %s read since the last log, %u dropped unready, %u disjoint, %u %s dropped, "
                 "%u %s off the render thread, peak %u %s per frame, %u timestamp queries in the largest slot, %ux%u",
@@ -1424,9 +1423,9 @@ namespace gpu_timeline
             for (xr_vector<cost>* list : {&top_cpu, &top_gpu})
             {
                 std::sort(list->begin(), list->end(), [](const cost& a, const cost& b)
-                          {
-                              return a.ms > b.ms;
-                          });
+                {
+                    return a.ms > b.ms;
+                });
                 if (list->size() > top_rows)
                     list->resize(top_rows);
             }
@@ -1447,9 +1446,9 @@ namespace gpu_timeline
                 order[i] = i;
             // Parents start no later and end no earlier than their children, so they sort first
             std::stable_sort(order.begin(), order.end(), [&](u32 a, u32 b)
-                             {
-                                 return ev[a].start != ev[b].start ? ev[a].start < ev[b].start : ev[a].end > ev[b].end;
-                             });
+            {
+                return ev[a].start != ev[b].start ? ev[a].start < ev[b].start : ev[a].end > ev[b].end;
+            });
 
             for (const event& e : ev)
                 span = _max(span, e.end);
@@ -1694,11 +1693,11 @@ namespace gpu_timeline
                     return s.ColumnUserID >= 7 ? r.counts[s.ColumnUserID - 7] : 0.0;
                 };
                 std::stable_sort(table.begin(), table.end(), [&](const table_row& a, const table_row& b)
-                                 {
-                                     if (s.ColumnUserID == 0)
-                                         return up ? names[a.name] < names[b.name] : names[b.name] < names[a.name];
-                                     return up ? key(a) < key(b) : key(b) < key(a);
-                                 });
+                {
+                    if (s.ColumnUserID == 0)
+                        return up ? names[a.name] < names[b.name] : names[b.name] < names[a.name];
+                    return up ? key(a) < key(b) : key(b) < key(a);
+                });
             }
 
             const bool filtering = filter.IsActive();
@@ -2206,7 +2205,7 @@ namespace gpu_timeline
         HW.get_context(CHW::IMM_CTX_ID)->Flush();
     }
 
-    u32 scope_begin(LPCWSTR name)
+    u32 scope_begin(LPCWSTR name, CBackend* pending)
     {
         if (!render_thread())
         {
@@ -2235,9 +2234,17 @@ namespace gpu_timeline
 
         s.scopes.push_back({name, stack.empty() ? no_scope : stack.back(), u32(stack.size()), 0, 0, RCache.stat.calls, RCache.stat.polys,
                             RCache.stat.verts, no_scope});
-        HW.get_context(CHW::IMM_CTX_ID)->End(s.stamps[2 * index]);
+        // The immediate counters include this list only after submit(). Count the
+        // draws recorded so far at a boundary between passes in the same list.
+        if (pending)
+        {
+            s.scopes.back().draws += pending->stat.calls;
+            s.scopes.back().polys += pending->stat.polys;
+            s.scopes.back().verts += pending->stat.verts;
+        }
+        HW.get_context(pending ? pending->context_id : CHW::IMM_CTX_ID)->End(s.stamps[2 * index]);
         // Scopes one level below the top never overlap, so one statistics query runs at a time
-        if (stack.size() == 1)
+        if (!pending && stack.size() == 1)
         {
             D3D11_QUERY_DESC desc = {D3D11_QUERY_PIPELINE_STATISTICS, 0};
             ID3D11Query* q = nullptr;
@@ -2255,7 +2262,7 @@ namespace gpu_timeline
         return index;
     }
 
-    void scope_end(u32 scope)
+    void scope_end(u32 scope, CBackend* pending)
     {
         if (!cur || scope >= cur->scopes.size())
             return;
@@ -2263,10 +2270,16 @@ namespace gpu_timeline
         r.cpu_end = CPU::QPC();
         if (r.pipe != no_scope)
             HW.get_context(CHW::IMM_CTX_ID)->End(cur->pipes[r.pipe]);
-        HW.get_context(CHW::IMM_CTX_ID)->End(cur->stamps[2 * scope + 1]);
+        HW.get_context(pending ? pending->context_id : CHW::IMM_CTX_ID)->End(cur->stamps[2 * scope + 1]);
         r.draws = RCache.stat.calls - r.draws;
         r.polys = RCache.stat.polys - r.polys;
         r.verts = RCache.stat.verts - r.verts;
+        if (pending)
+        {
+            r.draws += pending->stat.calls;
+            r.polys += pending->stat.polys;
+            r.verts += pending->stat.verts;
+        }
         while (!stack.empty())
         {
             const u32 top = stack.back();

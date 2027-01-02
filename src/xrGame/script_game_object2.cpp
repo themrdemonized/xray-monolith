@@ -11,6 +11,7 @@
 #include "script_game_object_impl.h"
 #include "ai_space.h"
 #include "script_engine.h"
+#include "../xrEngine/Render.h"
 #include "explosive.h"
 #include "script_zone.h"
 #include "object_handler.h"
@@ -803,8 +804,41 @@ void CScriptGameObject::ResetBoneProtections(LPCSTR imm_sect, LPCSTR bone_sect)
 
 void CScriptGameObject::set_visual_name(LPCSTR visual, bool bForce)
 {
+    if (!visual || !visual[0])
+    {
+        Msg("!set_visual_name: empty visual name");
+        return;
+    }
+
     if (strcmp(visual, object().cNameVisual().c_str()) == 0)
         return;
+
+    string_path visual_file, fn;
+    if (0 == strext(visual))
+        strconcat(sizeof(visual_file), visual_file, visual, ".ogf");
+    else
+        xr_strcpy(visual_file, visual);
+
+    if (!FS.exist(visual) && !FS.exist(fn, "$level$", visual_file) && !FS.exist(fn, "$game_meshes$", visual_file))
+    {
+        Msg("!set_visual_name: cannot find visual '%s'", visual);
+        return;
+    }
+
+    IRenderVisual* visual_resource = ::Render->model_Create(visual);
+    if (!visual_resource)
+    {
+        Msg("!set_visual_name: failed to load visual '%s'", visual);
+        return;
+    }
+
+    const bool is_kinematics = smart_cast<IKinematics*>(visual_resource) != nullptr;
+    ::Render->model_Delete(visual_resource);
+    if (!is_kinematics)
+    {
+        Msg("!set_visual_name: visual '%s' is not a kinematics model", visual);
+        return;
+    }
 
     NET_Packet P;
     object().u_EventGen(P, GE_CHANGE_VISUAL, object().ID());

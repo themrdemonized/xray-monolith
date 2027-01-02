@@ -81,7 +81,7 @@ int p_count = 0;
 string256 section;
 // prefetch objects
 strconcat (section,"prefetch_objects_",g_pGamePersistent->m_game_params.m_game_type);
-CInifile::Sect& sect = pSettings->r_section(section);
+const CInifile::Sect& sect = pSettings->r_section(section);
 for (CInifile::SectIt I=sect.begin(); I!=sect.end(); I++) {
 CInifile::Item& item= *I;
 CLASS_ID CLS = pSettings->r_clsid(item.first.c_str(),"class");

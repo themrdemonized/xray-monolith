@@ -5,6 +5,7 @@ XRCORE_API BOOL g_bEnableStatGather = FALSE;
 
 CStatTimer::CStatTimer()
 {
+    start = 0;
     accum = 0;
     result = 0.f;
     count = 0;
@@ -18,7 +19,7 @@ void CStatTimer::FrameStart()
 
 void CStatTimer::FrameEnd()
 {
-    float _time = 1000.f * float(double(accum) / double(CPU::qpc_freq));
+    float _time = 1000.f * GetElapsed_sec();
     if (_time > result)
         result = _time;
     else

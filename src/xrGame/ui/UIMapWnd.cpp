@@ -151,7 +151,7 @@ void CUIMapWnd::Init(LPCSTR xml_name, LPCSTR start_from)
 
     if (pGameIni->section_exist(sect_name.c_str()))
     {
-        CInifile::Sect& S = pGameIni->r_section(sect_name.c_str());
+        const CInifile::Sect& S = pGameIni->r_section(sect_name.c_str());
         CInifile::SectCIt it = S.Data.begin(), end = S.Data.end();
         for (; it != end; it++)
         {
@@ -679,9 +679,9 @@ void CUIMapWnd::GatherSpotsUnderCursor(CMapSpot* clicked, xr_vector<CMapSpot*>& 
         u16 id = sp->MapLocation()->ObjectID();
         if (std::none_of(out.begin(), out.end(),
                          [id](CMapSpot* o)
-                         {
-                             return o->MapLocation()->ObjectID() == id;
-                         }))
+        {
+            return o->MapLocation()->ObjectID() == id;
+        }))
             out.push_back(sp);
     }
     if (out.empty())

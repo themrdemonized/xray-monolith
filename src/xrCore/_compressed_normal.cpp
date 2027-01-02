@@ -72,7 +72,13 @@ u16 pvCompress(const Fvector& vec)
 
     // a little slower... old pack was 4 multiplies and 2 adds.
     // This is 2 multiplies, 2 adds, and a divide....
-    float w = 126.0f / (tmp.x + tmp.y + tmp.z);
+    const float sum = tmp.x + tmp.y + tmp.z;
+    const float w = 126.0f / sum;
+
+    // a zero or invalid vector has no direction: store (0,0,1) instead of what the conversion to int makes of NaN
+    if (!_valid(sum) || !_valid(w))
+        return 0;
+
     int xbits = iFloor(tmp.x * w);
     int ybits = iFloor(tmp.y * w);
 

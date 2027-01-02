@@ -29,6 +29,7 @@ cpp_new_line_before_open_brace_lambda = new_line
 cpp_new_line_before_catch = true
 cpp_new_line_before_else = true
 cpp_new_line_before_finally = true
+cpp_indent_lambda_braces_when_parameter = false
 
 # Header Guard Preferences
 # This encourages the use of #pragma once over old-school #ifndef guards

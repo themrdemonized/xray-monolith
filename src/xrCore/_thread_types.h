@@ -28,10 +28,10 @@ public:
     void run(const Function& Func)
     {
         concurrency::task_group::run([Func]()
-                                     {
-                                         ::xrProfiler::RegisterWorker();
-                                         Func();
-                                     });
+        {
+            ::xrProfiler::RegisterWorker();
+            Func();
+        });
     }
 };
 #else
@@ -50,10 +50,10 @@ inline void xr_parallel_for(BlockRangeType Begin, BlockRangeType End, Body Funct
 {
 #ifdef XR_PROFILER_WORKERS
     concurrency::parallel_for(Begin, End, [&Functor](BlockRangeType i)
-                              {
-                                  ::xrProfiler::RegisterWorker();
-                                  Functor(i);
-                              });
+    {
+        ::xrProfiler::RegisterWorker();
+        Functor(i);
+    });
 #else
     concurrency::parallel_for(Begin, End, Functor);
 #endif
@@ -64,10 +64,10 @@ inline void xr_parallel_foreach(Index Begin, Index End, Body Functor)
 {
 #ifdef XR_PROFILER_WORKERS
     concurrency::parallel_for_each(Begin, End, [&Functor](auto&& v)
-                                   {
-                                       ::xrProfiler::RegisterWorker();
-                                       Functor(v);
-                                   });
+    {
+        ::xrProfiler::RegisterWorker();
+        Functor(v);
+    });
 #else
     concurrency::parallel_for_each(Begin, End, Functor);
 #endif
@@ -88,10 +88,10 @@ IC void xr_parallel_sort(RandomIt first, RandomIt last, P pred = {})
 {
 #ifdef XR_PROFILER_WORKERS
     concurrency::parallel_sort(first, last, [pred](const IterValueT<RandomIt>& a, const IterValueT<RandomIt>& b)
-                               {
-                                   ::xrProfiler::RegisterWorker();
-                                   return pred(a, b);
-                               });
+    {
+        ::xrProfiler::RegisterWorker();
+        return pred(a, b);
+    });
 #else
     concurrency::parallel_sort(first, last, pred);
 #endif

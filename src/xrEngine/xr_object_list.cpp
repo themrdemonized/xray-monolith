@@ -217,8 +217,9 @@ void CObjectList::Update(bool bForce)
         {
             // Select Crow-Mode
             Device.Statistic->UpdateClient_updated = 0;
+            // A nested Update must not overwrite the outer iteration's snapshot.
             Objects workload;
-            workload.reserve(objects_active.capacity());
+            workload.swap(m_update_workload);
 
             {
                 PROF_EVENT("CObjectList::Update/Crows", PROF_CAT(GameLogic));
@@ -266,6 +267,8 @@ void CObjectList::Update(bool bForce)
             }
 
             Device.Statistic->UpdateClient.End();
+            workload.clear_not_free();
+            workload.swap(m_update_workload);
         }
     }
 

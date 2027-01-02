@@ -16,8 +16,25 @@ CUIDialogWnd::~CUIDialogWnd()
 {
     if (m_pParentHolder)
     {
-        m_pParentHolder->SetMainInputReceiver(this, true);
+        m_pParentHolder->UnregisterDialog(this);
+        SetHolder(nullptr);
     }
+}
+
+void CUIDialogWnd::SetHolder(CDialogHolder* holder)
+{
+    if (m_pParentHolder == holder)
+        return;
+
+    if (holder)
+        holder->m_heldDialogs.push_back(this);
+
+    if (m_pParentHolder)
+    {
+        auto& dialogs = m_pParentHolder->m_heldDialogs;
+        dialogs.erase(std::find(dialogs.begin(), dialogs.end(), this));
+    }
+    m_pParentHolder = holder;
 }
 
 void CUIDialogWnd::Show(bool status)

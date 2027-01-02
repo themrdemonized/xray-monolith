@@ -858,7 +858,7 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
                 auto config = xr_new<CInifile>(file_name);
 
                 typedef CInifile::Root sections_type;
-                sections_type& sections = config->sections();
+                const sections_type& sections = config->sections();
 
                 sections_type::const_iterator i = sections.begin();
                 sections_type::const_iterator e = sections.end();

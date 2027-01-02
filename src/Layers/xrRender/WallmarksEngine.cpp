@@ -369,9 +369,9 @@ void CWallmarksEngine::AddSkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm)
         slot = AppendSlot(wm->Shader());
     auto& items = slot->skeleton_items;
     auto similar = std::find_if(items.begin(), items.end(), [&wm, slot](const intrusive_ptr<CSkeletonWallmark>& item)
-                                {
-                                    return item && item->Parent() == wm->Parent() && item->XFORM() == wm->XFORM() && item->Similar(slot->shader, wm->ContactPoint(), 0.02f);
-                                });
+    {
+        return item && item->Parent() == wm->Parent() && item->XFORM() == wm->XFORM() && item->Similar(slot->shader, wm->ContactPoint(), 0.02f);
+    });
     if (similar != items.end())
         *similar = wm;
     else
@@ -419,9 +419,9 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(const Fmatrix* xf)
                                        slot->skeleton_items.begin(),
                                        slot->skeleton_items.end(),
                                        [xf](const intrusive_ptr<CSkeletonWallmark>& wm)
-                                       {
-                                           return wm && wm->XFORM() == xf;
-                                       }),
+        {
+            return wm && wm->XFORM() == xf;
+        }),
                                    slot->skeleton_items.end());
     }
 }
@@ -433,9 +433,9 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromModel(const CKinematics* K)
     {
         auto& items = slot->skeleton_items;
         items.erase(std::remove_if(items.begin(), items.end(), [K](const intrusive_ptr<CSkeletonWallmark>& wm)
-                                   {
-                                       return wm && wm->Parent() == K;
-                                   }),
+        {
+            return wm && wm->Parent() == K;
+        }),
                     items.end());
     }
 }
@@ -508,9 +508,9 @@ void CWallmarksEngine::UpdateWallmarks()
                 slot->skeleton_items.begin(),
                 slot->skeleton_items.end(),
                 [](const intrusive_ptr<CSkeletonWallmark>& wm)
-                {
-                    return wm->TimeEnd() != -1.f && RDEVICE.fTimeGlobal > (wm->TimeStart() + wm->TimeEnd());
-                }),
+        {
+            return wm->TimeEnd() != -1.f && RDEVICE.fTimeGlobal > (wm->TimeStart() + wm->TimeEnd());
+        }),
             slot->skeleton_items.end());
     }
 }
@@ -597,10 +597,10 @@ void CWallmarksEngine::Render()
                         if (ssa >= ssaCLIP)
                         {
                             write_bounded(u32(W->verts.size()), FALSE, [&](u32 first, u32 count)
-                                          {
-                                              static_wm_render(W, w_verts, first, count);
-                                              return true;
-                                          });
+                            {
+                                static_wm_render(W, w_verts, first, count);
+                                return true;
+                            });
                         }
                     }
                 }
@@ -652,20 +652,20 @@ void CWallmarksEngine::Render()
                         continue;
 
                     write_bounded(W->VCount(), TRUE, [&](u32 first, u32 count)
-                                  {
-                                      FVF::LIT* w_save = w_verts;
-                                      try
-                                      {
-                                          W->Parent()->RenderWallmark(W, w_verts, first / 3, count / 3);
-                                      }
-                                      catch (...)
-                                      {
-                                          Msg("! Failed to render dynamic wallmark");
-                                          w_verts = w_save;
-                                          return false;
-                                      }
-                                      return true;
-                                  });
+                    {
+                        FVF::LIT* w_save = w_verts;
+                        try
+                        {
+                            W->Parent()->RenderWallmark(W, w_verts, first / 3, count / 3);
+                        }
+                        catch (...)
+                        {
+                            Msg("! Failed to render dynamic wallmark");
+                            w_verts = w_save;
+                            return false;
+                        }
+                        return true;
+                    });
 
 #ifdef DEBUG
                     W->used_in_render = u32(-1);

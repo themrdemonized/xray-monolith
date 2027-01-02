@@ -2703,9 +2703,9 @@ void iterate_nearest(const Fvector& pos, float radius, const ::luabind::functor<
 
     // demonized: sort nearest by distance first
     std::sort(m_nearest.begin(), m_nearest.end(), [&pos](CObject* o1, CObject* o2)
-              {
-                  return o1->Position().distance_to_sqr(pos) < o2->Position().distance_to_sqr(pos);
-              });
+    {
+        return o1->Position().distance_to_sqr(pos) < o2->Position().distance_to_sqr(pos);
+    });
 
     xr_vector<CObject*>::iterator it = m_nearest.begin();
     xr_vector<CObject*>::iterator it_e = m_nearest.end();
@@ -2987,9 +2987,9 @@ void update_pda_news_from_uiwindow(CUIWindow* CUIWindowPItem)
 
     GAME_NEWS_VECTOR& news_vector = Actor()->game_news_registry->registry().objects();
     GAME_NEWS_IT newsVectorRes = std::find_if(news_vector.begin(), news_vector.end(), [&news](const GAME_NEWS_DATA& d)
-                                              {
-                                                  return d.receive_time == news->receive_time;
-                                              });
+    {
+        return d.receive_time == news->receive_time;
+    });
     if (newsVectorRes != news_vector.end())
     {
         newsVectorRes->news_caption = pItem->UICaptionText.GetText();

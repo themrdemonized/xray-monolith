@@ -67,8 +67,6 @@ private:
 
     DEFINE_SET_PRED(file, files_set, files_it, file_pred);
 
-    DEFINE_VECTOR(_finddata_t, FFVec, FFIt);
-    FFVec rec_files;
     xr_map<xr_string, size_t> m_init_scanned; // FS init only: recursively scanned folder -> archive count when its scan began
 
     int m_iLockRescan;
@@ -83,7 +81,7 @@ private:
 
     void Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real, u32 size_compressed, u32 modif);
     void ProcessArchive(LPCSTR path);
-    void ProcessOne(LPCSTR path, const _finddata_t& entry);
+    void RegisterLocked(file desc);
     bool Recurse(LPCSTR path);
     bool archives_touch(LPCSTR path, size_t first_archive);
 

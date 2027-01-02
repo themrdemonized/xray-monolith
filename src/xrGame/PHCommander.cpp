@@ -131,12 +131,12 @@ void CPHCommander::update()
             m_calls.begin(),
             m_calls.end(),
             [](CPHCall* call)
-            {
-                if (!call->removed())
-                    return false;
-                delete_call(call);
-                return true;
-            }),
+    {
+        if (!call->removed())
+            return false;
+        delete_call(call);
+        return true;
+    }),
         m_calls.end());
 }
 

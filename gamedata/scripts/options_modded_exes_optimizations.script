@@ -61,6 +61,40 @@ PAGE = filter_false(page {
 		def = 0.5,
 		step = 0.05,
 	}),
+	get_item_if_exists(track {
+		id = "r4_tree_lod_distance_scale",
+		def = 0.6,
+		step = 0.05,
+	}),
+	get_item_if_exists(list_bool { id = "r4_compact_leaf_shadows", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_skip_unused_upscale_pos", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_optimize_sss_ext", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_optimize_combine", def = "1" }),
+	get_item_if_exists(list_bool { id = "r4_gbuffer_aref_sort", def = "1" }),
+
+	line{},
+
+	get_item_if_exists(track {
+		id = "r__hom_moc_resolution",
+		def = 512,
+		step = 128,
+	}),
+	get_item_if_exists(list_bool { id = "r__hom_auto", def = "1" }),
+	get_item_if_exists(track {
+		id = "r__hom_auto_distance",
+		def = 40,
+		step = 1,
+	}),
+	get_item_if_exists(track {
+		id = "r__hom_auto_min_area",
+		def = 0.5,
+		step = 0.25,
+	}),
+	get_item_if_exists(track {
+		id = "r__hom_auto_max_triangles",
+		def = 512,
+		step = 1,
+	}),
 
 	line{},
 

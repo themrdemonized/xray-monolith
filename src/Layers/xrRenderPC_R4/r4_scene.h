@@ -332,9 +332,9 @@ class MainScenePass
             auto& range = plan.ranges[i];
             const auto it = std::upper_bound(safe.begin(), safe.end(), range.start,
                                              [](u32 start, const Range& run)
-                                             {
-                                                 return start < run.start + run.count;
-                                             });
+            {
+                return start < run.start + run.count;
+            });
             range.early = it != safe.end() && it->start <= range.start &&
                           range.start + range.count <= it->start + it->count;
             if (range.early)
@@ -417,9 +417,9 @@ class MainScenePass
         // Restore queue order before assigning context IDs. finish_static()
         // draws every gap between lists on the immediate context.
         std::sort(spans.ranges, spans.ranges + spans.workers, [](const Range& a, const Range& b)
-                  {
-                      return a.start < b.start;
-                  });
+        {
+            return a.start < b.start;
+        });
         renderer.scene_plan = balance(spans, limit);
         if (scan)
         {
@@ -650,9 +650,9 @@ public:
         renderer.early.prepared.set();
         if (count)
             xr_parallel_for<u32>(0, count, [&](u32 i)
-                                 {
-                                     record_range(indices[i]);
-                                 });
+            {
+                record_range(indices[i]);
+            });
     }
 
     bool start(bool sorted)
@@ -674,13 +674,13 @@ public:
             if (ranges[i].early)
                 continue;
             renderer.scene_static_tasks[i].run([this, i, caller = GetCurrentThreadId()]
-                                               {
-                                                   if (caller != GetCurrentThreadId())
-                                                   {
-                                                       PROF_THREAD("X-Ray PPL Thread")
-                                                   }
-                                                   record_range(i);
-                                               });
+            {
+                if (caller != GetCurrentThreadId())
+                {
+                    PROF_THREAD("X-Ray PPL Thread")
+                }
+                record_range(i);
+            });
         }
         return split;
     }

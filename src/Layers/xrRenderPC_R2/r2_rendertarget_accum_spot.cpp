@@ -376,21 +376,7 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
             else
                 pszSMapName = r2_RT_smap_surf;
             //s_smap
-            STextureList* _T = &*s_accum_volume->E[0]->passes[0]->T;
-
-            STextureList::iterator _it = _T->begin();
-            STextureList::iterator _end = _T->end();
-            for (; _it != _end; _it++)
-            {
-                std::pair<u32, ref_texture>& loader = *_it;
-                u32 load_id = loader.first;
-                //	Shadowmap texture always uses 0 texture unit
-                if (load_id == 0)
-                {
-                    //	Assign correct texture
-                    loader.second.create(pszSMapName);
-                }
-            }
+            s_accum_volume->E[0]->passes[0]->T->set_texture(0, pszSMapName);
         }
 
         cmd_list.set_Element(shader->E[0]);

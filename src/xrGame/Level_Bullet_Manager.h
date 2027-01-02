@@ -201,6 +201,7 @@ protected:
     // Deffer event
     void RegisterEvent(EventType Type, BOOL _dynamic, SBullet* bullet, const Fvector& end_point, collide::rq_result& R,
                        u16 target_material);
+    void OnBulletRemove(SBullet& bullet, const Fvector& end_point);
 
     //попадание по динамическому объекту
     void DynamicObjectHit(_event& E);
@@ -238,7 +239,7 @@ protected:
     bool process_bullet(
         collide::rq_results& rq_storage,
         SBullet& bullet,
-        u32 delta_time);
+        float delta_time);
     void __stdcall UpdateWorkload();
 
 public:

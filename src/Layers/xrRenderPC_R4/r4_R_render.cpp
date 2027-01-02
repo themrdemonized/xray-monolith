@@ -11,6 +11,7 @@
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
 #include "r4_scene.h"
+#include "r4_tree_profile.h"
 
 namespace
 {
@@ -153,13 +154,13 @@ namespace
             if (async)
             {
                 renderer.detail_render_task.run([this, &renderer, caller = GetCurrentThreadId()]
-                                                {
-                                                    if (caller != GetCurrentThreadId())
-                                                    {
-                                                        PROF_THREAD("X-Ray PPL Thread")
-                                                    }
-                                                    record(renderer);
-                                                });
+                {
+                    if (caller != GetCurrentThreadId())
+                    {
+                        PROF_THREAD("X-Ray PPL Thread")
+                    }
+                    record(renderer);
+                });
             }
         }
 
@@ -330,6 +331,9 @@ void CRender::Render()
         const bool split = scene.start(early.active && early.sorted);
         if (early.active)
             wait_main_calculation();
+#if XRCORE_PROFILER == PROFILER_OPTICK
+        TreeInstanceProfile::scene(GMBase.RGraph.mapStaticPasses);
+#endif
         scene.render(split);
 
         if (RImplementation.o.ssfx_ice)
@@ -350,7 +354,8 @@ void CRender::Render()
     }
 
     //  Redotix99: for 3D Shader Based Scopes
-    if (scope_3D_fake_enabled)
+    if (scope_3D_fake_enabled &&
+        (!ps_r4_skip_unused_upscale_pos || (!RImplementation.o.ssfx_core && !GMBase.RGraph.mapScopeHUDFix.empty())))
     {
         PIX_EVENT(DEFER_SCOPE_ZB_COPY);
         ID3D11Resource* zbuffer_res;
@@ -493,6 +498,7 @@ void CRender::Render()
         PIX_EVENT_C(DEFER_SUN, dx10_marker_lights);
         RImplementation.stats.l_visible++;
         sync_sun_cascades();
+        PIX_EVENT(SE_SUN_BLEND);
         Target->increment_light_marker(cmd_list);
         Target->accum_direct_blend(cmd_list);
     }

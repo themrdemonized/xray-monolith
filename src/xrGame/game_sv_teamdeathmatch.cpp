@@ -786,15 +786,15 @@ void game_sv_TeamDeathmatch::OnDetachItem(CSE_ActorMP* actor, CSE_Abstract* item
 
         std::for_each(to_destroy.begin(), to_destroy.end(),
                       [this](CSE_Abstract* item)
-                      {
-                          DestroyGameItem(item);
-                      });
+        {
+            DestroyGameItem(item);
+        });
 
         std::for_each(to_reject.begin(), to_reject.end(),
                       [this](CSE_Abstract* item)
-                      {
-                          RejectGameItem(item);
-                      });
+        {
+            RejectGameItem(item);
+        });
     };
 }
 

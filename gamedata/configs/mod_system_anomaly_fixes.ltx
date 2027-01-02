@@ -1,7 +1,11 @@
-# Fixes to Anomaly configs
+; Fixes to Anomaly configs
 ![ammo_base]
 k_dist = 1.0
 k_disp = 1.0
 k_hit = 1.0
 k_impulse = 1.0
 k_ap = 0.0
+
+; Reduce bloodsucker vampire attack spam after commits 535c80985 / 176377625
+![m_bloodsucker_e]
+Vampire_Sufficient_Hits = 10

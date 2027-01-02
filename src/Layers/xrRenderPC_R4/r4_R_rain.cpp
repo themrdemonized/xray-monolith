@@ -4,6 +4,7 @@
 #include "../xrRender/FBasicVisual.h"
 
 #include "../xrRender/R_sun_support.h"
+#include "r4_tree_profile.h"
 
 const float tweak_rain_COP_initial_offs = 1200.f;
 const float tweak_rain_ortho_xform_initial_offs = 1000.f; //. ?
@@ -218,6 +219,9 @@ void CRender::render_rain()
             commands.set_xform_world(Fidentity);
             commands.set_xform_view(Fidentity);
             commands.set_xform_project(RainLight.X.D[0].combine);
+#if XRCORE_PROFILER == PROFILER_OPTICK
+            TreeInstanceProfile::rain(dsgraph.RGraph.mapStaticPasses);
+#endif
             dsgraph.r_dsgraph_render_graph(0);
         }
     }
