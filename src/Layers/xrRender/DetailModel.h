@@ -9,6 +9,7 @@ public:
     ref_geom hw_Geom;
     ID3DVertexBuffer* hw_VB;
     ID3DIndexBuffer* hw_IB;
+    shared_str texture; // for the shaders of the GPU grass (DetailManager_GPU.h)
 #endif
 
     void Load(IReader* S);

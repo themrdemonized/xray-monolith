@@ -753,6 +753,8 @@ public:
     void submit();
     void discard();
     ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
+    // DrawIndexedInstancedIndirect of a triangle list
+    ICF void RenderIndirect(ID3D11Buffer* args, UINT offset);
 #endif
 
     // Device create / destroy / frame signaling

@@ -13,7 +13,7 @@ public:
 #ifdef USE_DX11
         mtMaxHullShaderResources = 16,
         mtMaxDomainShaderResources = 16,
-        mtMaxComputeShaderResources = 16,
+        mtMaxComputeShaderResources = 128, // CBackend::mtMaxComputeShaderTextures
 #endif
     };
 

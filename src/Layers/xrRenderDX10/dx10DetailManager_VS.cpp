@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "../xrRender/DetailManager.h"
+#ifdef USE_DX11
+#include "../xrRender/DetailManager_GPU.h"
+#endif
 #include "../xrRender/r__dsgraph_manager.h"
 
 #include "../../xrEngine/igame_persistent.h"
@@ -207,34 +210,75 @@ bool CDetailManager::CanRecordAsync() const
     return m_detail_frame.outdoor_visible && CanBindTexturesAsync();
 }
 
+void CDetailManager::SelectGPU()
+{
+    if (!dtSlots)
+        return;
+
+    const bool on = ps_r__grass_gpu && !RImplementation.o.dx10_msaa;
+    if (on && !m_gpu)
+        m_gpu = xr_new<DetailGPU>(*this);
+    const bool active = on && m_gpu->ok();
+    if (active == m_gpu_active)
+        return;
+
+    m_gpu_active = active;
+    // No CPU grass in the GPU one: its instances are not packed any more
+    m_detail_frame.instances.clear();
+    for (auto& models : m_detail_frame.models)
+        models.clear();
+}
+
+void CDetailManager::CullGPU(CBackend& cmd_list)
+{
+    if (m_gpu_active && m_frame_calc == Device.dwFrame)
+        m_gpu->Cull(cmd_list);
+}
+
+void CDetailManager::SunCascadesGPU(bool sun)
+{
+    if (m_gpu_active)
+        m_gpu->SunCascades(sun);
+}
+
+// First-use uploads and animated textures can touch the immediate context during binding.
+bool CDetailManager::can_bind_async(const ref_selement& element)
+{
+    if (!element || element->passes.empty() || !element->passes[0])
+        return false;
+    const auto& textures = element->passes[0]->T;
+    if (!textures)
+        return true;
+    for (const auto& entry : *textures)
+    {
+        CTexture* texture = entry.second._get();
+        if (texture && !texture->can_bind_async())
+            return false;
+    }
+    return true;
+}
+
 bool CDetailManager::CanBindTexturesAsync() const
 {
     // Sun capture can run before BeginFrame publishes the main view's visibility.
     if (objects.empty())
         return false;
 
-    // Each model binds its own shader. First-use uploads and animated
-    // textures can touch the immediate context during binding.
+    if (m_gpu_active)
+        return m_gpu->CanBindTexturesAsync();
+
+    // Each model binds its own shader.
     for (u32 lod = 0; lod < 2; ++lod)
     {
         const ShaderElement* checked = nullptr;
         for (const CDetail* object : objects)
         {
             const auto& element = object->shader->E[lod];
-            if (!element || element->passes.empty() || !element->passes[0])
+            if (checked && element._get() == checked)
+                continue;
+            if (!can_bind_async(element))
                 return false;
-            if (element._get() == checked)
-                continue;
             checked = element._get();
-            const auto& textures = element->passes[0]->T;
-            if (!textures)
-                continue;
-            for (const auto& entry : *textures)
-            {
-                CTexture* texture = entry.second._get();
-                if (texture && !texture->can_bind_async())
-                    return false;
-            }
         }
     }
     return true;
@@ -252,6 +296,8 @@ bool CDetailManager::PrepareFrame()
         frame.outdoor_visible = false;
         return false;
     }
+    if (m_gpu_active)
+        return frame.outdoor_visible; // its wind is the one of Screen Space Shaders, not the waves below
 
     swing_current.lerp(swing_desc[0], swing_desc[1], m_detail_wind_strength);
     UpdateWind();
@@ -354,7 +400,7 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance, c
     CStatTimer timer;
     timer.Begin();
     const DetailPass pass{phase == CRender::PHASE_SMAP, fade_distance, local};
-    const u32 submitted = render_pass(cmd_list, pass);
+    const u32 submitted = m_gpu_active ? m_gpu->Render(cmd_list, pass.shadow, local) : render_pass(cmd_list, pass);
     timer.End();
     if (cmd_list.context_id == CHW::IMM_CTX_ID)
     {
@@ -367,6 +413,38 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance, c
         cmd_list.stat.detail_render_count += timer.count;
     }
     return submitted;
+}
+
+// The constants of the frame that the CPU and the GPU grass share
+void CDetailManager::set_frame_constants(CBackend& cmd_list) const
+{
+    static shared_str strBlenderMode("m_blender_mode");
+    static shared_str strXForm("xform");
+    static shared_str strGrassAlign("grass_align");
+    static shared_str strWindAnim("ssfx_wind_anim");
+    static shared_str strWindAnimPrev("ssfx_wind_anim_prev");
+    static shared_str strWindSetup("ssfx_wsetup_grass");
+    static shared_str strWindParams("wind_params");
+    static shared_str strPrevPos("benders_prevpos");
+    static shared_str strPos("benders_pos");
+    static shared_str strGrassSetup("benders_setup");
+
+    const auto& frame = m_detail_frame;
+    cmd_list.apply_lmaterial(); //Material ID
+    cmd_list.set_c(strBlenderMode, frame.blender_mode);
+    cmd_list.set_c(strXForm, m_detail_full_transform);
+    cmd_list.set_c(strGrassAlign, frame.grass_align);
+    cmd_list.set_c(strWindAnim, frame.wind_anim);
+    cmd_list.set_c(strWindAnimPrev, frame.wind_anim_prev);
+    cmd_list.set_c(strWindSetup, frame.wind_setup);
+    cmd_list.set_c(strWindParams, frame.wind_params);
+
+    PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
+    const auto& benders = RImplementation.benders;
+    if (benders.count)
+        cmd_list.set_c(strGrassSetup, benders.setup);
+    upload_benders(cmd_list, strPos, benders.count, benders.pos, benders.dir);
+    upload_benders(cmd_list, strPrevPos, benders.count, benders.prev_pos, benders.prev_dir);
 }
 
 u32 CDetailManager::render_pass(CBackend& cmd_list, const DetailPass& pass) const
@@ -477,32 +555,18 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     static shared_str strWave("wave");
     static shared_str strDir2D("dir2D");
     static shared_str strArray("array");
-    static shared_str strXForm("xform");
 
     // Vanilla grass/trees wind
     static shared_str strWavePrev("wave_prev");
     static shared_str strDir2DPrev("dir2D_prev");
 
-    // Grass Benders
-    static shared_str strPrevPos("benders_prevpos");
-    static shared_str strPos("benders_pos");
-    static shared_str strGrassSetup("benders_setup");
-
-    static shared_str strGrassAlign("grass_align");
-    static shared_str strBlenderMode("m_blender_mode");
-
 #ifdef USE_DX11
-    static shared_str strWindAnim("ssfx_wind_anim");
-    static shared_str strWindAnimPrev("ssfx_wind_anim_prev");
-    static shared_str strWindSetup("ssfx_wsetup_grass");
-    static shared_str strWindParams("wind_params");
     const auto& frame = m_detail_frame;
     const auto& models = pass.local ? pass.local->models[var_id] : frame.models[var_id];
     if (models.empty())
         return 0;
     const auto& items = pass.local ? pass.local->instances : frame.instances;
 
-    const auto& benders = RImplementation.benders;
     PIX_EVENT_CTX(cmd_list, HW_RENDER_DUMP);
     const auto bind_element = [&](ShaderElement* element)
     {
@@ -515,29 +579,13 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         //Bind CBuffers
         {
             PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
-            cmd_list.apply_lmaterial(); //Material ID
-            cmd_list.set_c(strBlenderMode, frame.blender_mode);
+            set_frame_constants(cmd_list);
 
             cmd_list.set_c(strConsts, consts);
             cmd_list.set_c(strWave, wave);
             cmd_list.set_c(strDir2D, wind);
-            cmd_list.set_c(strXForm, m_detail_full_transform);
-            cmd_list.set_c(strGrassAlign, frame.grass_align);
-            cmd_list.set_c(strWindAnim, frame.wind_anim);
-            cmd_list.set_c(strWindAnimPrev, frame.wind_anim_prev);
-            cmd_list.set_c(strWindSetup, frame.wind_setup);
-            cmd_list.set_c(strWindParams, frame.wind_params);
-
             cmd_list.set_c(strWavePrev, prev_wave);
             cmd_list.set_c(strDir2DPrev, prev_wind);
-        }
-
-        {
-            PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
-            if (benders.count)
-                cmd_list.set_c(strGrassSetup, benders.setup);
-            upload_benders(cmd_list, strPos, benders.count, benders.pos, benders.dir);
-            upload_benders(cmd_list, strPrevPos, benders.count, benders.prev_pos, benders.prev_dir);
         }
     };
 
@@ -667,6 +715,14 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     Device.Statistic->RenderDUMP_DT_Count = 0;
 
     static shared_str strExData("exdata");
+    static shared_str strXForm("xform");
+    static shared_str strGrassAlign("grass_align");
+    static shared_str strBlenderMode("m_blender_mode");
+
+    // Grass Benders
+    static shared_str strPrevPos("benders_prevpos");
+    static shared_str strPos("benders_pos");
+    static shared_str strGrassSetup("benders_setup");
 
     // Matrices and offsets
     u32 vOffset = 0;

@@ -10,6 +10,9 @@
 
 class CDSGraphManager;
 class CBackend;
+#ifdef USE_DX11
+class DetailGPU;
+#endif
 
 #ifdef _EDITOR
 //.	#include	"ESceneClassList.h"
@@ -335,12 +338,23 @@ public:
     bool CanRecordAsync() const;
     bool CanBindTexturesAsync() const;
     bool PrepareFrame();
+    // GPU grass, on the render thread: r__grass_gpu, between frames; after the opaque geometry, before the grass is drawn; after the sun
+    void SelectGPU();
+    void CullGPU(CBackend& cmd_list);
+    void SunCascadesGPU(bool sun);
     struct LocalGrass;
     const LocalGrass* PrepareLocalGrass(const light& source, bool retain);
     u32 Render(CBackend& cmd_list, u32 phase, float fade_distance = 99999.f,
                const LocalGrass* local = nullptr) const;
 
 private:
+    friend class DetailGPU;
+    DetailGPU* m_gpu = nullptr; // made the first time r__grass_gpu is on
+    bool m_gpu_active = false;  // draws in place of the CPU grass
+
+    static bool can_bind_async(const ref_selement& element);
+    void set_frame_constants(CBackend& cmd_list) const;
+
     struct ModelRange
     {
         u32 model, first, count, slots;

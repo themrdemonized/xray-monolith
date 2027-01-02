@@ -21,7 +21,7 @@
 
 IC bool p_sort(ref_constant C1, ref_constant C2)
 {
-    return xr_strcmp(C1->name, C2->name) < 0;
+    return C1->name < C2->name; // the order R_constant_table::get searches in
 }
 
 BOOL R_constant_table::parseConstants(ID3DShaderReflectionConstantBuffer* pTable, u32 destination)
@@ -404,14 +404,28 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
             pTable = pReflection->GetConstantBufferByIndex(iBuf);
             if (pTable)
             {
+                // Structured buffers are listed here too, they are resources
+                D3D_SHADER_BUFFER_DESC BufDesc;
+                CHK_DX(pTable->GetDesc(&BufDesc));
+                if (BufDesc.Type != D3D_CT_CBUFFER)
+                    continue;
+
+                // The register of the buffer: the listing can skip or reorder them
+                u32 slot = iBuf;
+#ifdef USE_DX11
+                D3D_SHADER_INPUT_BIND_DESC BindDesc;
+                if (SUCCEEDED(pReflection->GetResourceBindingDescByName(BufDesc.Name, &BindDesc)))
+                    slot = BindDesc.BindPoint;
+#endif
+
                 //	Encode buffer index into destination
                 u32 updatedDest = destination;
-                updatedDest |= iBuf << dest_to_shift_value(destination); /*((destination&RC_dest_pixel)
+                updatedDest |= slot << dest_to_shift_value(destination); /*((destination&RC_dest_pixel)
                     ? RC_dest_pixel_cb_index_shift : (destination&RC_dest_vertex)
                     ? RC_dest_vertex_cb_index_shift : RC_dest_geometry_cb_index_shift);*/
 
                 //	Encode bind dest (pixel/vertex buffer) and bind point index
-                u32 uiBufferIndex = iBuf;
+                u32 uiBufferIndex = slot;
                 uiBufferIndex |= dest_to_cbuf_type(destination); /*(destination&RC_dest_pixel)
                     ? CB_BufferPixelShader : (destination&RC_dest_vertex)
                     ? CB_BufferVertexShader : CB_BufferGeometryShader;*/

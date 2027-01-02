@@ -745,6 +745,8 @@ void CRender::OnFrame()
         if (b_loaded)
             details_reload(Details);
     }
+    if (Details && b_loaded)
+        Details->SelectGPU();
 
     //Lights Delete queue
     for (light* L : v_all_lights_dque)

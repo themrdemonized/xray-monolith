@@ -1,0 +1,4 @@
+// GPU grass (details_gpu.s l_special): the depth of the blades by their alpha test in the shadow maps
+#include "common.h"
+
+void main(float2 tc : TEXCOORD0) { clip(s_base.Sample(smp_base, tc).a - def_aref); }
