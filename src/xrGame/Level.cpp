@@ -534,15 +534,15 @@ bool CLevel::PostponedSpawn(u16 id)
     xrSRWLockGuard g(prefetch_lock, true);
     auto queue = prefetch_events;
     auto it = std::find_if(queue->begin(), queue->end(), [id, this](prefetch_event& E)
-                           {
-                               return PostponedSpawnFind(id, E.p);
-                           });
+    {
+        return PostponedSpawnFind(id, E.p);
+    });
 
     auto& queue2 = spawn_events->queue;
     auto it2 = std::find_if(queue2.begin(), queue2.end(), [id, this](const NET_Event& E)
-                            {
-                                return PostponedSpawnFind(id, E);
-                            });
+    {
+        return PostponedSpawnFind(id, E);
+    });
     return it != queue->end() || it2 != queue2.end();
 }
 
@@ -580,9 +580,9 @@ void CLevel::SortSpawnEventsQueue()
     xrSRWLockGuard g(prefetch_lock);
     auto& queue = spawn_events->queue;
     std::stable_sort(queue.begin(), queue.end(), [this](const NET_Event& a, const NET_Event& b)
-                     {
-                         return SpawnEventCompare(a, b);
-                     });
+    {
+        return SpawnEventCompare(a, b);
+    });
 }
 
 void CLevel::ProcessPrefetchEvents(void* args)

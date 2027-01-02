@@ -140,9 +140,9 @@ void CUI3dStatic::PrepareAtlas()
         return;
 
     std::sort(requests.begin(), requests.end(), [](const AtlasRequest& left, const AtlasRequest& right)
-              {
-                  return left.height > right.height;
-              });
+    {
+        return left.height > right.height;
+    });
 
     // Height-sorted shelf packing leaves padding around each filtered icon rectangle.
     u32 x = UI_3D_ICON_ATLAS_PADDING;

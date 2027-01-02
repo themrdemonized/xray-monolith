@@ -768,9 +768,9 @@ ref_texture CResourceManager::AcquireTextureForSurface(LPCSTR name, bool wait)
         }
         xr_task_group batch;
         batch.run([texture]()
-                  {
-                      texture->Load();
-                  });
+        {
+            texture->Load();
+        });
         batch.wait();
     }
     return texture;

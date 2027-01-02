@@ -194,7 +194,7 @@ size_t ShaderElement::content_hash() const
 {
     // Match equal() exactly. Other flags and padding aren't part of the key.
     size_t h = flags.iPriority | (flags.bStrictB2F << 2) | (flags.bEmissive << 3) |
-        (flags.bDistort << 4) | (flags.bWmark << 5) | (flags.bLandscape << 6) | (flags.iScopeLense << 7);
+               (flags.bDistort << 4) | (flags.bWmark << 5) | (flags.bLandscape << 6) | (flags.iScopeLense << 7);
     for (u32 p = 0; p < passes.size(); ++p)
         combine(h, passes[p]._get());
     return h;

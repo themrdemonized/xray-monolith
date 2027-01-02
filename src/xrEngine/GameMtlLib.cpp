@@ -125,9 +125,9 @@ void CGameMtlLibrary::Load()
             SGameMtl* M;
 
             auto material = std::find_if(materials.begin(), materials.end(), [&sec](const SGameMtl* m)
-                                         {
-                                             return xr_strcmp(m->m_Name, sec.Name) == 0;
-                                         });
+            {
+                return xr_strcmp(m->m_Name, sec.Name) == 0;
+            });
             if (material == materials.end())
             {
                 M = xr_new<SGameMtl>();
@@ -308,9 +308,9 @@ void CGameMtlLibrary::Load()
             }
 
             auto material = std::find_if(material_pairs.begin(), material_pairs.end(), [&m1, &m2](SGameMtlPair* m)
-                                         {
-                                             return m1 == m->GetMtl0() && m2 == m->GetMtl1();
-                                         });
+            {
+                return m1 == m->GetMtl0() && m2 == m->GetMtl1();
+            });
 
             if (material == material_pairs.end())
             {

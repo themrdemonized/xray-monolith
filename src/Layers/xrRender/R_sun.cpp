@@ -74,9 +74,9 @@ static u32 gather_sun_graphs(u32 mask, bool parallel, bool far_first, const Gath
 
     if (parallel && count > 1)
         xr_parallel_for<u32>(0, count, [&](u32 i)
-                             {
-                                 gather(indices[far_first ? count - 1 - i : i]);
-                             });
+        {
+            gather(indices[far_first ? count - 1 - i : i]);
+        });
     else
         for (u32 i = 0; i < count; ++i)
             gather(indices[i]);
@@ -174,26 +174,26 @@ void CRender::start_early_sun()
     // Both halves belong to the same group, submitted and joined on the main
     // thread. Each late gather waits only for the graph it will append to.
     sun_calculate_task.run([this, camera = early.camera, check_textures = bool(o.support_rt_arrays)]
-                           {
-                               PROF_EVENT("Early sun: static", PROF_CAT(Visibility));
-                               auto& staged = early_sun;
-                               prepare_sun_chain(*this, staged.cascades.data(), camera->inv_transform, camera->eye,
-                                                 camera->direction, staged.position, staged.direction);
-                               PROF_TAG("Early sun update mask", staged.update_mask);
-                               gather_sun_graphs(staged.update_mask, true, true, [this, camera, check_textures](u32 i)
-                                                 {
-                                                     PROF_EVENT("Early sun: gather cascade", PROF_CAT(Visibility));
-                                                     PROF_TAG("Sun cascade index", i);
-                                                     auto& cascade = early_sun.cascades[i];
-                                                     auto& graph = DSGraphPool.get_context(m_sun_contexts[i]);
-                                                     graph.staged_view = camera;
-                                                     graph.shadow_textures_ready = check_textures;
-                                                     graph.traverse(early_sun.sector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
-                                                     graph.r_dsgraph_capture_static();
-                                                     graph.staged_view = nullptr;
-                                                     early_sun.ready[i].set();
-                                                 });
-                           });
+    {
+        PROF_EVENT("Early sun: static", PROF_CAT(Visibility));
+        auto& staged = early_sun;
+        prepare_sun_chain(*this, staged.cascades.data(), camera->inv_transform, camera->eye,
+                          camera->direction, staged.position, staged.direction);
+        PROF_TAG("Early sun update mask", staged.update_mask);
+        gather_sun_graphs(staged.update_mask, true, true, [this, camera, check_textures](u32 i)
+        {
+            PROF_EVENT("Early sun: gather cascade", PROF_CAT(Visibility));
+            PROF_TAG("Sun cascade index", i);
+            auto& cascade = early_sun.cascades[i];
+            auto& graph = DSGraphPool.get_context(m_sun_contexts[i]);
+            graph.staged_view = camera;
+            graph.shadow_textures_ready = check_textures;
+            graph.traverse(early_sun.sector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
+            graph.r_dsgraph_capture_static();
+            graph.staged_view = nullptr;
+            early_sun.ready[i].set();
+        });
+    });
 }
 
 bool CRender::early_sun_matches() const

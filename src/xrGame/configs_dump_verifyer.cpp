@@ -170,7 +170,7 @@ namespace mp_anticheat
     {
         LPCSTR diff_str = NULL;
         for (CInifile::RootCIt sit = received.sections().begin(),
-                              siet = received.sections().end();
+                               siet = received.sections().end();
              sit != siet; ++sit)
         {
             const CInifile::Sect& tmp_sect = *sit;

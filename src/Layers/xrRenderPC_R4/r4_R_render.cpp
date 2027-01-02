@@ -154,13 +154,13 @@ namespace
             if (async)
             {
                 renderer.detail_render_task.run([this, &renderer, caller = GetCurrentThreadId()]
-                                                {
-                                                    if (caller != GetCurrentThreadId())
-                                                    {
-                                                        PROF_THREAD("X-Ray PPL Thread")
-                                                    }
-                                                    record(renderer);
-                                                });
+                {
+                    if (caller != GetCurrentThreadId())
+                    {
+                        PROF_THREAD("X-Ray PPL Thread")
+                    }
+                    record(renderer);
+                });
             }
         }
 

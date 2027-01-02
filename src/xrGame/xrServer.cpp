@@ -171,9 +171,9 @@ void xrServer::client_Destroy(IClient* C)
     // CSE_Abstract* E = D->owner;
     IClient* alife_client = net_players.FindAndEraseClient(
         [C](IClient* client)
-        {
-            return client == C;
-        });
+    {
+        return client == C;
+    });
     //VERIFY(alife_client);
     if (alife_client)
     {

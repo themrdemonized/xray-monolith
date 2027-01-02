@@ -278,15 +278,15 @@ void CTexture::QueueLoad()
     ref_count.fetch_add(1, std::memory_order_relaxed);
     const DWORD this_thread_id = GetCurrentThreadId();
     textures_load_tasks.run([this, this_thread_id]()
-                            {
-                                if (this_thread_id != GetCurrentThreadId())
-                                {
-                                    PROF_THREAD("X-Ray PPL Thread")
-                                }
-                                ref_texture pin(this, false);
-                                Load();
-                                m_loadQueued = false;
-                            });
+    {
+        if (this_thread_id != GetCurrentThreadId())
+        {
+            PROF_THREAD("X-Ray PPL Thread")
+        }
+        ref_texture pin(this, false);
+        Load();
+        m_loadQueued = false;
+    });
 }
 
 void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)

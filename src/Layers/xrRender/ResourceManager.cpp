@@ -163,7 +163,10 @@ void CResourceManager::_SetTexture(STextureList& list, u32 stage, LPCSTR name)
         xrCriticalSectionGuard guard(creationGuard);
         if (binding.second == texture)
             continue;
-        auto change = [&] { binding.second.swap(texture); };
+        auto change = [&]
+        {
+            binding.second.swap(texture);
+        };
         if (list.dwFlags & xr_resource_flagged::RF_REGISTERED)
             lst_textures.update(&list, change);
         else
@@ -468,13 +471,13 @@ void CResourceManager::DeferredUpload()
 
     const DWORD this_thread_id = GetCurrentThreadId();
     xr_parallel_foreach(textures.begin(), textures.end(), [this_thread_id](const ref_texture& texture)
-                        {
-                            if (this_thread_id != GetCurrentThreadId())
-                            {
-                                PROF_THREAD("X-Ray PPL Thread")
-                            }
-                            texture->Load();
-                        });
+    {
+        if (this_thread_id != GetCurrentThreadId())
+        {
+            PROF_THREAD("X-Ray PPL Thread")
+        }
+        texture->Load();
+    });
 
 #ifdef USE_DX11
     if (adaptive)
@@ -500,9 +503,9 @@ void CResourceManager::DeferredUpload()
             }
         }
         xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& t)
-                            {
-                                t->Load();
-                            });
+        {
+            t->Load();
+        });
         TextureBudget::LogStats(deferred);
     }
 #endif
@@ -525,9 +528,9 @@ void CResourceManager::DeferredUnload()
     }
 
     xr_parallel_foreach(textures.begin(), textures.end(), [](const ref_texture& texture)
-                        {
-                            texture->Unload();
-                        });
+    {
+        texture->Unload();
+    });
 }
 
 void CResourceManager::UnloadAllTexturesOnLevelUnload()

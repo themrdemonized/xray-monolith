@@ -12,9 +12,9 @@ void CFileStreamReader::construct(LPCSTR file_name, const u32& window_size)
     R_ASSERT(file_mapping_handle != NULL);
 
     xr_shared_ptr<void> mapping = xr_make_shared_with_deleter(file_mapping_handle, [](void* handle)
-                                                              {
-                                                                  CloseHandle(handle);
-                                                              });
+    {
+        CloseHandle(handle);
+    });
     inherited::construct(file_mapping_handle, 0, file_size, file_size, window_size, mapping);
 }
 

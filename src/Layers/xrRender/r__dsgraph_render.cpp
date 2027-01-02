@@ -665,9 +665,9 @@ void CDSGraphManager::r_dsgraph_add_bus_hidden()
         return;
 
     std::sort(found.begin(), found.end(), [](const std::pair<float, CObject*>& a, const std::pair<float, CObject*>& b)
-              {
-                  return a.first < b.first;
-              });
+    {
+        return a.first < b.first;
+    });
     if (found.size() > bus_hidden_max)
     {
         if (!truncated)
@@ -1241,12 +1241,12 @@ void CDSGraphManager::r_dsgraph_capture_lights()
 
 #if RENDER == R_R1
     std::sort(lstLights.begin(), lstLights.end(), [](const ISpatialShared& _1, const ISpatialShared& _2) noexcept
-              {
-                  if (!_1.get() || !_2.get())
-                      return false;
+    {
+        if (!_1.get() || !_2.get())
+            return false;
 
-                  return _1->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved) < _2->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved);
-              });
+        return _1->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved) < _2->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved);
+    });
 #endif
 
     u32 hom_rejected = 0;
@@ -1326,12 +1326,12 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O, xr_vector<ISpatialSh
             if (i_mask[CDSGraphManager::fl_normal]) //normal phase
             {
                 std::sort(lstRenderables.begin(), lstRenderables.end(), [](const ISpatialShared& _1, const ISpatialShared& _2) noexcept
-                          {
-                              if (!_1.get() || !_2.get())
-                                  return false;
+                {
+                    if (!_1.get() || !_2.get())
+                        return false;
 
-                              return _1->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved) < _2->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved);
-                          });
+                    return _1->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved) < _2->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition_saved);
+                });
 
                 if (ps_actor_shadow_flags.test(1))
                     g_hud->Render_First(dcast_IPortalTraverser());
@@ -1508,13 +1508,13 @@ void CDSGraphManager::r_dsgraph_capture_main(bool overlap)
         // dynamic path changes object bindings or calls renderables.
         xr_task_group dynamic_task;
         dynamic_task.run([this, caller = GetCurrentThreadId()]
-                         {
-                             if (caller != GetCurrentThreadId())
-                             {
-                                 PROF_THREAD("X-Ray PPL Thread")
-                             }
-                             r_dsgraph_capture_dynamic();
-                         });
+        {
+            if (caller != GetCurrentThreadId())
+            {
+                PROF_THREAD("X-Ray PPL Thread")
+            }
+            r_dsgraph_capture_dynamic();
+        });
         r_dsgraph_capture_static();
 
         PROF_EVENT("Main visibility: join dynamic", PROF_CAT(Visibility));

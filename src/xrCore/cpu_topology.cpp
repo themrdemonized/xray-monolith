@@ -181,9 +181,9 @@ void CPU::ApplyAffinity(_processor_info& processor, bool disabled)
     const char* policy = plan.selection == Detail::AffinitySelection::IntelPerformance ? "Intel P-cores (Windows efficiency classes)" : "AMD X3D larger-L3 cores";
     const DWORD error = Detail::ApplyAffinityPlan(plan, allowedMask,
                                                   [](KAFFINITY mask)
-                                                  {
-                                                      return SetProcessAffinityMask(GetCurrentProcess(), mask);
-                                                  });
+    {
+        return SetProcessAffinityMask(GetCurrentProcess(), mask);
+    });
     if (error != ERROR_SUCCESS)
     {
         Msg("* CPU affinity: unchanged (cannot apply %s, Windows error %lu)", policy, error);

@@ -480,9 +480,9 @@ void CLocatorAPI::archive::open()
     hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READONLY, 0, 0, 0);
     R_ASSERT(hSrcMap != NULL);
     mapping = xr_make_shared_with_deleter(hSrcMap, [](void* handle)
-                                          {
-                                              CloseHandle(handle);
-                                          });
+    {
+        CloseHandle(handle);
+    });
     size = GetFileSize(hSrcFile, 0);
     R_ASSERT(size > 0);
 }
@@ -653,7 +653,9 @@ namespace
             bool found = false;
             bool ignored = false;
 
-            Folder(DirectoryScan* scan, LPCSTR path) : scan(scan), path(path) {}
+            Folder(DirectoryScan* scan, LPCSTR path) : scan(scan), path(path)
+            {
+            }
         };
 
         const bool recursive;
@@ -661,7 +663,9 @@ namespace
         PTP_POOL pool = nullptr;
         TP_CALLBACK_ENVIRON environment;
 
-        DirectoryScan(bool recursive, bool check) : recursive(recursive), check(check) {}
+        DirectoryScan(bool recursive, bool check) : recursive(recursive), check(check)
+        {
+        }
 
         ~DirectoryScan()
         {

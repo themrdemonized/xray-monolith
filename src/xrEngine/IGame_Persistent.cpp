@@ -184,72 +184,72 @@ void IGame_Persistent::Prefetch()
     static DWORD this_thread_id = 0;
     this_thread_id = GetCurrentThreadId();
     prefetch_task.run([this]()
-                      {
-                          {
-                              PROF_EVENT("Prefetch Loading models", PROF_CAT(Streaming));
-                              Log("Loading models...");
-                              Render->models_Prefetch();
-                          }
-                          {
-                              PROF_EVENT("Loading textures", PROF_CAT(Streaming));
-                              Log("Loading textures...");
+    {
+        {
+            PROF_EVENT("Prefetch Loading models", PROF_CAT(Streaming));
+            Log("Loading models...");
+            Render->models_Prefetch();
+        }
+        {
+            PROF_EVENT("Loading textures", PROF_CAT(Streaming));
+            Log("Loading textures...");
 
-                              const auto loadFileFolder = [&](LPCSTR _folder)
-                              {
-                                  string_path folder;
-                                  strconcat(sizeof(folder), folder, _folder, "\\*.dds");
+            const auto loadFileFolder = [&](LPCSTR _folder)
+            {
+                string_path folder;
+                strconcat(sizeof(folder), folder, _folder, "\\*.dds");
 
-                                  FS_FileSet fset;
-                                  FS.file_list(fset, "$game_textures$", FS_ListFiles, folder);
+                FS_FileSet fset;
+                FS.file_list(fset, "$game_textures$", FS_ListFiles, folder);
 
-                                  for (FS_FileSet::iterator it = fset.begin(); it != fset.end(); it++)
-                                      Device.m_pRender->ResourcesPrefetchCreateTexture(it->name.c_str());
-                              };
+                for (FS_FileSet::iterator it = fset.begin(); it != fset.end(); it++)
+                    Device.m_pRender->ResourcesPrefetchCreateTexture(it->name.c_str());
+            };
 
-                              if (m_textures_prefetch_config->section_exist("prefetch_folders"))
-                              {
-                                  CInifile::Sect const& sect_f = m_textures_prefetch_config->r_section("prefetch_folders");
-                                  for (CInifile::SectCIt I = sect_f.Data.begin(); I != sect_f.Data.end(); I++)
-                                  {
-                                      if (I->second.size() && !xr_strcmp(*I->second, "*"))
-                                      {
-                                          string_path folder;
-                                          FS.update_path(folder, "$game_textures$", *I->first);
-                                          xr_strcat(folder, sizeof(folder), "\\");
+            if (m_textures_prefetch_config->section_exist("prefetch_folders"))
+            {
+                CInifile::Sect const& sect_f = m_textures_prefetch_config->r_section("prefetch_folders");
+                for (CInifile::SectCIt I = sect_f.Data.begin(); I != sect_f.Data.end(); I++)
+                {
+                    if (I->second.size() && !xr_strcmp(*I->second, "*"))
+                    {
+                        string_path folder;
+                        FS.update_path(folder, "$game_textures$", *I->first);
+                        xr_strcat(folder, sizeof(folder), "\\");
 
-                                          xr_vector<LPSTR>* subfolders = FS.file_list_open(folder, FS_ListFolders);
+                        xr_vector<LPSTR>* subfolders = FS.file_list_open(folder, FS_ListFolders);
 
-                                          if (subfolders == nullptr)
-                                          {
-                                              FS.file_list_close(subfolders);
-                                              continue;
-                                          }
+                        if (subfolders == nullptr)
+                        {
+                            FS.file_list_close(subfolders);
+                            continue;
+                        }
 
-                                          for (LPSTR subfolder : *subfolders)
-                                          {
-                                              string_path path;
-                                              strconcat(sizeof(path), path, folder, subfolder);
+                        for (LPSTR subfolder : *subfolders)
+                        {
+                            string_path path;
+                            strconcat(sizeof(path), path, folder, subfolder);
 
-                                              loadFileFolder(path);
-                                          }
+                            loadFileFolder(path);
+                        }
 
-                                          FS.file_list_close(subfolders);
-                                      }
+                        FS.file_list_close(subfolders);
+                    }
 
-                                      loadFileFolder(*I->first);
-                                  }
-                              }
+                    loadFileFolder(*I->first);
+                }
+            }
 
-                              if (m_textures_prefetch_config->section_exist("prefetch_textures"))
-                              {
-                                  CInifile::Sect const& sect = m_textures_prefetch_config->r_section("prefetch_textures");
-                                  for (CInifile::SectCIt I = sect.Data.begin(); I != sect.Data.end(); I++)
-                                      Device.m_pRender->ResourcesPrefetchCreateTexture(I->first.c_str());
-                              }
+            if (m_textures_prefetch_config->section_exist("prefetch_textures"))
+            {
+                CInifile::Sect const& sect = m_textures_prefetch_config->r_section("prefetch_textures");
+                for (CInifile::SectCIt I = sect.Data.begin(); I != sect.Data.end(); I++)
+                    Device.m_pRender->ResourcesPrefetchCreateTexture(I->first.c_str());
+            }
 
-                              Device.m_pRender->ResourcesDeferredUpload();
-                          }
-                      });
+            Device.m_pRender->ResourcesDeferredUpload();
+        }
+    });
     {
         // prefetch game objects & models
         PROF_EVENT("Loading objects", PROF_CAT(Streaming));

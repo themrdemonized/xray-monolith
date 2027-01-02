@@ -679,9 +679,9 @@ void CUIMapWnd::GatherSpotsUnderCursor(CMapSpot* clicked, xr_vector<CMapSpot*>& 
         u16 id = sp->MapLocation()->ObjectID();
         if (std::none_of(out.begin(), out.end(),
                          [id](CMapSpot* o)
-                         {
-                             return o->MapLocation()->ObjectID() == id;
-                         }))
+        {
+            return o->MapLocation()->ObjectID() == id;
+        }))
             out.push_back(sp);
     }
     if (out.empty())

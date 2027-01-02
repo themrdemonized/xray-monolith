@@ -984,9 +984,9 @@ void ShaderBus::object_forget(IRenderable* object)
     xrCriticalSectionGuard guard(&g_bus_lock);
     g_bus_object_writes.erase(std::remove_if(g_bus_object_writes.begin(), g_bus_object_writes.end(),
                                              [object](const bus_object_write& entry)
-                                             {
-                                                 return entry.object == object;
-                                             }),
+    {
+        return entry.object == object;
+    }),
                               g_bus_object_writes.end());
     g_bus_shared_values.erase(object);
 
@@ -2515,9 +2515,9 @@ u32 ShaderBus::register_pass(LPCSTR id, LPCSTR owner, LPCSTR description, LPCSTR
     pass_spec sorted = spec;
     std::sort(sorted.inputs.begin(), sorted.inputs.end(),
               [](const pass_input& a, const pass_input& b)
-              {
-                  return xr_strcmp(a.hlsl, b.hlsl) < 0;
-              });
+    {
+        return xr_strcmp(a.hlsl, b.hlsl) < 0;
+    });
     const shared_str key(id);
 
     xrCriticalSectionGuard guard(&g_bus_lock);

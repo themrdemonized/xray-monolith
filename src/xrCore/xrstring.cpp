@@ -548,9 +548,9 @@ xr_string xr_string::ToLowerCase() const
 {
     xr_string result = *this;
     std::transform(result.begin(), result.end(), result.begin(), [](unsigned char c)
-                   {
-                       return std::tolower(c);
-                   });
+    {
+        return std::tolower(c);
+    });
     return result;
 }
 

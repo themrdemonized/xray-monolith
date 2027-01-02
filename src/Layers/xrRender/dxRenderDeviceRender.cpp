@@ -69,9 +69,9 @@ static void bus_textures_update()
             {
                 ref_texture target = slot.target;
                 textures_load_tasks.run([target]()
-                                        {
-                                            target->Load();
-                                        });
+                {
+                    target->Load();
+                });
             }
 
             string_path alias;

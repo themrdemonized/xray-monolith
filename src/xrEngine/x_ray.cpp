@@ -558,8 +558,8 @@ void updateDiscordPresence()
 
     discordPresence.SetState(state_buffer);
     discord_core->ActivityManager().UpdateActivity(discordPresence, [](discord::Result result)
-                                                   {
-                                                   });
+    {
+    });
 }
 
 void Init_Discord()
@@ -582,16 +582,16 @@ void Init_Discord()
     discordPresence.GetTimestamps().SetStart(StartTime);
     discordPresence.GetAssets().SetLargeImage("gamelogo");
     discord_core->ActivityManager().UpdateActivity(discordPresence, [](discord::Result result)
-                                                   {
-                                                   });
+    {
+    });
 }
 
 void clearDiscordPresence()
 {
     if (discord_core)
         discord_core->ActivityManager().ClearActivity([](discord::Result result)
-                                                      {
-                                                      });
+        {
+        });
 }
 
 void Startup()

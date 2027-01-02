@@ -20,7 +20,7 @@ void cdkey_ban_list::load()
     CInifile bl_ini(banlist_file);
     const CInifile::Root& banlist = bl_ini.sections();
     for (CInifile::Root::const_iterator i = banlist.begin(),
-                                  ie = banlist.end();
+                                        ie = banlist.end();
          i != ie; ++i)
     {
         banned_client* tmp_client = xr_new<banned_client>();

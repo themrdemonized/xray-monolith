@@ -84,9 +84,9 @@ s64 smem_container::stat_economy(size_t* memory_usage)
         // Robin Hood owns malloc allocations, including old tables reused by its node
         // pool. Query them directly instead of estimating a fixed cost per live entry.
         size_t used = sizeof(*this) + container.allocated_bytes([](void* allocation)
-                                                                {
-                                                                    return _msize(allocation);
-                                                                });
+        {
+            return _msize(allocation);
+        });
 #else
         size_t used = sizeof(*this) + index_bytes;
 #endif

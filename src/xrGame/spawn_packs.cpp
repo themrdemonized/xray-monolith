@@ -129,9 +129,9 @@ namespace
         }
 
         std::sort(automatic.begin(), automatic.end(), [](const shared_str& a, const shared_str& b)
-                  {
-                      return xr_strcmp(a, b) < 0;
-                  });
+        {
+            return xr_strcmp(a, b) < 0;
+        });
         u32 next = invalid - 1;
         for (const auto& name : automatic)
         {
@@ -201,9 +201,9 @@ namespace
             return false;
         const GameGraph::_LEVEL_ID pack_level_id = pack.graph->vertex(pack_vertex_id)->level_id();
         return std::any_of(pack.appended.begin(), pack.appended.end(), [pack_level_id](const CSpawnPacks::SPack::SAppendedLevel& level)
-                           {
-                               return level.pack_id == pack_level_id;
-                           });
+        {
+            return level.pack_id == pack_level_id;
+        });
     }
 
     CLASS_ID section_clsid(const LPCSTR section)
@@ -244,9 +244,9 @@ namespace
         {
             const GameGraph::_LEVEL_ID id = destination->id();
             if (std::any_of(pack.appended.begin(), pack.appended.end(), [id](const CSpawnPacks::SPack::SAppendedLevel& level)
-                            {
-                                return level.id == id;
-                            }) ||
+            {
+                return level.id == id;
+            }) ||
                 std::find(pack.substituted.begin(), pack.substituted.end(), id) != pack.substituted.end())
                 return false;
         }
@@ -1063,9 +1063,9 @@ namespace spawn_overlays
                 register_template(templates, dynamic_object, file_name);
                 const GameGraph::_LEVEL_ID object_level = graph.vertex(dynamic_object->m_tGraphID)->level_id();
                 if (std::none_of(pack.appended.begin(), pack.appended.end(), [object_level](const SPack::SAppendedLevel& level)
-                                 {
-                                     return level.id == object_level;
-                                 }))
+                {
+                    return level.id == object_level;
+                }))
                     note_drift(pack, templates, known_end, known_index, graph, *dynamic_object);
                 ++pack_added;
                 if (pack_spawn_id < pack.legacy_spawn_ids.size())

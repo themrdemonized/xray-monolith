@@ -16,7 +16,10 @@ namespace LeafShadows
         xr_vector<u16> order(vertex_count), representative(vertex_count);
         for (u32 i = 0; i < vertex_count; ++i)
             order[i] = u16(i);
-        std::sort(order.begin(), order.end(), [vertices](u16 a, u16 b) { return vertices[a] < vertices[b]; });
+        std::sort(order.begin(), order.end(), [vertices](u16 a, u16 b)
+        {
+            return vertices[a] < vertices[b];
+        });
         u16 first = order.front();
         for (u16 i : order)
         {

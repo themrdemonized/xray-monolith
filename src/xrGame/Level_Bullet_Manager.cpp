@@ -1185,9 +1185,9 @@ void __stdcall CBulletManager::net_Relcase(CObject* object)
             m_Events.begin(),
             m_Events.end(),
             [object](const _event& E)
-            {
-                return (E.dynamic && E.R.O == object);
-            }),
+    {
+        return (E.dynamic && E.R.O == object);
+    }),
         m_Events.end());
 }
 

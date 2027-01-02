@@ -51,7 +51,10 @@ public:
     void Render(CFrustum& base, Fmatrix& transform);
     void RenderView(const Fvector& eye, const Fmatrix& transform);
     void InvalidateView();
-    const HOMBuffer& depth_buffer() const { return buffer; }
+    const HOMBuffer& depth_buffer() const
+    {
+        return buffer;
+    }
 
     void occlude(Fbox2& space)
     {
@@ -59,7 +62,10 @@ public:
 
     void Disable();
     void Enable();
-    bool enabled() const { return bEnabled != FALSE; }
+    bool enabled() const
+    {
+        return bEnabled != FALSE;
+    }
 
     void __stdcall MT_RENDER();
 

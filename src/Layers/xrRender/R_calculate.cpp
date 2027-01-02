@@ -127,37 +127,37 @@ void CRender::StartEarlyVisibility()
     GMBase.set_phase(PHASE_NORMAL);
     early.traversed.reset();
     early.statics.run([this, sort = ps_r2_mt_render && ps_r2_mt_render_static]
-                      {
-                          {
-                              PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
-                              const auto& camera = *early.camera;
-                              HOM.RenderView(camera.eye, camera.transform);
-                              // The traversal APIs take mutable references. Keep the shared snapshot read-only.
-                              Fmatrix transform = camera.transform;
-                              Fvector origin = camera.eye;
-                              CFrustum view;
-                              view.CreateFromMatrix(transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-                              GMBase.staged_view = &camera;
-                              GMBase.traverse(early.sector, view, origin, transform);
-                              early.traversed.set();
-                              GMBase.r_dsgraph_capture_static();
-                              GMBase.staged_view = nullptr;
-                              auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
-                              if (sort && queue.size() >= MinStaticPackets)
-                              {
-                                  CDSGraphManager::sort_render_queue(queue);
-                                  early.sorted = true;
-                              }
-                          }
-                          if (early.record)
-                              record_early_static();
-                      });
+    {
+        {
+            PROF_EVENT("Early visibility: static", PROF_CAT(Visibility));
+            const auto& camera = *early.camera;
+            HOM.RenderView(camera.eye, camera.transform);
+            // The traversal APIs take mutable references. Keep the shared snapshot read-only.
+            Fmatrix transform = camera.transform;
+            Fvector origin = camera.eye;
+            CFrustum view;
+            view.CreateFromMatrix(transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+            GMBase.staged_view = &camera;
+            GMBase.traverse(early.sector, view, origin, transform);
+            early.traversed.set();
+            GMBase.r_dsgraph_capture_static();
+            GMBase.staged_view = nullptr;
+            auto& queue = GMBase.RGraph.mapStaticPasses[0][0];
+            if (sort && queue.size() >= MinStaticPackets)
+            {
+                CDSGraphManager::sort_render_queue(queue);
+                early.sorted = true;
+            }
+        }
+        if (early.record)
+            record_early_static();
+    });
     if (early.grass)
         early.details.run([this]
-                          {
-                              PROF_EVENT("Early visibility: grass", PROF_CAT(Visibility));
-                              Details->PrepareEarlyVisibility();
-                          });
+        {
+            PROF_EVENT("Early visibility: grass", PROF_CAT(Visibility));
+            Details->PrepareEarlyVisibility();
+        });
 
     if (ps_r2_mt_render_sun_early && ps_r2_mt_render && early_textures_safe())
         start_early_sun();
@@ -443,13 +443,13 @@ void CRender::Calculate()
         static DWORD this_thread_id = 0;
         this_thread_id = GetCurrentThreadId();
         main_calculate_task.run([this]
-                                {
-                                    if (this_thread_id != GetCurrentThreadId())
-                                    {
-                                        PROF_THREAD("X-Ray PPL Thread")
-                                    }
-                                    calculate_main();
-                                });
+        {
+            if (this_thread_id != GetCurrentThreadId())
+            {
+                PROF_THREAD("X-Ray PPL Thread")
+            }
+            calculate_main();
+        });
     }
     else
         calculate_main();
@@ -465,16 +465,16 @@ void CRender::Calculate()
         if (calculate_async || record_async)
         {
             task.run([calculate, record, calculate_async, record_async, caller = GetCurrentThreadId()]
-                     {
-                         if (caller != GetCurrentThreadId())
-                         {
-                             PROF_THREAD("X-Ray PPL Thread")
-                         }
-                         if (calculate_async)
-                             calculate();
-                         if (record_async)
-                             record();
-                     });
+            {
+                if (caller != GetCurrentThreadId())
+                {
+                    PROF_THREAD("X-Ray PPL Thread")
+                }
+                if (calculate_async)
+                    calculate();
+                if (record_async)
+                    record();
+            });
         }
     };
 
@@ -502,13 +502,12 @@ void CRender::Calculate()
         const bool record_async = false;
 #endif
         schedule_shadow(sun_calculate_task, record_async, [this]
-                        {
-                            calculate_sun_cascades();
-                        },
-                        [this]
-                        {
-                            render_sun_cascades();
-                        });
+        {
+            calculate_sun_cascades();
+        }, [this]
+        {
+            render_sun_cascades();
+        });
     }
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -542,10 +541,9 @@ void CRender::Calculate()
             };
 #endif
             schedule_shadow(rain_calculate_task, record_async, [this]
-                            {
-                                calculate_rain();
-                            },
-                            record_rain);
+            {
+                calculate_rain();
+            }, record_rain);
         }
     }
 #endif

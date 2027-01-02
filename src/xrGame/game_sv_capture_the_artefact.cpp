@@ -522,9 +522,9 @@ void game_sv_CaptureTheArtefact::OnPlayerDisconnect(ClientID id_who, LPSTR Name,
     TeamsMap::iterator te = teams.end();
     TeamsMap::iterator artefactOwnerTeam = std::find_if(teams.begin(), te,
                                                         [&](const TeamPair& tp)
-                                                        {
-                                                            return SearchOwnerIdFunctor()(tp, GameID);
-                                                        });
+    {
+        return SearchOwnerIdFunctor()(tp, GameID);
+    });
     if (artefactOwnerTeam != te)
     {
         DropArtefact(artefactOwnerTeam->second.artefactOwner, artefactOwnerTeam->second.artefact);
@@ -1691,9 +1691,9 @@ void game_sv_CaptureTheArtefact::ProcessPlayerDeath(game_PlayerState* playerStat
     TeamsMap::iterator te = teams.end();
     TeamsMap::iterator childArtefactTeam = std::find_if(teams.begin(), te,
                                                         [&](const TeamPair& tp)
-                                                        {
-                                                            return SearchOwnerIdFunctor()(tp, playerState->GameID);
-                                                        });
+    {
+        return SearchOwnerIdFunctor()(tp, playerState->GameID);
+    });
     if (childArtefactTeam != te)
     {
         DropArtefact(childArtefactTeam->second.artefactOwner, childArtefactTeam->second.artefact);
@@ -1760,9 +1760,9 @@ BOOL game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, BOOL bForc
     TeamsMap::iterator te = teams.end();
     TeamsMap::iterator artefactOfTeam = std::find_if(teams.begin(), te,
                                                      [&](const TeamPair& tp)
-                                                     {
-                                                         return SearchArtefactIdFunctor()(tp, eid_target);
-                                                     });
+    {
+        return SearchArtefactIdFunctor()(tp, eid_target);
+    });
     if (artefactOfTeam != te)
     {
         CSE_ALifeItemArtefact* tempArtefact = artefactOfTeam->second.artefact;
@@ -1808,9 +1808,9 @@ BOOL game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, BOOL bForc
                 }
                 if (std::find_if(teams.begin(), te,
                                  [&](const TeamPair& tp)
-                                 {
-                                     return SearchOwnerIdFunctor()(tp, e_who->ID);
-                                 }) != te)
+                {
+                    return SearchOwnerIdFunctor()(tp, e_who->ID);
+                }) != te)
                 {
                     return FALSE;
                 }
@@ -1823,9 +1823,9 @@ BOOL game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, BOOL bForc
         {
             if (std::find_if(teams.begin(), te,
                              [&](const TeamPair& tp)
-                             {
-                                 return SearchOwnerIdFunctor()(tp, e_who->ID);
-                             }) != te)
+            {
+                return SearchOwnerIdFunctor()(tp, e_who->ID);
+            }) != te)
             {
                 return FALSE;
             }
@@ -1910,9 +1910,9 @@ void game_sv_CaptureTheArtefact::OnDetach(u16 eid_who, u16 eid_target)
     TeamsMap::iterator te = teams.end();
     TeamsMap::iterator artefactOfTeam = std::find_if(teams.begin(), te,
                                                      [&](const TeamPair& tp)
-                                                     {
-                                                         return SearchArtefactIdFunctor()(tp, eid_target);
-                                                     });
+    {
+        return SearchArtefactIdFunctor()(tp, eid_target);
+    });
 
     CSE_ActorMP* e_who = smart_cast<CSE_ActorMP*>(m_server->ID_to_entity(eid_who));
     CSE_Abstract* e_item = m_server->ID_to_entity(eid_target);
@@ -1949,9 +1949,9 @@ BOOL game_sv_CaptureTheArtefact::OnActivate(u16 eid_who, u16 eid_target)
     TeamsMap::iterator te = teams.end();
     TeamsMap::iterator artefactOfTeam = std::find_if(teams.begin(), te,
                                                      [&](const TeamPair& tp)
-                                                     {
-                                                         return SearchArtefactIdFunctor()(tp, eid_target);
-                                                     });
+    {
+        return SearchArtefactIdFunctor()(tp, eid_target);
+    });
 
     CSE_ActorMP* e_who = smart_cast<CSE_ActorMP*>(m_server->ID_to_entity(eid_who));
     CSE_Abstract* e_item = m_server->ID_to_entity(eid_target);

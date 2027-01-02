@@ -243,58 +243,58 @@ void CDSGraphManagerPool::on_device_destroy()
 {
     VERIFY(m_initialized);
     for_each_backend(true, [](CBackend& cmd_list)
-                     {
-                         cmd_list.OnDeviceDestroy();
-                     });
+    {
+        cmd_list.OnDeviceDestroy();
+    });
 }
 
 void CDSGraphManagerPool::setup_states(bool include_immediate)
 {
     VERIFY(m_initialized);
     for_each_backend(include_immediate, [](CBackend& cmd_list)
-                     {
-                         cmd_list.SetupStates();
-                     });
+    {
+        cmd_list.SetupStates();
+    });
 }
 
 void CDSGraphManagerPool::on_frame_begin()
 {
     VERIFY(m_initialized);
     for_each_backend(true, [](CBackend& cmd_list)
-                     {
-                         cmd_list.OnFrameBegin();
-                         cmd_list.set_CullMode(CULL_CW);
-                         cmd_list.set_CullMode(CULL_CCW);
-                     });
+    {
+        cmd_list.OnFrameBegin();
+        cmd_list.set_CullMode(CULL_CW);
+        cmd_list.set_CullMode(CULL_CCW);
+    });
 }
 
 void CDSGraphManagerPool::on_frame_end()
 {
     VERIFY(m_initialized);
     for_each_backend(true, [](CBackend& cmd_list)
-                     {
-                         cmd_list.OnFrameEnd();
-                     });
+    {
+        cmd_list.OnFrameEnd();
+    });
 }
 
 void CDSGraphManagerPool::set_cache_xform(Fmatrix& mView, Fmatrix& mProject)
 {
     VERIFY(m_initialized);
     for_each_backend(true, [&mView, &mProject](CBackend& cmd_list)
-                     {
-                         cmd_list.set_xform_view(mView);
-                         cmd_list.set_xform_project(mProject);
-                     });
+    {
+        cmd_list.set_xform_view(mView);
+        cmd_list.set_xform_project(mProject);
+    });
 }
 
 void CDSGraphManagerPool::set_cache_xform_prev(Fmatrix& mView, Fmatrix& mProject)
 {
     VERIFY(m_initialized);
     for_each_backend(true, [&mView, &mProject](CBackend& cmd_list)
-                     {
-                         cmd_list.set_xform_view_prev(mView);
-                         cmd_list.set_xform_project_prev(mProject);
-                     });
+    {
+        cmd_list.set_xform_view_prev(mView);
+        cmd_list.set_xform_project_prev(mProject);
+    });
 }
 
 void CDSGraphManagerPool::verify_context_id(GraphContextID context_id) const
@@ -414,11 +414,11 @@ void CDSGraphManager::fade_render()
     {
         std::sort(f_portals.begin(), f_portals.end(),
                   [&](const auto& _1, const auto& _2)
-                  {
-                      float d1 = i_vBase.distance_to_sqr(_1.key->S.P);
-                      float d2 = i_vBase.distance_to_sqr(_2.key->S.P);
-                      return d2 > d1; // descending, back to front
-                  });
+        {
+            float d1 = i_vBase.distance_to_sqr(_1.key->S.P);
+            float d2 = i_vBase.distance_to_sqr(_2.key->S.P);
+            return d2 > d1; // descending, back to front
+        });
     }
 
     // calc poly-count

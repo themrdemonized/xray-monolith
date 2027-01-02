@@ -1205,9 +1205,9 @@ public:
 
         // 1. Sort the dense array by Key (first member of the pair)
         std::sort(m_dense.begin(), m_dense.end(), [](const value_type& a, const value_type& b)
-                  {
-                      return a.first < b.first;
-                  });
+        {
+            return a.first < b.first;
+        });
 
         // 2. The indices are now wrong, so we must rebuild the sparse array
         rebuild_sparse();
